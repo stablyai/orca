@@ -21,6 +21,7 @@ import {
 /** Null: the agent's copy is unknown, so the next turn sends the file. */
 export type BotTurnGiven = BotTurnSkills & {
   folder: string
+  nativeMemoryOn: boolean
   soul: string | null
   memory: string | null
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
@@ -52,6 +53,7 @@ export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
   files: BotHomeFiles
+  nativeMemoryOn: boolean
   delivered: boolean
   memoryRecord: number
   skillProjects: string | null
@@ -66,6 +68,7 @@ export function launchedBotTurnGiven(launch: {
   return {
     botId: launch.botId,
     folder: launch.folder,
+    nativeMemoryOn: launch.nativeMemoryOn,
     soul: delivered ? fingerprint(files.soul) : null,
     memory: delivered ? fingerprint(files.memory) : null,
     memoryText: delivered ? botMemoryKnown(null, files.memory) : null,

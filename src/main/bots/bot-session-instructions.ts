@@ -61,6 +61,7 @@ export async function botSessionInstructions(
         files,
         startsFresh(record),
         {
+          agent,
           block: botRulesBlock(agent, botNativeMemoryOn(bot)),
           name: bot.name,
           delivered: rulesDelivered(record),

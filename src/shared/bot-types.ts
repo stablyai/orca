@@ -56,9 +56,11 @@ export function isBotAgent(agent: string): agent is BotAgent {
   return BOT_AGENTS.some((entry) => entry === agent)
 }
 
-/** Memory upkeep runs tool-free, so every bot agent runs it; Look around is `lookAroundSupported`. */
-export function tidyUpSupported(agent: string): boolean {
-  return isBotAgent(agent)
+export function tidyUpSupported(bot: {
+  agent: string
+  nativeMemory?: { on: boolean } | undefined
+}): boolean {
+  return isBotAgent(bot.agent) && botNativeMemoryOn(bot)
 }
 
 export const UNNAMED_BOT_NAME = 'New bot'

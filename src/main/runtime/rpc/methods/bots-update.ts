@@ -1,5 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { isPersonRpcCaller } from '../callers/rpc-caller-identity'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -43,8 +44,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
+  if (u.nativeMemory !== undefined && (isTeammate || !isPersonRpcCaller(context))) {
+    throw new InvalidArgumentError('Only your owner can change Orca memory in Settings.')
+  }
   if (
-    u.nativeMemory !== undefined ||
     u.members !== undefined ||
     u.addMembers !== undefined ||
     u.removeMember !== undefined ||

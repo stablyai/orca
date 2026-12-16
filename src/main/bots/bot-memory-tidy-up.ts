@@ -198,7 +198,7 @@ export function tidyNowRefusal(
   if (!bot) {
     return 'not_found'
   }
-  if (!tidyUpSupported(bot.agent) || !botNativeMemoryOn(bot)) {
+  if (!tidyUpSupported(bot)) {
     return 'unsupported'
   }
   return bot.paused ? 'paused' : at.running ? 'running' : at.busy ? 'busy' : null

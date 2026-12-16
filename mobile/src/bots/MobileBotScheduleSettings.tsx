@@ -66,38 +66,35 @@ export function useBotScheduleSettings(
   const tidyUp = useMobileBotTidyUp(settings.client, bot.id, reads, settings.showToast)
   const supportsTidyUpTime = useRouteCapability(BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY)
   const lookAround = lookAroundSupported(bot.agent) ? settings.upNext : null
-  if (!tidyUpSupported(bot.agent)) {
-    return { rows: [], page: null }
-  }
+  const showTidyUp = tidyUpSupported(bot)
   const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
   const backToSettings = {
     label: t('bots.lookAround.back', 'Back to Settings'),
     onPress: () => setPage(null)
   }
-  const rows: SettingsFeature['rows'] = [
-    ...(lookAround
-      ? [
-          {
-            key: 'look-around',
-            group: 'schedule' as const,
-            node: (
-              <DrillRow
-                label={t('bots.lookAround.title', 'Look around')}
-                value={lookAroundLine(
-                  botLookAround(bot),
-                  activity?.upNext?.state.lastLookedAt,
-                  t,
-                  intlLocale
-                )}
-                detail
-                onPress={() => setPage('look-around')}
-              />
-            )
-          }
-        ]
-      : []),
-    {
+  const rows: SettingsFeature['rows'] = []
+  if (lookAround) {
+    rows.push({
+      key: 'look-around',
+      group: 'schedule',
+      node: (
+        <DrillRow
+          label={t('bots.lookAround.title', 'Look around')}
+          value={lookAroundLine(
+            botLookAround(bot),
+            activity?.upNext?.state.lastLookedAt,
+            t,
+            intlLocale
+          )}
+          detail
+          onPress={() => setPage('look-around')}
+        />
+      )
+    })
+  }
+  if (showTidyUp) {
+    rows.push({
       key: 'tidy-up',
       group: 'schedule',
       node: (
@@ -108,9 +105,9 @@ export function useBotScheduleSettings(
           onPress={() => setPage('tidy-up')}
         />
       )
-    }
-  ]
-  if (page === 'tidy-up') {
+    })
+  }
+  if (page === 'tidy-up' && showTidyUp) {
     return {
       rows,
       page: (

@@ -39,6 +39,9 @@ export function createBotMemoryJournal(deps: {
   const running = new Map<string, Promise<void>>()
   const again = new Set<string>()
 
+  const enabledBot = (id: string) =>
+    deps.bots().find((bot) => bot.id === id && botNativeMemoryOn(bot))
+
   const pass = async (bot: Bot): Promise<void> => {
     const from = since.get(bot.id) ?? deps.now() - FIRST_LOOKBACK_MS
     const written = atSince.get(bot.id) ?? new Set<number>()
@@ -47,9 +50,17 @@ export function createBotMemoryJournal(deps: {
     )
     const lines = closed.toSorted((a, b) => a.closedAt - b.closedAt).flatMap(journalLines)
     if (lines.length > 0) {
+      let appended = false
       await deps.serialize(bot.id, async () => {
-        await appendJournalLines(deps.fs, deps.folder(bot), lines)
+        const current = enabledBot(bot.id)
+        if (current) {
+          await appendJournalLines(deps.fs, deps.folder(current), lines)
+          appended = true
+        }
       })
+      if (!appended) {
+        return
+      }
     }
     // Only after the lines are written: a failed write leaves them for the next pass.
     if (!deps.bots().some(({ id }) => id === bot.id)) {
@@ -71,7 +82,10 @@ export function createBotMemoryJournal(deps: {
       .finally(() => {
         running.delete(bot.id)
         if (again.delete(bot.id)) {
-          run(bot)
+          const next = enabledBot(bot.id)
+          if (next) {
+            run(next)
+          }
         }
       })
     running.set(bot.id, done)

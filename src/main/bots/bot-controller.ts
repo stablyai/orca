@@ -217,11 +217,10 @@ export class BotController {
       if (updates === null) {
         return home.bot
       }
-      const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
-        (value) => value !== undefined
-      )
+      const { avatar, avatarColor, avatarOutfit } = updates
+      const pictureChoice = [avatar, avatarColor, avatarOutfit].some((v) => v !== undefined)
       const bot =
-        updates.avatar !== undefined
+        avatar !== undefined
           ? botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
           : pictureChoice
             ? knownBotPicture(home)
@@ -248,6 +247,10 @@ export class BotController {
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
+      }
+      if (updates.nativeMemory) {
+        // Finish any file write already in progress before acknowledging the policy change.
+        await Promise.all([persistBotStore(store), this.memory.settled(botId)])
       }
       return next
     })

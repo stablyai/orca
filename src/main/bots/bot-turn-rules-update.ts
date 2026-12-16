@@ -2,6 +2,7 @@
 // provider context holds. The block is the host's own: a newer build's reaches a chat on its first
 // turn under that build, and a rename on the next turn of each chat.
 
+import type { BotAgent } from '../../shared/bot-types'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
 import { botNameLine } from './bot-preamble'
@@ -22,6 +23,7 @@ const COPY =
 
 /** What a launch knows of the block. */
 export type BotLaunchedRules = {
+  agent?: BotAgent
   /** The Tools and Rules this host renders for the session's agent. */
   block: string
   /** The bot's name the launch prompt states. */
@@ -35,6 +37,7 @@ export type BotLaunchedRules = {
 }
 
 export type BotTurnRules = {
+  agent?: BotAgent
   block: string
   /** The bot's name as of the latest turn, or the launch's. */
   name: string
@@ -47,7 +50,14 @@ export type BotTurnRules = {
 
 export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {
   const { block, name, delivered, recorded, rebuilt } = launch
-  return { block, name, held: delivered ? botRulesKey(launch) : recorded, recorded, rebuilt }
+  return {
+    agent: launch.agent,
+    block,
+    name,
+    held: delivered ? botRulesKey(launch) : recorded,
+    recorded,
+    rebuilt
+  }
 }
 
 /** What a confirmed open records: the key, and whether any context it opens was given it. */

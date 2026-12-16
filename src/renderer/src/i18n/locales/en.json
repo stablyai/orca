@@ -2303,6 +2303,10 @@
         "showMore": "Show {{count}} more",
         "notLoaded": "No agent loads it"
       },
+      "nativeMemory": {
+        "title": "Orca memory",
+        "description": "Use MEMORY.md in chats and keep a journal. Turning this off keeps files and past chats."
+      },
       "tidyUp": {
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats",

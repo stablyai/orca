@@ -44,7 +44,7 @@ export const edits = (line: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-export function bot(memory: string, turnEndWaitMs?: number) {
+export function bot(memory: string, turnEndWaitMs?: number, nativeMemoryOn?: () => boolean) {
   const files = new Map([
     [MEMORY, memory],
     [SOUL, 'Be brief.']
@@ -110,7 +110,8 @@ export function bot(memory: string, turnEndWaitMs?: number) {
     undefined,
     undefined,
     undefined,
-    turnEndWaitMs
+    turnEndWaitMs,
+    nativeMemoryOn
   )
   const notes: string[] = []
   /** `delivered: false`: the agent resumed, so what it holds is unknown. */

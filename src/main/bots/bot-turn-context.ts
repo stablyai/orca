@@ -27,7 +27,7 @@ import {
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
-import { readBotHomeFiles } from './bot-preamble'
+import { botRulesBlock, readBotHomeFiles } from './bot-preamble'
 import { botTurnFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
@@ -106,18 +106,33 @@ export function createBotTurnContext(
       readBotHomeFiles(fs, stored.folder, { readMemory: nativeOn }),
       nativeOn ? readTopics(stored.folder) : Promise.resolve<BotMemoryTopics>(new Map())
     ])
+    if (nativeOn && !stored.nativeMemoryOn) {
+      record.started(stored.botId, files.memory)
+    }
     update(sessionId, {
+      nativeMemoryOn: nativeOn,
       memoryAtStart: nativeOn ? fingerprint(files.memory) : null,
       receiptAtStart: nativeOn ? { memory: files.memory, topics, version } : null,
       topicsAtStart: nativeOn ? botMemoryTopicsKey(topics) : null,
       ...(nativeOn && !entry.topics ? { topics } : {})
     })
     const home = botTurnHomeUpdate(entry, files, topics, version, personTurn, nativeOn)
-    return { entry, home, soul: files.soul }
+    return { entry, home, soul: files.soul, nativeOn }
   }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
-  const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
+  const withOrcaRules = (
+    sessionId: string,
+    entry: Given,
+    held: Held,
+    nativeOn: boolean,
+    plan: TurnPlan | null
+  ) => {
+    const { agent, block, name } = entry.orcaRules
+    const known = {
+      ...entry.orcaRules,
+      block: agent ? botRulesBlock(agent, nativeOn) : block,
+      name: currentBotName(entry.botId) ?? name
+    }
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
@@ -135,6 +150,7 @@ export function createBotTurnContext(
         launchedBotTurnGiven({
           botId,
           folder,
+          nativeMemoryOn: nativeOn,
           files: nativeOn ? files : { soul: files.soul, memory: null },
           delivered,
           memoryRecord: nativeOn ? record.version(botId) : 0,
@@ -172,7 +188,7 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
-      const [{ entry, home, soul }, unanswered] = await Promise.all([
+      const [{ entry, home, soul, nativeOn }, unanswered] = await Promise.all([
         readTurnHome(sessionId, stored, held, false),
         unansweredQuestionNote(sessionId, stored.botId, message).catch(() => null)
       ])
@@ -193,14 +209,14 @@ export function createBotTurnContext(
               ...(home.note ? { note: home.note } : {}),
               given: taken
             }
-      return withOrcaRules(sessionId, entry, held, plan)
+      return withOrcaRules(sessionId, entry, held, nativeOn, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
       const stored = await storedAfterTurn(sessionId)
       if (!stored) {
         return null
       }
-      const [{ entry, home, soul }, work, recent, unanswered] = await Promise.all([
+      const [{ entry, home, soul, nativeOn }, work, recent, unanswered] = await Promise.all([
         readTurnHome(sessionId, stored, held, true),
         workNote(sessionId, message).catch(() => null),
         recentChats(stored.botId, sessionId).catch(() => null),
@@ -212,9 +228,9 @@ export function createBotTurnContext(
       const workNotes = [work, unanswered?.text].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0) {
-        return withOrcaRules(sessionId, entry, held, null)
+        return withOrcaRules(sessionId, entry, held, nativeOn, null)
       }
-      return withOrcaRules(sessionId, entry, held, {
+      return withOrcaRules(sessionId, entry, held, nativeOn, {
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
         given: withNoteGiven(unanswered, () =>

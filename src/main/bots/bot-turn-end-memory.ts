@@ -53,29 +53,24 @@ export function endBotTurnMemory(
   }
   const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
   update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null })
-  if (isNativeMemoryEnabled && !isNativeMemoryEnabled(entry.botId)) {
+  if (!entry.nativeMemoryOn || isNativeMemoryEnabled?.(entry.botId) === false) {
+    // Keep the source window open until an enabled turn reconciles MEMORY.md.
     return (async () => {
-      const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
-      const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
-      const journal = await readItems(since)
-      const { items } = journal
-      const turn = since === null ? items : items.filter((item) => item.sequence > since)
-      const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-      const botWroteSoul =
-        since !== null &&
-        turnRows(journal, turnId, turn).some(({ body }) =>
-          writesHomeFile(body, entry.folder, 'SOUL.md')
-        )
-      update(sessionId, {
-        scannedThrough: scanned,
-        ...(botWroteSoul ? { soul: fingerprint(soul) } : {})
-      })
+      const journal = await readItems(null)
+      const rows = turnRows(journal, turnId, journal.items)
+      if (rows.some(({ body }) => writesHomeFile(body, entry.folder, 'SOUL.md'))) {
+        const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
+        update(sessionId, { soul: fingerprint(soul) })
+      }
     })().catch(() => {})
   }
   return record
     .after(
       entry.botId,
       async (recorded) => {
+        if (isNativeMemoryEnabled?.(entry.botId) === false) {
+          return undefined
+        }
         const soul = await fs.readText(join(entry.folder, 'SOUL.md'))
         const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
         const journal = await readItems(since)
