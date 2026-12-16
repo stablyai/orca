@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -230,7 +230,11 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
   await Promise.all([
     mkdir(join(anchorRoot, 'reports', 'run-1'), { recursive: true }),
     mkdir(join(anchorRoot, 'loose', 'nested'), { recursive: true }),
+    mkdir(join(anchorRoot, 'anchor-secrets'), { recursive: true }),
+    mkdir(join(anchorRoot, 'git-member', 'docs'), { recursive: true }),
     mkdir(join(taskRoot, 'loose', 'nested'), { recursive: true }),
+    mkdir(join(taskRoot, 'mirrored-link'), { recursive: true }),
+    mkdir(join(taskRoot, 'git-member', 'docs'), { recursive: true }),
     mkdir(companionRoot, { recursive: true }),
     mkdir(outsideRoot, { recursive: true })
   ])
@@ -238,10 +242,16 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
     writeFile(join(anchorRoot, '.env'), 'SECRET=1'),
     writeFile(join(anchorRoot, 'root.html'), '<h1>root</h1>'),
     writeFile(join(anchorRoot, 'reports', 'run-1', 'index.html'), '<h1>report</h1>'),
+    writeFile(join(anchorRoot, 'reports', 'run-1', 'notes.md'), '# Notes'),
     writeFile(join(anchorRoot, 'reports', 'run-1', 'chart.js'), 'export const x = 1'),
     writeFile(join(anchorRoot, 'loose', 'nested', 'index.html'), '<h1>loose</h1>'),
     writeFile(join(anchorRoot, 'loose', 'nested', 'style.css'), 'body{}'),
+    writeFile(join(anchorRoot, 'loose', 'nested', 'secret.css'), '/* secret */'),
+    writeFile(join(anchorRoot, 'anchor-secrets', 'token.txt'), 'ANCHOR_SECRET'),
+    writeFile(join(anchorRoot, 'git-member', 'docs', 'secret.txt'), 'ANCHOR_GIT_SECRET'),
     writeFile(join(taskRoot, 'loose', 'nested', 'local.js'), 'console.log(1)'),
+    writeFile(join(taskRoot, 'mirrored-link', 'index.html'), '<h1>local</h1>'),
+    writeFile(join(taskRoot, 'git-member', 'docs', 'index.html'), '<h1>member</h1>'),
     writeFile(join(companionRoot, 'guide.html'), '<h1>guide</h1>'),
     writeFile(join(companionRoot, 'guide.css'), 'h1{}'),
     writeFile(join(outsideRoot, 'secret.txt'), 'TOP_SECRET')
@@ -253,6 +263,17 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
   await symlink(anchorRoot, join(anchorRoot, 'reports', 'run-1', 'leak-anchor-root'), 'junction')
   await symlink(outsideRoot, join(anchorRoot, 'reports', 'run-1', 'leak-outside-dir'), 'junction')
   await symlink(outsideRoot, join(companionRoot, 'leak-outside-dir'), 'junction')
+  await symlink(join(anchorRoot, 'anchor-secrets'), join(anchorRoot, 'mirrored-link'), 'junction')
+  await symlink(
+    join(anchorRoot, 'anchor-secrets'),
+    join(taskRoot, 'mirrored-link', 'leak'),
+    'junction'
+  )
+  await symlink(
+    join(anchorRoot, 'git-member', 'docs'),
+    join(taskRoot, 'git-member', 'docs', 'leak'),
+    'junction'
+  )
   if (process.platform !== 'win32') {
     await symlink(join(anchorRoot, 'root.html'), join(taskRoot, 'root.html'), 'file')
     await symlink(join(anchorRoot, '.env'), join(taskRoot, '.env'), 'file')
@@ -264,6 +285,16 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
     await symlink(
       join(anchorRoot, 'loose', 'nested', 'style.css'),
       join(taskRoot, 'loose', 'nested', 'style.css'),
+      'file'
+    )
+    await symlink(
+      join(anchorRoot, 'loose', 'nested', 'secret.css'),
+      join(taskRoot, 'loose', 'nested', 'alias.css'),
+      'file'
+    )
+    await symlink(
+      join(anchorRoot, 'git-member', 'docs', 'secret.txt'),
+      join(taskRoot, 'git-member', 'docs', 'secret.txt'),
       'file'
     )
   }
@@ -295,6 +326,14 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
             sourcePath: companionRoot,
             checkoutPath: join(taskRoot, 'shared'),
             relativePath: 'shared'
+          },
+          {
+            memberId: 'm-git',
+            displayName: 'git-member',
+            kind: 'git',
+            sourcePath: join(anchorRoot, 'git-member'),
+            checkoutPath: join(taskRoot, 'git-member'),
+            relativePath: 'git-member'
           }
         ]
       } as ResolvedRuntimeFileWorktree,
@@ -302,7 +341,7 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
     })
   })
 
-  // 1. Directory-symlinked anchor report + sibling asset + chunk read succeed; escapes stay refused.
+  // 1. Directory-symlinked anchor report (HTML + Markdown) + sibling asset + chunk read succeed; escapes stay refused.
   expect(
     await reads.readDocPreviewFile(
       'id:repo-anchor::task',
@@ -312,6 +351,15 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
       []
     )
   ).toEqual({ content: '<h1>report</h1>', isBinary: false })
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'reports/run-1/notes.md',
+      'reports/run-1/notes.md',
+      'reports/run-1',
+      []
+    )
+  ).toEqual({ content: '# Notes', isBinary: false })
   expect(
     await reads.readDocPreviewFile(
       'id:repo-anchor::task',
@@ -384,6 +432,24 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
         []
       )
     ).toEqual({ content: 'console.log(1)', isBinary: false })
+    await expect(
+      reads.readDocPreviewFile(
+        'id:repo-anchor::task',
+        'loose/nested/alias.css',
+        'loose/nested/index.html',
+        'loose/nested',
+        []
+      )
+    ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+    await expect(
+      reads.readDocPreviewFile(
+        'id:repo-anchor::task',
+        'git-member/docs/secret.txt',
+        'git-member/docs/index.html',
+        'git-member/docs',
+        ['']
+      )
+    ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
 
     // 3. Root-level linked HTML cannot implicitly read anchor root secrets until explicitly authorized.
     expect(
@@ -425,4 +491,58 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
       []
     )
   ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+
+  // 5. Anchor-side symlinked directories and Git member checkouts are never mirrored.
+  await expect(
+    reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'mirrored-link/leak/token.txt',
+      'mirrored-link/index.html',
+      'mirrored-link',
+      []
+    )
+  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+  await expect(
+    reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'git-member/docs/leak/secret.txt',
+      'git-member/docs/index.html',
+      'git-member/docs',
+      ['']
+    )
+  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+
+  // 6. On byte-exact Linux filesystems, canonically equivalent NFC/NFD directories stay distinct.
+  if (process.platform === 'linux') {
+    const nfcDir = join(anchorRoot, 'caf\u00e9')
+    const nfdDir = join(anchorRoot, 'cafe\u0301')
+    await Promise.all([mkdir(nfcDir, { recursive: true }), mkdir(nfdDir, { recursive: true })])
+    const [nfcStat, nfdStat] = await Promise.all([stat(nfcDir), stat(nfdDir)])
+    if (nfcStat.ino !== nfdStat.ino) {
+      await Promise.all([
+        writeFile(join(nfcDir, 'index.html'), '<h1>nfc</h1>'),
+        writeFile(join(nfdDir, 'secret.txt'), 'NFD_SECRET'),
+        symlink(nfcDir, join(taskRoot, 'caf\u00e9'), 'dir'),
+        symlink(nfdDir, join(nfcDir, 'nfd-leak'), 'dir')
+      ])
+      expect(
+        await reads.readDocPreviewFile(
+          'id:repo-anchor::task',
+          'caf\u00e9/index.html',
+          'caf\u00e9/index.html',
+          'caf\u00e9',
+          []
+        )
+      ).toEqual({ content: '<h1>nfc</h1>', isBinary: false })
+      await expect(
+        reads.readDocPreviewFile(
+          'id:repo-anchor::task',
+          'caf\u00e9/nfd-leak/secret.txt',
+          'caf\u00e9/index.html',
+          'caf\u00e9',
+          []
+        )
+      ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+    }
+  }
 })
