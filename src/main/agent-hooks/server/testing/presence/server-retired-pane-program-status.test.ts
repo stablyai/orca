@@ -86,7 +86,7 @@ it('revives a retired pane only on a running program report written after the fi
   }
 })
 
-it('replaces the ended agent’s row, and keeps that agent’s late exit proof and hooks out', async () => {
+it('replaces only an ended agent’s row, and keeps that agent’s late exit proof and hooks out', async () => {
   let proveExit: (verdict: 'exited') => void = () => {}
   probe.mockImplementation(() => new Promise((resolve) => (proveExit = resolve)))
   const turn = (session: string, pid: number) =>
@@ -121,4 +121,15 @@ it('replaces the ended agent’s row, and keeps that agent’s late exit proof a
   server.retireProcessAuthority(PANE, { confirmedExit: true })
   ingestProgramStatusOsc(server, report('state=idle:app=dsh-tui'))
   expect(shown()).toEqual([{ agent: 'dsh', state: 'done', ...own }])
+
+  // A resume Orca types into the retired pane names its conversation first: that row is the run's own.
+  server.recordLaunchResumeIdentity({
+    paneKey: PANE,
+    worktreeId: 'wt-1',
+    agentType: 'dsh',
+    providerSession: { key: 'session_id', id: 'resumed' },
+    launchedAt: Date.now() + 1
+  })
+  ingestProgramStatusOsc(server, report('state=working:app=dsh-tui'))
+  expect(shown()).toEqual([{ agent: 'dsh', state: 'working', session: 'resumed' }])
 })
