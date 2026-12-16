@@ -1,6 +1,5 @@
 import type { AutomationUsageInput } from '../../../shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '../../../shared/automations/history/automation-run'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
 /** Every provider session id the chat has had, oldest first, when it runs that provider. */
@@ -16,19 +15,6 @@ export function chatProviderSessionIds(
   return record?.provider === provider
     ? [...new Set(record.providerHandleChain.map((link) => link.handle.nativeId))]
     : []
-}
-
-/** The account home a chat pinned through `variable`, from its record on this host. */
-export function chatAccountHome(
-  chatSessionId: string | null | undefined,
-  variable: string
-): string | null {
-  const home = chatSessionId
-    ? readAgentSessionRecordStore()?.getRecord(chatSessionId)?.accountHome
-    : undefined
-  return home && isLegacyAgentSessionAccountHome(home) && home.variable === variable
-    ? home.path
-    : null
 }
 
 export function unavailableAgentUsage(
