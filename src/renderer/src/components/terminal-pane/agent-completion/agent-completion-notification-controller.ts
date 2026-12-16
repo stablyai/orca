@@ -13,7 +13,7 @@ import {
   createAuthBlockQuietGate
 } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { hookCompletionTitle } from './agent-completion-hook-title'
-import { announceRefusal, reportHookRefusal } from './agent-completion-announce-refusal'
+import * as announce from './agent-completion-announce-refusal'
 import {
   carryHookAgent,
   completionIdentityFor,
@@ -84,8 +84,9 @@ export function createAgentCompletionNotificationController({
     )
   }
 
+  // Why: a restatement that names (or omits) the agent is the same needs-input, not a second one.
   function hookAttentionToken(payload: AgentCompletionStatusSnapshot): string {
-    const identity = hookCompletionIdentity(payload)
+    const identity = hookCompletionIdentity({ ...payload, agentType: undefined })
     if (identity) {
       return `identity:${identity}`
     }
@@ -93,7 +94,6 @@ export function createAgentCompletionNotificationController({
       'turn',
       String(state.currentTurn),
       payload.state,
-      payload.agentType ?? '',
       payload.toolName ?? '',
       payload.toolInput ?? '',
       payload.prompt
@@ -134,12 +134,8 @@ export function createAgentCompletionNotificationController({
     )
   }
 
-  const refusal = (freshWorkingGates: boolean) =>
-    announceRefusal(
-      freshWorkingGates && state.requiresFreshWorking,
-      options.isLive,
-      processState.hasAgentRunEvidence
-    )
+  const refusal = (fresh: boolean) =>
+    announce.announceRefusal(fresh && state.requiresFreshWorking, options.isLive, processState)
 
   const canAnnounceCompletion = (): boolean => refusal(true) === null
 
@@ -159,7 +155,11 @@ export function createAgentCompletionNotificationController({
       return false
     }
     if (
-      reportHookRefusal(source === 'hook' ? options : null, 'completion', refusal(true)) !== null ||
+      announce.reportHookRefusal(
+        source === 'hook' ? options : null,
+        'completion',
+        refusal(true)
+      ) !== null ||
       state.lastCompletedTurn === state.currentTurn
     ) {
       return false
@@ -238,9 +238,9 @@ export function createAgentCompletionNotificationController({
     return true
   }
 
-  const canDispatchAttention = (): boolean =>
-    Boolean(options.dispatchAttention) &&
-    reportHookRefusal(options, 'attention', refusal(false)) === null
+  const reportAttentionRefusal = announce.createAttentionRefusalReporter(options)
+  const canDispatchAttention = (token: string): boolean =>
+    Boolean(options.dispatchAttention) && reportAttentionRefusal(token, refusal(false)) === null
 
   const authAttention = createAuthBlockQuietGate<AgentCompletionStatusSnapshot>({
     readCurrent: options.readCurrentAgentStatus,
@@ -249,11 +249,8 @@ export function createAgentCompletionNotificationController({
   })
 
   function deliverAttention(payload: AgentCompletionStatusSnapshot): void {
-    if (!canDispatchAttention()) {
-      return
-    }
     const token = hookAttentionToken(payload)
-    if (token === state.lastAttentionToken) {
+    if (token === state.lastAttentionToken || !canDispatchAttention(token)) {
       return
     }
     state.lastAttentionToken = token
@@ -266,7 +263,8 @@ export function createAgentCompletionNotificationController({
   }
 
   function dispatchAttention(payload: AgentCompletionStatusSnapshot): void {
-    if (hookAttentionToken(payload) === state.lastAttentionToken || !canDispatchAttention()) {
+    const token = hookAttentionToken(payload)
+    if (token === state.lastAttentionToken || !canDispatchAttention(token)) {
       return
     }
     authAttention.submit(payload)

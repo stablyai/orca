@@ -353,4 +353,51 @@ describe('a window minimized before the first prompt', () => {
     ])
     dispose()
   })
+
+  it('reports a restated refused needs-input once', async () => {
+    resetAgentHookCompletionNotificationCoordinators()
+    const dispose = installMirror()
+    await vi.advanceTimersByTimeAsync(0)
+    const stream = mirrorStreams()[0]!
+    inventory(stream, 1, untyped(surface(doneAt(PRIOR_END))))
+    await vi.advanceTimersByTimeAsync(0)
+    const blocked = { state: 'blocked', toolName: 'Bash', stateStartedAt: TURN_END } as const
+    for (let version = 2; version <= 7; version += 1) {
+      liveUpdate(stream, version, untyped(surface({ ...blocked, updatedAt: TURN_END + version })))
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(refusals()).toEqual([
+      expect.objectContaining({
+        cause: 'hook-attention-refused',
+        reason: 'no-agent-evidence',
+        paneKey: PANE_KEY
+      })
+    ])
+    dispose()
+  })
+
+  for (const [first, then] of [
+    ['untyped', 'claude'],
+    ['claude', 'untyped']
+  ] as const) {
+    it(`one needs-input alert when a ${first} woken row is restated live as ${then}`, async () => {
+      const dispose = await startedThenHiddenBeforeFirstPrompt()
+      await hostRaisesAttention()
+      const woken = mirrorStreams()[1]!
+      const blocked = { state: 'blocked', toolName: 'Bash', stateStartedAt: TURN_END } as const
+      const row = (agent: 'untyped' | 'claude', updatedAt: number) => {
+        const tab = surface({ ...blocked, updatedAt })
+        return agent === 'untyped' ? untyped(tab) : tab
+      }
+      inventory(woken, 2, row(first, TURN_END))
+      await vi.advanceTimersByTimeAsync(8_000)
+      liveUpdate(woken, 3, row(then, TURN_END + 8_000))
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(dispatch).toHaveBeenCalledTimes(1)
+      expect(dispatch.mock.calls[0]![1].agentStatusSnapshot).toMatchObject({ state: 'blocked' })
+      dispose()
+    })
+  }
 })

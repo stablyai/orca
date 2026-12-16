@@ -8,7 +8,7 @@ import type {
 export function announceRefusal(
   requiresFreshWorking: boolean,
   isLive: () => boolean,
-  hasAgentRunEvidence: boolean
+  process: { hasAgentRunEvidence: boolean }
 ): HookDispatchRefusal | null {
   if (requiresFreshWorking) {
     return 'fresh-working'
@@ -16,7 +16,7 @@ export function announceRefusal(
   if (!isLive()) {
     return 'not-live'
   }
-  return hasAgentRunEvidence ? null : 'no-agent-evidence'
+  return process.hasAgentRunEvidence ? null : 'no-agent-evidence'
 }
 
 /** Why: a refused hook end or needs-input was silent, so a lost alert could not be traced. */
@@ -29,4 +29,18 @@ export function reportHookRefusal(
     options?.onHookDispatchRefused?.(kind, refusal)
   }
   return refusal
+}
+
+/** Why: a refused needs-input restated many times is one refusal, so report it once per token. */
+export function createAttentionRefusalReporter(
+  options: Pick<AgentCompletionCoordinatorOptions, 'onHookDispatchRefused'>
+): (token: string, refusal: HookDispatchRefusal | null) => HookDispatchRefusal | null {
+  let lastRefusedToken: string | null = null
+  return (token, refusal) => {
+    if (refusal !== null && token !== lastRefusedToken) {
+      lastRefusedToken = token
+      reportHookRefusal(options, 'attention', refusal)
+    }
+    return refusal
+  }
 }

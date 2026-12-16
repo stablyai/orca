@@ -182,12 +182,7 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
     },
     dispatchAttention: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {
-        finishDrops.recordHookDispatchRefused(
-          'attention',
-          'hook-lane-disabled',
-          worktreeId,
-          paneKey
-        )
+        finishDrops.recordHookLaneDisabled(worktreeId, paneKey)
         return
       }
       // Native settings call this task complete, but snapshot state must label the alert needs input.
