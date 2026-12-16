@@ -11,9 +11,9 @@ import {
 } from './mobile-native-chat-item-read'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
-import { mobileNativeChatActivityJoinMargins } from '../messages/mobile-native-chat-activity-join'
+import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
+import { mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
 import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativeChatAnswerProse'
-import type { NativeChatActivityJoin } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
 import {
   resolveMobileNativeChatRowProps,
   type MobileNativeChatRowLookups
@@ -35,8 +35,8 @@ type Recovery = MobileNativeChatVisualSource & {
 export type MobileNativeChatRowContentProps = ComponentProps<typeof MobileNativeChatMessage> & {
   scope: string
   turnDiff?: NativeChatTurnDiff
-  /** The sides where this activity row touches another. */
-  activityJoin?: NativeChatActivityJoin
+  /** The list's gap above the row. */
+  rowGap?: number
   inAutomationTurn?: true
   inActingTurn?: true
   source: Recovery | null
@@ -53,7 +53,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
   source,
   scope: _scope,
   turnDiff,
-  activityJoin,
+  rowGap,
   inAutomationTurn,
   inActingTurn,
   ...props
@@ -73,6 +73,11 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
       }
     }
   }, [source])
+  const { message } = props
+  // Mail a request card already shows draws nothing, so it keeps no gap either.
+  const folded = useMobileFoldedIntoBotRequest(
+    message.role === 'user' || message.agentStart ? message.from : undefined
+  )
   const quietTurn = useMemo(
     () => ({ inAutomationTurn: inAutomationTurn === true, inActingTurn: inActingTurn === true }),
     [inAutomationTurn, inActingTurn]
@@ -82,14 +87,30 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
       {/* Always this View, so a row a new one joins keeps its mounted content. It carries the
           row's tag because the reading place reads it on the row box's direct children. */}
       <View
-        style={mobileNativeChatActivityJoinMargins(activityJoin, props.message)}
+        style={rowGap && !folded ? { paddingTop: rowGap } : undefined}
         testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}
       >
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
           <MobileNativeChatMessage {...props} />
         </MobileNativeChatQuietTurnContext.Provider>
       </View>
-      {turnDiff ? <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} /> : null}
+      {turnDiff ? (
+        <View
+          style={{
+            paddingTop: mobileNativeChatTurnDiffGap({
+              message,
+              hidden: (props.foldedAway === true && !props.receipt) || props.joinsWorkRun === true,
+              bar: props.turnStatus ? (props.turnStatusAbove ? 'above' : 'below') : undefined,
+              receipt: props.receipt !== undefined,
+              workRun: props.workRun,
+              actions: message.role === 'assistant' && !props.withoutMeta,
+              liveReasoning: props.reasoningIsLive === true
+            })
+          }}
+        >
+          <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} />
+        </View>
+      ) : null}
     </MobileNativeChatItemSourceContext.Provider>
   )
 }, equalMobileNativeChatRowContent)
