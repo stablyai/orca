@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotRef } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { useBotItemWaitDraft } from './BotItemStatusNoteDialog'
 import { botItemDraftRecovery } from './bot-item-comment-draft'
 import type { BotItemViewRead } from './use-bot-item-view'
 
@@ -18,21 +20,39 @@ export function BotItemViewNotice({
   bot,
   uid,
   view,
-  previousBot
+  previousBot,
+  recoverWait
 }: {
   bot: BotRef
   uid: string
   view: BotItemViewRead
   previousBot?: BotRef
+  recoverWait: (item: BotItem, text: string) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
+  const draft = useBotItemWaitDraft()
   if (view.deleted) {
     return <BotItemDeletedNotice />
   }
-  if (!view.refreshed || view.failed || !view.item) {
+  const { item } = view
+  if (!view.refreshed || view.failed || item?.uid !== uid || item.owner.botId !== bot.id) {
     return null
   }
-  const recovery = botItemDraftRecovery(bot, uid, view.item, view.events, previousBot)
-  return recovery ? <BotItemDraftRecovery recovery={recovery} /> : null
+  const recovery = botItemDraftRecovery(bot, uid, item, view.events, previousBot)
+  const source = draft?.noting.owners.get(uid)
+  return (
+    <>
+      {recovery ? <BotItemDraftRecovery recovery={recovery} /> : null}
+      {source && source !== botRefKey(bot) && draft?.text.trim() ? (
+        <DraftNotice onRecover={() => recoverWait(item, draft.text)}>
+          {t(
+            'bots.items.wait.previousDraft',
+            'You have an unsent Waiting note from before reassignment.'
+          )}
+        </DraftNotice>
+      ) : null}
+    </>
+  )
 }
 
 function BotItemDraftRecovery({
@@ -43,16 +63,29 @@ function BotItemDraftRecovery({
   const t = useTranslate()
   const available = useSyncExternalStore(recovery.subscribe, recovery.available)
   return available ? (
+    <DraftNotice onRecover={recovery.recover}>
+      {t(
+        'bots.items.comment.previousDraft',
+        'You have an unsent comment from before reassignment.'
+      )}
+    </DraftNotice>
+  ) : null
+}
+
+function DraftNotice({
+  children,
+  onRecover
+}: {
+  children: React.ReactNode
+  onRecover: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
     <div className="flex items-center gap-2 px-3.5 py-1.5 text-xs text-muted-foreground">
-      <span className="min-w-0 flex-1">
-        {t(
-          'bots.items.comment.previousDraft',
-          'You have an unsent comment from before reassignment.'
-        )}
-      </span>
-      <Button variant="outline" size="xs" onClick={recovery.recover}>
+      <span className="min-w-0 flex-1">{children}</span>
+      <Button variant="outline" size="xs" onClick={onRecover}>
         {t('bots.items.comment.recoverDraft', 'Recover draft')}
       </Button>
     </div>
-  ) : null
+  )
 }

@@ -33844,6 +33844,7 @@
       },
       "readMoreClosedFailed": "Reading more Closed items failed",
       "wait": {
+        "previousDraft": "You have an unsent Waiting note from before reassignment.",
         "titleOne": "What is {{title}} waiting on?",
         "titleMany": "What are {{count}} items waiting on?",
         "placeholder": "Waiting on",

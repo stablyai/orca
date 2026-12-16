@@ -112,7 +112,7 @@ export function BotItemView({
       bot={bot}
       view={view}
       item={item}
-      notice={<BotItemViewNotice bot={bot} uid={uid} view={view} previousBot={previousBot} />}
+      address={{ uid, previousBot }}
       deleted={deleted}
       takeFocus={takeFocus}
       commentRef={commentRef}
@@ -161,6 +161,7 @@ export function BotItemBody({
   bot: viewBot,
   view,
   item,
+  address,
   notice,
   deleted = false,
   takeFocus,
@@ -170,6 +171,7 @@ export function BotItemBody({
   bot: Bot
   view: BotItemViewRead
   item: BotItem
+  address?: { uid: string; previousBot?: BotRef }
   notice?: React.ReactNode
   /** Gone from the host: shown as last read, with no status or comment. */
   deleted?: boolean
@@ -286,7 +288,11 @@ export function BotItemBody({
       className="flex min-h-0 flex-1 flex-col outline-none"
       {...links.paneProps}
     >
-      {notice}
+      {address ? (
+        <BotItemViewNotice bot={viewBot} {...address} view={view} recoverWait={notes.recover} />
+      ) : (
+        notice
+      )}
       {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>

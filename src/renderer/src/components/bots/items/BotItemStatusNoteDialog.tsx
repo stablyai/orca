@@ -1,5 +1,5 @@
 // Waiting asks what it waits on; every other move, Cancel too, happens at once.
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { toast } from 'sonner'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -32,6 +32,30 @@ type BotItemNoting = {
   text?: string
 }
 
+type WaitDraft = { noting: BotItemNoting; text: string }
+const WaitDraftContext = createContext<WaitDraft | null>(null)
+const SetWaitDraftContext = createContext<React.Dispatch<
+  React.SetStateAction<WaitDraft | null>
+> | null>(null)
+
+/** Scoped to one host and item, so a change of bot can close the dialog without losing its text. */
+export function BotItemWaitDraftScope({
+  children
+}: {
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [draft, setDraft] = useState<WaitDraft | null>(null)
+  return (
+    <SetWaitDraftContext value={setDraft}>
+      <WaitDraftContext value={draft}>{children}</WaitDraftContext>
+    </SetWaitDraftContext>
+  )
+}
+
+export function useBotItemWaitDraft(): WaitDraft | null {
+  return useContext(WaitDraftContext)
+}
+
 /** Waiting asks for a note first. Check every item's opening owner before sending any notes. */
 export function useBotItemStatusNotes(
   bot: BotRef | ((item: BotItem) => BotRef | null),
@@ -39,6 +63,9 @@ export function useBotItemStatusNotes(
 ) {
   const t = useTranslate()
   const [noting, setNoting] = useState<BotItemNoting | null>(null)
+  const setDraft = useContext(SetWaitDraftContext)
+  const discard = (opening: BotItemNoting | null) =>
+    setDraft?.((draft) => (draft?.noting === opening ? null : draft))
   const move = useLatestHandler(
     async (
       items: readonly BotItem[],
@@ -64,6 +91,9 @@ export function useBotItemStatusNotes(
           )
         )
         clearSelection?.()
+        if (to === 'waiting') {
+          discard(noting)
+        }
       } catch (error) {
         if (error instanceof BotItemOwnerChanged) {
           clearSelection?.()
@@ -74,14 +104,24 @@ export function useBotItemStatusNotes(
   )
   return {
     move,
+    recover: (item: BotItem, text: string) => {
+      const items = [item]
+      const opening = { items, owners: botItemOwnerKeys(botItemsByBot(items, bot)), text }
+      setNoting(opening)
+      setDraft?.({ noting: opening, text })
+    },
     dialog: (
       <BotItemStatusNoteDialog
         noting={noting}
+        onEdit={(opening, text) => setDraft?.({ noting: opening, text })}
         onDone={({ items, owners }, note) => {
           setNoting(null)
           void move(items, 'waiting', note, owners)
         }}
-        onClose={() => setNoting(null)}
+        onClose={() => {
+          discard(noting)
+          setNoting(null)
+        }}
       />
     )
   }
@@ -89,11 +129,13 @@ export function useBotItemStatusNotes(
 
 function BotItemStatusNoteDialog({
   noting,
+  onEdit,
   onDone,
   onClose
 }: {
   /** Null while closed. */
   noting: BotItemNoting | null
+  onEdit: (noting: BotItemNoting, text: string) => void
   onDone: (noting: BotItemNoting, note: string) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -134,7 +176,12 @@ function BotItemStatusNoteDialog({
             value={note}
             maxLength={BOT_ITEM_LIMITS.wait}
             placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => {
+              setNote(event.target.value)
+              if (noting) {
+                onEdit(noting, event.target.value)
+              }
+            }}
           />
         </form>
         <DialogFooter>

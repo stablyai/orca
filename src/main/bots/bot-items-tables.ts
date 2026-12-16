@@ -171,9 +171,9 @@ export class BotItemsTables {
     return this.keeps
   }
 
-  protected requireItem(uid: string): BotItemRecord {
+  protected requireItem(uid: string, expectedBotId?: string): BotItemRecord {
     const item = this.get(uid)
-    if (!item) {
+    if (!item || (expectedBotId !== undefined && item.ownerBotId !== expectedBotId)) {
       throw new BotItemError('not_found', 'No such item.')
     }
     return item

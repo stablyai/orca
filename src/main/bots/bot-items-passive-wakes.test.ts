@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import { BotItemsStore } from './bot-items-store'
@@ -37,6 +37,44 @@ function addItem(
 }
 
 describe('passive ORCA:ITEMS wake suppression', () => {
+  it('rolls back Waiting and Snooze batches when a resolved item changes bots before the write', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const store = openStore()
+    const uids = [addItem(store), addItem(store)]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a rejected write needs only the owner gate and the real store.
+    const context = {
+      caller: 'local',
+      runtime: { bots: { assertEnabled: () => {} }, botItems: { store: () => store } }
+    } as never
+    const status = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.status')!
+    const snooze = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.snooze')!
+    const waiting = status.handler(
+      { botId: BOT.botId, items: uids, status: 'waiting', note: 'Private note' },
+      context
+    )
+    const hiding = snooze.handler(
+      {
+        botId: BOT.botId,
+        items: uids.map((item) => ({ item, othersLastEventId: 'e2' })),
+        until: NOW + 60_000
+      },
+      context
+    )
+    // Both handlers have read the original rows and yielded before entering their transactions.
+    store.reassign(uids[1]!, { kind: 'bot', botId: 'bot-2', name: 'Release' }, OWNER)
+    await expect(waiting).rejects.toMatchObject({ code: 'not_found' })
+    await expect(hiding).rejects.toMatchObject({ code: 'not_found' })
+    for (const uid of uids) {
+      expect(store.get(uid)).toMatchObject({ status: 'working', snoozedUntil: null })
+    }
+    expect(store.owedMail(0).mails.flatMap((m) => m.changes.map((c) => c.event.kind))).toEqual([
+      'reassigned'
+    ])
+  })
+
   it('suppresses repeated waiting->waiting note-only updates while keeping Activity and waking on first wait or mixed comment', () => {
     const store = openStore()
     const uid = addItem(store)

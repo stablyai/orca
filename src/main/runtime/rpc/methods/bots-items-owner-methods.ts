@@ -174,19 +174,18 @@ const STATUS = defineMethod({
   handler: async (params, context) => {
     const actor = ownerActor(context)
     const { botItems } = context.runtime
-    const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
+    const { items, ...resolved } = await readOwnerStatusCloseInputs(
       botItems,
       params,
       assertItemsOfBot
     )
     const result = await botItems.store().ownerStatus(
       {
-        uids,
+        ...resolved,
         to: params.status,
         ...(params.reason !== undefined ? { reason: params.reason } : {}),
         ...(params.note !== undefined ? { note: params.note } : {}),
-        ...(params.comment !== undefined ? { comment: params.comment } : {}),
-        ...(inactiveWorkLinks ? { inactiveWorkLinks } : {})
+        ...(params.comment !== undefined ? { comment: params.comment } : {})
       },
       actor
     )
@@ -234,6 +233,7 @@ const SNOOZE = defineMethod({
       {
         items: items.map((item, index) => ({
           uid: item.uid,
+          expectedBotId: item.ownerBotId,
           othersLastEventId: parseBotItemEventId(params.items[index]!.othersLastEventId) ?? 0
         })),
         until: params.until

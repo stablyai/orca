@@ -36,7 +36,7 @@ export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: b
 
 export type BotItemOwnerSnoozeInput = {
   /** Each item with the newest event by anyone but the owner that the owner's view showed. */
-  items: readonly { uid: string; othersLastEventId: number }[]
+  items: readonly { uid: string; expectedBotId?: string; othersLastEventId: number }[]
   /** Null brings the items back. */
   until: number | null
 }
@@ -215,7 +215,7 @@ export class BotItemsOwner extends BotItemsWrites {
     actor: BotItemOwnerActor,
     now: number
   ): BotItemOwnerOutcome {
-    const item = this.requireItem(uid)
+    const item = this.requireItem(uid, input.expectedBotIds?.[uid])
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null
@@ -251,8 +251,8 @@ export class BotItemsOwner extends BotItemsWrites {
       throw new BotItemError('invalid_argument', 'Snooze until a time within the next year.')
     }
     return this.transaction(() => ({
-      items: input.items.map(({ uid, othersLastEventId }) => {
-        const item = this.requireItem(uid)
+      items: input.items.map(({ uid, expectedBotId, othersLastEventId }) => {
+        const item = this.requireItem(uid, expectedBotId)
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }
