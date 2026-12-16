@@ -16,7 +16,7 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import {
   isBusyAgentStatusRow,
   mcpTerminalAgent,
-  mcpRestartClaudeResumeFolder,
+  mcpRestartClaudeLaunch,
   sessionHolderKey,
   type StaleTerminal
 } from './mcp-stale-terminal-pane-state'
@@ -283,20 +283,17 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
         const { pty, pane, session } = next
         const claudeProviderSession = claudeSession(next)
         const settings = this.store?.getSettings()
-        const claudeResumeFolder =
-          claudeProviderSession && claudeFolders && settings
-            ? mcpRestartClaudeResumeFolder(
-                claudeProviderSession,
-                this.currentClaudeRestartNote(pty),
-                claudeFolders,
-                settings
-              )
-            : undefined
+        const claudeLaunch = mcpRestartClaudeLaunch(
+          claudeProviderSession,
+          this.currentClaudeRestartNote(pty),
+          claudeFolders,
+          settings
+        )
         // Last before the stop: earlier restarts take seconds, in which this pane's agent can start
         // working, exit, form an Agent Team, move to another conversation, or the list can change back.
         const result = await this.restartAgentPaneInPlace(
           pty.ptyId,
-          { ...session!, ...(claudeResumeFolder && { claudeResumeFolder }) },
+          { ...session!, ...claudeLaunch },
           async () => {
             const current = this.ptysById.get(pty.ptyId)
             const agent = current ? mcpTerminalAgent(current, pane) : null

@@ -6,9 +6,42 @@ import {
   getManagedAccountDisplayName,
   type ManagedAccountDisplayNames
 } from '../../../shared/agent-accounts/managed-account-display-names'
-import type { ClaudeFolderLogin } from '../sign-in/claude-account-folder'
+import { isSameClaudeLogin, type ClaudeFolderLogin } from '../sign-in/claude-account-folder'
 
-export function observedClaudeManagedLogin(
+/** An account folder's login, recording what Claude changed about it (an organization's name, say).
+ *  A terminal's `/login` as someone else never renames the account: that would lose one login from
+ *  the list or show another twice, so the folder reads as signed out until it signs in as itself. */
+export function observedClaudeFolderLogin(
+  account: ClaudeManagedAccount,
+  login: ClaudeFolderLogin | null,
+  store: {
+    accounts: () => ClaudeManagedAccount[]
+    save: (accounts: ClaudeManagedAccount[]) => void
+    saved: () => ClaudeManagedAccount | undefined
+    evict: () => void
+  }
+): { login: ClaudeFolderLogin; saved: ClaudeManagedAccount } | null {
+  if (!login || !isSameClaudeLogin(account, login)) {
+    return null
+  }
+  const observed = observedClaudeManagedLogin(store.accounts(), account, login)
+  if (!observed) {
+    return { login, saved: account }
+  }
+  try {
+    store.save(observed)
+  } catch (error) {
+    console.warn('[claude-accounts] Could not save the observed login:', error)
+  }
+  // Settings can commit before a listener throws.
+  const saved = store.saved() ?? account
+  if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
+    store.evict()
+  }
+  return { login, saved }
+}
+
+function observedClaudeManagedLogin(
   accounts: ClaudeManagedAccount[],
   account: ClaudeManagedAccount,
   login: ClaudeFolderLogin

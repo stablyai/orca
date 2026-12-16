@@ -6,11 +6,15 @@ import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { isSameClaudeLogin } from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 
 /** Usage reads use the same login route as account launches. */
 export function claudeAccountUsagePreparation(
-  router: Pick<ClaudeProfileRouter, 'coveredBySystemDefault' | 'systemDefaultHome' | 'accountHome'>,
+  router: Pick<
+    ClaudeProfileRouter,
+    'coveredBySystemDefault' | 'systemDefaultHome' | 'accountHome' | 'accountLogin' | 'savedAccount'
+  >,
   accountId: string
 ): ClaudeRuntimeAuthPreparation {
   if (
@@ -27,11 +31,18 @@ export function claudeAccountUsagePreparation(
     }
   }
   const home = router.accountHome(accountId)
+  const saved = router.savedAccount(accountId)
+  const login = router.accountLogin(accountId)
   return {
     configDir: home,
     envPatch: { CLAUDE_CONFIG_DIR: home },
     provenance: `profile:${accountId}`,
-    readingAccount: { accountId, runtime: 'host', wslDistro: null }
+    readingAccount: { accountId, runtime: 'host', wslDistro: null },
+    // A folder now holding another login would cache that login's usage under this account; it
+    // reads again once the folder signs in as the saved account.
+    ...(saved && login && !isSameClaudeLogin(saved, login)
+      ? { usageError: 'Sign in again to use this account.' }
+      : {})
   }
 }
 
