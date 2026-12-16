@@ -1,6 +1,9 @@
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
-import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
+import {
+  resolveDefaultBaseRefViaExec,
+  type GitExec
+} from '../../../shared/git/refs/git-default-base-ref'
 import { localBranchHasNoUnmergedChanges } from '../../git/refs/resolution/local-branch-merge-proof'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -20,16 +23,20 @@ import {
   WorkspaceCleanupScanCancelledError,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
-
-type CleanupGit = (argv: string[]) => Promise<{ stdout: string }>
+import {
+  compareCleanupBase,
+  createTrackedCleanupDefault,
+  type CleanupBase
+} from './workspace-cleanup-tracked-default'
 
 /** One scan's branch lookups for a repo: `refs/heads` and `refs/remotes` are shared by all of its worktrees. */
 export type WorkspaceCleanupRepoRefs = {
   defaultBaseRef: () => Promise<string | null>
+  trackedDefault: (branch: string, oid: string) => Promise<string | null>
   commitOid: (qualifiedRef: string) => Promise<string | null>
 }
 
-function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
+function cleanupGit(cwd: string, signal: AbortSignal | undefined): GitExec {
   const env = offlineGitEnv()
   return (argv) =>
     gitExecFileAsync(argv, {
@@ -47,9 +54,15 @@ export function createWorkspaceCleanupRepoRefs(
 ): WorkspaceCleanupRepoRefs {
   const git = cleanupGit(repo.path, signal)
   let defaultBaseRef: Promise<string | null> | undefined
+  const readDefault = () => (defaultBaseRef ??= resolveDefaultBaseRefViaExec(git))
   const commitOids = new Map<string, Promise<string | null>>()
   return {
-    defaultBaseRef: () => (defaultBaseRef ??= resolveDefaultBaseRefViaExec(git)),
+    defaultBaseRef: readDefault,
+    trackedDefault: createTrackedCleanupDefault(
+      git,
+      repo.gitRemoteIdentity?.remoteName,
+      readDefault
+    ),
     commitOid: (qualifiedRef) => {
       let oid = commitOids.get(qualifiedRef)
       if (!oid) {
@@ -125,40 +138,37 @@ async function readMergeEvidence(
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   const gitCwd = missingCheckout ? repo.path : worktree.path
   const git = cleanupGit(gitCwd, signal)
-  const baseOid = await resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs)
+  const base = await resolveWorkspaceCleanupBase(worktree, repo, repoRefs)
   // Read HEAD now: the listing's head can predate an agent's newest commit.
   const headOid = missingCheckout
     ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
     : await resolveCommitOid(git, 'HEAD')
-  if (!baseOid || !headOid) {
-    return undefined
-  }
-  const aheadOfDefault = Number.parseInt(
-    (await git(['rev-list', '--count', `${baseOid}..${headOid}`])).stdout.trim(),
-    10
-  )
-  if (!Number.isFinite(aheadOfDefault)) {
+  if (!base || !headOid) {
     return undefined
   }
   const branchName = worktree.branch.replace(/^refs\/heads\//, '')
-  // The proof reads the branch ref, so it only speaks for HEAD while HEAD is still that branch.
-  // Prove against the target alone: the default target list includes the worktree's HEAD, the branch itself.
+  // Verify that the worktree's HEAD is still the listed branch before using its tip.
   let branchAtHead: Promise<boolean> | undefined
   const isBranchAtHead = (): Promise<boolean> =>
     (branchAtHead ??=
       branchName.length > 0
         ? resolveCommitOid(git, `refs/heads/${branchName}`).then((oid) => oid === headOid)
         : Promise.resolve(false))
+  const { target, aheadOfDefault } = await compareCleanupBase(git, base, headOid, isBranchAtHead)
+  if (!Number.isFinite(aheadOfDefault)) {
+    return undefined
+  }
   const headLandedIn = async (targetOid: string): Promise<boolean> =>
     (await isBranchAtHead()) &&
     localBranchHasNoUnmergedChanges({
       cwd: gitCwd,
       branchName,
+      branchOid: headOid,
       targetRefs: [targetOid],
       refreshRemoteTargets: false,
       options: { signal }
     })
-  const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
+  const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(target))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
   const reviewContainsHead =
@@ -166,16 +176,18 @@ async function readMergeEvidence(
     [review.headSha, review.confirmedContainedHeadOid].some(
       (oid) => oid?.trim().toLowerCase() === head
     )
+  // Deletion still checks the local base, even if its upstream already contains HEAD.
+  const verifiedHead =
+    reviewContainsHead &&
+    (aheadOfDefault > 0 || target !== base.recorded) &&
+    (await isBranchAtHead())
   const mergedReview =
     review?.state === 'merged'
       ? {
           number: review.number,
           provider: 'github' as const,
           containsHead: reviewContainsHead,
-          // aheadOfDefault === 0 already lands via Git ancestry; skip extra branch ref reads on already-merged rows.
-          ...(reviewContainsHead && aheadOfDefault > 0 && (await isBranchAtHead())
-            ? { headOid }
-            : {})
+          ...(verifiedHead ? { headOid } : {})
         }
       : undefined
   const closedReview =
@@ -205,32 +217,32 @@ async function readMergeEvidence(
 }
 
 /** First resolvable of worktree base, project base, repo default; a pinned OID is not a branch the work could land in. */
-export async function resolveWorkspaceCleanupBaseOid(
+export async function resolveWorkspaceCleanupBase(
   worktree: Worktree,
   repo: Repo,
   repoRefs: WorkspaceCleanupRepoRefs
-): Promise<string | null> {
+): Promise<CleanupBase | null> {
   const branchName = worktree.branch.replace(/^refs\/heads\//, '')
   for (const candidate of [worktree.baseRef, repo.worktreeBaseRef]) {
     const ref = candidate?.trim()
     if (!ref || isFullGitObjectId(ref)) {
       continue
     }
-    const oid = await resolveBranchBaseOid(repoRefs, ref, branchName)
-    if (oid) {
-      return oid
+    const base = await resolveBranchBase(repoRefs, ref, branchName)
+    if (base) {
+      return base
     }
   }
   const defaultRef = await repoRefs.defaultBaseRef()
-  return defaultRef ? resolveBranchBaseOid(repoRefs, defaultRef, branchName) : null
+  return defaultRef ? resolveBranchBase(repoRefs, defaultRef, branchName) : null
 }
 
 /** Qualified so a tag cannot shadow the branch; a reused branch records itself (or its remote copy) as base, which would make every commit look landed. */
-async function resolveBranchBaseOid(
+async function resolveBranchBase(
   repoRefs: WorkspaceCleanupRepoRefs,
   ref: string,
   branchName: string
-): Promise<string | null> {
+): Promise<CleanupBase | null> {
   const qualified = await resolveWorktreeAddBaseRef(
     ref,
     async (candidate) => (await repoRefs.commitOid(candidate)) !== null
@@ -240,10 +252,18 @@ async function resolveBranchBaseOid(
   if (family === null || family === branchName) {
     return null
   }
-  return repoRefs.commitOid(qualified)
+  const recorded = await repoRefs.commitOid(qualified)
+  if (!recorded) {
+    return null
+  }
+  const upstream =
+    branchName && qualified.startsWith('refs/heads/')
+      ? await repoRefs.trackedDefault(family, recorded)
+      : null
+  return { recorded, upstream }
 }
 
-async function resolveCommitOid(git: CleanupGit, ref: string): Promise<string | null> {
+async function resolveCommitOid(git: GitExec, ref: string): Promise<string | null> {
   if (ref.startsWith('-')) {
     return null
   }
