@@ -206,6 +206,16 @@ export function projectHostNotificationSettings(
   return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
 }
 
+export function runtimeClientSettingsUpdateMovesWorktreeRoots(
+  updates: RuntimeClientSettingsUpdate
+): boolean {
+  return (
+    updates.worktreeVisibilityDefaults !== undefined ||
+    updates.nestWorkspaces !== undefined ||
+    updates.workspaceDir !== undefined
+  )
+}
+
 export function buildRuntimeClientSettingsPatch(
   beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
     Pick<Partial<GlobalSettings>, 'workspaceCleanupPolicy' | 'notifications'>,

@@ -22,7 +22,7 @@ import {
   type McpServerDetails,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { useMcpServers, useStableMcpTarget } from './use-mcp-servers'
 import { useMcpServerAgents } from './mcp-server-agents'
 import { useMcpHostWorkspaces } from './use-mcp-host-workspaces'
@@ -245,12 +245,12 @@ export function McpServersPane({
       description: one
         ? t(
             'settings.mcpServers.move.line',
-            'Orca uses a new or existing entry on this host’s MCP server list. It tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.',
+            'Add or reuse this host’s server entry. Orca backs up settings for {{agents}} before trying to remove eligible copies.',
             { agents: agentNames }
           )
         : t(
             'settings.mcpServers.move.allLine',
-            'Orca moves servers one at a time, stopping if one fails. For each server it reaches, it uses a new or existing entry on this host’s MCP server list and tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.',
+            'Move one server at a time, stopping on failure. Orca adds or reuses each host entry and backs up settings for {{agents}} before trying to remove eligible copies.',
             { agents: agentNames }
           ),
       confirmLabel: t('settings.mcpServers.move.confirm', 'Move')
@@ -276,10 +276,11 @@ export function McpServersPane({
       {t('settings.mcpServers.refresh', 'Refresh')}
     </Button>
   )
+  const foundTitle = t('settings.mcpServers.found.title', 'In your agents')
   const foundGroup =
     discovered.length > 0 ? (
       <SettingsGroup
-        title={t('settings.mcpServers.found.title', 'In your agents')}
+        title={foundTitle}
         description={
           firstRun
             ? t('settings.mcpServers.found.summary', 'Found {{count}} servers in {{agents}}', {
@@ -302,29 +303,28 @@ export function McpServersPane({
           ) : undefined
         }
       >
-        {discovered.map((server) => (
-          <McpDiscoveredRow
-            key={server.key}
-            server={server}
-            busy={moving.has(server.key)}
-            onMove={() => void move([server])}
-            onCopy={() => runImport([server], 'copy')}
-            onOpenFile={
-              canOpenLocalFile
-                ? (path) => void window.api.shell.openFilePath(path, getRuntimeTargetHostId(target))
-                : undefined
-            }
-          />
-        ))}
+        <SettingsGroupScrollRows preserveRowState rowCount={discovered.length} label={foundTitle}>
+          {discovered.map((server) => (
+            <McpDiscoveredRow
+              key={server.key}
+              server={server}
+              busy={moving.has(server.key)}
+              onMove={() => void move([server])}
+              onCopy={() => runImport([server], 'copy')}
+              onOpenFile={
+                canOpenLocalFile
+                  ? (path) =>
+                      void window.api.shell.openFilePath(path, getRuntimeTargetHostId(target))
+                  : undefined
+              }
+            />
+          ))}
+        </SettingsGroupScrollRows>
       </SettingsGroup>
     ) : null
-  const addRow = (
-    <McpAddServerRow
-      label={t('settings.mcpServers.addServer', 'Add a server')}
-      onOpen={() => setAdding(true)}
-    />
-  )
   const empty = own.length === 0 && fromPlugins.length === 0 && discovered.length === 0
+  const yoursTitle = t('settings.mcpServers.yours', 'Yours')
+  const fromPluginsTitle = t('settings.mcpServers.fromPlugins', 'From plugins')
 
   return (
     <>
@@ -372,13 +372,24 @@ export function McpServersPane({
       ) : (
         <>
           {firstRun ? foundGroup : null}
-          <SettingsGroup title={t('settings.mcpServers.yours', 'Yours')} action={refreshButton}>
-            {own.map((server) => row(server, mcpServerLine(server)))}
-            {addRow}
+          <SettingsGroup title={yoursTitle} action={refreshButton}>
+            <SettingsGroupScrollRows preserveRowState rowCount={own.length} label={yoursTitle}>
+              {own.map((server) => row(server, mcpServerLine(server)))}
+            </SettingsGroupScrollRows>
+            <McpAddServerRow
+              label={t('settings.mcpServers.addServer', 'Add a server')}
+              onOpen={() => setAdding(true)}
+            />
           </SettingsGroup>
           {fromPlugins.length > 0 ? (
-            <SettingsGroup title={t('settings.mcpServers.fromPlugins', 'From plugins')}>
-              {fromPlugins.map((server) => row(server, server.plugin?.name ?? ''))}
+            <SettingsGroup title={fromPluginsTitle}>
+              <SettingsGroupScrollRows
+                preserveRowState
+                rowCount={fromPlugins.length}
+                label={fromPluginsTitle}
+              >
+                {fromPlugins.map((server) => row(server, server.plugin?.name ?? ''))}
+              </SettingsGroupScrollRows>
             </SettingsGroup>
           ) : null}
           {firstRun ? null : foundGroup}
