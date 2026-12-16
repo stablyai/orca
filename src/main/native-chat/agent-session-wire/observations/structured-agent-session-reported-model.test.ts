@@ -11,7 +11,10 @@ import {
   agentSessionRecordFixture
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { noteStructuredAgentSessionRuntimeOptions } from '../options/structured-agent-session-ran-options'
-import { structuredAgentSessionStatusSummary } from './structured-agent-session-status-summary'
+import {
+  renamedStructuredStatusSummary,
+  structuredAgentSessionStatusSummary
+} from './structured-agent-session-status-summary'
 
 const SESSION = '11111111-1111-4111-8111-111111111111'
 
@@ -93,5 +96,29 @@ describe('a chat status row model', () => {
 
   it('stays absent when neither exists', () => {
     expect(rowModel(undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('a renamed chat status row model', () => {
+  it('keeps the reported model over a changed saved selection', () => {
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION }))
+    const record = agentSessionConversationView({ ...base, options: { model: 'claude-sonnet-4' } })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; the rename reads only the model fields and carries the rest
+    const previous = {
+      sessionId: SESSION,
+      model: 'claude-opus-4',
+      reportedModel: 'claude-opus-4',
+      savedModel: 'claude-haiku-4'
+    } as never
+    const renamed = renamedStructuredStatusSummary(
+      previous,
+      { getConversation: () => record, namingFailure: () => undefined },
+      SESSION
+    )
+    expect(renamed).toMatchObject({
+      model: 'claude-opus-4',
+      reportedModel: 'claude-opus-4',
+      savedModel: 'claude-sonnet-4'
+    })
   })
 })
