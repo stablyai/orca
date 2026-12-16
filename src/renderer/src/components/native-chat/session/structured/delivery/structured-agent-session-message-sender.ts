@@ -86,7 +86,7 @@ export function sendStructuredAgentSessionMessage(
 
 export type { StructuredAgentSessionCreateSend, StructuredAgentSessionReservedSend }
 
-/** Reserve the launch prompt at click time so later typing cannot overtake it before chat creation. */
+/** Reserve a send before asynchronous preparation so later typing cannot overtake it. */
 export const reserveStructuredAgentSessionSend = (
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionReservedSend | null => createSendReservation(input, true)
@@ -168,13 +168,17 @@ function createSendReservation(
       })
       return true
     },
-    send: (target) => {
-      const current = held()
-      if (!current || dispatching) {
+    send: (target, isCurrent) => {
+      if (dispatching || !held()) {
         return null
       }
       clearTimeout(deadline)
-      const dispatch = (pending: StructuredAgentSessionPendingSend) => {
+      const dispatch = () => {
+        const pending = held()
+        if (!pending || (isCurrent && !isCurrent())) {
+          release()
+          return null
+        }
         sent = true
         reservations.delete(entry.clientMessageId)
         const sending = dispatchStructuredAgentSessionSend(pending, target)
@@ -182,15 +186,10 @@ function createSendReservation(
         return sending
       }
       if (!predecessor) {
-        return dispatch(current)
+        return dispatch()
       }
       dispatching = true
-      void predecessor.then(() => {
-        const pending = held()
-        if (pending) {
-          dispatch(pending)
-        }
-      })
+      void predecessor.then(dispatch)
       return { clientMessageId: entry.clientMessageId, outcome, settlement }
     },
     create: (target) => {

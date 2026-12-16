@@ -93,7 +93,10 @@ export type StructuredAgentSessionReservedSend = {
     input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
   ) => boolean
   /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
-  send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null
+  send: (
+    target: RuntimeClientTarget,
+    isCurrent?: () => boolean
+  ) => StructuredAgentSessionSent | null
   /** The same message, owned by create instead of a later send request. */
   create: (target: RuntimeClientTarget) => StructuredAgentSessionCreateSend | null
   release: () => void

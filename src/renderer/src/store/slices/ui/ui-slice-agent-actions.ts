@@ -233,7 +233,10 @@ export function createUiAgentActions(
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
             prompt: mode.prompt,
-            queueLikeChat: mode.source === 'browser-annotations',
+            notesCurrent:
+              mode.source === 'browser-annotations'
+                ? () => mode.canSendPrompt?.('reserved') ?? true
+                : undefined,
             target: runningAgentMessageTarget(target)
           })
         })
