@@ -165,9 +165,9 @@ export function createBackendCoreIpcHost(options?: {
   const senders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
-  const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers only read event.sender.
-    ({ sender }) as unknown as CoreIpcInvokeEvent
+  const createEvent = (sender: SyntheticSender, invokeSignal?: AbortSignal): CoreIpcInvokeEvent =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Synthetic events provide the sender and optional transport cancellation signal.
+    ({ sender, invokeSignal }) as unknown as CoreIpcInvokeEvent
 
   return {
     registrar: {
@@ -226,7 +226,7 @@ export function createBackendCoreIpcHost(options?: {
         signal.addEventListener('abort', onAbort, { once: true })
       }
       try {
-        return await handler(createEvent(senders.get(params.senderId)), ...params.args)
+        return await handler(createEvent(senders.get(params.senderId), signal), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)
