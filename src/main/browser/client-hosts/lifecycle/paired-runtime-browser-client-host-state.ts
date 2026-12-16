@@ -7,6 +7,7 @@ import { getBrowserClientHostId } from './browser-client-host-id'
 
 export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
   orcaProfileId: string
+  pairingRevision: number
   /** Pairs with `authorityConnectionIdentity` and `pairingAuthorityConnectionIdentity`. */
   executionHostIdentity: string
   /** Pairs with `legacyAuthorityConnectionIdentity`, naming the partition an older build populated. */

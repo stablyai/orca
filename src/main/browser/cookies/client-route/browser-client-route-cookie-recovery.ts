@@ -107,7 +107,7 @@ export async function recoverClientRouteCookies(
   if (target.native) {
     return (
       boundRoutePartition(identity, profileId) === partition &&
-      clearVerifiedClientProfile(environmentId, profileId, identity)
+      (await clearVerifiedClientProfile(environmentId, profileId, identity)) === true
     )
   }
   // SSH and WSL behind a server have independent page jars and no profile-level import badge.

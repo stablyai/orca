@@ -1,3 +1,4 @@
+import { withCookieReplayScratch } from '../../cookies/staging/browser-cookie-replay-scratch'
 import { app, session } from 'electron'
 import { join } from 'node:path'
 import '../../../../shared/orca-profiles/constants'
@@ -190,14 +191,17 @@ class BrowserSessionRegistry {
 
   async applyPendingCookieImport(meta?: BrowserSessionMeta): Promise<void> {
     if (!Object.keys((meta ?? this.loadPersistedMeta()).pendingCookieImports).length) {
-      return
+      return withCookieReplayScratch(this.activeOrcaProfileId)
     }
     const staging = await import('../../cookies/staging/browser-session-cookie-staging')
-    staging.applyPendingBrowserCookieImports({
-      resolveMetadataPath: () => this.metadataPath,
-      defaultPartition: this.defaultPartition,
-      activeOrcaProfileId: this.activeOrcaProfileId
-    })
+    await withCookieReplayScratch(this.activeOrcaProfileId, (tempRoot) =>
+      staging.applyPendingBrowserCookieImports({
+        resolveMetadataPath: () => this.metadataPath,
+        defaultPartition: this.defaultPartition,
+        activeOrcaProfileId: this.activeOrcaProfileId,
+        tempRoot
+      })
+    )
   }
 
   async preparePendingCookieCleanup(partition: string, consumeOnly = false): Promise<() => void> {

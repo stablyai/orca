@@ -4,6 +4,7 @@
  * host starts on a fresh partition instead. Browser profiles are global, not per project, so each
  * profile's whole jar is copied, once per host partition, by the first move into that host.
  */
+import { readSavedRuntimeEnvironmentIds } from '../../../ipc/runtime-environments/catalog/runtime-environment-saved-ids'
 import type { CookieCopyGenerations } from '../../../browser/cookies/browser-cookie-copy-owner'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
@@ -130,6 +131,10 @@ export async function runWslMoveBrowserCookieCopy(
     (entry) => entry.id === cutover.destinationEnvironmentId
   )
   if (!environment) {
+    const savedIds = await readSavedRuntimeEnvironmentIds(dependencies.userDataPath)
+    if (!savedIds || savedIds.has(cutover.destinationEnvironmentId) || !isHostCurrent()) {
+      throw new Error('wsl_move_browser_destination_unavailable')
+    }
     recordOutcome(dependencies.userDataPath, cutover.migrationId, {
       outcome: 'fresh-partition',
       reason: 'destination-environment-missing'

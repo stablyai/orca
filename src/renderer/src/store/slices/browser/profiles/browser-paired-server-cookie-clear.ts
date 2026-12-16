@@ -60,6 +60,9 @@ export async function clearPairedServerProfileCookies(
       .catch(() => false),
     clearServer().catch(() => false)
   ])
+  if (clientCleared === 'not-applicable') {
+    return serverCleared
+  }
   if (clientCleared === true) {
     return serverCleared || 'desktop-only'
   }

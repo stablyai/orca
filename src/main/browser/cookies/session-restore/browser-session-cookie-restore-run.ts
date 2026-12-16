@@ -1,3 +1,4 @@
+import { dismissRouteCookieNotices } from '../client-route/browser-route-cookie-notices'
 import { randomUUID } from 'node:crypto'
 import type { Session } from 'electron'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
@@ -47,7 +48,10 @@ export async function runRestoreSnapshotTargets(
         deps.isCurrentTracker(tracker) &&
         !isCookiePartitionClearing(partition) &&
         readCookieImportPartitionGeneration(partition) === restoreGeneration
-      tracker.recovery = undefined
+      if (tracker.recovery) {
+        dismissRouteCookieNotices(partition)
+        tracker.recovery = undefined
+      }
       try {
         if (!retryMissingOnly) {
           await entry.priorRemoval

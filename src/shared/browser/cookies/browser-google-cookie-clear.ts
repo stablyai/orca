@@ -3,6 +3,7 @@ export type GoogleCookieClearResult = 'cleared' | 'empty' | 'remaining' | 'unver
 export type GoogleCookieClearLocalTarget = {
   profileId: string
   environmentId: string | null
+  pairingRevision?: number
   partition: string
   routeIdentity: string | null
 }

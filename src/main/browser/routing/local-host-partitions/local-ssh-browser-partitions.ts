@@ -317,9 +317,10 @@ browserSessionRegistry.onProfileDeleted = async (profileId) => {
     for (const bound of boundLocalSshBrowserPartitionsForProfile(targetIds, profileId)) {
       partitions.add(bound)
     }
-    await releaseEvictedBrowserRoutePartitionStorage(
-      [...partitions],
-      isBrowserRoutePartitionRetainedByAnyOwner
-    )
+    if (partitions.size) {
+      const { retireBrowserRoutePartitions } =
+        await import('../partitions/browser-route-partition-storage-runtime')
+      await retireBrowserRoutePartitions([...partitions], 'ssh profile removal')
+    }
   }
 }

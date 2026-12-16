@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -43,6 +43,23 @@ it('holds the entire WSL batch and rolls back binding overflow without evicting 
     const skipped = reserveWslHostBrowserRoutePartitions(storage, ['skipped'], () => false)
     skipped.release()
     expect([...bindings.listBindings().keys()]).toEqual(batch.partitions)
+    const evicted = batch.partitions[0]
+    bindings.remove([evicted])
+    mkdirSync(join(profileDirectory, 'Partitions', evicted.slice('persist:'.length)), {
+      recursive: true
+    })
+    const retry = reserveWslHostBrowserRoutePartitions(storage, ['0', 'new'], (id) => id !== '0')
+    try {
+      expect(retry.partitions[0]).toBe(evicted)
+      expect(isBrowserRoutePartitionRetainedByAnyOwner(evicted)).toBe(false)
+      expect(bindings.listBindings().has(evicted)).toBe(false)
+      expect(bindings.get(retry.partitions[1])).toBeTruthy()
+      expect(() => reserveWslHostBrowserRoutePartitions(storage, ['0'])).toThrow(
+        'browser_route_partition_binding_store_invalid'
+      )
+    } finally {
+      retry.release()
+    }
   } finally {
     rmSync(profileDirectory, { recursive: true, force: true })
   }

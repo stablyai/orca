@@ -14,7 +14,10 @@ import {
 } from '../partitions/browser-route-identity'
 import { isBrowserRoutePartitionRetiring } from '../partitions/browser-route-partition-retirement-gate'
 import { currentBrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-runtime'
-import { resolveBrowserRoutePartitionBinding } from '../partitions/browser-route-partition-migration'
+import {
+  resolveBrowserRoutePartitionBinding,
+  type BrowserRoutePartitionMigrationStore
+} from '../partitions/browser-route-partition-migration'
 import {
   isBrowserRoutePartitionRetainedByAnyOwner,
   retainCookieCopyPartition
@@ -85,7 +88,7 @@ export function reserveWslHostBrowserRoutePartitions(
     isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
   })
   const executionHostIdentity = browserAuthorityExecutionHostStorageIdentity(storage.storageScope)
-  const resolve = (browserProfileId: string, readOnly: boolean) => {
+  const resolve = (browserProfileId: string, metadata?: BrowserRoutePartitionMigrationStore) => {
     const identity = (authorityConnectionIdentity: string): BrowserRoutePartitionIdentity => ({
       orcaProfileId: storage.orcaProfileId,
       browserProfileId,
@@ -93,8 +96,8 @@ export function reserveWslHostBrowserRoutePartitions(
       executionHostIdentity
     })
     return resolveBrowserRoutePartitionBinding({
-      bindings,
-      readOnly,
+      bindings: metadata ?? bindings,
+      readOnly: !!metadata,
       identity: identity(storage.authorityConnectionIdentity),
       compatibleIdentity: identity(storage.pairingAuthorityConnectionIdentity),
       legacyIdentity: null,
@@ -107,9 +110,19 @@ export function reserveWslHostBrowserRoutePartitions(
   const evicted: string[] = []
   try {
     bindings.updateBatch(() => {
+      // A skipped jar can have an evicted folder queued for deletion. Only admission checks disk.
+      const entries = bindings.listBindings()
+      const metadata: BrowserRoutePartitionMigrationStore = {
+        get: (partition) => entries.get(partition)?.fingerprint ?? null,
+        findPartitionByFingerprint: (fingerprint) =>
+          bindings.findPartitionByFingerprint(fingerprint),
+        rebind: () => {
+          throw new Error('browser_route_partition_read_only')
+        }
+      }
       const destinations = new Map<string, string>()
       for (const id of profileIds) {
-        const { partition } = resolve(id, true)
+        const { partition } = resolve(id, metadata)
         partitions.push(partition)
         if (!eligible(id, partition)) {
           continue
@@ -121,7 +134,7 @@ export function reserveWslHostBrowserRoutePartitions(
         releases.push(retainCookieCopyPartition(partition))
       }
       for (const [id, partition] of destinations) {
-        const derived = resolve(id, false)
+        const derived = resolve(id)
         const persisted = bindings.get(derived.partition)
         if (
           derived.partition !== partition ||

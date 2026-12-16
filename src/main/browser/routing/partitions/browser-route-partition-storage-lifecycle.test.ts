@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   deriveBrowserRoutePartition,
   deriveBrowserRoutePartitionStorageScope
@@ -9,13 +9,18 @@ import {
 import {
   isBrowserRoutePartitionRetainedByAnyOwner,
   registerBrowserRoutePartitionRetentionProbe,
-  retainCookieCopyPartition,
-  whenRoutePartitionIdle
+  retainCookieCopyPartition
 } from './browser-route-partition-retention'
 import {
-  blockRoutePartitionUntilWiped,
+  waitForBrowserRoutePartitionRetirement,
   releaseWipedRoutePartition
 } from './browser-route-partition-retirement-gate'
+import { configureBrowserRoutePartitionBindingsForOrcaProfile } from './browser-route-partition-binding-runtime'
+import {
+  completeRoutePartitionCleanup,
+  pendingRoutePartitionCleanup
+} from './browser-route-partition-blocked-cleanup'
+import { retireBrowserRoutePartitions } from './browser-route-partition-storage-runtime'
 import { BrowserRoutePartitionBindingStore } from './browser-route-partition-binding-store'
 import {
   releaseBrowserRoutePartitionStorage,
@@ -23,6 +28,9 @@ import {
 } from './browser-route-partition-storage-lifecycle'
 import { BrowserRouteSessionRegistry } from '../sessions/browser-route-session-registry'
 import type { BrowserRouteElectronSession } from '../sessions/browser-route-session-policy'
+
+vi.mock('electron', () => ({}))
+vi.mock('../../sessions/profiles/browser-session-registry', () => ({ browserSessionRegistry: {} }))
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void
@@ -104,30 +112,28 @@ describe('route partition storage retirement ownership', () => {
       rendererWebContentsId: 10
     })
     const releaseCopy = retainCookieCopyPartition(partition)
-    blockRoutePartitionUntilWiped(partition)
+    configureBrowserRoutePartitionBindingsForOrcaProfile({
+      orcaProfileId: IDENTITY.orcaProfileId,
+      profileDirectory: dir
+    })
     try {
-      const retire = () =>
-        releaseBrowserRoutePartitionStorage(
-          {
-            bindings: bindingStore,
-            partitionDataRoot: join(dir, 'partitions'),
-            isPartitionLive: isBrowserRoutePartitionRetainedByAnyOwner,
-            clearPartitionStorage: async (p) => {
-              storageData.delete(p)
-            },
-            removePartitionDirectory: async () => {}
-          },
-          [partition]
-        )
-      expect((await retire()).livePartitions).toEqual([partition])
-      let cleanup: ReturnType<typeof retire> | undefined
-      whenRoutePartitionIdle(partition, () => {
-        cleanup = retire()
+      const retired = await retireBrowserRoutePartitions([partition], 'ssh profile removal', {
+        bindings: bindingStore,
+        partitionDataRoot: join(dir, 'partitions'),
+        isPartitionLive: isBrowserRoutePartitionRetainedByAnyOwner,
+        clearPartitionStorage: async (p) => {
+          storageData.delete(p)
+        },
+        removePartitionDirectory: async () => {},
+        completePartitionCleanup: completeRoutePartitionCleanup
       })
-      releaseCopy()
-      expect(cleanup).toBeUndefined()
+      expect(retired.livePartitions).toEqual([partition])
+      expect(await pendingRoutePartitionCleanup()).toEqual([partition])
       handle.release()
-      expect((await cleanup)?.clearedPartitions).toEqual([partition])
+      expect(storageData.has(partition)).toBe(true)
+      releaseCopy()
+      await waitForBrowserRoutePartitionRetirement(partition)
+      expect(await pendingRoutePartitionCleanup()).toEqual([])
       expect(bindingStore.get(partition)).toBeNull()
       expect(storageData.has(partition)).toBe(false)
     } finally {

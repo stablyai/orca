@@ -80,7 +80,7 @@ export function registerCookieClearHandlers(ipc: IpcHandleRegistrar = ipcMain): 
     async (
       event,
       args: { environmentId?: unknown; profileId?: unknown; pairingRevision?: unknown }
-    ): Promise<boolean> => {
+    ): Promise<boolean | 'not-applicable'> => {
       const environmentId = targetId(args?.environmentId)
       const profileId = targetId(args?.profileId)
       if (

@@ -253,8 +253,9 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
   sessionClientRouteImportSources: (args: { environmentId: string } | { sshTargetId: string }) =>
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
-  sessionGoogleCookieClearTarget: (args: { profileId: string; environmentId: string | null }) =>
-    ipcRenderer.invoke('browser:session:googleCookieClearTarget', args),
+  sessionGoogleCookieClearTarget: (
+    args: Pick<GoogleCookieClearLocalTarget, 'profileId' | 'environmentId' | 'pairingRevision'>
+  ) => ipcRenderer.invoke('browser:session:googleCookieClearTarget', args),
   sessionClearGoogleCookies: (target: GoogleCookieClearLocalTarget) =>
     ipcRenderer.invoke('browser:session:clearGoogleCookies', target),
   sessionClearCookies: (args: { profileId: string }): Promise<boolean> =>

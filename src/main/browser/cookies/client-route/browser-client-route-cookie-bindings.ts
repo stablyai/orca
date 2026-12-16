@@ -50,6 +50,7 @@ export function clientGoogleCookieClearTarget(
   return {
     profileId,
     environmentId,
+    pairingRevision: identity.pairingRevision,
     partition,
     routeIdentity: JSON.stringify([identity, bindingFingerprint, epoch])
   }

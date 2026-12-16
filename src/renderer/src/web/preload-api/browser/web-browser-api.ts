@@ -169,7 +169,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionGoogleCookieClearTarget: () => Promise.resolve(null),
     sessionClearGoogleCookies: () => Promise.resolve('unverified' as const),
     sessionClearCookies: () => Promise.resolve(false),
-    sessionClearCookiesForClientHost: () => Promise.resolve(null),
+    sessionClearCookiesForClientHost: () => Promise.resolve('not-applicable' as const),
     sessionClearCookiesForSshHost: () => Promise.resolve(false),
     sitePermissionsList: () => Promise.resolve([]),
     sitePermissionsSet: () => Promise.resolve([]),

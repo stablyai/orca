@@ -7,6 +7,7 @@ export type PendingBrowserCookieImport =
   | {
       format: string
       path: string
+      replayId?: string
     }
 
 // Session identity comes from the running engine; discard legacy top-level UA fields.

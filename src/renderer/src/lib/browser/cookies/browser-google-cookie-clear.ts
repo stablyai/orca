@@ -32,7 +32,7 @@ export async function captureGoogleCookieClearTarget(
   profileId: string,
   label: string | undefined,
   remote: boolean,
-  pairingRevision?: number
+  pairingRevision: number | undefined
 ) {
   const state = useAppStore.getState()
   const parsedHost = parseExecutionHostId(hostId)
@@ -41,22 +41,26 @@ export async function captureGoogleCookieClearTarget(
     return { available: false }
   }
   const environmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
-  pairingRevision ??= environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
+  const assertPairingCurrent = (): void => {
+    if (
+      environmentId &&
+      (pairingRevision === undefined ||
+        getRuntimeEnvironmentRevision(environmentId) !== pairingRevision)
+    ) {
+      throw new Error('Google cookie destination changed')
+    }
+  }
+  assertPairingCurrent()
   const targetLabel = translateBrowserSessionProfileLabel(
     label || (profileId === 'default' ? 'Default' : profileId),
     profileId
   )
   const local = await window.api.browser.sessionGoogleCookieClearTarget({
     profileId,
-    environmentId
+    environmentId,
+    pairingRevision
   })
-  if (
-    environmentId &&
-    (pairingRevision === undefined ||
-      getRuntimeEnvironmentRevision(environmentId) !== pairingRevision)
-  ) {
-    throw new Error('Google cookie destination changed')
-  }
+  assertPairingCurrent()
   if (local !== null) {
     return {
       available: true,

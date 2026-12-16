@@ -1,6 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -26,7 +25,7 @@ async function importOnServer(
   environmentId: string,
   params: Record<string, unknown>,
   sites: readonly string[] | undefined,
-  pairingRevision: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
+  pairingRevision: number
 ): Promise<BrowserProfileImportFromBrowserResult> {
   try {
     return await callRuntimeRpc<BrowserProfileImportFromBrowserResult>(
@@ -97,26 +96,26 @@ export function createBrowserCookieImportActions(
         try {
           // Client-hosted pages use desktop login jars; headless remote detection/import finds nothing.
           // A page's import never returns null, so it never falls back to the server's own store.
+          const target = clientHostCookieImportTarget(
+            initialState,
+            runtimeEnvironmentId,
+            profileId,
+            pageRoute
+          )
           const clientHostResult = await window.api.browser.sessionImportFromBrowserForClientHost({
-            ...clientHostCookieImportTarget(
-              initialState,
-              runtimeEnvironmentId,
-              profileId,
-              pageRoute
-            ),
+            ...target,
             browserFamily,
             browserProfile,
             ...siteScope
           })
           ranOnClient = clientHostResult != null
-          const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
           const result: BrowserProfileImportFromBrowserResult =
             clientHostResult ??
             (await importOnServer(
               runtimeEnvironmentId,
               { profileId, browserFamily, browserProfile, supportsPartitionSkippedCookies: true },
               siteScope.sites,
-              pairingRevision
+              target.pairingRevision
             ))
           if (result.ok) {
             set((state) =>

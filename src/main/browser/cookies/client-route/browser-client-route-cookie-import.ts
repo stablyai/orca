@@ -1,3 +1,4 @@
+import { verifyClientCookiePairing } from './browser-client-cookie-pairing'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
@@ -31,6 +32,7 @@ import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser
 export { bindRoutePartition, boundRoutePartition }
 
 type ClientRouteCookieImportTarget = {
+  pairingRevision: number
   environmentId: string
   browserProfileId: string
   /** The server's metadata for its profile, whose id names no profile on this desktop. */
@@ -70,9 +72,24 @@ async function importIntoClientRoutePartition(
   expectedGeneration?: number
 ): Promise<BrowserCookieImportResult | null> {
   const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+  const pairingValid = async (): Promise<boolean> => {
+    const pairing = await verifyClientCookiePairing(target.environmentId, target.pairingRevision)
+    if (!pairing?.isCurrent()) {
+      return false
+    }
+    return pairing.live && routeIdentity
+      ? sameClientRouteIdentity(pairing.live, routeIdentity)
+      : pairing.live === routeIdentity
+  }
   if (!routeIdentity) {
+    if (!(await pairingValid())) {
+      return browserCookieImportFailure('serverRepaired')
+    }
     // A page's import never falls back to the server's own store.
     return target.browserPageId === undefined ? null : browserCookieImportFailure('connectionEnded')
+  }
+  if (target.pairingRevision !== routeIdentity.pairingRevision) {
+    return browserCookieImportFailure('serverRepaired')
   }
   const destination =
     target.browserPageId === undefined
@@ -99,7 +116,12 @@ async function importIntoClientRoutePartition(
       readCookieTargetEpoch(profileKey) === profileEpoch
     )
   }
-  const imported = await importIntoRoutePartition(destination, resolveSource)
+  destination.isTargetLive = pairingValid
+  const imported = await importIntoRoutePartition(destination, async () =>
+    (await pairingValid()) && destination.isEpochCurrent?.()
+      ? resolveSource()
+      : browserCookieImportFailure('serverRepaired')
+  )
   if (!imported.ok) {
     return imported
   }
@@ -145,6 +167,7 @@ type ClientRouteJarDestination = Parameters<typeof importIntoRoutePartition>[0] 
 
 function sameClientRouteIdentity(left: ClientRouteIdentity, right: ClientRouteIdentity): boolean {
   return (
+    left.pairingAuthorityConnectionIdentity === right.pairingAuthorityConnectionIdentity &&
     left.orcaProfileId === right.orcaProfileId &&
     left.authorityConnectionIdentity === right.authorityConnectionIdentity &&
     left.executionHostIdentity === right.executionHostIdentity &&

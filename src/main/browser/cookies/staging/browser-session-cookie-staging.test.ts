@@ -56,6 +56,7 @@ it('never replays an applied stage after sign-out while Windows blocks its clean
     const target = {
       resolveMetadataPath: () => join(userData, 'meta.json'),
       defaultPartition: 'persist:test',
+      tempRoot: userData,
       activeOrcaProfileId: 'local'
     }
     const staged = join(userData, 'staged')
@@ -104,6 +105,7 @@ it.each([false, true])(
       const target = {
         resolveMetadataPath: () => join(userData, 'meta.json'),
         defaultPartition: 'persist:test',
+        tempRoot: userData,
         activeOrcaProfileId: 'local'
       }
       const source = join(userData, 'source')
@@ -165,6 +167,7 @@ it('leaves live sidecars and a concurrently created database untouched', () => {
     const target = {
       resolveMetadataPath: () => join(userData, 'meta.json'),
       defaultPartition: 'persist:test',
+      tempRoot: userData,
       activeOrcaProfileId: 'local'
     }
     const staged = join(userData, 'staged')
@@ -199,6 +202,7 @@ it('defers rollback journals and consumes the stage before a clear can be interr
     const target = {
       resolveMetadataPath: () => join(userData, 'meta.json'),
       defaultPartition: 'persist:test',
+      tempRoot: userData,
       activeOrcaProfileId: 'local'
     }
     const staged = join(userData, 'staged')
@@ -245,6 +249,7 @@ it('recovers an interrupted first publication with only transplantable in-scope 
     const target = {
       resolveMetadataPath: () => join(userData, 'meta.json'),
       defaultPartition: 'persist:test',
+      tempRoot: userData,
       activeOrcaProfileId: 'local'
     }
     const staged = join(userData, 'staged')

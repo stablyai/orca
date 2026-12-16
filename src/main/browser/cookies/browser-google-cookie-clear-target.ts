@@ -1,9 +1,5 @@
 import { browserRouteBindingRevision } from '../routing/partitions/browser-route-partition-binding-store'
-import {
-  beginCookiePartitionClear,
-  clientHostCookieTargetKey,
-  readCookieTargetEpoch
-} from './refresh/browser-cookie-import-record'
+import { beginCookiePartitionClear } from './refresh/browser-cookie-import-record'
 import { app } from 'electron'
 import { skipPendingWslMoveBrowserCookieCopies } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-ledger'
 import type {
@@ -18,57 +14,72 @@ import {
 import { retainCookieCopyPartition } from '../routing/partitions/browser-route-partition-retention'
 import { isBrowserRoutePartitionRetiring } from '../routing/partitions/browser-route-partition-retirement-gate'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { verifyClientCookiePairing } from './client-route/browser-client-cookie-pairing'
 import { restoreBrowserRoutePartitionSessionCookies } from './session-restore/browser-session-cookie-route-restore'
 import {
   routeSnapshotPath,
   snapshotPath
 } from './session-restore/browser-session-cookie-snapshot-file'
 
-export function googleCookieClearLocalTarget(
+export async function googleCookieClearLocalTarget(
   profileId: string,
-  environmentId: string | null
-): GoogleCookieClearLocalTarget | null {
+  environmentId: string | null,
+  pairingRevision?: number
+): Promise<GoogleCookieClearLocalTarget | null> {
   if (environmentId) {
-    const identity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
-    return identity ? clientGoogleCookieClearTarget(environmentId, profileId, identity) : null
+    const pairing = await verifyClientCookiePairing(environmentId, pairingRevision)
+    if (!pairing?.isCurrent()) {
+      throw new Error('The browser profile connection changed. Try again.')
+    }
+    return pairing.live
+      ? clientGoogleCookieClearTarget(environmentId, profileId, pairing.live)
+      : null
   }
+  return desktopGoogleCookieClearTarget(profileId)
+}
+
+function desktopGoogleCookieClearTarget(profileId: string): GoogleCookieClearLocalTarget {
   const profile = browserSessionRegistry.getProfile(profileId)
   if (!profile) {
     throw new Error('Browser profile not found')
   }
-  return { profileId, environmentId, partition: profile.partition, routeIdentity: null }
+  return { profileId, environmentId: null, partition: profile.partition, routeIdentity: null }
 }
 
 export async function clearGoogleCookiesForLocalTarget(target: GoogleCookieClearLocalTarget) {
   const { profileId, environmentId, partition } = target
-  const hostKey = environmentId && clientHostCookieTargetKey(environmentId)
-  const epoch = hostKey && readCookieTargetEpoch(hostKey)
+  const pairing = environmentId
+    ? await verifyClientCookiePairing(environmentId, target.pairingRevision)
+    : null
+  const identity = pairing?.live
+  if (environmentId && !identity) {
+    throw new Error('The browser profile connection changed. Try again.')
+  }
   let verifiedRevision: number | undefined
   const resolve = (): string | null => {
     if (
-      hostKey &&
+      pairing?.isCurrent() &&
       verifiedRevision === browserRouteBindingRevision() &&
-      readCookieTargetEpoch(hostKey) === epoch &&
       !isBrowserRoutePartitionRetiring(partition)
     ) {
       return partition
     }
-    const current = googleCookieClearLocalTarget(profileId, environmentId)
+    if (pairing && !pairing.isCurrent()) {
+      throw new Error('The browser profile connection changed. Try again.')
+    }
+    const current =
+      environmentId && identity
+        ? clientGoogleCookieClearTarget(environmentId, profileId, identity)
+        : desktopGoogleCookieClearTarget(profileId)
     if (
-      !current ||
       current.partition !== partition ||
       current.routeIdentity !== target.routeIdentity ||
       isBrowserRoutePartitionRetiring(partition)
     ) {
       throw new Error('The browser profile connection changed. Try again.')
     }
-    if (!environmentId) {
-      return partition
-    }
-    const identity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
     if (!identity) {
-      throw new Error('Browser route unavailable')
+      return partition
     }
     const bound = boundRoutePartition(identity, profileId)
     if (bound === partition) {
@@ -103,6 +114,12 @@ export async function clearGoogleCookiesForLocalTarget(target: GoogleCookieClear
       await restoreBrowserRoutePartitionSessionCookies(partition, { allowUnreadSnapshot: true })
     }
     const { clearGoogleCookiesFromPartition } = await import('./browser-google-cookie-clear')
+    if (
+      environmentId &&
+      !(await verifyClientCookiePairing(environmentId, target.pairingRevision))?.live
+    ) {
+      throw new Error('The browser profile connection changed. Try again.')
+    }
     validate()
     return await clearGoogleCookiesFromPartition(
       partition,

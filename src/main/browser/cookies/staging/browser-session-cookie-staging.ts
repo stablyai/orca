@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 import { app } from 'electron'
 import { linkSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
@@ -50,13 +51,18 @@ function legacyPendingPath(entry: PendingBrowserCookieImport | undefined): strin
 
 function scopedPendingPath(entry: PendingBrowserCookieImport): string | null {
   return typeof entry !== 'string' &&
-    (entry.format === SCOPED_COOKIE_IMPORT_FORMAT || entry.format === PUBLISHING_FORMAT)
+    (entry.format === SCOPED_COOKIE_IMPORT_FORMAT ||
+      entry.format === PUBLISHING_FORMAT ||
+      (entry.format === REPLAYING_FORMAT &&
+        typeof entry.replayId === 'string' &&
+        entry.replayId.length > 0))
     ? entry.path
     : null
 }
 
 const CONSUMED_FORMAT = 'consumed'
 const PUBLISHING_FORMAT = 'publishing-v1'
+const REPLAYING_FORMAT = 'replaying-v1'
 
 function openPendingImports({ resolveMetadataPath, defaultPartition }: PendingCookieImportTarget) {
   const { profiles, pendingCookieImports } = loadBrowserSessionMeta(
@@ -105,8 +111,9 @@ function openPendingImports({ resolveMetadataPath, defaultPartition }: PendingCo
 export function applyPendingBrowserCookieImports({
   resolveMetadataPath,
   defaultPartition,
-  activeOrcaProfileId
-}: PendingCookieImportTarget & { activeOrcaProfileId: string }): void {
+  activeOrcaProfileId,
+  tempRoot
+}: PendingCookieImportTarget & { activeOrcaProfileId: string; tempRoot: string }): void {
   try {
     const { profiles, pendingCookieImports, invalidate, remove, persist } = openPendingImports({
       resolveMetadataPath,
@@ -150,6 +157,10 @@ export function applyPendingBrowserCookieImports({
       }
       const publishing =
         typeof pendingEntry !== 'string' && pendingEntry.format === PUBLISHING_FORMAT
+      const replayId =
+        typeof pendingEntry !== 'string' && pendingEntry.format === REPLAYING_FORMAT
+          ? pendingEntry.replayId
+          : undefined
       let modifiedAt: number
       try {
         modifiedAt = statSync(stagedPath).mtimeMs
@@ -169,8 +180,8 @@ export function applyPendingBrowserCookieImports({
           partition.replace('persist:', '')
         )
         const existing = resolveChromiumCookiesPath(partitionDir)
-        if (publishing && existing) {
-          // Publication finished or another writer won. Never replay over either database.
+        if ((publishing && existing) || (replayId && !existing)) {
+          // A published or removed jar must never be repopulated by a previous attempt.
           discardEntry(partition, stagedPath)
           continue
         }
@@ -179,7 +190,7 @@ export function applyPendingBrowserCookieImports({
         // Never let SQLite read a partial stage, or pair a new DB with a live sidecar.
         const image = createChromiumCookieSnapshot(stagedPath, {
           deferOnRollbackJournal: true,
-          tempRoot: existing ? undefined : dirname(liveCookiesPath)
+          tempRoot
         })
         try {
           if (!prepareScopedCookieImage(image.databasePath, !existing)) {
@@ -201,8 +212,16 @@ export function applyPendingBrowserCookieImports({
             }
           }
           if (existing) {
-            invalidate(partition, stagedPath)
-            applied = applyScopedStagedCookieImport(existing, image.databasePath)
+            const id = replayId ?? randomUUID()
+            if (!replayId) {
+              pendingCookieImports[partition] = {
+                format: REPLAYING_FORMAT,
+                path: stagedPath,
+                replayId: id
+              }
+              persist()
+            }
+            applied = applyScopedStagedCookieImport(existing, image.databasePath, id)
           } else {
             pendingCookieImports[partition] = { format: PUBLISHING_FORMAT, path: stagedPath }
             persist()
@@ -217,11 +236,6 @@ export function applyPendingBrowserCookieImports({
       } catch (error) {
         if (applied || isPermanentStagedCookieImportFailure(error) || expired) {
           discardEntry(partition, stagedPath)
-        } else {
-          const current = pendingCookieImports[partition]
-          if (typeof current === 'string' || current.format !== PUBLISHING_FORMAT) {
-            pendingCookieImports[partition] = pendingEntry
-          }
         }
       }
     }

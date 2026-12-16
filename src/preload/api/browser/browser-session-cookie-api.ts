@@ -21,6 +21,7 @@ export type BrowserSessionCookieApi = {
   sessionGoogleCookieClearTarget: (args: {
     profileId: string
     environmentId: string | null
+    pairingRevision?: number
   }) => Promise<GoogleCookieClearLocalTarget | null>
   sessionClearGoogleCookies: (
     target: GoogleCookieClearLocalTarget
@@ -39,7 +40,7 @@ export type BrowserSessionCookieApi = {
     pairingRevision: number
     environmentId: string
     profileId: string
-  }) => Promise<boolean | null>
+  }) => Promise<boolean | 'not-applicable' | null>
   /** The jar this SSH host's pages of one profile use on this computer. */
   sessionClearCookiesForSshHost: (args: {
     sshTargetId: string

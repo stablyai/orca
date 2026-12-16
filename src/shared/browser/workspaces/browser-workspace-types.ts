@@ -215,6 +215,7 @@ export type BrowserProfileCookieImportArgs = { profileId: string; sshTargetId?: 
 
 /** A server profile's import on this desktop: its id names no local profile, so its metadata rides along. */
 export type BrowserClientHostCookieImportArgs = {
+  pairingRevision: number
   environmentId: string
   profileId: string
   profile?: { id: string; label: string; scope: BrowserSessionProfileScope }

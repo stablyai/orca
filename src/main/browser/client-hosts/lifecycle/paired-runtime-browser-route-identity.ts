@@ -30,6 +30,7 @@ export function pairedBrowserRouteIdentity(
   })
   const routeIdentity: ClientHostRouteIdentity = {
     orcaProfileId,
+    pairingRevision,
     storageScope,
     ...authorityIdentity,
     // Settings-level cookie imports target the server itself.

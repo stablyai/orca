@@ -89,6 +89,9 @@ export async function refreshBrowserCookies(
   if (!jar.partition || isCookiePartitionClearing(jar.partition)) {
     return browserCookieImportFailure('noRefreshSource')
   }
+  const pairingRevision = target.environmentId
+    ? getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)?.pairingRevision
+    : undefined
   const expectedGeneration =
     captured?.generation ?? readCookieImportPartitionGeneration(jar.partition)
   const stillCurrent = (): boolean => {
@@ -119,7 +122,11 @@ export async function refreshBrowserCookies(
     cookieImportOptions: { refresh: { includeChanged, record }, expectedGeneration }
   }
   if (target.environmentId) {
+    if (pairingRevision === undefined) {
+      return browserCookieImportFailure('connectionEnded')
+    }
     return importCookiesIntoClientRoutePartition({
+      pairingRevision,
       environmentId: target.environmentId,
       browserProfileId: target.profileId,
       ...(target.profile ? { profile: target.profile } : {}),

@@ -14,7 +14,10 @@ import {
 } from '@/lib/browser/cookies/browser-google-cookie-clear'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  listedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string, label?: string) {
   const t = useTranslate()
@@ -34,7 +37,7 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
   const environmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
   const revision = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
     const environment = runtimeEnvironments.find((entry) => entry.id === environmentId)
-    return environment?.pairingRevision ?? environment?.createdAt
+    return environmentId ? listedRuntimeEnvironmentRevision(environment, environmentId) : undefined
   })
   const supported = useRuntimeHostStatusSelector(
     environmentId,
@@ -47,7 +50,7 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
     const probe = () => {
       const request = ++generation.current
       setAvailable(undefined)
-      void captureGoogleCookieClearTarget(hostId, profileId, label, false)
+      void captureGoogleCookieClearTarget(hostId, profileId, label, false, revision)
         .catch(() => ({ available: false }))
         .then((next) => {
           if (!disposed && generation.current === request) {
@@ -69,7 +72,6 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
     }
     const token = lifetime.current
     const request = generation.current
-    const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
     let dialogOpened = false
     running.current = true
     setBusy(true)
@@ -79,7 +81,7 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
         profileId,
         label,
         true,
-        pairingRevision
+        revision
       )
       if (!token.alive) {
         return
@@ -100,7 +102,7 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
         if (
           accepted &&
           environmentId &&
-          getRuntimeEnvironmentRevision(environmentId) !== pairingRevision
+          getRuntimeEnvironmentRevision(environmentId) !== revision
         ) {
           throw new Error('Google cookie destination changed')
         }

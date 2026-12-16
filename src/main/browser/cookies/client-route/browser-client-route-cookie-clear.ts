@@ -1,23 +1,14 @@
-import { pairingEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getRuntimeEnvironmentRegistryRoot } from '../../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import { pairedBrowserRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-route-identity'
+import { verifyClientCookiePairing } from './browser-client-cookie-pairing'
 import type { ClientHostRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
-import {
-  activeBrowserRoutePartitionOrcaProfileId,
-  currentBrowserRoutePartitionBindingStore
-} from '../../routing/partitions/browser-route-partition-binding-runtime'
+import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
 import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import { app } from 'electron'
 import { skipPendingWslMoveBrowserCookieCopies } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import { boundRoutePartition } from './browser-client-route-cookie-bindings'
 import { forgetClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   bumpCookieTargetEpoch,
-  clientCookieTargetKey,
-  clientHostCookieTargetKey,
-  readCookieTargetEpoch
+  clientCookieTargetKey
 } from '../refresh/browser-cookie-import-record'
 import { clearRoutePartitionCookies } from '../route-partition/browser-route-partition-cookie-clear'
 
@@ -25,41 +16,19 @@ export async function clearClientRouteProfileCookies(
   environmentId: string,
   profileId: string,
   pairingRevision: number
-): Promise<boolean> {
-  const hostKey = clientHostCookieTargetKey(environmentId)
-  const epoch = readCookieTargetEpoch(hostKey)
-  const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
-  const pairedId = pairingEnvironmentId(environmentId)
-  const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), pairedId)
-  if (
-    !orcaProfileId ||
-    environment.id !== pairedId ||
-    (environment.pairingRevision ?? environment.createdAt) !== pairingRevision ||
-    readCookieTargetEpoch(hostKey) !== epoch
-  ) {
+): Promise<boolean | 'not-applicable'> {
+  const pairing = await verifyClientCookiePairing(environmentId, pairingRevision)
+  if (!pairing?.isCurrent()) {
     return false
   }
-  // A relayed WSL host's client pages live on the paired machine.
-  if (pairedId !== environmentId) {
-    return true
+  if (pairing.relayed) {
+    return 'not-applicable'
   }
-  const { routeIdentity: saved } = pairedBrowserRouteIdentity(
-    orcaProfileId,
-    environment,
-    environment.runtimeId ?? 'offline'
-  )
-  const live = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
-  if (
-    live &&
-    (live.pairingAuthorityConnectionIdentity !== saved.pairingAuthorityConnectionIdentity ||
-      live.authorityConnectionIdentity !== saved.authorityConnectionIdentity)
-  ) {
-    return false
-  }
+  const { live, saved } = pairing
   // An unknown runtime id cannot identify a legacy per-process jar.
   if (
     !live &&
-    !environment.runtimeId &&
+    !pairing.hasRuntimeId &&
     !boundRoutePartition(saved, profileId) &&
     [...currentBrowserRoutePartitionBindingStore().listBindings().values()].some(
       (binding) => binding.storageScope === saved.storageScope || binding.storageScope === null
@@ -75,7 +44,7 @@ export async function clearVerifiedClientProfile(
   environmentId: string,
   profileId: string,
   routeIdentity: ClientHostRouteIdentity
-): Promise<boolean> {
+): Promise<boolean | 'not-applicable'> {
   const partition = boundRoutePartition(routeIdentity, profileId)
   if (partition && isBrowserRoutePartitionRetiring(partition)) {
     return false
@@ -86,5 +55,5 @@ export async function clearVerifiedClientProfile(
   await (partition !== null
     ? clearRoutePartitionCookies(partition, { afterWipe: clearBadge })
     : clearBadge())
-  return true
+  return partition === null ? 'not-applicable' : true
 }

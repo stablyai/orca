@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { session } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { replaceRouteCookieNotice } from '../client-route/browser-route-cookie-notices'
 import { beginCookiePartitionClear } from '../refresh/browser-cookie-import-record'
 import { clearBrowserCookieJar } from './browser-session-cookie-clear'
 import { restoreSnapshotTargets } from './browser-session-cookie-restore'
@@ -80,6 +81,11 @@ it('offers reset only after a repeated refusal and invalidates it on the next cl
   const failure = readSessionCookieRestoreDetail(partition)
   expect(failure.outcome).toBe('incomplete')
   expect(failure.recoveryId).toBeTruthy()
+  const oldNotice = replaceRouteCookieNotice(partition, 1, () => {})
+  await restore()
+  expect(readSessionCookieRestoreDetail(partition).recoveryId).not.toBe(failure.recoveryId)
+  const newNotice = replaceRouteCookieNotice(partition, 1, () => {})
+  expect(newNotice).not.toBe(oldNotice)
   beginCookiePartitionClear(partition)()
   expect(readSessionCookieRestoreDetail(partition).recoveryId).toBeUndefined()
   rejected.clear()

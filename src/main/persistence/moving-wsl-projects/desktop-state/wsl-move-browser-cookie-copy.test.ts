@@ -1,4 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import '../../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -29,6 +31,7 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
       bumpCookieTargetEpoch(clientCookieTargetKey(cutover.destinationEnvironmentId, id))
     clearRoute('h')
     let failure: 'partition' | 'route' | 'flush' | null = 'partition'
+    let visible = false
     const written: string[] = []
     const domains: string[] = []
     const profiles = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
@@ -37,6 +40,9 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
       sessionsReady: () => true,
       orcaProfileId: () => 'local',
       listEnvironments: async () => {
+        if (!visible) {
+          return []
+        }
         await Promise.resolve()
         if (failure === 'partition') {
           beginCookiePartitionClear('dest-d')()
@@ -123,6 +129,19 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
       await runWslMoveDesktopRewritePass({ userDataPath, warn: () => {} })
       return listWslMoveCutovers(userDataPath)[0]
     }
+    // Neither an unreadable registry nor a filtered-out saved host establishes removal.
+    expect((await runPass()).rewrittenStores).toEqual([])
+    writeFileSync(
+      getEnvironmentStorePath(userDataPath),
+      JSON.stringify({
+        version: 1,
+        environments: [{ id: cutover.destinationEnvironmentId, kind: 'future' }]
+      })
+    )
+    const hidden = await runPass()
+    expect(hidden.rewrittenStores).toEqual([])
+    expect(hidden.browserCookieCopy).toBeUndefined()
+    visible = true
     expect((await runPass()).browserCookieCopy).toMatchObject({
       skippedProfileIds: ['b', 'c', 'd', 'e', 'f', 'g', 'h']
     })

@@ -1,3 +1,4 @@
+import { dismissRouteCookieNotices } from '../client-route/browser-route-cookie-notices'
 import { app } from 'electron'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -240,6 +241,7 @@ export const recordCookieImport = (
 
 export function invalidateCookieImportPartitionGeneration(partition: string): void {
   partitionGeneration.set(partition, readCookieImportPartitionGeneration(partition) + 1)
+  dismissRouteCookieNotices(partition)
   forgetAgentCookieApprovalsForPartition(partition)
 }
 
