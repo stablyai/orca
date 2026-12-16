@@ -198,7 +198,11 @@ export function NativeChatToolRun({
               }
               setOpen(!open)
             }}
-            className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={cn(
+              'group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              // Under open output it is the live line's height, so "Working…" replaces it without moving the output.
+              open && stepFacts ? 'items-center' : 'py-0.5'
+            )}
             aria-expanded={open}
             title={stepFacts?.title ?? undefined}
             data-native-chat-tool-run-state={pulses ? 'live' : 'settled'}
