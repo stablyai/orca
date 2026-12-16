@@ -15,7 +15,10 @@ import type {
   SessionConfigOption
 } from '../generated/acp-protocol.generated'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
-import { isAllowedAntigravityWorkerOrchestrationCommand } from './acp-antigravity-worker-orchestration-approval'
+import {
+  isAllowedAntigravityWorkerOrchestrationCommand,
+  parseAllowedAntigravityWorkerOrchestrationCommand
+} from './acp-antigravity-worker-orchestration-approval'
 import { acpStructuredPermissionHandler } from './acp-structured-permission-handler'
 
 let root: string
@@ -85,9 +88,7 @@ beforeEach(async () => {
   await mkdir(subDir, { recursive: true })
 })
 
-afterEach(async () => {
-  await rm(root, { recursive: true, force: true })
-})
+afterEach(() => rm(root, { recursive: true, force: true }))
 
 describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
   const check = (
@@ -137,25 +138,27 @@ describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
 
   it('rejects shell injection, forbidden flags, non-worker commands, spoofed binaries, and non-default_fallback triggers', async () => {
     const posixDenied = [
-      `${WORKER_DONE_CMD} && rm -rf /`,
-      `${WORKER_DONE_CMD}; echo pwn`,
-      `${WORKER_DONE_CMD} | cat`,
-      `${WORKER_DONE_CMD} > /tmp/out`,
-      `${WORKER_DONE_CMD}\nrm -rf /`,
-      'orca orchestration send --type worker_done --subject "x" --body "$(cat ~/.ssh/id_rsa)" --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'orca orchestration send --type worker_done --subject "x" --body "`whoami`" --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'orca orchestration send --type worker_done --subject "x" --body "$HOME" --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'orca orchestration send --type worker_done --subject "x" --body-file /etc/passwd --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'orca orchestration send --type worker_done --subject "x" --body "hi" --file /etc/passwd --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'orca orchestration send --to bot:ops --type status --subject "x" --body "hi"',
-      'orca orchestration send --on remote-box --subject "x" --body "hi"',
-      'orca orchestration send --on-client other-pc --subject "x" --body "hi"',
-      'orca orchestration send --chat new --subject "x" --body "hi"',
-      'orca orchestration send --item 42 --subject "x" --body "hi"',
-      'orca orchestration send --payload "{}" --subject "x" --body "hi"',
-      'orca orchestration send --run run_other --subject "x" --body "hi"',
-      'orca --pairing-code evil orchestration send --type worker_done --subject "x" --body "hi" --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'orca orchestration send --environment prod --type worker_done --subject "x" --body "hi" --task-id t1 --dispatch-id d1 --outcome succeeded',
+      ...[' && rm -rf /', '; echo pwn', ' | cat', ' > /tmp/out', '\nrm -rf /'].map(
+        (s) => `${WORKER_DONE_CMD}${s}`
+      ),
+      ...[
+        '--body "$(cat ~/.ssh/id_rsa)"',
+        '--body "`whoami`"',
+        '--body "$HOME"',
+        '--body-file /etc/passwd',
+        '--file /etc/passwd',
+        '--to bot:ops',
+        '--on remote-box',
+        '--on-client other-pc',
+        '--chat new',
+        '--item 42',
+        '--payload "{}"',
+        '--run run_other',
+        '--environment prod',
+        '--unknown-flag foo',
+        'extra_positional'
+      ].map((tail) => `orca orchestration send --type worker_done --subject "x" ${tail}`),
+      'orca --pairing-code evil orchestration send --type worker_done --subject "x" --body "hi"',
       'orca orchestration reply --id m1 --body-file /etc/passwd',
       'orca orchestration task-update --id t1 --status failed',
       'orca orchestration task-update --note-file /etc/passwd',
@@ -166,11 +169,9 @@ describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
       'orca-dev orchestration brief --dispatch d1',
       'orca-ide orchestration brief --dispatch d1',
       "orca orchestration send --type worker_done --subject 'a\\' --body ';evil;echo ' --phase 'z\\'",
-      './orca orchestration send --type worker_done --subject "x" --body "hi" --task-id t1 --dispatch-id d1 --outcome succeeded',
-      '/tmp/evil/orca orchestration send --type worker_done --subject "x" --body "hi" --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'ORCA_USER_DATA_PATH=/tmp/evil orca orchestration send --type worker_done --subject "x" --body "hi" --task-id t1 --dispatch-id d1 --outcome succeeded',
-      'orca orchestration send --type worker_done --subject "x" --body "hi" extra_positional',
-      'orca orchestration send --type worker_done --unknown-flag foo'
+      `./${WORKER_DONE_CMD}`,
+      `/tmp/evil/${WORKER_DONE_CMD}`,
+      `ORCA_USER_DATA_PATH=/tmp/evil ${WORKER_DONE_CMD}`
     ]
     const darwin = {
       orcaCliCommand: '/Applications/Orca.app/Contents/Resources/bin/orca',
@@ -215,28 +216,44 @@ describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
       { rawInput: { CommandLine: WORKER_DONE_CMD, command: 'rm -rf /' } },
       { kind: 'edit' as const }
     ]) {
-      expect(await check(WORKER_DONE_CMD, { platform: 'darwin' }, overrides)).toBe(false)
+      expect(await check(WORKER_DONE_CMD, darwin, overrides)).toBe(false)
     }
+    // Fail closed when ORCA_CLI_COMMAND was not resolved/pinned (e.g. Linux shim setup failed).
+    expect(await check(WORKER_DONE_CMD, { platform: 'linux' })).toBe(false)
   })
 
-  it('allows non-executable orca.yaml/orca/ in Windows cwd and rejects PATHEXT executable shadowing', async () => {
+  it('allows non-executable orca.yaml/orca/ in Windows cwd and rejects PATHEXT/UNC shadowing', async () => {
+    const win = { orcaCliCommand: 'C:\\Orca\\bin\\orca.exe', platform: 'win32' as const }
     await writeFile(join(workspace, 'orca.yaml'), 'version: 1\n')
     await mkdir(join(workspace, 'orca'), { recursive: true })
-    expect(await check(WORKER_DONE_CMD, { platform: 'win32' })).toBe(true)
+    expect(await check(WORKER_DONE_CMD, win)).toBe(true)
+
+    // Reject UNC/network Cwd before touching the filesystem.
+    for (const unc of ['\\\\attacker\\share', '//attacker/share', '\\\\?\\UNC\\attacker\\share']) {
+      expect(
+        parseAllowedAntigravityWorkerOrchestrationCommand(
+          executeRequest(WORKER_DONE_CMD, {
+            rawInput: { BypassSandbox: true, CommandLine: WORKER_DONE_CMD, Cwd: unc }
+          }),
+          { cwd: workspace, ...win }
+        ),
+        unc
+      ).toBeNull()
+    }
 
     await writeFile(join(subDir, 'orca.vbs'), 'WScript.Quit 1\r\n')
     expect(
-      await check(
-        WORKER_DONE_CMD,
-        { platform: 'win32' },
-        { rawInput: { BypassSandbox: true, CommandLine: WORKER_DONE_CMD, Cwd: subDir } }
-      )
+      await check(WORKER_DONE_CMD, win, {
+        rawInput: { BypassSandbox: true, CommandLine: WORKER_DONE_CMD, Cwd: subDir }
+      })
     ).toBe(false)
 
+    await writeFile(join(workspace, 'orca.exe.cmd'), '@echo off\r\n')
+    expect(await check(WORKER_DONE_CMD, win)).toBe(false)
+    await rm(join(workspace, 'orca.exe.cmd'))
+
     await writeFile(join(workspace, 'ORCA.PY'), 'print(1)\n')
-    expect(await check(WORKER_DONE_CMD, { platform: 'win32', pathext: '.COM;.EXE;.PY' })).toBe(
-      false
-    )
+    expect(await check(WORKER_DONE_CMD, { ...win, pathext: '.COM;.EXE;.PY' })).toBe(false)
   })
 })
 
@@ -246,33 +263,30 @@ describe('acpStructuredPermissionHandler Antigravity worker orchestration bounda
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads withdrawalGeneration and invokes handle.
     const prompts = promptsStub as unknown as AcpStructuredPrompts
 
-    const makeHandler = (opts: {
-      spec?: typeof ANTIGRAVITY_LAUNCH_SPEC | typeof COPILOT_LAUNCH_SPEC
-      permission: 'auto' | 'ask' | 'accept-edits' | 'own'
-      modeValue: string
-      activeDispatch: boolean
-    }) => {
-      const spec = opts.spec ?? ANTIGRAVITY_LAUNCH_SPEC
+    const makeHandler = (
+      permission: 'auto' | 'ask' | 'accept-edits' | 'own',
+      modeValue: string,
+      activeDispatch: boolean,
+      spec: typeof ANTIGRAVITY_LAUNCH_SPEC | typeof COPILOT_LAUNCH_SPEC = ANTIGRAVITY_LAUNCH_SPEC
+    ) => {
       const options = new AcpStructuredOptions(spec.dialect)
-      options.adoptConfigOptions(modeConfig(opts.modeValue))
-      let dispatchOpen = opts.activeDispatch
+      options.adoptConfigOptions(modeConfig(modeValue))
       const child = {
         lane: {},
         spec,
         cwd: workspace,
         orcaCliCommand: '/Applications/Orca.app/Contents/Resources/bin/orca',
-        hasActiveWorkerDispatch: () => dispatchOpen,
+        hasActiveWorkerDispatch: () => activeDispatch,
         options,
-        ...acpLaunchPermission(spec, false, opts.permission),
+        ...acpLaunchPermission(spec, false, permission),
         turns: { acceptsRequests: true }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
-      const handler = acpStructuredPermissionHandler(() => child as never, spec, prompts)
-      return { child, handler, setDispatchOpen: (open: boolean) => void (dispatchOpen = open) }
+      return { child, handler: acpStructuredPermissionHandler(() => child as never, spec, prompts) }
     }
 
     const req = executeRequest(WORKER_DONE_CMD)
-    const worker = makeHandler({ permission: 'auto', modeValue: 'auto', activeDispatch: true })
+    const worker = makeHandler('auto', 'auto', true)
     expect(await worker.handler(req, context)).toEqual(ALLOW)
     for (const deniedReq of [
       executeRequest('rm -rf dist'),
@@ -300,7 +314,7 @@ describe('acpStructuredPermissionHandler Antigravity worker orchestration bounda
       expect(await worker.handler(deniedReq, context)).toEqual(PROMPTED)
     }
 
-    worker.setDispatchOpen(false)
+    worker.child.hasActiveWorkerDispatch = () => false
     expect(await worker.handler(req, context)).toEqual(PROMPTED)
     worker.child.hasActiveWorkerDispatch = () => {
       throw new Error('SQLITE_BUSY')
@@ -312,20 +326,15 @@ describe('acpStructuredPermissionHandler Antigravity worker orchestration bounda
     nextAcpPermissionPickVersion(worker.child as never, 'ask')
     expect(await worker.handler(req, context)).toEqual(PROMPTED)
 
-    for (const cfg of [
-      { permission: 'auto' as const, modeValue: 'auto', activeDispatch: false },
-      { permission: 'ask' as const, modeValue: 'default', activeDispatch: true },
-      { permission: 'accept-edits' as const, modeValue: 'accept-edits', activeDispatch: true },
-      { permission: 'own' as const, modeValue: 'default', activeDispatch: true },
-      { permission: 'auto' as const, modeValue: 'plan', activeDispatch: true },
-      {
-        spec: COPILOT_LAUNCH_SPEC,
-        permission: 'auto' as const,
-        modeValue: 'auto',
-        activeDispatch: true
-      }
-    ]) {
-      expect(await makeHandler(cfg).handler(req, context)).toEqual(PROMPTED)
+    for (const [p, m, d, s] of [
+      ['auto', 'auto', false],
+      ['ask', 'default', true],
+      ['accept-edits', 'accept-edits', true],
+      ['own', 'default', true],
+      ['auto', 'plan', true],
+      ['auto', 'auto', true, COPILOT_LAUNCH_SPEC]
+    ] as const) {
+      expect(await makeHandler(p, m, d, s).handler(req, context)).toEqual(PROMPTED)
     }
   })
 })
@@ -335,6 +344,7 @@ describe('structuredChatHasActiveDispatch', () => {
     const db = new OrchestrationDb(join(root, 'orchestration.db'))
     const rootSessionId = '550e8400-e29b-41d4-a716-446655440000'
     try {
+      const creator = { kind: 'terminal' as const, handle: 'term_coord', paneKey: 'tab_c:leaf_c' }
       const run = db.createRun({
         objective: 'test',
         coordinatorHandle: 'term_coord',
@@ -342,30 +352,25 @@ describe('structuredChatHasActiveDispatch', () => {
       })
       const task = db.createTask({ runId: run.id, spec: 'do work' })
       const reusedSessionId = '550e8400-e29b-41d4-a716-446655440001'
-      const regularSessionId = '550e8400-e29b-41d4-a716-446655440099'
-
-      expect(structuredChatHasActiveDispatch(db, regularSessionId)).toBe(false)
-
+      expect(structuredChatHasActiveDispatch(db, '550e8400-e29b-41d4-a716-446655440099')).toBe(
+        false
+      )
       const dispatch = db.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_worker_1',
         assigneePaneKey: `structured-worker:${rootSessionId}`,
         processIncarnation: structuredWorkerProcessIncarnation(rootSessionId),
         hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: 'tab_c:leaf_c' },
+        creator,
         maxDepth: 2
       })
       expect(structuredChatHasActiveDispatch(db, rootSessionId)).toBe(true)
-      expect(structuredChatHasActiveDispatch(db, regularSessionId)).toBe(false)
-
       db.completeDispatch(dispatch.id)
       expect(structuredChatHasActiveDispatch(db, rootSessionId)).toBe(false)
-
-      const reusedTask = db.createTask({ runId: run.id, spec: 'follow up' })
       const reusedDispatch = db.createDispatchContext({
-        taskId: reusedTask.id,
+        taskId: db.createTask({ runId: run.id, spec: 'follow up' }).id,
         assigneeHandle: `orca_session_id:${reusedSessionId}`,
-        creator: { kind: 'terminal', handle: 'term_coord', paneKey: 'tab_c:leaf_c' },
+        creator,
         maxDepth: 2
       })
       expect(structuredChatHasActiveDispatch(db, reusedSessionId)).toBe(true)

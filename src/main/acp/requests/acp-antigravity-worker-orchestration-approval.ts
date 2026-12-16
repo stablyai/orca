@@ -115,10 +115,10 @@ function expectedBareStem(
 
 function matchesPinnedBareStem(
   stem: string,
-  pinnedStem: string | null,
+  pinnedStem: string,
   platform: NodeJS.Platform
 ): boolean {
-  if (pinnedStem === null || stem === pinnedStem) {
+  if (stem === pinnedStem) {
     return true
   }
   // Packaged Linux desktops pin ORCA_CLI_COMMAND to `<shim>/orca` while worker prompts run `orca-ide`.
@@ -130,17 +130,22 @@ function matchOrcaLauncher(
   orcaCliCommand: string | undefined,
   platform: NodeJS.Platform
 ): { kind: 'bare'; stem: string } | { kind: 'exact' } | null {
-  const pinnedStem = expectedBareStem(orcaCliCommand, platform)
-  if (platform === 'win32') {
-    if (BARE_ORCA_LAUNCHER_WIN32.test(token)) {
-      const stem = token.toLowerCase().replace(/\.exe$/i, '')
-      return matchesPinnedBareStem(stem, pinnedStem, platform) ? { kind: 'bare', stem } : null
-    }
-  } else if (BARE_ORCA_LAUNCHER_POSIX.test(token)) {
-    return matchesPinnedBareStem(token, pinnedStem, platform) ? { kind: 'bare', stem: token } : null
-  }
+  // Fail closed if this host did not resolve and pin ORCA_CLI_COMMAND (e.g. Linux shim setup failed).
   if (!orcaCliCommand) {
     return null
+  }
+  const pinnedStem = expectedBareStem(orcaCliCommand, platform)
+  if (pinnedStem !== null) {
+    if (platform === 'win32') {
+      if (BARE_ORCA_LAUNCHER_WIN32.test(token)) {
+        const stem = token.toLowerCase().replace(/\.exe$/i, '')
+        return matchesPinnedBareStem(stem, pinnedStem, platform) ? { kind: 'bare', stem } : null
+      }
+    } else if (BARE_ORCA_LAUNCHER_POSIX.test(token)) {
+      return matchesPinnedBareStem(token, pinnedStem, platform)
+        ? { kind: 'bare', stem: token }
+        : null
+    }
   }
   const actual = canonicalAbsolutePath(token, platform)
   const expected = canonicalAbsolutePath(orcaCliCommand, platform)
@@ -209,6 +214,9 @@ function validateWorkerOrchestrationArgv(args: readonly string[]): boolean {
   return true
 }
 
+// Reject UNC (`\\host\share`, `//host/share`) and device (`\\?\...`) paths before touching the filesystem.
+const isUnsafeWindowsPath = (filePath: string): boolean => /^[\\/]{2}/.test(filePath)
+
 /** Synchronous command check; returns a Windows cwd-shadowing probe descriptor only when needed. */
 export function parseAllowedAntigravityWorkerOrchestrationCommand(
   request: RequestPermissionRequest,
@@ -236,34 +244,48 @@ export function parseAllowedAntigravityWorkerOrchestrationCommand(
     return null
   }
   if (platform === 'win32' && launcher.kind === 'bare') {
+    if (
+      !target.cwd ||
+      isUnsafeWindowsPath(target.cwd) ||
+      (rawCwd !== undefined && isUnsafeWindowsPath(rawCwd))
+    ) {
+      return null
+    }
     const effectiveCwd = rawCwd ? resolve(target.cwd, rawCwd) : target.cwd
-    const directories = [...new Set([target.cwd, effectiveCwd].filter(Boolean))]
-    return directories.length === 0
-      ? null
-      : { kind: 'check-windows-cwd', stem: launcher.stem, directories }
+    if (isUnsafeWindowsPath(effectiveCwd)) {
+      return null
+    }
+    return {
+      kind: 'check-windows-cwd',
+      stem: launcher.stem,
+      directories: [...new Set([target.cwd, effectiveCwd])]
+    }
   }
   return { kind: 'ready' }
 }
 
-function windowsExecutableExtensions(pathext?: string): ReadonlySet<string> {
+function windowsExecutableExtensions(childPathext?: string): ReadonlySet<string> {
   const exts = new Set(DEFAULT_WINDOWS_EXECUTABLE_EXTS)
-  for (const raw of (pathext ?? process.env.PATHEXT ?? '').split(';')) {
-    const ext = raw.trim().toLowerCase()
-    if (ext.startsWith('.') && ext.length > 1) {
-      exts.add(ext)
+  for (const source of [process.env.PATHEXT, childPathext]) {
+    for (const raw of (source ?? '').split(';')) {
+      const ext = raw.trim().toLowerCase()
+      if (ext.startsWith('.') && ext.length > 1) {
+        exts.add(ext)
+      }
     }
   }
   return exts
 }
 
-/** Rejects bare Windows launchers when a non-directory executable file `<stem><ext>` exists in cwd. */
+/** Rejects bare Windows launchers when an executable `<stem><ext>` or `<stem>.exe<ext>` exists in cwd. */
 export async function hasWindowsCwdShadowingLauncher(
   directories: readonly string[],
   stem: string,
-  pathext?: string
+  childPathext?: string
 ): Promise<boolean> {
   const lowerStem = stem.toLowerCase()
-  const executableExts = windowsExecutableExtensions(pathext)
+  const prefixes = [`${lowerStem}.`, `${lowerStem}.exe.`]
+  const executableExts = windowsExecutableExtensions(childPathext)
   const checks = await Promise.all(
     directories.map(async (dir) => {
       try {
@@ -273,12 +295,12 @@ export async function hasWindowsCwdShadowingLauncher(
             return false
           }
           const lower = entry.name.toLowerCase()
-          return (
-            lower.startsWith(`${lowerStem}.`) && executableExts.has(lower.slice(lowerStem.length))
+          return prefixes.some(
+            (prefix) =>
+              lower.startsWith(prefix) && executableExts.has(lower.slice(prefix.length - 1))
           )
         })
       } catch {
-        // Fail closed when the target directory cannot be read.
         return true
       }
     })

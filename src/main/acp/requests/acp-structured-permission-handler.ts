@@ -133,7 +133,8 @@ export function acpStructuredPermissionHandler(
         const withdrawalGeneration = prompts.withdrawalGeneration
         const shadowed = await hasWindowsCwdShadowingLauncher(
           parsedCommand.directories,
-          parsedCommand.stem
+          parsedCommand.stem,
+          child.windowsPathext
         )
         const current = session()
         if (
