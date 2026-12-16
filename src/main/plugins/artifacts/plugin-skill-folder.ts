@@ -63,7 +63,17 @@ export type PluginSkill = {
 }
 
 async function hasSkillFile(directory: string): Promise<boolean> {
-  return (await lstat(join(directory, SKILL_FILE)).catch(() => null))?.isFile() === true
+  try {
+    return (await lstat(join(directory, SKILL_FILE))).isFile()
+  } catch (error) {
+    // Why only these: a folder that can't be read now must fail as a read error, which keeps
+    // its placed skills, not read as a folder without a skill.
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false
+    }
+    throw error
+  }
 }
 
 const SHAPE_ERRORS: Record<string, string> = {
