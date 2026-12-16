@@ -1,3 +1,5 @@
+import { preloadWorktreeViewport } from '@/components/sidebar/worktree-list/viewport/WorktreeViewport'
+import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { useEffect, useRef } from 'react'
 import { restoreLocalStructuredChatsAtStartup } from '@/runtime/native-chat/local-sessions/local-structured-chats'
@@ -120,6 +122,10 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         await timeRendererStartupStep('fetch-repos-local', () =>
           actions.fetchReposForAllHosts({ remoteHosts: 'skip' })
         )
+        // Warm visible rows while project groups and workspace sessions are still loading.
+        if (!cancelled && persistedUI.sidebarOpen && useAppStore.getState().repos.length > 0) {
+          preloadWorktreeViewport()
+        }
         await timeRendererStartupStep('repo-catalog-settlement', () =>
           actions.awaitLocalRepoCatalogSettlement()
         )
@@ -154,6 +160,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         gitEnvironmentPromise.catch(() => {})
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
+          const restoreExplorer =
+            persistedUI.rightSidebarOpen && persistedUI.rightSidebarTab === 'explorer'
+          if (!cancelled && restoreExplorer && sessionRead.session.activeWorktreeId) {
+            FileExplorer.preload()
+          }
           const hydrationRepoIds = collectWorktreeHydrationRepoIdsFromSession(
             sessionRead.session,
             sessionRead.runtimeHostIdByWorkspaceSessionKey
