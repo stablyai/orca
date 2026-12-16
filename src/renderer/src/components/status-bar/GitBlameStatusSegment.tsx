@@ -81,12 +81,14 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
         {details ? (
           <div className="flex flex-col gap-0.5">
             <span className="font-medium">{details.heading}</span>
-            <span>
+            <span className="text-background/80 contrast-more:text-background">
               {details.date} · <span className="font-mono">{details.shortOid}</span>
             </span>
             <span>{details.summary}</span>
             {canOpen ? (
-              <span>{t('editor.gitBlame.openCommitHint', 'Click to open the commit')}</span>
+              <span className="text-background/80 contrast-more:text-background">
+                {t('editor.gitBlame.openCommitHint', 'Click to open the commit')}
+              </span>
             ) : null}
           </div>
         ) : (
