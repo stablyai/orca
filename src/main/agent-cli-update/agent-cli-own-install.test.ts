@@ -7,10 +7,10 @@ import {
   REAL_VOLTA_CMD
 } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
 
-const { resolveCliCommandAsync, launchEnv } = vi.hoisted(() => ({
-  resolveCliCommandAsync: vi.fn(),
-  launchEnv: { PATH: '' } as Record<string, string>
-}))
+const { resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
+  const launchEnv: Record<string, string> = { PATH: '' }
+  return { resolveCliCommandAsync: vi.fn(), launchEnv }
+})
 
 vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync
