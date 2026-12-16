@@ -1,3 +1,8 @@
+import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
+import {
+  createMarkdownCodeSpanScanner,
+  skipMarkdownBacktickRun
+} from '../../../../../../shared/markdown/markdown-code-span-scanner'
 import {
   createMarkdownFenceRangeCursor,
   createMarkdownFenceTracker,
@@ -140,10 +145,19 @@ function replaceReferenceLinks(
 ): string {
   let result = ''
   let index = 0
+  let codeSpans: MarkdownCodeSpanScanner | undefined
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
 
   while (index < markdown.length) {
-    if (isInsideFence(index) || markdown[index] !== '[' || isEscaped(markdown, index)) {
+    const fenced = isInsideFence(index)
+    if (!fenced && markdown[index] === '`') {
+      codeSpans ??= createMarkdownCodeSpanScanner(markdown)
+      const end = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
+      result += markdown.slice(index, end)
+      index = end
+      continue
+    }
+    if (fenced || markdown[index] !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue
