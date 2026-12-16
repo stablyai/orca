@@ -208,7 +208,7 @@ export function takeAccessReview(
   return taken
 }
 
-export const readRequests = (): readonly HostAccessRequest[] => requests
+const readRequests = (): readonly HostAccessRequest[] => requests
 const readReview = (): HostAccessRequest | null => review
 
 const subscribeToNothing = (): (() => void) => () => {}

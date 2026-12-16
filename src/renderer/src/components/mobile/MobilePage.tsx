@@ -2,11 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import '@/assets/mobile-page.css'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import {
-  isRailDestinationShown,
-  setRailDestinationShown
-} from '@/components/app-rail/app-rail-destinations'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Platform, StepIndex } from './MobileHero'
 import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { translate } from '@/i18n/i18n'
@@ -80,8 +76,9 @@ export default function MobilePage(): React.JSX.Element {
   const networkInterfacesRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const closeMobilePage = appStoreActions.closeMobilePage
-  const showMobileButton = useAppStoreFields(['settings', 'appRailPreview'], (state) =>
-    isRailDestinationShown(state, 'mobile')
+  const showMobileButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showMobileButton === true
   )
   const updateSettings = appStoreActions.updateSettings
   const {
@@ -332,7 +329,7 @@ export default function MobilePage(): React.JSX.Element {
 
   const toggleMobileSidebarButton = useCallback(() => {
     const nextShowMobileButton = !showMobileButton
-    setRailDestinationShown('mobile', nextShowMobileButton)
+    void updateSettings({ showMobileButton: nextShowMobileButton })
     if (!nextShowMobileButton) {
       toast.message(
         translate(
@@ -341,7 +338,7 @@ export default function MobilePage(): React.JSX.Element {
         )
       )
     }
-  }, [showMobileButton])
+  }, [showMobileButton, updateSettings])
 
   useMobilePageEscape(closeMobilePage)
 

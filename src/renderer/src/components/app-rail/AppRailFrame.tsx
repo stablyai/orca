@@ -1,6 +1,4 @@
 import React, { useRef } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { APP_RAIL_TOUR_ID } from './intro/app-rail-intro-tour'
 import { cn } from '@/lib/class-names'
 import { AppRailEdgeLip } from './AppRailEdgeLip'
 import { useAppRailAutoHide } from './use-app-rail-auto-hide'
@@ -26,9 +24,7 @@ export function AppRailFrame({
   children: React.ReactNode
 }): React.JSX.Element {
   const navRef = useRef<HTMLElement | null>(null)
-  const tourActive = useAppStoreKey('activeContextualTourId', (id) => id === APP_RAIL_TOUR_ID)
-  const { peeking: hovered, lipHandlers, navHandlers } = useAppRailAutoHide(autoHide, navRef)
-  const peeking = hovered || tourActive
+  const { peeking, lipHandlers, navHandlers } = useAppRailAutoHide(autoHide, navRef)
   return (
     <div
       data-app-rail-auto-hide={autoHide ? (peeking ? 'peeking' : 'hidden') : undefined}

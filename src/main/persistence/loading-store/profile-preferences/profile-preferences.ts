@@ -97,7 +97,6 @@ export class ProfilePreferences {
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
     const { runtime, scheduling, chatHistoryWrites } = this[profilePreferencesContext]
-    const ui = runtime.state.ui
     return updateSettingsOperation(
       {
         state: runtime.state,
@@ -109,7 +108,7 @@ export class ProfilePreferences {
               chatHistoryWrites[key] += 1
             }
           }
-          scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
+          scheduleSave(scheduling, ['settings'])
         },
         notifySettingsChanged: (changed, originWebContentsId) =>
           notifySettingsChanged(this, changed, originWebContentsId)

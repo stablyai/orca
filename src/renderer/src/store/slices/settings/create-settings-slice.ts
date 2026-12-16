@@ -1,4 +1,3 @@
-import { trackAppRailSettingsWrite } from '../ui/app-rail-preview-preferences'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
@@ -142,14 +141,14 @@ function normalizeSettingsUpdates(
 async function persistSettingsUpdates(
   set: ownerHydration.SettingsStateSetter,
   updates: Partial<GlobalSettings>,
-  { settings: currentSettings, appRailPreview }: Pick<AppState, 'settings' | 'appRailPreview'>,
+  currentSettings: GlobalSettings | null,
   supportedRuntimeEnvironmentId: string | null,
   sourceDefaultsSupportedRuntimeEnvironmentId: string | null,
   shouldPublish: () => boolean,
   onAcknowledged?: (settings: GlobalSettings) => void
 ): Promise<void> {
   const normalizedUpdates = normalizeSettingsUpdates(updates, currentSettings)
-  const write = persistVisibilityAwareSettings({
+  await persistVisibilityAwareSettings({
     normalizedUpdates,
     currentSettings,
     supportedRuntimeEnvironmentId,
@@ -158,13 +157,6 @@ async function persistSettingsUpdates(
     onAcknowledged,
     set
   })
-  const keepingPreview =
-    appRailPreview?.saving &&
-    updates.experimentalAppRail === true &&
-    updates.experimentalActivityCenter === true
-  return appRailPreview && !keepingPreview
-    ? trackAppRailSettingsWrite(set, appRailPreview, updates, write)
-    : write
 }
 
 async function verifyRuntimeEnvironmentReachable(environmentId: string | null): Promise<void> {
@@ -222,7 +214,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       await persistSettingsUpdates(
         set,
         updates,
-        get(),
+        get().settings,
         get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
         get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
         shouldPublish
@@ -243,7 +235,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     await persistSettingsUpdates(
       set,
       updates,
-      get(),
+      get().settings,
       get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
       get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
       shouldPublish,

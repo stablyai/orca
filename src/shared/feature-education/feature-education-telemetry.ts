@@ -10,8 +10,7 @@ export const FEATURE_EDUCATION_CONTEXTUAL_TOUR_IDS = [
   'automations',
   'floating-workspace',
   'workspace-creation',
-  'projects-collapse-all',
-  'app-rail'
+  'projects-collapse-all'
 ] as const satisfies readonly ContextualTourId[]
 
 export const FEATURE_EDUCATION_SOURCES = [
@@ -27,7 +26,6 @@ export const FEATURE_EDUCATION_SOURCES = [
   'project_header_collapsed',
   'workspace_creation_modal',
   'setup_guide_parallel_work',
-  'app_rail_intro',
   'unknown'
 ] as const
 

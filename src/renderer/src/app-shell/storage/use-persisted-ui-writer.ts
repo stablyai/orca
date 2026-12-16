@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react'
-import { selectPersistedActiveView } from '../startup/active-view-persist'
 import { useAppStore } from '../../store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '../platform/web-client-location'
 import {
   writeWebChatReadMarkEdits,
@@ -200,7 +199,7 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
 export function usePersistedUIWriter(): void {
   const controller = useMemo(() => createPersistedUIWriteController(), [])
   const persistedUIReady = useAppStoreKey('persistedUIReady')
-  const activeView = useAppStoreFields(['activeView', 'appRailPreview'], selectPersistedActiveView)
+  const activeView = useAppStoreKey('activeView')
   const selectUi = useMemo(() => createPersistedUIWriteSelector(), [])
   const ui = useAppStore(selectUi)
   useEffect(() => {
