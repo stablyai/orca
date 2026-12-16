@@ -3,7 +3,6 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isRunningActivityState } from '../events/activity-event-state'
 import {
   useAgentPaneThreadsDefaultHostId,
   type AgentPaneThreadsStoreData
@@ -30,7 +29,7 @@ import {
   buildActivityThreadGroups,
   isActivitySearchQueryTooLarge
 } from '../thread-list/activity-thread-grouping'
-import { activityThreadNeedsAttention } from './activity-thread-presentation'
+import { filterThreadsForView, selectBadgeCountThreads } from './activity-thread-view-filter'
 import type {
   ActivityGroupBy,
   ThreadReadFilter
@@ -43,55 +42,6 @@ const EMPTY_GROUPS: ActivityThreadGroup[] = []
 
 const selectPairedHostStatusesIfFiltered = (s: AppState, statuses: RuntimeStatuses) =>
   s.agentsHideWorkspacesFromOtherDevices ? statuses : null
-
-function filterThreadsForView(
-  threads: AgentPaneThread[],
-  {
-    readFilter,
-    needsYouOnly,
-    matchesSearchQuery,
-    effectiveSelectedPaneKey,
-    showChildAgents,
-    hiddenChildAgentPaneKeys
-  }: {
-    readFilter: ThreadReadFilter
-    needsYouOnly: boolean
-    matchesSearchQuery: ((thread: AgentPaneThread) => boolean) | null
-    effectiveSelectedPaneKey: string | null
-    showChildAgents: boolean
-    hiddenChildAgentPaneKeys: ReadonlySet<string>
-  }
-): AgentPaneThread[] {
-  return threads.filter((thread) => {
-    // Keep live agents and the selected row visible after marking read; migration blocks are unavailable.
-    if (
-      readFilter === 'unread' &&
-      !thread.unread &&
-      (!isRunningActivityState(thread.currentAgentState) ||
-        thread.migrationUnsupportedPtyId !== undefined) &&
-      thread.paneKey !== effectiveSelectedPaneKey
-    ) {
-      return false
-    }
-    // Why: keep the selected row visible so its detail pane does not vanish under a filter.
-    if (
-      needsYouOnly &&
-      !activityThreadNeedsAttention(thread) &&
-      thread.paneKey !== effectiveSelectedPaneKey
-    ) {
-      return false
-    }
-    // Why: child agents (e.g. dispatched orchestration workers) are hidden by default to keep top-level agent views focused on root tasks; a live child always keeps its own row.
-    if (
-      !showChildAgents &&
-      hiddenChildAgentPaneKeys.has(thread.paneKey) &&
-      thread.paneKey !== effectiveSelectedPaneKey
-    ) {
-      return false
-    }
-    return matchesSearchQuery !== null && matchesSearchQuery(thread)
-  })
-}
 
 /** Every Activity thread before any view filter, read from the window's shared projection. */
 export function useAllAgentPaneThreads({
@@ -250,29 +200,34 @@ export function useAgentPaneThreads(args: {
   )
 
   // Why: the sidebar badge counts running agents even when the needs-you-only list filter hides them.
-  const badgeCountThreads = useMemo(() => {
-    if (!badgeCountsIgnoreNeedsYou || !needsYouOnly) {
-      return visibleThreads
-    }
-    return filterThreadsForView(scopeVisibleThreads, {
+  const badgeCountThreads = useMemo(
+    () =>
+      selectBadgeCountThreads({
+        scopeVisibleThreads,
+        visibleThreads,
+        badgeCountsIgnoreNeedsYou,
+        needsYouOnly,
+        filter: {
+          readFilter,
+          needsYouOnly,
+          matchesSearchQuery: searchMatcher,
+          effectiveSelectedPaneKey,
+          showChildAgents,
+          hiddenChildAgentPaneKeys
+        }
+      }),
+    [
+      badgeCountsIgnoreNeedsYou,
+      needsYouOnly,
+      visibleThreads,
+      scopeVisibleThreads,
       readFilter,
-      needsYouOnly: false,
-      matchesSearchQuery: searchMatcher,
+      searchMatcher,
       effectiveSelectedPaneKey,
       showChildAgents,
       hiddenChildAgentPaneKeys
-    })
-  }, [
-    badgeCountsIgnoreNeedsYou,
-    needsYouOnly,
-    visibleThreads,
-    scopeVisibleThreads,
-    readFilter,
-    searchMatcher,
-    effectiveSelectedPaneKey,
-    showChildAgents,
-    hiddenChildAgentPaneKeys
-  ])
+    ]
+  )
 
   const markAllReadThreads = useMemo(
     () =>
