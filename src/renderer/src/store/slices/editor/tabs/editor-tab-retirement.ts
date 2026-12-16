@@ -2,7 +2,10 @@ import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type { EditorSet, EditorGet } from '../types/editor-set-get'
-import { createRecentlyClosedTabPositionIndex } from '../../tabs/recently-closed-tab-position'
+import {
+  createRecentlyClosedTabPositionIndex,
+  type RecentlyClosedTabPosition
+} from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
 import { isEditorTabContentType } from './editor-tab-content-type'
@@ -45,7 +48,12 @@ export function editorTabsRetirement(
       let history = state.recentlyClosedEditorTabsByWorktree
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
-      for (const { tab, file, position } of closed) {
+      // Push right to left so the leftmost tab is newest: pre-close positions only rebuild the order
+      // when reopen restores left to right, as close-all does.
+      const rightToLeft = closed.toSorted(
+        (a, b) => positionKey(b.position) - positionKey(a.position)
+      )
+      for (const { tab, file, position } of rightToLeft) {
         if (
           file.mode === 'markdown-preview' ||
           (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
@@ -92,6 +100,10 @@ export function editorTabsRetirement(
       releaseUnreferencedEditorContent(get, id, workspaceId)
     }
   }
+}
+
+function positionKey(position: RecentlyClosedTabPosition | undefined): number {
+  return position?.groupIndex ?? position?.tabBarIndex ?? -1
 }
 
 export function editorTabRetirement(set: EditorSet, get: EditorGet, before: AppState, tab: Tab) {
