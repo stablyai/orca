@@ -56,11 +56,7 @@ export function MobileNativeChatLivePill({
     pill.kind === 'failed' ? styles.red : pill.kind === 'needs-you' ? styles.amber : null
   return (
     <View
-      style={[
-        styles.pill,
-        pill.lone ? styles.lone : pill.kind === 'plan' ? styles.shrinks : null,
-        toneStyle
-      ]}
+      style={[styles.pill, pill.lone ? styles.lone : styles.capped, toneStyle]}
       testID={`live-pill-${pill.kind}`}
     >
       <ArrivalFade animate={animate}>
@@ -155,6 +151,7 @@ function Glyph({ pill, color }: { pill: LiveRailPill; color: string }): ReactNod
 }
 
 const PILL_HEIGHT = 40
+const CAPPED_WIDTH = 240
 const FACE = 22
 
 const stylesSheet = themedStyleSheet((colors) => ({
@@ -168,9 +165,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0,
     minWidth: 0
   },
-  // The plan gives up its words first when the row runs short.
-  shrinks: { flexShrink: 1 },
-  lone: { flex: 1 },
+  // In a row that scrolls, a long name cuts off inside its pill instead of widening it.
+  capped: { maxWidth: CAPPED_WIDTH },
+  // Alone, it takes the row's width, whatever its words: a zero basis keeps them from widening the row.
+  lone: { flexGrow: 1, flexBasis: 0 },
   amber: {
     backgroundColor: `${colors.statusAmber}22`,
     borderColor: `${colors.statusAmber}66`

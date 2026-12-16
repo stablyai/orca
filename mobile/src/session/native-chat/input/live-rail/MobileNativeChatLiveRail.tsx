@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet } from 'react-native'
 import {
   backgroundTaskRowStopId,
   buildBackgroundTaskGroups,
@@ -160,7 +160,14 @@ function Rail({
   }, [open, empty, setOpen])
   const planStep = taskList ? currentStep(taskList) : null
   const rail = pills.length ? (
-    <View style={styles.rail} testID="live-rail">
+    // Scrolls sideways when the pills outgrow the row; a page's tab swipe yields to a row that scrolls.
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.rail}
+      contentContainerStyle={styles.railContent}
+      testID="live-rail"
+    >
       {pills.map((pill) => {
         const words = liveRailPillWords(t, pill, { planStep, tasks })
         const time = pillTime(pill, now, hostNow, taskList)
@@ -179,7 +186,7 @@ function Rail({
           />
         )
       })}
-    </View>
+    </ScrollView>
   ) : null
   return (
     <>
@@ -301,12 +308,17 @@ function loneStop(
 }
 
 const styles = StyleSheet.create({
-  // On the composer's 16 pt edges; with its 6 pt inset, 8 pt above it.
+  // Edge to edge, so pills scroll out under the screen's edge; with the composer's 6 pt inset, 8 pt above it.
   rail: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
+    flexGrow: 0,
     marginTop: spacing.xs,
     marginBottom: 2
+  },
+  // Starts and ends on the composer's 16 pt edges; a lone pill grows to fill the row.
+  railContent: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg
   }
 })
