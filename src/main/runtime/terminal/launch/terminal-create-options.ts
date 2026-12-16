@@ -32,6 +32,8 @@ export type TerminalCreateOptions = {
   resumeProviderSession?: AgentProviderSessionMetadata
   /** `saved`: built from a pane's saved facts, which the host refuses for a chat's conversation. */
   resumeOrigin?: 'saved'
+  /** Explicit pane restart resumes Codex onto the selected account when history is shared. */
+  resumeOnSelectedAccount?: true
   launchToken?: string
   launchAgent?: TuiAgent
   trustWorktreeId?: string

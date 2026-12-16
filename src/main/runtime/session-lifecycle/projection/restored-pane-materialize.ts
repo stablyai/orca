@@ -294,6 +294,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           launchRuntime: agentStartup.launchRuntime,
           targetGroupId: trigger.targetGroupId,
           ...(wslUserAct ? { wslUserAct } : {}),
+          ...(trigger.resumeOnSelectedAccount ? { resumeOnSelectedAccount: true as const } : {}),
           onPtySpawnDispatched: () => {
             dispatched = true
           },

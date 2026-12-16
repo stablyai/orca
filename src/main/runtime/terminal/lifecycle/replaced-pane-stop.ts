@@ -49,7 +49,9 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
   ): Promise<StartedPty | null> {
     const started = this.ensureRestoredPaneStarted(pane, {
       byLayoutCommand: true,
-      ...(command.type === 'restartPane' ? { trackAsWindowStart: true as const } : {})
+      ...(command.type === 'restartPane'
+        ? { trackAsWindowStart: true as const, resumeOnSelectedAccount: true as const }
+        : {})
     })
     if (command.type !== 'restartPane') {
       return started

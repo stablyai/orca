@@ -78,6 +78,7 @@ export type OwnedMobileTerminalCreateOptions = {
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
   resumeOrigin?: 'saved'
+  resumeOnSelectedAccount?: true
   spawnIntent?: SpawnIntent
   launchRuntime?: AgentLaunchRuntime
   signal?: AbortSignal

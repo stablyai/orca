@@ -118,6 +118,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
         ...(opts.resumeOrigin ? { resumeOrigin: opts.resumeOrigin } : {}),
+        ...(opts.resumeOnSelectedAccount ? { resumeOnSelectedAccount: true as const } : {}),
         ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
         ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
         ...(opts.launchRuntime ? { launchRuntime: opts.launchRuntime } : {}),
@@ -125,15 +126,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
         ...(opts.targetGroupId ? { targetGroupId: opts.targetGroupId } : {}),
         startupCommandDelivery: opts.startupCommandDelivery,
-        ...(opts.identity
-          ? {
-              tabId: opts.identity.tabId,
-              leafId: opts.identity.leafId,
-              ...(stableSessionId ? { sessionId: stableSessionId } : {})
-            }
-          : stableSessionId
-            ? { sessionId: stableSessionId }
-            : {}),
+        ...(opts.identity ? { tabId: opts.identity.tabId, leafId: opts.identity.leafId } : {}),
+        ...(stableSessionId ? { sessionId: stableSessionId } : {}),
         ...(isNewSession ? { isNewSession: true } : {}),
         ...(opts.historySeed ? { historySeed: opts.historySeed } : {}),
         persistHostSessionBinding: true,

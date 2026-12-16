@@ -172,7 +172,10 @@ export async function prepareRuntimePtySpawn(
     sessionId: ctx.sessionId,
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
-    resumeOnSelectedAccount: codexAccountRestart?.resumeOnSelectedAccount === true,
+    resumeOnSelectedAccount:
+      codexAccountRestart !== undefined
+        ? codexAccountRestart.resumeOnSelectedAccount
+        : args.resumeOnSelectedAccount === true,
     emptySessionIdSkipsHostEnv: true,
     // The distro may stop after the hold read: a background start's prep must not wake it (E9).
     wslPassiveRestore: args.wslUserAct !== true,

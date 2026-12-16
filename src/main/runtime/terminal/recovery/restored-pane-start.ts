@@ -27,6 +27,8 @@ export type RestoredPaneTrigger = {
   byLayoutCommand?: true
   /** Record the replacement terminal as this pane's window start (used by restartPane). */
   trackAsWindowStart?: true
+  /** Explicit pane restart resumes Codex onto the selected account when history is shared. */
+  resumeOnSelectedAccount?: true
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
 }
