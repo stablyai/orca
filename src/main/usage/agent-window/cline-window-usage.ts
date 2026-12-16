@@ -63,8 +63,15 @@ export async function clineWindowUsage(input: AgentWindowUsageInput): Promise<Au
       'More than one Cline session ran in this worktree during the run.'
     )
   }
-  const sums = read.filter((sum): sum is ClineWindowUsage => sum !== null && sum.responses > 0)
-  return sums.length === 0
+  // Each read stays paired with its session, so the usage names the one that contributed.
+  const found = ids.flatMap((id, index): { id: string; sum: ClineWindowUsage }[] => {
+    const sum = read[index]
+    return sum && sum.responses > 0 ? [{ id, sum }] : []
+  })
+  return found.length === 0
     ? unknown('no_matching_session', 'No Cline responses matched this window.')
-    : clineUsage(sums, ids.at(-1) ?? null)
+    : clineUsage(
+        found.map(({ sum }) => sum),
+        found.at(-1)?.id ?? null
+      )
 }

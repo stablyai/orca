@@ -43,12 +43,13 @@ function parseRecord(content: string): Record<string, unknown> | null {
   }
 }
 
-/** Sums the assistant responses stamped from `from` through `to`. */
+/** Sums the assistant responses stamped from `from` through `to`; null when the file is not a
+ *  messages document, so a malformed file stays a possible match rather than an empty one. */
 export function sumClineSessionUsage(
   messagesContent: string,
   from: number,
   to: number
-): ClineWindowUsage {
+): ClineWindowUsage | null {
   const sum: ClineWindowUsage = {
     responses: 0,
     inputTokens: 0,
@@ -58,7 +59,10 @@ export function sumClineSessionUsage(
     model: null
   }
   const messages = parseRecord(messagesContent)?.messages
-  for (const message of Array.isArray(messages) ? messages : []) {
+  if (!Array.isArray(messages)) {
+    return null
+  }
+  for (const message of messages) {
     if (!isRecord(message) || message.role !== 'assistant' || !isRecord(message.metrics)) {
       continue
     }
