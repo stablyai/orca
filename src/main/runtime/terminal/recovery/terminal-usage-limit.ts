@@ -255,11 +255,12 @@ export class TerminalUsageLimit {
         }
         break
       }
-      const reasonOutcome = terminalSwitchReasonOutcome(
-        result,
-        adapter.label,
-        isPredictionDenied || onward?.cause === 'quota'
-      )
+      const denied = isPredictionDenied || onward?.cause === 'quota'
+      const reasonOutcome = terminalSwitchReasonOutcome(result, adapter.label, denied)
+      const idle = mover.whenIdle(adapter.provider).then(() => true)
+      if (!(await withTimeout(idle, WAIT, false)) && !limitMove.followupAccepted) {
+        return UNMOVED
+      }
       const freshLimit =
         fresh &&
         (!onward || onward.cause === 'quota') &&
