@@ -324,7 +324,7 @@ export function AgentCliUpdateCheckSetting({
   ) : mode === 'auto' && !paired ? (
     t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
   ) : (
-    t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
+    t('agentCliUpdate.remindHelp', 'Show update reminders')
   )
   const labels = {
     off: t('settings.automaticUpdates.modeOff', 'Off'),

@@ -3,9 +3,13 @@ import {
   getGitRemoteProviderIdentity,
   getProjectIdForProviderIdentity,
   getProjectIdentityKey,
-  isHostLocalProjectId
+  isRepoKeyedProjectId
 } from './project-host-setup-projection'
-import type { ProjectProviderIdentity } from '../project-types'
+import type {
+  Project,
+  ProjectHostSetupExistingFolderArgs,
+  ProjectProviderIdentity
+} from '../project-types'
 import type { Repo } from '../../repository/repo-types'
 
 function sameOwnerAndRepo(left: ProjectProviderIdentity, right: ProjectProviderIdentity): boolean {
@@ -29,6 +33,31 @@ export function assertImportedFolderRemoteMatchesProject(
   throw new Error(
     `Imported folder does not match the selected project: its Git remote "${remoteName}" points at ${folderIdentity.owner}/${folderIdentity.repo}, not ${projectIdentity.owner}/${projectIdentity.repo}. Choose the project that matches this folder. If the folder is a fork, add the project's repository as its "upstream" remote; if the repository was renamed, update the folder's remote URL.`
   )
+}
+
+export function resolveExplicitFolderLink(
+  folder: Repo,
+  args: ProjectHostSetupExistingFolderArgs,
+  project: Project | undefined
+): string | undefined {
+  if (folder.linkedFolderProjectId && folder.linkedFolderProjectId !== args.projectId) {
+    throw new Error('This folder is already linked to another project.')
+  }
+  if (args.kind !== 'folder' || !isRepoKeyedProjectId(args.projectId)) {
+    return undefined
+  }
+  if (
+    folder.kind !== 'folder' ||
+    (project && project.kind !== 'folder') ||
+    args.setupMethod === 'cloned'
+  ) {
+    throw new Error('A folder project must link to a folder on the selected host.')
+  }
+  const currentId = getProjectIdentityKey(folder)
+  if (!isRepoKeyedProjectId(currentId)) {
+    throw new Error('This folder is already linked to another project.')
+  }
+  return args.projectId
 }
 
 /** Supply missing project links: GitHub projects stamp upstream; remote-keyed projects record matching remotes not yet probed after cloning. */
@@ -57,7 +86,7 @@ export function resolveImportedFolderProjectLink(
   }
   const folderProjectId = getProjectIdentityKey(folder)
   // Host-local or identical ids give the caller no better project to choose.
-  if (isHostLocalProjectId(folderProjectId) || folderProjectId === projectId) {
+  if (isRepoKeyedProjectId(folderProjectId) || folderProjectId === projectId) {
     throw new Error('Imported folder does not match the selected project identity.')
   }
   throw new Error(

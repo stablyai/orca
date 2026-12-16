@@ -117,7 +117,7 @@ export function RuntimeServerRowDetails({
       {rawError ? (
         <div className="space-y-1.5">
           {errorOpen ? (
-            <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-muted-foreground scrollbar-sleek">
+            <pre className="max-h-32 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-muted-foreground scrollbar-sleek">
               {rawError}
             </pre>
           ) : null}

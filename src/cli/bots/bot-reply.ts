@@ -51,7 +51,8 @@ const REPLY_REFUSALS: Readonly<Record<string, string>> = {
   bot_chat_reply:
     'Nothing was posted: this is your Chat, which has no one conversation to post into. Your final message is posted when you finish.',
   not_this_bots_conversation:
-    "Nothing was posted: this chat's conversation doesn't belong to this bot."
+    "Nothing was posted: this chat's conversation doesn't belong to this bot.",
+  reply_not_saved: 'Nothing was posted: the reply could not be saved.'
 }
 
 type ReplyCaller = { paneKey: string } | { sessionId: string }
