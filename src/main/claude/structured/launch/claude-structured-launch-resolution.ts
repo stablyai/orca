@@ -199,14 +199,13 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
-    const { hasTranscript } = deps
     const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
-      hasTranscript,
+      hasTranscript: deps.hasTranscript,
       followDesktopSelection
     }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>

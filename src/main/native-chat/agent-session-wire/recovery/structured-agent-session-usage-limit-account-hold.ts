@@ -5,7 +5,6 @@ import {
 import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
   agentSessionAccountHomePath,
@@ -21,8 +20,10 @@ import {
   sameAccountHome,
   UsageLimitRelaunchedCuts,
   usageLimitCutLaunch,
+  usageLimitAttributionBinding,
   usageLimitAttributionBindingHolds,
-  type UsageLimitAttributionBinding
+  type UsageLimitAttributionBinding,
+  type UsageLimitAttributionHost
 } from './structured-agent-session-usage-limit-relaunch'
 import {
   UsageLimitSavedAccountResets,
@@ -50,10 +51,8 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 export type { UsageLimitAccountScope, UsageLimitAccountUsage, UsageLimitAccountVerdict }
-type AttributionHost = Pick<
-  StructuredAgentSessionHostDeps,
-  'launchAccountHome' | 'usageLimitAutoContinue'
-> & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
+type AttributionHost = UsageLimitAttributionHost &
+  Pick<StructuredAgentSessionHostDeps, 'launchAccountHome'>
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -94,12 +93,7 @@ export class UsageLimitAccountHolds {
       limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
-    const binding = {
-      witness: record ? auto?.accountWitness?.(record.provider) : undefined,
-      launchFence: record?.launchedAccount?.fence,
-      runtimeFence: record?.lease?.runtimeFence,
-      pin: claudeChatPin(record)
-    }
+    const binding = usageLimitAttributionBinding(id, host)
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
