@@ -7,7 +7,7 @@ import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/p
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { createProviderRecoveryCheck } from '../../../../shared/settings/account-fallback-cooldowns'
+import { roomReadingAt } from '../../../../shared/settings/account-fallback-cooldowns'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
@@ -102,14 +102,11 @@ export function createHostAutomaticSwitchAdapters(
       revision += 1
     }
   })
-  const tracker = (p: OrderedAccountProvider) =>
-    deps.hasRecoveredAfter ? (k: string, s: number) => deps.hasRecoveredAfter!(p, k, s) : undefined
-  const rec = (p: OrderedAccountProvider) => (k: string, s: number) =>
-    createProviderRecoveryCheck(
-      p,
-      deps.usageRateLimits()?.cachedAccountUsage(p, true),
-      tracker(p)
-    )(k, s)
+  const rec = (p: OrderedAccountProvider) =>
+    deps.hasRecoveredAfter
+      ? (k: string, s: number) => deps.hasRecoveredAfter!(p, k, s)
+      : (k: string, s: number) =>
+          roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s) !== undefined
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(
     terminalRuntime,
     () => revision,
@@ -187,7 +184,9 @@ export function createHostAutomaticSwitchAdapters(
                 store.updateSettings?.(patch)
               },
               rateLimits: deps.usageRateLimits(),
-              hasRecoveredAfter: tracker(provider),
+              hasRecoveredAfter: deps.hasRecoveredAfter
+                ? (k: string, s: number) => deps.hasRecoveredAfter!(provider, k, s)
+                : undefined,
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
               launchEnv: () => ({

@@ -674,26 +674,16 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       'acct-b': NOW + HOUR
     })
 
-    const g0 = NOW + DEFAULT_ACCOUNT_COOLDOWN_MS
-    const gCut = {
-      ...cutA,
-      cut: { turnItemId: 't-guess', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 }
-    }
+    const [t, g0, ok] = [NOW + 2_000, NOW + DEFAULT_ACCOUNT_COOLDOWN_MS, () => true]
+    const gCut = { ...cutA, cut: { turnItemId: 'g', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 } }
     state = { automaticAccountSwitching: true }
-    await recordManagedSourceCooldowns(
-      'codex',
-      [gCut, legacyCut],
-      0,
-      NOW + 2_000,
-      accounts,
-      () => true,
-      deps
-    )
+    await recordManagedSourceCooldowns('codex', [gCut, legacyCut], 0, t, accounts, ok, deps)
     expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': g0 + 1_000 })
     state = { automaticAccountSwitching: true }
-    await recordManagedSourceCooldowns('codex', [gCut], 0, NOW + 2_000, accounts, () => true, {
+    const hasRecoveredAfter = (k: string, s: number) => k === 'acct-a' && s < NOW + 1_500
+    await recordManagedSourceCooldowns('codex', [gCut], 0, t, accounts, ok, {
       ...deps,
-      hasRecoveredAfter: (k, s) => k === 'acct-a' && s < NOW + 1_500
+      hasRecoveredAfter
     })
     const m = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
     const r = applyManagedCooldownUpdates(m, 'codex', { a: NOW + HOUR }, {}, NOW)!

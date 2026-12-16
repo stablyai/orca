@@ -134,9 +134,9 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   if (guessedEntries.length > 0) {
     const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
     const recovered = createProviderRecoveryCheck(provider, obs, deps.hasRecoveredAfter)
-    for (const [key, until] of guessedEntries) {
-      if (recovered(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
-        delete guessedUpdates[key]
+    for (const [k, u] of guessedEntries) {
+      if (recovered(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+        delete guessedUpdates[k]
       }
     }
   }

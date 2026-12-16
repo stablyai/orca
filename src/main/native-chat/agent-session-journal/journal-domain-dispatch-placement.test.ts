@@ -161,12 +161,10 @@ describe('a steer answered in a turn', () => {
     const identity = { provider: 'orca' as const, clientMessageId: 't1-limit' }
     const options = { turnScope: { kind: 'turn' as const, turnItemId }, fence: 1 }
     applyJournalDomainItem(chat.db, chat.target, { kind: 'item', identity, body, options }, 51)
-    const scope = new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
-    expect(readJournalSqlUsageLimitCut(new JournalSqlStatusContext(scope))).toMatchObject({
-      turnItemId,
-      resetsAt,
-      chain: 0
-    })
+    const ctx = new JournalSqlStatusContext(
+      new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
+    )
+    expect(readJournalSqlUsageLimitCut(ctx)).toMatchObject({ turnItemId, resetsAt, chain: 0 })
   })
 
   it('moves into the turn when that turn began after the message was sent', () => {

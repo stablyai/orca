@@ -7,7 +7,8 @@ import {
   clearFallbackCooldownAfterSuccess,
   clearFallbackCooldownsAfterReadings,
   effectiveProviderCooldowns,
-  hasActiveFallbackCooldown
+  hasActiveFallbackCooldown,
+  roomReadingAt
 } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
@@ -33,9 +34,23 @@ export function createHostAccountRecovery(
   // In-memory only: after restart, a still-open guessed cut re-arms until the next recovery reading.
   const recoveredAt = new Map<string, number>()
   const obs = (p: MP) => rateLimitsSource?.usageRateLimits()?.cachedAccountUsage(p, true)
+  const noteRecovered = (p: MP, key: string, at: number) => {
+    if (Number.isFinite(at)) {
+      const id = `${p}:${key}`
+      recoveredAt.set(id, Math.max(recoveredAt.get(id) ?? -Infinity, at))
+      if (recoveredAt.size > 64) {
+        recoveredAt.delete(recoveredAt.keys().next().value!)
+      }
+    }
+  }
   return {
-    hasRecoveredAfter: (p: MP, key: string, since: number) =>
-      (recoveredAt.get(`${p}:${key}`) ?? -Infinity) > since,
+    hasRecoveredAfter: (p: MP, key: string, since: number) => {
+      if ((recoveredAt.get(`${p}:${key}`) ?? -Infinity) > since) {
+        return true
+      }
+      const at = roomReadingAt(obs(p), p, key, since)
+      return at !== undefined && (noteRecovered(p, key, at), true)
+    },
     activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
       activeCooldownKeys(settings(), p, obs, now),
     readCooldowns: (p: string) =>
@@ -45,17 +60,7 @@ export function createHostAccountRecovery(
           ? settings().accountCooldowns?.[p]
           : undefined,
     options: {
-      noteRecovered: (p, key, at) => {
-        if (Number.isFinite(at)) {
-          const id = `${p}:${key}`
-          const v = Math.max(recoveredAt.get(id) ?? -Infinity, at)
-          recoveredAt.delete(id)
-          recoveredAt.set(id, v)
-          if (recoveredAt.size > 64) {
-            recoveredAt.delete(recoveredAt.keys().next().value!)
-          }
-        }
-      },
+      noteRecovered,
       isNonSubscription: (p) => {
         const env = p === 'claude' ? launchEnv(p) : undefined
         return Boolean(
@@ -78,7 +83,9 @@ export function createAccountRecoveryDeps(
       const st = settings()
       const patch =
         hasActiveFallbackCooldown(st, p, Date.now()) &&
-        clearFallbackCooldownsAfterReadings(st, p, s.cachedAccountUsage(p, true))
+        clearFallbackCooldownsAfterReadings(st, p, s.cachedAccountUsage(p, true), (k, at) =>
+          options?.noteRecovered?.(p, k, at)
+        )
       if (patch) {
         updateSettings?.(patch)
       }
@@ -141,6 +148,7 @@ export function subscribeAccountRecoveryFeed(
   const stopTurns = noteTurnSucceeded
     ? host.subscribeTurnCompletions({
         id: 'host-account-recovery',
+        includeHeld: true,
         onObserved: (id, running, awaiting = false) => {
           const c = seen.get(id)
           if (running && (!c || c[0] === null)) {
@@ -162,11 +170,12 @@ export function subscribeAccountRecoveryFeed(
           const idle = c && c[0] !== null ? c[1] : Date.now()
           seen.set(comp.sessionId, [c?.[0] ?? null, idle, null, c?.[3] ?? false, comp.turnId])
           const rec = comp.outcome === 'success' ? store.getRecord(comp.sessionId) : null
-          if (rec?.location.executionHostId === store.hostId) {
-            const at = Math.max(c?.[2] ?? c?.[1] ?? 0, rec.createdAt ?? 0)
-            if (at > 0) {
-              noteTurnSucceeded(rec, at)
-            }
+          const at =
+            rec?.location.executionHostId === store.hostId
+              ? Math.max(c?.[2] ?? c?.[1] ?? 0, rec.createdAt ?? 0)
+              : 0
+          if (rec && at > 0) {
+            noteTurnSucceeded(rec, at)
           }
         }
       })

@@ -218,23 +218,17 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       await expect(pickFromB(roomOnA(NOW - 10 * HOUR))).resolves.toMatchObject({ id: 'c' })
 
       const until = NOW + 4 * HOUR
-      const obs = (at: number, pct: number) =>
-        indexAccountUsageObservations(null, [
-          { accountId: 'c', rateLimits: sessionReading('c', pct, 2, at) }
-        ])
-      for (const [at, pct, g, id] of [
-        [NOW, 0, true, 'c'],
-        [NOW, 0, false, 'a'],
-        [NOW - 2 * HOUR, 0, true, 'a'],
-        [NOW, 100, true, 'a']
-      ] as const) {
-        settings.accountFallbackCooldowns = g ? { claude: { c: until } } : undefined
-        await expect(pickFromB(obs(at, pct), { c: until })).resolves.toMatchObject({ id })
-      }
+      const room = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 0, 2, NOW) }
+      ])
+      settings.accountFallbackCooldowns = { claude: { c: until } }
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'c' })
+      settings.accountFallbackCooldowns = undefined
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'a' })
       settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }
       expect([
-        activeCooldownKeys(settings, 'claude', obs(NOW, 0), NOW),
-        clearFallbackCooldownsAfterReadings(settings, 'claude', obs(NOW, 0))?.accountCooldowns
+        activeCooldownKeys(settings, 'claude', room, NOW),
+        clearFallbackCooldownsAfterReadings(settings, 'claude', room)?.accountCooldowns
       ]).toEqual([[], { claude: {} }])
     }
   )

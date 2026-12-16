@@ -15,10 +15,10 @@ export const cutCooldownResetAt = (cut: { resetsAt?: number; turnEndedAt: number
   cut.resetsAt ?? Math.min(cut.turnEndedAt, now) + DEFAULT_ACCOUNT_COOLDOWN_MS
 const isActive = (u: number | undefined, now: number): u is number =>
   u !== undefined && Number.isFinite(u) && u > now
-const hostReading = (obs: UsageObs, p: MP, key: string) =>
+const hostReading = (obs: UsageObs, p: MP, k: string) =>
   obs &&
   getObservedAccountUsage(obs, {
-    accountId: key === HOST_SYSTEM_DEFAULT_USAGE_IDS[p] ? null : key,
+    accountId: k === HOST_SYSTEM_DEFAULT_USAGE_IDS[p] ? null : k,
     runtime: 'host',
     wslDistro: null
   })
@@ -27,10 +27,14 @@ const showsRoomAfter = (r: Reading, since: number) =>
   r.usageMetadata?.source !== 'live-session' &&
   r.updatedAt > since &&
   rateLimitShowsRoom(r)
+export const roomReadingAt = (obs: UsageObs, p: MP, key: string, since: number) => {
+  const r = hostReading(obs, p, key)
+  return showsRoomAfter(r, since) ? r!.updatedAt : undefined
+}
 export const createProviderRecoveryCheck =
   (p: MP, obs: UsageObs, tracker?: (key: string, since: number) => boolean) =>
-  (key: string, since: number) =>
-    Boolean(tracker?.(key, since)) || showsRoomAfter(hostReading(obs, p, key), since)
+  (k: string, s: number) =>
+    Boolean(tracker?.(k, s)) || roomReadingAt(obs, p, k, s) !== undefined
 export const accountCooldownStands = (
   u: number | undefined,
   fb: number | undefined,
@@ -93,11 +97,11 @@ export function applyManagedCooldownUpdates(
       }
       const prior = nextC[k]
       const pg = prior !== undefined && nextM[k] === prior
-      const replace = prior === undefined || (isGuess ? pg && u > prior : pg || u > prior)
-      if (!replace && (isGuess || marks[k] === undefined)) {
+      const rep = prior === undefined || (isGuess ? pg && u > prior : pg || u > prior)
+      if (!rep && (isGuess || marks[k] === undefined)) {
         continue
       }
-      if (replace) {
+      if (rep) {
         nextC[k] = u
       }
       if (isGuess) {
@@ -131,7 +135,15 @@ function clearFallbackCooldownKeys(
 }
 export const clearFallbackCooldownAfterSuccess = (s: CS, p: P, k: string, at: number) =>
   clearFallbackCooldownKeys(s, p, (key, start) => key === k && at > start)
-export const clearFallbackCooldownsAfterReadings = (s: CS, p: MP, obs: UsageObs) =>
+export const clearFallbackCooldownsAfterReadings = (
+  s: CS,
+  p: MP,
+  obs: UsageObs,
+  onCleared?: (key: string, at: number) => void
+) =>
   obs
-    ? clearFallbackCooldownKeys(s, p, (k, start) => showsRoomAfter(hostReading(obs, p, k), start))
+    ? clearFallbackCooldownKeys(s, p, (k, start) => {
+        const at = roomReadingAt(obs, p, k, start)
+        return at !== undefined && (onCleared?.(k, at), true)
+      })
     : null
