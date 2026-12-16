@@ -9,6 +9,7 @@ import {
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 import { onPluginRemoved } from '../installation/plugin-removal-events'
+import { isTransientReadError } from '../artifacts/plugin-skill-folder'
 import type { PluginSkillPlacement, PluginSkillPlacementContext } from './plugin-skill-placement'
 
 type PluginSource = {
@@ -25,32 +26,6 @@ type PluginSkillPlan = {
   kept: Set<string>
   /** A plugin's folder could not be read this time; its skills were kept, and the sync retries. */
   readFailed: boolean
-}
-
-// Why these codes: they say the folder could not be read now, not that its content changed.
-const TRANSIENT_READ_CODES = new Set([
-  'EACCES',
-  'EPERM',
-  'EBUSY',
-  'EMFILE',
-  'ENFILE',
-  'EAGAIN',
-  'EIO',
-  'ETIMEDOUT'
-])
-
-/** True when the error, or a `cause` it wraps, has one of those codes. Why never the message:
- *  it can hold a path, and a rejected `skills/EIO` link is a content failure, not a read one. */
-export function isTransientReadError(error: unknown): boolean {
-  let current: unknown = error
-  for (let depth = 0; depth < 4 && typeof current === 'object' && current !== null; depth += 1) {
-    const code: unknown = 'code' in current ? current.code : undefined
-    if (typeof code === 'string' && TRANSIENT_READ_CODES.has(code)) {
-      return true
-    }
-    current = 'cause' in current ? current.cause : undefined
-  }
-  return false
 }
 
 /**
