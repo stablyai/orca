@@ -27072,6 +27072,8 @@
   },
   "checksPanel": {
     "commentsUnavailable": "Could not load comments.",
+    "copyReviewLink": "Copy review link",
+    "reviewLinkCopied": "Link copied",
     "linkedReviewUnavailable": "Could not load the linked pull request.",
     "loadingReviewDetails": "Loading review details…",
     "unlinked": {
