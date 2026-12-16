@@ -50,7 +50,8 @@ export async function getPullRequestPushTarget(
   prNumber: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  preference?: IssueSourcePreference
+  preference?: IssueSourcePreference,
+  requireOpenHead?: GitHubApiRepository
 ): Promise<PullRequestPushTarget | null> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const context = githubRepoContext(repoPath, connectionId, localGitOptions)
@@ -96,6 +97,8 @@ export async function getPullRequestPushTarget(
         localGitOptions
       )
       const pr = JSON.parse(prStdout) as {
+        number?: number
+        state?: string
         maintainer_can_modify?: boolean
         head?: {
           ref?: string
@@ -119,11 +122,16 @@ export async function getPullRequestPushTarget(
       if (!owner || !repo || !branchName || !cloneUrl || !sshUrl) {
         return null
       }
+      const headKey = githubRepoIdentityKey({ owner, repo, host: matchedRepository.host })
       if (
-        origin &&
-        githubRepoIdentityKey(origin) ===
-          githubRepoIdentityKey({ owner, repo, host: matchedRepository.host })
+        requireOpenHead &&
+        (pr.number !== prNumber ||
+          pr.state !== 'open' ||
+          githubRepoIdentityKey(requireOpenHead) !== headKey)
       ) {
+        return null
+      }
+      if (origin && githubRepoIdentityKey(origin) === headKey) {
         return {
           pushTarget: { remoteName: 'origin', branchName },
           ...(maintainerCanModify !== undefined ? { maintainerCanModify } : {})
