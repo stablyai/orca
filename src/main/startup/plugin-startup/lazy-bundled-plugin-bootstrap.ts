@@ -2,14 +2,15 @@ import { app } from 'electron'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
-import type { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'
+import { approveBundledPluginsFromStore } from '../../plugins/bootstrap/plugin-bundled-approval'
+import { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'
 import type { clearRemovedPluginSettings } from '../../plugins/installation/plugin-removal-settings'
 import type { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import type { markPendingPluginFrameClear } from '../../plugins/panels/guest-isolation/plugin-frame-storage-cleanup'
 import type { PluginService } from '../../plugins/plugin-service'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 
-/** Load bootstrap on enablement and retirement helpers only when a plugin is retired. */
+/** Defers loading bundled-plugin retirement helpers while keeping startup bootstrap in the plugin-startup chunk. */
 export function createLazyBundledPluginBootstrapRequester(
   core: DesktopCore,
   store: Store,
@@ -42,14 +43,9 @@ export function createLazyBundledPluginBootstrapRequester(
     return retirementHelpers
   }
 
-  let coordinator: Promise<PluginBundledBootstrapCoordinator> | null = null
-  const createCoordinator = async (): Promise<PluginBundledBootstrapCoordinator> => {
-    const [{ PluginBundledBootstrapCoordinator }, { approveBundledPluginsFromStore }] =
-      await Promise.all([
-        import('../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'),
-        import('../../plugins/bootstrap/plugin-bundled-approval')
-      ])
-    return new PluginBundledBootstrapCoordinator({
+  let coordinator: PluginBundledBootstrapCoordinator | null = null
+  const getCoordinator = (): PluginBundledBootstrapCoordinator =>
+    (coordinator ??= new PluginBundledBootstrapCoordinator({
       root: bundledPluginRoot,
       userDataPath: app.getPath('userData'),
       hostVersion: pluginHostVersion(app.getVersion()),
@@ -68,15 +64,14 @@ export function createLazyBundledPluginBootstrapRequester(
       refreshPlugins: () => core.pluginService?.refresh() ?? Promise.resolve(),
       approveContentPlugins: (pluginKeys) =>
         approveBundledPluginsFromStore(store, pluginService, pluginKeys)
-    })
-  }
+    }))
 
   return (): void => {
     if (!isPluginSystemEffectivelyEnabled(store.getSettings())) {
       return
     }
-    void (coordinator ??= createCoordinator())
-      .then((instance) => instance.request())
+    void getCoordinator()
+      .request()
       .then((result) => {
         for (const failure of result?.errors ?? []) {
           console.warn(`[plugins] failed to publish bundled ${failure.pluginKey}:`, failure.error)

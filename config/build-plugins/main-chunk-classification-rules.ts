@@ -71,7 +71,6 @@ export const FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES = [
   '/src/main/plugins/catalog/plugin-marketplace-installer.ts',
   '/src/main/plugins/catalog/plugin-auto-updater.ts',
   '/src/main/plugins/catalog/required-team-plugin-installation.ts',
-  '/src/main/plugins/bootstrap/plugin-bundled-bootstrap-coordinator.ts',
   '/src/main/ipc/plugins/plugin-marketplaces.ts',
   '/src/main/ipc/plugins/plugin-management-ipc.ts',
   '/src/main/ipc/plugins/plugin-frame-entry-ipc.ts'
