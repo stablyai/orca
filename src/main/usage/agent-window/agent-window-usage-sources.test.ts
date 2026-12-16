@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { antigravitySessionSlotDir } from '../../antigravity/antigravity-session-store'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { collectAgentWindowUsage } from './agent-window-usage'
 import { sumAntigravityTranscriptUsage } from './antigravity-transcript-usage'
@@ -8,6 +13,15 @@ vi.mock(
   '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
   () => ({ readAgentSessionRecordStore: vi.fn() })
 )
+vi.mock('../../orca-profiles/profile-storage-paths', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getProfileUserDataPath: vi.fn()
+}))
+
+const tempDirs: string[] = []
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
 
 const step = (createdAt: string, tokens: Record<string, number> | null) =>
   JSON.stringify({
@@ -46,6 +60,66 @@ describe('Antigravity transcript usage', () => {
       cacheReadTokens: 16_000,
       outputTokens: 20,
       model: 'model-a'
+    })
+  })
+})
+
+describe('Antigravity chat window usage', () => {
+  it("reads the transcript agy wrote in the chat's own session slot", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agy-window-usage-'))
+    tempDirs.push(root)
+    const dataDir = join(root, 'data')
+    vi.mocked(getProfileUserDataPath).mockReturnValue(dataDir)
+    const logs = join(
+      antigravitySessionSlotDir(dataDir, 'chat-1'),
+      'brain',
+      'conversation-1',
+      '.system_generated',
+      'logs'
+    )
+    await mkdir(logs, { recursive: true })
+    await writeFile(
+      join(logs, 'transcript.jsonl'),
+      [
+        step('2026-06-01T10:00:05Z', {
+          input_tokens: 9_000,
+          cache_read_tokens: 0,
+          output_tokens: 10
+        }),
+        step('2026-06-01T10:01:00Z', {
+          input_tokens: 1_000,
+          cache_read_tokens: 8_000,
+          output_tokens: 20
+        })
+      ].join('\n')
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only the record's id, provider, homes and chain.
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: join(root, 'account-home') },
+        providerHandleChain: [{ handle: { nativeId: 'conversation-1' } }]
+      })
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+
+    const result = await collectAgentWindowUsage(
+      'antigravity',
+      {
+        worktreeId: null,
+        terminalSessionId: null,
+        startedAt: Date.parse('2026-06-01T10:00:00Z'),
+        completedAt: Date.parse('2026-06-01T10:02:00Z'),
+        chatSessionId: 'chat-1'
+      },
+      { claudeUsage: null, codexUsage: null }
+    )
+    expect(result).toMatchObject({
+      status: 'known',
+      inputTokens: 10_000,
+      cacheReadTokens: 8_000,
+      outputTokens: 30,
+      providerSessionId: 'conversation-1'
     })
   })
 })
