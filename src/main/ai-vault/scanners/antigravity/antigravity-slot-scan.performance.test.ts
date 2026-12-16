@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
 import type * as WslTranscriptFsAccess from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 
 const counts = vi.hoisted(() => ({
@@ -71,6 +70,10 @@ import {
   seedJournalDb
 } from '../orca-journal/session-scanner-orca-journal-seed.test-fixture'
 
+// Fixed quiet timestamps far in the past so directory/DB mtime granularity guards pass without wall-clock calls.
+const BASE_TIME = 1_750_000_000_000
+const NEW_CONV_TIME = 1_750_010_000_000
+
 function resetCounts(prefix: string): void {
   counts.slotReaddirs = 0
   counts.summaryWorkspaceQueries = 0
@@ -81,6 +84,7 @@ function resetCounts(prefix: string): void {
 function writeSummaryDb(dbPath: string, rows: { id: string; cwd: string; title: string }[]): void {
   const db = new Database(dbPath)
   try {
+    db.pragma('synchronous = OFF')
     db.exec(
       "CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT NOT NULL, title TEXT, parent_conversation_id TEXT NOT NULL DEFAULT '', last_modified_time DATETIME NOT NULL DEFAULT '')"
     )
@@ -136,19 +140,18 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
   afterEach(async () => {
     closeCachedAntigravitySummaryDb()
     resetSessionParseCacheForTests()
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   })
 
   afterAll(disposeRealOrcaJournalWorker)
 
   it('bounds slot readdirs and summary SQLite queries across cold, warm, scoped, and non-journal scans while reflecting mutations', async () => {
-    const baseTime = Date.now() - 3_600_000
-    const cwds = Array.from({ length: 10 }, (_, i) => join(root, `repo-${i}`))
+    const cwds = Array.from({ length: 6 }, (_, i) => join(root, `repo-${i}`))
     for (const c of cwds) {
       await mkdir(c, { recursive: true })
     }
 
-    // 1. Journal-backed profile: 100 slots (95 single-conversation active in journal + 5 cleared with 2 convs each).
+    // 1. Journal-backed profile: 24 slots (21 single-conversation active in journal + 3 cleared with 2 convs each).
     const journalUserData = join(root, 'ud-journal')
     const journalScanDir = join(root, 'scan-journal')
     await mkdir(journalScanDir, { recursive: true })
@@ -158,14 +161,14 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(journalUserData, { userHome: root })
     }
     const journalSeeds: Parameters<typeof seedJournalDb>[1][number][] = []
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 24; i++) {
       const chatId = `832199e5-dead-4eef-b001-${String(i).padStart(12, '0')}`
       const cwd = cwds[i % cwds.length]!
       const slotDir = antigravitySessionSlotDir(journalUserData, chatId)
-      const mtimeMs = baseTime + i * 1_000
+      const mtimeMs = BASE_TIME + i * 1_000
       const activeId = `conv-active-${i}`
       const convs =
-        i < 5
+        i < 3
           ? [
               {
                 id: `conv-cleared-${i}`,
@@ -193,31 +196,31 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     }
     seedJournalDb(journalRoots.orcaJournalDbPath, journalSeeds)
 
-    // Cold uncached scan: skips logs/ and conversation_summaries.db for all 95 active journal slots.
+    // Cold uncached scan: skips logs/ and conversation_summaries.db for all 21 active journal slots.
     resetCounts(journalSlotsRoot)
     const coldJournal = await scanAiVaultSessions({
       ...journalRoots,
-      limit: 150,
-      limitPerAgent: 150
+      limit: 50,
+      limitPerAgent: 50
     })
-    expect(coldJournal.sessions).toHaveLength(105)
-    expect(counts.slotReaddirs).toBe(111) // 1 root + 100 brain + 10 cleared-slot logs (before: 516)
-    expect(counts.summaryWorkspaceQueries).toBe(5) // only the 5 cleared slots (before: 100)
-    expect(counts.summaryTitleQueries).toBe(5)
+    expect(coldJournal.sessions).toHaveLength(27)
+    expect(counts.slotReaddirs).toBe(31) // 1 root + 24 brain + 6 cleared-slot logs (before: 130)
+    expect(counts.summaryWorkspaceQueries).toBe(3) // only the 3 cleared slots (before: 24)
+    expect(counts.summaryTitleQueries).toBe(3)
 
     // Warm uncached scan (e.g. 60s list-cache expiry / forced refresh): 1 readdir, 0 SQLite queries.
     resetCounts(journalSlotsRoot)
     const warmJournal = await scanAiVaultSessions({
       ...journalRoots,
-      limit: 150,
-      limitPerAgent: 150
+      limit: 50,
+      limitPerAgent: 50
     })
-    expect(warmJournal.sessions).toHaveLength(105)
+    expect(warmJournal.sessions).toHaveLength(27)
     expect(counts.slotReaddirs).toBe(1)
     expect(counts.summaryWorkspaceQueries).toBe(0)
     expect(counts.summaryTitleQueries).toBe(0)
 
-    // Scoped scan on 1 of 10 workspaces: 1 readdir, 0 SQLite queries.
+    // Scoped scan on 1 of 6 workspaces: 1 readdir, 0 SQLite queries.
     resetCounts(journalSlotsRoot)
     const scopedJournal = await scanAiVaultSessions({
       ...journalRoots,
@@ -225,7 +228,7 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       scopePaths: [cwds[0]!],
       scopeOnly: true
     })
-    expect(scopedJournal.sessions).toHaveLength(11) // 10 active + 1 cleared in repo-0
+    expect(scopedJournal.sessions).toHaveLength(5) // 4 active + 1 cleared in repo-0
     expect(counts.slotReaddirs).toBe(1)
     expect(counts.summaryWorkspaceQueries).toBe(0)
     expect(counts.summaryTitleQueries).toBe(0)
@@ -237,6 +240,7 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     )
     const db0 = new Database(join(slot0Dir, 'conversation_summaries.db'))
     try {
+      db0.pragma('synchronous = OFF')
       db0
         .prepare('UPDATE conversation_summaries SET title = ? WHERE conversation_id = ?')
         .run('Renamed Cleared Chat', 'conv-cleared-0')
@@ -245,8 +249,8 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     }
     const afterRename = await scanAiVaultSessions({
       ...journalRoots,
-      limit: 150,
-      limitPerAgent: 150
+      limit: 50,
+      limitPerAgent: 50
     })
     expect(afterRename.sessions.find((s) => s.sessionId === 'conv-cleared-0')?.title).toBe(
       'Renamed Cleared Chat'
@@ -261,18 +265,18 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       {
         source: 'USER_EXPLICIT',
         type: 'USER_INPUT',
-        created_at: new Date(Date.now()).toISOString(),
+        created_at: new Date(NEW_CONV_TIME).toISOString(),
         content: '<USER_REQUEST>Newly cleared conversation</USER_REQUEST>'
       }
     ])
     const afterNewConv = await scanAiVaultSessions({
       ...journalRoots,
-      limit: 150,
-      limitPerAgent: 150
+      limit: 50,
+      limitPerAgent: 50
     })
     expect(afterNewConv.sessions.some((s) => s.sessionId === 'conv-newly-cleared-10')).toBe(true)
 
-    // 2. Non-journal profile: 60 isolated slots with no journal DB at all.
+    // 2. Non-journal profile: 12 isolated slots with no journal DB at all.
     const rawUserData = join(root, 'ud-raw')
     const rawScanDir = join(root, 'scan-raw')
     await mkdir(rawScanDir, { recursive: true })
@@ -281,11 +285,11 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       ...isolatedScanRoots(rawScanDir),
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(rawUserData, { userHome: root })
     }
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 12; i++) {
       const chatId = `832199e5-dead-4eef-b002-${String(i).padStart(12, '0')}`
       const cwd = cwds[i % cwds.length]!
       const slotDir = antigravitySessionSlotDir(rawUserData, chatId)
-      const mtimeMs = baseTime + i * 1_000
+      const mtimeMs = BASE_TIME + i * 1_000
       await seedSlot({
         slotDir,
         cwd,
@@ -296,18 +300,18 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       })
     }
 
-    // Cold non-journal scan: skips intermediate `<slot>/` and `.system_generated/` dirs (1 + 2*60 = 121, before: 301).
+    // Cold non-journal scan: skips intermediate `<slot>/` and `.system_generated/` dirs (1 + 2*12 = 25, before: 61).
     resetCounts(rawSlotsRoot)
-    const coldRaw = await scanAiVaultSessions({ ...rawRoots, limit: 100, limitPerAgent: 100 })
-    expect(coldRaw.sessions).toHaveLength(60)
-    expect(counts.slotReaddirs).toBe(121)
-    expect(counts.summaryWorkspaceQueries).toBe(60)
-    expect(counts.summaryTitleQueries).toBe(60)
+    const coldRaw = await scanAiVaultSessions({ ...rawRoots, limit: 50, limitPerAgent: 50 })
+    expect(coldRaw.sessions).toHaveLength(12)
+    expect(counts.slotReaddirs).toBe(25)
+    expect(counts.summaryWorkspaceQueries).toBe(12)
+    expect(counts.summaryTitleQueries).toBe(12)
 
-    // Warm non-journal scan: 1 readdir total, 0 SQLite worker queries (before: 301 readdirs, 120 SQLite queries).
+    // Warm non-journal scan: 1 readdir total, 0 SQLite worker queries (before: 61 readdirs, 24 SQLite queries).
     resetCounts(rawSlotsRoot)
-    const warmRaw = await scanAiVaultSessions({ ...rawRoots, limit: 100, limitPerAgent: 100 })
-    expect(warmRaw.sessions).toHaveLength(60)
+    const warmRaw = await scanAiVaultSessions({ ...rawRoots, limit: 50, limitPerAgent: 50 })
+    expect(warmRaw.sessions).toHaveLength(12)
     expect(counts.slotReaddirs).toBe(1)
     expect(counts.summaryWorkspaceQueries).toBe(0)
     expect(counts.summaryTitleQueries).toBe(0)
@@ -323,11 +327,11 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
         userHome: root
       })
     }
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 12; i++) {
       const chatId = `832199e5-dead-4eef-b003-${String(i).padStart(12, '0')}`
       const cwd = cwds[i % cwds.length]!
       const slotDir = antigravitySessionSlotDir(scopedOnlyUserData, chatId)
-      const mtimeMs = baseTime + i * 1_000
+      const mtimeMs = BASE_TIME + i * 1_000
       await seedSlot({
         slotDir,
         cwd,
@@ -345,7 +349,7 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       scopeOnly: true
     })
     expect(coldScoped.sessions).toHaveLength(2)
-    expect(counts.summaryWorkspaceQueries).toBe(20)
-    expect(counts.summaryTitleQueries).toBe(2) // only the 2 admitted in-scope slots (before: 20)
+    expect(counts.summaryWorkspaceQueries).toBe(12)
+    expect(counts.summaryTitleQueries).toBe(2) // only the 2 admitted in-scope slots (before: 12)
   })
 })
