@@ -56,9 +56,10 @@ export function MobileNativeChatSubagentStepDetail({
         <>
           <Text style={[styles.sheetSection, meta]}>{t('chat.toolSheet.answer', 'Answer')}</Text>
           <MobileNativeChatMarkdown {...prose} content={answer} tone="reply" rangeSelectable />
-          <MobileNativeChatStepOutputNotice output={output} fontScale={fontScale} />
         </>
       ) : null}
+      {/* Even with no answer parsed from the head, the sheet says there is more to load. */}
+      <MobileNativeChatStepOutputNotice output={output} fontScale={fontScale} />
     </View>
   )
 }

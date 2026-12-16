@@ -229,8 +229,9 @@ export function MobileNativeChatToolLine({
   // The row says what the step was for, so its sheet always carries the command itself.
   const commandDetail = label?.commandDetail ?? (label?.command ? label.target : null)
   // Only a command written as one string is copied: an argv joined for show would lose its boundaries.
-  const copyCommand =
-    call && label?.command ? nativeChatPlainCommandInput(call.input)?.trim() || null : null
+  const plainCommand = call && label?.command ? nativeChatPlainCommandInput(call.input) : null
+  // As written: a trailing escaped space is part of the command.
+  const copyCommand = plainCommand?.trim() ? plainCommand : null
   const verb = label?.verb ? nativeChatToolRowVerbCopy(t)[label.verb] : null
   const commandAlone = label?.command === true && verb !== null && label.target.length > 0
   const mcp = call ? mcpToolIdentity(call.name, call.mcpIdentity) : null
