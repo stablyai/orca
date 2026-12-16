@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest'
 import { matchComposedSearchText, toComposedSearchQuery } from './composed-search-text'
 
-it.each(['ς', 'ΚΑΣ'])('ranks each ASCII name once for the sigma query %s', (query) => {
+it.each(['\u03c2', 'ΚΑ\u03a3'])('ranks each ASCII name once for the sigma query %s', (query) => {
   let ranks = 0
   const rank = (text: string, needle: string): number | null => {
     ranks += 1

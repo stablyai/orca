@@ -4,8 +4,8 @@ import type {
 } from '../../../../../shared/skills/discovery/skills'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
-  composeQuickOpenText,
   foldFinalSigma,
+  NON_ASCII,
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/composed-search-text'
 import { skillMatchesAgent } from './skill-agent-filter'
@@ -31,25 +31,23 @@ function normalize(value: string): string {
 }
 
 // Keyed by the catalog's skill objects, so each name is composed once per load, not per keystroke.
-const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
-// Folded only once a sigma query needs it, so other queries do no extra work per name.
-const foldedSkillNames = new WeakMap<DiscoveredSkill, string>()
+// The first sigma query folds a non-ASCII name in place; sigma-free needles match it unchanged.
+const composedSkillNames = new WeakMap<DiscoveredSkill, { name: string; folded: boolean }>()
 
 function composedSkillName(skill: DiscoveredSkill, foldSigma: boolean): string {
-  let composed = composedSkillNames.get(skill)
-  if (composed === undefined) {
-    composed = composeQuickOpenText(skill.name.toLowerCase())
-    composedSkillNames.set(skill, composed)
+  let entry = composedSkillNames.get(skill)
+  if (entry === undefined) {
+    const lower = skill.name.toLowerCase()
+    entry = NON_ASCII.test(lower)
+      ? { name: lower.normalize('NFC'), folded: false }
+      : { name: lower, folded: true }
+    composedSkillNames.set(skill, entry)
   }
-  if (!foldSigma) {
-    return composed
+  if (foldSigma && !entry.folded) {
+    entry.name = foldFinalSigma(entry.name)
+    entry.folded = true
   }
-  let folded = foldedSkillNames.get(skill)
-  if (folded === undefined) {
-    folded = foldFinalSigma(composed)
-    foldedSkillNames.set(skill, folded)
-  }
-  return folded
+  return entry.name
 }
 
 export function filterSkills(
