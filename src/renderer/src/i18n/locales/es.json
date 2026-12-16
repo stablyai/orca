@@ -8123,10 +8123,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Revísalo antes de que se ejecute al iniciar este espacio de trabajo con un issue vinculado.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Revísalo antes de que se ejecute previo al aprovisionamiento de una VM.",
           "setupRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al crear este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
+          "setupRunOnHostBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en <host/> al crear este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
           "archiveRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
+          "archiveRunOnHostBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en <host/> al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
           "archiveSharedFolderRunBody": "Todos los espacios de trabajo de este proyecto comparten la carpeta <folder/>. El script de archivado del <code>orca.yaml</code> de este proyecto se ejecuta allí al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Todos los espacios de trabajo de este proyecto comparten la carpeta <folder/>, y el script de archivado se ejecuta allí al eliminar este espacio de trabajo.",
           "issueCommandRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al iniciar este espacio de trabajo con un issue vinculado. Ejecútalo solo si confías en <repo/>.",
+          "issueCommandRunOnHostBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en <host/> al iniciar este espacio de trabajo con un issue vinculado. Ejecútalo solo si confías en <repo/>.",
           "vmRecipeRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo antes de aprovisionar una VM. Ejecútalo solo si confías en <repo/>.",
           "newSetupScript": "Nuevo script de configuración",
           "setupScript": "Script de configuración",
@@ -23405,6 +23408,7 @@
         "settingsRejected": "Codex no pudo aplicar el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa la selección e inténtalo de nuevo.",
         "settingsUnconfirmed": "Codex no confirmó el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa el chat e inténtalo de nuevo.",
         "pauseUnconfirmed": "Codex dejó de ejecutarse, pero no se confirmó la pausa del objetivo. Revisa el objetivo antes de continuar.",
+        "workloadUnconfirmed": "Codex aceptó la solicitud de detención. Orca no pudo verificar que todas las tareas en segundo plano terminaran. Comprueba si hay comandos en ejecución antes de continuar.",
         "stopUnconfirmed": "Codex no pudo confirmar la detención. Revisa el chat antes de continuar.",
         "noGoal": "Codex no tiene ningún objetivo que cambiar en este chat. Establece uno con /goal seguido del objetivo."
       },
@@ -25210,9 +25214,9 @@
           "archive": "Archivar",
           "delete": "Eliminar",
           "merged": "Eliminar espacios de trabajo fusionados",
-          "mergedDescription": "Todos los cambios del espacio de trabajo están en un pull request fusionado.",
+          "mergedDescription": "Todos los cambios están en un pull request fusionado o llegaron a la rama base mediante squash o rebase.",
           "unchanged": "Eliminar espacios de trabajo sin cambios",
-          "unchangedDescription": "Sin confirmaciones más allá de la rama predeterminada y sin ediciones.",
+          "unchangedDescription": "Sin ediciones ni commits por delante de la rama base. Incluye avances rápidos sin PR.",
           "inactiveCleanUp": "Limpiar espacios de trabajo inactivos",
           "inactive": "Eliminar espacios de trabajo inactivos",
           "automationRuns": "Eliminar espacios de trabajo de automatizaciones terminadas",
@@ -25324,6 +25328,7 @@
           "delete": "eliminar",
           "automatic": "automático",
           "pullRequest": "PR",
+          "defaultBranch": "rama predeterminada",
           "inactiveDescription": "Sin actividad durante un número de días.",
           "stale": "obsoleto",
           "days": "días",
@@ -29054,6 +29059,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Orca."
+    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",
@@ -29863,6 +29871,10 @@
       "newerSchema": "Este perfil se guardó con una versión más reciente de Orca. Ábrelo con esa versión o una posterior. Tu perfil no se ha modificado.",
       "revisionConflict": "El perfil activo cambió mientras Orca se iniciaba. Cierra los demás procesos de Orca que usan este perfil y reinicia Orca.",
       "writerUnavailable": "Orca no pudo iniciar el guardado del perfil. Reinicia Orca; si el problema continúa, repara o reinstala esta versión.",
+      "walDirectorySettings": "Configura {{cliSetting}} para la CLI de Orca o {{serverSetting}} si inicias orcad directamente.",
+      "walLocalDirectory": "Usa un directorio privado con permiso de escritura en un disco local persistente. Si el directorio está vacío, se creará un perfil nuevo.",
+      "walSharedMemoryUnavailable": "Orca no pudo usar la memoria compartida del WAL de SQLite en {{directory}}.",
+      "walUnsupportedMounts": "Esto puede ocurrir en sistemas de archivos montados con NFS, SMB, SSHFS u otros sistemas FUSE y no implica que la base de datos esté dañada.",
       "publicationUnavailable": "Orca no pudo guardar el estado del perfil de forma segura en {{directory}}.",
       "publicationNeedsHardLinks": "Esta ubicación debe admitir enlaces duros y Orca necesita permiso para crearlos.",
       "publicationMoveData": "Cierra Orca y orcad antes de comprobar los permisos de la carpeta o mover todo el directorio de datos de Orca a un sistema de archivos local que permita la escritura y admita enlaces duros, como APFS, NTFS o ext4.",
