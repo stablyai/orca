@@ -33,6 +33,20 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import {
+  mobileNativeChatStepDescription,
+  mobileNativeChatTidyCommand
+} from './mobile-native-chat-step-words'
+
+/** A failed step's last line of output, where its error usually is. */
+function lastOutputLine(output: string | undefined): string | null {
+  return (
+    output
+      ?.split('\n')
+      .map((line) => line.trim())
+      .findLast((line) => line.length > 0) ?? null
+  )
+}
 
 function toolDuration(durationMs: unknown, t: Translate): string | null {
   if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
@@ -208,14 +222,21 @@ export function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  const target = label ? label.target : resultPreview
+  // A shell step says what it was for; its command is in the details. Without a description, the
+  // command is cut to what it runs.
+  const description = call && label?.command ? mobileNativeChatStepDescription(call.input) : null
+  const target = description
+    ? description
+    : label
+      ? label.command
+        ? mobileNativeChatTidyCommand(label.target)
+        : label.target
+      : resultPreview
   const filePath = label?.filePath ?? null
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
-  // Success is the norm, so only a failing exit code is shown.
-  const exitCode =
-    call && Number.isSafeInteger(call.exitCode) && call.exitCode !== 0 ? call.exitCode : undefined
   const duration = call ? toolDuration(call.durationMs, t) : null
+  const failure = failed ? lastOutputLine(body?.output) : null
 
   return (
     <View testID={memberId}>
@@ -230,20 +251,27 @@ export function MobileNativeChatToolLine({
           <View style={styles.iconSlot}>
             {call ? (
               <MobileNativeChatToolGlyph
-                name={nativeChatToolIconName(call.name, call.mcpIdentity, call.input)}
+                name={
+                  failed ? 'alert' : nativeChatToolIconName(call.name, call.mcpIdentity, call.input)
+                }
                 size={iconSize}
                 color={failed ? colors.statusRed : colors.textMuted}
               />
             ) : null}
           </View>
-          {commandAlone ? null : (
+          {commandAlone || description ? null : (
             <Text style={[styles.lineWord, type.row, !verb && styles.lineName]} numberOfLines={1}>
               {verb ?? name}
             </Text>
           )}
           {target ? (
             <Text
-              style={[styles.lineTarget, type.row, filePath && onOpenFile && styles.lineLink]}
+              style={[
+                styles.lineTarget,
+                type.row,
+                label?.command && !description && styles.lineCommand,
+                filePath && onOpenFile && styles.lineLink
+              ]}
               numberOfLines={1}
               onPress={filePath && onOpenFile ? () => onOpenFile(filePath) : undefined}
               suppressHighlighting={!(filePath && onOpenFile)}
@@ -254,12 +282,13 @@ export function MobileNativeChatToolLine({
           ) : null}
           {/* Held at the row's right edge, so the carets of a run line up in one column. */}
           <View style={styles.lineTrailing}>
-            {exitCode !== undefined ? (
+            {failed ? (
               <Text style={[styles.lineMeta, type.meta, styles.errorText]}>
-                {t('chat.nativeChatToolLine.exitCode', 'exit {{exitCode}}', { exitCode })}
+                {t('chat.eventRow.failedValue', 'failed')}
               </Text>
+            ) : duration ? (
+              <Text style={[styles.lineMeta, type.meta]}>{duration}</Text>
             ) : null}
-            {duration ? <Text style={[styles.lineMeta, type.meta]}>{duration}</Text> : null}
             {hasDetail ? (
               <View style={expanded ? styles.caretOpen : undefined}>
                 <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
@@ -268,6 +297,11 @@ export function MobileNativeChatToolLine({
           </View>
         </Pressable>
       </View>
+      {failure && !expanded ? (
+        <Text style={[styles.failureLine, type.code]} numberOfLines={1}>
+          {failure}
+        </Text>
+      ) : null}
       {hasDetail && expanded ? (
         <ToolLineDetail
           memberId={memberId}

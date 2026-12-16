@@ -72,8 +72,8 @@ export function MobileNativeChatEventIcon({
 }
 
 /**
- * One status line in a phone chat: icon · words › preview · action, then time, all always shown (nothing
- * hovers on a phone). With details the whole row is the button that opens them below, in a quiet fill;
+ * One status line in a phone chat: icon · words · preview · action, then its value or time and the
+ * chevron at the row's end, all always shown (nothing hovers on a phone). With details the whole row is the button that opens them below, in a quiet fill;
  * the action sits above that button as its own. Its open state lives in the transcript's disclosure store.
  */
 export function MobileNativeChatEventRow({
@@ -85,6 +85,8 @@ export function MobileNativeChatEventRow({
   label,
   action,
   timestamp,
+  value,
+  valueTone,
   details,
   disclosureKey,
   fontScale,
@@ -100,13 +102,16 @@ export function MobileNativeChatEventRow({
   staticWorkingBadge?: boolean
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children: ReactNode | ((open: boolean) => ReactNode)
-  /** Muted words after the chevron, cut first; large text moves them into the details; given whether the details are open. */
+  /** Muted words after the name, cut first; large text moves them into the details; given whether the details are open. */
   preview?: string | null | ((open: boolean) => string | null)
   /** The words as plain text: the row button's name, with the time. */
   label: string
   /** Right after the words, such as an open button. */
   action?: ReactNode
   timestamp?: number | null
+  /** Its state or running time in the row's right column, in place of a time. */
+  value?: ReactNode
+  valueTone?: 'failed' | 'attention'
   details?: ReactNode
   /** Where the transcript remembers whether this row's details are open. */
   disclosureKey?: string
@@ -190,7 +195,6 @@ export function MobileNativeChatEventRow({
           </Text>
           {subtitle}
         </View>
-        {subtitle ? null : chevron}
         {after ? (
           <Text pointerEvents="none" numberOfLines={1} style={[styles.preview, type]}>
             {after}
@@ -199,13 +203,26 @@ export function MobileNativeChatEventRow({
         {action ? (
           <View style={subtitle ? styles.trailing : [styles.action, line]}>{action}</View>
         ) : null}
-        {subtitle ? chevron : null}
         {subtitle || after ? null : <View pointerEvents="none" style={styles.spacer} />}
-        {time ? (
+        {value !== undefined && value !== null ? (
+          <Text
+            pointerEvents="none"
+            numberOfLines={1}
+            style={[
+              styles.time,
+              chatMetaType(fontScale),
+              valueTone === 'failed' && styles.valueFailed,
+              valueTone === 'attention' && styles.valueAttention
+            ]}
+          >
+            {value}
+          </Text>
+        ) : time ? (
           <Text pointerEvents="none" style={[styles.time, chatMetaType(fontScale)]}>
             {time.short}
           </Text>
         ) : null}
+        {chevron}
       </View>
       {toggles && open ? (
         <View style={styles.details}>
@@ -262,6 +279,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  valueFailed: { color: colors.statusRed },
+  valueAttention: { color: colors.statusAmber },
   // What a row opens starts under its words, as a tool run's lines and a thought's body do.
   details: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,
