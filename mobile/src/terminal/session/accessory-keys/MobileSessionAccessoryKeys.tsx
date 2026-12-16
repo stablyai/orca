@@ -232,6 +232,8 @@ export function MobileSessionAccessoryKeys({
           statusShown={toolbar?.statusShown ?? false}
           width={toolbar?.width ?? 0}
           maxPadBottom={toolbar?.maxPadBottom ?? 0}
+          smartKeys={smartKeys}
+          onSmartKey={sendSmartKey}
         />
       </>
     )

@@ -32,7 +32,7 @@ export function usePairingLinks(): void {
       }
       const botLink = parseBotLinkTarget(url)
       if (botLink) {
-        // Leave the unmatched orca://bot route for Home; the bot opens from there once a host claims it.
+        // Return to Home; the bot opens from there once a host claims it.
         router.dismissTo('/')
         publishBotLink(botLink)
       }

@@ -7,7 +7,7 @@ import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import {
   wslAutomountRootFor,
   wslDrivePathUnderRoots
-} from '../../../wsl/filesystem/wsl-automount-root'
+} from '../../../wsl/filesystem/wsl-automount-roots'
 
 /** UNC paths become native Linux paths; drive paths stay for the guest to resolve (wsl-guest-drive-path.ts). */
 export function translateUncArgForWsl(arg: string): string {
@@ -43,7 +43,8 @@ export function translateWslOutputPath(
       ? null
       : wslDrivePathUnderRoots(linuxPath, [root])
   if (drive) {
-    return drive
+    // Windows Git spells drive paths with forward slashes; matching it keeps one worktree id per checkout (#57602).
+    return drive.replace(/\\/g, '/')
   }
   // A repo saved under the distro's view of a drive keeps that spelling: its worktree ids use it.
   const toWindows = wsl && isDrvfsLinuxPath(wsl.linuxPath) ? toWindowsWslUncPath : toWindowsWslPath

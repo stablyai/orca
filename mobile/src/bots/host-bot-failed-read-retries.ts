@@ -7,8 +7,8 @@ const FAILED_READ_RETRIES = 5
 export function createFailedReadRetries<Host extends { hostId: string }>(
   read: (host: Host) => void
 ): {
-  /** After each read: a failed one is read again later, any other ends the retries. */
-  readAfter: (host: Host, failed: boolean) => void
+  /** After each read: a failed one is read again later, any other ends the retries. Returns whether a retry was scheduled. */
+  readAfter: (host: Host, failed: boolean) => boolean
   stop: () => void
 } {
   const failures = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> }>()
@@ -19,10 +19,11 @@ export function createFailedReadRetries<Host extends { hostId: string }>(
       failures.delete(host.hostId)
       const count = failed ? (last?.count ?? 0) + 1 : 0
       if (count === 0 || count > FAILED_READ_RETRIES) {
-        return
+        return false
       }
       const wait = HOST_REFRESH_FALLBACK_MS * 2 ** (count - 1)
       failures.set(host.hostId, { count, timer: setTimeout(() => read(host), wait) })
+      return true
     },
     stop: () => {
       failures.forEach(({ timer }) => clearTimeout(timer))

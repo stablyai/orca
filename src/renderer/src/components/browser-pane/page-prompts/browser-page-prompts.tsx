@@ -105,6 +105,8 @@ function askWithHandlers(
   signal: AbortSignal
 ): Promise<unknown> {
   switch (request.kind) {
+    case 'cookie-import':
+      return handlers['cookie-import'].ask(confirm, request.details, signal)
     case 'external-app':
       return handlers['external-app'].ask(confirm, request.details, signal)
     case 'http-auth':

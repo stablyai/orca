@@ -1,3 +1,4 @@
+import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { DaemonPtyRouterDataEvent } from '../../protocol/daemon-pty-router-events'
 import { removeDaemonListener } from '../../observability/daemon-listener-registry'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
@@ -6,7 +7,10 @@ import { DaemonPtySessionInventory } from './daemon-pty-session-inventory'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { requestClientIdleRetirement } from '../routing/daemon-legacy-idle-retirement'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
-import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
+import type {
+  PtyBackgroundStreamEvent,
+  PtyWriteUnavailableEvent
+} from '../../../providers/pty/events'
 import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
 import { settleRetiredProviderRelayStart } from '../../../provider-relay/provider-relay-ownership'
 
@@ -43,15 +47,17 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     return () => removeDaemonListener(this.exitListeners, callback)
   }
 
-  onWriteUnavailable(callback: (payload: { id: string }) => void): () => void {
+  onWriteUnavailable(callback: (payload: PtyWriteUnavailableEvent) => void): () => void {
     this.writeUnavailableListeners.push(callback)
     return () => removeDaemonListener(this.writeUnavailableListeners, callback)
   }
 
-  protected emitWriteUnavailable(id: string): void {
+  protected emitWriteUnavailable(id: string, lostConnection?: number): void {
+    const event: PtyWriteUnavailableEvent =
+      lostConnection === undefined ? { id } : { id, lostConnection }
     emitPtyListeners(this.writeUnavailableListeners, (listener) => {
       try {
-        listener({ id })
+        listener(event)
       } catch (error) {
         // Renderer notification failure must not cancel recovery or erase write evidence.
         console.warn('[daemon] Write unavailable listener failed:', error)
@@ -59,9 +65,22 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     })
   }
 
-  dispose(): void {
+  isRetainedForChats = (): boolean => this.client.getDaemonIdentity()?.retainedForChats === true
+  protected removeRecoveryListener?: () => void
+  onLegacyReleased(listener: (retained: boolean) => void): () => void {
+    this.client.legacyReleaseListeners.add(listener)
+    return () => this.client.legacyReleaseListeners.delete(listener)
+  }
+  /** Detach PTY listeners and timers while keeping the authenticated client alive for chat relays. */
+  detachForRetainedRelays = (): DaemonClient => (this.dispose(false), this.client)
+  dispose(disconnectClient = true): void {
     this.removeRetirementReconnectListener()
+    this.removeRuntimeDisconnectListener()
+    this.removeRecoveryListener?.()
+    this.removeRecoveryListener = undefined
+    this.staleBundleRecheck.cancel()
     this.respawnAdoptionClosed = true
+    this.activeSessionIds.clear()
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
     this.releasePendingRespawnAdoptionLease()
@@ -83,6 +102,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.identityChangeListeners.length = 0
     this.removeEventListener?.()
     this.removeEventListener = null
+    if (!disconnectClient) {
+      return
+    }
     // Daemon-side teardown writes final checkpoints; adapter disposal marks history ended to prevent false restores.
     if (this.historyManager) {
       void this.historyManager
@@ -244,6 +266,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   async disconnectOnly(): Promise<void> {
     if (!this.disconnectOnlyPromise) {
       this.removeRetirementReconnectListener()
+      this.staleBundleRecheck.cancel()
       this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false

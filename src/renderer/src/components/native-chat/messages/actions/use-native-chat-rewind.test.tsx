@@ -14,6 +14,9 @@ import {
 import { useNativeChatRewind, type RewindInput } from './use-native-chat-rewind'
 import type { StructuredAgentSessionWriteOutcome } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentSessionRewindResult } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
+import { promptSkillRefs } from '../../composer/editor/native-chat-prompt-document'
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
 
@@ -363,4 +366,46 @@ describe('a reused chat slot', () => {
     slot.show(tabs.home, chat('session-0', 'e1'))
     expect(slot.rewind.admitsSend()).toBe(true)
   })
+})
+
+it('a rewound message returns to the composer with the skills it was sent with', async () => {
+  localStorage.clear()
+  clearNativeChatComposerDraftsForTests()
+  const skills = [{ name: 'lint', path: '/skills/lint/SKILL.md' }]
+  const input: RewindInput = {
+    sessionId: 'session-skills',
+    composerScopeKey: 'agent-session:session-skills',
+    capturePresentation: () => () => true,
+    state: {
+      ...EMPTY_STRUCTURED_AGENT_SESSION,
+      epoch: 'e1',
+      fence: 1,
+      status: 'ready',
+      items: [
+        {
+          itemId: 'user-1',
+          revision: 1,
+          sequence: 1,
+          observedAt: 1,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: '$lint the changed files' }],
+            skills
+          }
+        }
+      ]
+    },
+    support: { supported: true },
+    blocked: false,
+    send: () =>
+      Promise.resolve({ kind: 'done', value: { itemId: 'user-1', epoch: 'e2', sequence: 5 } })
+  }
+  const { result } = renderHook(() => useNativeChatRewind(input), { wrapper: inTab })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rewind only awaits the confirm's answer.
+  const confirm = (() => Promise.resolve(true)) as unknown as ConfirmationDialogContextValue
+  await act(() => result.current.request('user-1', confirm))
+  const draft = readNativeChatComposerDraft('agent-session:session-skills')
+  expect(draft.text).toBe('$lint the changed files')
+  expect(promptSkillRefs(draft.document)).toEqual(skills)
 })

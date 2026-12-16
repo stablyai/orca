@@ -41,11 +41,16 @@ export async function preflightCleanAndSeedLiveLfs(input: {
       pathsFromCwd.map((entry) => `${input.cwdPrefix}${entry}`)
     )
   const liveAttrsEnv = input.liveAttrsTracker.getEnv()
+  const liveAttrsGitArgs = input.liveAttrsTracker.getGitArgs()
   const shouldPreflightWsl = Boolean(
     input.wslDistro && (input.hasBackup || input.lfsFilters.length > 0)
   )
   let preRestoreAttrPaths: string[] = []
-  if (shouldPreflightWsl || (input.lfsFilters.length > 0 && trackedAttrPaths.length > 0)) {
+  if (
+    shouldPreflightWsl ||
+    (input.lfsFilters.length > 0 &&
+      (trackedAttrPaths.length > 0 || input.liveAttrsTracker.hasCoreAttributesSnapshot()))
+  ) {
     const discovered = await discoverCleanTargetsPreservingLfs({
       target: input.target,
       longPaths: input.longPaths,
@@ -54,6 +59,7 @@ export async function preflightCleanAndSeedLiveLfs(input: {
       lfsFilters: input.lfsFilters,
       protectedLfsPaths: input.protectedLfsPaths,
       liveAttrsEnv,
+      liveAttrsGitArgs,
       syncLiveAttributes,
       validateHostPaths: shouldPreflightWsl
     })
@@ -73,12 +79,14 @@ export async function cleanByAtomicMove(input: {
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
+  getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup
 }): Promise<boolean> {
   const { targets, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
+    liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
     validateHostPaths: true
   })
   if (attrPaths.length > 0) {
@@ -106,11 +114,13 @@ export async function cleanWithoutBackup(input: {
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
+  getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
 }): Promise<boolean> {
   const { targets, skippedLfs, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
+    liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
     validateHostPaths: false
   })
   if (targets.length === 0) {
@@ -151,6 +161,7 @@ export async function runRestoreCleanPasses(input: {
   lfsFilters: readonly string[]
   protectedLfsPaths: Set<string>
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
+  getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup | undefined
   recreateWorkspace: () => Promise<unknown>
@@ -166,7 +177,8 @@ export async function runRestoreCleanPasses(input: {
       await input.recreateWorkspace()
       const remaining = await discoverCleanTargetsPreservingLfs({
         ...input,
-        liveAttrsEnv: input.getLiveAttrsEnv?.()
+        liveAttrsEnv: input.getLiveAttrsEnv?.(),
+        liveAttrsGitArgs: input.getLiveAttrsGitArgs?.()
       })
       if (remaining.targets.length > 0) {
         throw new Error('Could not clean the checkpoint workspace: untracked files remain.')

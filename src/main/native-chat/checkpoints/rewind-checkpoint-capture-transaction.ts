@@ -1,6 +1,9 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import type { CheckpointGitTarget } from './git-checkpoint-env'
+import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
 import {
   isGitCheckpointRepository,
   resolveCheckpointGitCommonDir
@@ -8,8 +11,11 @@ import {
 import { captureGitCheckpoint } from './git-checkpoint-capture'
 import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
 import {
+  ADMISSION_CAP_ROWS_PER_SESSION,
   BASELINE_CAPTURE_BUDGET_MS,
-  type CheckpointTimeoutTracker
+  type CheckpointTimeoutTracker,
+  type WorkspaceLockMap,
+  type WorkspaceScope
 } from './rewind-checkpoint-budget'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
@@ -40,6 +46,96 @@ export async function saveRewindCheckpointRow(
   }
 }
 
+/** Check admission cap, non-git fast path, timeout backoff, and run locked capture under `signal`. */
+export async function runRewindCheckpointCaptureAttempt(input: {
+  storage: RewindCheckpointStorage
+  workspaceLocks: WorkspaceLockMap
+  logger: StructuredAgentSessionLogger
+  timeouts: CheckpointTimeoutTracker
+  sessionId: string
+  cwd: string
+  wslDistro: string | null
+  checkpointRef: string
+  lockKey: string
+  now: number
+  baseRow: Omit<RewindCheckpointRow, 'status'>
+  signal: AbortSignal
+  scope: WorkspaceScope | null
+  onScope: (scope: WorkspaceScope) => void
+  onScheduleExcessPrune: () => void
+}): Promise<void> {
+  const {
+    storage,
+    workspaceLocks,
+    logger,
+    timeouts,
+    sessionId,
+    cwd,
+    wslDistro,
+    checkpointRef,
+    lockKey,
+    now,
+    baseRow,
+    signal,
+    scope,
+    onScope,
+    onScheduleExcessPrune
+  } = input
+  const existingCount = await storage
+    .read({ kind: 'count-session', sessionId }, signal)
+    .catch(() => 0)
+  if (signal.aborted) {
+    return
+  }
+  if (existingCount >= ADMISSION_CAP_ROWS_PER_SESSION) {
+    onScheduleExcessPrune()
+    return
+  }
+  const outsideRepo = await waitForPromiseWithSignal(
+    isOutsideLocalGitRepository({ cwd, wslDistro }),
+    signal
+  )
+  if (outsideRepo) {
+    timeouts.clear(lockKey)
+    await saveRewindCheckpointRow(storage, logger, { ...baseRow, status: 'missing' }, signal)
+    if (!signal.aborted) {
+      onScheduleExcessPrune()
+    }
+    return
+  }
+  if (timeouts.shouldSkip(lockKey, now)) {
+    logger.warn('skipping rewind baseline after repeated capture timeouts', {
+      scope: 'rewind-checkpoint-capture',
+      sessionId,
+      cwd
+    })
+    void saveRewindCheckpointRow(storage, logger, { ...baseRow, status: 'error' }).finally(
+      onScheduleExcessPrune
+    )
+    return
+  }
+  await workspaceLocks.run(
+    cwd,
+    wslDistro,
+    () =>
+      executeRewindCheckpointCapture({
+        storage,
+        logger,
+        timeouts,
+        sessionId,
+        cwd,
+        wslDistro,
+        checkpointRef,
+        lockKey,
+        baseRow,
+        signal
+      }),
+    signal,
+    { scope, onScope }
+  )
+  onScheduleExcessPrune()
+}
+
 /** Capture one pre-turn git checkpoint ref and persist its metadata under the caller's signal budget. */
 export async function executeRewindCheckpointCapture(input: {
   storage: RewindCheckpointStorage
@@ -66,7 +162,23 @@ export async function executeRewindCheckpointCapture(input: {
     signal: input.signal,
     timeoutMs: BASELINE_CAPTURE_BUDGET_MS
   }
-  if (!(await isGitCheckpointRepository(target))) {
+  let isRepo: boolean
+  try {
+    isRepo = await isGitCheckpointRepository(target)
+  } catch (error) {
+    if (
+      isNotGitRepositoryError(error) ||
+      (!checkpointWslDistro(cwd, wslDistro) &&
+        isDefinitiveAbsence(error) &&
+        (await isLocalDirectoryAbsent(cwd).catch(() => false)))
+    ) {
+      isRepo = false
+    } else {
+      throw error
+    }
+  }
+  if (!isRepo) {
+    timeouts.clear(lockKey)
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }

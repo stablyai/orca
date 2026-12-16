@@ -4,10 +4,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
 import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
+import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
+import { appStoreActions } from '@/store/actions'
+import { managedPolicyErrorText } from './managed-policy-error-copy'
 
 function gateHeading(
   gate: OrcaManagedAuthGateState,
@@ -79,11 +82,13 @@ export function ManagedSignInGate({
   contained?: boolean
 } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const fetchAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
-  const selectOrg = useAppStore((state) => state.selectOrcaProfileOrg)
-  const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const authStatusError = useAppStoreKey('orcaProfileAuthStatusError')
+  const fetchAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
+  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
+  const selectOrg = appStoreActions.selectOrcaProfileOrg
+  const signOut = appStoreActions.signOutCurrentOrcaProfile
+  const [retryingStatus, setRetryingStatus] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [switchingOrg, setSwitchingOrg] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -95,6 +100,21 @@ export function ManagedSignInGate({
   }, [authStatus, fetchAuthStatus])
 
   if (authStatus === null && window.api.orcaProfiles?.initialManagedDevice === true) {
+    if (authStatusError) {
+      return (
+        <ManagedSignInGateStatusError
+          contained={contained}
+          error={authStatusError}
+          retrying={retryingStatus}
+          onRetry={() => {
+            setRetryingStatus(true)
+            void fetchAuthStatus().finally(() => {
+              setRetryingStatus(false)
+            })
+          }}
+        />
+      )
+    }
     return (
       <SecuritySurface>
         <div
@@ -120,7 +140,9 @@ export function ManagedSignInGate({
     gate.suggestedOrgId &&
     authStatus.organizations?.find((org) => org.orgId === gate.suggestedOrgId)?.name
   const inlineError =
-    isInvalidPolicy && gate.error ? gate.error : (authStatus.credentialError ?? undefined)
+    isInvalidPolicy && gate.error
+      ? managedPolicyErrorText(gate, t)
+      : (authStatus.credentialError ?? undefined)
 
   const handleRefresh = (): void => {
     setRefreshing(true)
@@ -193,7 +215,7 @@ export function ManagedSignInGate({
             {inlineError ? (
               <div
                 role="alert"
-                className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-5 text-destructive"
+                className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-5 text-destructive wrap-anywhere"
               >
                 {inlineError}
               </div>

@@ -20,6 +20,7 @@ import { pruneSupersededOrcadCandidates } from '../../managed-server/lifecycle/o
 import { wakeAlreadyActiveOrcad } from '../../managed-server/lifecycle/orcad-already-active-wake'
 import { OrcadActiveReadinessError } from '../../managed-server/activation/orcad-active-readiness'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import { refuseUninstalled } from './wsl-orcad-install-refusal'
 import {
   deployOrcad,
   type OrcadDeployOptions
@@ -57,6 +58,7 @@ import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-
 
 /** Until the persisted deployment record (C7) assigns one, the environment is keyed per distro. */
 export { defaultWslOrcadEnvironmentId }
+const userDataPath = (): string => getAppEnvironment().getPath('userData')
 
 export async function deployAndLaunchWslOrcad(
   distro: string,
@@ -90,7 +92,7 @@ async function launchOverTransport(
   const holder = options.holder ?? createWslDistroHolder({ userDataPath: userDataPath() })
   // Read GUID alongside deploy; failure leaves the record without one.
   const distroId = (options.readRegistryId ?? readWslDistroRegistryIdShared)(name).catch(() => null)
-  options.onStage?.('starting-distro')
+  // No starting-distro stage: the Add boots a cold distro and says so before this; holding one never boots it.
   const first = await holdWslDistroWithContext(name, target, conn, holder, options)
   const { connectState, launchIdentity } = first
   let context = first.context
@@ -113,6 +115,7 @@ async function launchOverTransport(
   if (adoption.outcome === 'adopted') {
     context = { ...context, activationRecord: adoption.record }
   }
+  await refuseUninstalled(name, options, holder, launchIdentity, context)
   options.onStage?.('installing-server')
   const localOrcadDir = await materializeOrcadArtifact(context.serverTarget, {
     signal,
@@ -303,8 +306,4 @@ async function launchOverTransport(
         : {})
     }
   }
-}
-
-function userDataPath(): string {
-  return getAppEnvironment().getPath('userData')
 }

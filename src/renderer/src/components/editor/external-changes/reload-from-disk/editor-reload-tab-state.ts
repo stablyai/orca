@@ -1,6 +1,11 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import {
+  canReuseLocalWslAlias,
+  canReuseWindowsPathSpellingAlias,
+  isSameEditorOwner
+} from '@/store/slices/editor/file-ids/editor-file-ids'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import {
   acquireEditorFileOperation,
@@ -54,7 +59,20 @@ export function liveTab(state: AppState, fileId: string): OpenFile | undefined {
 export function decisionTab(state: AppState, file: OpenFile): OpenFile {
   const sourceId = file.mode === 'markdown-preview' ? file.markdownPreviewSourceFileId : undefined
   const source = sourceId ? liveTab(state, sourceId) : undefined
-  return source && source.filePath === file.filePath ? source : file
+  if (!source) {
+    return file
+  }
+  if (source.filePath === file.filePath) {
+    return source
+  }
+  return isSameEditorOwner(source, file.worktreeId, file.runtimeEnvironmentId) &&
+    (canReuseWindowsPathSpellingAlias(state, source, file, file.runtimeEnvironmentId) ||
+      // Require equal watcher comparison keys so watcher-path fanout and ENOENT handling stay aligned.
+      (normalizeRuntimePathForComparison(source.filePath) ===
+        normalizeRuntimePathForComparison(file.filePath) &&
+        canReuseLocalWslAlias(state, source, file, file.runtimeEnvironmentId)))
+    ? source
+    : file
 }
 
 export function modelBaseline(state: AppState, file: OpenFile): string | undefined {
@@ -123,6 +141,7 @@ export async function readDisk(
     expectedExternalSshTargetId: file.externalSshTargetId,
     access: editorTabFileAccess(state, file),
     terminalArtifactGrantId: file.terminalArtifactGrantId,
+    notebookLimit: !file.readOnly,
     // Only an explicit reload is a user act that may start a stopped WSL distro.
     wakeWslDistro
   })

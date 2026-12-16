@@ -210,6 +210,20 @@
     "count": 1
   },
   {
+    "filePath": "mobile/src/diagnostics/js-stall-watch.ts",
+    "kind": "object-property:message",
+    "text": "App stopped responding to taps",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/diagnostics/js-stall-watch.ts",
+    "kind": "object-property:message",
+    "text": "Last session ended without leaving the foreground",
+    "dynamic": false,
+    "count": 1
+  },
+  {
     "filePath": "mobile/src/diagnostics/native-render-log.ts",
     "kind": "object-property:message",
     "text": "Native screen failed to render",
@@ -789,6 +803,13 @@
     "filePath": "mobile/src/project-admission/AddProjectFormViews.tsx",
     "kind": "jsx-attribute:placeholder",
     "text": "https://github.com/owner/repo",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/ui/theme/typography.ts",
+    "kind": "object-property:title",
+    "text": "title3",
     "dynamic": false,
     "count": 1
   }

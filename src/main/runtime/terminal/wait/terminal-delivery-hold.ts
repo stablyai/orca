@@ -1,5 +1,6 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
@@ -8,19 +9,20 @@ import {
 } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
+import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = 'prompt' | 'draft' | 'restoring' | 'unsettled' | null
+export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft'
 
 export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
   const lastTypedAt = facts.readLastTypedInputAt(ptyId)
   return lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS
 }
 
-// Why: OpenCode, Pi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
+// Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
 function hasComposerDraft(
   agent: TerminalAgent | null,
   context: TerminalCursorContext | null
@@ -34,6 +36,9 @@ function hasComposerDraft(
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
   }
+  if (agent === 'omp') {
+    return !!(readOmpComposerDraft(context) ?? readTerminalComposerTypedText(context))
+  }
   return !!readTerminalComposerTypedText(context)
 }
 
@@ -42,7 +47,7 @@ function hasComposerDraft(
 export function evaluatePtyDeliveryHold(args: {
   ptyId: string
   awaitingUserInput?: boolean
-  screenHold?: 'prompt' | 'restoring' | 'unsettled' | null
+  screenHold?: AntigravityDeliveryScreenHold
   facts: TerminalRunFactsRegister
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean

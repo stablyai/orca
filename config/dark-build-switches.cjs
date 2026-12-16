@@ -1,11 +1,7 @@
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
-// Only main-valued switches compile dark paths; marked main/mobile-web/orcad/template outputs cannot ship.
-// Packaging and release templates also reject enabled switch environment variables.
 const DARK_BUILD_SWITCHES = [
-  // src/shared/workspace-layout/layout-owner-switch.ts: makes the startup setting able to pick the new layout path
-  { variable: 'ORCA_LAYOUT_OWNER', off: 'window' },
   // src/shared/sidebar-list/feed/sidebar-inputs-switch.ts
   { variable: 'ORCA_SIDEBAR_INPUTS', off: 'window' }
 ]
@@ -59,7 +55,7 @@ function assertUnmarked(outputDirs, switches) {
 }
 
 function assertNotDarkBuild(outputDirs, env = process.env) {
-  const [asked] = turnedOn(env)
+  const asked = turnedOn(env)[0]
   if (asked) {
     throw new Error(
       `${asked.variable}=main is for dark test builds; unset it to package a release.`

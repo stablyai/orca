@@ -121,8 +121,9 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
         .min(1)
         .max(CONNECTOR_REPLY_MAX_CHOICES)
         .optional(),
-      // reply: a structured Slack card (fields, table, charts, image, links); sent only to a cloud
-      // listing `reply.card`.
+      // edit: drop kept choice buttons on the edited post; sent only to a cloud listing `reply.choices.ref`.
+      clearChoices: z.literal(true).optional(),
+      // reply and post: a structured Slack card, gated by `reply.card` or `post.card` respectively.
       card: SlackCardSchema.optional(),
       // read, with download: answer a link the CLI streams the bytes from. Sent only to a cloud listing
       // `files.direct`.
@@ -178,6 +179,7 @@ export const CONNECTOR_ACT_ERROR_CODES = [
   'cloud_lacks_reply_choices',
   // `bot reply --card-file`, to a cloud that can't post cards yet.
   'cloud_lacks_reply_card',
+  'cloud_lacks_post_card',
   // A post whose answer was lost after every retry: it may have posted.
   'connector_post_unknown',
   // A set whose answer was lost: it may have changed the issue.
@@ -190,6 +192,8 @@ export const CONNECTOR_ACT_ERROR_CODES = [
   'look_around_reads_only',
   // `bot reply --react` in a run no message woke, or where reactions aren't available.
   'no_waking_message',
+  // Files, cards, buttons, reactions or line notes in a Telegram, Feishu / Lark or iMessage chat.
+  'local_connector_text_only',
   // `bot reply --leave-thread` outside a Slack thread the bot follows, from a turn not running or not
   // a person's, or whose leave couldn't be saved.
   'not_a_thread',

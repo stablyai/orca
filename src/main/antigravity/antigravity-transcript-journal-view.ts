@@ -12,20 +12,22 @@ import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/recor
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { isStructuredAgentSessionCommandTurnId } from '../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { isStructuredAgentSessionCommandTurnId } from '../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { antigravityLegacyRecordKind } from './antigravity-imported-turn-record'
 import {
   buildAntigravityJournalTurns,
+  type CompactRootJournalItem
+} from './antigravity-transcript-journal-turns'
+import {
+  digestAntigravityText,
+  extractAntigravityMessageText
+} from './antigravity-transcript-prompt-digests'
+import {
   captureOptimisticJournalSnapshot,
   classifyAntigravityTurnOwnership,
   isForeignAntigravityMessage,
   maxJournalPosition,
   positionOfJournalItem,
-  type CompactRootJournalItem
-} from './antigravity-transcript-journal-turns'
-import {
-  digestAntigravityText,
-  extractAntigravityMessageText,
-  isAntigravityTurnUnsettled,
   type AntigravityJournalTurn,
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
@@ -43,7 +45,7 @@ export type AntigravityJournalView = {
   hasPriorConversation: boolean
   conversationFloorPosition: PositionedJournalItem | null
   queuedSubmissionIds: ReadonlySet<string>
-  journalTurns: AntigravityJournalTurn[]
+  journalTurns: readonly AntigravityJournalTurn[]
   keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
 }
 
@@ -113,7 +115,8 @@ export async function readAntigravityJournalView(input: {
       const visitSignal = AbortSignal.any([input.signal, stop.signal])
       try {
         await input.history.reads.visitItems(
-          { kinds: ['message', 'turn', 'status'], outputs: 'preview', signal: visitSignal },
+          // Whole items: transcript matching compares full message text and body digests.
+          { kinds: ['message', 'turn', 'status'], signal: visitSignal },
           (_key, sequence, body, linkage, item) => {
             if (++visitedRows > MAX_RECONCILE_JOURNAL_ROWS) {
               tooLarge = true
@@ -137,11 +140,13 @@ export async function readAntigravityJournalView(input: {
               return
             }
             const parsedId = parseAgentJournalItemKey(item.itemId)
-            const ownLegacyStep =
-              parsedId?.provider === 'legacy' &&
-              parsedId.agent === 'antigravity' &&
-              parsedId.sessionId === input.providerSessionId
-            if (ownLegacyStep && body.kind === 'message') {
+            const legacyKind = antigravityLegacyRecordKind(parsedId, input.providerSessionId)
+            const ownLegacyStep = legacyKind === 'step'
+            const ownLegacyTurn = legacyKind === 'turn'
+            if (
+              (ownLegacyStep && body.kind === 'message') ||
+              (ownLegacyTurn && body.kind === 'turn')
+            ) {
               keptStepRevisions.set(item.itemId, {
                 revision: item.revision,
                 bodyDigest: digestAntigravityText(JSON.stringify(body))
@@ -156,8 +161,8 @@ export async function readAntigravityJournalView(input: {
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
-                unsettled: isAntigravityTurnUnsettled(turn),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
+                ...(ownLegacyTurn ? { importedTurn: true as const } : {}),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })
               return
@@ -211,6 +216,8 @@ export async function readAntigravityJournalView(input: {
       const turnByUserItemId = new Map<string, Extract<CompactRootJournalItem, { kind: 'turn' }>>()
       const commandTurnItemIds = new Set<string>()
       const rejectedSubmissionIds = new Set<string>()
+      const answeredSteerSubmissionIds = new Set<string>()
+      const notAnsweredSubmissionIds = new Set<string>()
       let hasForeignHistory = input.hasPriorConversation || priorBoundaryPosition !== null
 
       for (let index = 0; index < rootItems.length; index++) {
@@ -262,6 +269,13 @@ export async function readAntigravityJournalView(input: {
             submission.dispatchState === 'unknown'
           ) {
             return emptyView(true, false, hasRows, contextFloorSequence, hasForeignHistory)
+          } else if (submission.dispatchState === 'accepted') {
+            if (submission.answeredInTurn != null) {
+              answeredSteerSubmissionIds.add(item.itemId)
+            }
+            if (submission.notAnswered === 'stop' || submission.notAnswered === 'close') {
+              notAnsweredSubmissionIds.add(item.itemId)
+            }
           }
         }
         if (++submissionChecks % ITEMS_PER_YIELD === 0) {
@@ -277,6 +291,8 @@ export async function readAntigravityJournalView(input: {
         commandTurnItemIds,
         rejectedSubmissionIds,
         queuedSubmissionIds,
+        answeredSteerSubmissionIds,
+        notAnsweredSubmissionIds,
         hasForeignHistory,
         priorBoundaryPosition,
         signal: input.signal

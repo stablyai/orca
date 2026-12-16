@@ -1,15 +1,14 @@
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
+import { DATA_ACCOUNT_METHODS } from './data-account-methods'
+import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import {
-  AddDataAccountParams,
-  SelectDataAccountParams,
-  RemoveDataAccountParams,
   AccountsUnsubscribeParams,
   BeginClaudeSignInParams,
   FinishClaudeSignInParams,
@@ -60,25 +59,38 @@ async function refreshExplicitProviderUsage(
   if (!rateLimits) {
     return
   }
-  switch (provider) {
-    case 'grok':
-      await rateLimits.refreshGrok()
-      return
-    case 'cursor':
-      await rateLimits.refreshCursor()
-      return
-    case 'copilot':
-      await rateLimits.refreshCopilot()
-      return
-    case 'opencode-go':
-      await rateLimits.refreshOpenCodeGo()
-      return
-    case 'zcode':
-      await rateLimits.refreshZcode()
-      return
-    case 'deepseek':
-      await rateLimits.refreshDeepSeek()
+  if (provider === 'claude' || provider === 'codex') {
+    const state = await rateLimits.getState()
+    await Promise.all(
+      provider === 'claude'
+        ? [
+            rateLimits.refreshClaudeForTarget(state.claudeTarget, true),
+            rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
+          ]
+        : [
+            rateLimits.refreshCodexForUser(state.codexTarget),
+            rateLimits.fetchInactiveCodexAccountsOnOpen()
+          ]
+    )
+    return
   }
+  const byProvider: Record<
+    Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
+    () => Promise<unknown>
+  > = {
+    antigravity: async () => {
+      await rateLimits.refreshAntigravity({ allowDisabled: false })
+      void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
+    },
+    kimi: () => rateLimits.refreshKimi(),
+    grok: () => rateLimits.refreshGrok(),
+    cursor: () => rateLimits.refreshCursor(),
+    copilot: () => rateLimits.refreshCopilot(),
+    'opencode-go': () => rateLimits.refreshOpenCodeGo(),
+    zcode: () => rateLimits.refreshZcode(),
+    deepseek: () => rateLimits.refreshDeepSeek()
+  }
+  await byProvider[provider]()
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [
@@ -130,37 +142,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       return {}
     }
   }),
-  defineMethod({
-    name: 'accounts.listData',
-    ...notShared('workspace'),
-    params: null,
-    handler: async (_, { runtime }) => runtime.getDataAccountsSnapshot()
-  }),
-  defineMethod({
-    name: 'accounts.addDataFromHome',
-    ...notShared('accounts-admin'),
-    params: AddDataAccountParams,
-    handler: async (params, { runtime, clientKind }) => {
-      if (clientKind !== undefined) {
-        throw new Error('Adding accounts is only available on the Orca host runtime.')
-      }
-      return runtime.addDataAccountFromHome(params.provider, params.sourceDataHome, params.label)
-    }
-  }),
-  defineMethod({
-    name: 'accounts.selectData',
-    ...notShared('accounts-admin'),
-    params: SelectDataAccountParams,
-    handler: async (params, { runtime }) =>
-      runtime.selectDataAccount(params.provider, params.accountId)
-  }),
-  defineMethod({
-    name: 'accounts.removeData',
-    ...notShared('accounts-admin'),
-    params: RemoveDataAccountParams,
-    handler: async (params, { runtime }) =>
-      runtime.removeDataAccount(params.provider, params.accountId)
-  }),
+  ...DATA_ACCOUNT_METHODS,
   defineMethod({
     name: 'accounts.list',
     ...notShared('workspace'),
@@ -210,6 +192,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
+  CLAUDE_RESET_GRANT_METHOD,
   defineMethod({
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),

@@ -1,12 +1,15 @@
 import { defaultSchema } from 'rehype-sanitize'
-import { normalizeDetailsOpeningTag } from '../../rich-markdown/details/details-markdown-html'
+import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
+import { ownRetainedString } from '../../../../../../shared/text/own-retained-string'
 import {
   getRichMarkdownPassthroughOutput,
   getRichMarkdownRoundTripOutput,
-  hasRichMarkdownReferenceDefinition
+  hasRichMarkdownReferenceDefinition,
+  preservesEmbeddedHtml
 } from './markdown-round-trip'
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { extractFrontMatter } from '../source-scanning/markdown-frontmatter'
+import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
+import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
 import {
   hasMarkdownDefinitionLine,
   type MarkdownDefinitionKind
@@ -21,6 +24,7 @@ import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich
 
 // Why: eligibility re-runs on every edit, so this caps full-document parser cost.
 const FULL_ROUND_TRIP_MAX_CODE_UNITS = 50_000
+const roundTripCache = new BoundedMap<string, boolean>({ maxEntries: 20 })
 
 export type MarkdownRichModeUnsupportedReason =
   | 'html-or-jsx'
@@ -78,6 +82,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains reference-style links.'
       )
     },
+    // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition.
     definitionKind: 'reference'
   }
 ]
@@ -97,43 +102,57 @@ export function resolveMarkdownRichModeUnsupportedMessage(
 }
 
 export function getMarkdownRichModeUnsupportedReason(
-  content: string
+  content: string,
+  options: { frontMatter?: boolean } = {}
 ): MarkdownRichModeUnsupportedReason | null {
   // Front matter is displayed separately as read-only; only its body enters rich editing.
-  const fm = extractFrontMatter(content)
+  // Text with no front matter (a GitHub description) sends a leading `---` block into rich editing too.
+  const fm = options.frontMatter === false ? null : extractFrontMatter(content)
   const body = fm ? fm.body : content
 
   const contentWithoutCode = stripMarkdownCode(body)
 
   // Only documents containing embedded HTML need a preservation proof.
   const hasHtml = hasHtmlOrJsx(contentWithoutCode, HTML_OR_JSX_PATTERN)
+  // Why: every footnote or reference definition holds `]:`, so ordinary documents skip the line scan.
+  const mayHaveDefinition = contentWithoutCode.includes(']:')
   const parserConfirms = body.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
 
   for (const matcher of UNSUPPORTED_PATTERNS) {
-    // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition when it can run.
+    if (!matcher.definitionKind || !mayHaveDefinition) {
+      continue
+    }
+    if (!hasMarkdownDefinitionLine(contentWithoutCode, matcher.definitionKind, !parserConfirms)) {
+      continue
+    }
     if (
-      !matcher.definitionKind ||
-      !hasMarkdownDefinitionLine(contentWithoutCode, matcher.definitionKind, !parserConfirms) ||
-      (matcher.reason === 'reference-links' &&
-        parserConfirms &&
-        !hasRichMarkdownReferenceDefinition(body))
+      matcher.reason === 'reference-links' &&
+      parserConfirms &&
+      !hasRichMarkdownReferenceDefinition(body)
     ) {
       continue
     }
     return matcher.reason
   }
 
-  if (hasHtml) {
-    const roundTripOutput = parserConfirms
-      ? getRichMarkdownRoundTripOutput(body)
-      : getLargeMarkdownRoundTripOutput(body, HTML_OR_JSX_PATTERN)
-    if (roundTripOutput && preservesEmbeddedHtml(contentWithoutCode, roundTripOutput)) {
-      return null
-    }
-    return 'html-or-jsx'
+  if (!hasHtml) {
+    return null
+  }
+  if (body.length > FULL_ROUND_TRIP_MAX_CODE_UNITS) {
+    const output = getLargeMarkdownRoundTripOutput(body, HTML_OR_JSX_PATTERN)
+    return output && preservesEmbeddedHtml(contentWithoutCode, stripInlineCodeByLine(output))
+      ? null
+      : 'html-or-jsx'
   }
 
-  return null
+  // The proof is all we need on a revisit. Keep the serialized document temporary.
+  let preserved = roundTripCache.peek(body)
+  if (preserved === undefined) {
+    const output = getRichMarkdownRoundTripOutput(body)
+    preserved = !!output && preservesEmbeddedHtml(contentWithoutCode, stripInlineCodeByLine(output))
+    roundTripCache.set(fm ? ownRetainedString(body) : body, preserved)
+  }
+  return preserved ? null : 'html-or-jsx'
 }
 
 function getLargeMarkdownRoundTripOutput(body: string, htmlPattern: RegExp): string | null {
@@ -225,10 +244,9 @@ function stripMarkdownCode(content: string): string {
     const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
     if (!wasInside && !isFenceLine) {
       const line = content.slice(lineStart, lineEnd)
-      sanitized += line.includes('`') ? line.replace(/`+[^`\n]*`+/g, '') : line
-    }
-
-    if (index < content.length) {
+      // Keep the line's own `\r\n`: the round trip keeps it inside a multi-line comment.
+      sanitized += stripInlineCode(line) + content.slice(lineEnd, index + 1)
+    } else if (index < content.length) {
       sanitized += '\n'
     }
     lineStart = index + 1
@@ -237,113 +255,22 @@ function stripMarkdownCode(content: string): string {
   return sanitized
 }
 
-function preservesEmbeddedHtml(contentWithoutCode: string, roundTripOutput: string): boolean {
-  let searchIndex = 0
-  return forEachEmbeddedHtmlFragment(contentWithoutCode, (fragment) => {
-    const normalized = normalizeDetailsOpeningTag(fragment)
-    const exactIndex = roundTripOutput.indexOf(fragment, searchIndex)
-    // Details serialization adds Orca's class and canonicalizes supported attributes.
-    const normalizedIndex =
-      normalized === fragment ? -1 : roundTripOutput.indexOf(normalized, searchIndex)
-    const useNormalized =
-      normalizedIndex !== -1 && (exactIndex === -1 || normalizedIndex < exactIndex)
-    const foundIndex = useNormalized ? normalizedIndex : exactIndex
-    if (foundIndex === -1) {
-      return false
-    }
-    searchIndex = foundIndex + (useNormalized ? normalized.length : fragment.length)
-    return true
-  })
+function stripInlineCodeByLine(text: string): string {
+  if (!text.includes('`')) {
+    return text
+  }
+  return text
+    .split(/(?<=\n)/)
+    .map(stripInlineCode)
+    .join('')
 }
 
-function forEachEmbeddedHtmlFragment(
-  content: string,
-  visit: (fragment: string) => boolean
-): boolean {
-  const lastCommentClose = content.lastIndexOf('-->')
-  for (let index = 0; index < content.length; index++) {
-    if (content.charCodeAt(index) !== 60) {
-      continue
-    }
-
-    let fragmentEnd: number | null = null
-    if (content.startsWith('<!--', index)) {
-      const commentEnd = index + 4 <= lastCommentClose ? content.indexOf('-->', index + 4) : -1
-      fragmentEnd = commentEnd === -1 ? null : commentEnd + 3
-    } else {
-      fragmentEnd = getHtmlTagEnd(content, index)
-    }
-
-    if (fragmentEnd === null) {
-      continue
-    }
-
-    if (!visit(content.slice(index, fragmentEnd))) {
-      return false
-    }
-    index = fragmentEnd - 1
+function stripInlineCode(line: string): string {
+  if (!line.includes('`')) {
+    return line
   }
-
-  return true
-}
-
-function getHtmlTagEnd(content: string, startIndex: number): number | null {
-  let index = startIndex + 1
-
-  if (content.charCodeAt(index) === 47) {
-    index++
-  }
-
-  if (!isHtmlTagNameStart(content.charCodeAt(index))) {
-    return null
-  }
-  index++
-
-  while (isHtmlTagNamePart(content.charCodeAt(index))) {
-    index++
-  }
-
-  const nextCode = content.charCodeAt(index)
-  if (nextCode === 62) {
-    return index + 1
-  }
-  if (nextCode === 47 && content.charCodeAt(index + 1) === 62) {
-    return index + 2
-  }
-  if (!isHtmlWhitespace(nextCode)) {
-    return null
-  }
-
-  index++
-  while (index < content.length) {
-    const code = content.charCodeAt(index)
-    if (code === 60) {
-      return null
-    }
-    if (code === 62) {
-      return index + 1
-    }
-    index++
-  }
-
-  return null
-}
-
-function isHtmlTagNameStart(code: number): boolean {
-  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
-}
-
-function isHtmlTagNamePart(code: number): boolean {
-  return (
-    isHtmlTagNameStart(code) ||
-    (code >= 48 && code <= 57) ||
-    code === 95 ||
-    code === 46 ||
-    code === 58 ||
-    code === 45
-  )
-}
-
-function isHtmlWhitespace(code: number): boolean {
-  return code === 9 || code === 10 || code === 11 || code === 12 || code === 13 || code === 32
+  // With only single-backtick runs this regex pairs spans exactly as CommonMark does.
+  return line.includes('``')
+    ? replaceInlineCodeSpans(line, () => '')
+    : line.replace(/`[^`\n]*`/g, '')
 }

@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { prepareQueuedMessageEditText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
+import { useNativeChatPickedAgentCommands } from './use-native-chat-picked-agent-commands'
 import { useNativeChatComposerCatalog } from './use-native-chat-composer-catalog'
 import {
   useNativeChatPickerState,
@@ -43,11 +44,30 @@ export function useNativeChatComposerCommandPicker(
   orcaCommands: NativeChatResumeCommand
   /** Send opens a `/btw` or `/side` draft as a side chat, so the editor shows it as one. */
   sideChat: boolean
+  /** The draft is a side question whose fork is still opening. */
+  sideChatOpening: (draft: string) => boolean
+  /** The draft is the side question whose Send is opening that fork. */
+  sideChatSent: (draft: string) => boolean
 } {
   const { structuredTransport, editor, setNotice, mode, room, ...pickerArgs } = args
   const { agent, terminalTabId } = pickerArgs
-  const { agentCommands, sessionSkills } = useNativeChatComposerCatalog(agent, structuredTransport)
-  const reported = structuredTransport?.sessionCommands
+  const pick =
+    mode === undefined ? structuredTransport?.harnessSwitch?.pickedTargetSelection : undefined
+  const pickedAgent = pick?.agent
+  const pickedMenu = useNativeChatPickedAgentCommands(
+    structuredTransport?.harnessSwitch?.target,
+    structuredTransport?.sessionId,
+    pick,
+    /^\s*[/$]/.test(pickerArgs.draft)
+  )
+  const menuAgent = pickedAgent ?? agent
+  const reported = pickedAgent ? pickedMenu.commands : structuredTransport?.sessionCommands
+  const { agentCommands, sessionSkills } = useNativeChatComposerCatalog(
+    agent,
+    structuredTransport,
+    menuAgent,
+    reported
+  )
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
   const hostSetsInteractionMode =
     structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode') === true
@@ -67,19 +87,21 @@ export function useNativeChatComposerCommandPicker(
     (name: string) => mode === undefined || acceptsText(`/${name}`),
     [mode, acceptsText]
   )
+  const onPickerDemand = pickedAgent ? pickedMenu.setOpen : structuredTransport?.setCommandsMenuOpen
   const listed = useNativeChatPickerState({
     ...pickerArgs,
+    agent: menuAgent,
     ...(mode === 'launch' ? { launchWorktreeId: structuredTransport?.worktreeId } : {}),
     ...editor,
     agentCommands,
     commandAvailable,
     sessionSkills,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
-    onPickerDemand: structuredTransport?.setCommandsMenuOpen,
-    skillsChecking: structuredTransport?.commandsChecking === true,
-    ...(!structuredTransport?.setCommandsMenuOpen && structuredTransport?.refreshCommands
-      ? { onPickerOpened: structuredTransport.refreshCommands }
-      : {})
+    onPickerDemand,
+    onPickerOpened: onPickerDemand ? undefined : structuredTransport?.refreshCommands,
+    skillsChecking: pickedAgent
+      ? pickedMenu.checking
+      : structuredTransport?.commandsChecking === true
   })
   const { completeItem: complete } = listed
   const { textareaRef } = editor
@@ -121,6 +143,8 @@ export function useNativeChatComposerCommandPicker(
   return {
     picker,
     orcaCommands,
-    sideChat: mode === undefined && structuredTransport?.sideChat !== undefined
+    sideChat: mode === undefined && structuredTransport?.sideChat !== undefined,
+    sideChatOpening: side.opening,
+    sideChatSent: side.sent
   }
 }

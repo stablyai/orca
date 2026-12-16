@@ -18,14 +18,14 @@ import {
   CodexBackgroundTaskTracker,
   codexChildWorkSink
 } from '../background-work/codex-background-task-tracker'
+import { resolveCodexSubagentEfforts } from '../background-work/codex-subagent-effort'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
-import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
-import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
-import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
+import * as codexBotTools from '../launch/codex-bot-tools-fit'
+import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
@@ -40,6 +40,7 @@ import {
   reportedCodexThreadOptions
 } from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
+import * as codexFreshness from '../launch/codex-launched-cli-freshness'
 import {
   assertCodexConnectionOpen,
   codexSessionLifecycle,
@@ -75,6 +76,7 @@ export async function openCodexStructuredSession(
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { input, deps, launch, sessions, acquisitions, attempt, connection, translator } = start
   const sessionId = input.identity.sessionId
+  const log = { sessionId, ...(deps.logger ? { logger: deps.logger } : {}) }
   const generation = attempt.acquisitionGeneration
   if (
     generation === undefined ||
@@ -92,42 +94,29 @@ export async function openCodexStructuredSession(
     acquisitions.assertCurrent(sessionId, attempt)
     assertCodexConnectionOpen(connection, sessionId)
   }
+  const wait = <T>(p: Promise<T>): Promise<T> => waitForPromiseWithSignal(p, openInput.signal)
+  const freshness = attempt.freshness
   current()
-  await waitForPromiseWithSignal(
-    initializeCodexAppServerConnection(connection, null),
-    openInput.signal
-  )
+  const init = await wait(initializeCodexAppServerConnection(connection, null))
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
-  const mcpOff = launch.readOnly
-    ? await waitForPromiseWithSignal(codexReadOnlyMcpOff(connection, launch.cwd), openInput.signal)
-    : null
+  const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
   current()
-  const threadLaunch = await waitForPromiseWithSignal(
-    withCodexSkillRootsThreadConfig(
-      connection,
-      mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      {
-        sessionId,
-        ...(deps.logger ? { logger: deps.logger } : {})
-      }
-    ),
-    openInput.signal
+  const threadLaunch = await wait(
+    codexBotTools.withCodexBotToolsAndSkills(connection, opening, log)
   )
   current()
   const commandEnv = {
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
-  const opened = await waitForPromiseWithSignal(
-    openCodexThread(
+  const opened = await wait(
+    codexBotTools.openCodexThreadFitted(
       connection,
       { ...threadLaunch, commandEnv },
-      // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
-      deps.requestTimeoutMs ?? null,
-      openInput.signal
-    ),
-    openInput.signal
+      { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
+      log
+    )
   )
   current()
   start.setPrimaryThreadId(opened.threadId)
@@ -210,11 +199,13 @@ export async function openCodexStructuredSession(
       : { turns: [], spawns: [] }
   current()
   const keptTurns = kept.turns
-  const serviceTier = await waitForPromiseWithSignal(
-    openedCodexServiceTier(opened, () =>
-      readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
-    ),
-    openInput.signal
+  const [serviceTier, launchedCli] = await wait(
+    Promise.all([
+      openedCodexServiceTier(opened, () =>
+        readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
+      ),
+      codexFreshness.captureCodexLaunchedCli(launch, init, sessionId, connection.relay, freshness)
+    ])
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
@@ -224,6 +215,7 @@ export async function openCodexStructuredSession(
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    launchedCli,
     connection,
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
@@ -252,7 +244,7 @@ export async function openCodexStructuredSession(
       ...(serviceTier ? { serviceTier } : {})
     },
     appliedTurnInputOptions: codexMessageInputOptions(input.options ?? {}, {
-      serviceTier: CODEX_DEFAULT_SERVICE_TIER,
+      serviceTier: serviceTier ?? CODEX_DEFAULT_SERVICE_TIER,
       interactionMode: 'default'
     }),
     appliedSettings: attempt.window.appliedSettings,
@@ -285,6 +277,9 @@ export async function openCodexStructuredSession(
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
+  if (keptTurns.length > 0 || kept.spawns.length > 0) {
+    resolveCodexSubagentEfforts(sessions, sessionId, session, deps)
+  }
   session.skillReport = new CodexSkillReport({
     connection,
     cwd: launch.cwd,

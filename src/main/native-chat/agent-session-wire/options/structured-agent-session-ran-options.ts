@@ -1,6 +1,7 @@
 // Fill unsaved choices from execution evidence, never startup/config reports or host defaults; and
 // receipt the host instructions a taken turn carried.
 
+import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
@@ -9,6 +10,7 @@ import type {
   StructuredAgentSessionProviderChild
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
+import { suppressRanOptionsAfterLaunchClear } from './structured-agent-session-launch-reset'
 
 type RanOptionsContext = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'agents' | 'modelCatalog'>
@@ -19,18 +21,23 @@ type RanOptionsContext = {
 type RanOptions = Partial<Record<'model' | 'effort', string>>
 
 export type StructuredAgentSessionHandedOptions = {
+  clientMessageId?: string
+  queuedMessageId?: string
   message?: AgentSessionExecutionOptions
   executed?: Readonly<Record<string, string>>
+  observeWorker?: ReturnType<NonNullable<StructuredAgentSessionHostDeps['bindWorkerRuntime']>>
 }
 
 /** Per-child reports and a handed-over turn awaiting its first model evidence. */
 const childRuns = new WeakMap<
   StructuredAgentSessionProviderChild,
   {
+    workerInput?: string
     reported?: RanOptions
     owed?: StructuredAgentSessionHandedOptions
     permission?: string | null
     fallbackModel?: string
+    steering?: AgentSessionCapabilities['steering']
   }
 >()
 
@@ -46,6 +53,15 @@ export function structuredAgentSessionRuntimeFallbackModel(
   return child.phase === 'ready' ? childRuns.get(child)?.fallbackModel : undefined
 }
 
+/** Moves the option stamp when live command discovery changes steering. */
+export function structuredAgentSessionRuntimeSteering(
+  child: StructuredAgentSessionProviderChild
+): AgentSessionCapabilities['steering'] | undefined {
+  return child.phase === 'ready' && childRuns.get(child)?.steering === 'inject'
+    ? 'inject'
+    : undefined
+}
+
 /** The current child's startup report or applied evidence; never saved intent or send authority. */
 export function structuredAgentSessionRuntimePermission(
   child: StructuredAgentSessionProviderChild | undefined
@@ -57,7 +73,8 @@ export function structuredAgentSessionRuntimePermission(
 export function noteStructuredAgentSessionRuntimeOptions(
   child: StructuredAgentSessionProviderChild,
   reported: AgentSessionOptionsResult['current'],
-  initial = false
+  initial = false,
+  steering?: AgentSessionCapabilities['steering']
 ): void {
   const previous = childRuns.get(child)
   if ('fallbackModel' in reported) {
@@ -68,6 +85,9 @@ export function noteStructuredAgentSessionRuntimeOptions(
     (!initial || previous?.permission === undefined)
   ) {
     childRuns.set(child, { ...childRuns.get(child), permission: reported.reportedPermissionMode })
+  }
+  if (steering !== undefined && (!initial || previous?.steering === undefined)) {
+    childRuns.set(child, { ...childRuns.get(child), steering })
   }
 }
 
@@ -105,7 +125,8 @@ export async function noteStructuredAgentSessionReportedOptions(
 
 export type StructuredAgentSessionRanRecorder = (
   sessionId: string,
-  fence: number
+  fence: number,
+  submission?: { clientMessageId?: string; queuedMessageId?: string }
 ) => ((handed: StructuredAgentSessionHandedOptions) => Promise<void>) & {
   prepareInput?: () => void
   checkpoint?: () => void
@@ -117,12 +138,37 @@ export type StructuredAgentSessionRanRecorder = (
 export function createStructuredAgentSessionRanRecorder(
   context: RanOptionsContext,
   sessionId: string,
-  fence: number
+  fence: number,
+  submission?: { clientMessageId?: string; queuedMessageId?: string },
+  observeWorker?: StructuredAgentSessionHandedOptions['observeWorker']
 ): ReturnType<StructuredAgentSessionRanRecorder> {
+  const bound = currentChild(context, sessionId, fence)
+  const previousInput = bound ? childRuns.get(bound)?.workerInput : undefined
   let checkpoint: { reported?: RanOptions } | undefined
   return Object.assign(
-    (handed: StructuredAgentSessionHandedOptions) =>
-      recordStructuredAgentSessionRanOptions(context, sessionId, fence, handed, checkpoint),
+    (handed: StructuredAgentSessionHandedOptions) => {
+      const current = bound && currentChild(context, sessionId, fence) === bound
+      if (current && submission && (observeWorker || previousInput)) {
+        const runs = childRuns.get(bound)
+        if (runs?.workerInput === previousInput) {
+          childRuns.set(bound, { ...runs, workerInput: submission.clientMessageId })
+        }
+      }
+      return recordStructuredAgentSessionRanOptions(
+        context,
+        sessionId,
+        fence,
+        submission
+          ? {
+              observeWorker: current ? observeWorker : undefined,
+              clientMessageId: submission.clientMessageId,
+              queuedMessageId: submission.queuedMessageId,
+              ...handed
+            }
+          : handed,
+        checkpoint
+      )
+    },
     {
       prepareInput: () => {
         const child = currentChild(context, sessionId, fence)
@@ -168,9 +214,24 @@ export async function recordStructuredAgentSessionRanOptions(
     return
   }
   const { message, executed } = handed
-  const reported = childRuns.get(child)?.reported
-  // A report only completes an agent's own evidence of the dispatch, never stands in for it.
+  const runs = childRuns.get(child)
+  const reported = runs?.reported
   const newerModel = checkpoint && reported !== checkpoint.reported ? reported?.model : undefined
+  if (handed.observeWorker && runs?.workerInput === handed.clientMessageId) {
+    handed.observeWorker(
+      executed && !executed.model && newerModel ? { ...executed, model: newerModel } : executed
+    )
+  }
+  if (
+    suppressRanOptionsAfterLaunchClear(
+      context.sessions.get(sessionId),
+      child,
+      record.options,
+      handed
+    )
+  ) {
+    return
+  }
   const model = executed ? (executed.model ?? newerModel) : message?.model
   childRuns.set(child, { ...childRuns.get(child), owed: executed && !model ? handed : undefined })
   if (!model) {

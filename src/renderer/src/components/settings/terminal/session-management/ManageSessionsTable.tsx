@@ -116,7 +116,7 @@ export function ManageSessionsTable({
         </div>
       ) : (
         <div className="max-h-[360px] overflow-y-auto scrollbar-sleek">
-          <table className="w-full text-xs">
+          <table className="w-full table-fixed text-xs">
             <tbody>
               {sessions.map((session) => {
                 const dotClass = session.isAlive ? 'bg-emerald-500' : 'bg-muted-foreground/40'
@@ -139,7 +139,7 @@ export function ManageSessionsTable({
                         : undefined
                     }
                   >
-                    <td className="px-3 py-1.5">
+                    <td className="w-8 px-3 py-1.5">
                       <span
                         className={`block size-1.5 rounded-full ${dotClass}`}
                         aria-label={formatState(session)}
@@ -147,7 +147,10 @@ export function ManageSessionsTable({
                       />
                     </td>
                     <td className="px-3 py-1.5">
-                      <span className="truncate font-mono font-medium">
+                      <span
+                        className="block truncate font-mono font-medium"
+                        title={formatWorkspace(session)}
+                      >
                         {formatWorkspace(session)}
                       </span>
                     </td>
@@ -155,9 +158,9 @@ export function ManageSessionsTable({
                       className="px-3 py-1.5 font-mono text-[11px] text-muted-foreground"
                       title={session.sessionId}
                     >
-                      <span className="block max-w-[280px] truncate">{session.sessionId}</span>
+                      <span className="block truncate">{session.sessionId}</span>
                     </td>
-                    <td className="px-3 py-1.5 text-right">
+                    <td className="w-12 px-3 py-1.5 text-right">
                       <Button
                         variant="ghost"
                         size="icon-xs"
