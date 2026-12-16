@@ -78,7 +78,7 @@ export function ShareSkillsSettingsPane({
     }
     return t(
       'auto.components.settings.shareSkills.allowAgentPublishingDescription',
-      'Let commands publish explicitly named installed skills. Skill folders can contain scripts, configuration, or secrets, so this is off by default.'
+      'Let commands publish named skills. Off by default because folders may contain scripts, settings or secrets.'
     )
   }
 
@@ -125,7 +125,7 @@ export function ShareSkillsSettingsPane({
         title={t('auto.components.settings.shareSkills.linkTitle', 'Unlisted skill links')}
         description={t(
           'auto.components.settings.shareSkills.linkDescription',
-          'Shared bundles are not searchable or listed in Orca. The link is the credential, so send it only to people you trust.'
+          'Bundles are unlisted. Anyone with the link has access, so share it only with people you trust.'
         )}
       >
         <SettingsSwitchRow
