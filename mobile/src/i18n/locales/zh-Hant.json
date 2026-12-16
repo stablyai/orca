@@ -541,7 +541,8 @@
       "triedSearchWeb": "嘗試搜尋網頁",
       "task": "任務",
       "scheduling": "正在排程",
-      "scheduled": "已排程"
+      "scheduled": "已排程",
+      "opensDetails": "開啟詳情"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重試載入完整訊息",
@@ -1415,7 +1416,9 @@
     },
     "eventRow": {
       "running": "執行中",
-      "failed": "失敗"
+      "failed": "失敗",
+      "failedValue": "失敗",
+      "doneValue": "完成"
     },
     "workerApproval": {
       "allowFor": "要允許 {{worker}} 使用 {{tool}} 嗎？",
@@ -1594,6 +1597,46 @@
       "serverUnsupported": "此伺服器目前尚無法切換代理程式",
       "hostUnreachable": "無法連線至 {{host}}",
       "loadFailed": "無法載入代理"
+    },
+    "turnSummary": {
+      "fileEdited": "已編輯 1 個檔案",
+      "filesEdited": "已編輯 {{value0}} 個檔案",
+      "fileRead": "已讀取 1 個檔案",
+      "filesRead": "已讀取 {{value0}} 個檔案",
+      "search": "1 次搜尋",
+      "searches": "{{value0}} 次搜尋",
+      "folderListed": "已列出 1 個資料夾",
+      "foldersListed": "已列出 {{value0}} 個資料夾",
+      "command": "1 個命令",
+      "commands": "{{value0}} 個命令",
+      "webSearch": "1 次網路搜尋",
+      "webSearches": "{{value0}} 次網路搜尋",
+      "browserStep": "1 步瀏覽器操作",
+      "browserSteps": "{{value0}} 步瀏覽器操作",
+      "integrationCall": "1 次整合呼叫",
+      "integrationCalls": "{{value0}} 次整合呼叫",
+      "agent": "1 個代理程式",
+      "agents": "{{value0}} 個代理程式",
+      "planUpdated": "已更新計畫",
+      "tool": "1 個工具",
+      "tools": "{{value0}} 個工具",
+      "failed": "{{value0}} 項失敗"
+    },
+    "toolSheet": {
+      "failed": "失敗",
+      "done": "已完成",
+      "stopped": "已停止",
+      "exitCode": "結束碼 {{value0}}",
+      "copyFailed": "複製失敗",
+      "copyCommand": "複製命令",
+      "copyOutput": "複製輸出",
+      "command": "命令",
+      "output": "輸出",
+      "openFile": "開啟檔案",
+      "copyAnswer": "複製回答",
+      "headOnly": "僅顯示開頭部分。重新開啟以載入其餘內容。",
+      "asked": "要求",
+      "answer": "回答"
     }
   },
   "common": {
@@ -2274,7 +2317,17 @@
         "model": "選擇模型",
         "newChat": "開始新聊天",
         "planSwitch": "切換至計畫模式",
-        "buildSwitch": "切換至建置模式"
+        "buildSwitch": "切換至建置模式",
+        "antigravityBoost": "呼叫 Boost 多代理程式編排器處理複雜任務",
+        "antigravityBrowser": "呼叫瀏覽器代理程式執行網頁任務",
+        "antigravityCompact": "立即壓縮對話（摘要歷史記錄以釋放上下文視窗）",
+        "antigravityGoal": "持續執行直至指定目標完全達成",
+        "antigravityGrillMe": "透過提問訪談對齊計畫",
+        "antigravityLearn": "回顧近期的成功或修正以整理成可重複使用的技能或規則",
+        "antigravityPlan": "執行任務前先仔細規劃",
+        "antigravitySchedule": "依定期排程或一次性計時器執行指令",
+        "antigravityTeamwork": "呼叫多代理程式團隊自主處理大型專案",
+        "antigravityUsage": "顯示工作階段 token 用量與帳戶配額"
       },
       "steer": {
         "notAnswered": "尚未回覆",
@@ -4564,8 +4617,8 @@
       "badge": "工作者",
       "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",
-      "running": "完成後2分鐘關閉",
-      "finished": "{{countdown}}後關閉"
+      "running": "完成後 2 分鐘關閉",
+      "finished": "{{countdown}} 後關閉"
     },
     "terminalLayoutSheet": {
       "title": "終端機版面配置",
@@ -4835,7 +4888,12 @@
         "light": "淺色",
         "system": "系統"
       },
-      "title": "外觀"
+      "title": "外觀",
+      "files": {
+        "compactFolders": "合併顯示資料夾",
+        "heading": "檔案",
+        "compactFoldersDescription": "將巢狀資料夾顯示在同一列，例如 src/main/kotlin。"
+      }
     },
     "browserSettingsScreen": {
       "askEachTime": "每次詢問",
@@ -8971,6 +9029,7 @@
       "groupNameTaken": "{{name}} 已在這個群組中。成員需要不同的名稱，提及才不會混淆。",
       "groupPostFromHost": "要在包含其他電腦上機器人的群組中發文，請使用 {{host}}。",
       "groupPeerTooOld": "請更新 {{host}} 上的 Orca，才能把它的機器人加入群組。",
+      "groupRelayedWslHost": "另一台電腦的 WSL 主機上的機器人只能與同一主機上的機器人組成群組。",
       "attachmentUnreadable": "無法讀取 {{name}}。",
       "attachmentTooLarge": "{{name}} 超過 {{maxMb}} MB。",
       "attachmentUploading": "{{name}} 仍在上傳。",
@@ -9958,5 +10017,27 @@
     "claudeUnrenderableContent": "Claude 傳送了 Orca 目前還無法顯示的內容",
     "commandNotStarted": "命令尚未開始執行。",
     "piDialogTooLarge": "Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。"
+  },
+  "workspaceRepos": {
+    "defaults": "專案預設值",
+    "load": "無法載入存放庫。建立時會使用專案預設值。",
+    "retry": "重試",
+    "title": "存放庫",
+    "baseLabel": "基礎分支",
+    "base": "{{repo}} 的基礎分支",
+    "default": "預設分支"
+  },
+  "taskReview": {
+    "repos": "存放庫",
+    "conflict": "衝突",
+    "new": "未追蹤",
+    "both": "部分已暫存",
+    "staged": "已暫存",
+    "modified": "未暫存",
+    "noDiff": "沒有可用的文字預覽",
+    "retry": "重試",
+    "summary": "{{repos}} 個存放庫 · {{files}} 項變更",
+    "unavailable": "沒有已檢出的存放庫",
+    "clean": "沒有變更"
   }
 }
