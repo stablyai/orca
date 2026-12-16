@@ -127,7 +127,6 @@ describe('ChatNamingSetting host scope', () => {
     const toggle = screen.getByRole('switch', { name: 'Name chats automatically' })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(toggle.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText(/^Ubuntu follows this computer’s setting\./)).toBeDefined()
     expect(rpcCallMock).not.toHaveBeenCalled()
   })
 

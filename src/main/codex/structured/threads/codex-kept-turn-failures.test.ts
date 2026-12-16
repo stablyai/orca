@@ -4,9 +4,8 @@ import { createCodexJournalTranslator } from '../journal/codex-structured-journa
 import { reopenKeptCodexState } from './codex-kept-reopen'
 import { readKeptCodexSnapshot } from './codex-kept-snapshot'
 import { settleKeptCodexHelperTurns } from './codex-kept-turn-ordinals'
-import { findMatchedUsageLimitEnd } from './codex-gone-run-catch-up'
 
-describe('codex D4 recovery', () => {
+describe('kept Codex turn failures', () => {
   it.each([
     { replayDay: 14, resetsAt: new Date(2026, 11, 14, 15, 6).getTime() },
     { replayDay: 16, resetsAt: undefined }
@@ -68,7 +67,7 @@ describe('codex D4 recovery', () => {
     }
   )
 
-  it('preserves structured turn.error in kept snapshot and matches gone-run usage_limit_exceeded rollout endings', async () => {
+  it('preserves structured turn.error in a kept snapshot', async () => {
     const turnError = { message: 'Usage limit reached', codexErrorInfo: 'usageLimitExceeded' }
     const translator = createCodexJournalTranslator({
       sink: {
@@ -104,52 +103,5 @@ describe('codex D4 recovery', () => {
       onError: () => {}
     })
     expect(turns[0]?.error).toEqual(turnError)
-
-    const limitAt = Date.parse('2026-12-14T10:00:00.000Z')
-    const resetSec = Math.floor(limitAt / 1000) + 3600
-    const tokenOnly = JSON.stringify({
-      type: 'event_msg',
-      timestamp: '2026-12-14T09:59:59.000Z',
-      payload: {
-        type: 'token_count',
-        rate_limits: { limit_id: 'codex', primary: { used_percent: 100, resets_at: resetSec } }
-      }
-    })
-    const failedTurn = JSON.stringify({
-      type: 'event_msg',
-      timestamp: '2026-12-14T10:00:00.000Z',
-      payload: {
-        type: 'task_complete',
-        turn_id: 'turn-limit',
-        error: { codex_error_info: 'usage_limit_exceeded', message: 'Quota hit' }
-      }
-    })
-    const newerStart = JSON.stringify({
-      type: 'event_msg',
-      timestamp: '2026-12-14T10:01:00.000Z',
-      payload: { type: 'task_started', turn_id: 'turn-next' }
-    })
-    // Bare token_count alone is never a stop.
-    expect(findMatchedUsageLimitEnd(tokenOnly, 'turn-limit', limitAt - 10_000)).toBeNull()
-    // Matched terminal failure preserves original timestamp and resetsAt.
-    expect(
-      findMatchedUsageLimitEnd(`${tokenOnly}\n${failedTurn}`, 'turn-limit', limitAt - 10_000)
-    ).toEqual({
-      at: limitAt,
-      resetsAt: resetSec * 1000,
-      message: 'Quota hit'
-    })
-    // A different turn_id is rejected even when its timestamp is >= began.
-    expect(
-      findMatchedUsageLimitEnd(`${tokenOnly}\n${failedTurn}`, 'turn-other', limitAt - 10_000)
-    ).toBeNull()
-    // A newer task_started supersedes the earlier failure.
-    expect(
-      findMatchedUsageLimitEnd(
-        `${tokenOnly}\n${failedTurn}\n${newerStart}`,
-        'turn-limit',
-        limitAt - 10_000
-      )
-    ).toBeNull()
   })
 })

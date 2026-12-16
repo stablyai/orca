@@ -14,6 +14,7 @@ export type RetainedHiddenEntry = {
   preferredPaneId?: number | null
   // Held keyboard prewarm neighbors kept in spare capacity yield first whenever a real tab needs a slot.
   speculative: boolean
+  hovered?: boolean
 }
 
 // A prewarm may still be awaiting the lazy WebGL addon when another manager asks for a slot.
@@ -90,6 +91,32 @@ function stripMatchingPanesFromEntry(
     freed += 1
   }
   return freed
+}
+
+// Hover can borrow one idle slot without dropping an entire split or interrupting a buffered frame.
+export function reclaimHoverSlot(
+  entries: RetainedHiddenEntry[],
+  excluded: ReadonlySet<HiddenWebglRetentionOwner>,
+  frameState: GetFrameState,
+  allowReal: boolean
+): boolean {
+  for (const speculative of [true, false]) {
+    if (!speculative && !allowReal) {
+      break
+    }
+    for (const entry of entries) {
+      if (entry.speculative !== speculative || excluded.has(entry.owner)) {
+        continue
+      }
+      if (stripMatchingPanesFromEntry(entry, 1, (pane) => frameState(pane) === 'idle')) {
+        if (!liveContextCount(entry)) {
+          entries.splice(entries.indexOf(entry), 1)
+        }
+        return true
+      }
+    }
+  }
+  return false
 }
 
 export function trimIncomingEntryToLimit(
