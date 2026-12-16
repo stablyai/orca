@@ -13,8 +13,14 @@ import {
 import { withoutCompanionDiffs } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
-import { normalizeBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
-import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import {
+  normalizeBackgroundTaskState,
+  withoutBackgroundTaskRows
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
+import {
+  normalizeSubagentState,
+  withoutSubagentGroupTwins
+} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isStoppedBeforeStartBlock } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
 import type { NativeChatToolCategory } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
@@ -55,6 +61,30 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
       (block) =>
         (isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)) && !finishedFine(block)
     )
+  )
+}
+
+/** A row that only reports finished-fine background work: once its turn settles, the step that started
+ *  it says the same, so the row draws nothing, folded or open. A subagent report stays when its launch
+ *  step returned before the answer (`keepsSubagents`). */
+export function mobileNativeChatReportsFinishedWork(
+  message: NativeChatMessage,
+  keepsSubagents = false
+): boolean {
+  const reports = message.blocks.filter(
+    (block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)
+  )
+  if (
+    reports.length === 0 ||
+    !reports.every(finishedFine) ||
+    (keepsSubagents && reports.some(isSubagentGroupBlock))
+  ) {
+    return false
+  }
+  // The host writes each report's plain-text twin for readers without these blocks; the twins are
+  // matched against the reports, so they go before the reports do.
+  return withoutSubagentGroupTwins(withoutBackgroundTaskRows(message.blocks)).every(
+    (block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)
   )
 }
 
@@ -144,7 +174,7 @@ function clauseWords(category: NativeChatToolCategory, count: number, t: Transla
   }
 }
 
-/** "1 file edited · 4 commands", with any failures said apart so they can stand out. */
+/** "1 file edited · 4 commands", with any failures said apart ("· 1 failed") so they can stand out. */
 export function mobileNativeChatTurnSummaryWords(
   summary: MobileNativeChatTurnSummary,
   t: Translate
@@ -156,4 +186,9 @@ export function mobileNativeChatTurnSummaryWords(
         : null,
     words: summary.clauses.map(({ category, count }) => clauseWords(category, count, t)).join(' · ')
   }
+}
+
+/** Codex's spawn_agent returns at launch, so its children's answers live only in their reports. */
+export function mobileNativeChatLaunchesDetachedAgents(message: NativeChatMessage): boolean {
+  return message.blocks.some((block) => isToolCallBlock(block) && block.name === 'spawn_agent')
 }

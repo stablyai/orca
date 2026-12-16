@@ -1,5 +1,6 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
 import { nativeChatToolInputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** The agent's own short description of a shell call (Claude's Bash sends one); null when it has none
  *  or the "description" is the command itself. */
@@ -16,14 +17,41 @@ export function mobileNativeChatLooksLikeCommand(text: string): boolean {
 }
 
 const LEADING_CD = /^\s*cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/
-const LEADING_ASSIGNMENT = /^\s*(?:export\s+)?[A-Za-z_][\w]*=(?:"[^"]*"|'[^']*'|\S*)\s+/
+const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
+
+/** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,
+ *  with any `;` or `&&` after it; unchanged when it doesn't start with one. */
+function withoutLeadingAssignment(text: string): string {
+  const name = ASSIGNMENT_NAME.exec(text)
+  if (!name) {
+    return text
+  }
+  let depth = 0
+  let quote: string | null = null
+  let at = name[0].length
+  for (; at < text.length; at++) {
+    const char = text[at]!
+    if (quote) {
+      quote = char === quote ? null : quote
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(') {
+      depth++
+    } else if (char === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0 && /[\s;&|]/.test(char)) {
+      break
+    }
+  }
+  return text.slice(at).replace(/^\s*(?:;|&&)?\s*/, '')
+}
 
 /** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
 export function mobileNativeChatTidyCommand(command: string): string {
   let text = command.split('\n').find((line) => line.trim().length > 0) ?? command
   for (let previous = ''; previous !== text;) {
     previous = text
-    text = text.replace(LEADING_CD, '').replace(LEADING_ASSIGNMENT, '')
+    text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
   }
   return text.trim()
 }
@@ -48,4 +76,46 @@ export function mobileNativeChatWithoutLeadingName(preview: string, name: string
   }
   const rest = after.replace(/^[\s:,·—-]+/, '')
   return rest.length > 0 ? rest : preview
+}
+
+/** A subagent's answer from the result its spawn call returned: Claude frames it with a column-zero
+ *  `[Subagent hand-back]` line (a note for the model), then indents every report line two spaces. */
+export function mobileNativeChatSubagentReport(output: string): string {
+  const lines = output.split('\n')
+  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
+  return frame === -1
+    ? output.trim()
+    : lines
+        .slice(frame + 1)
+        .map((line) => line.replace(/^ {2}/, ''))
+        .join('\n')
+        .trim()
+}
+
+/** A step's run time for its row and sheet; null under a second, which is not worth a word. */
+export function mobileNativeChatStepDuration(durationMs: unknown, t: Translate): string | null {
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
+    return null
+  }
+  // Under a second is not worth a word on the row.
+  if (durationMs < 1000) {
+    return null
+  }
+  const totalSeconds = Math.floor(durationMs / 1000)
+  const seconds = totalSeconds % 60
+  const minutes = Math.floor(totalSeconds / 60)
+  if (totalSeconds < 60) {
+    return t('chat.nativeChatToolLine.durationSeconds', '{{seconds}}s', { seconds })
+  }
+  if (minutes < 60) {
+    return t('chat.nativeChatToolLine.durationMinutes', '{{minutes}}m {{seconds}}s', {
+      minutes,
+      seconds
+    })
+  }
+  return t('chat.nativeChatToolLine.durationHours', '{{hours}}h {{minutes}}m {{seconds}}s', {
+    hours: Math.floor(minutes / 60),
+    minutes: minutes % 60,
+    seconds
+  })
 }
