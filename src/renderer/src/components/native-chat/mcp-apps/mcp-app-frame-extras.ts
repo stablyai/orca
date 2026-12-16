@@ -162,6 +162,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
       if (!(await chat.send(text))) {
         throw new Error("The chat didn't take the message.")
       }
+      return undefined
     },
     updateModelContext: (context) =>
       setMcpAppModelContext(deps.row, context).then(deps.contextChanged),

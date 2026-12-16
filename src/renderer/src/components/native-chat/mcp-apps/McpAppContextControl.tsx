@@ -6,6 +6,47 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { inspectMcpAppContext, type McpAppRow } from './mcp-app-requests'
 
+type ReadFailure = 'unsupported' | 'read' | null
+
+function observeContext(
+  row: McpAppRow,
+  setEntry: (entry: PendingMcpAppContext | null) => void,
+  setFailure: (failure: ReadFailure) => void
+): () => void {
+  const reader = createMcpAppRefresh()
+  let failures = 0
+  const refresh = async () => {
+    try {
+      const next = await inspectMcpAppContext(row)
+      if (!reader.active) {
+        return
+      }
+      if (next === 'unsupported') {
+        setEntry(null)
+        setFailure('unsupported')
+        return
+      }
+      if (next === 'not-removed') {
+        throw new Error('Unexpected removal response.')
+      }
+      failures = 0
+      setEntry(next)
+      setFailure(null)
+      // Other panes can publish context without changing this row.
+      reader.schedule(refresh, next ? 3000 : 15000)
+    } catch {
+      if (reader.active) {
+        setFailure('read')
+        if (failures < 3) {
+          reader.schedule(refresh, 1000 * 2 ** failures++)
+        }
+      }
+    }
+  }
+  void refresh()
+  return reader.dispose
+}
+
 export function McpAppContextControl({
   row,
   revision
@@ -16,7 +57,7 @@ export function McpAppContextControl({
   const t = useTranslate()
   const visible = useNativeChatPaneVisible()
   const [entry, setEntry] = useState<PendingMcpAppContext | null>(null)
-  const [failure, setFailure] = useState<'unsupported' | 'read' | null>(null)
+  const [failure, setFailure] = useState<ReadFailure>(null)
   const [retry, setRetry] = useState(0)
   const [notRemoved, setNotRemoved] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -26,38 +67,7 @@ export function McpAppContextControl({
     if (removing || !visible) {
       return
     }
-    const reader = createMcpAppRefresh()
-    let failures = 0
-    const refresh = async () => {
-      try {
-        const next = await inspectMcpAppContext(row)
-        if (!reader.active) {
-          return
-        }
-        if (next === 'unsupported') {
-          setEntry(null)
-          setFailure('unsupported')
-          return
-        }
-        if (next === 'not-removed') {
-          throw new Error('Unexpected removal response.')
-        }
-        failures = 0
-        setEntry(next)
-        setFailure(null)
-        // Other panes can publish context without changing this row.
-        reader.schedule(refresh, next ? 3000 : 15000)
-      } catch {
-        if (reader.active) {
-          setFailure('read')
-          if (failures < 3) {
-            reader.schedule(refresh, 1000 * 2 ** failures++)
-          }
-        }
-      }
-    }
-    void refresh()
-    return reader.dispose
+    return observeContext(row, setEntry, setFailure)
   }, [revision, row, removing, retry, visible])
   if (!entry && !failure && !notRemoved) {
     return null
@@ -117,9 +127,8 @@ export function McpAppContextControl({
                 }
               } catch {
                 setNotRemoved(true)
-              } finally {
-                setRemoving(false)
               }
+              setRemoving(false)
             }}
           >
             {entry.inFlight
