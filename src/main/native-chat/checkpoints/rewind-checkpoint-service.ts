@@ -2,6 +2,7 @@ import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/a
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { readTurnDiffBounds } from './rewind-checkpoint-turn-diff-bounds'
 import {
   BASELINE_CAPTURE_BUDGET_MS,
   checkpointScopeRefPrefix,
@@ -215,6 +216,11 @@ export class RewindCheckpointService {
     return exists
       ? { canRestoreFiles: true }
       : { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
+  }
+
+  /** Read-only bounds for reviewing one turn; null while either side's baseline is gone. */
+  turnDiffBounds(input: { sessionId: string; itemId: string; signal?: AbortSignal }) {
+    return readTurnDiffBounds(this.storage, input)
   }
 
   /** Preflight check before provider rollback: verifies checkpoint and idle workspace. */

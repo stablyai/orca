@@ -61,7 +61,7 @@ export class StructuredAgentSessionHost {
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   readonly eventRecovery: EventRecovery
   private readonly background: Background
-  private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
+  readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>

@@ -41,7 +41,10 @@ export function shouldReloadDiffOnGitStatusChange(
 ): boolean {
   return (
     file.mode === 'diff' &&
-    (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
+    // Why: a turn still open to the working tree shows that file as it is now.
+    (file.diffSource === 'unstaged' ||
+      file.diffSource === 'staged' ||
+      (file.diffSource === 'turn' && file.turnDiff?.afterOid === null)) &&
     hasReloadableStatusEntry(file, fileStatusEntries)
   )
 }

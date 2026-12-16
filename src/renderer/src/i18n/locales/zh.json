@@ -19291,6 +19291,8 @@
           "stagedDiff": "{{name}}（已暂存的差异）",
           "branchDiff": "{{name}}（分支差异）",
           "commitDiff": "{{name}}（提交差异）",
+          "turnDiff": "{{name}}（本轮差异）",
+          "sinceTurnDiff": "{{name}}（本轮以来）",
           "diff": "{{name}}（差异）",
           "preview": "{{name}}（预览）",
           "allChanges": "所有更改",
@@ -22538,6 +22540,8 @@
         "showMoreFiles": "再显示 {{count}} 个文件",
         "deleted": "已删除",
         "showDiff": "显示差异：{{path}}",
+        "openTurnDiff": "打开本轮差异",
+        "openTurnDiffCopy": "显示本轮的改动；快照已失效时打开当前版本",
         "changedFiles_one": "{{count}} 个已更改的文件"
       },
       "receipt": {

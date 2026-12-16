@@ -20386,6 +20386,8 @@
           "stagedDiff": "{{name}} (staged diff)",
           "branchDiff": "{{name}} (branch diff)",
           "commitDiff": "{{name}} (commit diff)",
+          "turnDiff": "{{name}} (turn diff)",
+          "sinceTurnDiff": "{{name}} (since turn)",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (preview)",
           "allChanges": "All Changes",
@@ -23270,6 +23272,8 @@
         "hide": "Hide",
         "hidden": "Orca won't show turn diffs anymore",
         "showDiff": "Show diff: {{path}}",
+        "openTurnDiff": "Open turn diff",
+        "openTurnDiffCopy": "This turn's change, or the current version once its checkpoints are gone",
         "deleted": "Deleted"
       },
       "receipt": {

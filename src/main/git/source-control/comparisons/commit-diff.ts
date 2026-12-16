@@ -10,15 +10,19 @@ import {
   type GitBlobReadResult,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { readWorkingTreeSide } from '../diffs/working-tree-side'
+
+type CommitDiffArgs = {
+  /** Null compares the working tree's file, for a review whose later side is the present. */
+  commitOid: string | null
+  parentOid?: string | null
+  filePath: string
+  oldPath?: string
+}
 
 export async function getCommitDiff(
   worktreePath: string,
-  args: {
-    commitOid: string
-    parentOid?: string | null
-    filePath: string
-    oldPath?: string
-  },
+  args: CommitDiffArgs,
   options: GitDiffReadOptions = {}
 ): Promise<GitDiffResult> {
   return gitDiffReadDedupe.run(
@@ -38,25 +42,33 @@ export async function getCommitDiff(
 
 async function loadCommitDiff(
   worktreePath: string,
-  args: {
-    commitOid: string
-    parentOid?: string | null
-    filePath: string
-    oldPath?: string
-  },
+  args: CommitDiffArgs,
   options: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const leftPath = args.oldPath ?? args.filePath
-  const conversion = blobConversion(worktreePath, args.filePath, options)
+  const againstWorkingTree = args.commitOid === null
+  const conversion = blobConversion(
+    worktreePath,
+    args.filePath,
+    options,
+    // The working tree holds what checkout wrote, so its other side is shown the same way.
+    againstWorkingTree ? 'checkout' : 'textconv'
+  )
   const leftConversion =
     leftPath === args.filePath ? conversion : blobConversion(worktreePath, leftPath, options)
-  // Read independent blobs concurrently; root commits have no parent blob.
+  // Read independent sides concurrently; root commits have no parent blob.
   const [leftBlob, rightBlob] = await Promise.all([
     args.parentOid
       ? readComparedBlobAtOidPath(worktreePath, args.parentOid, leftPath, options, leftConversion)
       : Promise.resolve<GitBlobReadResult>({ content: '', isBinary: false, exists: false }),
-    readComparedBlobAtOidPath(worktreePath, args.commitOid, args.filePath, options, conversion)
+    args.commitOid === null
+      ? readWorkingTreeSide(worktreePath, args.filePath, options)
+      : readComparedBlobAtOidPath(worktreePath, args.commitOid, args.filePath, options, conversion)
   ])
+  // Why: a working file Git cannot read is a failed diff, never a deletion.
+  if (againstWorkingTree && rightBlob.failed) {
+    throw new Error(`Git could not read ${args.filePath} in the working tree`)
+  }
 
   return buildDiffResult(
     leftBlob.content,

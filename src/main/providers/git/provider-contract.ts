@@ -152,7 +152,12 @@ export type IGitProvider = {
   ): Promise<GitDiffResult[]>
   getCommitDiff(
     worktreePath: string,
-    args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string }
+    args: {
+      commitOid: string | null
+      parentOid?: string | null
+      filePath: string
+      oldPath?: string
+    }
   ): Promise<GitDiffResult>
   listWorktrees(repoPath: string, options?: { signal?: AbortSignal }): Promise<GitWorktreeInfo[]>
   addWorktree(

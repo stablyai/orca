@@ -19,7 +19,9 @@ function getBaseLabel(file: OpenFile, variant: EditorLabelVariant): string {
 function getDiffTabLabel(
   name: string,
   source: OpenFile['diffSource'],
-  t: Translate = translate
+  t: Translate = translate,
+  /** A turn whose later side is the working tree, so edits made since can join its diff. */
+  toWorkingTree = false
 ): string {
   if (source === 'staged') {
     return t('auto.components.editor.editorLabels.stagedDiff', '{{name}} (staged diff)', {
@@ -35,6 +37,15 @@ function getDiffTabLabel(
     return t('auto.components.editor.editorLabels.commitDiff', '{{name}} (commit diff)', {
       name
     })
+  }
+  if (source === 'turn') {
+    return toWorkingTree
+      ? t('auto.components.editor.editorLabels.sinceTurnDiff', '{{name}} (since turn)', {
+          name
+        })
+      : t('auto.components.editor.editorLabels.turnDiff', '{{name}} (turn diff)', {
+          name
+        })
   }
   return t('auto.components.editor.editorLabels.diff', '{{name}} (diff)', { name })
 }
@@ -105,5 +116,5 @@ export function getEditorDisplayLabel(
       : t('auto.components.editor.editorLabels.commitDiffFallback', 'Commit diff')
   }
 
-  return getDiffTabLabel(getBaseLabel(file, variant), source, t)
+  return getDiffTabLabel(getBaseLabel(file, variant), source, t, file.turnDiff?.afterOid === null)
 }

@@ -15,7 +15,8 @@ import type {
   ConflictReviewState,
   DiffSource,
   OpenCheckRunDetailsState,
-  OpenConflictMetadata
+  OpenConflictMetadata,
+  TurnDiffCompare
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export type BranchCompareLike = Pick<
@@ -56,6 +57,7 @@ export type OpenFile = {
   diffSource?: DiffSource
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
+  turnDiff?: TurnDiffCompare
   branchOldPath?: string
   combinedAlternate?: CombinedDiffAlternate
   combinedAreaFilter?: string

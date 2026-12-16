@@ -112,6 +112,35 @@ async function fileExists(target: string): Promise<boolean> {
   }
 }
 
+/** The prompts that opened a session's turns, in the order the journal keeps them. */
+function seedTurnOpeners(db: Database.Database, itemIds: readonly string[]): void {
+  db.exec(
+    `INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+     VALUES ('sess-1', 'ws-1', 'epoch-1', 0, 0, 0)`
+  )
+  const insert = db.prepare(
+    `INSERT INTO journal_items(
+       session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+       hidden, root, kind, message_role, prompt, payload_json, outline_source_json, placement_json
+     ) VALUES ('sess-1', 'epoch-1', ?, ?, 1, ?, 0, 0, 0, 1, 'message', 'user', 1, ?, NULL, '{}')`
+  )
+  itemIds.forEach((itemId, index) => {
+    const sequence = (index + 1) * 10
+    insert.run(
+      itemId,
+      index + 1,
+      sequence,
+      JSON.stringify({
+        itemId,
+        revision: 1,
+        sequence,
+        observedAt: 1,
+        turnScope: { kind: 'thread' }
+      })
+    )
+  })
+}
+
 describe('RewindCheckpointService', () => {
   it('captures and restores tracked edits, deletions, untracked files, and gitignore-hidden files without mutating HEAD or user index', async () => {
     const repo = await createRepo()
@@ -179,6 +208,49 @@ describe('RewindCheckpointService', () => {
     expect(await fileExists(path.join(repo, 'extra.txt'))).toBe(false)
     expect(await git(repo, ['rev-parse', 'HEAD'])).toBe(headBefore)
     expect(await git(repo, ['branch', '--show-current'])).toBe('main')
+  })
+
+  it('bounds a turn diff by the checkpoint before it and the one before the next turn', async () => {
+    const repo = await createRepo()
+    const { db, storage } = createSqliteStorage()
+    seedTurnOpeners(db, ['orca:send:m1', 'orca:send:m2'])
+    const service = new RewindCheckpointService(storage, silentLogger)
+
+    const baseline = (itemId: string) =>
+      service.captureTurnBaseline({ sessionId: 'sess-1', itemId, cwd: repo, wslDistro: null })
+    await baseline('orca:send:m1')
+    await writeFile(path.join(repo, 'tracked.txt'), 'v2-agent\n', 'utf8')
+    await baseline('orca:send:m2')
+    await writeFile(path.join(repo, 'tracked.txt'), 'v3-agent\n', 'utf8')
+
+    const first = await service.turnDiffBounds({ sessionId: 'sess-1', itemId: 'orca:send:m1' })
+    expect(await git(repo, ['show', `${first?.beforeOid}:tracked.txt`])).toBe('v1')
+    expect(await git(repo, ['show', `${first?.afterOid}:tracked.txt`])).toBe('v2-agent')
+
+    // The turn a session ended on has no later baseline, so the working tree is where it ended.
+    const last = await service.turnDiffBounds({ sessionId: 'sess-1', itemId: 'orca:send:m2' })
+    expect(await git(repo, ['show', `${last?.beforeOid}:tracked.txt`])).toBe('v2-agent')
+    expect(last?.afterOid).toBeNull()
+  })
+
+  it('leaves a turn unbounded while a later turn has no checkpoint of its own, or its own is gone', async () => {
+    const repo = await createRepo()
+    const { db, storage } = createSqliteStorage()
+    seedTurnOpeners(db, ['orca:send:m1', 'orca:send:m2', 'orca:send:m3'])
+    const service = new RewindCheckpointService(storage, silentLogger)
+    const baseline = (itemId: string) =>
+      service.captureTurnBaseline({ sessionId: 'sess-1', itemId, cwd: repo, wslDistro: null })
+
+    await baseline('orca:send:m1')
+    await writeFile(path.join(repo, 'tracked.txt'), 'v2-agent\n', 'utf8')
+    await baseline('orca:send:m2')
+    await writeFile(path.join(repo, 'tracked.txt'), 'v3-agent\n', 'utf8')
+
+    // Turn 3 ran but left no baseline, so the working tree is not where turn 2 ended.
+    expect(await service.turnDiffBounds({ sessionId: 'sess-1', itemId: 'orca:send:m2' })).toBeNull()
+
+    await git(repo, ['update-ref', '-d', turnCheckpointRef('sess-1', 'orca:send:m2')])
+    expect(await service.turnDiffBounds({ sessionId: 'sess-1', itemId: 'orca:send:m1' })).toBeNull()
   })
 
   it('preserves user staged index and LF/CRLF line endings under core.autocrlf=true, and cleans refs after worktree deletion', async () => {

@@ -28,6 +28,7 @@ import {
   type NativeChatPaneShortcut
 } from './pane/routing/native-chat-pane-shortcut'
 import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
@@ -50,6 +51,8 @@ export type NativeChatSurfaceArgs = {
   tabId: string
   /** Scopes the link popover: it closes when the conversation changes. */
   sessionId: string | null
+  /** The host recording this chat's turn checkpoints; a changed-file row then opens a turn's diff. */
+  turnDiffTarget?: RuntimeClientTarget
   isVisible: boolean
   isFocusedGroup: boolean
   composerRef: RefObject<NativeChatComposerHandle | null>
@@ -76,6 +79,7 @@ export type NativeChatSurfaceArgs = {
 export function useNativeChatSurface({
   tabId,
   sessionId,
+  turnDiffTarget,
   isVisible,
   isFocusedGroup,
   composerRef,
@@ -101,7 +105,7 @@ export function useNativeChatSurface({
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
-    useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
+    useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible, turnDiffTarget })
   const rootInput = useNativeChatRootInputRouting({
     tabId,
     rootRef,

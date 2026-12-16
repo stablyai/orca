@@ -229,7 +229,7 @@ export function openDetectedFilePath(
 
     // A bot's file opens in the window that shows its workspace; that window re-resolves it.
     const ownerOpen = { worktreeId, filePath, line, column, pageDestination, isCurrentRequest }
-    if (routeFileOpenToOwnerWindow(deps, ownerOpen)) {
+    if (!deps.diffView && routeFileOpenToOwnerWindow(deps, ownerOpen)) {
       return
     }
 
@@ -322,7 +322,8 @@ export function openDetectedFilePath(
       },
       linkIntent,
       { line, column },
-      isCurrentRequest
+      isCurrentRequest,
+      deps.diffView
     )
     if (opened === null) {
       refuseExplicitNonEditorRoute()

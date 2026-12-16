@@ -1,6 +1,9 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type {
+  AgentSessionRewindCheckpointAvailability,
+  AgentSessionTurnDiffBounds
+} from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type {
   StructuredAgentSessionHostDeps,
@@ -31,6 +34,11 @@ export type StructuredAgentSessionRewindCheckpoints = {
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
+  turnDiffBounds: (
+    sessionId: string,
+    itemId: string,
+    signal?: AbortSignal
+  ) => Promise<AgentSessionTurnDiffBounds | null>
   preflightRestoreForRewind: (
     sessionId: string,
     itemId: string
@@ -237,6 +245,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
     },
     checkRewindCheckpoint: (sessionId, itemId, signal) =>
       getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
+    turnDiffBounds: (sessionId, itemId, signal) =>
+      getService().turnDiffBounds({ sessionId, itemId, signal }),
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy }),
     restoreForRewind: (sessionId, itemId, operationId) => {
