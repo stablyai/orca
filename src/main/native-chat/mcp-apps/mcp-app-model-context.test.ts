@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  reconcileMcpAppContext,
   setMcpAppModelContext,
   inspectMcpAppModelContext,
   reserveMcpAppModelContext
@@ -102,4 +103,26 @@ it('never sends a superseded view while another row is being checked', async () 
   using send = await pending
   expect(send?.text).toContain('valid')
   expect(send?.text).not.toContain('private')
+})
+
+it('checks committed views at handoff even after reservation and without a successor update', async () => {
+  const session = 'admission'
+  const row = { itemId: 'a', server: 's', tool: 't', viewId: 'old', text: 'private' }
+  setMcpAppModelContext(session, row)
+  setMcpAppModelContext(session, { ...row, itemId: 'b', text: 'valid' })
+  using send = await reserveMcpAppModelContext(session, async () => true)
+  const replace = (itemId: string, viewId: string) =>
+    reconcileMcpAppContext(
+      session,
+      [{ itemId, deleted: false }],
+      [{ itemId, body: { kind: 'tool-call', mcpApp: { viewId } } }]
+    )
+  replace('a', 'new')
+  replace('b', 'old')
+  expect(send?.text).toContain('valid')
+  expect(send?.text).not.toContain('private')
+  setMcpAppModelContext(session, { ...row, itemId: 'b', text: 'later' })
+  expect(send?.text).toBe('')
+  send?.delivered()
+  expect(inspectMcpAppModelContext(session, 'b', undefined, 'old')).toMatchObject({ text: 'later' })
 })

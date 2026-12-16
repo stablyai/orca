@@ -18,7 +18,8 @@ import {
 import { observeTranscriptVisibility } from '../media/images/native-chat-image-visibility'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'
-import { readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
+import { watchMcpAppPreview } from '../../../../../shared/native-chat/mcp-apps/mcp-app-refresh'
+import { checkMcpAppPreview, readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
 
 let appVersion: Promise<string> | null = null
 function readAppVersion(): Promise<string> {
@@ -112,6 +113,21 @@ function NativeChatMcpApp({
       current = false
     }
   }, [expanded, failed, isVisible, loadedRevision, loaded, near, row])
+
+  useEffect(() => {
+    if (!disabled && isVisible && loaded?.snapshot.preview && loadedRevision === row.revision) {
+      return watchMcpAppPreview(
+        () => checkMcpAppPreview(row),
+        (terminal) =>
+          setLoaded((current) =>
+            current === loaded
+              ? { ...loaded, snapshot: { ...loaded.snapshot, ...terminal, preview: false } }
+              : current
+          )
+      )
+    }
+    return undefined
+  }, [disabled, isVisible, loaded, loadedRevision, row])
 
   if (disabled) {
     return <McpAppContextControl row={row} revision={contextRevision} />

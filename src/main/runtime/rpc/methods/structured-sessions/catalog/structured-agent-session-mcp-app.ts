@@ -28,15 +28,19 @@ import {
   requireStructuredSessionHost
 } from '../creation/structured-agent-session-gate'
 
+async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
+  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
+  const item = await host.historyItem(sessionId, itemId)
+  return item?.body.kind === 'tool-call' ? item.body.mcpApp : undefined
+}
+
 async function appOfRow(
   ctx: RpcContext,
   sessionId: string,
   itemId: string,
   viewId: string | undefined
 ): Promise<AgentJournalMcpApp | null> {
-  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
-  const item = await host.historyItem(sessionId, itemId)
-  const app = item?.body.kind === 'tool-call' ? item.body.mcpApp : undefined
+  const app = await capturedApp(ctx, sessionId, itemId)
   // Codex reuses item IDs. Never carry an approval or context across two views.
   return app && app.viewId === viewId ? app : null
 }
@@ -79,16 +83,48 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     params: AgentSessionMcpAppDocumentParams,
     handler: async (
-      { sessionId, itemId, viewId, htmlOffset, revision },
+      { sessionId, itemId, viewId, htmlOffset, revision, checkPreview },
       ctx
     ): Promise<AgentSessionMcpAppDocumentResult> => {
-      const app = await appOfRow(ctx, sessionId, itemId, viewId)
-      if (!app || (revision !== undefined && revision !== app.revision)) {
+      const app = await capturedApp(ctx, sessionId, itemId)
+      // A row-only reader can render a static upgrade notice, never the replacement's data.
+      if (
+        app?.viewId &&
+        viewId === undefined &&
+        revision === undefined &&
+        htmlOffset === undefined &&
+        !checkPreview
+      ) {
+        return {
+          ok: true,
+          snapshot: {
+            html: '<p>Update Orca on this device to open this interactive app. The tool output remains in the chat.</p>',
+            input: null,
+            result: { content: [] }
+          }
+        }
+      }
+      if (!app || app.viewId !== viewId || (revision !== undefined && revision !== app.revision)) {
         return { ok: false, reason: 'not-an-app' }
       }
-      const snapshot = await readMcpAppSnapshot(await resolveMcpAppCompletion(app))
+      const resolved = await resolveMcpAppCompletion(app)
+      if (checkPreview && resolved.previewState === 'running') {
+        return { ok: true, snapshot: { html: '', input: null, result: null, preview: true } }
+      }
+      const snapshot = await readMcpAppSnapshot(resolved)
       if (!snapshot) {
         return { ok: false, reason: 'gone' }
+      }
+      if (checkPreview) {
+        return {
+          ok: true,
+          snapshot: {
+            html: '',
+            input: null,
+            result: snapshot.result,
+            cancelled: snapshot.cancelled
+          }
+        }
       }
       if (htmlOffset !== undefined && app.revision) {
         return mcpAppDocumentPage(snapshot, app.revision, htmlOffset)

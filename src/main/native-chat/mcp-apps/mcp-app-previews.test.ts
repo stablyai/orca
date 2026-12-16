@@ -32,7 +32,7 @@ it('never attaches a late preview after its row has completed', async () => {
 it('reserves the cancellation envelope before admitting a running snapshot', () => {
   const input = { text: 'x'.repeat(3145693) }
   expect(callBytes({ input, result: null })).toBeNull()
-  const smaller = { text: input.text.slice(64) }
+  const smaller = { text: input.text.slice(150) }
   expect(callBytes({ input: smaller, result: null })).not.toBeNull()
   const bytes = callBytes({
     input: smaller,
@@ -69,13 +69,13 @@ it('terminates published previews on settlement or loss of the snapshot store', 
   previews.cancelAll()
   previews.cancelAll()
   expect(seen).toHaveLength(3)
-  for (const terminal of [seen[2], lost]) {
-    expect(terminal).toMatchObject({
-      viewId: 'v',
-      cancelled: true,
-      revision: expect.not.stringMatching(/^running$/)
-    })
-  }
+  expect(lost).toMatchObject({ viewId: 'v', previewState: 'unavailable' })
+  expect(lost?.cancelled).toBeUndefined()
+  expect(seen[2]).toMatchObject({
+    viewId: 'v',
+    cancelled: true,
+    revision: expect.not.stringMatching(/^running$/)
+  })
 })
 
 it('keeps background previews through root settlement and cancels them at session end', async () => {
@@ -132,6 +132,38 @@ it('leaves the first completed row terminal when the final rewrite cannot land',
   }
   const submitted = previews.finish('call', { content: [] }, undefined, async () => null)
   expect(saved.revision).not.toBe('running')
-  expect(await resolveMcpAppCompletion(saved)).toMatchObject({ cancelled: true, viewId: 'view' })
+  expect(await resolveMcpAppCompletion(saved)).toMatchObject({
+    previewState: 'unavailable',
+    viewId: 'view'
+  })
   expect(await submitted).toEqual(saved)
+})
+
+it('settles the original revision even when no cancellation write lands', async () => {
+  const previews = new McpAppPreviews()
+  const ready = Promise.withResolvers<void>()
+  previews.start(
+    'key',
+    async () => ({
+      server: 's',
+      tool: 't',
+      snapshotPath: 'missing',
+      documentPath: 'missing',
+      resourceUri: 'ui://demo',
+      viewId: 'cancelled-view',
+      revision: 'refused-write'
+    }),
+    () => ready.resolve()
+  )
+  await ready.promise
+  const original = previews.current('key')
+  if (!original) {
+    throw new Error('Missing preview')
+  }
+  expect((await resolveMcpAppCompletion(original)).previewState).toBe('running')
+  previews.cancelAll()
+  expect((await resolveMcpAppCompletion(original)).cancelled).toBe(true)
+  const orphan = await resolveMcpAppCompletion({ ...original, revision: 'after-restart' })
+  expect(orphan.cancelled).toBeUndefined()
+  expect(orphan.previewState).toBe('unavailable')
 })

@@ -58,7 +58,11 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
   )
   keptDocuments.set(key, read)
   const forget = () => keptDocuments.get(key) === read && keptDocuments.delete(key)
-  read.then((snapshot) => snapshot ?? forget(), forget)
+  read.then((snapshot) => {
+    if (!snapshot || snapshot.preview) {
+      forget()
+    }
+  }, forget)
   while (keptDocuments.size > KEPT_DOCUMENTS) {
     const oldest = keptDocuments.keys().next().value
     if (oldest === undefined) {
@@ -67,6 +71,15 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     keptDocuments.delete(oldest)
   }
   return read
+}
+
+export async function checkMcpAppPreview(row: McpAppRow) {
+  const reply = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
+    row.target,
+    'agentSession.mcpAppDocument',
+    { ...rowParams(row), revision: row.revision, checkPreview: true }
+  )
+  return reply.ok ? reply.snapshot : undefined
 }
 
 async function request<T>(

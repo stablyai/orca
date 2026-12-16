@@ -47,6 +47,7 @@ export type McpAppSnapshot = {
   input: unknown
   result: McpAppToolResult | null
   cancelled?: string
+  preview?: boolean
 }
 
 /** On the journal's tool row: the raw names the agent routes by, and where the snapshot lives. */
@@ -58,6 +59,7 @@ export type AgentJournalMcpApp = {
   viewId?: string
   revision?: string
   cancelled?: boolean
+  previewState?: 'running' | 'unavailable'
   snapshotPath: string
   documentPath: string
   prefersBorder?: boolean

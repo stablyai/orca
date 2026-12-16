@@ -18,6 +18,7 @@ export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() =>
   z
     .object({
       ...AppRow(),
+      checkPreview: z.literal(true).optional(),
       htmlOffset: z
         .number()
         .int()

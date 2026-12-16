@@ -16,22 +16,24 @@ type Preview = {
 
 // The original snapshot stays readable even when storing the final result failed.
 export function cancelledMcpApp(app: AgentJournalMcpApp): AgentJournalMcpApp {
-  return { ...app, cancelled: true, revision: randomUUID() }
+  const { previewState: _state, ...row } = app
+  return { ...row, cancelled: true, revision: randomUUID() }
 }
 
 // The completed row must wake readers even when the journal refuses the later snapshot rewrite.
+const running = new Set<string>()
 const completions = new BoundedMap<string, Capture>({ maxEntries: 256 })
 
 export async function resolveMcpAppCompletion(
   app: AgentJournalMcpApp
 ): Promise<AgentJournalMcpApp> {
-  if (!app.cancelled || !app.revision) {
+  if (!app.previewState || !app.revision || running.has(app.revision)) {
     return app
   }
   const result = await completions.get(app.revision)
   return result && result.viewId === app.viewId && result.documentPath === app.documentPath
     ? result
-    : app
+    : { ...app, previewState: 'unavailable' }
 }
 
 /** A completion takes ownership synchronously, before a delayed preview can rewrite its row. */
@@ -45,7 +47,11 @@ export class McpAppPreviews {
     if (!preview?.app) {
       return undefined
     }
-    return (preview.terminal ??= cancelledMcpApp(preview.app))
+    return (preview.terminal ??= {
+      ...preview.app,
+      previewState: 'unavailable',
+      revision: randomUUID()
+    })
   }
 
   start(
@@ -72,19 +78,30 @@ export class McpAppPreviews {
         if (!app || this.entries.get(key) !== active || active.attach !== attach) {
           return
         }
-        active.app = app
-        attach(app)
+        if (app.revision) {
+          running.add(app.revision)
+        }
+        active.app = { ...app, previewState: 'running' }
+        attach(active.app)
       })
       .catch(() => {})
   }
   forget(key: string): void {
+    const revision = this.entries.get(key)?.app?.revision
+    if (revision) {
+      running.delete(revision)
+    }
     this.entries.delete(key)
   }
   private cancel(key: string): void {
     const preview = this.entries.get(key)
     this.forget(key)
     if (preview?.app) {
-      preview.attach(cancelledMcpApp(preview.app), preview.app.revision)
+      const cancelled = cancelledMcpApp(preview.app)
+      if (preview.app.revision) {
+        completions.set(preview.app.revision, Promise.resolve(cancelled))
+      }
+      preview.attach(cancelled, preview.app.revision)
     }
   }
   cancelAll(scope: 'root' | 'session' = 'session'): void {
@@ -101,7 +118,7 @@ export class McpAppPreviews {
     fallback: () => Capture
   ): Capture {
     const preview = this.entries.get(key)
-    this.entries.delete(key)
+    this.forget(key)
     if (!preview) {
       return fallback()
     }
@@ -112,10 +129,19 @@ export class McpAppPreviews {
       }
       const finished = await finishMcpAppSnapshot(app, result, cancelled).catch(() => null)
       if (!finished) {
-        return preview.terminal ?? cancelledMcpApp(app)
+        return cancelled
+          ? cancelledMcpApp(app)
+          : (preview.terminal ?? {
+              ...app,
+              previewState: 'unavailable' as const,
+              revision: randomUUID()
+            })
       }
       return revision ? { ...finished, revision } : finished
     })
+    if (preview.app?.revision) {
+      completions.set(preview.app.revision, completion)
+    }
     if (revision) {
       completions.set(revision, completion)
     }

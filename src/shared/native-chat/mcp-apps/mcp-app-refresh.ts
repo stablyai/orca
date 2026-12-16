@@ -1,3 +1,7 @@
+import type { McpAppSnapshot } from './native-chat-mcp-app'
+
+type PreviewTerminal = Pick<McpAppSnapshot, 'result' | 'cancelled'>
+
 /** One pending retry or refresh per reader. Disposing also invalidates an in-flight read. */
 export function createMcpAppRefresh() {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -17,4 +21,26 @@ export function createMcpAppRefresh() {
       clearTimeout(timer)
     }
   }
+}
+
+/** A terminal journal rewrite can be refused. Probe only live previews, without downloading HTML. */
+export function watchMcpAppPreview(
+  check: () => Promise<PreviewTerminal | undefined>,
+  finish: (terminal: PreviewTerminal) => void
+): () => void {
+  const reader = createMcpAppRefresh()
+  const schedule = () => reader.schedule(() => void poll(), 5000)
+  const poll = async () => {
+    const terminal = await check().catch(() => undefined)
+    if (!reader.active) {
+      return
+    }
+    if (terminal?.result || terminal?.cancelled) {
+      finish({ result: terminal.result, cancelled: terminal.cancelled })
+    } else {
+      schedule()
+    }
+  }
+  schedule()
+  return reader.dispose
 }

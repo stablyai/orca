@@ -145,7 +145,7 @@ export async function captureMcpAppSnapshot(
 
 /** Only this app's files inside this host's store; null for any other path or a gone file. */
 export async function readMcpAppSnapshot(
-  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath' | 'cancelled'>
+  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath' | 'cancelled' | 'previewState'>
 ): Promise<McpAppSnapshot | null> {
   const store = getAgentSessionAttachmentStore()
   const inStore = (path: string, extension: string): boolean =>
@@ -166,6 +166,8 @@ export async function readMcpAppSnapshot(
         {
           ...(call as Omit<McpAppSnapshot, 'html'>),
           html,
+          ...(app.previewState === 'running' ? { preview: true } : {}),
+          ...(app.previewState === 'unavailable' ? { result: unavailable } : {}),
           ...(app.cancelled ? { result: null, cancelled: 'The tool ended without a result.' } : {})
         }
       : null
@@ -174,13 +176,19 @@ export async function readMcpAppSnapshot(
   }
 }
 
+const unavailable = {
+  isError: true,
+  content: [
+    { type: 'text', text: 'The tool result is unavailable. Check the transcript before retrying.' }
+  ]
+}
 const oversize = 'The tool result exceeds the app size limit.'
-const cancellationBytes = Buffer.byteLength(JSON.stringify({ cancelled: oversize })) - 1
+const terminalBytes = Buffer.byteLength(JSON.stringify(unavailable)) - 'null'.length
 
 export function callBytes(call: Omit<McpAppSnapshot, 'html'>): Buffer | null {
   const encoded = JSON.stringify(call)
   const size = Buffer.byteLength(encoded)
-  if (!call.result && !call.cancelled && size + cancellationBytes > MCP_APP_MAX_SNAPSHOT_BYTES) {
+  if (!call.result && !call.cancelled && size + terminalBytes > MCP_APP_MAX_SNAPSHOT_BYTES) {
     return null
   }
   if (size <= MCP_APP_MAX_SNAPSHOT_BYTES) {
