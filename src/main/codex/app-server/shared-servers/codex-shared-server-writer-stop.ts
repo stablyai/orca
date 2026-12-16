@@ -18,6 +18,7 @@ const TURN_STOP_PROOF_MS = 10_000
 type Reads = Pick<CodexAppServerConnection, 'request'>
 
 export type StopCodexLeaseWriterOptions = {
+  quietOnly?: (threads: readonly string[]) => boolean
   spawnSources?: CodexThreadSpawnSources
   isHeldByOther?: (threadId: string) => boolean
   claimDiscovered?: (threadId: string) => void
@@ -142,6 +143,17 @@ export async function stopCodexLeaseWriter(
   const seeded =
     discovered.ok &&
     (await seedRunningCodexTurns(reads, discovered.loadedSubtree, turns, requestTimeoutMs))
+  if (writerOptions.quietOnly) {
+    if (!seeded || !writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])) {
+      return false
+    }
+    const final = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    return (
+      final.ok &&
+      final.loadedSubtree.every((id) => discovered.loadedSubtree.includes(id)) &&
+      writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])
+    )
+  }
   // Opens that answer from here on are abandoned (lease.ts), so none outlives the chat.
   await turns.waitUntil(
     () => lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads]),
@@ -219,7 +231,8 @@ export async function stopCodexLeaseWriter(
 export function stopSharedServerLeaseWriter(
   server: CodexSharedServer,
   lease: CodexSharedServerLease,
-  requestTimeoutMs: number
+  requestTimeoutMs: number,
+  quietOnly?: (() => void) | undefined
 ): Promise<boolean> {
   if (!server.physicalConnection) {
     return Promise.resolve(true)
@@ -231,6 +244,24 @@ export function stopSharedServerLeaseWriter(
     requestTimeoutMs,
     server.keep.limited(server.physicalConnection, { priority: -1 }),
     {
+      ...(quietOnly
+        ? {
+            quietOnly: (threads: readonly string[]) => {
+              const live =
+                lease.pendingOpens.size > 0 ||
+                server.turns.anyStartPending(threads) ||
+                threads.some(
+                  (id) =>
+                    server.turns.runningOn(id) !== undefined ||
+                    server.keep.requests.takeFor(id).length > 0
+                )
+              if (live) {
+                quietOnly()
+              }
+              return !live
+            }
+          }
+        : {}),
       spawnSources: server.keep.spawnSources,
       isHeldByOther: (threadId) => server.router.heldByOther(threadId, lease),
       claimDiscovered: (threadId) => server.router.claim(threadId, lease)
