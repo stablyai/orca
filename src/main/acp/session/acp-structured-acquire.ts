@@ -243,9 +243,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
-    ...(spawnedLaunch.visualsScratchFolder
-      ? { visualsScratchFolder: spawnedLaunch.visualsScratchFolder }
-      : {}),
+    visualsScratchFolder: spawnedLaunch.visualsScratchFolder,
+    orcaCliCommand: spawnedLaunch.env.ORCA_CLI_COMMAND,
+    hasActiveWorkerDispatch: () => deps.hasActiveWorkerDispatch?.(sessionId) === true,
     ...launchPermission,
     connection,
     lane: null,

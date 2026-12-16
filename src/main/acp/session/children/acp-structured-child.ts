@@ -17,6 +17,8 @@ export type AcpStructuredChild = Pick<
   | 'spec'
   | 'cwd'
   | 'visualsScratchFolder'
+  | 'orcaCliCommand'
+  | 'hasActiveWorkerDispatch'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
