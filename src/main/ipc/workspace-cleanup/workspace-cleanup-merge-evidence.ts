@@ -58,11 +58,7 @@ export function createWorkspaceCleanupRepoRefs(
   const commitOids = new Map<string, Promise<string | null>>()
   return {
     defaultBaseRef: readDefault,
-    trackedDefault: createTrackedCleanupDefault(
-      git,
-      repo.gitRemoteIdentity?.remoteName,
-      readDefault
-    ),
+    trackedDefault: createTrackedCleanupDefault(git, repo.gitRemoteIdentity, readDefault),
     commitOid: (qualifiedRef) => {
       let oid = commitOids.get(qualifiedRef)
       if (!oid) {

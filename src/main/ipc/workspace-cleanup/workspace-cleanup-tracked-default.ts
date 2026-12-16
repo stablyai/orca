@@ -1,3 +1,8 @@
+import { readGitConfigSnapshot } from '../../../shared/git/commands/git-config-snapshot-runner'
+import {
+  deriveGitRemoteIdentity,
+  type GitRemoteIdentity
+} from '../../../shared/git/remotes/git-remote-identity'
 import type { GitExec } from '../../../shared/git/refs/git-default-base-ref'
 import { exactForEachRefPattern } from '../../../shared/worktree/base-refs/base-ref'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
@@ -40,21 +45,48 @@ export async function compareCleanupBase(
 
 export function createTrackedCleanupDefault(
   git: GitExec,
-  remote: string | undefined,
+  project: GitRemoteIdentity | null | undefined,
   readDefault: () => Promise<string | null>
 ): (branch: string, oid: string) => Promise<string | null> {
   let tracked: Promise<string | null> | undefined
   return async (branch, oid) => {
     if (
-      !remote ||
-      remote === 'origin' ||
+      !project?.remoteName ||
+      project.remoteName === 'origin' ||
       (branch !== 'main' && branch !== 'master') ||
       (await readDefault()) !== branch
     ) {
       return null
     }
-    return (tracked ??= readTrackedCleanupDefault(git, branch, oid, remote))
+    return (tracked ??= readTrackedCleanupDefault(git, branch, oid, project))
   }
+}
+
+async function tracksProjectDefault(
+  git: GitExec,
+  branch: string,
+  project: GitRemoteIdentity
+): Promise<boolean> {
+  // Git's upstream fields report only the first merge target, including for octopus pulls.
+  const config = await readGitConfigSnapshot(git)
+  const targets = config.get(`branch.${branch}.merge`)
+  const remotes = config.get(`branch.${branch}.remote`)
+  if (
+    targets?.length !== 1 ||
+    targets[0] !== `refs/heads/${branch}` ||
+    remotes?.length !== 1 ||
+    remotes[0] !== project.remoteName ||
+    config.get(`remote.${project.remoteName}.url`)?.length !== 1
+  ) {
+    return false
+  }
+  // A reused remote name can point at a fork before the catalog refreshes.
+  const current = deriveGitRemoteIdentity((await git(['remote', '-v'])).stdout)
+  return (
+    current?.remoteName === project.remoteName &&
+    current.canonicalKey === project.canonicalKey &&
+    current.remoteUrl === project.remoteUrl
+  )
 }
 
 /** Only follow the local default's own upstream. A mirror's HEAD can contain unmerged work. */
@@ -62,8 +94,9 @@ async function readTrackedCleanupDefault(
   git: GitExec,
   branch: string,
   localOid: string,
-  remote: string
+  project: GitRemoteIdentity
 ): Promise<string | null> {
+  const remote = project.remoteName
   const local = `refs/heads/${branch}`
   const upstream = `refs/remotes/${remote}/${branch}`
   const head = `refs/remotes/${remote}/HEAD`
@@ -96,7 +129,7 @@ async function readTrackedCleanupDefault(
       return null
     }
     await git(['--no-replace-objects', 'merge-base', '--is-ancestor', localOid, oid])
-    return oid
+    return (await tracksProjectDefault(git, branch, project)) ? oid : null
   } catch {
     return null
   }

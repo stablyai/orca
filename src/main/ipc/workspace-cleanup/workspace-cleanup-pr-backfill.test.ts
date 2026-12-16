@@ -150,6 +150,14 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       'repo-1::feat/linked-pr': { data: makePR({ headSha: headOid }), fetchedAt: NOW }
     })
     expect(reviewed?.mergedReview?.headOid).toBe(headOid)
+
+    git(repo.path, ['config', '--add', 'branch.main.merge', 'refs/heads/other'])
+    const ambiguous = await read()
+    git(repo.path, ['config', '--replace-all', 'branch.main.merge', 'refs/heads/main'])
+    git(repo.path, ['remote', 'set-url', 'gitea', 'https://example.com/fork/other.git'])
+    const reassigned = await read()
+    const unmerged = { headInDefaultBranch: false, aheadOfDefault: 1 }
+    expect([ambiguous, reassigned]).toEqual([unmerged, unmerged])
   })
 
   it('classifies a workspace with a stale null PR cache entry as merged once backfill reads its merged linked PR', async () => {
