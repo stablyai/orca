@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { RenderRow } from '../listing/render-row'
@@ -77,7 +78,7 @@ export function useVisiblePrRefreshReporting(args: {
   scrollRef: React.RefObject<HTMLDivElement | null>
 }): void {
   const { setVisibleReviewCardWorktreeIds: publish } = getAppStoreState()
-  const cardProps = useAppStore((s) => s.worktreeCardProperties)
+  const cardProps = useAppStoreKey('worktreeCardProperties')
   const enabled =
     args.groupBy === 'pr-status' ||
     (args.newCardStyle && !args.newCardStyleV2

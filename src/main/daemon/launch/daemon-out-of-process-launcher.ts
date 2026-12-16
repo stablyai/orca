@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { resolveAotDaemonRustPtyHostBin } from './daemon-launched-child-spawn'
+import {
+  DAEMON_CHILD_STARTUP_TIMEOUT_MS,
+  resolveAotDaemonRustPtyHostBin
+} from './daemon-launched-child-spawn'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -12,7 +15,6 @@ import {
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
 import {
-  DAEMON_CHILD_STARTUP_TIMEOUT_MS,
   DaemonEndpointUnavailableError,
   launchDaemonChild,
   terminateLaunchedDaemonChild
@@ -26,7 +28,10 @@ import {
 } from '../executable-host/linux/daemon-appimage-launch'
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
-import { macDaemonForkDowngradesLaunchd } from '../executable-host/macos/macos-daemon-fork-reason'
+import {
+  getLastMacDaemonForkReason,
+  macDaemonForkDowngradesLaunchd
+} from '../executable-host/macos/macos-daemon-fork-reason'
 import { launchMacDaemonFromStableBundle } from '../executable-host/macos/macos-daemon-launchd'
 import { DAEMON_RECOVERY_BUDGET_MS, daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import {
@@ -150,7 +155,7 @@ export function createOutOfProcessLauncher(
         }
         // Never downgrade a healthy packaged macOS launchd incumbent to an Electron fork during staged handover.
         if (overrides.stagedMacHandover && macDaemonForkDowngradesLaunchd()) {
-          return { kind: 'declined' as const }
+          return { kind: 'declined' as const, reason: getLastMacDaemonForkReason() }
         }
         const relocatedHost = await materializeRelocatedDaemonHost()
         if (overrides.pruneStaging) {
@@ -204,11 +209,14 @@ export function createOutOfProcessLauncher(
                   macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
                   gen: await refreshAppImageGeneration()
                 })
+                if (staged.kind === 'declined') {
+                  throw new Error(
+                    `macOS launchd staged launch declined: ${staged.reason ?? 'unknown'}`
+                  )
+                }
                 return staged.kind === 'mac'
                   ? staged.handle
-                  : staged.kind === 'declined'
-                    ? null
-                    : { shutdown: () => terminateLaunchedDaemonChild(staged.launched.child) }
+                  : { shutdown: () => terminateLaunchedDaemonChild(staged.launched.child) }
               }
             })
       const preservedHandle = await prepareDaemonReplacement({
