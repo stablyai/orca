@@ -2,14 +2,20 @@ import { translate } from '../../../i18n/i18n'
 import { useAppStore } from '../../../store/index'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
+import {
+  hasMaterializedWebRuntimeBrowserPage,
+  markDesktopPlacedClientPage
+} from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
 import {
-  hasAdoptedRemoteBrowserPage,
-  isStagedWebRuntimeBrowserTabLive,
   resolveStagedWebRuntimeBrowserTabGroupId,
   StagedWebRuntimeBrowserTabCancelledError
 } from './web-runtime-browser-tab-staging'
+import {
+  clearWebRuntimeBrowserCreateFor,
+  hasWebRuntimeBrowserCreateExplicitUserClose,
+  registerWebRuntimeBrowserCreate
+} from './web-runtime-browser-create-cancellation'
 import {
   completeWebRuntimeBrowserCreation,
   createWebRuntimeBrowserCreationContext,
@@ -64,6 +70,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
+  const createIdentity = {
+    environmentId,
+    worktreeId: args.worktreeId,
+    provisionalPageId: context.provisionalPageId
+  }
   let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
@@ -131,25 +142,19 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
+    // Track the host-assigned id too, so closing its row before settle still cancels this create.
+    registerWebRuntimeBrowserCreate({ ...createIdentity, remotePageId: created.browserPageId })
     assertCurrentNavigationRequest(args)
     if (navigateAfterCreate && !args.initialNavigationSignal) {
       void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
     }
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
-    // Adoption can replace the staged row while the create is in flight; that is not a user close,
-    // and cancelling would close the page the host just created.
+    // Only an explicit user close recorded for this create cancels it. Snapshot adoption can
+    // replace the staged row while the create is in flight; that is not a user close, and
+    // cancelling would close the page the host just created.
     const stagedClosedByUser = (): boolean =>
-      context.staged !== null &&
-      !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId) &&
-      !(
-        context.createdPageId &&
-        hasAdoptedRemoteBrowserPage({
-          environmentId,
-          worktreeId: args.worktreeId,
-          remotePageId: context.createdPageId
-        })
-      )
+      hasWebRuntimeBrowserCreateExplicitUserClose(createIdentity, context.createdPageId)
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
@@ -308,23 +313,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     return finishWebRuntimeBrowserCreationFailure(context, failure, error)
   } finally {
+    clearWebRuntimeBrowserCreateFor(createIdentity, context.createdPageId)
     context.releaseDrawn?.()
   }
   return finishMaterialized(args, materializedPageId)
 }
 
 registerPairedBrowserTabCreator(createWebRuntimeSessionBrowserTab)
-
-/** Local proof that this desktop asked for the page here; snapshot rebuilds keep it, a server never sets it. */
-function markDesktopPlacedClientPage(environmentId: string, remotePageId: string): void {
-  const state = useAppStore.getState()
-  for (const [pageId, handle] of Object.entries(state.remoteBrowserPageHandlesByPageId)) {
-    if (handle.environmentId === environmentId && handle.remotePageId === remotePageId) {
-      // Only on the server's own word that it landed here.
-      if (!handle.placedHere && handle.placement?.kind === 'client') {
-        state.setRemoteBrowserPageHandle(pageId, { ...handle, placedHere: true })
-      }
-      return
-    }
-  }
-}
