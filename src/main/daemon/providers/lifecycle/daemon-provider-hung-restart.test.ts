@@ -38,13 +38,16 @@ it.skipIf(process.platform === 'win32')(
       const record = getDaemonPidPath(runtime)
       await mkdir(runtime, { recursive: true, mode: 0o700 })
       await mkdir(dirname(socket), { recursive: true, mode: 0o700 })
-      // Only the initial control and stream pair receives a hello.
+      // After adoption, a replacement relay answers only the next control hello.
       const script = `
-        let replies = 2
+        let hellos = 0
         process.stdin.resume().once('end', () => process.exit(0))
         require('node:net').createServer(s => s.once('data', () => {
-          if (replies-- > 0) {
+          hellos++
+          const replacement = process.argv[5] === 'relay' && hellos === 3
+          if (hellos <= 2 || replacement) {
             const owner = JSON.parse(require('node:fs').readFileSync(process.argv[6], 'utf8'))
+            if (replacement) owner.launchNonce = 'replacement-relay'
             s.write(JSON.stringify({ ok: true, daemonIdentity: { ...owner, providerRelay: true } }) + '\\n')
           }
         })).listen(process.argv[2], () => console.log('ready'))
@@ -111,14 +114,14 @@ it.skipIf(process.platform === 'win32')(
           confirmedRelay: { ...preview.adoptedRelay, launchNonce: 'different' }
         })
       ).rejects.toThrow('relay changed')
+      const confirmed = {
+        confirmedDaemon: preview.adopted,
+        confirmedRetired: preview.retired,
+        confirmedRelay: preview.adoptedRelay
+      }
+      await expect(restartDaemon(confirmed)).rejects.toThrow('different daemon')
       expect(inspectProcessLiveness(primary).status).toBe('live')
-      await expect(
-        restartDaemon({
-          confirmedDaemon: preview.adopted,
-          confirmedRetired: preview.retired,
-          confirmedRelay: preview.adoptedRelay
-        })
-      ).resolves.toEqual({ status: 'partial', killedCount: 0 })
+      await expect(restartDaemon(confirmed)).resolves.toEqual({ status: 'partial', killedCount: 0 })
       expect(inspectProcessLiveness(primary).status).toBe('exited')
       expect(getDaemonProvider()).not.toBe(adapter)
       expect(currentLazyRelayClient()?.getDaemonIdentity()?.pid).toBe(relay)

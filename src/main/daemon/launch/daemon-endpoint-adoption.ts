@@ -46,13 +46,8 @@ export async function assertDaemonEndpointOwner(
   if (endpointMayBeGone && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
     return
   }
-  const client = new DaemonClient({
-    socketPath,
-    tokenPath: getDaemonTokenPath(runtimeDir)
-  })
-  try {
-    await client.ensureConnected()
-    const actual = client.getDaemonIdentity()
+  // A stream timeout must not hide a replacement already authenticated on control.
+  const assertControlIdentity = (actual: DaemonEndpointIdentity | null): void => {
     if (
       !actual ||
       (typeof expected === 'number'
@@ -63,6 +58,14 @@ export async function assertDaemonEndpointOwner(
         'Daemon restart aborted: the endpoint is owned by a different daemon than expected'
       )
     }
+  }
+  const client = new DaemonClient({
+    socketPath,
+    tokenPath: getDaemonTokenPath(runtimeDir),
+    assertControlIdentity
+  })
+  try {
+    await client.ensureConnected()
   } finally {
     client.disconnect()
   }

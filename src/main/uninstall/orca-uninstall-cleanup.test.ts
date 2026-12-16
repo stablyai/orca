@@ -51,8 +51,9 @@ function daemonHost(): UninstallHost {
   }
 }
 
-it('releases the temporary fence for a newly live daemon and fences a confirmed empty uninstall', async () => {
+it('releases the fence for a new daemon and fences deferred startup before idle launchd cleanup', async () => {
   const host = daemonHost()
+  host.platform = 'darwin'
   const idle = await previewUninstall(host, empty)
   registerDeferredDaemonProviderInitializer(async () => {})
   host.listTerminalDaemonTargets = async () => {
@@ -69,9 +70,14 @@ it('releases the temporary fence for a newly live daemon and fences a confirmed 
   expect(isDeferredDaemonInitPending(false)).toBe(true)
 
   host.listTerminalDaemonTargets = async () => []
+  let fencedAtCleanup = false
+  host.stopTerminalDaemon = async () => {
+    fencedAtCleanup = isHostUninstallFenced() && !isDeferredDaemonInitPending(false)
+  }
   const confirmed = await commitOrcaUninstall(idle, host, () => {})
   expect(confirmed.status).toBe('committed')
   expect(confirmed.preview.plan.terminalDaemon).toBeNull()
+  expect(fencedAtCleanup).toBe(true)
   expect(isHostUninstallFenced()).toBe(true)
   expect(isDeferredDaemonInitPending(false)).toBe(false)
 })

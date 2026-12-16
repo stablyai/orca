@@ -105,6 +105,10 @@ export async function runConfirmedTerminalStep(
     if (await host.isTerminalDaemonLive().catch(() => true)) {
       return verifyUninstallDaemon(approved, host)
     }
+    // Stopped launchd registrations have no live target but still need verified bootout.
+    if (host.platform === 'darwin' && approved.targets.length === 0) {
+      await host.stopTerminalDaemon()
+    }
     return { status: 'committed', preview: approved }
   }
   if (plan.terminalDaemon.state === 'error') {

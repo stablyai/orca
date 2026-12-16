@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
+import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
 import { localProvider } from './provider/registry'
 import { finishPtyShutdown } from './provider/liveness'
@@ -248,9 +249,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
 /** Binds a (re)created main window as the default PTY holder without touching other windows. */
 export function attachMainPtyWindow(
   mainWindow: PtyRendererDelivery,
-  options?: {
-    isRecoveryReloadInFlight?: (webContentsId: number) => boolean
-  }
+  options?: Pick<PtyIpcSessionOptions, 'isRecoveryReloadInFlight'>
 ): void {
   const session = installedPtySession
   if (!session) {
@@ -262,12 +261,14 @@ export function attachMainPtyWindow(
 
   // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.
   clearDidFinishLoadHandler()
-  if (isPtyRendererWindowLive(mainWindow) && localProvider instanceof LocalPtyProvider) {
-    const lp = localProvider
+  const inProcessProvider = () =>
+    localProvider instanceof DegradedDaemonPtyProvider ? localProvider.fallback : localProvider
+  const lp = inProcessProvider()
+  if (isPtyRendererWindowLive(mainWindow) && lp instanceof LocalPtyProvider) {
     const mainWebContents = mainWindow.webContents
     const mainWebContentsId = mainWebContents.id
     const finishLoadHandler = () => {
-      if (localProvider === lp) {
+      if (inProcessProvider() === lp) {
         // Keep generations monotonic but skip recovery sweeps until restore re-adopts live PTYs (#5787).
         const generation = lp.advanceGeneration()
         if (!isRecoveryReloadInFlight?.(mainWebContentsId)) {
