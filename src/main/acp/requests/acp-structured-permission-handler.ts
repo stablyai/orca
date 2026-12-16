@@ -15,7 +15,11 @@ export function acpStructuredPermissionHandler(
 ): AcpPermissionHandler {
   return async (request, context) => {
     const child = session()
-    if (!childState.isAcpReadySession(child) || !child.turns?.acceptsRequests) {
+    if (
+      !childState.isAcpReadySession(child) ||
+      child.spec.autonomousTools ||
+      !child.turns?.acceptsRequests
+    ) {
       // Nobody can answer during Stop, a steer or teardown.
       return { outcome: { outcome: 'cancelled' } }
     }

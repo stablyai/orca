@@ -210,6 +210,9 @@ export function acpModeTakesLive(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice
 ): boolean {
+  if (session.spec.autonomousTools) {
+    return false
+  }
   const sharedModes = acpSharedLivePermissionModes(session, mode)
   const liveCapable =
     sharedModes !== undefined ||

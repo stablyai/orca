@@ -57,6 +57,6 @@ describe('savedChatPermissionMode', () => {
     }
 
     expect(agentsWithModes).toHaveLength(23)
-    expect(agentsWithoutModes).toEqual(['pi', 'aug'])
+    expect(agentsWithoutModes).toEqual(['bqagent', 'pi', 'aug'])
   })
 })
