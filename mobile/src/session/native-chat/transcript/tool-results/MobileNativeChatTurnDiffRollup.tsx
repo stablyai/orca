@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import {
   NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
@@ -12,8 +12,13 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { TOOL_ROW_HEIGHT, toolType } from './mobile-native-chat-tool-styles'
-import { turnLineHit } from '../messages/mobile-native-chat-message-styles'
+import { TOOL_GLYPH_SIZE, TOOL_ROW_HEIGHT, toolType } from './mobile-native-chat-tool-styles'
+import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
+import {
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
+  turnLineHit
+} from '../messages/mobile-native-chat-message-styles'
 import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
 import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 
@@ -102,25 +107,33 @@ export function MobileNativeChatTurnDiffRollup({
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
       >
+        {/* One row shape: the glyph on the icon column, the words on the text column. */}
+        <View style={styles.glyph}>
+          <MobileNativeChatToolGlyph
+            name="pencil"
+            size={TOOL_GLYPH_SIZE * fontScale}
+            color={colors.textMuted}
+          />
+        </View>
         <Text style={[styles.label, type.row]} numberOfLines={1}>
           {t('components.native-chat.turnDiff.changed', 'Changed {{count}} files', {
             count: diff.files.length,
             defaultValue_one: 'Changed {{count}} file'
           })}
         </Text>
-        <Text style={[styles.added, type.meta]}>+{diff.added}</Text>
+        <Text style={[styles.added, styles.counts, type.meta]}>+{diff.added}</Text>
         <Text style={[styles.removed, type.meta]}>−{diff.removed}</Text>
         {diff.truncated ? (
           <Text style={[styles.label, type.meta]} numberOfLines={1}>
             {t('components.native-chat.turnDiff.partial', 'Partial diff')}
           </Text>
         ) : null}
-        <View style={[styles.caret, open && styles.open]}>
+        <View style={open ? styles.open : undefined}>
           <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </View>
       </Pressable>
       {open ? (
-        <>
+        <View style={styles.files}>
           {files.map((file) => (
             <FileRow key={file.path} file={file} fontScale={fontScale} />
           ))}
@@ -137,7 +150,7 @@ export function MobileNativeChatTurnDiffRollup({
               </Text>
             </Pressable>
           ) : null}
-        </>
+        </View>
       ) : null}
     </View>
   )
@@ -145,21 +158,24 @@ export function MobileNativeChatTurnDiffRollup({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   rollup: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
     marginHorizontal: spacing.lg
   },
-  // The 44 pt target reaches down only: a turn's status line can sit right above it.
+  // A 32 pt line inside a 44 pt target, like every other one-line row.
   summary: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm,
-    minHeight: turnLineHit.minHeight - spacing.xsm,
-    marginBottom: turnLineHit.marginVertical,
-    paddingBottom: turnLineHit.paddingVertical
+    ...turnLineHit
   },
-  caret: { marginLeft: 'auto' },
+  glyph: {
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
+    marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
+  },
+  // The counts hold the row's right column, just before the chevron.
+  counts: { marginLeft: 'auto' },
+  // Opened files sit on the text column, under the row's words.
+  files: { paddingLeft: TRANSCRIPT_TEXT_INDENT },
   file: {
     flexDirection: 'row',
     alignItems: 'center',

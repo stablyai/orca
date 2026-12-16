@@ -73,11 +73,11 @@ export function mobileNativeChatReportsFinishedWork(message: NativeChatMessage):
   if (reports.length === 0 || !reports.every(finishedFine)) {
     return false
   }
-  const rest = message.blocks.filter(
-    (block) => !isBackgroundTaskBlock(block) && !isSubagentGroupBlock(block)
+  // The host writes each report's plain-text twin for readers without these blocks; the twins are
+  // matched against the reports, so they go before the reports do.
+  return withoutSubagentGroupTwins(withoutBackgroundTaskRows(message.blocks)).every(
+    (block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)
   )
-  // The host writes each report's plain-text twin for readers without these blocks.
-  return withoutSubagentGroupTwins(withoutBackgroundTaskRows(rest)).length === 0
 }
 
 export function mobileNativeChatTurnSummaries(
@@ -166,7 +166,7 @@ function clauseWords(category: NativeChatToolCategory, count: number, t: Transla
   }
 }
 
-/** "1 file edited · 4 commands", with any failures said apart so they can stand out. */
+/** "1 file edited · 4 commands", with any failures said apart ("· 1 failed") so they can stand out. */
 export function mobileNativeChatTurnSummaryWords(
   summary: MobileNativeChatTurnSummary,
   t: Translate

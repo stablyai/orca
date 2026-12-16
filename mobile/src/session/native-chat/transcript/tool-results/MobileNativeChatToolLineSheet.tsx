@@ -2,7 +2,9 @@ import type { ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
+import { Copy } from 'lucide-react-native'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
+import { SheetSecondaryButton } from '../../../../components/sheets/SheetSecondaryButton'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -19,6 +21,8 @@ export function MobileNativeChatToolLineSheet({
   exitCode,
   command,
   output,
+  openFile,
+  copyOutputLabel,
   children
 }: {
   visible: boolean
@@ -29,6 +33,9 @@ export function MobileNativeChatToolLineSheet({
   exitCode: number | undefined
   command: string | null
   output: string | null
+  openFile?: () => void
+  /** "Copy output" by default; a subagent's sheet copies its answer. */
+  copyOutputLabel?: string
   /** The step's command, output, diff or search results. */
   children: ReactNode
 }): React.JSX.Element {
@@ -58,11 +65,24 @@ export function MobileNativeChatToolLineSheet({
     <BottomDrawer visible={visible} onClose={onClose}>
       <SheetHeader title={title} subtitle={subtitle} onClose={onClose} />
       {children}
-      {command || output ? (
+      {openFile ? (
+        <View style={styles.actions}>
+          <View style={styles.action}>
+            <SheetPrimaryButton
+              label={t('chat.toolSheet.openFile', 'Open file')}
+              onPress={() => {
+                onClose()
+                openFile()
+              }}
+            />
+          </View>
+        </View>
+      ) : command || output ? (
         <View style={styles.actions}>
           {command ? (
             <View style={styles.action}>
-              <SheetPrimaryButton
+              <SheetSecondaryButton
+                icon={Copy}
                 label={t('chat.toolSheet.copyCommand', 'Copy command')}
                 onPress={() => copy(command)}
               />
@@ -70,8 +90,9 @@ export function MobileNativeChatToolLineSheet({
           ) : null}
           {output ? (
             <View style={styles.action}>
-              <SheetPrimaryButton
-                label={t('chat.toolSheet.copyOutput', 'Copy output')}
+              <SheetSecondaryButton
+                icon={Copy}
+                label={copyOutputLabel ?? t('chat.toolSheet.copyOutput', 'Copy output')}
                 onPress={() => copy(output)}
               />
             </View>

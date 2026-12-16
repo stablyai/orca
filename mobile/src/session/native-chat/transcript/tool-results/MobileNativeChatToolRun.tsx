@@ -270,7 +270,7 @@ export function ToolRun({
             type.row,
             live && latestWords && styles.headerSentenceLive
           ]}
-          numberOfLines={2}
+          numberOfLines={1}
         >
           {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
         </Text>

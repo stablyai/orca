@@ -5147,7 +5147,13 @@
       "exitCode": "exit {{value0}}",
       "copyFailed": "Copy failed",
       "copyCommand": "Copy command",
-      "copyOutput": "Copy output"
+      "copyOutput": "Copy output",
+      "command": "Command",
+      "output": "Output",
+      "openFile": "Open file",
+      "copyAnswer": "Copy answer",
+      "asked": "Asked",
+      "answer": "Answer"
     }
   },
   "sourceControl": {

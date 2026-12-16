@@ -96,9 +96,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0,
     maxWidth: '60%'
   },
+  // A step's words sit a shade under the agent's prose, so the answer leads the screen.
   lineTarget: {
     flexShrink: 1,
-    color: colors.textPrimary
+    color: colors.textSecondary
   },
   // A command shown for want of a description: the code face, muted, so words outrank it.
   lineCommand: {
@@ -108,6 +109,7 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   // A failed step's last output line, under its words.
   failureLine: {
     marginTop: -spacing.xs,
+    paddingBottom: spacing.xs,
     paddingLeft: TRANSCRIPT_TEXT_INDENT,
     color: colors.statusRed,
     fontFamily: typeRoles.code.fontFamily
@@ -141,6 +143,11 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   detailInSheet: {
     marginLeft: 0,
     paddingHorizontal: spacing.lg
+  },
+  // "Command" and "Output" over their boxes in a step's sheet.
+  sheetSection: {
+    color: colors.textMuted,
+    marginTop: spacing.sm
   },
   codeBox: {
     borderRadius: radii.surface,

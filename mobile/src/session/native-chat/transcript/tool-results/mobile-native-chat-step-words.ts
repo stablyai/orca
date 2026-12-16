@@ -16,14 +16,41 @@ export function mobileNativeChatLooksLikeCommand(text: string): boolean {
 }
 
 const LEADING_CD = /^\s*cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/
-const LEADING_ASSIGNMENT = /^\s*(?:export\s+)?[A-Za-z_][\w]*=(?:"[^"]*"|'[^']*'|\S*)\s+/
+const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
+
+/** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,
+ *  with any `;` or `&&` after it; unchanged when it doesn't start with one. */
+function withoutLeadingAssignment(text: string): string {
+  const name = ASSIGNMENT_NAME.exec(text)
+  if (!name) {
+    return text
+  }
+  let depth = 0
+  let quote: string | null = null
+  let at = name[0].length
+  for (; at < text.length; at++) {
+    const char = text[at]!
+    if (quote) {
+      quote = char === quote ? null : quote
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(') {
+      depth++
+    } else if (char === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0 && /[\s;&|]/.test(char)) {
+      break
+    }
+  }
+  return text.slice(at).replace(/^\s*(?:;|&&)?\s*/, '')
+}
 
 /** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
 export function mobileNativeChatTidyCommand(command: string): string {
   let text = command.split('\n').find((line) => line.trim().length > 0) ?? command
   for (let previous = ''; previous !== text;) {
     previous = text
-    text = text.replace(LEADING_CD, '').replace(LEADING_ASSIGNMENT, '')
+    text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
   }
   return text.trim()
 }
@@ -48,4 +75,18 @@ export function mobileNativeChatWithoutLeadingName(preview: string, name: string
   }
   const rest = after.replace(/^[\s:,·—-]+/, '')
   return rest.length > 0 ? rest : preview
+}
+
+/** A subagent's answer from the result its spawn call returned: Claude frames it with a column-zero
+ *  `[Subagent hand-back]` line (a note for the model), then indents every report line two spaces. */
+export function mobileNativeChatSubagentReport(output: string): string {
+  const lines = output.split('\n')
+  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
+  return frame === -1
+    ? output.trim()
+    : lines
+        .slice(frame + 1)
+        .map((line) => line.replace(/^ {2}/, ''))
+        .join('\n')
+        .trim()
 }

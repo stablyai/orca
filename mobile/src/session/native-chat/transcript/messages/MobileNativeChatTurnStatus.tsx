@@ -86,8 +86,8 @@ export function MobileNativeChatTurnStatus({
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
   const words = (
     <>
-      {said?.failed ? <Text style={styles.failed}>{`${said.failed} · `}</Text> : null}
       {label}
+      {said?.failed ? <Text style={styles.failed}>{` · ${said.failed}`}</Text> : null}
     </>
   )
   const durationWords =
@@ -119,8 +119,8 @@ export function MobileNativeChatTurnStatus({
     // A settled turn's clock takes the spinner's slot, so the line keeps the tool rows' glyph and text columns.
     <View style={styles.identity}>
       {spinner ??
-        (settled ? (
-          // A summary lists the turn's steps; a bare duration is a clock.
+        (settled || !bot ? (
+          // A summary lists the turn's steps; a bare duration, live or settled, is a clock.
           said ? (
             <ListChecks
               size={scaledTranscriptGlyphSize(fontScale, 14)}
