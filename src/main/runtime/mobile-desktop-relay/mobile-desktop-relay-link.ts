@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -19,6 +20,13 @@ export type OpenedRelayLink = {
   socket: RemoteRuntimePassthroughSocket
   hostToken: string
   host: MobileDesktopRelayHost
+}
+
+/** Who a refusal on this link is worded for: a paired desktop/web client is another computer. */
+export function relayedClientAudience(
+  phone: Pick<RelayedPhone, 'delegatedScope'>
+): RelayedClientAudience {
+  return phone.delegatedScope === 'runtime' ? 'computer' : 'phone'
 }
 
 /** A phone, or (`delegatedScope: 'runtime'`) a paired desktop/web client relayed to a WSL host. */
@@ -103,7 +111,8 @@ export class RelayLink {
       this.environmentId,
       openingMethod,
       this.abortController.signal,
-      background
+      background,
+      relayedClientAudience(this.phone)
     )
     this.abortController.signal.throwIfAborted()
     // Retired while preparing: only the re-pair this link's own open woke is allowed through.

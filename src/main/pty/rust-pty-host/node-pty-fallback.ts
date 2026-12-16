@@ -62,6 +62,7 @@ export async function connectCandidateRustPtyHost(params: {
   binaryPath: string
   detachedRuntimeDir: string | null
   wrapLaunch?: DetachedRustPtyHostOptions['wrapLaunch']
+  retireOrphanedHost?: DetachedRustPtyHostOptions['retireOrphanedHost']
   skipPrivateFallback: boolean
   onClosed: (client: RustPtyHostClient) => void
 }): Promise<RustPtyHostClient | null> {
@@ -76,16 +77,26 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
-  try {
+  const connectDetached = async (): Promise<RustPtyHostClient> => {
     await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
       wrapLaunch: params.wrapLaunch
     })
-    client = await RustPtyHostClient.connectDetached({
+    return RustPtyHostClient.connectDetached({
       endpoint,
       binaryPath: params.binaryPath,
       claimController: false,
       onClosed: handleClosed
     })
+  }
+  try {
+    const connected = await connectDetached()
+    client = connected
+    if (
+      connected.hostPid !== null &&
+      (await params.retireOrphanedHost?.(connected.hostPid, () => connected.shutdown()))
+    ) {
+      client = await connectDetached()
+    }
     return client
   } catch (error) {
     if (params.skipPrivateFallback) {
@@ -121,6 +132,7 @@ export function shouldRetryClaimHelloError(error: unknown): boolean {
 export async function adoptDetachedRustPtyHost(params: {
   endpoint: RustPtyHostEndpoint
   binaryPath?: string
+  handoverId?: string
   claimController: boolean
   startBuffered: boolean
   onClosed: (client: RustPtyHostClient) => void
@@ -132,6 +144,7 @@ export async function adoptDetachedRustPtyHost(params: {
       endpoint: params.endpoint,
       binaryPath: params.binaryPath,
       claimController: params.claimController,
+      handoverId: params.handoverId,
       startBuffered: params.startBuffered,
       onClosed: () => {
         if (client) {

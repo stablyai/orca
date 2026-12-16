@@ -30,7 +30,10 @@ import {
   sayNativeChatSessionOptionEnglish,
   type NativeChatSessionOptionSay
 } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { sayNativeChatSessionOptionTranslated } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
+import {
+  sayNativeChatSessionOptionTranslated,
+  translatedSessionChoiceLabel
+} from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { modelPickerSections } from '../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 
 const AGENT_DEFAULT_VALUE = '__agent_default__'
@@ -224,9 +227,7 @@ export function AgentChoiceFields({
           option.kind.type === 'select'
             ? option.kind.choices.map((choice) => ({
                 ...choice,
-                label: translatedCatalogLabel(choice.label, (say) =>
-                  nativeChatSessionChoiceLabel(choice, say, option.id)
-                )
+                label: translatedSessionChoiceLabel(choice, option.id)
               }))
             : [
                 {

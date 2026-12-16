@@ -350,8 +350,8 @@ describe('structured mail: one turn per wake', () => {
       owner = other
     }
     const delivery = lane(db, chat, undefined, () => owner)
-    // Item mail goes as its own card, so the batch has a card to leave to the new owner.
-    const ids = [itemMail(), itemMail(), itemMail()]
+    // Item mail and peer mail stay in separate cards, so the batch has cards to leave to the new owner.
+    const ids = [itemMail(), send('peer'), itemMail()]
     chat.idle = false
     delivery.deliverForHandle(MAILBOX)
     await drain()

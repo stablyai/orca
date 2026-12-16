@@ -173,7 +173,7 @@ export async function recreateArchivedCheckout(
     }
     // Archive only took clean checkouts; anything else is a restore cut short before Git checked out.
     const { stdout } = await gitExecFileAsync(
-      ['status', '--porcelain'],
+      ['status', '--porcelain', '--untracked-files=normal', '--no-renames'],
       gitExecOptions(path, gitOptions)
     )
     if (stdout.trim()) {

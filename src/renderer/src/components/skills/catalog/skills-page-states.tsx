@@ -23,10 +23,10 @@ export function SkillsListSkeleton(): React.JSX.Element {
           key={row}
           className="flex items-start gap-3 border-b border-border/50 px-(--rail-page-gutter) py-2.5"
         >
-          <div className="mt-0.5 size-4 shrink-0 rounded bg-muted/70" />
+          <div className="mt-0.5 size-4 shrink-0 animate-pulse rounded bg-muted/70" />
           <div className="min-w-0 flex-1 space-y-2">
-            <div className="h-3.5 w-48 rounded bg-muted/70" />
-            <div className="h-3 w-full max-w-lg rounded bg-muted/50" />
+            <div className="h-3.5 w-48 animate-pulse rounded bg-muted/70" />
+            <div className="h-3 w-full max-w-lg animate-pulse rounded bg-muted/50" />
           </div>
         </div>
       ))}

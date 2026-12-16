@@ -11,7 +11,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   clearComposerMemberBaseBranches,
@@ -44,9 +44,9 @@ export function ComposerMemberBaseBranchesSection({
   isVm
 }: ComposerMemberBaseBranchesSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const projects = useAppStore((state) => state.projects)
-  const setups = useAppStore((state) => state.projectHostSetups)
-  const repos = useAppStore((state) => state.repos)
+  const projects = useAppStoreKey('projects')
+  const setups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
 
   const resolvedProject = useMemo(() => {
     if (projectId) {
@@ -135,7 +135,7 @@ export function ComposerMemberBaseBranchesSection({
           <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">
             {selectable
-              ? t('newWorkspace.memberBaseBranches.choose', 'Repositories & bases')
+              ? t('newWorkspace.memberBaseBranches.choose', 'Repos')
               : t('newWorkspace.memberBaseBranches.title', 'Member base branches ({{count}})', {
                   count
                 })}

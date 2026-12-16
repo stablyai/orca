@@ -2,6 +2,7 @@ import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers,
+  CodexLaunchAccountBinding,
   CodexThreadSpawnSources
 } from '../codex-app-server-connection-types'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
@@ -16,6 +17,8 @@ export type CodexLeaseRelease = { writerStopped: boolean; workloadGone: boolean 
 /** What a lease needs from the server it rides on. */
 export type CodexSharedLeaseHost = {
   readonly pid: number | undefined
+  readonly initializeResult?: unknown
+  draining?: boolean
   readonly closed: boolean
   readonly connection: CodexAppServerConnection
   claim: (
@@ -52,6 +55,7 @@ export type CodexSharedLeaseHost = {
   /** After the server exited: whether its commands were proven gone, once reaped. */
   workloadVerdict: () => DescendantTreeVerdict
   afterReap: () => Promise<void>
+  readonly spec?: { readonly launchAccount?: CodexLaunchAccountBinding }
   /** Present when the daemon runs the server, so it can outlive this app. */
   readonly relay?: CodexSharedLeaseRelay
 }

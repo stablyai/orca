@@ -175,8 +175,8 @@ export function TaskPageJiraContent({
                 length: 6
               }).map((_, i) => (
                 <div key={i} className="px-(--rail-page-gutter) py-3">
-                  <div className="h-4 w-4/5 rounded bg-muted/70" />
-                  <div className="mt-2 h-3 w-3/5 rounded bg-muted/60" />
+                  <div className="h-4 w-4/5 animate-pulse rounded bg-muted/70" />
+                  <div className="mt-2 h-3 w-3/5 animate-pulse rounded bg-muted/60" />
                 </div>
               ))}
             </div>

@@ -1,6 +1,7 @@
 // The newest release of each agent CLI users install themselves, looked up at most hourly.
 
 import { z } from 'zod'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
 import {
@@ -168,12 +169,19 @@ const refreshClaude = createAgentCliCachedLookup('Claude release', async () => {
   if (!CLAUDE_MANAGED_RUNTIME.refreshPin) {
     return false
   }
-  await CLAUDE_MANAGED_RUNTIME.refreshPin(AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS))
+  await CLAUDE_MANAGED_RUNTIME.refreshPin()
   return true
 })
 
 async function refreshClaudeLatest(): Promise<AgentCliLookupResult<string>> {
-  const refresh = await refreshClaude.withFreshness({ onDemandTtlMs: 0 })
+  // Leave a slow shared lookup running so the next check can use its cached answer.
+  const refresh = await waitForPromiseWithSignal(
+    refreshClaude.withFreshness({ onDemandTtlMs: 0 }),
+    AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  ).catch((error: unknown) => {
+    console.warn('[agent-cli-update] Claude release lookup failed:', error)
+    return { value: false, fresh: false }
+  })
   const pin = CLAUDE_MANAGED_RUNTIME.pinWithFreshness?.()
   return {
     value: (pin ? pin.value : CLAUDE_MANAGED_RUNTIME.pin())?.version ?? null,
