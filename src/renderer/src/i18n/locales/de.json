@@ -30681,7 +30681,7 @@
         "failed": "{{agent}} konnte kein Bild erzeugen. Versuche es erneut.",
         "face": "Bild generieren",
         "agent": "Mit {{agent}} generieren",
-        "needsAgent": "Erfordert Anmeldung bei Codex oder Grok."
+        "setupAgents": "Richte Codex, Grok oder Antigravity ein, um Bilder zu erstellen."
       }
     },
     "linear": {
@@ -31506,7 +31506,7 @@
       "takesOver": "Übernimmt",
       "agentsKeepRunning": "Die Agenten dieser Arbeitsbereiche laufen weiter.",
       "name": "Name",
-      "namePlaceholder": "Gib deinem Bot einen Namen",
+      "namePlaceholder": "Bot benennen",
       "picture": "Bild",
       "previousPicture": "Vorheriges Bild",
       "nextPicture": "Nächstes Bild",
@@ -33130,8 +33130,6 @@
       "title": "Aus einer anderen App importieren",
       "description": "Dein neuer Bot liest den alten und richtet sich selbst ein.",
       "exportDescription": "Bitte deinen alten Bot um eine Kopie von sich selbst und gib die Kopie dann deinem neuen Bot.",
-      "importedBefore": "{{bot}} stammt von diesem Bot",
-      "update": "{{bot}} aktualisieren",
       "copyMessage": "Nachricht kopieren",
       "copyFailed": "Nachricht konnte nicht kopiert werden",
       "dropHint": "Hierher ziehen oder",
@@ -33141,10 +33139,8 @@
       "defaultProfile": "Standardprofil",
       "profile": "Profil",
       "agent": "Agent",
-      "noneFoundNote": "Keine Bots in OpenClaw (~/.openclaw), Hermes (~/.hermes) oder OpenBot gefunden.",
       "menu": "Aus einer anderen App importieren…",
-      "exportNotOnServer": "Exportordner auf diesem Computer lassen sich noch nicht auf {{host}} importieren. Kopiere den Ordner auf {{host}} oder erstelle den Bot hier.",
-      "nameAnother": "Neuen Bot benennen",
+      "nameAnother": "Neuer Botname",
       "removePath": "{{name}} entfernen",
       "sendStep": "Sende deinem alten Bot diese Nachricht",
       "copied": "Kopiert",
@@ -33154,9 +33150,15 @@
       "rowDetail": "{{app}}-{{kind}}",
       "titleFrom": "Aus {{source}} importieren",
       "import": "Importieren",
-      "importing": "Wird importiert…",
       "fromExport": "Aus einem Export",
-      "back": "Zurück"
+      "back": "Zurück",
+      "exportLocalHost": "Wähle diesen Computer als Host, um einen lokalen Ordner zu importieren. {{host}} kann ihn nicht lesen.",
+      "chatFailed": "Der Chat mit {{bot}} ließ sich nicht öffnen.",
+      "updateInChat": "Entwirf im Chat mit {{bot}} eine Anfrage zur Aktualisierung oder gib einen neuen Namen für einen separaten Bot ein.",
+      "sourcesFailed": "Suche nach Bots fehlgeschlagen. Öffne den Dialog erneut oder verwende einen Export.",
+      "noneFoundExport": "Keine Bots in OpenClaw, Hermes oder OpenBot gefunden. Verwende stattdessen einen Export.",
+      "checking": "Suche nach Bots…",
+      "openChat": "Chat öffnen"
     },
     "composio": {
       "connectedAs": "Verbunden als {{label}}",

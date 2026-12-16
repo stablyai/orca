@@ -50,7 +50,7 @@ export function NewBotPictureButton({
   const readingId = useId()
   const errorMessage = useIntakeErrorMessage()
   const rootRef = useRef<HTMLDivElement>(null)
-  useBotAvatarIntakeHost(rootRef, intake, !readOnly)
+  useBotAvatarIntakeHost(rootRef, intake, !readOnly && !disabled)
   const { line } = intake
   const showReading = submitted && intake.reading && !readOnly
   const [open, setOpen] = useState(false)
@@ -93,7 +93,7 @@ export function NewBotPictureButton({
               disabled={disabled}
               aria-label={t('bots.new.changePicture', 'Change picture')}
               aria-describedby={showReading ? readingId : undefined}
-              className="group/picture relative size-16 shrink-0 cursor-pointer rounded-[18px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default"
+              className="group/picture relative size-16 shrink-0 cursor-pointer rounded-[18px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default disabled:opacity-50"
             >
               <BotAvatarTile
                 src={picture.src}
@@ -124,6 +124,8 @@ export function NewBotPictureButton({
           </PopoverTrigger>
           <PopoverContent
             align="start"
+            tone="panel"
+            sideOffset={10}
             collisionPadding={DIALOG_PADDING_PX}
             style={widthStyle}
             // A window too short for the open picker scrolls the card; any other fits it whole.

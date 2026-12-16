@@ -38,11 +38,13 @@ function detail(pick: ImportPick): string {
 export function ImportBotSourceTitle({
   picks,
   picked,
+  disabled,
   onPick
 }: {
   picks: readonly ImportPick[]
   /** Null while looking, or when nothing was found. */
   picked: ImportPick | null
+  disabled: boolean
   onPick: (pick: ImportPick) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -60,9 +62,15 @@ export function ImportBotSourceTitle({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
+          disabled={disabled}
           className="-mx-1.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-expanded:bg-accent"
         >
           <span className="truncate">{title}</span>
+          {picked.bot.name !== BOT_IMPORT_APP_LABELS[picked.source.app] ? (
+            <span className="truncate text-sm font-normal text-muted-foreground">
+              · {picked.bot.name}
+            </span>
+          ) : null}
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </DropdownMenuTrigger>

@@ -12,12 +12,12 @@ If you already have a bot in another app, you can bring over its persona, memory
 
 In the sidebar's **Bots** section, select **+**, then **New bot** → **Import from another app…**. Orca looks on this computer for bots in the bot apps it supports and lists what it finds. When it finds some, Orca may also offer to bring one over on its own.
 
-- **A bot Orca found:** pick it, name your new bot, and create it.
-- **Another app…:** for a bot Orca doesn't find on its own. Copy the message Orca gives you and send it to your old bot; it copies its files into a folder. Add that folder, paste the old bot's reply if it wrote one, then name your new bot and create it.
+- If Orca finds several bots, use the menu in the dialog title to select one. Check the name, host and agent, then select **Import**.
+- If your bot is missing, select **From export**. Orca opens these steps automatically when it finds no bots. Select **Copy message** and send the message to your old bot. Drop its export folder into the second step or choose the folder on this computer. Paste the old bot's reply if it wrote one, give the new bot a name, then select **Import**.
 
 ## Where Orca looks
 
-For a bot Orca found, it looks in that app's usual folder on this computer. It reads the old bot's persona or instructions, notes about you, memory, abilities and schedules, and the names of the channels and tools it used. For **Another app…**, it reads the plain files in the folder your old bot made.
+For a bot Orca found, it looks in that app's usual folder on this computer. It reads the old bot's persona or instructions, notes about you, memory, abilities and schedules, and the names of the channels and tools it used. For an export, it reads the plain files in the folder your old bot made.
 
 What the old app calls skills come over as the bot's **abilities**. Abilities that shipped with the old app stay behind.
 
@@ -47,7 +47,7 @@ Answer in the chat: import all of it, or say what to leave out. The bot doesn't 
 - If something needs Slack, GitHub or Linear, the bot offers to connect it. Automations started by events wait until that connector is added.
 - Your new bot runs on your own Claude Code or Codex sign-in, or another supported agent, not on the old app's model settings.
 
-For a bot Orca found on this computer, you can bring over anything new later. Start the import again and pick the same old bot; Orca offers to **Update** the bot you made. It adds only what is new or changed and keeps the edits you made in Orca.
+To bring over later changes from a bot Orca found on this computer, start another import and pick the same bot. Leave the name blank and select **Open chat**. Review and send the draft asking the bot to bring over new changes. To create a separate bot instead, enter a new name and select **Import**.
 
 ## Next steps
 
