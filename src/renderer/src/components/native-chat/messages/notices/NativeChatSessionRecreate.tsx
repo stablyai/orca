@@ -153,12 +153,13 @@ export function NativeChatSessionRecreateButton({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            size="xs"
+            variant="outline-strong"
+            size="toolbar"
             aria-describedby={explanationId}
             disabled={recreate.pending}
             onClick={recreate.recreate}
           >
-            <RotateCcw />
+            <RotateCcw className="size-3.5" />
             {t('components.native-chat.sessionRecreate.recreate', 'Recreate session')}
           </Button>
         </TooltipTrigger>

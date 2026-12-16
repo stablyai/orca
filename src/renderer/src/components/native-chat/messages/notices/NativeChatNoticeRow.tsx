@@ -257,10 +257,10 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  const recreateOffered =
+    messageId !== undefined && orcaStopView.sessionRecreate?.rowId === messageId
   const recreateText =
-    failure && messageId !== undefined && orcaStopView.sessionRecreate?.rowId === messageId
-      ? nativeChatSessionRecreateNoticeText(failure.kind, t)
-      : null
+    failure && recreateOffered ? nativeChatSessionRecreateNoticeText(failure.kind, t) : null
   const text = recreateText
     ? recreateText
     : named
@@ -325,14 +325,25 @@ export function NativeChatNoticeRow({
         tone && toneClass(resolved ? 'notice' : tone)
       )}
     >
-      <div className="flex items-start gap-2">
-        {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
-        {continueOffered ? (
-          <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
-        ) : null}
-        <NativeChatSessionRecreateButton rowId={messageId} />
-      </div>
+      {continueOffered || recreateOffered ? (
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2.5">
+          <div className="flex min-w-0 flex-1 basis-60 items-start gap-2">
+            {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
+            <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {continueOffered ? (
+              <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
+            ) : null}
+            {recreateOffered ? <NativeChatSessionRecreateButton rowId={messageId} /> : null}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start gap-2">
+          {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
+          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+        </div>
+      )}
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
       {details}

@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { i18n } from '../../../../i18n/i18n'
-import { agentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
@@ -339,7 +342,7 @@ const RECREATE_OFFERED_VIEW = {
 }
 
 export const claudeSavedConversationMissing = defineFixture({
-  width: 600,
+  width: 680,
   render: () => (
     <NativeChatOrcaStopContext.Provider value={RECREATE_OFFERED_VIEW}>
       <div className="native-chat-appearance bg-chat-pane p-4">
@@ -348,11 +351,19 @@ export const claudeSavedConversationMissing = defineFixture({
           agentName="Claude"
           block={{
             type: 'text',
-            tone: 'failure',
-            ...agentSessionFailureWords(agentSessionFailureFact('savedConversationMissing'), {
-              agentName: 'Claude',
-              surface: 'row'
-            })
+            tone: 'error',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('savedConversationMissing', {
+                detail: providerDiagnostic(
+                  'No conversation found with session ID: 00000000-0000-4000-8000-000000000001',
+                  'log'
+                )
+              }),
+              {
+                agentName: 'Claude',
+                surface: 'row'
+              }
+            )
           }}
         />
       </div>
