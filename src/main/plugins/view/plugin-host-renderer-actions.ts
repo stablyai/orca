@@ -47,11 +47,13 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
   }
 }
 
-/** `not_local` asks the caller to navigate through the runtime; an owner-routed show already happened. */
+/** `not_local` asks the caller to navigate through the runtime; a missing window says the same. */
 async function askLocal(body: PluginViewRequestBody): Promise<boolean> {
   const pending = request?.(body) ?? null
   if (!pending) {
-    throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
+    // Why false: no window to ask, so the runtime's own activation is still the caller's to try.
+    // macOS keeps running after its last window closes, and headless serve never binds one.
+    return false
   }
   const reply = await pending.catch((error: unknown) => {
     throw new PluginHostCallError(
@@ -65,10 +67,10 @@ async function askLocal(body: PluginViewRequestBody): Promise<boolean> {
   if (reply.code === PLUGIN_VIEW_NOT_LOCAL_CODE) {
     return false
   }
-  // Why success: another window owns the workspace and was just asked to show it, as a sidebar
-  // click there would. Only a workspace that never showed is the caller's problem.
+  // Why a failure: the owner window was asked, but it drops a local activation while a remote
+  // runtime environment is active, so this call cannot claim the workspace is on screen.
   if (reply.code === PLUGIN_VIEW_OWNED_ELSEWHERE_CODE) {
-    return true
+    throw new PluginHostCallError('action_failed', reply.message)
   }
   const unavailable =
     reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'

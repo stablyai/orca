@@ -43,6 +43,22 @@ it('navigates through the runtime when this host has no window', async () => {
   expect(runtime.calls).toEqual(['worktree.activate'])
 })
 
+it('navigates through the runtime when the desktop has no window open', async () => {
+  // macOS keeps running after its last window closes, so the renderer binding answers nothing.
+  const runtime = runtimeSpy()
+  const renderer = {
+    openLocalWorkspace: vi.fn(async () => false),
+    openFolderWorkspace: vi.fn(),
+    openFile: vi.fn(),
+    runAction: vi.fn()
+  }
+
+  await expect(open({ runtimeRpc: runtime.rpc, renderer })).resolves.toEqual({
+    value: { opened: true }
+  })
+  expect(runtime.calls).toEqual(['worktree.activate'])
+})
+
 it('asks the window first, and keeps the runtime for a workspace another host runs', async () => {
   const runtime = runtimeSpy()
   const openLocalWorkspace = vi.fn(async () => false)

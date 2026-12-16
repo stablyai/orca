@@ -148,8 +148,8 @@ describe('openLocalWorkspace', () => {
     })
   })
 
-  it('reports a workspace another window owns as handed over, not as missing', () => {
-    // The owner window is asked to select it, so a plugin must not see a failure for a real show.
+  it('reports a workspace another window owns distinctly from one that is missing', () => {
+    // The owner drops a local activation while a remote environment is active, so success would lie.
     const previous = useAppStore.getState()
     useAppStore.setState({
       setActiveWorktree: () => false
