@@ -31,11 +31,7 @@ import {
   refreshModelRequirementsOnDemand,
   type AgentCliModelRequirementList
 } from './agent-cli-model-requirements'
-import {
-  agentCliUpdateDefinition,
-  agentCliUpdaterLimits,
-  type AgentCliUpdatePlan
-} from './agent-cli-update-agents'
+import { agentCliUpdateDefinition, type AgentCliUpdatePlan } from './agent-cli-update-agents'
 import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
@@ -257,8 +253,7 @@ async function updateAgentCli(
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
-      env: agentCliUpdaterEnvironment(agent, cli.env),
-      ...agentCliUpdaterLimits(agent, cli.realPath)
+      env: agentCliUpdaterEnvironment(agent, cli.env)
     })
   } catch (error) {
     return { ok: false, output: error instanceof Error ? error.message : String(error), command }

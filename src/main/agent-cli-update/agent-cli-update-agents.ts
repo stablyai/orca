@@ -10,7 +10,6 @@ import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resoluti
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
@@ -21,8 +20,6 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
-  /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
-  silentDownload?: true
   latest: (
     installed: string,
     realPath: string,
@@ -124,7 +121,6 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   },
   codex: {
     parseVersion: parseCodexCliVersion,
-    silentDownload: true,
     // `codex update` on a cask install runs `brew upgrade --cask codex`, whose cask trails the
     // release its npm and standalone builds publish from.
     latest: (_installed, realPath) => {
@@ -262,7 +258,6 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: {
-    silentDownload: true,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
   },
@@ -285,17 +280,4 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {
   return AGENT_CLI_UPDATE_DEFINITIONS[agent]
-}
-
-export function agentCliUpdaterLimits(
-  agent: AgentCliUpdateAgent,
-  realPath: string
-): { idleStop: boolean; timeoutMs: number } {
-  const { silentDownload } = AGENT_CLI_UPDATE_DEFINITIONS[agent]
-  // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
-  // mid-install leaves the CLI it replaced without the binary it needs.
-  return {
-    idleStop: !silentDownload && !isNpmInstall(realPath),
-    timeoutMs: silentDownload ? SILENT_DOWNLOAD_UPDATER_MAX_MS : UPDATER_MAX_MS
-  }
 }
