@@ -96,20 +96,24 @@ export function usePalettePendingEnter({
     waitingForSettings
   ])
 
+  const selectedTask = resultsReady && taskItems.find((item) => item.id === commandSelectedItemId)
   return {
     cancel,
-    onKeyDown: (event: React.KeyboardEvent, skeleton: boolean, openInComposer: boolean) => {
+    selectedTask,
+    onKeyDown: (event: React.KeyboardEvent, skeleton: boolean) => {
       if (isPaletteNavigationKey(event) || event.key === 'PageUp' || event.key === 'PageDown') {
         cancel()
         droppedNavigation.current = skeleton
         if (skeleton || query !== deferredQuery) {
+          event.preventDefault()
           event.stopPropagation()
         }
         return
       }
-      if (event.key !== 'Enter' || event.defaultPrevented) {
+      if (event.key !== 'Enter') {
         return
       }
+      const openInComposer = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
       const action = getPaletteEnterAction({
         query,
         deferredQuery,
@@ -121,6 +125,11 @@ export function usePalettePendingEnter({
       })
       cancel()
       if (action === 'activate') {
+        if (openInComposer && selectedTask) {
+          event.preventDefault()
+          event.stopPropagation()
+          handleSelectTask(selectedTask.result, true)
+        }
         return
       }
       event.preventDefault()

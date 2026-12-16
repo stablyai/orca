@@ -34,10 +34,9 @@ export function getWorktreePaletteCreateActionState({
  */
 export function isWorktreePaletteCreateActivationAllowed(args: {
   hasTaskUrlIntent: boolean
-  hasCreateName: boolean
   selectionMovedByUser: boolean
 }): boolean {
-  return args.hasTaskUrlIntent || args.hasCreateName || args.selectionMovedByUser
+  return args.hasTaskUrlIntent || args.selectionMovedByUser
 }
 
 type WorktreePaletteSelectionCandidateEntry = {

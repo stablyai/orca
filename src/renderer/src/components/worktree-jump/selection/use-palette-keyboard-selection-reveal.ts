@@ -1,6 +1,5 @@
-import { useLayoutEffect, useRef, type MouseEvent } from 'react'
-import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
-import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 
 const ENABLED_ITEM = '[cmdk-item]:not([aria-disabled="true"])'
@@ -8,10 +7,7 @@ const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
 const VIM_MOVE_KEYS = new Set(['n', 'j', 'p', 'k'])
 
 export function isPaletteNavigationKey(event: React.KeyboardEvent): boolean {
-  return (
-    (MOVE_KEYS.has(event.key) && !isCommandInputCaretKey(event)) ||
-    (event.ctrlKey && VIM_MOVE_KEYS.has(event.key))
-  )
+  return MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key))
 }
 
 /** cmdk scrolls before the controlled selection lands. A rerank can also move the same row. */
@@ -32,6 +28,13 @@ export function usePaletteKeyboardSelectionReveal(
   cancelPendingActivation: () => void
 ) {
   const keyboardMoveRef = useRef(false)
+  const [reassertSelection, setReassertSelection] = useState(false)
+  // cmdk reapplies the controlled value only when the prop changes after its own fallback.
+  useLayoutEffect(() => {
+    if (reassertSelection) {
+      setReassertSelection(false)
+    }
+  }, [reassertSelection])
   const previousId = useRef('')
   const selectedIndex = listEntryRenderKeys.indexOf(selectedItemId)
   useLayoutEffect(() => {
@@ -76,24 +79,21 @@ export function usePaletteKeyboardSelectionReveal(
   }
 
   return {
+    value: reassertSelection ? undefined : resultsReady ? selectedItemId : '',
     onValueChange: (itemId: string) => {
-      if (query !== deferredQuery) {
-        return
-      }
-      if (keyboardMoveRef.current) {
+      if (keyboardMoveRef.current && query === deferredQuery) {
         selectExplicitly(itemId)
-      } else {
+      } else if (itemId === CREATE_WORKTREE_ITEM_ID || explicitSelectionRef.current) {
+        if (itemId !== selectedItemId && itemId !== explicitSelectionRef.current?.itemId) {
+          setReassertSelection(true)
+        }
+      } else if (query === deferredQuery) {
         setSelectedItemId(itemId)
       }
     },
     // Bubble phase skips keys claimed by the emoji picker or Filter menu.
     onKeyDown: (event: React.KeyboardEvent) => {
-      keyboardMoveRef.current =
-        query === deferredQuery &&
-        event.target === inputRef.current &&
-        !event.defaultPrevented &&
-        !isImeCompositionKeyDown(event) &&
-        isPaletteNavigationKey(event)
+      keyboardMoveRef.current = query === deferredQuery && isPaletteNavigationKey(event)
       if (keyboardMoveRef.current) {
         // cmdk calls onValueChange synchronously unless navigation confirms the current row.
         selectExplicitly(selectedItemId)

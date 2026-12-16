@@ -50,9 +50,6 @@ export function WorktreeJumpPaletteSurface({
     controller.setFilter(filter)
   }
   const keyboardSelectionReveal = usePaletteKeyboardSelectionReveal(controller, pendingEnter.cancel)
-  const selectedTask =
-    resultsReady &&
-    controller.taskItems.find((item) => item.id === controller.commandSelectedItemId)
   const modKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'
   const emptyState = getWorktreeJumpPaletteEmptyState(controller, t)
   const resultCount = getWorktreeJumpPaletteResultCount(controller)
@@ -93,11 +90,26 @@ export function WorktreeJumpPaletteSurface({
       commandProps={{
         loop: true,
         inert: !visible,
-        value: resultsReady ? controller.commandSelectedItemId : '',
+        value: keyboardSelectionReveal.value,
         onValueChange: keyboardSelectionReveal.onValueChange,
         className:
           'jump-palette-command bg-transparent [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5',
-        onKeyDown: keyboardSelectionReveal.onKeyDown,
+        onBlur: pendingEnter.cancel,
+        onKeyDown: (event) => {
+          if (
+            event.defaultPrevented ||
+            isImeCompositionKeyDown(event) ||
+            (event.target !== event.currentTarget &&
+              event.target !== controller.inputRef.current &&
+              event.target !== controller.listRef.current)
+          ) {
+            return
+          }
+          pendingEnter.onKeyDown(event, showLoadingSkeleton)
+          if (!event.defaultPrevented) {
+            keyboardSelectionReveal.onKeyDown(event)
+          }
+        },
         onKeyDownCapture: (event: React.KeyboardEvent) => {
           if (visible && isImeCompositionKeyDown(event)) {
             return
@@ -125,7 +137,6 @@ export function WorktreeJumpPaletteSurface({
         aria-label={scoped ? t('bots.palette.scopedLabel', 'Search bots') : placeholder}
         aria-describedby={botsEnabled && !scoped ? scopeHintId : undefined}
         value={controller.query}
-        onBlur={pendingEnter.cancel}
         onCompositionStart={pendingEnter.cancel}
         onValueChange={(value) => {
           pendingEnter.cancel()
@@ -135,17 +146,6 @@ export function WorktreeJumpPaletteSurface({
         onSelect={(event) => controller.emojiInput.syncCursor(event.currentTarget)}
         onKeyDown={(event) => {
           if (controller.emojiInput.handleKeyDown(event)) {
-            return
-          }
-          const openInComposer = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-          pendingEnter.onKeyDown(event, showLoadingSkeleton, openInComposer)
-          if (event.defaultPrevented) {
-            return
-          }
-          if (event.key === 'Enter' && openInComposer && selectedTask) {
-            event.preventDefault()
-            event.stopPropagation()
-            controller.handleSelectTask(selectedTask.result, true)
             return
           }
           if (
@@ -301,7 +301,7 @@ export function WorktreeJumpPaletteSurface({
       >
         {/* Wraps on narrow windows and long translations instead of clipping its first keys. */}
         <div className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
-          {selectedTask ? (
+          {pendingEnter.selectedTask ? (
             <span
               data-slot="palette-footer-create-hint"
               className="hidden items-center gap-[3px] whitespace-nowrap @[441px]/palette:inline-flex"

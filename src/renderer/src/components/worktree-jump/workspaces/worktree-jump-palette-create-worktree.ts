@@ -61,7 +61,6 @@ export function createWorktreeJumpPaletteWorktreeHandler({
     if (
       !isWorktreePaletteCreateActivationAllowed({
         hasTaskUrlIntent: taskSourceUrl !== null,
-        hasCreateName: trimmed.length > 0,
         selectionMovedByUser:
           explicitSelectionRef.current?.query === liveQueryRef.current &&
           explicitSelectionRef.current.itemId === CREATE_WORKTREE_ITEM_ID
