@@ -11,7 +11,7 @@ import {
 const hasGap = (row: BotItemDiffRow): boolean =>
   row.kind === 'gap' || row.segments.some((segment) => segment.kind === 'gap')
 
-function DiffRow({ row, full }: { row: BotItemDiffRow; full: boolean }): React.JSX.Element {
+function DiffRow({ row }: { row: BotItemDiffRow }): React.JSX.Element {
   if (row.kind === 'gap') {
     return <div className="px-2 text-muted-foreground select-none">⋯</div>
   }
@@ -28,12 +28,7 @@ function DiffRow({ row, full }: { row: BotItemDiffRow; full: boolean }): React.J
       <span aria-hidden className="w-2 shrink-0 text-center text-muted-foreground select-none">
         {row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}
       </span>
-      <span
-        className={cn(
-          'min-h-[1lh] min-w-0 flex-1',
-          row.kind === 'context' && !full ? 'truncate' : 'whitespace-pre-wrap'
-        )}
-      >
+      <span className="min-h-[1lh] min-w-0 flex-1 whitespace-pre-wrap">
         {row.segments.map((segment, index) =>
           segment.kind === 'gap' ? (
             <span key={index} className="text-muted-foreground select-none">
@@ -73,7 +68,7 @@ export function BotItemTextDiff({ from, to }: { from: string; to: string }): Rea
         className="max-h-72 overflow-auto rounded-md border border-border py-1 scrollbar-sleek focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
       >
         {(full ? rows : folded).map((row, index) => (
-          <DiffRow key={index} row={row} full={full} />
+          <DiffRow key={index} row={row} />
         ))}
       </div>
       {folded.some(hasGap) ? (

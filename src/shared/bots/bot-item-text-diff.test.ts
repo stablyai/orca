@@ -31,3 +31,12 @@ it('marks whole non-Latin words and folds the unchanged text around them', () =>
     )
   ).toEqual(['остывает', 'испечён'])
 })
+
+it('folds a long unchanged line instead of dropping its end silently', () => {
+  const line = 'blanket '.repeat(40)
+  const [context] = foldBotItemTextDiff(botItemTextDiff(`${line}\nold`, `${line}\nnew`))
+  expect(context?.kind === 'context' && context.segments.map((s) => s.kind)).toEqual([
+    'same',
+    'gap'
+  ])
+})

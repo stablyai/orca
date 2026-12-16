@@ -172,6 +172,16 @@ function foldSegments(segments: readonly BotItemDiffSegment[]): BotItemDiffSegme
   })
 }
 
+function foldContextLine(line: string): BotItemDiffSegment[] {
+  const head = leading(line.match(/\s+|\S+/g) ?? [])
+  return line.length - head.length < CONTEXT_CHARS
+    ? [{ text: line, kind: 'same' }]
+    : [
+        { text: head, kind: 'same' },
+        { text: line.slice(head.length), kind: 'gap' }
+      ]
+}
+
 /** The changes with a little text around them; what is left out reads as gaps. */
 export function foldBotItemTextDiff(rows: readonly BotItemDiffRow[]): BotItemDiffRow[] {
   const near = new Set<number>()
@@ -190,8 +200,8 @@ export function foldBotItemTextDiff(rows: readonly BotItemDiffRow[]): BotItemDif
       }
     } else if (row.kind === 'add' || row.kind === 'del') {
       out.push({ kind: row.kind, segments: foldSegments(row.segments) })
-    } else {
-      out.push(row)
+    } else if (row.kind === 'context') {
+      out.push({ kind: 'context', segments: foldContextLine(row.segments[0]!.text) })
     }
   })
   return out
