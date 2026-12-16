@@ -37,6 +37,8 @@ import { AccountUsageGauge } from './AccountUsageGauge'
 import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
 import { CodexResetCredits } from './CodexResetCredits'
 import { getAccountOwnerKey } from './owner-account-rows'
+import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
 const noop = (): void => {}
@@ -153,6 +155,10 @@ function AntigravitySwitcherForOwner({
 
   const targetRuntime = runtimeTarget.runtime
   const darwinUsageMenu = isLocalDarwinDesktopHost(owner, runtimeTarget)
+  const pausedAccounts = useHostPausedAccounts(
+    runtimeTargetEnvironmentId(owner.target),
+    open && targetRuntime === 'host'
+  )
   const streamAccounts = antigravity.usageMetadata?.unverifiableOwner
     ? []
     : (ownerUsage.rateLimits.antigravityAccounts ?? [])
@@ -382,6 +388,9 @@ function AntigravitySwitcherForOwner({
               label={row.label}
               detail={row.detail}
               active={row.active}
+              paused={
+                targetRuntime === 'host' && isAccountPaused(pausedAccounts, 'antigravity', row.id)
+              }
               disabled={isSwitching || row.current}
               onSelect={(event) => {
                 // Keep the menu open while switching so any running-terminal prompt stays in flow.

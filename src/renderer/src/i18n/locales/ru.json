@@ -25239,9 +25239,7 @@
         "copyFailed": "Не удалось скопировать",
         "copyIdentity": "Копировать {{value0}}",
         "detachedCommit": "Коммит {{head}} (не ветка)",
-        "mainCheckout": "Основная рабочая копия",
-        "turnWorking": "Дождитесь завершения этого хода.",
-        "worktree": "Рабочее дерево"
+        "turnWorking": "Дождитесь завершения этого хода."
       },
       "creationChatNotOpened": "Рабочее дерево готово, но чат не удалось открыть. Нажмите «Повторить», чтобы открыть его с вашим сообщением.",
       "explicitChatWindows": "Чат этого агента пока недоступен в Windows. Откройте его в терминале.",
@@ -28949,7 +28947,6 @@
       "switched": "Выбрана учётная запись {{account}}",
       "switchedDescription": "Новые чаты уже используют эту учётную запись. Чаты с незавершённым ходом переключатся при следующем сообщении.",
       "switchFailedToast": "Не удалось обновить учётную запись Antigravity.",
-      "authMethod": "Войти через",
       "personal": "Аккаунт Google",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Проект Google Cloud",
@@ -29004,8 +29001,6 @@
       "description": "Чаты и agy в терминале используют общие учётные записи Google из agy. Вместо этого чаты могут входить с API-ключом Gemini или через gcloud.",
       "descriptionWindows": "Чаты и agy в терминале используют общие учётные записи Google из agy. Переключение применяется к учётным данным agy по умолчанию на сервере. Вместо этого чаты могут входить с API-ключом Gemini или через gcloud.",
       "signInGoogle": "Войти через Google",
-      "addAccount": "Добавить учётную запись",
-      "addAccountInApp": "Войдите в другую учётную запись Google. Обе останутся сохранёнными здесь, чтобы между ними можно было переключаться.",
       "chatCancelSignIn": "Отменить вход",
       "chatCopied": "Скопировано",
       "chatCopySignInLink": "Копировать ссылку для входа",
@@ -29066,7 +29061,6 @@
       "terminalAccountFallbackDescription": "Не удалось воспользоваться учётной записью {{selected}}: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Не удалось загрузить учётные записи Antigravity.",
-        "incompleteAuthConfig": "Настройки учётной записи Antigravity заполнены не полностью. Выберите тип учётной записи и укажите проект и регион Google Cloud для Gemini Enterprise.",
         "missingGcpFields": "Укажите проект и регион Google Cloud."
       },
       "addAdc": "Этот хост использует gcloud. Сбросьте переменную AGY_ADC_AUTH, чтобы добавить аккаунт Google.",

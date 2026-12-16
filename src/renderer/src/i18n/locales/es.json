@@ -23655,9 +23655,7 @@
         "copyFailed": "No se pudo copiar",
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (no es una rama)",
-        "mainCheckout": "Checkout principal",
-        "turnWorking": "Espera a que termine este turno.",
-        "worktree": "Worktree"
+        "turnWorking": "Espera a que termine este turno."
       },
       "creationChatNotOpened": "Tu worktree está listo, pero no se pudo abrir el chat. Reintenta para abrirlo con tu mensaje.",
       "explicitChatWindows": "El chat de este agente aún no está disponible en Windows. Ábralo en una terminal.",
@@ -27292,7 +27290,6 @@
       "switched": "Cambiado a {{account}}",
       "switchedDescription": "Los chats nuevos ya usan esta cuenta. Los chats con un turno en curso cambian con su próximo mensaje.",
       "switchFailedToast": "Error al actualizar la cuenta de Antigravity.",
-      "authMethod": "Iniciar sesión con",
       "personal": "Cuenta de Google",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Proyecto de Google Cloud",
@@ -27347,8 +27344,6 @@
       "description": "Los chats y agy en el terminal comparten las cuentas de Google de agy. Los chats pueden iniciar sesión con una clave de API de Gemini o con gcloud en su lugar.",
       "descriptionWindows": "Los chats y agy en el terminal comparten las cuentas de Google de agy. El cambio se aplica a la credencial predeterminada de agy del host. Los chats pueden iniciar sesión con una clave de API de Gemini o con gcloud en su lugar.",
       "signInGoogle": "Iniciar sesión con Google",
-      "addAccount": "Agregar cuenta",
-      "addAccountInApp": "Inicia sesión en otra cuenta de Google. Ambas se quedan guardadas aquí para cambiar entre ellas.",
       "chatCancelSignIn": "Cancelar el inicio de sesión",
       "chatCopied": "Copiado",
       "chatCopySignInLink": "Copiar el enlace de inicio de sesión",
@@ -27405,7 +27400,6 @@
       "terminalAccountFallbackDescription": "No se pudo usar {{selected}}: {{reason}}",
       "errors": {
         "accountsLoadFailed": "No se pudieron cargar las cuentas de Antigravity.",
-        "incompleteAuthConfig": "La configuración de la cuenta de Antigravity está incompleta. Elige un tipo de cuenta e introduce un proyecto y una ubicación de Google Cloud para Gemini Enterprise.",
         "missingGcpFields": "Introduce un proyecto y una ubicación de Google Cloud."
       },
       "addAdc": "Este host usa gcloud. Quita la variable AGY_ADC_AUTH para agregar una cuenta de Google.",

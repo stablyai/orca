@@ -25640,9 +25640,7 @@
         "copyFailed": "Falha ao copiar",
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (não é uma branch)",
-        "mainCheckout": "Checkout principal",
-        "turnWorking": "Aguarde este turno terminar.",
-        "worktree": "Worktree"
+        "turnWorking": "Aguarde este turno terminar."
       },
       "explicitChatWindows": "O chat deste agente ainda não está disponível no Windows. Abra-o em um terminal.",
       "fork": {
@@ -28433,7 +28431,6 @@
         "google": "google",
         "accounts": "contas"
       },
-      "authMethod": "Entrar com",
       "personal": "Conta Google",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Projeto do Google Cloud",
@@ -28492,8 +28489,6 @@
       "description": "Os chats e o agy no terminal compartilham as contas Google do agy. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "descriptionWindows": "Os chats e o agy no terminal compartilham as contas Google do agy. A troca vale para a credencial padrão do agy no host. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "signInGoogle": "Entrar com Google",
-      "addAccount": "Adicionar conta",
-      "addAccountInApp": "Entre em outra conta Google. As duas ficam salvas aqui para você alternar entre elas.",
       "chatCancelSignIn": "Cancelar login",
       "chatCopied": "Copiado",
       "chatCopySignInLink": "Copiar o link de login",
@@ -28550,7 +28545,6 @@
       "terminalAccountFallbackDescription": "Não foi possível usar {{selected}}: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Não foi possível carregar as contas do Antigravity.",
-        "incompleteAuthConfig": "As configurações da conta Antigravity estão incompletas. Escolha um tipo de conta e insira um projeto e uma localização do Google Cloud para o Gemini Enterprise.",
         "missingGcpFields": "Insira um projeto e uma localização do Google Cloud."
       },
       "addAdc": "Este host usa gcloud. Remova a variável AGY_ADC_AUTH para adicionar uma conta do Google.",
