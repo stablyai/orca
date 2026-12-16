@@ -11,7 +11,7 @@ import { useSmartWorkspaceNameFieldActions } from './use-smart-workspace-name-fi
 import { getSmartWorkspaceNameFieldCopy } from './smart-workspace-name-field-copy'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
@@ -123,9 +123,9 @@ function useJiraRelayedWslMachine(
   context: SmartWorkspaceNameFieldProps['jiraSourceContext']
 ): string | null {
   const relayed = taskSourceRelayedWslHost(context)
-  const savedName = useAppStore((s) =>
+  const savedName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     relayed
-      ? runtimeEnvironmentById(s.runtimeEnvironments, relayed.pairedEnvironmentId)?.name.trim()
+      ? runtimeEnvironmentById(runtimeEnvironments, relayed.pairedEnvironmentId)?.name.trim()
       : undefined
   )
   if (!relayed) {

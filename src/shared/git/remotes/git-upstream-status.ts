@@ -36,7 +36,8 @@ export function preserveVerifiedDivergenceFields(
   return {
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
-    ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {})
+    ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
   }
 }
 
@@ -48,6 +49,16 @@ export function shouldForcePushWithLeaseForUpstream(
     status.ahead > 0 &&
     status.behind > 0 &&
     status.behindCommitsArePatchEquivalent === true
+  )
+}
+
+export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefined): boolean {
+  return (
+    status?.hasUpstream === true &&
+    status.ahead > 0 &&
+    status.behind > 0 &&
+    status.hasPatchIdCollision === true &&
+    status.behindCommitsArePatchEquivalent !== true
   )
 }
 

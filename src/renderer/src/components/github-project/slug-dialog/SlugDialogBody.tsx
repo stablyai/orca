@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
@@ -33,7 +33,7 @@ export function SlugDialogBody({
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
   const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
   const table = useGitHubTaskProjectTable(
-    useAppStore((s) => s.projectViewCache[cacheKey]?.data ?? null),
+    useAppStoreEntry('projectViewCache', cacheKey, (entry) => entry?.data ?? null),
     sourceTarget
   )
 

@@ -38,7 +38,10 @@ export type ConversationBots = {
   /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
   pressItemAsk?(input: {
     botId: string
-    link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
+    link: Pick<
+      ExternalConversationLink,
+      'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'slackPlace'
+    >
     deliveryId: string
     choice: ConnectorChoiceRef
     asker?: ConnectorAsker
@@ -66,7 +69,9 @@ export async function botChatFor(
     return refused(refusal)
   }
   // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const linked = findLink(store, key)
+  const found = findLink(store, key)
+  // Ignore links owned by another bot so a moved connector opens this bot's own chat.
+  const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
   if (bot.kind === 'bot' && message.deliveryId && parseBotItemAskChoice(message.choice)) {
     if (signal?.aborted) {
       return refused('connectors_disabled')

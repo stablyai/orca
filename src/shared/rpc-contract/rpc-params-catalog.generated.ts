@@ -116,6 +116,7 @@ import {
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
+  AntigravityAccountListParams,
   AntigravityAccountMutationParams,
   AntigravityAccountRenameParams,
   AntigravityAccountReorderParams,
@@ -663,6 +664,7 @@ import {
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
 } from './host-management/agent-cli-update-params'
+import { DiagnosticsMemoryParams } from './host-management/diagnostics-memory-params'
 import { EnvironmentDoctorParams } from './host-management/environment-doctor-params'
 import {
   ManagedRuntimeAgentParams,
@@ -1215,6 +1217,10 @@ import {
   LayoutUnsubscribeParams
 } from './workspace-layout/workspace-layout-params'
 import {
+  WorkspaceSpaceAnalysisPageParams,
+  WorkspaceSpaceScanParams
+} from './workspace-space/workspace-space-params'
+import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
@@ -1293,7 +1299,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInCompleteParams,
   'accounts.antigravityChatSignInStart': AntigravityChatSignInStartParams,
   'accounts.antigravityChatSignInSubscribe': null,
-  'accounts.antigravityList': AntigravityAccountTargetParams,
+  'accounts.antigravityList': AntigravityAccountListParams,
   'accounts.antigravityLoginSubscribe': null,
   'accounts.antigravityLoginUnsubscribe': AntigravityLoginUnsubscribeParams,
   'accounts.antigravityMoveUnheldTerminals': AntigravityUnheldTerminalsParams,
@@ -1831,7 +1837,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.fileRead': DesktopBrowserBridgeFileReadParams,
   'desktopBrowserBridge.result': DesktopBrowserBridgeResultParams,
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
-  'diagnostics.memory': null,
+  'diagnostics.memory': DiagnosticsMemoryParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,
   'emulator.ax': AxParams,
@@ -2604,6 +2610,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'workspacePorts.probePage': WorkspacePortProbePageParams,
   'workspacePorts.scan': WorkspacePortScanParams,
   'workspacePorts.scanHost': WorkspacePortScanHostParams,
+  'workspaceSpace.analyze': WorkspaceSpaceScanParams,
+  'workspaceSpace.analyzeStream': WorkspaceSpaceScanParams,
+  'workspaceSpace.cancel': WorkspaceSpaceScanParams,
+  'workspaceSpace.getAnalysisPage': WorkspaceSpaceAnalysisPageParams,
+  'workspaceSpace.getCachedAnalysis': null,
   'worktree.activate': WorktreeActivate,
   'worktree.adoptProvisionedRoot': WorktreeAdoptProvisionedRoot,
   'worktree.archive': WorktreeArchive,

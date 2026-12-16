@@ -679,6 +679,35 @@ describe('Co-worker review regression invariants', () => {
     ])
   })
 
+  it('lists Ruby operator and setter methods in the outline', async () => {
+    const rbSrc = [
+      'class Vector',
+      '  def initialize(x); end',
+      '  def +(other); end',
+      '  def [](index); end',
+      '  def value=(value); end',
+      '  def self.==(other); end',
+      '  def self.value=(value); end',
+      '  def length; end',
+      'end',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('ruby', rbSrc)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Vector:class',
+      'initialize:method',
+      '+:method',
+      '[]:method',
+      'value=:method',
+      '==:method',
+      'value=:method',
+      'length:method'
+    ])
+    expect(await findDefinitionsInText('ruby', rbSrc, '+')).toEqual([
+      { line: 3, column: 7, endLine: 3, endColumn: 8 }
+    ])
+  })
+
   it('lists named Go struct fields in the outline and skips anonymous struct fields', async () => {
     const goSrc = [
       'package p',

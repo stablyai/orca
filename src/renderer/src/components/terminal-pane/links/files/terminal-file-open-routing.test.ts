@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
@@ -141,14 +143,17 @@ describe('openDetectedFilePath cross-workspace HTML preview placement', () => {
       isDirectory: false
     })
 
+    const openInOwnerWindow = vi.fn()
     openDetectedFilePath('/srv/repo-b/report.html', null, null, {
       worktreeId: 'folder:fw-remote',
       worktreePath: '/srv/bots/cos',
       runtimeEnvironmentId: 'paired-studio',
-      sourceTabId: 'tab-chat'
+      sourceTabId: 'tab-chat',
+      openInOwnerWindow
     })
     await flush()
 
+    expect(openInOwnerWindow).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).toHaveBeenCalledWith(
       expect.objectContaining({
         filePath: '/srv/repo-b/report.html',
@@ -159,5 +164,59 @@ describe('openDetectedFilePath cross-workspace HTML preview placement', () => {
       })
     )
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+  })
+})
+
+describe('file opens in the owning window', () => {
+  const openInOwnerWindow = vi.fn(() => true)
+  const deps = {
+    worktreeId: 'folder:fw-cos',
+    worktreePath: '/bots/cos',
+    runtimeEnvironmentId: null,
+    openInOwnerWindow
+  }
+  const file = { isDirectory: false, escapesWorktree: false }
+  beforeEach(() => {
+    vi.mocked(statUserOpenedPath).mockResolvedValue(file)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['notes.md', {}, false, undefined],
+    ['report.html', { explicitDestination: 'editor' }, true, 'editor'],
+    ['report.html', { browserDestination: 'orca' }, false, 'orca-browser'],
+    ['report.html', {}, true, 'orca-browser']
+  ] as const)('hands off %s with %j', async (name, options, openLinksInApp, destination) => {
+    useAppStore.setState({ settings: createGlobalSettingsFixture({ openLinksInApp }) })
+    const filePath = `/bots/cos/${name}`
+    openDetectedFilePath(filePath, 3, 2, { ...deps, ...options })
+    await flush()
+    expect(openInOwnerWindow).toHaveBeenCalledExactlyOnceWith({
+      filePath,
+      line: 3,
+      column: 2,
+      ...(destination ? { destination } : {})
+    })
+    expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+    expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
+  })
+  it('leaves OS opens, downloads, directories and superseded requests in the sender', async () => {
+    const openFilePath = vi.fn(async () => true)
+    vi.stubGlobal('window', { api: { shell: { openFilePath } } })
+    const path = '/bots/cos/notes.md'
+    openDetectedFilePath(path, null, null, { ...deps, openWithSystemDefault: true })
+    await flush()
+    expect(openFilePath).toHaveBeenCalled()
+    openDetectedFilePath(path, null, null, { ...deps, downloadOnly: true })
+    await flush()
+    expect(downloadRemoteTerminalFile).toHaveBeenCalled()
+    vi.mocked(statUserOpenedPath).mockResolvedValueOnce({ ...file, isDirectory: true })
+    openDetectedFilePath('/bots/cos/sub', null, null, deps)
+    await flush()
+    expect(openDetectedFolder).toHaveBeenCalled()
+    openDetectedFilePath(path, null, null, deps)
+    beginLinkOpenRequest()
+    await flush()
+    expect(openInOwnerWindow).not.toHaveBeenCalled()
   })
 })
