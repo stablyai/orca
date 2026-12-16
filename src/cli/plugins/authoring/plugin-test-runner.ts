@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runProcess } from '@orca/process-host'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../shared/runtime/install-sibling-require'
 import { selectPluginTestNode, type PluginTestNode } from './plugin-test-node'
 
 /** Plugin test files `orca plugin test` runs. */
@@ -10,7 +12,13 @@ export const PLUGIN_TEST_FILE = /\.test\.(?:tsx?|mts|jsx?|mjs)$/i
 // Not plugin sources: dependencies, Orca's own generated files, VCS and build output.
 const SKIPPED_DIRS = new Set(['node_modules', '.orca', '.git', 'dist', 'out', 'coverage'])
 
-const defaultAppRoot = (): string => join(__dirname, '..', '..', '..', '..')
+function defaultAppRoot(): string {
+  // The desktop AOT runtime lives outside the app and embeds the build machine's __dirname.
+  const resources = process.env[ORCA_APP_RESOURCES_PATH_ENV]
+  return isBunCompiledExecutable() && resources && isAbsolute(resources)
+    ? join(resources, 'app.asar.unpacked')
+    : join(__dirname, '..', '..', '..', '..')
+}
 
 /** The files Orca ships for testing components panels, from the app this CLI belongs to. */
 export function pluginTestingFiles(appRoot = defaultAppRoot()) {
