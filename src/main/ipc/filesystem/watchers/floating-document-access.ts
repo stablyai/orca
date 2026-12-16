@@ -1,27 +1,8 @@
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { lstat, realpath, stat } from 'node:fs/promises'
-import { parse } from 'node:path'
+import { lstat, stat } from 'node:fs/promises'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
-import { findSymlinkBelowRoot } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
 import type { subscribeViaWatcherProcess } from '../watcher-process/parcel-watcher-process'
-import { isDeviceNamespacePath, isNetworkSharePath } from '../access/automatic-load-path-text'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-
-export function isLocalDocumentPath(path: string): boolean {
-  return !isDeviceNamespacePath(path) && !isNetworkSharePath(path) && !isWslUncPath(path)
-}
-
-// Check junctions before resolving a Windows path so a local spelling cannot opt into a share.
-export async function localDocumentDirectory(dir: string): Promise<string | null> {
-  if (process.platform !== 'win32') {
-    return dir
-  }
-  if (await findSymlinkBelowRoot(parse(dir).root, dir, 'first')) {
-    return null
-  }
-  const canonical = await realpath(dir)
-  return isLocalDocumentPath(canonical) ? canonical : null
-}
+import { isLocalDocumentPath, localDocumentDirectory } from '../access/local-document-directory'
 
 export async function isWatchableDocument(path: string): Promise<boolean> {
   try {
@@ -43,10 +24,15 @@ export const subscribeLocalDirectory: typeof subscribeViaWatcherProcess = async 
   hooks
 ) => {
   const { subscribeViaWatcherProcess } = await import('../watcher-process/parcel-watcher-process')
-  return subscribeViaWatcherProcess(dir, callback, opts, {
-    ...hooks,
-    ...(process.platform === 'win32' ? { acceptResolvedRoot: isLocalDocumentPath } : {})
-  })
+  return subscribeViaWatcherProcess(
+    dir,
+    callback,
+    { ...opts, localDocuments: true },
+    {
+      ...hooks,
+      ...(process.platform === 'win32' ? { acceptResolvedRoot: isLocalDocumentPath } : {})
+    }
+  )
 }
 
 // Bound probes and registrations together across senders, including after a watcher restart.

@@ -7,14 +7,13 @@ import {
   type DirectoryEntryWatch
 } from '../../../filesystem/directory-entry-watch'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { isLocalDocumentPath, localDocumentDirectory } from '../access/local-document-directory'
 import { resolveUserNamedLocalPath } from '../access/local-file-access-resolution'
 import { registerWatcherSenderCleanup } from './filesystem-watcher-listener-lifecycle'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
 import {
-  isLocalDocumentPath,
   isWatchableDocument,
-  localDocumentDirectory,
   localDocumentNotifier,
   withDocumentWatchSlot,
   subscribeLocalDirectory

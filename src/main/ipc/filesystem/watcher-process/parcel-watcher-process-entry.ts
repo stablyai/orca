@@ -5,6 +5,7 @@ import type * as ParcelWatcher from '@parcel/watcher'
 import { withMacosProtectedWatchExclusions } from './root-paths/macos-protected-watch-exclusions'
 import { withDefaultParcelWatcherBackend } from './native-subscriptions/parcel-watcher-backend'
 import { loadParcelWatcher } from './native-subscriptions/parcel-watcher-module-loader'
+import { isCurrentDocumentDirectory } from '../access/local-document-directory'
 import { startShallowWatcher } from './native-subscriptions/parcel-watcher-shallow-subscription'
 import { globIgnoreToRegExp, isGlobIgnoreEntry } from './native-subscriptions/shallow-ignore-glob'
 import { detectShallowWatchDelivery } from './native-subscriptions/shallow-watch-delivery-probe'
@@ -137,7 +138,9 @@ function main(): void {
         if (!subscriptions.has(id)) {
           return null
         }
-        activeSubscriptionCrawlId = id
+        // Closing a floating tab during the delivery probe can wait for setup without killing project watches.
+        const documents = opts.mode === 'shallow' && opts.localDocuments
+        activeSubscriptionCrawlId = documents ? null : id
         beginSubscriptionCrawl()
         send({ op: 'subscribe-started', id })
         try {
@@ -146,11 +149,18 @@ function main(): void {
             if (!(await detectShallowWatchDelivery())) {
               throw new Error('Shallow watcher delivery unavailable on this host')
             }
+            if (documents && !(await isCurrentDocumentDirectory(dir))) {
+              throw new Error('Floating document directory changed')
+            }
+            if (documents && !subscriptions.has(id)) {
+              return null
+            }
             return startShallowWatcher(
               dir,
               filterShallowIncludes(dir, opts),
               eventDelivery.enqueue,
-              (error) => send({ op: 'watch-error', id, message: errorMessage(error) })
+              (error) => send({ op: 'watch-error', id, message: errorMessage(error) }),
+              documents
             )
           }
           const watcher = await loadParcelWatcher()

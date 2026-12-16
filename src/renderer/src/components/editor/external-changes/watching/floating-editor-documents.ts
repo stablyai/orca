@@ -1,3 +1,4 @@
+import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import { dirname } from '@/lib/path'
 import { isMarkdownExtension } from '../../../../../../shared/file-listing/file-document'
 import { MAX_FLOATING_DOCUMENTS } from '../../../../../../shared/file-watch/runtime-file-watch-limits'
@@ -113,7 +114,8 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
   }
   const reads = createEditorWatcherReloadCoalescer()
   const pending = new Map<string, ReturnType<typeof setTimeout>>()
-  const generations = new Map<string, symbol>()
+  const slots = new PrioritySemaphore(4)
+  const generations = new Map<string, AbortController>()
   const dirtyReports = new Set<string>()
   let last: string[] = []
   const queue = (paths: string[]): void => {
@@ -121,7 +123,8 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
       if (!last.includes(path)) {
         continue
       }
-      generations.set(path, Symbol())
+      generations.get(path)?.abort()
+      generations.set(path, new AbortController())
       if (pending.has(path)) {
         continue
       }
@@ -134,10 +137,14 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
             if (!ticket) {
               return
             }
-            const current = (): boolean => generations.get(path) === ticket
+            const current = (): boolean => !ticket.signal.aborted
+            const release = await slots.acquire(0, ticket.signal)
             try {
-              await reconcile(path, current, () => queue([path]))
+              if (current()) {
+                await reconcile(path, current, () => queue([path]))
+              }
             } finally {
+              release()
               if (current()) {
                 generations.delete(path)
               }
@@ -204,6 +211,7 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
         dirtyReports.delete(path)
         clearTimeout(pending.get(path))
         pending.delete(path)
+        generations.get(path)?.abort()
         generations.delete(path)
       }
     }

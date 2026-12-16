@@ -12,6 +12,7 @@ export type WatcherProcessSubscribeOptions = {
   backend?: string
   mode?: 'recursive' | 'shallow'
   include?: string[]
+  localDocuments?: boolean
 }
 
 export type WatcherProcessDeliveryOptions = {
