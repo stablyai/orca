@@ -36,6 +36,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
   'agent show': { id: AGENT_ID_FLAG_HELP },
+  'agent open': {
+    id: AGENT_ID_FLAG_HELP,
+    focus:
+      "--focus                Switch Orca's window to the agent's workspace and select its tab or pane"
+  },
   'agent read': {
     id: AGENT_ID_FLAG_HELP,
     limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
