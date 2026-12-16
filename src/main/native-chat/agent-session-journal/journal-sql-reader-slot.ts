@@ -1,3 +1,4 @@
+import { collectProviderHistory } from './journal-provider-history-pages'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { JournalSqlConversionReader, JournalSqlForkReader } from './journal-sql-reader-reservations'
 import { JournalReaderRunningRecord } from './journal-sql-reader-running'
@@ -34,6 +35,7 @@ import type {
   JournalReaderReplyCreditClaim
 } from './journal-sql-reader-reply-credit'
 import { reportSlowReaderReply } from './journal-read-snapshot-span'
+import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
@@ -177,17 +179,14 @@ export class ReaderSlot {
     return workers.includes(this.worker)
   }
   /** `chat` names a reservation step's chat, which its operation doesn't carry. */
-  request(
-    operation: JournalSqlReaderOperation,
-    options: { signal?: AbortSignal; chat?: string | null } = {}
-  ): Promise<JournalSqlReaderResult> {
-    return this.send(operation, options).result
+  request(operation: JournalSqlReaderOperation, options: ReaderSlotRequestOptions = {}) {
+    return collectProviderHistory(this, operation, this.send(operation, options), options.signal)
   }
 
   private send(
     operation: JournalSqlReaderOperation,
-    { signal, chat }: { signal?: AbortSignal; chat?: string | null } = {}
-  ): { id: number; result: Promise<JournalSqlReaderResult> } {
+    { signal, chat, onPosted }: ReaderSlotRequestOptions = {}
+  ) {
     const id = ++this.nextId
     const closedError = this.closing
       ? new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
@@ -268,6 +267,7 @@ export class ReaderSlot {
         .then(() => {
           if (this.pending.has(id)) {
             posted = true
+            onPosted?.()
             this.worker.postMessage({ id, operation } satisfies JournalSqlReaderRequest)
           }
         })

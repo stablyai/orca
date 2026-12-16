@@ -7,9 +7,14 @@ import { z } from 'zod'
 import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
 import { parseWslUncPath, wslUncPathToLinux } from '../file-access/wsl-paths'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import {
+  WSL_MAPPED_DRIVE_ABSOLUTE as DRIVE_ABSOLUTE,
+  type WslMappedDrive,
+  wslMappedDrivePathToShare
+} from './wsl-mapped-drive-share-path'
 
-/** A drive letter mapped to a distro share; `share` may be a folder inside the distro. */
-export type WslMappedDrive = { letter: string; share: string }
+export type { WslMappedDrive } from './wsl-mapped-drive-share-path'
+export { wslMappedDrivePathToShare } from './wsl-mapped-drive-share-path'
 
 export const WslMappedDrivesSchema = lazyZodSchema(() =>
   z
@@ -26,32 +31,7 @@ export const WslMappedDrivesSchema = lazyZodSchema(() =>
     .max(26)
 )
 
-const DRIVE_ABSOLUTE = /^([A-Za-z]):[\\/]([\s\S]*)$/
 const DRIVE_FILE_URL = /^file:\/\/\/([A-Za-z]):(\/[^?#]*)?([?#][\s\S]*)?$/i
-
-/** `W:\home\x` -> `\\wsl.localhost\Ubuntu\home\x`; the tail keeps its case, which Linux needs. */
-export function wslMappedDrivePathToShare(value: string, drive: WslMappedDrive): string | null {
-  const match = DRIVE_ABSOLUTE.exec(value)
-  if (!match || match[1].toUpperCase() !== drive.letter.toUpperCase()) {
-    return null
-  }
-  const segments: string[] = []
-  for (const segment of match[2].split(/[\\/]+/)) {
-    if (segment === '' || segment === '.') {
-      continue
-    }
-    if (segment === '..') {
-      // Past the drive root names no folder of the share.
-      if (segments.pop() === undefined) {
-        return null
-      }
-      continue
-    }
-    segments.push(segment)
-  }
-  const share = drive.share.replace(/[\\/]+$/, '')
-  return segments.length > 0 ? `${share}\\${segments.join('\\')}` : share
-}
 
 /** The drive `path` sits on among `mappedDrives`; null for any other path. */
 export function wslMappedDriveOf(

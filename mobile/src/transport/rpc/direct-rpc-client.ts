@@ -1,7 +1,6 @@
 import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { ConnectOptions } from './direct-rpc-connect'
 import type { RpcClient } from './rpc-client-contract'
-import type { SendRequestOptions } from './unvalidated-rpc-request-port'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
 import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
 import { RpcClientConnectionState } from './rpc-client-connection-state'
@@ -15,9 +14,9 @@ import { RpcClientSocketCloseController } from './rpc-client-socket-close-contro
 import { RpcClientSocketFactory } from './rpc-client-socket-factory'
 import type { RpcClientSocketSession } from './rpc-client-socket-session'
 import { RpcClientStreamRegistry } from './rpc-client-stream-registry'
-import type { RpcStreamingListener, RpcStreamSubscribeOptions } from './rpc-client-stream-request'
 import {
   DECISIVE_PROBE_TIMEOUT_MS,
+  LAN_RESUME_PROBE_TIMEOUT_MS,
   livenessProbeFrame,
   LIVENESS_REQUEST_ID_PREFIX,
   RpcSessionLivenessWatchdog
@@ -139,23 +138,12 @@ export class DirectRpcClient implements RpcClient {
     this.openConnection()
   }
 
-  sendRequest = (
-    method: string,
-    params?: unknown,
-    options?: SendRequestOptions
-  ): Promise<RpcResponse> => this.requests.sendRequest(method, params, options)
+  sendRequest: RpcClient['sendRequest'] = (...args) => this.requests.sendRequest(...args)
 
-  subscribe = (
-    method: string,
-    params: unknown,
-    onData: RpcStreamingListener,
-    options?: RpcStreamSubscribeOptions
-  ): (() => void) => this.streams.subscribe(method, params, onData, options)
+  subscribe: RpcClient['subscribe'] = (...args) => this.streams.subscribe(...args)
 
-  updateTerminalSubscriptionViewport = (
-    terminal: string,
-    viewport: { cols: number; rows: number }
-  ): void => this.streams.updateTerminalViewport(terminal, viewport)
+  updateTerminalSubscriptionViewport: RpcClient['updateTerminalSubscriptionViewport'] = (...args) =>
+    this.streams.updateTerminalViewport(...args)
 
   getState = (): ConnectionState => this.connectionState.get()
 
@@ -185,17 +173,19 @@ export class DirectRpcClient implements RpcClient {
     }
     const state = this.getState()
     if (state === 'connected') {
-      if (this.livenessSession) {
-        if (reason === 'app-resume') {
-          this.liveness.probeAfterBackground(this.livenessSession)
-        } else {
-          const networkChange = reason === 'network-change'
-          this.liveness.probeNow(
-            this.livenessSession,
-            networkChange ? DECISIVE_PROBE_TIMEOUT_MS : null,
-            networkChange && this.tailnetEndpoint ? TAILNET_NETWORK_CHANGE_PROBE_LIMIT : 1
-          )
-        }
+      if (this.livenessSession && reason === 'app-resume') {
+        this.reconnect.noteConnectedAppResume()
+        this.liveness.probeAfterBackground(
+          this.livenessSession,
+          this.tailnetEndpoint ? DECISIVE_PROBE_TIMEOUT_MS : LAN_RESUME_PROBE_TIMEOUT_MS
+        )
+      } else if (this.livenessSession) {
+        const networkChange = reason === 'network-change'
+        this.liveness.probeNow(
+          this.livenessSession,
+          networkChange ? DECISIVE_PROBE_TIMEOUT_MS : null,
+          networkChange && this.tailnetEndpoint ? TAILNET_NETWORK_CHANGE_PROBE_LIMIT : 1
+        )
       }
       return
     }
@@ -219,10 +209,11 @@ export class DirectRpcClient implements RpcClient {
     if (reason !== 'focus' && dialing && isStaleForegroundDial(state, dialAgeMs, followUp)) {
       this.socketClose.forceClose(dialing, { scheduleReconnect: false })
     }
+    const currentState = this.getState()
     if (reason === 'app-resume') {
-      this.reconnect.noteAppResume(state === 'reconnecting')
+      this.reconnect.noteAppResume(currentState === 'reconnecting')
     }
-    if (this.getState() === 'reconnecting') {
+    if (currentState === 'reconnecting') {
       this.reconnect.redialNow(reason, followUp)
     }
   }
@@ -269,6 +260,7 @@ export class DirectRpcClient implements RpcClient {
 
   private handleRpcResponse(session: RpcClientSocketSession, response: RpcResponse): void {
     if (response.id.startsWith(LIVENESS_REQUEST_ID_PREFIX)) {
+      this.reconnect.clearConnectedAppResume()
       this.liveness.noteProbeReply(session, response.id)
       return
     }

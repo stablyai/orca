@@ -3,6 +3,7 @@ import {
   normalizeStatusBarUsageFormat
 } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
 import {
@@ -42,8 +43,7 @@ import {
 } from '../../../../../shared/workspace/status/workspace-statuses'
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
-import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
-import { getGroupByChoiceUpdate } from '../../../../../shared/workspace-view/workspace-view-options'
+import { createGroupPreferenceActions } from './collapsed-group-toggle'
 import { scheduleRemoteAntigravityUsageToggleSync } from './remote-antigravity-usage-toggle-sync'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
@@ -53,15 +53,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     sidebarBody: 'workspaces',
     setSidebarBody: (body) => set({ sidebarBody: body }),
 
-    groupBy: 'repo',
-    groupByHost: false,
-    // Why: group keys are mode-specific, so clear them on mode switch; host:<id> keys hold in every mode.
-    setGroupBy: (g) => {
-      const choice = getGroupByChoiceUpdate(g)
-      const collapsedGroups = [...get().collapsedGroups].filter((key) => key.startsWith('host:'))
-      window.api.ui.set({ ...choice, collapsedGroups }).catch(console.error)
-      set({ ...choice, collapsedGroups: new Set(collapsedGroups) })
-    },
+    ...createGroupPreferenceActions(set, get),
 
     sortBy: 'recent',
     setSortBy: (s) => set({ sortBy: s }),
@@ -116,6 +108,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setHideDetachedHeadWorkspaces: (v) => set({ hideDetachedHeadWorkspaces: v }),
     hideWorkspacesFromOtherDevices: false,
     setHideWorkspacesFromOtherDevices: (v) => set({ hideWorkspacesFromOtherDevices: v }),
+    hidePoppedOutWorkspaces: false,
+    setHidePoppedOutWorkspaces: (v) => set({ hidePoppedOutWorkspaces: v }),
     alwaysShowDefaultBranchWorkspace: true,
     setAlwaysShowDefaultBranchWorkspace: (v) => set({ alwaysShowDefaultBranchWorkspace: v }),
     ...createUiBotPreferenceActions(set, get),
@@ -188,18 +182,6 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),
 
     ...createAgentsViewPreferenceActions(set),
-
-    collapsedGroups: new Set<string>(),
-    toggleCollapsedGroup: (key) =>
-      set((s) => {
-        const next = toggleCollapsedGroupSet(s.collapsedGroups, key)
-        window.api.ui.set({ collapsedGroups: [...next] }).catch(console.error)
-        return { collapsedGroups: next }
-      }),
-    setCollapsedGroups: (keys) => {
-      set({ collapsedGroups: keys })
-      window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
-    },
 
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
@@ -305,6 +287,12 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       const normalized = normalizeStatusBarUsageFormat(format)
       window.api.ui.set({ statusBarUsageFormat: normalized }).catch(console.error)
       set({ statusBarUsageFormat: normalized })
+    },
+    usageMachine: null,
+    setUsageMachine: (machine) => {
+      const usageMachine = normalizeUsageMachine(machine)
+      window.api.ui.set({ usageMachine }).catch(console.error)
+      set({ usageMachine })
     },
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {

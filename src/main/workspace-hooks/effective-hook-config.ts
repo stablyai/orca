@@ -1,8 +1,13 @@
 import { getDefaultRepoHookSettings } from '../../shared/workspace-setup/repo-hook-settings-defaults'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
+import {
+  approvedOrcaHookContentHashes,
+  canUseRepoWideTrust
+} from '../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type {
   HookCommandSourcePolicy,
   OrcaHooks,
+  PersistedTrustedOrcaHooks,
   SetupRunPolicy
 } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -80,23 +85,92 @@ export function shouldRunSetupForCreate(
   return policy === 'run-by-default'
 }
 
+export type UnattendedSetupLaunch = {
+  decision: Extract<SetupDecision, 'run' | 'skip'>
+  approvedSetupHashes?: string[]
+  /** True when shared orca.yaml hooks were skipped solely because this repo has no recorded approval. */
+  skippedUnapprovedSharedHooks?: true
+}
+
+export type UnattendedSetupTrustContext = {
+  trustedOrcaHooks?: PersistedTrustedOrcaHooks
+  repos?: readonly { id: string }[]
+}
+
 /** Unattended creates (orchestration workers) cannot prompt to approve repo-supplied orca.yaml hooks.
- *  Without an explicit `--setup run`, skip shared hooks (matching automations) and only run
- *  user-configured local-only setup scripts when the project policy allows it. */
-export function resolveUnattendedSetupDecision(
+ *  Run shared hooks automatically only when the user already approved them (always-trust or hash-matched),
+ *  and always run user-configured local-only setup scripts when the project policy allows it. */
+export function resolveUnattendedSetupLaunch(
   repo: WorkspaceHookOwner,
-  requested?: SetupDecision
-): Extract<SetupDecision, 'run' | 'skip'> {
+  requested?: SetupDecision,
+  trust?: UnattendedSetupTrustContext
+): UnattendedSetupLaunch {
   if (requested === 'run' || requested === 'skip') {
-    return requested
+    return { decision: requested }
+  }
+  if (getEffectiveSetupRunPolicy(repo) !== 'run-by-default') {
+    return { decision: 'skip' }
   }
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(repo.hookSettings?.scripts.setup?.trim())
   })
-  if (policy !== 'local-only') {
-    return 'skip'
+  if (policy === 'local-only') {
+    return { decision: 'run' }
   }
-  return getEffectiveSetupRunPolicy(repo) === 'run-by-default' ? 'run' : 'skip'
+  const trustedHooks = trust?.trustedOrcaHooks
+  if (trustedHooks) {
+    if (canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id)) {
+      return { decision: 'run' }
+    }
+    const approvedSetupHashes = approvedOrcaHookContentHashes(trustedHooks, repo.id, 'setup')
+    if (approvedSetupHashes.length > 0) {
+      return { decision: 'run', approvedSetupHashes }
+    }
+  }
+  return { decision: 'skip', skippedUnapprovedSharedHooks: true }
+}
+
+export function resolveUnattendedSetupDecision(
+  repo: WorkspaceHookOwner,
+  requested?: SetupDecision,
+  trust?: UnattendedSetupTrustContext
+): Extract<SetupDecision, 'run' | 'skip'> {
+  return resolveUnattendedSetupLaunch(repo, requested, trust).decision
+}
+
+/** Safely read persisted hook trust from a runtime service; fails closed when UI state is unavailable. */
+export function readUnattendedSetupTrustContext(runtime: {
+  getUIState?: () => { trustedOrcaHooks?: PersistedTrustedOrcaHooks }
+  listRepos?: () => readonly { id: string }[]
+}): UnattendedSetupTrustContext | undefined {
+  try {
+    const trustedOrcaHooks = runtime.getUIState?.()?.trustedOrcaHooks
+    if (!trustedOrcaHooks) {
+      return undefined
+    }
+    return { trustedOrcaHooks, repos: runtime.listRepos?.() }
+  } catch {
+    return undefined
+  }
+}
+
+export function formatUnattendedSetupSkipWarning(args: {
+  hookFound?: boolean
+  state?: string
+  setupTrustMismatch?: boolean
+  skippedUnapprovedSharedHooks?: boolean
+}): string | undefined {
+  // Check mismatch first so command-only defaultTabs mismatches warn even without scripts.setup.
+  if (args.setupTrustMismatch) {
+    return 'Project setup hook in orca.yaml was skipped because its content changed since last approval; re-approve it in Orca or pass --setup run.'
+  }
+  if (!args.hookFound || args.state !== 'skipped') {
+    return undefined
+  }
+  if (args.skippedUnapprovedSharedHooks) {
+    return 'Project setup hook in orca.yaml was skipped because it has not been approved for this repository; approve it in Orca or pass --setup run.'
+  }
+  return undefined
 }
 
 export function getDefaultTabsLaunch(

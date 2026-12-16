@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react'
-import { MessageSquare, SquareTerminal } from 'lucide-react'
+import type { ReactNode, Ref } from 'react'
+import { ChevronDown, MessageSquare, SquareTerminal } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { cn } from '@/lib/class-names'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { Translate } from '@/i18n/use-translate'
 import type { AgentPickerSurface } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 /** Where an agent opens, as the field and its accessible name say it. */
@@ -27,7 +30,6 @@ export function AgentLaunchPickerTriggerLabel({
   /** Shown right-aligned and muted: where the agent opens. */
   surface?: AgentPickerSurface
 }) {
-  const t = useTranslate()
   return (
     <>
       {icon}
@@ -36,18 +38,99 @@ export function AgentLaunchPickerTriggerLabel({
         {detail ? <span className="text-muted-foreground"> · {detail}</span> : null}
       </span>
       {surface ? (
-        <span
-          className="flex shrink-0 items-center gap-1.5 text-muted-foreground"
-          aria-hidden="true"
-        >
+        <span className="flex shrink-0 items-center text-muted-foreground" aria-hidden="true">
           {surface === 'chat' ? (
             <MessageSquare className="size-3.5" />
           ) : (
             <SquareTerminal className="size-3.5" />
           )}
-          {agentSurfaceName(surface, t)}
         </span>
       ) : null}
     </>
+  )
+}
+
+export function AgentLaunchPickerTrigger({
+  triggerRef,
+  inline,
+  triggerName,
+  disabled,
+  open,
+  settled,
+  icon,
+  label,
+  detail,
+  muted,
+  surface,
+  isDefault = false,
+  onSetDefault,
+  onTriggerEnter,
+  onTypeahead
+}: {
+  triggerRef: Ref<HTMLButtonElement>
+  inline?: boolean
+  triggerName: string
+  disabled?: boolean
+  open: boolean
+  settled: boolean
+  icon: ReactNode
+  label: string
+  detail?: string
+  muted?: boolean
+  surface?: AgentPickerSurface
+  isDefault?: boolean
+  onSetDefault?: () => void
+  onTriggerEnter?: () => void
+  onTypeahead: (key: string) => void
+}) {
+  return (
+    <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={onSetDefault}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={triggerRef}
+          type="button"
+          data-agent-launch-picker-trigger="true"
+          // Why: the name carries the shown choice, as screen readers and voice control read it.
+          aria-label={inline ? undefined : triggerName}
+          variant="outline"
+          size={inline ? 'xs' : 'default'}
+          className={inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'}
+          disabled={disabled || !settled}
+          onKeyDown={(event) => {
+            if (open) {
+              return
+            }
+            if (event.key === 'Enter' && onTriggerEnter) {
+              event.preventDefault()
+              event.stopPropagation()
+              onTriggerEnter()
+              return
+            }
+            if (
+              settled &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey &&
+              event.key.length === 1 &&
+              /\S/.test(event.key)
+            ) {
+              event.preventDefault()
+              onTypeahead(event.key)
+            }
+          }}
+        >
+          <AgentLaunchPickerTriggerLabel
+            icon={icon}
+            label={label}
+            detail={detail}
+            muted={muted}
+            surface={surface}
+          />
+          <ChevronDown
+            className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
+          />
+        </Button>
+      </DropdownMenuTrigger>
+    </AgentDefaultContextMenu>
   )
 }

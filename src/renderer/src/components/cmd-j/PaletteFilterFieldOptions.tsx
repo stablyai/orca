@@ -122,12 +122,17 @@ export function PaletteFilterFieldOptions({
     inputRef.current?.focus()
   }, [group.field])
 
+  const getItemKey = useCallback(
+    (index: number) => ranked.ordered[index]?.id ?? index,
+    [ranked.ordered]
+  )
+
   const virtualizer = useVirtualizer({
     count: ranked.ordered.length,
     getScrollElement: () => scrollEl,
     estimateSize: () => FILTER_OPTION_ROW_HEIGHT,
     overscan: 8,
-    getItemKey: (index) => ranked.ordered[index]?.id ?? index
+    getItemKey
   })
 
   // Same wheel workaround as CommandList: Radix remove-scroll cancels wheel on portaled content.

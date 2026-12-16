@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, MemoryStick, Terminal } from 'lucide-react'
+import { Activity, AlertTriangle } from 'lucide-react'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -56,9 +56,8 @@ export function renderResourceUsageStatusTrigger(
                 aria-hidden="true"
               />
             ) : null}
-            <MemoryStick className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
-            <Terminal className="size-3 text-muted-foreground" />
-            <span className="text-[11px] tabular-nums text-muted-foreground">
+            <Activity className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
+            <span className="text-[11px] tabular-nums text-muted-foreground empty:hidden">
               {triggerSessionCount}
               {orphanCount > 0 && (
                 <span className="ml-0.5 text-status-warning-text">({orphanCount})</span>

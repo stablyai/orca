@@ -14,6 +14,7 @@ import {
   mayCheckFileLinkTargetUnprompted,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
+import { repoRootFileLinkHost } from './terminal-file-link-repo-root'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
@@ -74,12 +75,18 @@ export function openFilePathLinkAtBufferPosition(
   ) {
     return false
   }
+  // Why the cache: hovering the row asked which folders hold `.git`; a click cannot wait for it.
+  const repoRootHost =
+    readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host, deps.pathExistsCache) : null
   const links: ClickedFileLink[] = []
-  for (const [parsed, guess] of [
-    ...readings.links.map((link) => [link, false] as const),
-    ...readings.guesses.map((link) => [link, true] as const)
+  for (const [parsed, guess, resolveHost] of [
+    ...readings.links.map((link) => [link, false, host] as const),
+    ...readings.guesses.map((link) => [link, true, host] as const),
+    ...(repoRootHost
+      ? readings.repoRootGuesses.map((link) => [link, true, repoRootHost] as const)
+      : [])
   ]) {
-    const target = resolveFileLinkTarget(parsed, host)
+    const target = resolveFileLinkTarget(parsed, resolveHost)
     const cachedExists =
       target && deps.pathExistsCache
         ? readTerminalPathExistence(deps.pathExistsCache, target.cacheKey)
