@@ -18,7 +18,7 @@ export type NativeChatAppearanceSettings = {
 }
 
 export function nativeChatContentMaxWidth(width: NativeChatAppearanceSettings['width']): string {
-  return width === 'full' ? 'none' : width === 'wide' ? '60rem' : '46rem'
+  return width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem'
 }
 
 export type AgentDefaultSurface = 'chat' | 'terminal'

@@ -158,6 +158,7 @@ export const UNPACKED_CHUNK_PREFIX = 'node-'
 export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
+  { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
@@ -167,7 +168,6 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`, priority: 61.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
-  { name: `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`, priority: 60.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 60.6 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 60.5 },
@@ -209,6 +209,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`, priority: 22.4 },
   { name: 'packed-backend-runtime', priority: 22 },
   { name: 'main-startup', priority: 20 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`, priority: 19.9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`, priority: 19.8 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}boot`, priority: 19.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}deferred`, priority: 19.3 },
