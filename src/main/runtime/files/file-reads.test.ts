@@ -11,7 +11,9 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../shared/file-access/local-file-access'
+import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '../../../shared/document-preview/doc-preview-file-access'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { RuntimeFileAccess } from './file-access'
 import { RuntimeFileMutations } from './file-mutations'
 import { RuntimeFileReads } from './file-reads'
@@ -214,4 +216,213 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
       allowLinks
     )
   ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+})
+
+it('previews TaskFolder linked anchor entries and folder companions while keeping root secrets and external symlinks confined', async () => {
+  invalidateAuthorizedRootsCache()
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-doc-preview-task-folder-')))
+  installFakeAppEnvironment({ getPath: (name) => join(base, name) })
+
+  const anchorRoot = join(base, 'anchor-project')
+  const taskRoot = join(base, 'task-folder')
+  const companionRoot = join(base, 'shared-companion')
+  const outsideRoot = join(base, 'outside-secrets')
+  await Promise.all([
+    mkdir(join(anchorRoot, 'reports', 'run-1'), { recursive: true }),
+    mkdir(join(anchorRoot, 'loose', 'nested'), { recursive: true }),
+    mkdir(join(taskRoot, 'loose', 'nested'), { recursive: true }),
+    mkdir(companionRoot, { recursive: true }),
+    mkdir(outsideRoot, { recursive: true })
+  ])
+  await Promise.all([
+    writeFile(join(anchorRoot, '.env'), 'SECRET=1'),
+    writeFile(join(anchorRoot, 'root.html'), '<h1>root</h1>'),
+    writeFile(join(anchorRoot, 'reports', 'run-1', 'index.html'), '<h1>report</h1>'),
+    writeFile(join(anchorRoot, 'reports', 'run-1', 'chart.js'), 'export const x = 1'),
+    writeFile(join(anchorRoot, 'loose', 'nested', 'index.html'), '<h1>loose</h1>'),
+    writeFile(join(anchorRoot, 'loose', 'nested', 'style.css'), 'body{}'),
+    writeFile(join(taskRoot, 'loose', 'nested', 'local.js'), 'console.log(1)'),
+    writeFile(join(companionRoot, 'guide.html'), '<h1>guide</h1>'),
+    writeFile(join(companionRoot, 'guide.css'), 'h1{}'),
+    writeFile(join(outsideRoot, 'secret.txt'), 'TOP_SECRET')
+  ])
+
+  // Directory-symlinked anchor folder, per-file linked loose files, folder companion, and escape links.
+  await symlink(join(anchorRoot, 'reports'), join(taskRoot, 'reports'), 'junction')
+  await symlink(join(anchorRoot, 'root.html'), join(taskRoot, 'root.html'), 'file')
+  await symlink(join(anchorRoot, '.env'), join(taskRoot, '.env'), 'file')
+  await symlink(
+    join(anchorRoot, 'loose', 'nested', 'index.html'),
+    join(taskRoot, 'loose', 'nested', 'index.html'),
+    'file'
+  )
+  await symlink(
+    join(anchorRoot, 'loose', 'nested', 'style.css'),
+    join(taskRoot, 'loose', 'nested', 'style.css'),
+    'file'
+  )
+  await symlink(companionRoot, join(taskRoot, 'shared'), 'junction')
+  await symlink(join(anchorRoot, '.env'), join(anchorRoot, 'reports', 'run-1', 'leak-env'), 'file')
+  await symlink(
+    join(outsideRoot, 'secret.txt'),
+    join(anchorRoot, 'reports', 'run-1', 'leak-outside'),
+    'file'
+  )
+  await symlink(join(outsideRoot, 'secret.txt'), join(companionRoot, 'leak-outside'), 'file')
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveTaskFolderDocPreviewBoundaries reads only id, path, and kind.
+  const anchorRepo = {
+    id: 'repo-anchor',
+    path: anchorRoot,
+    kind: 'folder'
+  } as Repo
+  const store = partialRuntimeStore({
+    getRepos: () => [anchorRepo],
+    getRepo: (id) => (id === anchorRepo.id ? anchorRepo : undefined)
+  })
+  const reads = new RuntimeFileReads({
+    requireStore: () => store,
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveDocPreviewTarget reads only id, repoId, path, and taskFolder metadata.
+      worktree: {
+        id: 'repo-anchor::task',
+        repoId: anchorRepo.id,
+        path: taskRoot,
+        taskFolderRoot: taskRoot,
+        taskFolderMembers: [
+          {
+            memberId: 'm-shared',
+            displayName: 'shared',
+            kind: 'folder',
+            sourcePath: companionRoot,
+            checkoutPath: join(taskRoot, 'shared'),
+            relativePath: 'shared'
+          }
+        ]
+      } as ResolvedRuntimeFileWorktree,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  })
+
+  // 1. Directory-symlinked anchor report + sibling asset + chunk read succeed; escapes stay refused.
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'reports/run-1/index.html',
+      'reports/run-1/index.html',
+      'reports/run-1',
+      []
+    )
+  ).toEqual({ content: '<h1>report</h1>', isBinary: false })
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'reports/run-1/chart.js',
+      'reports/run-1/index.html',
+      'reports/run-1',
+      []
+    )
+  ).toEqual({ content: 'export const x = 1', isBinary: false })
+  expect(
+    await reads.readDocPreviewChunk(
+      'id:repo-anchor::task',
+      'reports/run-1/index.html',
+      'reports/run-1/index.html',
+      'reports/run-1',
+      [],
+      0,
+      15
+    )
+  ).toMatchObject({
+    contentBase64: Buffer.from('<h1>report</h1>').toString('base64'),
+    bytesRead: 15,
+    eof: true
+  })
+  await expect(
+    reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'reports/run-1/leak-env',
+      'reports/run-1/index.html',
+      'reports/run-1',
+      []
+    )
+  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+  await expect(
+    reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'reports/run-1/leak-outside',
+      'reports/run-1/index.html',
+      'reports/run-1',
+      []
+    )
+  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+
+  // 2. Per-file linked loose files inside real directories read both linked and local sibling assets.
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'loose/nested/index.html',
+      'loose/nested/index.html',
+      'loose/nested',
+      []
+    )
+  ).toEqual({ content: '<h1>loose</h1>', isBinary: false })
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'loose/nested/style.css',
+      'loose/nested/index.html',
+      'loose/nested',
+      []
+    )
+  ).toEqual({ content: 'body{}', isBinary: false })
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'loose/nested/local.js',
+      'loose/nested/index.html',
+      'loose/nested',
+      []
+    )
+  ).toEqual({ content: 'console.log(1)', isBinary: false })
+
+  // 3. Root-level linked HTML cannot implicitly read anchor root secrets until explicitly authorized.
+  expect(
+    await reads.readDocPreviewFile('id:repo-anchor::task', 'root.html', 'root.html', null, [])
+  ).toEqual({ content: '<h1>root</h1>', isBinary: false })
+  await expect(
+    reads.readDocPreviewFile('id:repo-anchor::task', '.env', 'root.html', null, [])
+  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+  expect(
+    await reads.readDocPreviewFile('id:repo-anchor::task', '.env', 'root.html', null, [''])
+  ).toEqual({ content: 'SECRET=1', isBinary: false })
+
+  // 4. Folder companion symlink reads entry and sibling asset while refusing external escapes.
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'shared/guide.html',
+      'shared/guide.html',
+      'shared',
+      []
+    )
+  ).toEqual({ content: '<h1>guide</h1>', isBinary: false })
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'shared/guide.css',
+      'shared/guide.html',
+      'shared',
+      []
+    )
+  ).toEqual({ content: 'h1{}', isBinary: false })
+  await expect(
+    reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'shared/leak-outside',
+      'shared/guide.html',
+      'shared',
+      []
+    )
+  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
 })

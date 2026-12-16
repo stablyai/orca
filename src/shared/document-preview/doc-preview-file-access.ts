@@ -1,6 +1,6 @@
 import { constants, type Stats } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { extname, join, relative, sep } from 'node:path'
 import { isBinaryBuffer } from '../file-preview/binary-buffer'
 import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
 import { IMAGE_FILE_MIME_TYPES } from '../file-preview/image-mime-types'
@@ -18,6 +18,10 @@ export const DOC_PREVIEW_FILE_CHANGED_MESSAGE =
 
 export type DocPreviewFileTarget = {
   boundaryPath: string
+  /** Additional workspace-owned boundary roots (e.g. TaskFolder folder companion sources). */
+  extraBoundaryPaths?: readonly string[]
+  /** Plain-folder project anchor mirrored into `boundaryPath` via TaskFolder loose-file symlinks. */
+  mirroredBoundaryPath?: string
   entryPath: string
   implicitRootPath: string | null
   authorizedRootPaths: string[]
@@ -87,33 +91,111 @@ export function isDocPreviewHtmlPath(filePath: string): boolean {
   return extension === '.html' || extension === '.htm'
 }
 
+function isInsideAnyBoundary(boundaries: readonly string[], candidate: string): boolean {
+  return boundaries.some((boundary) => isPathInsideOrEqual(boundary, candidate))
+}
+
+async function resolveMirroredDirectoryRoot(
+  canonicalBoundary: string,
+  canonicalMirroredBoundary: string | null,
+  canonicalDir: string,
+  allowBoundarySelf: boolean
+): Promise<string | null> {
+  if (!canonicalMirroredBoundary || !isPathInsideOrEqual(canonicalBoundary, canonicalDir)) {
+    return null
+  }
+  if (canonicalDir === canonicalBoundary) {
+    return allowBoundarySelf ? canonicalMirroredBoundary : null
+  }
+  const rel = relative(canonicalBoundary, canonicalDir)
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`)) {
+    return null
+  }
+  const mirrored = await realpath(join(canonicalMirroredBoundary, rel)).catch(() => null)
+  if (!mirrored || !isPathInsideOrEqual(canonicalMirroredBoundary, mirrored)) {
+    return null
+  }
+  if (!allowBoundarySelf && mirrored === canonicalMirroredBoundary) {
+    return null
+  }
+  return mirrored
+}
+
 export async function openAuthorizedDocPreviewTarget(
   request: DocPreviewFileTarget
 ): Promise<{ handle: FileHandle; canonicalTarget: string; stats: Stats }> {
-  const [canonicalBoundary, canonicalEntry, canonicalTarget, canonicalImplicitRoot] =
-    await Promise.all([
-      realpath(request.boundaryPath),
-      realpath(request.entryPath),
-      realpath(request.targetPath),
-      request.implicitRootPath === null ? Promise.resolve(null) : realpath(request.implicitRootPath)
-    ])
+  const [
+    canonicalBoundary,
+    canonicalMirroredRaw,
+    canonicalEntry,
+    canonicalTarget,
+    canonicalImplicitRoot
+  ] = await Promise.all([
+    realpath(request.boundaryPath),
+    request.mirroredBoundaryPath
+      ? realpath(request.mirroredBoundaryPath).catch(() => null)
+      : Promise.resolve(null),
+    realpath(request.entryPath),
+    realpath(request.targetPath),
+    request.implicitRootPath === null ? Promise.resolve(null) : realpath(request.implicitRootPath)
+  ])
+  const canonicalMirroredBoundary =
+    canonicalMirroredRaw && canonicalMirroredRaw !== canonicalBoundary ? canonicalMirroredRaw : null
+  const extraResolved = await Promise.all(
+    (request.extraBoundaryPaths ?? []).map((root) => realpath(root).catch(() => null))
+  )
+  const canonicalExtraBoundaries = [...new Set(extraResolved)].filter(
+    (root): root is string =>
+      root !== null && root !== canonicalBoundary && root !== canonicalMirroredBoundary
+  )
+  const canonicalBoundaries = [
+    canonicalBoundary,
+    ...(canonicalMirroredBoundary ? [canonicalMirroredBoundary] : []),
+    ...canonicalExtraBoundaries
+  ]
+  const implicitRootExclusions = new Set([
+    canonicalBoundary,
+    ...(canonicalMirroredBoundary ? [canonicalMirroredBoundary] : [])
+  ])
   const canonicalAuthorizedRoots = await Promise.all(
     request.authorizedRootPaths.map((root) => realpath(root))
   )
+  const [mirroredImplicitRoot, ...mirroredAuthorizedRoots] = await Promise.all([
+    canonicalImplicitRoot === null
+      ? Promise.resolve(null)
+      : resolveMirroredDirectoryRoot(
+          canonicalBoundary,
+          canonicalMirroredBoundary,
+          canonicalImplicitRoot,
+          false
+        ),
+    ...canonicalAuthorizedRoots.map((root) =>
+      resolveMirroredDirectoryRoot(canonicalBoundary, canonicalMirroredBoundary, root, true)
+    )
+  ])
+  const effectiveImplicitRoots = [
+    ...(canonicalImplicitRoot !== null ? [canonicalImplicitRoot] : []),
+    ...(mirroredImplicitRoot !== null ? [mirroredImplicitRoot] : [])
+  ]
+  const effectiveAuthorizedRoots = [
+    ...canonicalAuthorizedRoots,
+    ...mirroredAuthorizedRoots.filter((root): root is string => root !== null)
+  ]
 
   const entryAuthorized =
-    isPathInsideOrEqual(canonicalBoundary, canonicalEntry) && canonicalTarget === canonicalEntry
-  const implicitRootAuthorized =
-    canonicalImplicitRoot !== null &&
-    canonicalImplicitRoot !== canonicalBoundary &&
-    isPathInsideOrEqual(canonicalBoundary, canonicalImplicitRoot) &&
-    isPathInsideOrEqual(canonicalImplicitRoot, canonicalTarget)
-  const explicitRootAuthorized = canonicalAuthorizedRoots.some(
+    isInsideAnyBoundary(canonicalBoundaries, canonicalEntry) && canonicalTarget === canonicalEntry
+  const implicitRootAuthorized = effectiveImplicitRoots.some(
     (root) =>
-      isPathInsideOrEqual(canonicalBoundary, root) && isPathInsideOrEqual(root, canonicalTarget)
+      !implicitRootExclusions.has(root) &&
+      isInsideAnyBoundary(canonicalBoundaries, root) &&
+      isPathInsideOrEqual(root, canonicalTarget)
+  )
+  const explicitRootAuthorized = effectiveAuthorizedRoots.some(
+    (root) =>
+      isInsideAnyBoundary(canonicalBoundaries, root) && isPathInsideOrEqual(root, canonicalTarget)
   )
   if (
-    !isPathInsideOrEqual(canonicalBoundary, canonicalTarget) ||
+    !isInsideAnyBoundary(canonicalBoundaries, canonicalTarget) ||
     (!entryAuthorized && !implicitRootAuthorized && !explicitRootAuthorized)
   ) {
     throw authorizationError()
