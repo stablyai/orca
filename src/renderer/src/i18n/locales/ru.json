@@ -6073,6 +6073,8 @@
         "linearModeHasWorktree": "Есть рабочее пространство",
         "linearModeHasWorktreeTooltip": "Задачи Linear, связанные с рабочим пространством Orca",
         "linearEmptyHasWorktree": "Пока нет задач Linear, связанных с рабочим пространством Orca. Начните работу из задачи Linear, чтобы увидеть её здесь.",
+        "linearDueDate": "Срок — {{date}}",
+        "linearOverdue": "Просрочено · {{date}}",
         "linearOpenAttachedWorkspace": "Открыть рабочее пространство для {{value0}}",
         "linearWorktreesColumn": "Рабочие пространства",
         "jiraBoardEmptyColumn": "Нет задач",

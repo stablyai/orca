@@ -5488,6 +5488,8 @@
         "linearModeHasWorktree": "Avec espace de travail",
         "linearModeHasWorktreeTooltip": "Tickets Linear liés à un espace de travail Orca",
         "linearEmptyHasWorktree": "Aucun ticket Linear n'est encore lié à un espace de travail Orca. Démarrez le travail depuis une issue Linear pour le voir ici.",
+        "linearDueDate": "Échéance le {{date}}",
+        "linearOverdue": "En retard · {{date}}",
         "linearOpenAttachedWorkspace": "Ouvrir l'espace de travail attaché à {{value0}}",
         "linearWorktreesColumn": "Espaces de travail",
         "jiraColumnsPicker": "Colonnes",

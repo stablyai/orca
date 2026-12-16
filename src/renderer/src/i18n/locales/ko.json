@@ -4772,6 +4772,8 @@
         "linearModeHasWorktree": "워크스페이스 있음",
         "linearModeHasWorktreeTooltip": "Orca 워크스페이스에 연결된 Linear 티켓",
         "linearEmptyHasWorktree": "아직 Orca 워크스페이스에 연결된 Linear 티켓이 없습니다. Linear 이슈에서 작업을 시작하면 여기에 표시됩니다.",
+        "linearDueDate": "마감일 {{date}}",
+        "linearOverdue": "기한 초과 · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}}에 연결된 워크스페이스 열기",
         "linearWorktreesColumn": "워크스페이스",
         "jiraSortAscending": "오름차순",

@@ -5850,6 +5850,8 @@
         "linearModeHasWorktree": "Çalışma Alanı Var",
         "linearModeHasWorktreeTooltip": "Bir Orca çalışma alanına bağlı Linear kayıtları",
         "linearEmptyHasWorktree": "Henüz bir Orca çalışma alanına bağlı Linear sorunu yok. Burada görmek için bir Linear sorunu üzerinden çalışmaya başlayın.",
+        "linearDueDate": "Son tarih {{date}}",
+        "linearOverdue": "Gecikmiş · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}} öğesine bağlı çalışma alanını aç",
         "linearWorktreesColumn": "Çalışma Alanları",
         "jiraBoardEmptyColumn": "Sorun yok",

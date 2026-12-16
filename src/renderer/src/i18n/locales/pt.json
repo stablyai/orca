@@ -18823,6 +18823,8 @@
         "linearModeHasWorktree": "Tem Espaço de Trabalho",
         "linearModeHasWorktreeTooltip": "Tickets do Linear vinculados a um espaço de trabalho do Orca",
         "linearEmptyHasWorktree": "Ainda não há tickets do Linear vinculados a um espaço de trabalho do Orca. Comece a trabalhar a partir de uma issue do Linear para vê-la aqui.",
+        "linearDueDate": "Vence em {{date}}",
+        "linearOverdue": "Em atraso · {{date}}",
         "linearOpenAttachedWorkspace": "Abrir espaço de trabalho anexado a {{value0}}",
         "linearWorktreesColumn": "Espaços de Trabalho",
         "linearLoginUnreadableTitle": "Reconectar Linear",

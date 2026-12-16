@@ -5851,6 +5851,8 @@
         "linearModeHasWorktree": "Mit Arbeitsbereich",
         "linearModeHasWorktreeTooltip": "Mit einem Orca-Arbeitsbereich verknüpfte Linear-Issues",
         "linearEmptyHasWorktree": "Es sind noch keine Linear-Issues mit einem Orca-Arbeitsbereich verknüpft. Die Arbeit aus einem Linear-Issue starten, damit es hier erscheint.",
+        "linearDueDate": "Fällig am {{date}}",
+        "linearOverdue": "Überfällig · {{date}}",
         "linearOpenAttachedWorkspace": "Mit {{value0}} verknüpften Arbeitsbereich öffnen",
         "linearWorktreesColumn": "Arbeitsbereiche",
         "jiraBoardEmptyColumn": "Keine Issues",

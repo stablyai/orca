@@ -4772,6 +4772,8 @@
         "linearModeHasWorktree": "ワークスペースあり",
         "linearModeHasWorktreeTooltip": "Orca ワークスペースにリンクされた Linear チケット",
         "linearEmptyHasWorktree": "Orca ワークスペースにリンクされた Linear チケットはまだありません。Linear の Issue から作業を開始すると、ここに表示されます。",
+        "linearDueDate": "期限 {{date}}",
+        "linearOverdue": "期限超過 · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}} にリンクされたワークスペースを開く",
         "linearWorktreesColumn": "ワークスペース",
         "jiraSortAscending": "昇順",

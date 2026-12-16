@@ -5851,6 +5851,8 @@
         "linearModeHasWorktree": "有工作區",
         "linearModeHasWorktreeTooltip": "已關聯 Orca 工作區的 Linear 工單",
         "linearEmptyHasWorktree": "還沒有關聯到 Orca 工作區的 Linear 工單。從 Linear 議題開始工作後會顯示在這裡。",
+        "linearDueDate": "{{date}} 截止",
+        "linearOverdue": "已逾期 · {{date}}",
         "linearOpenAttachedWorkspace": "開啟關聯到 {{value0}} 的工作區",
         "linearWorktreesColumn": "工作區",
         "jiraBoardEmptyColumn": "沒有議題",
