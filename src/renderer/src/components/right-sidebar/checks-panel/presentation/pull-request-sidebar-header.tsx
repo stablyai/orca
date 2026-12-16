@@ -134,7 +134,7 @@ export function PullRequestSidebarHeader(props: {
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="-ml-[3px] inline-flex min-w-0 flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="-ml-[3px] inline-flex min-w-fit flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @[288px]:min-w-0"
                 aria-label={headerLinkTooltip}
                 onClick={model.handleOpenPR}
               >

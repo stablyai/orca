@@ -220,7 +220,7 @@ export function ChecksPanelActiveContent({
         },
         activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
           unresolvedCommentGroups.length > 0 && {
-            label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
+            label: t('pullRequestSidebar.addressWithAgent', 'Address with AI'),
             busy: false,
             disabled: Boolean(resolveCommentsWithAIDisabledReason),
             disabledReason: resolveCommentsWithAIDisabledReason,

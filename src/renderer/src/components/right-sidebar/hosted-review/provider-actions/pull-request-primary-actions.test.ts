@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { formatPullRequestHeaderAge } from '../../checks-panel/presentation/pull-request-sidebar-header'
 import { selectPullRequestAiActions, shouldUseAutoMergePrimary } from './HostedReviewStateActions'
+import {
+  PULL_REQUEST_HEADER_MAX_ACTION_CHARS,
+  resolvePullRequestHeaderMergeAction
+} from './use-pull-request-header-actions'
 
 const ai = (label: string, d = false) => ({ label, busy: false, disabled: d, onClick: () => {} })
 
@@ -22,5 +26,78 @@ describe('PR sidebar primary actions and header age', () => {
     expect(formatPullRequestHeaderAge('2026-12-15T11:31:00Z', now)).toBe('29m ago')
     expect(formatPullRequestHeaderAge('2026-12-09T12:00:00Z', now)).toBe('6d ago')
     expect(formatPullRequestHeaderAge(null, now)).toBeNull()
+  })
+
+  it('keeps header merge label short across auto-merge and queue states without disabling on click', () => {
+    const base = {
+      merging: false,
+      mergeTooltip: 'Checks pending',
+      autoMergeTooltip: 'GitHub auto-merge is enabled for this pull request',
+      isQueueReady: false,
+      hasAiBlocker: false,
+      mergeQueueRequired: false,
+      hasPendingChecks: true
+    }
+    expect(
+      resolvePullRequestHeaderMergeAction({
+        ...base,
+        directMergeAvailable: false,
+        autoMergeActionKind: 'enable'
+      })
+    ).toEqual({ label: 'Merge', useAutoMerge: true, disabled: false, tooltip: 'Checks pending' })
+    expect(
+      resolvePullRequestHeaderMergeAction({
+        ...base,
+        directMergeAvailable: false,
+        autoMergeActionKind: 'disable'
+      })
+    ).toEqual({
+      label: 'Merge',
+      useAutoMerge: false,
+      disabled: true,
+      tooltip: 'GitHub auto-merge is enabled for this pull request'
+    })
+    expect(
+      resolvePullRequestHeaderMergeAction({
+        ...base,
+        directMergeAvailable: true,
+        autoMergeActionKind: 'disable',
+        hasPendingChecks: false
+      })
+    ).toEqual({ label: 'Merge', useAutoMerge: false, disabled: false, tooltip: 'Checks pending' })
+    expect(
+      resolvePullRequestHeaderMergeAction({
+        ...base,
+        directMergeAvailable: false,
+        autoMergeActionKind: 'enable',
+        isQueueReady: true,
+        mergeQueueRequired: true,
+        hasPendingChecks: false
+      })
+    ).toEqual({ label: 'Merge', useAutoMerge: true, disabled: false, tooltip: 'Checks pending' })
+    expect(
+      resolvePullRequestHeaderMergeAction({
+        ...base,
+        merging: true,
+        directMergeAvailable: true,
+        autoMergeActionKind: null
+      }).label
+    ).toBe('Working...')
+
+    const inlineLabels = [
+      'Merge',
+      'Working...',
+      'Mark ready',
+      'Leave queue',
+      'Queued',
+      'Resolve with AI',
+      'Fix with AI',
+      'Address with AI',
+      'Delete Workspace',
+      'Remove Project'
+    ]
+    for (const label of inlineLabels) {
+      expect(label.length).toBeLessThanOrEqual(PULL_REQUEST_HEADER_MAX_ACTION_CHARS)
+    }
   })
 })
