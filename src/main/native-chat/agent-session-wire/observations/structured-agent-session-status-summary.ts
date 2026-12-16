@@ -1,7 +1,8 @@
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
-  structuredAgentSessionRuntimePermission
+  structuredAgentSessionRuntimePermission,
+  structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
@@ -75,6 +76,7 @@ export function structuredAgentSessionStatusSummary({
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
+  const steering = session.child ? structuredAgentSessionRuntimeSteering(session.child) : undefined
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   return {
     sessionId,
@@ -101,6 +103,7 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(model ? { model } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
+    ...(steering ? { steering } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
     ...(session.child?.permissionMode
       ? {
@@ -112,6 +115,9 @@ export function structuredAgentSessionStatusSummary({
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
+    ...(record?.stagedTargetSelection
+      ? { stagedTargetSelection: record.stagedTargetSelection }
+      : {}),
     ...childWork,
     ...(providerSession ? { providerSession } : {}),
     ...(launchDirectory ? { launchDirectory } : {}),
@@ -196,6 +202,7 @@ export function renamedStructuredStatusSummary(
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
+    stagedTargetSelection: prevStagedTargetSelection,
     ...rest
   } = previous
   const model = record
@@ -209,6 +216,7 @@ export function renamedStructuredStatusSummary(
       ? record.options.interactionMode
       : undefined
     : prevInteractionMode
+  const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
   const summary: AgentSessionStatusSummary = {
     ...rest,
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
@@ -217,7 +225,8 @@ export function renamedStructuredStatusSummary(
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
-    ...(interactionMode ? { interactionMode } : {})
+    ...(interactionMode ? { interactionMode } : {}),
+    ...(stagedTargetSelection ? { stagedTargetSelection } : {})
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
 }
@@ -242,6 +251,7 @@ export function releasedStructuredStatusSummary(
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
+    steering: _steering,
     ...retained
   } = previous
   return { ...retained, runtimePermission: null }

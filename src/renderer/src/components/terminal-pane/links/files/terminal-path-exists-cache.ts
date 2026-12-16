@@ -34,6 +34,16 @@ export function readTerminalPathExistence(
   return readRecentPathAnswer(cache, key)?.exists
 }
 
+/** Like readTerminalPathExistence, but tells a "missing" answer past its lifetime from no answer. */
+export function readTerminalPathExistenceOrExpiry(
+  cache: TerminalPathExistsCache,
+  key: string,
+  now: number = Date.now()
+): boolean | 'expired-missing' | undefined {
+  const exists = readTerminalPathExistence(cache, key, now)
+  return exists === undefined && cache.has(key) ? 'expired-missing' : exists
+}
+
 export function writeTerminalPathExistence(
   cache: TerminalPathExistsCache,
   key: string,

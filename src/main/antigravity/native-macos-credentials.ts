@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
+import { runProcessSpecOnPosixWorkerStrict } from '../git/command-runner/process-capture/strict-posix-worker-run'
 import { runProcess } from '@orca/process-host'
 import {
   decodeAntigravityKeychainValue,
@@ -10,6 +11,10 @@ import {
 import { ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { markPublishedError } from './native-file-credential-stage'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import {
+  antigravityKeyringAccountForSlot,
+  type AntigravityCredentialSlot
+} from './native-credential-slot'
 
 function requireMacOS(): void {
   if (process.platform !== 'darwin') {
@@ -19,6 +24,12 @@ function requireMacOS(): void {
 
 // Attribute reads raise no dialog, so they answer quickly or not at all.
 const ATTRIBUTE_READ_WAIT_MS = 3000
+
+const strictProbeRunner = new AsyncLocalStorage<true>()
+
+export function withStrictMacOSProbeRunner<T>(operation: () => Promise<T>): Promise<T> {
+  return strictProbeRunner.run(true, operation)
+}
 
 const briefAccess = new AsyncLocalStorage<true>()
 
@@ -39,10 +50,11 @@ async function runSecurity(
   args: string[],
   timeoutMs: number,
   input?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  strict = false
 ) {
   try {
-    return await runProcess({
+    return await (strict ? runProcessSpecOnPosixWorkerStrict : runProcess)({
       program: '/usr/bin/security',
       args,
       input,
@@ -61,7 +73,14 @@ export type AntigravityMacOSCredentialTarget = {
   account: string
   keychainPath?: string
 }
-const nativeTarget: AntigravityMacOSCredentialTarget = { service: 'gemini', account: 'antigravity' }
+export const macosCredentialTargetForSlot = (
+  slot: AntigravityCredentialSlot
+): AntigravityMacOSCredentialTarget => ({
+  service: 'gemini',
+  account: antigravityKeyringAccountForSlot(slot)
+})
+const nativeTarget = macosCredentialTargetForSlot('legacy')
+const UNIFIED_ACCOUNT = antigravityKeyringAccountForSlot('unified')
 
 // security exits with the low byte of the Security framework status.
 const ITEM_NOT_FOUND = 44 // errSecItemNotFound
@@ -99,10 +118,11 @@ function readFailure(result: Awaited<ReturnType<typeof runProcess>>): Error {
 
 /** agy's keychain item as its attributes describe it, read without the secret so macOS asks for no
  *  access. `fingerprint` hashes all attributes (changes on `mdat` for any rewrite, including token
- *  refreshes); `createdAt` (`cdat`) changes only when the keychain item is recreated (new login). */
+ *  refreshes); `createdAt` changes only when the keychain item is recreated. */
 export type AntigravityKeychainRevision = {
   fingerprint: string
-  /** Item creation timestamp (`cdat`, UTC `YYYYMMDDHHMMSSZ`); stays stable across in-place token refreshes. */
+  /** Opaque creation key for the slot's item: bare `cdat` for legacy, `unified:<cdat>` for unified.
+   *  An in-place update, token refresh or sign-in alike, may keep it. */
   createdAt?: string
   /** `mdat` counts whole seconds, so another write before this time keeps the fingerprint. */
   stableFrom: number
@@ -146,7 +166,9 @@ async function readMacOSKeychainLock(
   signal?: AbortSignal
 ): Promise<'unlocked' | 'locked' | 'timeout'> {
   try {
-    const result = await runProcess({
+    const result = await (
+      strictProbeRunner.getStore() ? runProcessSpecOnPosixWorkerStrict : runProcess
+    )({
       program: '/usr/bin/osascript',
       args: [
         '-l',
@@ -168,22 +190,28 @@ async function readMacOSKeychainLock(
   }
 }
 
+const attributeArgs = ({ service, account, keychainPath }: AntigravityMacOSCredentialTarget) => [
+  'find-generic-password',
+  '-s',
+  service,
+  '-a',
+  account,
+  ...(keychainPath ? [keychainPath] : [])
+]
+
 /** Null when there is no item. */
 export async function readAntigravityMacOSCredentialRevision(
-  target = nativeTarget
+  target = nativeTarget,
+  signal?: AbortSignal
 ): Promise<AntigravityKeychainRevision | null> {
   requireMacOS()
   const startedAt = Date.now()
   const result = await runSecurity(
-    [
-      'find-generic-password',
-      '-s',
-      target.service,
-      '-a',
-      target.account,
-      ...(target.keychainPath ? [target.keychainPath] : [])
-    ],
-    ATTRIBUTE_READ_WAIT_MS
+    attributeArgs(target),
+    ATTRIBUTE_READ_WAIT_MS,
+    undefined,
+    signal,
+    strictProbeRunner.getStore() || Boolean(signal && process.versions.electron)
   )
   if (!result.timedOut && !result.signal && !result.outputTruncated) {
     if (result.code === ITEM_NOT_FOUND) {
@@ -191,7 +219,8 @@ export async function readAntigravityMacOSCredentialRevision(
     }
     if (result.code === 0 && result.stdout) {
       const stable = stableFrom(result.stdout)
-      const createdAt = CDAT.exec(result.stdout)?.[1]
+      const cdat = CDAT.exec(result.stdout)?.[1]
+      const createdAt = cdat && target.account === UNIFIED_ACCOUNT ? `unified:${cdat}` : cdat
       return {
         fingerprint: createHash('sha256').update(result.stdout).digest('hex'),
         ...(createdAt ? { createdAt } : {}),
@@ -217,17 +246,11 @@ export async function readAntigravityMacOSCredentialPresence(
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
     result = await runSecurity(
-      [
-        'find-generic-password',
-        '-s',
-        target.service,
-        '-a',
-        target.account,
-        ...(target.keychainPath ? [target.keychainPath] : [])
-      ],
+      attributeArgs(target),
       ATTRIBUTE_READ_WAIT_MS,
       undefined,
-      signal
+      signal,
+      strictProbeRunner.getStore()
     )
   } catch {
     return 'timeout'
