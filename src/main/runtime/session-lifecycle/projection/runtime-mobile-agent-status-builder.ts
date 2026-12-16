@@ -30,7 +30,7 @@ import {
   terminalTitleBlocksExplicitAgentStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
-type RuntimeMobileAgentStatusHost = {
+export type RuntimeMobileAgentStatusHost = {
   getPaneKey(tab: RuntimeMobileSessionTerminalTab): string
   getLeaf(tab: RuntimeMobileSessionTerminalTab): RuntimeLeafRecord | null
   getTrackedTitle(ptyId: string | null): string | null
@@ -277,6 +277,16 @@ export function buildRuntimeMobileAgentStatus(
     state === 'done'
       ? restatedShownDone(shownSegment, pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null)
       : null
+  // Why: a restated end is the shown turn's, so it names that turn's agent even once its hook row
+  // ages past freshness and no longer names the pane's owner; clients read it as agent evidence.
+  // A session-only row outlives its agent, so an ended pane still names none.
+  const statedAgentType =
+    agentType ??
+    (restatedDone &&
+    shownSegment &&
+    !('providerSessionOnly' in shownSegment && shownSegment.providerSessionOnly)
+      ? ('payload' in shownSegment ? shownSegment.payload : shownSegment).agentType
+      : undefined)
   // Why: a title Done that no working status ended, title or hook, is an agent starting or leaving at rest; clients never announce a boundary.
   // A stale-spinner clear is no turn end either, as host push already treats it.
   const shownState =
@@ -296,7 +306,7 @@ export function buildRuntimeMobileAgentStatus(
       ...(atRest ? { sessionBoundary: true } : {}),
       paneKey,
       ...(terminalHandle ? { terminalHandle } : {}),
-      ...(agentType ? { agentType } : {}),
+      ...(statedAgentType ? { agentType: statedAgentType } : {}),
       // An idle session outlives hook freshness, but a shell title means the agent has quit (#26191).
       ...(agentType &&
       hookRow.model?.agentType === agentType &&
