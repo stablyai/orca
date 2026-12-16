@@ -5198,7 +5198,9 @@
       "planUpdated": "plan updated",
       "tool": "1 tool",
       "tools": "{{value0}} tools",
-      "failed": "{{value0}} failed"
+      "failed": "{{value0}} failed",
+      "worker": "1 worker",
+      "workers": "{{value0}} workers"
     },
     "toolSheet": {
       "failed": "Failed",
