@@ -125,7 +125,7 @@ export function createDictationDictionary(
   const dictionary: Dictionary = { byKey, longestKey, keyEnds }
   return (text) => {
     for (const [alias, term] of unspacedAliases) {
-      text = text.split(alias).join(term)
+      if (text.includes(alias)) text = text.split(alias).join(term)
     }
     return byKey.size > 0 ? replaceWordRuns(text, dictionary, nearMiss) : text
   }
