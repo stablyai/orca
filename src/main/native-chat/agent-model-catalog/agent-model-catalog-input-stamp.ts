@@ -7,6 +7,7 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { agentModelCatalogScriptEntry } from './agent-model-catalog-script-entry'
+import { agentModelCatalogStampEnv } from './agent-model-catalog-stamp-env'
 import {
   fileIdentity,
   resolveCommandPaths,
@@ -19,8 +20,6 @@ import {
 export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
 const MAX_WRAPPER_BYTES = 4096
 const PACKAGE_SUBDIRS = new Set(['bundle', 'dist', 'bin', 'lib', 'cli', 'build', 'out'])
-const CATALOG_ENV =
-  /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
 
 const wrapperTargetCache = new BoundedMap<string, string | null>({ maxEntries: 64 })
 
@@ -277,6 +276,8 @@ export async function agentModelCatalogInputStamp(input: {
   prefixArgs?: readonly string[]
   cwd: string
   env: NodeJS.ProcessEnv
+  /** Project env defaults can affect a listing even under names outside the provider allowlist. */
+  extraEnv?: Readonly<Record<string, string>>
   configFiles?: readonly string[]
   referencedFileFor?: (bytes: Buffer) => string | undefined
   credentialFiles?: readonly string[]
@@ -285,9 +286,7 @@ export async function agentModelCatalogInputStamp(input: {
   inspectInstallPackage?: boolean
 }): Promise<string> {
   const { executable, script } = await resolveCommandPaths(input)
-  const env = Object.entries(input.env)
-    .filter(([key]) => CATALOG_ENV.test(key))
-    .sort(([left], [right]) => left.localeCompare(right))
+  const env = agentModelCatalogStampEnv(input.env, input.extraEnv)
   const executableIdentity = await fileIdentity(executable)
   const scriptIdentity = script ? await fileIdentity(script) : null
   const entryIdentity = script ? scriptIdentity : executableIdentity

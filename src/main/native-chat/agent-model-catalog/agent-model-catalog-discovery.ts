@@ -23,6 +23,13 @@ export type AgentModelCatalogResolvedProbe = {
   ) => Promise<AgentModelCatalogSuccess>
 }
 
+export type AgentModelCatalogProbeContext = {
+  projectId?: string
+  executionHostId?: string
+  /** Project env defaults for the listing; explicit launch settings still win. */
+  projectEnv?: Readonly<Record<string, string>>
+}
+
 /** Recover reruns shell lookup after a miss; snapshot and saved never do. */
 export type AgentModelCatalogLookup = 'saved' | 'snapshot' | 'recover'
 
@@ -35,6 +42,7 @@ export type AgentModelCatalogProbe = ((
     selectedModels?: readonly string[]
     operation?: StructuredAgentResolutionOperation
     publish?: AgentModelCatalogProgress
+    context?: AgentModelCatalogProbeContext
   }
 ) => Promise<AgentModelCatalogSuccess>) & {
   resolveLegacy?: (
@@ -48,7 +56,8 @@ export type AgentModelCatalogProbe = ((
     lookup?: AgentModelCatalogLookup,
     operation?: StructuredAgentResolutionOperation,
     /** Where a chat would launch, for resolving the executable; the listing still runs in `cwd`. */
-    launchDirectory?: string
+    launchDirectory?: string,
+    context?: AgentModelCatalogProbeContext
   ) => Promise<AgentModelCatalogResolvedProbe>
 }
 

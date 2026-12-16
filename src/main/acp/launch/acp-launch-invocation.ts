@@ -22,6 +22,8 @@ export type AcpLaunchInvocationDeps = {
   operation?: StructuredAgentResolutionOperation
   /** Reread per acquisition. */
   resolveEnvironment: () => Promise<Record<string, string>>
+  /** Project env defaults laid under the resolved environment. */
+  projectEnv?: Readonly<Record<string, string>>
   resolveLaunchEnv?: (agent: string) => Record<string, string>
   /** Reread per acquisition; absent uses the stock command. */
   resolveCommandSettings?: () => AcpLaunchSettings

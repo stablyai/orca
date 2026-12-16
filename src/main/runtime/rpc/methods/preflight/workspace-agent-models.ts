@@ -25,9 +25,22 @@ export function readWorkspaceAgentModels(
         )
       }
       // A catalog read with an unresolved folder can return the host account's models.
-      const workspacePath = await ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(
-        `id:${params.worktreeId}`
-      )
+      const selector = `id:${params.worktreeId}`
+      const location =
+        typeof ctx.runtime.resolveStructuredAgentCatalogLocation === 'function'
+          ? await ctx.runtime.resolveStructuredAgentCatalogLocation(selector)
+          : await ctx.runtime
+              .resolveStructuredAgentCatalogWorkspacePath(selector)
+              .then((workspacePath) =>
+                workspacePath === null
+                  ? null
+                  : {
+                      workspacePath,
+                      workspaceId: params.worktreeId,
+                      executionHostId: 'local' as const
+                    }
+              )
+      const workspacePath = location?.workspacePath ?? null
       if (!workspacePath || workspacePath !== path) {
         throw new OrchestrationError(
           'resource_server_mismatch',
@@ -40,9 +53,17 @@ export function readWorkspaceAgentModels(
         throw new OrchestrationError(refusal.code, refusal.message, refusal.data)
       }
       const catalog = await ctx.runtime.structuredAgentModelCatalog()
-      return catalog
-        ? catalog.read({ agent, workspacePath, waitForListing: true, progress: false })
-        : { origin: 'unknown' }
+      if (!catalog || !location) {
+        return { origin: 'unknown' }
+      }
+      return catalog.read({
+        agent,
+        workspacePath,
+        workspaceId: location.workspaceId,
+        executionHostId: location.executionHostId,
+        waitForListing: true,
+        progress: false
+      })
     }
   )
 }

@@ -94,6 +94,9 @@ export async function modelCatalogHostDeps(input: {
       getRecord: (id) => input.store.getRecord(id) ?? undefined,
       drivesRecord: (record) => agentDrivesSession(input.agents, record),
       resolveAccountHome: deps.resolveAgentAccountHome,
+      ...(deps.resolveProjectEnvironment
+        ? { resolveProjectEnvironment: deps.resolveProjectEnvironment }
+        : {}),
       ...structuredAgentModelCatalogAccountReads(input.host),
       recordWorkspacePath: async (record) =>
         agentSessionPinnedLaunchDirectory(record) ??

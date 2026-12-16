@@ -5,7 +5,8 @@ import {
   isNativeLocalLocation,
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId,
-  getRepoExecutionHostId
+  getRepoExecutionHostId,
+  type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -277,19 +278,36 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return worktree ? this.runtimeFileTargetForWorktree(worktree) : null
   }
 
-  /** The folder a model catalog read may inspect for project settings; null when the selected
-   *  workspace is not a native local directory or names no single workspace. */
-  async resolveStructuredAgentCatalogWorkspacePath(selector: string): Promise<string | null> {
+  /** The workspace a model catalog read names: its local folder (when inspectable), workspace id
+   *  for project env lookup, and execution host for cache scoping. */
+  async resolveStructuredAgentCatalogLocation(selector: string): Promise<{
+    workspacePath: string | null
+    workspaceId: string
+    executionHostId: ExecutionHostId
+  } | null> {
     try {
       const target = isFloatingWorkspaceSelector(selector)
         ? await this.resolveRuntimeFileTarget(selector)
         : this.structuredAgentCatalogTarget(selector)
-      return target && isNativeLocalLocation(this.structuredAgentSessionLocationForTarget(target))
-        ? target.worktree.path
-        : null
+      if (!target) {
+        return null
+      }
+      return {
+        workspacePath: isNativeLocalLocation(this.structuredAgentSessionLocationForTarget(target))
+          ? target.worktree.path
+          : null,
+        workspaceId: target.worktree.id,
+        executionHostId: target.executionHostId
+      }
     } catch {
       return null
     }
+  }
+
+  /** The folder a model catalog read may inspect for project settings; null when the selected
+   *  workspace is not a native local directory or names no single workspace. */
+  async resolveStructuredAgentCatalogWorkspacePath(selector: string): Promise<string | null> {
+    return (await this.resolveStructuredAgentCatalogLocation(selector))?.workspacePath ?? null
   }
 
   /** Where a structured chat here would run, from the same target as its location. */

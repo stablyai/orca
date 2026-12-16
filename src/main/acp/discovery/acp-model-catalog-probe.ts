@@ -7,14 +7,13 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type {
   AgentModelCatalogProgress,
   AgentModelCatalogProbe,
-  AgentModelCatalogLookup
+  AgentModelCatalogLookup,
+  AgentModelCatalogProbeContext
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
@@ -34,9 +33,8 @@ import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingAccount } from './acp-listing-account'
-import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
-import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
+import { resolveAcpModelCatalogListingInput } from './acp-model-catalog-listing-inputs'
 import {
   readSessionModels,
   type AcpModelCatalogConnection,
@@ -72,37 +70,30 @@ export function createAcpModelCatalogProbe(
     accountHome: Parameters<AgentModelCatalogProbe>[0],
     workspace: string,
     lookup: AgentModelCatalogLookup = 'recover',
-    operation?: StructuredAgentResolutionOperation
+    operation?: StructuredAgentResolutionOperation,
+    _launchDirectory?: string,
+    context?: AgentModelCatalogProbeContext
   ) => {
-    assertStructuredAgentResolutionCurrent(operation)
-    // A host install can list differently from Orca's managed one, so the account picks the spec.
-    const accountSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
-    const discovery = accountSpec.modelDiscovery
-    if (discovery.kind === 'unavailable') {
-      throw new Error(discovery.reason)
-    }
-    // Start in home; only explicit chat-folder discovery reads project config.
-    const cwd = deps.homePath ?? homedir()
-    const { command, prefixArgs, env, envToDelete, antigravityChatAuth, spec } =
-      await resolveAcpLaunchInvocation(accountSpec, accountHome, {
-        ...deps,
-        ...(lookup !== 'recover'
-          ? {
-              resolveEnvironment: deps.resolveSavedEnvironment ?? deps.resolveEnvironment,
-              refreshEnvironmentAfterMiss: undefined
-            }
-          : {}),
-        operation,
-        resolveWorkingDirectory: () => cwd
-      })
-    assertStructuredAgentResolutionCurrent(operation)
-    const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
+    const {
+      discovery,
+      cwd,
       command,
       prefixArgs,
       env,
-      homePath: cwd,
-      workspace
-    })
+      envToDelete,
+      antigravityChatAuth,
+      spec,
+      inputStamp,
+      configEffortsInput
+    } = await resolveAcpModelCatalogListingInput(
+      agentSpec,
+      accountHome,
+      workspace,
+      lookup,
+      operation,
+      context,
+      deps
+    )
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },
@@ -295,7 +286,14 @@ export function createAcpModelCatalogProbe(
     }
   }
   const probe: AgentModelCatalogProbe = (home, options) =>
-    resolve(home, options?.workspacePath ?? '', 'recover', options?.operation).then((resolved) =>
+    resolve(
+      home,
+      options?.workspacePath ?? '',
+      'recover',
+      options?.operation,
+      undefined,
+      options?.context
+    ).then((resolved) =>
       resolved
         .run(options?.signal, options?.operation, options?.selectedModels, options?.publish)
         .catch(signedOutAsUnavailable(agentSpec.dialect, resolved.answerSignIn))

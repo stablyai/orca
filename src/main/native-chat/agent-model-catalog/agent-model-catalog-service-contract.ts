@@ -13,6 +13,18 @@ import type {
   AgentModelCatalogWorkspaceDeps,
   AgentModelCatalogRecord
 } from './agent-model-catalog-workspace'
+export type AgentModelCatalogProjectScope = {
+  workspacePath?: string | null
+  workspaceId?: string
+  projectId?: string
+  executionHostId?: string
+}
+
+export type AgentModelCatalogProjectEnvironment = {
+  projectId?: string
+  env: Record<string, string>
+}
+
 export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
   liveAccountHome?: (sessionId: string) => AgentSessionAccountHome | undefined
   getConversation: (sessionId: string) => AgentSessionConversationView | undefined
@@ -21,6 +33,10 @@ export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
   drivesRecord: (record: AgentModelCatalogRecord) => boolean
   /** Share the launch resolver so recordless reads use the account a new chat would pin. */
   resolveAccountHome: (agent: string) => Promise<AgentSessionAccountHome>
+  /** Resolves the selected project's env defaults for a listing and its cache identity. */
+  resolveProjectEnvironment?: (
+    scope: AgentModelCatalogProjectScope
+  ) => Promise<AgentModelCatalogProjectEnvironment | null>
   probes?: Readonly<Partial<Record<string, AgentModelCatalogProbe>>>
   /** Agents whose listing never runs in warm-up. */
   listsOnDemand?: ReadonlySet<string>
@@ -33,6 +49,22 @@ export type AgentModelCatalogServiceDeps = AgentModelCatalogWorkspaceDeps & {
 export type AgentModelCatalogSource = (() => boolean) & {
   bind?: (record: AgentSessionRecord) => void
   release?: () => void
+}
+
+/** What a refresh resolves, captured when it starts; no reader's session, deadline or callback. */
+export type AgentModelCatalogLaunch = {
+  agent: string
+  records: AgentModelCatalogReadRecords
+  workspacePath?: string | null
+  workspaceId?: string
+  projectId?: string
+  executionHostId?: string
+  inSessionWorkspace?: true
+  legacy?: boolean
+  /** Resolves saved scope only and lists nothing (a saved-only read, or a deleted chat's). */
+  passive: boolean
+  bindingKey: string
+  identity: string
 }
 
 export type AgentModelCatalogService = {
@@ -78,6 +110,12 @@ export type AgentModelCatalogReadParams = {
   selectedModel?: string
   /** Where a new chat would run; null when one was named but is not a local directory. */
   workspacePath?: string | null
+  /** Workspace the host resolved from its selector, for project env lookup. */
+  workspaceId?: string
+  /** Selected project id from the host, when it already resolved one. */
+  projectId?: string
+  /** Execution host of the selected workspace; keeps cached catalogs per host. */
+  executionHostId?: string
   /** Answer for the folder the named session runs in, as its new-chat read did. */
   inSessionWorkspace?: true
   /** With no entry yet, answer from the listing this read starts or joins instead of `unknown`;

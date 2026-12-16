@@ -13,6 +13,10 @@ import type { StructuredAgentDefinition } from '../../../native-chat/agent-sessi
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { AgentModelCatalogDiscovery } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import type {
+  AgentModelCatalogProjectEnvironment,
+  AgentModelCatalogProjectScope
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/structured-agent-session-dispatch-followups'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
@@ -91,7 +95,11 @@ export type StructuredAgentModelCatalogDeps = Pick<
   | 'resolveEnvironment'
   | 'resolveShellEnvironmentPolicy'
   | 'resolveAgentLaunchEnv'
->
+> & {
+  resolveProjectEnvironment?: (
+    scope: AgentModelCatalogProjectScope
+  ) => Promise<AgentModelCatalogProjectEnvironment | null>
+}
 export type StructuredAgentModelCatalogContext = {
   deps: StructuredAgentModelCatalogDeps
   environment: StructuredAgentAdapterContext['environment']

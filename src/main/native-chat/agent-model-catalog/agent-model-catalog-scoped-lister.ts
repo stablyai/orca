@@ -1,6 +1,7 @@
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentModelCatalogProbe,
+  AgentModelCatalogProbeContext,
   AgentModelCatalogResolvedProbe
 } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogListModels } from './agent-model-catalog-lister'
@@ -13,6 +14,7 @@ export function scopedAgentModelCatalogLister(input: {
   probe: AgentModelCatalogProbe | undefined
   probeHome: AgentSessionAccountHome | null
   workspacePath: string | undefined
+  context?: AgentModelCatalogProbeContext
 }): AgentModelCatalogListModels {
   const { resolved, probe, probeHome, workspacePath } = input
   return async (selectedModels, operation, publish) => {
@@ -35,7 +37,8 @@ export function scopedAgentModelCatalogLister(input: {
         workspacePath,
         ...(selectedModels ? { selectedModels } : {}),
         operation,
-        publish
+        publish,
+        ...(input.context ? { context: input.context } : {})
       })
     } catch (error) {
       throw input.signal.aborted

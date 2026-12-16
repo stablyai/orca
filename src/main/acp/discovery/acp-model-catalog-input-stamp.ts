@@ -11,10 +11,11 @@ export async function acpModelCatalogInputStamp(
     env: Record<string, string>
     homePath: string
     workspace: string
+    projectEnv?: Readonly<Record<string, string>>
   },
   onConfigFileRead?: (file: string, bytes: Buffer) => void
 ): Promise<string> {
-  const { command, prefixArgs, env, homePath, workspace } = input
+  const { command, prefixArgs, env, homePath, workspace, projectEnv } = input
   const directories = new Set([
     homePath,
     ...(spec.modelDiscovery.kind === 'command' && workspace ? [workspace] : [])
@@ -28,6 +29,7 @@ export async function acpModelCatalogInputStamp(
           prefixArgs,
           cwd: directory,
           env,
+          ...(projectEnv ? { extraEnv: projectEnv } : {}),
           // Every directory reads the same config files; stamp them once.
           ...(directory === homePath &&
             configFiles && {
@@ -55,7 +57,7 @@ export async function acpModelCatalogStampWithConfig(
   return {
     inputStamp,
     configEffortsInput: {
-      env: input.env,
+      env: input.projectEnv ? { ...input.projectEnv, ...input.env } : input.env,
       homePath: input.homePath,
       directory: input.workspace || input.homePath,
       ...(configFiles ? { configFiles } : {})
