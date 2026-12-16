@@ -1,4 +1,6 @@
-import React, { useId } from 'react'
+import React, { Suspense, useId } from 'react'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { usePreloadOnUserPresence } from '@/app-shell/startup/use-preload-on-user-presence'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -8,14 +10,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
-import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
-import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
-import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
-import { isUsageDialogTarget, ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
+import { isUsageDialogTarget } from './usage/ProviderDetailsMenu'
 import { isUsageOptionsMenuTarget } from './usage/UsageOptionsMenu'
 import {
   ClippedRowProviderSegment,
@@ -33,9 +31,14 @@ import {
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
-import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
+
+const StatusBarUsageMenuPanel = lazyWithPreload(() =>
+  import('./usage/StatusBarUsageMenuPanel').then((module) => ({
+    default: module.StatusBarUsageMenuPanel
+  }))
+)
 
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea({
@@ -45,26 +48,20 @@ export function StatusBarUsageArea({
 }): React.JSX.Element {
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
+  // Warm the closed menu's roster before it can open so it never paints empty.
+  usePreloadOnUserPresence(StatusBarUsageMenuPanel.preload)
   const {
     anyFetching,
     anyVisible,
-    canSignInFromUsageRow,
-    handleManageAccounts,
-    handleOpenProviderAccounts,
     handleRefresh,
-    handleRefreshProvider,
-    handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     isEmptyUsageState,
-    isProviderRefreshing,
     isRefreshing,
-    ownerUsage,
     remoteOwner,
     rosterProviders,
     showEmptyUsageCta,
     statusBarUsageMode,
-    usageMachine,
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
@@ -125,6 +122,8 @@ export function StatusBarUsageArea({
                 <button
                   type="button"
                   data-usage-trigger=""
+                  onPointerEnter={StatusBarUsageMenuPanel.preload}
+                  onFocus={StatusBarUsageMenuPanel.preload}
                   className={cn(
                     'inline-flex items-center rounded px-1 py-0.5',
                     compactBar ? 'gap-3.5' : 'gap-3'
@@ -189,77 +188,9 @@ export function StatusBarUsageArea({
                 }}
                 onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
               >
-                <UsageRosterPanel
-                  // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
-                  actionsAvailable={
-                    remoteOwner === null ||
-                    remoteOwner.environmentId !== null ||
-                    remoteOwner.wslDistro !== undefined
-                  }
-                  providers={rosterProviders}
-                  display={usagePercentageDisplay}
-                  machine={usageMachine}
-                  statusBarUsageMode={statusBarUsageMode}
-                  isRefreshing={isRefreshing || anyFetching}
-                  onRefresh={handleRefresh}
-                  isProviderRefreshing={isProviderRefreshing}
-                  onRefreshProvider={(provider) => void handleRefreshProvider(provider)}
-                  onOpenProvider={handleOpenProviderAccounts}
-                  onSignIn={handleOpenProviderAccounts}
-                  canSignIn={canSignInFromUsageRow}
-                  onManageAccounts={handleManageAccounts}
-                  onUsageDetails={handleUsageDetails}
-                  renderRow={(p, rowNode, renderRowWithAction) => {
-                    // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
-                    if (isOwnerNotSetUpPlaceholder(p)) {
-                      return null
-                    }
-                    // Claude/Codex detail panels also expose account switching and runtime controls.
-                    if (p.provider === 'claude') {
-                      return (
-                        <ClaudeSwitcherMenu
-                          claude={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                          renderTriggerContent={renderRowWithAction}
-                        />
-                      )
-                    }
-                    if (p.provider === 'codex') {
-                      return (
-                        <CodexSwitcherMenu
-                          codex={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                          renderTriggerContent={renderRowWithAction}
-                        />
-                      )
-                    }
-                    if (p.provider === 'antigravity') {
-                      return (
-                        <AntigravitySwitcherMenu
-                          antigravity={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                        />
-                      )
-                    }
-                    return (
-                      <ProviderDetailsMenu
-                        provider={p}
-                        asSubmenu
-                        triggerContent={rowNode}
-                        ariaLabel={t(
-                          'auto.components.status.bar.UsageRosterPanel.openDetails',
-                          'Open usage details'
-                        )}
-                      />
-                    )
-                  }}
-                />
+                <Suspense fallback={null}>
+                  <StatusBarUsageMenuPanel controller={controller} />
+                </Suspense>
               </DropdownMenuContent>
             </DropdownMenu>
           </StatusBarUsageChangeNotices>
