@@ -1,3 +1,11 @@
+import { noteStreamedTextRevisedList } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { stageBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import {
+  NativeChatSubagentNeedsYouLine,
+  NativeChatSubagentSheetHeader
+} from './NativeChatSubagentSheetHeader'
 import { useEffect, useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { latestAgentSessionContextClearSequence } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
@@ -31,20 +39,10 @@ import {
   nativeChatSubagentEndingKey,
   nativeChatSubagentEndingMessage,
   type NativeChatSubagentAside
-} from './native-chat-subagent-ending'
-import {
-  NativeChatSubagentNeedsYouLine,
-  NativeChatSubagentSheetHeader
-} from './NativeChatSubagentSheetHeader'
+} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-ending'
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
 import { NativeChatSubagentPrompt } from './NativeChatSubagentPrompt'
-import { nativeChatSubagentHandoff } from './native-chat-subagent-handoff'
-import {
-  projectionBesideStreamedText,
-  noteStreamedTextRevisedList,
-  rowsBesideStreamedText,
-  stageBesideStreamedText
-} from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { nativeChatSubagentHandoff } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-handoff'
 
 const NO_MESSAGES: readonly NativeChatMessage[] = []
 const NO_SUBAGENT_ROWS: readonly NativeChatSubagentRow[] = []

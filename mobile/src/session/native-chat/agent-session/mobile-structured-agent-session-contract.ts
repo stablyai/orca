@@ -42,6 +42,7 @@ import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-cha
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+import type { MobileNativeChatSubagentSource } from '../subagents/mobile-native-chat-subagent-view'
 
 type HarnessSwitchOptions = Readonly<Record<string, string>>
 export type MobileStructuredHarnessSwitch = {
@@ -71,6 +72,8 @@ export type StructuredMobileSession = Omit<
 > &
   ReturnType<typeof useMobileStructuredAgentTurnTiming> & {
     journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>
+    /** What a subagent's own view reads beyond the chat's rows. */
+    subagentSource: MobileNativeChatSubagentSource
     /** The composer ring's readout; null until the session reports usage. */
     contextUsage: NativeChatContextUsageSummary | null
     submissions: readonly AgentJournalSubmission[]

@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
-import { Text, View } from 'react-native'
-import { Bot } from 'lucide-react-native'
+import { useContext, useMemo } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { ArrowUpRight, Bot } from 'lucide-react-native'
 import { nativeChatSubagentGroupHeader } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
@@ -20,7 +20,7 @@ import { formatNativeChatDuration } from '../../../../../../src/shared/native-ch
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -29,6 +29,7 @@ import {
   MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
 import { scaledType } from './mobile-native-chat-message-styles'
+import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
 function subagentDetails(
@@ -87,6 +88,7 @@ function SubagentRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const { openSubagent } = useContext(MobileNativeChatRowOverlaysContext)
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
   const type = scaledType(typography.bodySize, fontScale)
@@ -97,6 +99,21 @@ function SubagentRow({
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
       staticWorkingBadge
       label={agent.label}
+      action={
+        openSubagent ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.subagentGroup.openAgent', 'Open {{value0}}', {
+              value0: agent.label
+            })}
+            hitSlop={12}
+            onPress={() => openSubagent(agent.id)}
+            style={({ pressed }) => pressed && pressedStyle}
+          >
+            <ArrowUpRight size={14} color={colors.textMuted} />
+          </Pressable>
+        ) : null
+      }
       timestamp={agent.startedAt ?? null}
       disclosureKey={`subagent:${groupId}:${agent.id}`}
       fontScale={fontScale}

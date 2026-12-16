@@ -1,4 +1,6 @@
-import { memo, useMemo, useState } from 'react'
+import { useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import { trayStripStylesSheet } from './mobile-native-chat-tray-strip-styles'
+import { memo, useContext, useMemo, useState } from 'react'
 import {
   Dimensions,
   type LayoutChangeEvent,
@@ -12,6 +14,7 @@ import {
   Activity,
   Bot,
   ChevronDown,
+  ChevronRight,
   CircleHelp,
   SquareTerminal,
   Workflow
@@ -48,7 +51,7 @@ import {
   mobileAgentChildRowName,
   mobileAgentChildRowText
 } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
-import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
 
 type TaskKind = AgentSessionBackgroundTask['kind']
 
@@ -101,6 +104,9 @@ function TaskRow({
   stopping: Stopping
   onStop: (taskId: string) => void
 }): React.JSX.Element {
+  const { openSubagent } = useContext(MobileNativeChatRowOverlaysContext)
+  const shownId = row.kind === 'agent' && openSubagent ? row.providerId : undefined
+  const strip = useThemedStyles(trayStripStylesSheet)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -114,10 +120,27 @@ function TaskRow({
       <View testID="background-task-row" style={styles.row}>
         <BackgroundTaskKindIcon kind={row.kind} size={14} />
         <AgentStateDot state={row.displayState} />
-        <Text style={styles.rowText} numberOfLines={1} ellipsizeMode="tail">
-          <Text style={styles.lead}>{lead}</Text>
-          {trail ? <Text style={styles.trail}>{` · ${trail}`}</Text> : null}
-        </Text>
+        <Pressable
+          disabled={shownId === undefined}
+          accessibilityRole={shownId === undefined ? undefined : 'button'}
+          accessibilityLabel={
+            shownId === undefined
+              ? undefined
+              : t('session.backgroundTask.openAgent', 'Open {{value0}}', {
+                  value0: mobileAgentChildRowName(row)
+                })
+          }
+          style={({ pressed }) => [styles.opens, pressed && strip.pressed]}
+          onPress={() => shownId !== undefined && openSubagent?.(shownId)}
+        >
+          <Text style={styles.rowText} numberOfLines={1} ellipsizeMode="tail">
+            <Text style={styles.lead}>{lead}</Text>
+            {trail ? <Text style={styles.trail}>{` · ${trail}`}</Text> : null}
+          </Text>
+          {shownId !== undefined ? (
+            <ChevronRight size={12} color={colors.textMuted} strokeWidth={2} />
+          ) : null}
+        </Pressable>
         {meta ? (
           // Reticks every second; screen readers hear the row's state, not its clock.
           <Text style={styles.meta} importantForAccessibility="no" accessibilityElementsHidden>
@@ -335,6 +358,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   owned: {
     marginLeft: spacing.lg
+  },
+  // The row's height, so a name is a full tap target where it opens its agent.
+  opens: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
   },
   rowText: {
     flex: 1,

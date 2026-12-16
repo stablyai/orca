@@ -256,7 +256,8 @@ export function useMobileStructuredAgentSession(
       loadEarlier: sessionState.loadEarlier,
       savedAt
     },
-    isWorking: busy,
+    subagentSource: { journalItems: state.items, roster: state.subagentRoster },
+    isWorking: isWorking || queueSendsNext,
     canStop,
     sendFollowUp: turnIndicator.sendFollowUp ?? null,
     turnId,
