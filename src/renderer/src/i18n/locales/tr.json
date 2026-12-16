@@ -15008,6 +15008,7 @@
             "secrets": "Eklentinin kendi şifreli kasasında gizli bilgileri saklar ve okur",
             "settingsOwn": "Eklentinin kendi ayarlarını okur ve değiştirir",
             "agentsRead": "Ajan durumu değiştiğinde bildirim al",
+            "botsRead": "Eklenti ayarları için bu ana makinedeki botların kimliklerini ve görünen adlarını oku",
             "terminalRun": "SSH dahil terminalinizde komut çalıştır",
             "terminalRead": "SSH terminalleri dahil terminal çıktılarını oku",
             "workspaceWrite": "Çalışma alanlarını ve dosyaları aç, yerleşik komutları çalıştır",
@@ -16383,6 +16384,7 @@
           "area": {
             "workspaces": "Çalışma alanları",
             "agents": "Ajanlar",
+            "bots": "Botlar",
             "terminals": "Terminaller",
             "automations": "Otomasyonlar",
             "history": "Geçmiş",

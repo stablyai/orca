@@ -28,6 +28,7 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'workspace:write': FolderOpen,
   'workspace:create': GitBranchPlus,
   'agent:read': Activity,
+  'bots:read': Bot,
   'agent:launch': CirclePlay,
   'terminal:send': SquareTerminal,
   'terminal:read': ScrollText,
@@ -47,7 +48,7 @@ export function pluginCapabilityIcon(kind: string): LucideIcon {
   return CAPABILITY_ICONS[kind] ?? ShieldCheck
 }
 
-type PluginAccessArea = 'workspaces' | 'agents' | 'terminals' | 'automations' | 'history'
+type PluginAccessArea = 'workspaces' | 'agents' | 'bots' | 'terminals' | 'automations' | 'history'
 type PluginAccessAreaTag = { key: string; icon: LucideIcon; label: string }
 
 const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' | 'data'> = {
@@ -55,6 +56,7 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'workspace:write': 'workspaces',
   'workspace:create': 'workspaces',
   'agent:read': 'agents',
+  'bots:read': 'bots',
   'agent:launch': 'agents',
   'terminal:send': 'terminals',
   'terminal:read': 'terminals',
@@ -79,6 +81,11 @@ function areaTag(area: (typeof AREA_OF)[string], t: Translate): Omit<PluginAcces
       return {
         icon: Bot,
         label: t('auto.components.settings.PluginInstallConsent.area.agents', 'Agents')
+      }
+    case 'bots':
+      return {
+        icon: Bot,
+        label: t('auto.components.settings.PluginInstallConsent.area.bots', 'Bots')
       }
     case 'terminals':
       return {
@@ -127,6 +134,7 @@ export function pluginAccessAreaTags(
     'workspaces',
     'agents',
     'terminals',
+    'bots',
     'automations',
     'history',
     'appearance',
