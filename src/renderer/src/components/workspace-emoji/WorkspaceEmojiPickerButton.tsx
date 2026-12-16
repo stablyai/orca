@@ -131,9 +131,6 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
             return
           }
           // Why: after a pick, return focus to the name field (not the trigger) so typing continues.
-          if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
-            void loadWorkspaceEmojiShortcodeDataset()
-          }
           pendingCursorRef.current = null
           event.preventDefault()
           inputRef.current?.focus({ preventScroll: true })
