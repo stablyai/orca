@@ -8034,7 +8034,7 @@
             "noUsageData": "Нет данных об использовании",
             "detailed": "Подробно",
             "compact": "Компактно",
-            "notChecked": "Не проверено",
+            "notChecked": "Данных пока нет",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
             "resetsIn": "Сброс через {{duration}}",
             "resetsNow": "Сброс сейчас",
@@ -29305,6 +29305,7 @@
       "remove": "Удалить…"
     },
     "usageRead": {
+      "updatesOnRun": "Обновится при следующем запуске {{agent}}.",
       "reading": "Чтение использования…",
       "failed": "Orca не удалось прочитать использование этого аккаунта",
       "signInHold": "Войдите в этот аккаунт снова, чтобы прочитать использование",
@@ -35567,7 +35568,7 @@
       },
       "manual": {
         "devConsole": "Открыть консоль разработчика {{service}}",
-        "step1Tail": "и нажмите <strong>Create Custom App</strong> с именем <strong>{{name}}</strong>.",
+        "step1Tail": "и нажмите <strong>Create Custom App</strong> с именем <strong>{{name}}</strong> или используйте существующее приложение.",
         "step2": "В разделе <strong>Add Features</strong> включите <strong>Bot</strong>. В разделе <strong>Permissions & Scopes</strong> импортируйте этот JSON разрешений:",
         "copyPermissions": "Скопировать JSON разрешений",
         "step3": "В разделе <strong>Credentials & Basic Info</strong> скопируйте <strong>App ID</strong> и <strong>App Secret</strong> в поля ниже и нажмите <strong>Подключить</strong>.",

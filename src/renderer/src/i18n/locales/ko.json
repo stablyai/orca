@@ -6679,7 +6679,7 @@
             "noUsageData": "사용량 데이터 없음",
             "detailed": "상세",
             "compact": "간략",
-            "notChecked": "확인 안 됨",
+            "notChecked": "아직 사용량 데이터 없음",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
             "resetsNow": "지금 초기화",
@@ -28076,6 +28076,7 @@
       "remove": "제거…"
     },
     "usageRead": {
+      "updatesOnRun": "{{agent}}의 다음 실행 시 업데이트됩니다.",
       "reading": "사용량 읽는 중…",
       "failed": "Orca가 이 계정의 사용량을 읽지 못했습니다",
       "signInHold": "사용량을 읽으려면 이 계정에 다시 로그인하세요",
@@ -34520,7 +34521,7 @@
       },
       "manual": {
         "devConsole": "{{service}} 개발자 콘솔 열기",
-        "step1Tail": "후 <strong>Create Custom App</strong>을 클릭하고 이름을 <strong>{{name}}</strong>(으)로 지정하세요.",
+        "step1Tail": "후 <strong>Create Custom App</strong>을 클릭해 이름을 <strong>{{name}}</strong>(으)로 지정하거나 기존 앱을 사용하세요.",
         "step2": "<strong>Add Features</strong>에서 <strong>Bot</strong>을 활성화하세요. <strong>Permissions & Scopes</strong>에서 다음 권한 JSON을 일괄 가져오기하세요:",
         "copyPermissions": "권한 JSON 복사",
         "step3": "<strong>Credentials & Basic Info</strong>에서 아래에 <strong>App ID</strong>와 <strong>App Secret</strong>을 붙여넣은 다음 <strong>연결</strong>을 클릭하세요.",

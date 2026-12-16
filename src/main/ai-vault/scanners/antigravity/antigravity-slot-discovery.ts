@@ -31,33 +31,37 @@ import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scann
 import {
   resolveCachedConversationLogs,
   resolveCachedSlotBrain,
+  resolveCachedSlotConversation,
   type SlotDirFs
 } from './antigravity-slot-layout-cache'
 import { appendChunkedAntigravityTranscripts } from './antigravity-transcript-candidates'
 
 const SLOT_DISCOVERY_CONCURRENCY = 8
 
-function buildActiveJournalSlotNativeIds(
+function buildActiveJournalSlotCwds(
   prepared: PreparedOrcaJournalDiscovery | null
-): Map<string, string | null> | null {
+): Map<string, Map<string, string | null>> | null {
   if (!prepared || prepared.status !== 'ready' || prepared.rows.length === 0) {
     return null
   }
-  const bySlot = new Map<string, string | null>()
+  const bySlot = new Map<string, Map<string, string | null>>()
   for (const row of prepared.rows) {
     if (row.agent !== 'antigravity' || !row.nativeId || row.cwd === null) {
       continue
     }
     const slotName = nativeChatScratchFolderName(row.sessionId)
-    bySlot.set(slotName, bySlot.has(slotName) ? null : row.nativeId)
+    const byConv = bySlot.get(slotName) ?? new Map<string, string | null>()
+    bySlot.set(slotName, byConv)
+    const prev = byConv.get(row.nativeId)
+    byConv.set(row.nativeId, prev === undefined || prev === row.cwd ? row.cwd : null)
   }
   return bySlot.size > 0 ? bySlot : null
 }
 
 /**
  * Bounded-parallel, directory-mtime-cached discovery for isolated `<userData>/agy-sessions` slots.
- * Skips single-conversation slots already owned by the Orca journal and avoids walking intermediate
- * `<slot>/` and `.system_generated/` directories.
+ * Emits native transcripts and top-level artifacts for active and cleared slots while skipping
+ * intermediate `<slot>/` and `.system_generated/` listings and reusing journal cwds for active rows.
  */
 export async function discoverAntigravitySessionSlotRoot(args: {
   slotsRoot: string
@@ -74,39 +78,61 @@ export async function discoverAntigravitySessionSlotRoot(args: {
   const gate = <T>(read: () => Promise<T>): Promise<T> =>
     native ? withNativeDiscoverySlot(read) : read()
 
+  const antigravityArtifactPaths = new Map<string, string>()
   const antigravityConversationIds = new Set<string>()
-  const chunkOnlyLogsDirs: string[] = []
+  const antigravitySlotJournalCwds = new Map<string, Map<string, string>>()
+  const chunkOnlyMeta = new Map<
+    string,
+    { slotDir: string; convId: string; journalCwd?: string | null }
+  >()
   const files = new SessionNewestFiles(limit)
   const scopeFiles: FileWithMtime[] | undefined = keepScopeFiles ? [] : undefined
   const pairedSiblings = new Map<string, FileWithMtime>()
   const source = { close: (): void => undefined }
 
+  const emptyDiscovery = (): SessionFileDiscovery => ({
+    agent: 'antigravity',
+    rootDir: slotsRoot,
+    files: [],
+    antigravityArtifactPaths: new Map(),
+    antigravityConversationIds: new Set()
+  })
+
+  const recordObservedConversation = (
+    slotDir: string,
+    convId: string,
+    journalCwd?: string | null
+  ): void => {
+    antigravityConversationIds.add(convId)
+    if (!journalCwd) {
+      return
+    }
+    const historyPath = join(slotDir, 'history.jsonl')
+    const byConv = antigravitySlotJournalCwds.get(historyPath) ?? new Map<string, string>()
+    antigravitySlotJournalCwds.set(historyPath, byConv)
+    byConv.set(convId, journalCwd)
+  }
+
+  const safeFs = async <T>(read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await gate(read)
+    } catch (error) {
+      throwIfAiVaultScanCancelled(signal)
+      if (error instanceof WslTranscriptFsError) {
+        throw error
+      }
+      return null
+    }
+  }
+
   const dirFs: SlotDirFs = {
     lstatDirIdentity: async (dirPath) => {
-      try {
-        const stats = await gate(() => wslGatedLstat(dirPath, 'scan', signal))
-        return !stats.isSymbolicLink() && stats.isDirectory()
-          ? { dev: stats.dev, ino: stats.ino, mtimeMs: stats.mtimeMs }
-          : null
-      } catch (error) {
-        throwIfAiVaultScanCancelled(signal)
-        if (error instanceof WslTranscriptFsError) {
-          throw error
-        }
-        return null
-      }
+      const stats = await safeFs(() => wslGatedLstat(dirPath, 'scan', signal))
+      return stats && !stats.isSymbolicLink() && stats.isDirectory()
+        ? { dev: stats.dev, ino: stats.ino, mtimeMs: stats.mtimeMs }
+        : null
     },
-    readDirSafe: async (dirPath) => {
-      try {
-        return await gate(() => wslGatedReaddir(dirPath, 'scan', signal))
-      } catch (error) {
-        throwIfAiVaultScanCancelled(signal)
-        if (error instanceof WslTranscriptFsError) {
-          throw error
-        }
-        return null
-      }
-    }
+    readDirSafe: (dirPath) => safeFs(() => wslGatedReaddir(dirPath, 'scan', signal))
   }
 
   const observeTranscript = async (filePath: string): Promise<FileWithMtime | null> => {
@@ -142,13 +168,13 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     ])
     throwIfAiVaultScanCancelled(signal)
     if (!rootEntries) {
-      return { agent: 'antigravity', rootDir: slotsRoot, files: [], antigravityConversationIds }
+      return emptyDiscovery()
     }
     source.close = openAiVaultScanSource(signal, 'antigravity')
     const slotNames = rootEntries
       .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
       .map((entry) => entry.name)
-    const activeSlotNativeIds = buildActiveJournalSlotNativeIds(preparedJournal)
+    const activeSlotCwds = native ? buildActiveJournalSlotCwds(preparedJournal) : null
 
     await mapWithConcurrencyUntilFailure(
       slotNames,
@@ -161,16 +187,28 @@ export async function discoverAntigravitySessionSlotRoot(args: {
         if (!brain || brain.conversationIds.length === 0) {
           return
         }
-        // Single-conversation slots matching an active Orca journal row are already served by journal.sqlite.
-        if (
-          brain.conversationIds.length === 1 &&
-          activeSlotNativeIds?.get(slotName) === brain.conversationIds[0]
-        ) {
-          return
-        }
+        const slotCwds = activeSlotCwds?.get(slotName)
         for (const convId of brain.conversationIds) {
           throwIfAiVaultScanCancelled(signal)
-          antigravityConversationIds.add(convId)
+          const resolvedConv = await resolveCachedSlotConversation(
+            brain,
+            brainDir,
+            convId,
+            dirFs,
+            statCache
+          )
+          if (!resolvedConv) {
+            continue
+          }
+          if (resolvedConv.conversation.artifactFileName !== null) {
+            antigravityArtifactPaths.set(
+              resolvedConv.convDir,
+              join(resolvedConv.convDir, resolvedConv.conversation.artifactFileName)
+            )
+          }
+          if (!resolvedConv.conversation.hasSystemDir) {
+            continue
+          }
           const resolvedLogs = await resolveCachedConversationLogs(
             brain,
             brainDir,
@@ -182,8 +220,12 @@ export async function discoverAntigravitySessionSlotRoot(args: {
             continue
           }
           const { logsDir, logs } = resolvedLogs
+          if (!logs.hasChunksOnly && logs.fileNames.length === 0) {
+            continue
+          }
+          const journalCwd = slotCwds?.get(convId)
           if (logs.hasChunksOnly) {
-            chunkOnlyLogsDirs.push(logsDir)
+            chunkOnlyMeta.set(logsDir, { slotDir, convId, journalCwd })
             continue
           }
           const observedPair: FileWithMtime[] = []
@@ -193,6 +235,10 @@ export async function discoverAntigravitySessionSlotRoot(args: {
               observedPair.push(observed)
             }
           }
+          if (observedPair.length === 0) {
+            continue
+          }
+          recordObservedConversation(slotDir, convId, journalCwd)
           if (observedPair.length === 2) {
             pairedSiblings.set(observedPair[0]!.path, observedPair[1]!)
             pairedSiblings.set(observedPair[1]!.path, observedPair[0]!)
@@ -205,9 +251,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
               }
             }
           }
-          if (observedPair.length > 0) {
-            noteAiVaultScanWorkChanged(signal)
-          }
+          noteAiVaultScanWorkChanged(signal)
         }
       }
     )
@@ -221,7 +265,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
       path: slotsRoot,
       ...scanIssueTextFromError(err)
     })
-    return { agent: 'antigravity', rootDir: slotsRoot, files: [], antigravityConversationIds }
+    return emptyDiscovery()
   } finally {
     source.close()
   }
@@ -232,15 +276,21 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     files: files.newest(),
     scopeFiles
   }
-  if (chunkOnlyLogsDirs.length > 0) {
+  if (chunkOnlyMeta.size > 0) {
     discovery = await appendChunkedAntigravityTranscripts(
       discovery,
-      chunkOnlyLogsDirs,
+      [...chunkOnlyMeta.keys()],
       limit,
       keepScopeFiles,
       issues,
       signal,
-      statCache
+      statCache,
+      (logsDir) => {
+        const meta = chunkOnlyMeta.get(logsDir)
+        if (meta) {
+          recordObservedConversation(meta.slotDir, meta.convId, meta.journalCwd)
+        }
+      }
     )
   }
   // Restore any full/compact sibling dropped by the recency cap without extra lstat calls.
@@ -256,5 +306,10 @@ export async function discoverAntigravitySessionSlotRoot(args: {
       discovery = { ...discovery, files: [...byPath.values()] }
     }
   }
-  return { ...discovery, antigravityConversationIds }
+  return {
+    ...discovery,
+    antigravityArtifactPaths,
+    antigravityConversationIds,
+    ...(antigravitySlotJournalCwds.size > 0 ? { antigravitySlotJournalCwds } : {})
+  }
 }
