@@ -6,6 +6,7 @@ import { translateMain } from '../i18n/main-i18n'
 import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
 import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
+import { createWindowsTrayImage } from './windows-tray-image'
 import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray'
 
 import type { MenuBarQACommand } from './mac-menu-bar-protocol'
@@ -64,9 +65,6 @@ function baseTooltip(): string {
   }
   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
 }
-
-// Downscale the app image for Windows' 16px notification-area slot.
-const TRAY_ICON_SIZE = 16
 
 function applyTrayImage(): void {
   if (!tray || tray.isDestroyed() || !baseTrayImage) {
@@ -188,11 +186,10 @@ function createSystemTrayForPlatform(opts: SystemTrayOptions): SystemTray | null
     if (devIndicator) {
       baseTrayImage = stampMacDevBadge(baseTrayImage)
     }
+  } else if (process.platform === 'win32') {
+    baseTrayImage = createWindowsTrayImage(opts.appIcon)
   } else {
-    baseTrayImage = createAppIconImage(opts.appIcon).resize({
-      width: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE,
-      height: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE
-    })
+    baseTrayImage = createAppIconImage(opts.appIcon).resize({ width: 32, height: 32 })
   }
 
   // The helper owns NSStatusItem so AppKit scene deadlocks cannot freeze main.
