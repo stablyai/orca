@@ -718,4 +718,51 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     expect(h.service.ownerOf(BOT_HOME_ID)).toBe(result.windowKey)
     expect(h.service.ownerOf(WORKER_1_ID)).toBe(result.windowKey)
   })
+  it('publishes a nested bot release owner even when the reconcile that nested it fails', async () => {
+    const HOME_1 = folderWorkspaceKey('bot-home-1')
+    const HOME_2 = folderWorkspaceKey('bot-home-2')
+    const HOME_2_ID = workspaceIdentityOf(HOST, HOME_2)
+    const WORKER = `${REPO_A}::/work/bot-1-worker`
+    const claimOf = (homeWorkspaceKey: string, botId: string): BotWindowClaim => ({
+      kind: 'bot',
+      hostId: HOST,
+      homeWorkspaceKey,
+      botId
+    })
+    let nested = false
+    const h = createBotHarness({
+      rows: [
+        makeRow(HOME_1, { repoId: 'folder-group:bots' }),
+        makeRow(HOME_2, { repoId: 'folder-group:bots' }),
+        makeRow(WORKER)
+      ],
+      // One reparent nests bot 2 under bot 1 and moves a worker with a live PTY into bot 1's window.
+      folderRecordOf: (row) =>
+        nested && (row.id === HOME_2 || row.id === WORKER) ? { parentWorkspaceKey: HOME_1 } : null,
+      bots: [
+        { botId: 'bot-1', homeWorkspaceKey: HOME_1, name: 'Outer' },
+        { botId: 'bot-2', homeWorkspaceKey: HOME_2, name: 'Inner' }
+      ]
+    })
+    const outer = await h.service.claim(claimOf(HOME_1, 'bot-1'), 'new-window', { cause: 'user' })
+    const inner = await h.service.claim(claimOf(HOME_2, 'bot-2'), 'new-window', { cause: 'user' })
+    expect(outer.ok && inner.ok).toBe(true)
+    if (!outer.ok) {
+      return
+    }
+    h.service.bindPty('pty-worker', workspaceIdentityOf(HOST, WORKER))
+    const failingPorts = h.service['ports'].ptys
+    h.service.setPorts({ ptys: { ...failingPorts, movePtyToWindow: () => false } })
+    const broadcast: (Readonly<Record<string, string>> | undefined)[] = []
+    h.portCallbacks.onBroadcastChanged = () =>
+      broadcast.push(h.service.claimsSnapshot().botReleaseOwnerByHome)
+
+    nested = true
+    await h.service.reconcileMembershipNow()
+
+    expect(h.service.claimsSnapshot().botReleaseOwnerByHome).toEqual({
+      [HOME_2_ID]: outer.windowKey
+    })
+    expect(broadcast.at(-1)).toEqual({ [HOME_2_ID]: outer.windowKey })
+  })
 })

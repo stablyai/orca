@@ -272,7 +272,7 @@ export async function runMembershipReconcile(params: {
     }
     return
   }
-  await executeClaimMutationReconcile({
+  const committed = await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => {
@@ -282,4 +282,8 @@ export async function runMembershipReconcile(params: {
     reason: 'reparent',
     quiesceTimeoutMs
   })
+  // A failed commit publishes nothing, but the nesting synced above already changed.
+  if (!committed && parentChanged) {
+    state.publishStateChanged(ports)
+  }
 }
