@@ -106,6 +106,7 @@ const OMP_COMMANDS: readonly SlashCommandSuggestion[] = [
     opensInTerminal: true
   },
   { name: 'plan', description: 'Toggle plan mode' },
+  { name: 'goal', description: 'Set or view the goal', builtin: true },
   { name: 'compact', description: 'Compact conversation context' },
   { name: 'clear', description: 'Clear context while keeping the session' },
   { name: 'new', description: 'Start a new session' },

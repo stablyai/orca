@@ -129,7 +129,9 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'omp',
     skillNamePrefix: 'skill:',
-    readsProjectSkillFoldersOf: ['claude', 'codex', 'opencode']
+    readsProjectSkillFoldersOf: ['claude', 'codex', 'opencode'],
+    textDrivenCommands: ['goal'],
+    resumesOwnGoal: true
   },
   // No folder scan until Gemini's ACP is checked to load a picked skill.
   gemini: null,

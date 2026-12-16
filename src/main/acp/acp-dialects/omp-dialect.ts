@@ -4,6 +4,7 @@ import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
 import type { AcpModelCommandReply } from './acp-model-command-dialect'
+import { ompGoalNotification } from './omp-goal-updates'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
 import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
@@ -158,6 +159,7 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
+  interactionModes: { default: 'default', plan: 'plan' },
   sessionSteering: ({ _meta }) => steeringSupportSchema.safeParse(_meta).success,
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
@@ -170,6 +172,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
+  // Only `/goal` needs Orca to know it is the agent's built-in command, so a pick enters goal mode.
+  builtinCommands: () => (command) => command.name === 'goal',
   // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
   skillDescription: ({ name, description }) =>
     name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
@@ -183,7 +187,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
     text: (value) => `/model ${value}`,
     reply: modelCommandReply
   },
-  notification: ompFailureNotification,
+  notification: (method, params, at) =>
+    ompFailureNotification(method, params, at) ?? ompGoalNotification(method, params),
   promptFailure: ompPromptFailure,
   authenticationRequired: reportsNoApiKey,
   // A timed-out cancel cleanup closes the session; later prompts get "Unsupported ACP session".
