@@ -4,7 +4,7 @@ import {
   parseMarkdownDocLink,
   type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
-import { matchMarkdownInlineHtmlEnd } from '../../markdown/source-scanning/markdown-inline-html'
+import { createMarkdownInlineHtmlMatcher } from '../../markdown/source-scanning/markdown-inline-html'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
@@ -61,7 +61,7 @@ type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
 
 type RawMarkdownAtomScan = {
   readonly htmlSuperscriptLinks: boolean
-  readonly lastCommentClose: number
+  readonly matchHtml: ReturnType<typeof createMarkdownInlineHtmlMatcher>
   nextDocLinkClose: number
 }
 
@@ -74,7 +74,11 @@ export function createRawMarkdownAtomScan(
   source: string,
   { htmlSuperscriptLinks = false }: RawMarkdownHtmlEncodeOptions
 ): RawMarkdownAtomScan {
-  return { htmlSuperscriptLinks, lastCommentClose: source.lastIndexOf('-->'), nextDocLinkClose: 0 }
+  return {
+    htmlSuperscriptLinks,
+    matchHtml: createMarkdownInlineHtmlMatcher(source),
+    nextDocLinkClose: 0
+  }
 }
 
 /** Match an inline source the reader encodes as one envelope, so markdown splitting never sees inside it. */
@@ -94,7 +98,7 @@ export function matchRawMarkdownAtomAt(
         }
       }
     }
-    const end = matchMarkdownInlineHtmlEnd(source, index, scan.lastCommentClose)
+    const end = scan.matchHtml(index)
     return end === null ? null : { kind: 'inline-html', end }
   }
 

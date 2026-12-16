@@ -8,7 +8,7 @@ import {
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { matchMarkdownInlineHtmlEnd } from './markdown-inline-html'
+import { createMarkdownInlineHtmlMatcher } from './markdown-inline-html'
 
 type ReferenceLinkDefinition = {
   label: string
@@ -147,13 +147,14 @@ function replaceReferenceLinks(
   let result = ''
   let index = 0
   let codeSpans: MarkdownCodeSpanScanner | undefined
-  const lastCommentClose = markdown.lastIndexOf('-->')
+  let matchHtml: ReturnType<typeof createMarkdownInlineHtmlMatcher> | undefined
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
 
   while (index < markdown.length) {
     const fenced = isInsideFence(index)
     if (!fenced && markdown[index] === '<' && !isEscaped(markdown, index)) {
-      const end = matchMarkdownInlineHtmlEnd(markdown, index, lastCommentClose)
+      matchHtml ??= createMarkdownInlineHtmlMatcher(markdown)
+      const end = matchHtml(index)
       if (end !== null) {
         result += markdown.slice(index, end)
         index = end
