@@ -15,6 +15,7 @@ import { createProjectRowActions } from './projects/project-row-actions'
 import { createWorkItemFetchActions } from './work-items/work-item-fetch-actions'
 import { createWorkItemPrefetchAction } from './work-items/work-item-prefetch-action'
 import { deferAsyncActions } from '../lazy-async-slice-actions'
+import { gitHubAsyncActionFallbacks } from './github-async-action-fallbacks'
 import { createWorkItemMutationActions } from './work-items/work-item-mutation-actions'
 import { createStaleWorktreeRefreshActions } from './refresh/stale-worktree-refresh-actions'
 import { createRefreshRoutingActions } from './refresh/refresh-routing-actions'
@@ -99,7 +100,8 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
       'setPRCommentReaction',
       'addPRConversationComment',
       'resolveReviewThread'
-    ]
+    ],
+    gitHubAsyncActionFallbacks
   ),
   ...createStaleWorktreeRefreshActions(get),
   ...createRefreshRoutingActions(set, get),

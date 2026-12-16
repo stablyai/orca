@@ -238,7 +238,9 @@ function createDeferredWorkspaceCleanupActions(
       'hydrateWorkspaceCleanupFromCache',
       'refreshWorkspaceCleanupLocalEvidence',
       'removeWorkspaceCleanupCandidates'
-    ]
+    ],
+    // Cache hydration is best-effort; the rescan that follows is the recovery.
+    { hydrateWorkspaceCleanupFromCache: () => false }
   )
   return {
     ...deferred,

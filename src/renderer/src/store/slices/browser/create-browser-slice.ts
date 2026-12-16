@@ -19,6 +19,12 @@ import { createBrowserHydrationActions } from './hydration/browser-hydration-act
 import { createBrowserManagedProfileActions } from './profiles/browser-managed-profile-actions'
 import { createBrowserProfileImportActions } from './profiles/browser-profile-import-actions'
 import { createBrowserHistoryActions } from './history/browser-history-actions'
+import {
+  getBrowserSettingsHostId,
+  retainCookieImportExecutionHost
+} from './hosts/browser-host-state'
+import { pageCookieImportHostId } from './profiles/browser-page-cookie-import-route'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 
 export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = (set, get) => ({
   browserTabsByWorktree: {},
@@ -70,7 +76,22 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
       'deleteBrowserSessionProfile',
       'importCookiesFromBrowser',
       'clearBrowserProfileCookies'
-    ]
+    ],
+    {
+      fetchBrowserSessionProfiles: () => undefined,
+      createBrowserSessionProfile: () => null,
+      deleteBrowserSessionProfile: () => false,
+      importCookiesFromBrowser: (error, _profileId, _family, _profile, pageRoute) => {
+        const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(get())
+        return retainCookieImportExecutionHost(
+          { ok: false, reason: error instanceof Error ? error.message : String(error) },
+          hostId,
+          selectExecutionHostDisplayLabel(get(), hostId),
+          'client'
+        )
+      },
+      clearBrowserProfileCookies: () => false
+    }
   ),
   ...createBrowserProfileImportActions(set, get),
   ...createBrowserHistoryActions(set, get)

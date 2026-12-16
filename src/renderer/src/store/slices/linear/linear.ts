@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
+import { collectionWithWorkspaceError, emptyLinearCollection } from './linear-cache'
 import { createLinearCustomViewIssueActions } from './linear-custom-view-issue-actions'
 import { createLinearCustomViewListActions } from './linear-custom-view-list-actions'
 import { createLinearInvalidationActions } from './linear-invalidation-actions'
@@ -40,7 +41,20 @@ export const createLinearSlice: StateCreator<AppState, [], [], LinearSlice> = (s
       'fetchLinearProject',
       'fetchLinearCustomView',
       'listLinearCustomViewProjects'
-    ]
+    ],
+    {
+      checkLinearConnection: () => undefined,
+      testLinearConnection: (error) => ({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Test failed'
+      }),
+      connectLinear: (error) => ({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Connection failed'
+      }),
+      listLinearCustomViewProjects: (error, _viewId, workspaceId) =>
+        collectionWithWorkspaceError(emptyLinearCollection(), workspaceId, error)
+    }
   ),
   ...createLinearIssueDetailActions(set, get),
   ...createLinearIssueCacheActions(set, get),

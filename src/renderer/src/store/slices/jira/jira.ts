@@ -25,7 +25,19 @@ export const createJiraSlice: StateCreator<AppState, [], [], JiraSlice> = (set, 
       'fetchJiraIssue',
       'searchJiraIssues',
       'listJiraIssues'
-    ]
+    ],
+    {
+      checkJiraConnection: () => undefined,
+      connectJira: (error) => ({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Connection failed'
+      }),
+      testJiraConnection: (error) => ({
+        ok: false,
+        error: error instanceof Error ? error.message : 'Test failed'
+      }),
+      fetchJiraIssue: () => null
+    }
   ),
   ...createJiraIssuePatchAction(set)
 })
