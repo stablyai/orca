@@ -61,7 +61,12 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
         state.rendererSeedSeq !== undefined
           ? state.rendererSeedEscapeTail
           : snapshot.pendingEscapeTailAnsi
-      const data = snapshot.rehydrateSequences + snapshot.snapshotAnsi
+      // A live reattach can reuse an xterm with the opposite paste mode. Reassert the
+      // negotiated state after the frame, even if replay skips the normal-buffer prefix.
+      const image = snapshot.rehydrateSequences + snapshot.snapshotAnsi
+      const paste = snapshot.modes?.bracketedPaste
+      const data =
+        image && paste !== undefined ? image + (paste ? '\x1b[?2004h' : '\x1b[?2004l') : image
       return data.length > 0 || opts.includeEmpty === true
         ? this.preferTrackedLastTitle(ptyId, {
             data,

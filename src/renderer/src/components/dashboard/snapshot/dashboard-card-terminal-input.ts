@@ -17,10 +17,7 @@ import { resolveTerminalInputHostPlatform } from '@/components/terminal-pane/inp
 import { resolveWindowsShiftEnterEncodingForPane } from '@/components/terminal-pane/input/keyboard/terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-enter'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import {
-  isRemoteTerminalPasteBinding,
-  resolveProtectedMultilinePasteOptionsForAgentEvidence
-} from '@/components/terminal-pane/input/paste/terminal-agent-paste-bracketing'
+import { resolveProtectedMultilinePasteOptionsForAgentEvidence } from '@/components/terminal-pane/input/paste/terminal-agent-paste-bracketing'
 
 export type DashboardCardTerminalInputState = Pick<
   AppState,
@@ -125,12 +122,6 @@ export function resolveDashboardCardTerminalInput(
   })
   const protectedPaste = resolveProtectedMultilinePasteOptionsForAgentEvidence({
     isWindowsClient: args.clientPlatform === 'win32',
-    isRemoteTerminalBinding: isRemoteTerminalPasteBinding({
-      clientPlatform: args.clientPlatform,
-      hostPlatform,
-      connectionId,
-      ptyId: args.ptyId
-    }),
     hostPlatform,
     foregroundAgent: state.paneForegroundAgentByPaneKey[args.paneKey]?.agent,
     entry: state.agentStatusByPaneKey.get(args.paneKey)

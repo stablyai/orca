@@ -124,7 +124,6 @@ export const pasteTerminalPaneMenuClipboard = async (
     onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
     protectedMultilineTextPasteOptions: resolveProtectedMultilinePasteOptionsForPane({
       isWindowsClient: forceBracketedMultilineTextPaste,
-      clientPlatform: getShortcutPlatform(),
       hostPlatform: resolveTerminalInputHostPlatform({
         clientPlatform: getShortcutPlatform(),
         state,
@@ -132,8 +131,6 @@ export const pasteTerminalPaneMenuClipboard = async (
         worktreeId,
         transport
       }),
-      connectionId,
-      ptyId: transport?.getPtyId() ?? null,
       agentStatusByPaneKey: state.agentStatusByPaneKey,
       paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
       tabId,
