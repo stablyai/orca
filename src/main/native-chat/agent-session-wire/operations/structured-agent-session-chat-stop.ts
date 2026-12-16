@@ -54,7 +54,9 @@ function stopSparesBackgroundTasks(
 ): boolean {
   return (
     context.deps.adapter.backgroundTaskStops?.(sessionId)?.turnStopSparesTasks === true &&
-    agentChildWorkStopTargets(context.readChildWork(sessionId)).length > 0
+    agentChildWorkStopTargets(context.readChildWork(sessionId)).length > 0 &&
+    // Why: work missing from the task strip has no Stop of its own, so only ending the agent stops it.
+    !context.childWorkIncomplete(sessionId)
   )
 }
 
