@@ -2,16 +2,16 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { collectChatTurnUsage } from '../usage/agent-window/agent-window-usage'
+import { CHAT_RESPONSE_LEDGER_STARTED_AT } from '../usage/agent-window/chat-response-usage-ledger'
 import { writeBotTurnUsage } from '../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
 import { botOfSession } from './bot-session-tabs'
 
-// Live meters start empty with the process, so a chat's first turn here counts from now.
-const PROCESS_STARTED_AT = Date.now()
 const MAX_CHATS = 512
 const lastTurnEndedAt = new Map<string, number>()
 
 function takeTurnStart(sessionId: string, now: number): number {
-  const from = lastTurnEndedAt.get(sessionId) ?? PROCESS_STARTED_AT
+  // The live meters start empty, so a chat's first turn seen here counts from their start.
+  const from = lastTurnEndedAt.get(sessionId) ?? CHAT_RESPONSE_LEDGER_STARTED_AT
   lastTurnEndedAt.delete(sessionId)
   lastTurnEndedAt.set(sessionId, now)
   if (lastTurnEndedAt.size > MAX_CHATS) {
