@@ -124,12 +124,9 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     if (!Number.isFinite(until) || until <= now) {
       continue
     }
-    if (entry.cut.resetsAt !== undefined) {
-      if (until > (explicitUpdates[key] ?? 0)) {
-        explicitUpdates[key] = until
-      }
-    } else if (until > (guessedUpdates[key] ?? 0)) {
-      guessedUpdates[key] = until
+    const target = entry.cut.resetsAt !== undefined ? explicitUpdates : guessedUpdates
+    if (until > (target[key] ?? 0)) {
+      target[key] = until
     }
   }
   // Recheck synchronously after awaits so a concurrent turn completion cannot be overwritten.
@@ -270,21 +267,22 @@ export function pruneRemovedAgyCooldownsOnStore(
 export function nextManagedSwitchState(
   before: AccountSwitchSettings,
   provider: OrderedAccountProvider,
-  sourceKey: string | undefined,
-  resetAt: number,
+  cd: { sourceKey: string | undefined; resetAt: number; guessed: boolean },
   handledIds: readonly string[],
-  at: number,
-  guessed: boolean
+  at: number
 ) {
-  const handled = nextAutomaticAccountSwitchState(before, provider, undefined, 0, handledIds, at)
-  const updates = sourceKey !== undefined ? { [sourceKey]: resetAt } : {}
-  const cd = applyManagedCooldownUpdates(
+  const { automaticAccountSwitchHandledCuts } = nextAutomaticAccountSwitchState(
     before,
     provider,
-    guessed ? {} : updates,
-    guessed ? updates : {},
-    at,
-    true
-  )!
-  return { automaticAccountSwitchHandledCuts: handled.automaticAccountSwitchHandledCuts, ...cd }
+    undefined,
+    0,
+    handledIds,
+    at
+  )
+  const u = cd.sourceKey !== undefined ? { [cd.sourceKey]: cd.resetAt } : {}
+  const [ex, gu] = cd.guessed ? [{}, u] : [u, {}]
+  return {
+    automaticAccountSwitchHandledCuts,
+    ...applyManagedCooldownUpdates(before, provider, ex, gu, at, true)!
+  }
 }

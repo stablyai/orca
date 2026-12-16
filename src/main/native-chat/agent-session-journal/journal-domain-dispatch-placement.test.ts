@@ -164,24 +164,17 @@ describe('a steer answered in a turn', () => {
     chat.acceptSteer('m1', 't1', 'start')
     chat.send('m2')
     chat.acceptSteer('m2', 't1')
-    const id = codexTurnLifecycleIdentity('chat', 't1')
+    const turnItemId = agentJournalItemKey(codexTurnLifecycleIdentity('chat', 't1'))
     const resetsAt = 1_800_003_600_000
     chat.openTurn('t1', 'm1', 50)
     const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
-    applyJournalDomainItem(
-      chat.db,
-      chat.target,
-      {
-        kind: 'item',
-        identity: { provider: 'orca', clientMessageId: 't1-limit' },
-        body: { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
-        options: { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(id) }, fence: 1 }
-      },
-      51
-    )
+    const body = { kind: 'status' as const, ...agentSessionFailureWords(fact, { surface: 'row' }) }
+    const identity = { provider: 'orca' as const, clientMessageId: 't1-limit' }
+    const options = { turnScope: { kind: 'turn' as const, turnItemId }, fence: 1 }
+    applyJournalDomainItem(chat.db, chat.target, { kind: 'item', identity, body, options }, 51)
     const scope = new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
     expect(readJournalSqlUsageLimitCut(new JournalSqlStatusContext(scope))).toMatchObject({
-      turnItemId: agentJournalItemKey(id),
+      turnItemId,
       resetsAt,
       chain: 0
     })

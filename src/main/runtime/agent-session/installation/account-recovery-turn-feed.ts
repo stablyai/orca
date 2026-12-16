@@ -10,21 +10,17 @@ import {
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-
-type RecoverySettings = Partial<
-  Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>
->
 type UsageReader = Pick<RateLimitService, 'cachedAccountUsage'> &
   Partial<Pick<RateLimitService, 'onUsageRevision'>>
-type RateLimitsSource = {
-  usageRateLimits(): RateLimitService | null
-  onRateLimits: Set<(service: RateLimitService) => void>
-}
 export type AccountRecoveryOptions = {
   noteRecovered?: (p: MP, key: string, at: number) => void
   isNonSubscription?: (p: MP) => boolean
-  rateLimitsSource?: RateLimitsSource
+  rateLimitsSource?: {
+    usageRateLimits(): RateLimitService | null
+    onRateLimits: Set<(service: RateLimitService) => void>
+  }
 }
+type Seen = [run: number | null, idle: number, start: number | null, paused: boolean, turn?: string]
 const setBounded = <V>(map: Map<string, V>, key: string, value: V, limit: number) => {
   map.delete(key)
   map.set(key, value)
@@ -32,10 +28,9 @@ const setBounded = <V>(map: Map<string, V>, key: string, value: V, limit: number
     map.delete(map.keys().next().value!)
   }
 }
-
 export function createHostAccountRecovery(
   launchEnv: (p: MP) => Readonly<Record<string, string | undefined>>,
-  rateLimitsSource?: RateLimitsSource
+  rateLimitsSource?: AccountRecoveryOptions['rateLimitsSource']
 ) {
   // In-memory only: after restart, a still-open guessed cut re-arms until the next recovery reading.
   const recoveredAt = new Map<string, number>()
@@ -61,7 +56,7 @@ export function createHostAccountRecovery(
   }
 }
 export function createAccountRecoveryDeps(
-  settings: () => RecoverySettings,
+  settings: () => Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>,
   rateLimits: () => UsageReader | null,
   updateSettings: ((patch: Partial<GlobalSettings>) => void) | undefined,
   options?: AccountRecoveryOptions
@@ -83,12 +78,13 @@ export function createAccountRecoveryDeps(
             : acc?.route === 'system'
               ? HOST_SYSTEM_DEFAULT_USAGE_IDS[p]
               : undefined
-        if (key !== undefined) {
-          options?.noteRecovered?.(p, key, at)
-          const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, at)
-          if (patch) {
-            updateSettings?.(patch)
-          }
+        if (key === undefined) {
+          return
+        }
+        options?.noteRecovered?.(p, key, at)
+        const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, at)
+        if (patch) {
+          updateSettings?.(patch)
         }
       } catch (error) {
         console.warn('[accounts] Fallback cooldown recovery failed:', error)
@@ -123,28 +119,26 @@ export function createAccountRecoveryDeps(
     }
   }
 }
-
 export function subscribeAccountRecoveryFeed(
   host: Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions'>,
   store: { hostId: string; getRecord: (sessionId: string) => AgentSessionRecord | null },
   noteTurnSucceeded: ((record: AgentSessionRecord, startedAt: number) => void) | undefined,
   subscribeUsageRecovery?: () => () => void
 ): () => void {
-  const seen = new Map<
-    string,
-    { run: number | null; idle: number; start: number | null; turn?: string }
-  >()
-  const put = (id: string, run: number | null, idle: number, start: number | null, turn?: string) =>
-    setBounded(seen, id, { run, idle, start, turn }, 256)
+  const seen = new Map<string, Seen>()
+  const put = (id: string, ...entry: Seen) => setBounded(seen, id, entry, 256)
   const stopTurns = noteTurnSucceeded
     ? host.subscribeTurnCompletions({
         id: 'host-account-recovery',
-        onObserved: (id, running) => {
+        onObserved: (id, running, awaiting = false) => {
           const c = seen.get(id)
-          if (running && (!c || c.run === null)) {
-            put(id, c ? (c.start ?? Date.now()) : 0, c?.idle ?? 0, c?.start ?? null, c?.turn)
-          } else if (!running && (!c || c.run !== null)) {
-            put(id, null, c ? c.idle : Date.now(), c?.start ?? c?.run ?? null, c?.turn)
+          if (running && (!c || c[0] === null)) {
+            const r = c?.[3] ? c[2] : null
+            put(id, c ? (r ?? Date.now()) : 0, c?.[1] ?? 0, r, false, c?.[4])
+          } else if (!running && (!c || c[0] !== null || (c[3] && !awaiting))) {
+            const idle = !c ? (awaiting ? 0 : Date.now()) : awaiting ? c[1] : Date.now()
+            const start = !c ? (awaiting ? 0 : null) : (c[2] ?? c[0])
+            put(id, null, idle, start, awaiting, c?.[4])
           }
         },
         onClosed: (id) => seen.delete(id),
@@ -153,19 +147,19 @@ export function subscribeAccountRecoveryFeed(
             return
           }
           const { sessionId: id, turnId, outcome } = event.completion
-          const cur = seen.get(id)
-          if (cur?.turn === turnId) {
+          const c = seen.get(id)
+          if (c?.[4] === turnId) {
             return
           }
-          const observed = cur?.start ?? cur?.idle ?? 0
-          put(id, cur?.run ?? null, cur && cur.run !== null ? cur.idle : Date.now(), null, turnId)
-          const record = outcome === 'success' ? store.getRecord(id) : null
+          const idle = c && c[0] !== null ? c[1] : Date.now()
+          put(id, c?.[0] ?? null, idle, null, c?.[3] ?? false, turnId)
+          const rec = outcome === 'success' ? store.getRecord(id) : null
           const at =
-            record?.location.executionHostId === store.hostId
-              ? Math.max(observed, record.createdAt ?? 0)
+            rec?.location.executionHostId === store.hostId
+              ? Math.max(c?.[2] ?? c?.[1] ?? 0, rec.createdAt ?? 0)
               : 0
-          if (record && at > 0) {
-            noteTurnSucceeded(record, at)
+          if (rec && at > 0) {
+            noteTurnSucceeded(rec, at)
           }
         }
       })

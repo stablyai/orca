@@ -673,42 +673,39 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       'acct-b': NOW + HOUR
     })
 
-    const guessedA: AutomaticAccountSwitchCut = {
+    const gCut = {
       ...cutA,
       cut: { turnItemId: 't-guess', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 }
     }
-    const g1 = NOW + 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS
-    state = { automaticAccountSwitching: true }
-    await recordManagedSourceCooldowns(
-      'codex',
-      [guessedA, legacyCut],
-      0,
-      NOW + 2_000,
-      accounts,
-      () => true,
-      deps
-    )
-    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': g1 })
+    const rec = (
+      cuts: AutomaticAccountSwitchCut[],
+      hasRecoveredAfter?: (k: string, s: number) => boolean
+    ) => {
+      state = { automaticAccountSwitching: true }
+      return recordManagedSourceCooldowns('codex', cuts, 0, NOW + 2_000, accounts, () => true, {
+        ...deps,
+        ...(hasRecoveredAfter ? { hasRecoveredAfter } : {})
+      })
+    }
+    await rec([gCut, legacyCut])
+    expect(state.accountFallbackCooldowns?.codex).toEqual({
+      'acct-a': NOW + 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS
+    })
+    await rec([gCut], (k, s) => k === 'acct-a' && s < NOW + 1_500)
+    expect(state.accountCooldowns?.codex).toBeUndefined()
     const chained = [1, 5].map((chain) => ({ ...cutA, cut: { ...cutA.cut, chain } }))
-    const idOf = (c: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(c.id, c.cut)
-    const pending = filterManagedSwitchCuts(
+    const res = filterManagedSwitchCuts(
       chained,
       0,
       NOW + 2_000,
       'acct-a',
       2,
       new Set(),
-      idOf,
+      (c) => automaticSwitchCutIdentity(c.id, c.cut),
       cutCooldownResetAt,
       () => true
-    ).pending
-    expect(pending.map((c) => c.cut.chain)).toEqual([1])
-    state = { automaticAccountSwitching: true }
-    await recordManagedSourceCooldowns('codex', [guessedA], 0, NOW + 2_000, accounts, () => true, {
-      ...deps,
-      hasRecoveredAfter: (k, s) => k === 'acct-a' && s < NOW + 1_500
-    })
-    expect(state.accountCooldowns?.codex).toBeUndefined()
+    )
+    expect(res.pending.map((c) => c.cut.chain)).toEqual([1])
     const g0 = NOW + DEFAULT_ACCOUNT_COOLDOWN_MS
     const marked = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
     expect(clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW - 1)).toBeNull()

@@ -124,15 +124,15 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
   protected pushToRenderer(): void {
     const prev = this.lastSwitchState
     const next = [this.state, this.state.claude, this.state.codex, this.antigravityAccounts]
+    this.lastSwitchState = next
     // Advance on switchable slot changes or direct cache/roster pushes, not no-change updateState().
-    const changed =
+    if (
       !prev.length ||
       prev[0] === next[0] ||
       prev[1] !== next[1] ||
       prev[2] !== next[2] ||
       prev[3] !== next[3]
-    this.lastSwitchState = next
-    if (changed) {
+    ) {
       this.bumpUsageRevision()
     }
     if (this.publicationStopped) {

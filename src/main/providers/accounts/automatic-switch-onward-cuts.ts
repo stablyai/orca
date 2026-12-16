@@ -261,32 +261,23 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  sourceKey: string | undefined,
-  resetAt: number,
+  resolveCooldown: () => { sourceKey: string | undefined; resetAt: number; guessed: boolean },
   handledIds: readonly string[],
   onward: boolean,
   deps: ManagedRollbackDeps,
   current: () => boolean,
-  superseded: Error,
-  guessed = false
+  superseded: Error
 ) {
   let undo: (() => void) | undefined
   return {
     beforeCommit: (stillIdle) => {
       const at = deps.now()
-      if (!stillIdle() || !current() || (!onward && resetAt <= at)) {
+      const cd = resolveCooldown()
+      if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
         throw superseded
       }
       const before = deps.settings()
-      const rec = nextManagedSwitchState(
-        before,
-        provider,
-        sourceKey,
-        resetAt,
-        handledIds,
-        at,
-        guessed
-      )
+      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at)
       deps.saveState(rec)
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)

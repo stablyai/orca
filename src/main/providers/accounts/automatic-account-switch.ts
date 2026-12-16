@@ -236,29 +236,27 @@ export async function switchAccountAfterLimit(
     if ('reason' in next) {
       return reasonResult(next.reason)
     }
-    const { sourceKey, resetAt, guessed } = provenManagedSwitchCooldown(
-      provider,
-      affected,
-      onward,
-      now,
-      cutCooldownResetAt,
-      () => hostCooldownAccountKey(provider, id, covered),
-      deps
-    )
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
         return
       }
       const rec = createManagedRollbackRecorder(
         provider,
-        sourceKey,
-        resetAt,
+        () =>
+          provenManagedSwitchCooldown(
+            provider,
+            affected,
+            onward,
+            now,
+            cutCooldownResetAt,
+            () => hostCooldownAccountKey(provider, id, covered),
+            deps
+          ),
         handledIds,
         onward,
         deps,
         () => current() && deps.now() < deadlineAt,
-        superseded,
-        guessed
+        superseded
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

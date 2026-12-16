@@ -235,7 +235,9 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       expect(activeCooldownKeys(settings, 'claude', obs(NOW, 0), NOW)).toEqual([])
       expect(
         clearFallbackCooldownsAfterReadings(settings, 'claude', obs(NOW, 0))?.accountCooldowns
-      ).toEqual({ claude: {} })
+      ).toEqual({
+        claude: {}
+      })
     }
   )
 })
