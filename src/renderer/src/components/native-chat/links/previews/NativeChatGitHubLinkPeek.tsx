@@ -258,6 +258,7 @@ function GitHubPeekContent({
       ) : null}
     </div>
   )
+  const itemType = state.status === 'ready' ? state.value.type : link.type
   return (
     <div className="flex flex-col gap-1.5">
       {/* Known from the URL, so the card has a header before the lookup answers. Rows wrap rather
@@ -269,7 +270,12 @@ function GitHubPeekContent({
           <span className="min-w-0 truncate" title={`${link.slug.owner}/${link.slug.repo}`}>
             {link.slug.owner}/{link.slug.repo}
           </span>
-          <span className="shrink-0 font-mono">#{link.number}</span>
+          <span className="shrink-0">
+            {itemType === 'pr'
+              ? t('components.native-chat.githubPeek.prType', 'PR')
+              : t('components.native-chat.githubPeek.issueType', 'Issue')}{' '}
+            <span className="font-mono">#{link.number}</span>
+          </span>
         </div>
         {state.status === 'ready' ? (
           <div className="flex max-w-full flex-wrap items-center gap-1.5">

@@ -24433,6 +24433,8 @@
         "effortApplyFailed": "Could not apply effort {{value}}."
       },
       "githubPeek": {
+        "issueType": "Issue",
+        "prType": "PR",
         "updated": "updated {{time}}",
         "oneComment": "1 comment",
         "comments": "{{count}} comments",
