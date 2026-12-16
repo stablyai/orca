@@ -24020,8 +24020,6 @@
         "openRun": "Ouvrir l’exécution",
         "notRead": "{{name}} ne l’a pas encore lu. Il sera envoyé avec votre prochain message.",
         "read": "{{name}} l’a lu avec votre message suivant.",
-        "sentWithOne": "Envoyé avec 1 résultat d’automatisation",
-        "sentWithMany": "Envoyé avec {{count}} résultats d’automatisation",
         "cleared": "Arrivé avant que le chat ne soit effacé. Il ne sera pas transmis à {{name}}."
       },
       "slashCommandDescriptions": {
@@ -25062,7 +25060,8 @@
         "notHeld": "Impossible de le renvoyer"
       },
       "needsYou": {
-        "tag": "Vous attend"
+        "tag": "Vous attend",
+        "answered": "Répondue"
       },
       "botFold": {
         "count": "{{count}} mises à jour",

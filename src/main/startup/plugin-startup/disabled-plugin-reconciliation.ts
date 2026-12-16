@@ -3,15 +3,43 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { botToolsPath } from '../../bots/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
+import {
+  setPluginInstallServicesForRpc,
+  setPluginServiceForRpc,
+  setPluginViewForRpc
+} from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 
 const DISABLED_MCP_SYNC_RETRY_BASE_MS = 30_000
 const DISABLED_MCP_SYNC_RETRY_MAX_MS = 15 * 60_000
 
-/** Pauses any plugin-created automations left active after an interrupted disable or profile restore. */
-export async function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<void> {
+export async function disposeAbortedPluginInitialization(core: DesktopCore): Promise<void> {
+  setPluginServiceForRpc(null)
+  setPluginInstallServicesForRpc(null)
+  setPluginViewForRpc(null)
+  core.stopTeamPluginPolicy?.()
+  core.stopTeamPluginPolicy = null
+  core.pluginKillListService?.dispose()
+  core.pluginKillListService = null
+  core.pluginInstallStatsService = null
+  core.pluginMarketplaceService = null
+  core.pluginMarketplaceInstaller = null
+  core.ensurePluginMarketplaceServices = null
+  core.pluginAutoUpdater?.dispose()
+  core.pluginAutoUpdater = null
+  core.pluginUpdateReviewNotices = null
+  const service = core.pluginService
+  core.pluginService = null
+  await service?.dispose()
+}
+
+/**
+ * Synchronously pauses any plugin-created automations left active after an interrupted disable or
+ * profile restore, and returns a promise tracking disk persistence for shutdown draining.
+ */
+export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<void> | null {
   const runtime = core.runtime
   if (!runtime) {
-    return
+    return null
   }
   const ended = runtime
     .listAutomationsForScope({})
@@ -20,10 +48,10 @@ export async function reconcileDisabledPluginAutomations(core: DesktopCore): Pro
         automation.createdBy?.kind === 'plugin' && automation.createdBy.endedAt === undefined
     )
   if (ended.length === 0) {
-    return
+    return null
   }
   const endedAt = Date.now()
-  const results = await runtime
+  return runtime
     .updateAutomations(
       ended.map((automation) => ({
         id: automation.id,
@@ -34,11 +62,45 @@ export async function reconcileDisabledPluginAutomations(core: DesktopCore): Pro
       }))
     )
     .catch((error: unknown) => ended.map(({ id }) => ({ id, error })))
-  for (const result of results) {
-    if ('error' in result) {
-      console.warn(`[plugins] could not pause automation ${result.id}: ${String(result.error)}`)
-    }
+    .then((results) => {
+      for (const result of results) {
+        if ('error' in result) {
+          console.warn(`[plugins] could not pause automation ${result.id}: ${String(result.error)}`)
+        }
+      }
+    })
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+/** Checks parsed host-list metadata so valid JSON unicode escapes like `"pl\u0075gin"` never bypass cleanup. */
+export function hasPluginMarkedHostEntries(raw: string): boolean {
+  if (!raw.includes('"plugin"') && !raw.includes('\\u')) {
+    return false
   }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return true
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.servers)) {
+    return false
+  }
+  return parsed.servers.some((entry) => {
+    if (!isRecord(entry) || !isRecord(entry.plugin)) {
+      return false
+    }
+    const mark = entry.plugin
+    return (
+      typeof mark.key === 'string' &&
+      typeof mark.server === 'string' &&
+      typeof mark.name === 'string' &&
+      (mark.unsorted === undefined || mark.unsorted === true)
+    )
+  })
 }
 
 /** Removes any leftover plugin-marked MCP servers when plugins are disabled, retrying transient errors with backoff. */
@@ -104,7 +166,7 @@ export function startDisabledPluginMcpServerReconciliation(
       scheduleRetry()
       return
     }
-    if (!isDisabledIdle() || !raw.includes('"plugin"')) {
+    if (!isDisabledIdle() || !hasPluginMarkedHostEntries(raw)) {
       return
     }
     try {
