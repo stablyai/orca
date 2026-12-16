@@ -91,6 +91,9 @@ export type SpawnAdapter<State extends PtySpawnOperationState> = {
   onError?: (error: unknown) => unknown
   releasePreparation?: () => void
   releaseHiddenMark?: () => void
-  adoption?: () => Pick<AdoptStablePaneArgs, 'renderer' | 'keepAbsentBinding' | 'completed'>
+  adoption?: () => Pick<
+    AdoptStablePaneArgs,
+    'renderer' | 'keepAbsentBinding' | 'completed' | 'validateAttach'
+  >
   replace?: () => Promise<void>
 }

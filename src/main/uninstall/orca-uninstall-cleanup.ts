@@ -74,9 +74,12 @@ const PLUGIN_AGENTS: ReadonlySet<string> = new Set(['opencode', 'pi', 'omp', 'pr
 export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<OrcaUninstallPlan> {
   const registry = await getManagedAgentHookStatuses(host.launchSettings ?? {})
   const plugins = await findPluginHookFiles({ homeDir: host.homeDir })
+  const hermes = registry.find((status) => status.agent === 'hermes')
+  const inventoryError =
+    hermes?.state === 'error' || hermes?.state === 'partial' ? hermes.detail : null
   const agents: OrcaUninstallAgentEntry[] = [
     ...registry
-      .filter((status) => status.managedHooksPresent)
+      .filter((status) => status.managedHooksPresent || (status === hermes && inventoryError))
       .map((status) => ({
         agent: status.agent,
         paths: getAgentHookConfigPaths(status)
@@ -85,8 +88,8 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
   ].map(({ agent, paths }) => ({
     agent,
     paths: paths.map((path) => describeOrcaUninstallPath(path, host)),
-    state: 'present',
-    detail: null
+    state: agent === 'hermes' && inventoryError ? 'error' : 'present',
+    detail: agent === 'hermes' ? inventoryError : null
   }))
   const cli = await host.getCliStatus()
   const scripts = join(host.homeDir, '.orca', 'agent-hooks')

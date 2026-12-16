@@ -11,6 +11,7 @@ import { settledDaemonRestart } from '../daemon/providers/lifecycle/daemon-resta
 import {
   getHostDaemonLaunchSignal,
   isHostShuttingDown,
+  isHostStoppingOrShuttingDown,
   isHostUninstallFenced,
   pendingHostQuitVeto,
   pendingHostUninstallValidation
@@ -76,47 +77,54 @@ async function attemptElevatedRestart(signal: AbortSignal): Promise<void> {
   const launchSignal = getHostDaemonLaunchSignal()
   try {
     const result = await restartDaemon({ elevated: true })
-    if (result.status !== 'confirmation-required' || signal.aborted || isBackgroundLaunch()) {
+    if (
+      result.status !== 'confirmation-required' ||
+      !result.adopted ||
+      signal.aborted ||
+      isBackgroundLaunch()
+    ) {
       return
     }
-    const { showMessageBoxOnMainWindow } =
-      await import('../startup/main-window/main-window-actions')
-    const { response } = await showMessageBoxOnMainWindow({
-      type: 'warning',
-      noLink: true,
-      defaultId: 1,
-      cancelId: 1,
-      buttons: [
-        translateMain('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
-        translateMain('auto.components.shared.useDaemonActions.01af244097', 'Cancel')
-      ],
-      message: translateMain(
-        'components.shared.useDaemonActions.adoptedTitle',
-        'Restart the running terminal service?'
-      ),
-      detail: translateMain(
-        'components.shared.useDaemonActions.adoptedDescription',
-        'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
-      )
-    })
-    if (
-      response === 0 &&
-      !signal.aborted &&
-      !launchSignal.aborted &&
-      !isHostShuttingDown() &&
-      !isHostUninstallFenced()
-    ) {
-      await restartDaemon({
-        elevated: true,
-        confirmedDaemon: result.adopted,
-        confirmedRelay: result.adoptedRelay
+    // A user decision can outlive the provider startup deadline.
+    void confirmElevatedRestart()
+      .then(async (confirmed) => {
+        if (confirmed && !launchSignal.aborted && !isHostStoppingOrShuttingDown()) {
+          await restartDaemon({
+            elevated: true,
+            confirmedDaemon: result.adopted,
+            confirmedRelay: result.adoptedRelay
+          })
+        }
       })
-    }
+      .catch((error) => console.warn('[daemon] Confirmed administrator restart failed:', error))
   } catch (error) {
     if (!deferElevatedRestart(signal, launchSignal)) {
       throw error
     }
   }
+}
+
+async function confirmElevatedRestart(): Promise<boolean> {
+  const { showMessageBoxOnMainWindow } = await import('../startup/main-window/main-window-actions')
+  const { response } = await showMessageBoxOnMainWindow({
+    type: 'warning',
+    noLink: true,
+    defaultId: 1,
+    cancelId: 1,
+    buttons: [
+      translateMain('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
+      translateMain('auto.components.shared.useDaemonActions.01af244097', 'Cancel')
+    ],
+    message: translateMain(
+      'components.shared.useDaemonActions.adoptedTitle',
+      'Restart the running terminal service?'
+    ),
+    detail: translateMain(
+      'components.shared.useDaemonActions.adoptedDescription',
+      'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+    )
+  })
+  return response === 0
 }
 
 function deferElevatedRestart(signal: AbortSignal, launchSignal?: AbortSignal): boolean {

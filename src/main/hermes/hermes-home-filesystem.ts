@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
@@ -24,8 +23,7 @@ export function getPluginDir(home: string): string {
  *  plugin, plus the existing `wanted` homes while they carry no copy of their own. */
 export function listManagedProfileHomes(
   roots: readonly string[],
-  wanted: ReadonlySet<string>,
-  strict = false
+  wanted: ReadonlySet<string>
 ): string[] {
   const homes = new Set([
     ...roots.flatMap((root) => {
@@ -37,10 +35,7 @@ export function listManagedProfileHomes(
             .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
             .map((entry) => join(profilesDir, entry.name))
         ]
-      } catch (error) {
-        if (strict && !isNoEntryError(error)) {
-          throw error
-        }
+      } catch {
         return [root]
       }
     }),
@@ -49,54 +44,15 @@ export function listManagedProfileHomes(
   // A HERMES_HOME pinned to a missing folder must not get a Hermes home created there.
   return [...homes].filter((home) => {
     const files = getPluginFilesState(getPluginDir(home))
-    if (strict && files.error) {
-      throw new Error(files.detail ?? 'Could not inspect Hermes plugin files.')
-    }
     return files.managed || (wanted.has(home) && !files.present && existsSync(home))
   })
 }
 
-export async function listManagedHermesRemovalPaths(roots: readonly string[]): Promise<string[]> {
-  const paths: string[] = []
-  for (const root of roots) {
-    const profiles = join(root, 'profiles')
-    const entries = await readdir(profiles, { withFileTypes: true }).catch((error: unknown) => {
-      if (!isNoEntryError(error)) {
-        throw error
-      }
-      return []
-    })
-    for (const home of [
-      root,
-      ...entries
-        .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
-        .map((entry) => join(profiles, entry.name))
-    ]) {
-      const dir = getPluginDir(home)
-      const files = [getManifestPath(dir), getInitPath(dir)]
-      const contents = await Promise.all(
-        files.map((path) =>
-          readFile(path, 'utf8').catch((error: unknown) => {
-            if (!isNoEntryError(error)) {
-              throw error
-            }
-            return ''
-          })
-        )
-      )
-      if (contents.every((text) => text.includes(HERMES_PLUGIN_MARKER))) {
-        paths.push(getConfigPath(home), dir)
-      }
-    }
-  }
-  return paths
-}
-
-function getManifestPath(pluginDir: string): string {
+export function getManifestPath(pluginDir: string): string {
   return join(pluginDir, 'plugin.yaml')
 }
 
-function getInitPath(pluginDir: string): string {
+export function getInitPath(pluginDir: string): string {
   return join(pluginDir, '__init__.py')
 }
 
@@ -118,7 +74,7 @@ export function writeConfigFile(configPath: string, content: string): void {
 export const UNMANAGED_HERMES_PLUGIN_DETAIL =
   'Hermes orca-status plugin exists but is not Orca-managed'
 
-function isNoEntryError(error: unknown): boolean {
+export function isNoEntryError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 

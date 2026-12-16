@@ -67,6 +67,11 @@ export async function runPtyIpcSpawn(
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
   ctx.deferredStartupPromise = deferredStartupPromise
+  const validateAttach = (ptyId: string | undefined): void => {
+    if (mayAttach && (!ptyId || !mayAttach(ptyId))) {
+      throw new Error('terminal_pane_owner_changed')
+    }
+  }
   const admit = () => {
     triggerPtySpawnPushTargetMaterialization(deps, args)
     return checkPtyIpcLaunchPane(ctx)
@@ -112,8 +117,8 @@ export async function runPtyIpcSpawn(
     },
     facts: () => ({
       validateDispatch: () => {
-        if (mayAttach && (!ctx.spawnOptions.sessionId || !mayAttach(ctx.spawnOptions.sessionId))) {
-          throw new Error('terminal_pane_owner_changed')
+        if (attachOnlyViewOf(ctx.args)) {
+          validateAttach(ctx.spawnOptions.sessionId)
         }
         ctx.paneAgentLaunch?.refuseIfClosed()
 
@@ -163,7 +168,11 @@ export async function runPtyIpcSpawn(
         ctx.preSpawnHiddenMarkId = null
       }
     },
-    adoption: () => ({ renderer: true, keepAbsentBinding: keepsAbsentBindingForSwap(ctx) }),
+    adoption: () => ({
+      renderer: true,
+      validateAttach,
+      keepAbsentBinding: keepsAbsentBindingForSwap(ctx)
+    }),
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
@@ -177,6 +186,9 @@ export async function runPtyIpcSpawn(
         }
       : {})
   })
+  if (attachOnlyViewOf(args) || outcome.result.isReattach) {
+    validateAttach(outcome.result.id)
+  }
   if (ctx.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount && outcome.result.id) {
     rememberWindowsFallbackLockProvenPty(outcome.result.id)
   }

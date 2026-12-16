@@ -1,4 +1,9 @@
-import type { RestartDaemonResult } from './daemon-restart-state'
+import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
+import {
+  discoverRetiredMacPrimary,
+  recoverConfirmedMacPrimary
+} from '../../executable-host/macos/macos-retired-primary'
+import type { RestartDaemonResult, RestartOptions } from './daemon-restart-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
@@ -19,6 +24,8 @@ import {
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getDaemonSpawner,
+  canStartDeferredDaemonForManualRestart,
+  getInFlightDaemonProviderInit,
   startDeferredDaemonForManualRestart,
   waitForDrainingDaemonInits
 } from './daemon-provider-state'
@@ -165,12 +172,43 @@ export async function recoverRetiredJobsForRestart(
   })
 }
 
-export async function restartDeferredOrRetryableDaemon(
+export async function prepareDaemonRestart(
+  installed: boolean,
+  options: RestartOptions,
   isRestartCanceled: () => boolean
-): Promise<number> {
-  // Never drain fallback PTYs or launch a second daemon while a timed-out/aborted launcher is still running.
-  if (!(await waitForDrainingDaemonInits())) {
+): Promise<
+  | Extract<RestartDaemonResult, { status: 'confirmation-required' }>
+  | { started: boolean; deferredKills: number; retired: DaemonEndpointIdentity | null }
+> {
+  if (!installed) {
+    await getInFlightDaemonProviderInit()
+  }
+  const targeted = options.expectedDaemonPid !== undefined
+  const start =
+    !installed && !targeted && !options.confirmedDaemon && canStartDeferredDaemonForManualRestart()
+  if (start && !(await waitForDrainingDaemonInits())) {
     throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
+  }
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
+  const retired = targeted ? null : await discoverRetiredMacPrimary()
+  if (!start) {
+    if (options.confirmedRetired && !options.confirmedDaemon) {
+      throw new DaemonEndpointOwnershipError('Terminal service changed during restart')
+    }
+    return { started: false, deferredKills: 0, retired }
+  }
+  if (retired && !options.confirmedRetired) {
+    return { status: 'confirmation-required', killedCount: 0, adopted: undefined, retired }
+  }
+  if (options.confirmedRetired) {
+    await recoverConfirmedMacPrimary(
+      getDaemonRuntimeDirPath(),
+      retired,
+      options.confirmedRetired,
+      isRestartCanceled
+    )
   }
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
@@ -197,5 +235,5 @@ export async function restartDeferredOrRetryableDaemon(
     }
     requireFreshDaemonLaunch(handle)
   }
-  return fallbackKilledCount
+  return { started: true, deferredKills: fallbackKilledCount, retired: null }
 }

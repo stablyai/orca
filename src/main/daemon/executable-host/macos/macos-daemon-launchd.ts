@@ -35,6 +35,7 @@ import {
 import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
+import { discoverRetiredMacPrimary, RetiredMacPrimaryBlockedError } from './macos-retired-primary'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
@@ -143,9 +144,9 @@ export async function launchMacDaemonFromStableBundle(
     }
   }
   signal?.throwIfAborted()
-  const label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
+  let label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
   const domain = `gui/${process.getuid?.()}`
-  const service = `${domain}/${label}`
+  let service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
   const remainingMs = deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS - Date.now()
   const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
@@ -181,17 +182,29 @@ export async function launchMacDaemonFromStableBundle(
     deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
   )
   const canRecoverSlot = !labelSuffix || labelSuffix.endsWith('-ho')
+  const canceled = () => signal?.aborted || options.recovery?.isCanceled() === true
   if (
-    !(await releaseMacDaemonJob(
-      service,
-      releaseByMs,
-      () => signal?.aborted || options.recovery?.isCanceled() === true
-    )) &&
+    !(await releaseMacDaemonJob(service, releaseByMs, canceled)) &&
     (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix)))
   ) {
-    throw new Error(
+    // Leave unconfirmed descendants intact. A proven-retired primary can coexist with the standby slot.
+    const standby = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, 'primary-ho')
+    const blocked =
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'
-    )
+    if (
+      labelSuffix ||
+      options.stagedMacHandover ||
+      canceled() ||
+      !(await discoverRetiredMacPrimary(options.runtimeDir))
+    ) {
+      throw new Error(blocked)
+    }
+    if (!(await releaseMacDaemonJob(`${domain}/${standby}`, Date.now(), canceled))) {
+      throw new RetiredMacPrimaryBlockedError(blocked)
+    }
+    labelSuffix = 'primary-ho'
+    label = standby
+    service = `${domain}/${label}`
   }
   signal?.throwIfAborted()
   // Remove the plist after bootstrap because its inherited environment may contain credentials.

@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import * as retiredMac from '../../executable-host/macos/macos-retired-primary'
 import * as launcher from '../../launch/daemon-out-of-process-launcher'
 import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
 import {
@@ -232,5 +233,29 @@ it('requires confirmation when a restart joins startup after a live session impo
     await shutdownDaemon()
     setLocalPtyProvider(fallback)
     await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it('requires separate approval for a retired launchd job and rejects a changed process start', async () => {
+  const owner = { pid: 900, startedAtMs: 1700000000000, launchNonce: 'retired' }
+  const discovery = vi.spyOn(retiredMac, 'discoverRetiredMacPrimary').mockResolvedValue(owner)
+  try {
+    registerDeferredDaemonProviderInitializer(async () => {
+      throw new Error('Unexpected launch')
+    })
+    const result = await restartDaemon()
+    if (result.status !== 'confirmation-required') {
+      throw new Error('Expected retired launchd job confirmation')
+    }
+    expect(result.retired).toEqual(owner)
+    expect(result.adopted).toBeUndefined()
+    discovery.mockResolvedValue({ ...owner, startedAtMs: 1700000001000 })
+    await expect(restartDaemon({ confirmedRetired: result.retired })).rejects.toThrow(
+      'changed before restart'
+    )
+    expect(getDaemonProvider()).toBeNull()
+  } finally {
+    discovery.mockRestore()
+    await shutdownDaemon()
   }
 })

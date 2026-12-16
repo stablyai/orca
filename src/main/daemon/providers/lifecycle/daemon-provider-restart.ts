@@ -1,3 +1,4 @@
+import { recoverConfirmedMacPrimary } from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
@@ -24,12 +25,10 @@ import {
   type DaemonProvider
 } from './daemon-provider-routing'
 import {
-  canStartDeferredDaemonForManualRestart,
   getDaemonLifecycleEpoch,
   getDaemonProvider,
   getDaemonSpawner,
   getFullDaemonShutdownSeq,
-  getInFlightDaemonProviderInit,
   getProviderRelayHostClient,
   getRetainedRelayClients,
   replaceDaemonProvider
@@ -43,7 +42,7 @@ import {
   endProviderRelaysOfStoppedHost,
   recoverRetiredJobsForRestart,
   requireFreshDaemonLaunch,
-  restartDeferredOrRetryableDaemon
+  prepareDaemonRestart
 } from './daemon-provider-deferred-restart'
 import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
 import { createCurrentDaemonAdapter } from './daemon-current-adapter'
@@ -90,17 +89,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   if (elevated && (await getWindowsAdministratorStatus()) !== true) {
     throw new Error('Could not verify administrator privileges for terminal restart')
   }
-  let deferredKills = 0
-  let started = false
-  if (!initial) {
-    await getInFlightDaemonProviderInit()
-    assertActive()
-    if (!targeted && !options.confirmedDaemon && canStartDeferredDaemonForManualRestart()) {
-      deferredKills = await restartDeferredOrRetryableDaemon(isRestartCanceled)
-      started = true
-    }
-  }
+  const preparation = await prepareDaemonRestart(!!initial, options, isRestartCanceled)
   assertActive()
+  if ('status' in preparation) {
+    return preparation
+  }
+  const { started, deferredKills, retired } = preparation
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
@@ -140,12 +134,13 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   if (
     !targeted &&
     !options.confirmedDaemon &&
-    (handle?.inheritedSessions || relay || (!elevated && adopted))
+    (handle?.inheritedSessions || relay || retired || (!elevated && adopted))
   ) {
     return {
       status: 'confirmation-required',
       killedCount: deferredKills,
       adopted: expectedOwner,
+      retired: retired ?? undefined,
       adoptedRelay: relay?.identity
     }
   }
@@ -169,6 +164,15 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     )
   }
   assertActive()
+  if (!started && (retired || options.confirmedRetired)) {
+    await recoverConfirmedMacPrimary(
+      runtimeDir,
+      retired,
+      options.confirmedRetired,
+      isRestartCanceled
+    )
+    assertActive()
+  }
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const fallbackKilledCount =

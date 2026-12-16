@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
@@ -15,7 +14,6 @@ import {
   installOrcaStatusContent,
   parseHermesConfig,
   refreshProfileOrcaStatusContent,
-  removeOrcaStatusContent,
   updateConfigContent
 } from './hermes-config-yaml'
 import { getHermesHome, resolveHermesActiveProfileHome } from './hermes-default-home'
@@ -26,7 +24,6 @@ import {
   getPluginDir,
   getPluginFilesState,
   listManagedProfileHomes,
-  listManagedHermesRemovalPaths,
   readConfigFile,
   writeConfigFile,
   writePluginFiles
@@ -37,6 +34,7 @@ import {
   getPluginInitSource,
   getPluginManifest
 } from './hermes-managed-plugin-source'
+import { inspectHermesRemoval, removeHermesHooks } from './hermes-removal'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
 import type {
   ManagedAgentHookInstallOptions,
@@ -164,15 +162,7 @@ export class HermesHookService {
 
   async getRemovalStatus(settings: AgentLaunchProfileSettings): Promise<AgentHookInstallStatus> {
     const homes = hermesHomesForSettings(settings, getHermesHome())
-    const [configPath, ...additionalConfigPaths] = await listManagedHermesRemovalPaths(homes.roots)
-    return {
-      agent: 'hermes',
-      state: configPath ? 'installed' : 'not_installed',
-      configPath: configPath ?? '',
-      managedHooksPresent: Boolean(configPath),
-      additionalConfigPaths,
-      detail: null
-    }
+    return inspectHermesRemoval(homes.roots)
   }
 
   async install(options?: ManagedAgentHookInstallOptions): Promise<AgentHookInstallStatus> {
@@ -245,51 +235,9 @@ export class HermesHookService {
     return installHermesHooksRemote(sftp, remoteHome)
   }
 
-  remove(options?: ManagedAgentHookRemovalOptions): AgentHookInstallStatus {
+  remove(options?: ManagedAgentHookRemovalOptions): Promise<AgentHookInstallStatus> {
     const homes = hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome())
-    const managed = listManagedProfileHomes(homes.roots, new Set(), true)
-    const paths = managed.flatMap((home) => [getConfigPath(home), getPluginDir(home)])
-    options?.assertApprovedPaths?.('hermes', paths)
-    const errors: string[] = []
-    for (const home of managed) {
-      const configPath = getConfigPath(home)
-      const pluginDir = getPluginDir(home)
-      try {
-        const parsed = readConfigFile(configPath)
-        if (!parsed.ok) {
-          throw new Error(parsed.detail)
-        }
-        const next = removeOrcaStatusContent(parsed.content)
-        if (next.content === null) {
-          throw new Error(next.detail ?? 'Could not update Hermes config.yaml')
-        }
-        if (!getPluginFilesState(pluginDir).managed) {
-          throw new Error('The Hermes plugin changed during removal.')
-        }
-        if (next.content !== parsed.content) {
-          writeConfigFile(configPath, next.content)
-        }
-        const checked = readConfigFile(configPath)
-        if (!checked.ok || getConfigEnablement(checked.config).enabled) {
-          throw new Error('Could not verify Hermes plugin disablement.')
-        }
-        rmSync(pluginDir, { recursive: true, force: true })
-        const files = getPluginFilesState(pluginDir)
-        if (files.error || files.present) {
-          throw new Error(files.detail ?? 'The Hermes plugin is still present.')
-        }
-      } catch (error) {
-        errors.push(`${configPath}: ${error instanceof Error ? error.message : String(error)}`)
-      }
-    }
-    return {
-      agent: 'hermes',
-      state: errors.length ? 'error' : 'not_installed',
-      configPath: paths[0] ?? '',
-      additionalConfigPaths: paths.slice(1),
-      managedHooksPresent: errors.length > 0,
-      detail: errors.length ? errors.join('\n') : null
-    }
+    return removeHermesHooks(homes.roots, options?.assertApprovedPaths)
   }
 }
 

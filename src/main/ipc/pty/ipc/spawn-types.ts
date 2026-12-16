@@ -87,6 +87,7 @@ export type AdoptStablePaneArgs = {
   preAllocatedHandle?: string
   tabId: string
   leafId: string
+  validateAttach?: (ptyId: string) => void
   onAdopted?: (result: PtySpawnResult) => void
   onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
   completed?: AdoptStablePaneResult

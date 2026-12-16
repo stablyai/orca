@@ -15,6 +15,7 @@ export function createDaemonRestartHandler() {
         relayOnly?: boolean
         confirmedDaemon?: DaemonEndpointIdentity
         confirmedRelay?: DaemonEndpointIdentity
+        confirmedRetired?: DaemonEndpointIdentity
       }
     | undefined
   const relayRecovery = (): DaemonRestartResult => {
@@ -37,6 +38,7 @@ export function createDaemonRestartHandler() {
           epoch: getDaemonLifecycleEpoch(),
           relayOnly: confirmation?.relayOnly,
           confirmedDaemon: confirmation?.relayOnly ? undefined : result.adopted,
+          confirmedRetired: result.retired,
           confirmedRelay: result.adoptedRelay
         }
         return { success: false, reason: 'confirmation-required', adoptedNonce: pending.token }

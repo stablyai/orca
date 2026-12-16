@@ -18,6 +18,7 @@ it('shares one restart only for the same approved primary, relay and stop policy
       {},
       { expectedDaemonPid: primary.pid },
       { ...options, endpointMayBeGone: true },
+      { ...options, confirmedRetired: { ...primary, launchNonce: 'retired' } },
       { ...options, confirmedRelay: { ...relay, launchNonce: 'next' } },
       { ...options, confirmedDaemon: { ...primary, launchNonce: 'next' } }
     ]) {

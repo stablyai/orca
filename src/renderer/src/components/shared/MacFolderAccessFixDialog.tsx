@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
-import { DaemonActionDialog, useDaemonActions } from './useDaemonActions'
+import { DaemonActionDialog, useDaemonActions, type DaemonActionsApi } from './useDaemonActions'
 import { macFolderAccessFolderName } from './mac-folder-access-folder-name'
 
 const FILES_AND_FOLDERS_PANE = { id: 'files-and-folders' } as const
@@ -248,8 +248,10 @@ function FixFooter({
 
 /** Grant access before restarting; focus-time probes detect when the first step succeeds. */
 function FolderAccessFix({
-  mismatch
+  mismatch,
+  setPending
 }: {
+  setPending: DaemonActionsApi['setPending']
   mismatch: PtyManagementFolderAccessMismatch
 }): React.JSX.Element {
   const t = useTranslate()
@@ -258,8 +260,6 @@ function FolderAccessFix({
   const retireNotice = useMacFolderAccessFixStore((s) => s.retireNotice)
   const [restartState, setRestartState] = useState<RestartState>('idle')
   const [adoptedNonce, setAdoptedNonce] = useState<string>()
-  const relayActions = useDaemonActions()
-  const { setPending } = relayActions
   const [resetState, setResetState] = useState<ResetState>('idle')
   const mountedRef = useMountedRef()
   const { cwdClass, daemonScope } = mismatch
@@ -296,6 +296,14 @@ function FolderAccessFix({
     setRestartState('busy')
     try {
       const result = await window.api.pty.management.restart(adoptedNonce)
+      if (!result.success && result.reason === 'relay-failed') {
+        setPending({ adoptedNonce: result.relayNonce, relay: 'review' })
+        retireNotice(daemonScope)
+        if (mountedRef.current) {
+          close()
+        }
+        return
+      }
       if (!mountedRef.current) {
         return
       }
@@ -309,12 +317,8 @@ function FolderAccessFix({
         setRestartState('idle')
         return
       }
-      const relayFailed = !result.success && result.reason === 'relay-failed'
-      if (relayFailed) {
-        setPending({ adoptedNonce: result.relayNonce, relay: 'review' })
-      }
-      setRestartState(result.success || relayFailed ? 'done' : 'failed')
-      if (result.success || relayFailed) {
+      setRestartState(result.success ? 'done' : 'failed')
+      if (result.success) {
         setAdoptedNonce(undefined)
         // The replaced daemon will never be polled again; retire its toast without counting dismissal.
         retireNotice(daemonScope)
@@ -324,11 +328,7 @@ function FolderAccessFix({
         setRestartState('failed')
       }
     }
-  }, [adoptedNonce, cwdClass, daemonScope, mountedRef, retireNotice, setPending])
-
-  if (relayActions.pending) {
-    return <DaemonActionDialog api={relayActions} />
-  }
+  }, [adoptedNonce, close, cwdClass, daemonScope, mountedRef, retireNotice, setPending])
 
   const folder = macFolderAccessFolderName(cwdClass, t)
   const busy = restartState === 'busy' || resetState === 'busy'
@@ -401,8 +401,14 @@ function FolderAccessFix({
 export function MacFolderAccessFixDialog(): React.JSX.Element | null {
   const mismatch = useMacFolderAccessFixStore((s) => s.mismatch)
   const openScope = useMacFolderAccessFixStore((s) => s.openScope)
+  const relayActions = useDaemonActions()
+  if (relayActions.pending) {
+    return <DaemonActionDialog api={relayActions} />
+  }
   if (!mismatch || !openScope) {
     return null
   }
-  return <FolderAccessFix mismatch={mismatch} />
+  return (
+    <FolderAccessFix key={openScope} mismatch={mismatch} setPending={relayActions.setPending} />
+  )
 }

@@ -69,6 +69,7 @@ export async function adoptStablePane(
       owner.ptyId === args.completed.result.id &&
       owner.incarnationId === args.completed.result.incarnationId
     ) {
+      args.validateAttach?.(owner.ptyId)
       return args.completed
     }
     remaining = 0
@@ -88,6 +89,7 @@ export async function adoptStablePane(
       if (!joined) {
         continue
       }
+      args.validateAttach?.(joined.id)
       if (pending.outcome?.kind === 'registration-exited') {
         const operation = pending.operation!
         const exited = consumeExitedPaneOperation(runtime, store, args, operation)
@@ -180,6 +182,7 @@ export async function adoptStablePane(
         if (args.worktreeId && typeof store?.getWorkspaceSession === 'function') {
           assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
         }
+        args.validateAttach?.(owner.ptyId)
         const adopted = await completePaneAdoption({
           runtime,
           store,

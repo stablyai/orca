@@ -14,6 +14,7 @@ export type RestartOptions = {
   expectedDaemonPid?: number
   confirmedDaemon?: DaemonEndpointIdentity
   confirmedRelay?: DaemonEndpointIdentity
+  confirmedRetired?: DaemonEndpointIdentity
   /** A retired daemon may already have left; only a different live owner aborts. */
   endpointMayBeGone?: boolean
 }
@@ -23,7 +24,8 @@ export type RestartDaemonResult =
   | {
       status: 'confirmation-required'
       killedCount: number
-      adopted: DaemonEndpointIdentity
+      adopted: DaemonEndpointIdentity | undefined
+      retired?: DaemonEndpointIdentity
       adoptedRelay?: DaemonEndpointIdentity
     }
 
@@ -37,6 +39,7 @@ function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
     left.elevated === right.elevated &&
     left.expectedDaemonPid === right.expectedDaemonPid &&
     !!left.endpointMayBeGone === !!right.endpointMayBeGone &&
+    sameOwner(left.confirmedRetired, right.confirmedRetired) &&
     sameOwner(left.confirmedDaemon, right.confirmedDaemon) &&
     sameOwner(left.confirmedRelay, right.confirmedRelay)
   )

@@ -3,7 +3,7 @@ import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/deskt
 import { app } from 'electron'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
-import { classifyError } from '../../telemetry/classify-error'
+import { registerDesktopDaemonRetry, reportDaemonError } from './desktop-daemon-retry'
 import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
@@ -18,9 +18,9 @@ import {
   getDaemonLifecycleEpoch,
   getDaemonProvider,
   listLiveDaemonPtyIds,
-  registerDeferredDaemonProviderInitializer,
   type DeferredDaemonInitContext
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
 import { installDesktopDaemonProviderRoutes } from './daemon-provider-relay-binding'
@@ -136,14 +136,6 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
   agentHookServer.setTmuxManagedPtyResolver(
     createLocalTmuxManagedPtyResolver(installLocalHookRootEvidence(agentHookServer))
   )
-  const reportDaemonError = (error: unknown): void => {
-    // Daemon failure silently loses persistence via local PTY fallback; retain fleet-level diagnostics.
-    const reason = error instanceof Error ? error.message : String(error)
-    console.error(
-      `[daemon] STARTUP FAILED — falling back to local PTYs; terminals will not persist across quit. Reason: ${reason}`
-    )
-    track('daemon_start_failed', classifyError(error))
-  }
   const runDaemonPtyProviderStartup = async (
     options: Partial<DeferredDaemonInitContext> & { signal: AbortSignal; lazy: boolean }
   ): Promise<void> => {
@@ -226,25 +218,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         store: state.store,
         hasRetainedCodexPane
       })
-      const armDeferredStartup = (): void => {
-        registerDeferredDaemonProviderInitializer(
-          async (ctx) => {
-            try {
-              await runDaemonPtyProviderStartup({
-                ...ctx,
-                lazy: deferStartup || ctx.manualRestart,
-                shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions()
-              })
-            } catch (error) {
-              if (!ctx.signal.aborted) {
-                reportDaemonError(error)
-              }
-              throw error
-            }
-          },
-          { onTimeout: reportDaemonError }
-        )
-      }
+      const armDeferredStartup = () =>
+        registerDesktopDaemonRetry(runDaemonPtyProviderStartup, deferStartup)
       const eligible = (): boolean =>
         !signal.aborted &&
         startupEpoch === getDaemonLifecycleEpoch() &&
@@ -272,6 +247,10 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       try {
         await runDaemonPtyProviderStartup({ signal, lazy: false, shouldInstall })
       } catch (error) {
+        if (error instanceof RetiredMacPrimaryBlockedError && eligible()) {
+          armDeferredStartup()
+          throw error
+        }
         // An aborted launcher may reject before it reaches the next installation check.
         if (!launchSignal.aborted || !eligible()) {
           throw error

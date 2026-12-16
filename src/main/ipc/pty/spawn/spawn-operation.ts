@@ -83,6 +83,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     return outcome
   }
   const inherit = (adopted: Parameters<typeof adoptedOutcome>[0]) => {
+    adapter.adoption?.().validateAttach?.(adopted.result.id)
     const outcome = adoptedOutcome(adopted)
     Object.assign(outcome.result, ctx.deps.runtime?.getTerminalLaunchResult?.(outcome.result.id))
     return finish(outcome)

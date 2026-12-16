@@ -175,10 +175,16 @@ export class CliInstaller extends CliPathRegistration {
     ) {
       throw new Error('Could not verify the confirmed CLI command path.')
     }
-    await this.removeLinuxBareOrcaDispatcher()
     if (!status.supported || !status.commandPath || !status.launcherPath || !status.installMethod) {
       await this.removeLinuxAppImagePayloads()
       return status
+    }
+    if (status.state === 'stale' && this.isAppImageRegistrationOwnedBySibling(status)) {
+      await this.removeLinuxAppImagePayloads()
+      return this.getStatus(confirmedPath)
+    }
+    if (status.state !== 'conflict') {
+      await this.removeLinuxBareOrcaDispatcher(status.launcherPath)
     }
     if (status.state === 'not_installed') {
       await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
@@ -196,11 +202,6 @@ export class CliInstaller extends CliPathRegistration {
       throw new Error(`Refusing to remove a command not owned by Orca at ${status.commandPath}.`)
     }
 
-    if (status.state === 'stale' && this.isAppImageRegistrationOwnedBySibling(status)) {
-      await this.removeLinuxAppImagePayloads()
-      return this.getStatus(confirmedPath)
-    }
-
     if (status.installMethod === 'symlink') {
       await this.removeSymlink(status.commandPath)
       await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
@@ -216,12 +217,12 @@ export class CliInstaller extends CliPathRegistration {
   }
 
   // Removing the `orca` command also retires the bare-name dispatcher headless serve installed.
-  private async removeLinuxBareOrcaDispatcher(): Promise<void> {
-    if (this.platform !== 'linux' || this.commandPathOverride) {
+  private async removeLinuxBareOrcaDispatcher(launcherPath: string): Promise<void> {
+    if (this.platform !== 'linux' || !this.isPackaged || this.commandPathOverride) {
       return
     }
     try {
-      await removeLinuxBareOrcaDispatcher(this.homePath)
+      await removeLinuxBareOrcaDispatcher(this.homePath, launcherPath)
     } catch (error) {
       console.warn(
         '[cli] Could not remove the bare orca dispatcher:',
