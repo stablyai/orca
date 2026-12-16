@@ -30,6 +30,16 @@ function coolingDispatches(now: number): string[] {
   return [...coolingUntil.keys()]
 }
 
+/** How long until the soonest failed read may be retried; null when none is cooling down. */
+export function nextWorkerUsageRetryIn(now = Date.now()): number | null {
+  coolingDispatches(now)
+  let soonest: number | null = null
+  for (const until of coolingUntil.values()) {
+    soonest = soonest === null ? until : Math.min(soonest, until)
+  }
+  return soonest === null ? null : soonest - now
+}
+
 function coolDown(dispatchId: string, now: number): void {
   coolingUntil.set(dispatchId, now + RETRY_COOL_DOWN_MS)
   if (coolingUntil.size > MAX_COOLING) {

@@ -95,7 +95,7 @@ function workerStart(
 
 /** Start stages before Orca types the brief. A never-ready start keeps its terminal, bound so it can
  *  be released, but its agent never ran. */
-const BEFORE_BRIEF_STAGES = [
+export const BEFORE_BRIEF_STAGES = [
   'terminal_creating',
   'terminal_create',
   'terminal_readying',

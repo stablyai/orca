@@ -7,6 +7,26 @@ import {
   unavailableAgentUsage
 } from '../../../usage/agent-window/agent-window-usage'
 import { requireHomeAttachment } from './federation-attachment-observation'
+import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
+import { BEFORE_BRIEF_STAGES } from '../workers/usage/worker-dispatch-usage'
+
+/** Start stages a federated attachment can fail in before any agent got its brief; a worktree kept
+ *  from such a start holds only earlier sessions. */
+const FEDERATED_BEFORE_BRIEF_STAGES = new Set([
+  'worktree_create',
+  'worktree_resolve',
+  ...BEFORE_BRIEF_STAGES
+])
+
+/** Whether an agent took this attachment's brief, so its worktree's sessions may be its own. */
+export function federatedAttachmentRanAgent(
+  attachment: Pick<RemoteDispatchAttachmentRow, 'state' | 'stage' | 'worktree_id'>
+): boolean {
+  return (
+    attachment.worktree_id !== null &&
+    !(attachment.state === 'failed' && FEDERATED_BEFORE_BRIEF_STAGES.has(attachment.stage))
+  )
+}
 
 /** A paired home's settled worker Dispatch that ran on this server: its usage, from this server's
  *  usage logs, over the window the home names. The home records it on its own Dispatch. */
@@ -26,7 +46,7 @@ export const ORCHESTRATION_FEDERATION_WORKER_USAGE_METHOD = defineOrchestrationM
       params.dispatchId,
       authenticatedCallerFingerprint
     )
-    if (!attachment.worktree_id) {
+    if (!federatedAttachmentRanAgent(attachment)) {
       return unavailableAgentUsage(
         Date.now(),
         agentUsageProvider(params.agent),
