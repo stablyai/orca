@@ -63,8 +63,13 @@ function listingRefusal(
   if (listing?.kind === 'update-needed') {
     return updateOrcaOn(label, t)
   }
-  if (listing?.kind !== 'listed') {
-    // Not read yet, or its read failed: nothing says it takes a bot yet; the list reads it again.
+  if (listing?.kind === 'read-failed') {
+    return t('bots.settings.readFailed', 'Couldn’t load')
+  }
+  if (listing?.kind === 'unreachable') {
+    return t('bots.list.offline', 'Offline')
+  }
+  if (!listing) {
     return t('bots.new.checking', 'Checking…')
   }
   return listing.createRefusal && refusalWords(listing.createRefusal, label, desktopLabel, t)
@@ -144,7 +149,7 @@ function answerRefusal(
 /** Runs on's computers across paired computers, in Home's order: each computer, then the servers it
  *  relays. `labelOf` names a computer as Home's rows do. */
 export function pairedNewBotComputers(
-  computers: readonly BotComputerAnswer[],
+  computers: readonly (BotComputerAnswer & { readFailed?: true })[],
   labelOf: (computer: BotComputerAnswer) => string,
   t: Translate
 ): NewBotComputer[] {
@@ -168,7 +173,9 @@ export function pairedNewBotComputers(
               takesCreate: paired?.answer.kind === 'bots' && paired.answer.takesCreate
             }
           })()
-    const refusal = answerRefusal(computer.answer, label, desktop, t)
+    const refusal = computer.readFailed
+      ? t('bots.settings.readFailed', 'Couldn’t load')
+      : answerRefusal(computer.answer, label, desktop, t)
     return [
       {
         id: computer.key,

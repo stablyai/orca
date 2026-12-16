@@ -1,3 +1,4 @@
+import { switchTargetHold } from './switch-target-hold'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
@@ -96,6 +97,12 @@ export function createHostAutomaticSwitchAdapters(
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
+      targetHold: switchTargetHold(
+        provider,
+        deps.settings,
+        deps.usageRateLimits,
+        terminal.hostAccount
+      ),
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
@@ -195,6 +202,7 @@ export function createHostAutomaticSwitchAdapters(
   const antigravityAdapter: AutomaticSwitchAdapter = {
     provider: 'antigravity',
     label: 'Antigravity',
+    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,

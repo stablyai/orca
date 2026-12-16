@@ -2969,7 +2969,9 @@
       "checkComputers": "Akış sekmesinden bilgisayar bağlantılarınızı kontrol edin.",
       "openFeed": "Akışı aç",
       "pairTitle": "Telefonunuzda botlar",
-      "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın."
+      "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
+      "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi."
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"

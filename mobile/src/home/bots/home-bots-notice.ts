@@ -6,12 +6,14 @@ type HomeBotsNotice =
   | { kind: 'waiting' }
   | { kind: 'unavailable' }
   | { kind: 'first' }
+  | { kind: 'failed'; failures: HomeBotsUnavailable[] }
   | { kind: 'offline'; entry: HomeBotsUnavailable }
   | { kind: 'empty'; title: string; message: string }
   /** Every computer is too old to list bots: the update notice for each. */
   | { kind: 'update'; entries: readonly HomeBotsUnavailable[] }
   | {
       kind: 'lines'
+      failures: HomeBotsUnavailable[]
       lines: { key: string; text: string }[]
       /** Computers too old to list bots, each shown as the update notice under the rows. */
       updates: readonly HomeBotsUnavailable[]
@@ -32,11 +34,11 @@ export function homeBotsNotice(
   }
   const reasons = bots.unavailable
   if (empty && reasons.length === 0) {
-    if (canCreate) {
-      return { kind: 'first' }
-    }
     if (bots.computers.some((entry) => entry.mode === 'pending')) {
       return { kind: 'waiting' }
+    }
+    if (canCreate) {
+      return { kind: 'first' }
     }
     // A kept empty list can outlive the connection. It can't take a new bot.
     const computers = bots.computers.flatMap((entry): HomeBotsUnavailable[] => {
@@ -68,7 +70,7 @@ export function homeBotsNotice(
     return { kind: 'unavailable' }
   }
   const only = reasons[0]?.reason
-  if (empty && !bots.listable && only === 'unreachable' && reasons.length === 1) {
+  if (empty && only === 'unreachable' && reasons.length === 1) {
     return { kind: 'offline', entry: reasons[0] }
   }
   if (
@@ -79,16 +81,17 @@ export function homeBotsNotice(
   ) {
     return emptyNotice(only, reasons, t)
   }
-  const lines = [
-    ...(empty && bots.listable
-      ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }]
-      : []),
-    ...reasons
-      .filter((entry): entry is QuietReason => entry.reason !== 'update')
-      .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
-  ]
+  const failures = reasons.filter(({ reason }) => reason === 'failed' || reason === 'discovery')
+  if (empty && failures.length === reasons.length) {
+    return { kind: 'failed', failures }
+  }
+  const lines = reasons
+    .filter(
+      (entry): entry is QuietReason => entry.reason === 'off' || entry.reason === 'unreachable'
+    )
+    .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
-  return { kind: 'lines', lines, updates }
+  return { kind: 'lines', lines, failures, updates }
 }
 
 // Two computers that share a name are still two; one computer listed twice is one.

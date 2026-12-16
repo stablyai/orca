@@ -3721,7 +3721,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear 在 Orca 中的用法、设置清单、技能与提示示例",
         "pluginsTitle": "插件",
-        "pluginsDescription": "安装和管理 Orca 插件（Alpha 版）",
+        "pluginsDescription": "安装和管理 Orca 插件",
         "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
         "artifactsTitle": "产物",
         "artifactsDescription": "与团队分享 HTML 和 Markdown 文件，并管理其公开链接",
@@ -14060,7 +14060,6 @@
           "settingsUpdateFailed": "无法保存插件设置",
           "install": "安装插件",
           "title": "插件",
-          "alpha": "Alpha 版",
           "description": "主题、语言、命令等",
           "logsFailed": "无法加载插件日志",
           "rollbackFailed": "无法回滚此插件",
@@ -14165,7 +14164,7 @@
         "plugins": {
           "search": {
             "title": "插件",
-            "description": "安装和管理 Orca 插件（Alpha 版）",
+            "description": "安装和管理 Orca 插件",
             "install": "安装插件",
             "permissions": "插件权限",
             "logs": "插件日志",
@@ -15405,9 +15404,6 @@
           "inUse": "使用中",
           "useName": "使用 {{value0}}",
           "use": "使用"
-        },
-        "PluginsAlphaNotice": {
-          "body": "插件接口可能会变化，细节可能有所不同"
         },
         "PluginStatus": {
           "needsReview": "需要审查",
@@ -21215,6 +21211,7 @@
         "streamConnectionUnreachable": "无法访问远程服务器",
         "streamRestartFailed": "重启远程浏览器串流失败",
         "streamCapabilityUnsupported": "所选运行时不支持远程浏览器串流",
+        "streamBrowserConnectionLost": "与远程浏览器的连接已断开。",
         "streamBrowserUnavailable": "远程浏览器不可用，请检查其在服务器上的设置"
       },
       "native": {

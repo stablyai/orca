@@ -3721,7 +3721,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Orca での Linear の仕組み、セットアップチェックリスト、Agent スキル、プロンプト例。",
         "pluginsTitle": "プラグイン",
-        "pluginsDescription": "Orca プラグインをインストール・管理します（アルファ版）。",
+        "pluginsDescription": "Orca プラグインをインストール・管理します。",
         "tasksDescription": "プロバイダーを接続し、Linear スキルをインストールして、タスクに表示する項目を選択します。",
         "artifactsTitle": "アーティファクト",
         "artifactsDescription": "HTML および Markdown ファイルをチームと共有し、パブリックリンクを管理します。",
@@ -14060,7 +14060,6 @@
           "settingsUpdateFailed": "プラグイン設定を保存できませんでした。",
           "install": "プラグインをインストール",
           "title": "プラグイン",
-          "alpha": "アルファ版",
           "description": "テーマ、言語、コマンドなど。",
           "logsFailed": "プラグインログをロードできませんでした。",
           "rollbackFailed": "このプラグインを以前のバージョンに戻せませんでした。",
@@ -14165,7 +14164,7 @@
         "plugins": {
           "search": {
             "title": "プラグイン",
-            "description": "Orca プラグインをインストール・管理します（アルファ版）。",
+            "description": "Orca プラグインをインストール・管理します。",
             "install": "プラグインをインストール",
             "permissions": "プラグイン権限",
             "logs": "プラグインログ",
@@ -15400,9 +15399,6 @@
           "inUse": "使用中",
           "useName": "{{value0}} を使用",
           "use": "使用"
-        },
-        "PluginsAlphaNotice": {
-          "body": "プラグインのインターフェースは変更される可能性があります。細かな違いが生じることがあります。"
         },
         "PluginStatus": {
           "needsReview": "レビュー待ち",
@@ -21215,6 +21211,7 @@
         "streamConnectionUnreachable": "リモートサーバーにアクセスできません。",
         "streamRestartFailed": "リモートブラウザストリームの再起動に失敗しました。",
         "streamCapabilityUnsupported": "選択したランタイムは、リモートブラウザストリーミングをサポートしていません。",
+        "streamBrowserConnectionLost": "リモートブラウザとの接続が切れました。",
         "streamBrowserUnavailable": "リモートブラウザを利用できません。サーバーでのセットアップを確認してください。"
       },
       "native": {

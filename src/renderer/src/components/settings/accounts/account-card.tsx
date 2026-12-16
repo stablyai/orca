@@ -6,7 +6,6 @@ import { Button } from '../../ui/button'
 import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { returnFocusToCard } from './account-card-focus'
-import { PausedAccountBadge } from './paused-account-badge'
 
 const TAG_VARIANTS = {
   runtime: 'accountRuntimeTag',
@@ -28,18 +27,6 @@ export function AccountCardTag({
     >
       {children}
     </Badge>
-  )
-}
-
-/** Why a sibling: the badge must stay focusable and undimmed, never nested in the name's button. */
-function withPausedBadge(primary: React.ReactNode, paused: boolean): React.ReactNode {
-  return paused ? (
-    <span className="flex min-w-0 max-w-full items-center gap-1.5 justify-self-start">
-      {primary}
-      <PausedAccountBadge />
-    </span>
-  ) : (
-    primary
   )
 }
 
@@ -104,17 +91,15 @@ export function AccountCard({
     ) : null)
   const name = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-      <span
-        className={cn(
-          'min-w-0 text-sm font-medium',
-          (renaming || (paused && !editing)) && 'opacity-60'
-        )}
-      >
-        {title}
-      </span>
+      <span className={cn('min-w-0 text-sm font-medium', renaming && 'opacity-60')}>{title}</span>
       {renaming && !editing ? <LoadingSpinner className="size-3" /> : null}
       {active && <Badge variant="accountTag">{currentText}</Badge>}
       {tags}
+      {paused ? (
+        <span className="text-xs text-muted-foreground">
+          {t('auto.components.automations.AutomationsPage.paused', 'Paused')}
+        </span>
+      ) : null}
       {typeof attention === 'string' ? (
         <AccountCardTag tone="attention">{attention}</AccountCardTag>
       ) : null}
@@ -125,7 +110,6 @@ export function AccountCard({
       data-account-card=""
       data-settings-row=""
       data-current={active || undefined}
-      data-paused={paused || undefined}
       className={cn('@container relative min-w-0 py-2', orderHandle && 'pl-6')}
     >
       {orderHandle}
@@ -139,47 +123,43 @@ export function AccountCard({
             editing ? 'basis-full @max-[460px]:col-span-2' : '@max-[460px]:contents'
           )}
         >
-          {withPausedBadge(
-            info && !editing ? (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="link-quiet"
-                    size="inlineInherit"
-                    data-account-card-primary=""
-                    className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
-                    aria-label={`${t('accounts.directory.details', 'Details')} · ${identity}`}
-                  >
-                    {name}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  tone="panel"
-                  align="start"
-                  collisionPadding={8}
-                  aria-label={identity}
-                  className="w-80 max-w-[calc(100vw-1rem)]"
+          {info && !editing ? (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="link-quiet"
+                  size="inlineInherit"
+                  data-account-card-primary=""
+                  className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
+                  aria-label={`${t('accounts.directory.details', 'Details')} · ${identity}`}
                 >
-                  <div className="scrollbar-sleek max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-4 text-xs [overflow-wrap:anywhere]">
-                    <div className="font-medium">{identity}</div>
-                    {info}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            ) : (
-              <div data-account-card-primary="" tabIndex={-1}>
-                {name}
-              </div>
-            ),
-            paused && !editing
+                  {name}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                tone="panel"
+                align="start"
+                collisionPadding={8}
+                aria-label={identity}
+                className="w-80 max-w-[calc(100vw-1rem)]"
+              >
+                <div className="scrollbar-sleek max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-4 text-xs [overflow-wrap:anywhere]">
+                  <div className="font-medium">{identity}</div>
+                  {info}
+                </div>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <div data-account-card-primary="" tabIndex={-1}>
+              {name}
+            </div>
           )}
           {detail ? (
             <div
               className={cn(
                 'min-w-0 text-settings-detail @max-[460px]:col-span-2 [&_.truncate]:whitespace-normal',
-                attention ? 'text-destructive' : 'text-muted-foreground',
-                paused && 'opacity-60'
+                attention ? 'text-destructive' : 'text-muted-foreground'
               )}
             >
               {detail}

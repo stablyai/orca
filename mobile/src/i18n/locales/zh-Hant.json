@@ -2965,7 +2965,9 @@
       "checkComputers": "請在「動態」中檢查電腦的連線狀態。",
       "openFeed": "開啟動態",
       "pairTitle": "在手機上使用機器人",
-      "firstBody": "選擇範本，或描述你想讓機器人做的事。"
+      "firstBody": "選擇範本，或描述你想讓機器人做的事。",
+      "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
+      "readFailed": "無法載入 {{host}} 上的機器人。"
     },
     "computers": {
       "pairComputer": "配對電腦"

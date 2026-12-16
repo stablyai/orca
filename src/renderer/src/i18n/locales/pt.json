@@ -5054,7 +5054,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Como o Linear funciona no Orca, checklist de configuração, skill de agente e exemplos de prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Instale e gerencie plugins experimentais do Orca.",
+        "pluginsDescription": "Instale e gerencie plugins do Orca.",
         "tasksDescription": "Conecte provedores, instale a skill do Linear e escolha o que aparece em Tarefas.",
         "artifactsTitle": "Artefatos",
         "artifactsDescription": "Compartilhe arquivos HTML e Markdown com sua equipe e gerencie seus links públicos.",
@@ -10857,7 +10857,6 @@
           "description": "Temas, idiomas, comandos e mais.",
           "logsFailed": "Não foi possível carregar os logs do plugin.",
           "rollbackFailed": "Não foi possível reverter este plugin. Uma versão imutável anterior pode não estar disponível.",
-          "alpha": "Alfa",
           "fileTypeSuggestionsLabel": "Sugerir plugins para arquivos desconhecidos",
           "restartFailed": "Não foi possível reiniciar {{value0}}."
         },
@@ -11708,7 +11707,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Instale e gerencie plugins experimentais do Orca.",
+            "description": "Instale e gerencie plugins do Orca.",
             "install": "instalar plugin",
             "permissions": "permissões de plugin",
             "logs": "logs de plugin",
@@ -12808,9 +12807,6 @@
           "inUse": "Em uso",
           "useName": "Usar {{value0}}",
           "use": "Usar"
-        },
-        "PluginsAlphaNotice": {
-          "body": "A interface de plugins pode mudar. Espere nuances."
         },
         "PluginStatus": {
           "needsReview": "Precisa de revisão",
@@ -23570,6 +23566,7 @@
         "streamConnectionUnreachable": "Não é possível alcançar o servidor remoto.",
         "streamRestartFailed": "Falha ao reiniciar o stream do navegador remoto.",
         "streamCapabilityUnsupported": "O runtime selecionado não suporta streaming de navegador remoto.",
+        "streamBrowserConnectionLost": "A conexão com o navegador remoto foi perdida.",
         "streamBrowserUnavailable": "O navegador remoto está indisponível. Verifique sua configuração no servidor."
       },
       "NewWorkspaceComposerModal": {

@@ -21,6 +21,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ForceReconnect } from '../../transport/connection/rpc-client-context-contract'
 import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
+import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
 import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
 import { homeListStylesSheet } from '../home-list-styles'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
@@ -192,6 +193,17 @@ export function MobileHomeBotsTab(props: {
       </>
     )
   }
+  if (notice.kind === 'failed') {
+    return (
+      <>
+        {header}
+        <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={styles.empty}>
+          <HomeBotsReadFailure failures={notice.failures} bottomInset={props.bottomInset} />
+        </ScrollAnimated.ScrollView>
+        {chrome}
+      </>
+    )
+  }
   if (notice.kind === 'unavailable' || notice.kind === 'first') {
     const pair = data.hostCatalog.length === 0
     return (
@@ -283,6 +295,9 @@ export function MobileHomeBotsTab(props: {
         >
           <View style={styles.content}>
             <MobileSharedAgentRequestRows requests={requests} />
+            {!narrowed && notice.failures.length > 0 ? (
+              <HomeBotsReadFailure failures={notice.failures} inline />
+            ) : null}
             {shown.length === 0 && narrowed ? (
               <MobileNoMatchState
                 onClear={() => {

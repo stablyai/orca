@@ -35,27 +35,29 @@ export function buildOnwardSwitchCut(
   cutId: string,
   adapter: AutomaticSwitchAdapter | undefined
 ): AutomaticAccountSwitchCut | undefined {
-  if (!cut.signedOut) {
+  if (!cut.signedOut || !adapter) {
     return undefined
   }
-  const cause = cut.signedOut.cause ?? 'signed-out'
-  const failedLaunch = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence)
-  if (cause !== 'signed-out' && failedLaunch.accountId === undefined) {
+  const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
+  const { launchedAccount } = record
+  const { accountId: failed, home } = usageLimitCutLaunch(launchedAccount, cut.signedOut.fence)
+  if (quota && failed === undefined) {
     return undefined
   }
-  const onwardAccountId = adapter?.onwardAccount?.(cutId, record, failedLaunch.accountId)
-  const cutLaunch = usageLimitCutLaunch(record.launchedAccount, cut.fence)
-  if (
-    !onwardAccountId ||
-    (cutLaunch.accountId !== undefined && onwardAccountId === cutLaunch.accountId)
-  ) {
+  const onwardAccountId =
+    adapter.onwardAccount?.(cutId, record, failed) ??
+    (quota && failed && adapter.followHostMove?.(cutId, failed, cut.turnEndedAt, true, false)
+      ? failed
+      : undefined)
+  const original = usageLimitCutLaunch(launchedAccount, cut.fence).accountId
+  if (!onwardAccountId || onwardAccountId === original) {
     return undefined
   }
   return {
     id,
     record,
     cut,
-    home: failedLaunch.home ?? record.accountHome,
+    home: home ?? record.accountHome,
     launchedAccountId: onwardAccountId,
     onward: {
       accountId: onwardAccountId,

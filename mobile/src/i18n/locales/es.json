@@ -3044,7 +3044,9 @@
       "checkComputers": "Revisa las conexiones de tus equipos en Actividad.",
       "openFeed": "Abrir Actividad",
       "pairTitle": "Bots en tu teléfono",
-      "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot."
+      "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot.",
+      "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
+      "readFailed": "No se pudieron cargar los bots de {{host}}."
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"

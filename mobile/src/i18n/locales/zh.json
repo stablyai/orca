@@ -2965,7 +2965,9 @@
       "checkComputers": "请在“动态”中检查电脑的连接状态。",
       "openFeed": "打开动态",
       "pairTitle": "在手机上使用 bot",
-      "firstBody": "选择模板，或描述你希望 bot 做什么。"
+      "firstBody": "选择模板，或描述你希望 bot 做什么。",
+      "discoveryFailed": "无法加载 {{host}} 上的服务器。",
+      "readFailed": "无法加载 {{host}} 上的 bots。"
     },
     "computers": {
       "pairComputer": "配对电脑"
