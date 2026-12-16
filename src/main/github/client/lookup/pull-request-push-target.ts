@@ -96,7 +96,7 @@ export async function getPullRequestPushTarget(
         connectionId,
         localGitOptions
       )
-      const pr = JSON.parse(prStdout) as {
+      const pr: {
         number?: number
         state?: string
         maintainer_can_modify?: boolean
@@ -110,7 +110,7 @@ export async function getPullRequestPushTarget(
             name?: string
           } | null
         }
-      }
+      } = JSON.parse(prStdout)
       const headRepo = pr.head?.repo
       const branchName = pr.head?.ref?.trim()
       const owner = headRepo?.owner?.login?.trim()
