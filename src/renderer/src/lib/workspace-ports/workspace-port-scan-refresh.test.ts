@@ -58,6 +58,29 @@ it('rejects both stale successes and failures without invalidating another host'
   })
 })
 
+it('keeps an overlapping poll publishable until a quiet scan actually publishes', async () => {
+  setWorkspacePortScanTargets([local])
+  const publisher = createPublisher()
+  const controller = new AbortController()
+  const quiet = Promise.withResolvers<WorkspacePortScanResult>()
+  vi.mocked(runWorkspacePortScanForTarget)
+    .mockResolvedValueOnce({ ...latest, scannedAt: 1 })
+    .mockReturnValueOnce(quiet.promise)
+    .mockResolvedValueOnce(latest)
+  const poll = startWorkspacePortScan(local, { mode: 'poll' })!
+  const args = { ...publisher, runtimeTarget: local }
+  const opening = refreshWorkspacePortScanForTarget({ ...args, signal: controller.signal })
+  await poll.result
+  controller.abort()
+  quiet.resolve(latest)
+  await opening
+  expect(publisher.getWorkspacePortScansByKey()).toEqual({})
+  expect(poll.isCurrent()).toBe(true)
+
+  await refreshWorkspacePortScanForTarget(args)
+  expect(poll.isCurrent()).toBe(false)
+})
+
 it('does not restore a departed host even if its key returns before the response', async () => {
   setWorkspacePortScanTargets([remote])
   const delayed = Promise.withResolvers<WorkspacePortScanResult>()

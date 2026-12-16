@@ -1,7 +1,10 @@
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { authorityKey } from '../../../../shared/execution-host/host-authority'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { resolveOwner, resolveOwnerOfRoute } from '@/lib/workspace/ownership/resolve-owner'
+import type { WorktreeOperationOwnerRecord } from '@/lib/workspace/ownership/worktree-operation-route'
+import { routeForOwner } from '@/lib/workspace/ownership/worktree-owner-route'
+import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
@@ -91,22 +94,37 @@ export function workspaceForExternalPort(
   state: WorktreeRuntimeOwnerState,
   host: ExecutionHostId
 ): string | null {
-  const matches = (workspaceId: string, hostId?: ExecutionHostId): boolean => {
-    const owner = resolveOwner(state, { workspaceId, hostId })
-    return owner.kind === 'resolved' && authorityKey(owner.owner) === host
+  const matches = (owner: ReturnType<typeof resolveOwner>): boolean =>
+    owner.kind === 'resolved' && authorityKey(owner.owner) === host
+  const worktrees = selectWorktreesByRepo(state)
+  const matchesRow = (row: WorktreeOperationOwnerRecord): boolean => {
+    const route = routeForOwner(row)
+    return matches(
+      route?.runtimeEnvironmentId
+        ? resolveOwnerOfRoute(state, row.id, route)
+        : resolveOwner(state, { workspaceId: row.id, hostId: row.hostId })
+    )
   }
-  if (state.activeWorktreeId && matches(state.activeWorktreeId)) {
-    return state.activeWorktreeId
+  const active = state.activeWorktreeId
+  if (active) {
+    const rows = findIndexedWorktrees(worktrees, active)
+    if (
+      rows.length ? rows.some(matchesRow) : matches(resolveOwner(state, { workspaceId: active }))
+    ) {
+      return active
+    }
   }
-  for (const rows of Object.values(selectWorktreesByRepo(state) ?? {})) {
-    const row = rows.find((entry) => matches(entry.id, entry.hostId))
+  for (const rows of Object.values(worktrees ?? {})) {
+    const row = rows.find(matchesRow)
     if (row) {
       return row.id
     }
   }
   for (const folder of selectFolderWorkspaces(state) ?? []) {
     const id = folderWorkspaceKey(folder.id)
-    if (matches(id, folder.executionHostId ?? undefined)) {
+    if (
+      matches(resolveOwner(state, { workspaceId: id, hostId: folder.executionHostId ?? undefined }))
+    ) {
       return id
     }
   }

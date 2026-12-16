@@ -15,12 +15,14 @@ export type WorkspacePortScanRequest = {
   key: string
   result: Promise<WorkspacePortScanResult>
   isCurrent: () => boolean
+  claimPublication: () => boolean
   release: () => void
 }
 
 type HostScans = {
   target: RuntimeClientTarget
   generation: number
+  pollGeneration?: number
   pending?: { mode: WorkspacePortScanMode; request: WorkspacePortScanRequest }
 }
 
@@ -50,10 +52,12 @@ export function startWorkspacePortScan(
   target: RuntimeClientTarget,
   {
     mode = 'manual',
+    polling = mode === 'poll',
     fresh = false,
     holdUntilSettled = false
   }: {
     mode?: WorkspacePortScanMode
+    polling?: boolean
     fresh?: boolean
     holdUntilSettled?: boolean
   } = {}
@@ -67,6 +71,9 @@ export function startWorkspacePortScan(
   // Only coalesce with the latest scan. Explicit refreshes must observe changes since opening.
   if (!fresh && host.pending) {
     if (host.pending.mode === mode) {
+      if (polling) {
+        host.pollGeneration = host.generation
+      }
       return host.pending.request
     }
     if (host.pending.mode === 'manual') {
@@ -74,6 +81,14 @@ export function startWorkspacePortScan(
     }
   }
   const generation = ++host.generation
+  // A quiet scan can be cancelled on close. Keep the poll publishable until the replacement commits.
+  if (polling || fresh) {
+    host.pollGeneration = polling ? generation : undefined
+  }
+  const isCurrent = (): boolean =>
+    hosts.get(key) === host &&
+    (host.generation === generation || host.pollGeneration === generation) &&
+    !isProjectsHiddenHost(hostId)
   const release = (): void => {
     if (host.generation === generation) {
       host.pending = undefined
@@ -81,8 +96,14 @@ export function startWorkspacePortScan(
   }
   const request = {
     key,
-    isCurrent: () =>
-      hosts.get(key) === host && host.generation === generation && !isProjectsHiddenHost(hostId),
+    isCurrent,
+    claimPublication: () => {
+      if (host.generation !== generation || !isCurrent()) {
+        return false
+      }
+      host.pollGeneration = undefined
+      return true
+    },
     release,
     result: runWorkspacePortScanForTarget(target, undefined, mode, fresh).finally(() => {
       if (!holdUntilSettled) {

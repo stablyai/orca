@@ -43,6 +43,22 @@ it('keeps duplicate external listeners on their own hosts and selects a matching
   expect(workspaceForExternalPort(state, 'runtime:other')).toBeNull()
 })
 
+it('treats a paired runtime’s local checkout as local only to that runtime', () => {
+  const checkout = {
+    id: 'app::/app',
+    repoId: 'app',
+    hostId: 'local',
+    runtimeOwnerEnvironmentId: 'dev'
+  } as const
+  const state = {
+    activeWorktreeId: checkout.id,
+    activeWorkspaceExecutionHostId: 'local',
+    worktreesByRepo: { app: [checkout] }
+  } as const
+  expect(workspaceForExternalPort(state, 'local')).toBeNull()
+  expect(workspaceForExternalPort(state, 'runtime:dev')).toBe('app::/app')
+})
+
 it('keeps identical workspace listeners on separate scan targets even with the same owner and PID', () => {
   const scan: WorkspacePortScanResult = {
     platform: 'linux',

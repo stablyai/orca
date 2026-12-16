@@ -54,7 +54,7 @@ export function publishWorkspacePortScanForHost(
     scan: WorkspacePortScanResult
   }
 ): void {
-  if (!args.request.isCurrent()) {
+  if (!args.request.claimPublication()) {
     return
   }
   const published = args.getWorkspacePortScansByKey()

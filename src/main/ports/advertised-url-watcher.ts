@@ -16,13 +16,13 @@ import {
   collectTrackedAdvertisedUrlWorktreeIds,
   lookupBestAdvertisedUrl,
   shouldEvictAdvertisedUrlAfterScan,
-  updateAdvertisedUrlScanSnapshots
+  updateAdvertisedUrlScanSnapshots,
+  type AdvertisedUrlScanSnapshot
 } from './advertised-url-reconciliation'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { getPtyExecutionHost } from '../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../shared/workspace/ports/workspace-ports'
 
-export const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 export type HostKind = 'custom' | 'loopback' | 'private-ip' | 'public-ip'
 
 export type AdvertisedUrl = {
@@ -57,7 +57,7 @@ export class AdvertisedUrlWatcher {
   private readonly localPtys = new Set<string>()
   private readonly pending = new Map<string, string>()
   private readonly cache = new Map<CacheKey, AdvertisedUrl>()
-  private readonly scanSnapshots = new Map<string, Map<number, number | undefined>>()
+  private readonly scanSnapshots = new Map<string, AdvertisedUrlScanSnapshot>()
   private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
   private readonly startupAbsentAllowances = new Set<CacheKey>()
   private readonly listeners = new Set<(event: WorkspacePortAdvertisedUrlChangedEvent) => void>()
@@ -230,18 +230,20 @@ export class AdvertisedUrlWatcher {
     observations: readonly AdvertisedUrlListenerObservation[]
   ): void {
     const observedByPort = observedListenersByPort(observations)
-    this.reconcileObservedWorkspaces(new Map(worktreeIds.map((id) => [id, observedByPort])))
+    this.reconcileObservedWorkspaces('ssh', new Map(worktreeIds.map((id) => [id, observedByPort])))
   }
 
   reconcileWorkspaces(
     observations: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
   ): void {
     this.reconcileObservedWorkspaces(
+      'local',
       new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)]))
     )
   }
 
   private reconcileObservedWorkspaces(
+    source: AdvertisedUrlScanSnapshot['source'],
     observations: ReadonlyMap<string, Map<number, number | undefined>>
   ): void {
     const removedEvents: AdvertisedUrlChangeEvent[] = []
@@ -274,15 +276,19 @@ export class AdvertisedUrlWatcher {
       }
     }
 
-    const maxSnapshots = MAX_ADVERTISED_URL_SCAN_SNAPSHOTS
-    updateAdvertisedUrlScanSnapshots(this.scanSnapshots, observations, maxSnapshots)
+    updateAdvertisedUrlScanSnapshots(this.scanSnapshots, source, observations)
     for (const event of removedEvents) {
       this.emitChange(event)
     }
   }
 
-  hasTrackedPtys(): boolean {
-    return this.localPtys.size > 0 || this.pending.size > 0
+  hasLocalScanEvidence(): boolean {
+    // Local banners always have a bound local PTY. Unbinding evicts its cached URLs.
+    return (
+      this.localPtys.size > 0 ||
+      Array.from(this.pending.keys()).some((id) => getPtyExecutionHost(id) === null) ||
+      Array.from(this.scanSnapshots.values()).some((snapshot) => snapshot.source === 'local')
+    )
   }
 
   getTrackedWorktreeIds(): Set<string> {
@@ -318,7 +324,7 @@ export class AdvertisedUrlWatcher {
   }
 
   private currentScanStateFor(worktreeId: string, port: number): ListenerScanState | undefined {
-    const snapshot = this.scanSnapshots.get(worktreeId)
+    const snapshot = this.scanSnapshots.get(worktreeId)?.listeners
     if (!snapshot) {
       return undefined
     }

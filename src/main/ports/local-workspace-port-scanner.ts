@@ -25,7 +25,7 @@ import {
 const MAX_PORTS = 200
 
 type ScanUrlWatcher = Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
-  Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds' | 'hasTrackedPtys'>>
+  Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds' | 'hasLocalScanEvidence'>>
 
 export function skippedWorkspacePortScan(
   worktrees: readonly WorkspacePortProbe[],
@@ -37,8 +37,7 @@ export function skippedWorkspacePortScan(
     !options.requireMetadata &&
     worktrees.length === 0 &&
     !options.probeCache?.probes.length &&
-    !urlWatcher.hasTrackedPtys?.() &&
-    !urlWatcher.getTrackedWorktreeIds?.().size
+    !urlWatcher.hasLocalScanEvidence?.()
   ) {
     return { platform: process.platform, scannedAt: Date.now(), ports: [], skipped: true }
   }
