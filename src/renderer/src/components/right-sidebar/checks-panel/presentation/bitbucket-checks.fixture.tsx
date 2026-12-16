@@ -73,3 +73,34 @@ export const olderRuntime = defineFixture({
   render: () => <Panel value={{ ...review, bitbucketBuilds: undefined }} />
 })
 export const narrow = defineFixture({ width: 280, render: () => <Panel /> })
+
+const destinationReview: HostedReviewInfo = {
+  ...review,
+  bitbucketBuilds: {
+    complete: true,
+    values: [
+      {
+        id: 'external',
+        name: 'فحص البناء · Bitbucket build',
+        state: 'SUCCESSFUL',
+        url: 'https://ci.example.net:8443/private/job/123?view=logs#output'
+      },
+      {
+        id: 'long-host',
+        name: 'Release build',
+        state: 'FAILED',
+        url: 'https://runner-with-a-very-long-ci-hostname.subdivision.continuous-integration.example.net:9443/builds/long?view=logs'
+      },
+      { id: 'no-link', name: 'Local verification', state: 'PENDING', url: null }
+    ]
+  }
+}
+
+export const destinations = defineFixture({
+  width: 380,
+  render: () => <Panel value={destinationReview} />
+})
+export const destinationsNarrow = defineFixture({
+  width: 280,
+  render: () => <Panel value={destinationReview} />
+})

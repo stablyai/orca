@@ -170,10 +170,20 @@ function BuildRow({ build, worktreeId }: { build: BitbucketBuild; worktreeId?: s
           ? 'text-status-warning-text'
           : 'text-muted-foreground'
   const url = bitbucketBuildWebUrl(build.url)
+  const origin = url ? new URL(url).origin : null
   const content = (
     <>
       <Icon className={`size-3.5 shrink-0 ${color}`} />
-      <span className="min-w-0 flex-1 break-words text-xs">{build.name}</span>
+      <span className="min-w-0 flex-1">
+        <bdi dir="auto" className="block break-words text-xs">
+          {build.name}
+        </bdi>
+        {origin && (
+          <bdi dir="ltr" className="block break-all font-mono text-2xs text-muted-foreground">
+            {origin}
+          </bdi>
+        )}
+      </span>
       <span className="shrink-0 text-2xs text-muted-foreground">
         {states[build.state] ?? states.UNKNOWN}
       </span>
