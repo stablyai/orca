@@ -55,6 +55,7 @@ type JournalTurnBuilder = {
   nativeCompletion?: AntigravityJournalTurn['nativeCompletion']
   ignoredCompact: boolean
   assistantTexts: string[]
+  importedAssistantIds?: string[]
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
@@ -109,15 +110,13 @@ export async function buildAntigravityJournalTurns(input: {
   conversationFloorPosition: PositionedJournalItem | null
   journalTurns: AntigravityJournalTurn[]
 }> {
-  let conversationFloorPosition = input.priorBoundaryPosition
+  const { priorBoundaryPosition } = input
+  let conversationFloorPosition = priorBoundaryPosition
   if (input.hasForeignHistory) {
     let firstOwnAfterBoundary: PositionedJournalItem | null = null
     const itemsById = new Map(input.rootItems.map((item) => [item.itemId, item]))
     for (const item of input.rootItems) {
-      if (
-        input.priorBoundaryPosition &&
-        compareAgentJournalItems(item, input.priorBoundaryPosition) <= 0
-      ) {
+      if (priorBoundaryPosition && compareAgentJournalItems(item, priorBoundaryPosition) <= 0) {
         continue
       }
       const start =
@@ -142,8 +141,8 @@ export async function buildAntigravityJournalTurns(input: {
       sequence: firstOwnAfterBoundary.sequence,
       sequenceIndex: (firstOwnAfterBoundary.sequenceIndex ?? 0) - 1
     }
-    conversationFloorPosition = input.priorBoundaryPosition
-      ? maxJournalPosition(input.priorBoundaryPosition, candidateFloor)
+    conversationFloorPosition = priorBoundaryPosition
+      ? maxJournalPosition(priorBoundaryPosition, candidateFloor)
       : candidateFloor
   }
 
@@ -264,6 +263,9 @@ export async function buildAntigravityJournalTurns(input: {
         attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
       }
       target.importedOnly &&= item.ownLegacyStep
+      if (target.importedOnly) {
+        ;(target.importedAssistantIds ??= []).push(item.itemId)
+      }
       if (item.text.length > 0) {
         target.assistantTexts.push(item.text)
       }
@@ -297,6 +299,7 @@ export async function buildAntigravityJournalTurns(input: {
           userTextEmpty: normalizedUser.length === 0,
           hasNonText: entry.hasNonText,
           importedOnly: entry.importedOnly,
+          importedAssistantIds: entry.importedAssistantIds,
           nativeCompletion: entry.nativeCompletion,
           hasAssistText,
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,

@@ -67,6 +67,7 @@ export async function planAntigravityReconcileBatches(input: {
   baseline: AntigravityJournalView
   transcriptTurns: readonly AntigravityTranscriptTurn[]
   matchedPrefix: number
+  importFrom?: number
   history: StructuredAgentSessionHistoryJournal
   signal: AbortSignal
   check: () => void
@@ -245,10 +246,11 @@ export async function planAntigravityReconcileBatches(input: {
     }
 
     // Plan group 2: append post-rewind or externally-continued transcript steps in order.
-    if (matchedPrefix < transcriptTurns.length) {
+    const importFrom = input.importFrom ?? matchedPrefix
+    if (importFrom < transcriptTurns.length) {
       const entriesToInsert = buildAntigravityReconcileInsertMutations(
         input.providerSessionId,
-        transcriptTurns.slice(matchedPrefix)
+        transcriptTurns.slice(importFrom)
       )
       if (entriesToInsert.length > 0) {
         const insertBatches = createHistoryCatchUpBatches(() => {})
@@ -256,7 +258,7 @@ export async function planAntigravityReconcileBatches(input: {
           baseline.hasRows &&
           (matchedPrefix > 0 || baseline.hasPriorConversation || baseline.contextFloorSequence > 0)
         const alreadyInExternalHistory =
-          !needsDeletion &&
+          (!needsDeletion || importFrom < matchedPrefix) &&
           matchedPrefix > 0 &&
           journalTurns[matchedPrefix - 1]?.importedOnly === true
         const legacyId = (sessionId: string, recordId: string) =>
@@ -297,7 +299,7 @@ export async function planAntigravityReconcileBatches(input: {
               baseline.physicalCursor.epoch,
               baseline.physicalCursor.sequence,
               input.providerSessionId,
-              matchedPrefix
+              importFrom
             ]))
           )
         }

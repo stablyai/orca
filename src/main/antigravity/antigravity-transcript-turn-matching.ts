@@ -71,6 +71,7 @@ export type AntigravityJournalTurn = {
   userTextEmpty: boolean
   hasNonText: boolean
   importedOnly: boolean
+  importedAssistantIds?: readonly string[]
   nativeCompletion?: {
     outcome: AgentJournalTurnOutcome | null
     sentAt?: number

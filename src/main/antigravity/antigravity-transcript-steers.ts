@@ -20,12 +20,19 @@ function samePrompt(a: AntigravityJournalTurn, b: AntigravityJournalTurn): boole
   )
 }
 
+type TranscriptMatch = {
+  journalTurns: readonly AntigravityJournalTurn[]
+  matchedPrefix: number
+  /** First provider turn to sync when omitted failures or imported edits separate the two cursors. */
+  importFrom?: number
+}
+
 /** Omit an unanswered steer only if doing so shortens the tail that would be rewound. */
 export function matchAntigravityTranscript(
   journalTurns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[],
   isFullTranscript = true
-): { journalTurns: readonly AntigravityJournalTurn[]; matchedPrefix: number } {
+): TranscriptMatch {
   let matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns)
   let kept: AntigravityJournalTurn[] | undefined
   let index = 0
@@ -66,10 +73,11 @@ export function matchAntigravityTranscript(
     // An omitted steer could be the apparent external append.
     if (
       aligned &&
-      (aligned.length >= matchedPrefix || turns.length === journalTurns.length) &&
+      ((aligned.importFrom ?? aligned.matchedPrefix) >= matchedPrefix ||
+        turns.length === journalTurns.length) &&
       antigravityRewindIsConfirmed(turns, transcriptTurns, matchedPrefix)
     ) {
-      return { journalTurns: aligned, matchedPrefix: aligned.length }
+      return aligned
     }
   }
   return { journalTurns: turns, matchedPrefix }
@@ -89,7 +97,7 @@ function alignRecordedRetries(
   turns: readonly AntigravityJournalTurn[],
   transcript: readonly AntigravityTranscriptTurn[],
   matchedPrefix: number
-): AntigravityJournalTurn[] | undefined {
+): TranscriptMatch | undefined {
   let aligned: AntigravityJournalTurn[] | undefined
   let firstChange = turns.length
   for (let i = 1; i < turns.length; i++) {
@@ -119,22 +127,42 @@ function alignRecordedRetries(
     }
     aligned?.push(turn)
   }
-  if (!aligned || firstChange >= matchedPrefix || aligned.length > transcript.length) {
+  if (!aligned || firstChange >= matchedPrefix) {
+    return undefined
+  }
+  const lastNative = aligned.findLastIndex((turn) => !turn.importedOnly)
+  if (lastNative >= transcript.length) {
     return undefined
   }
   // A later external repeat can make the original prompt-only prefix look complete.
   if (aligned.length < matchedPrefix) {
-    const end = aligned.findLast((turn) => !turn.importedOnly)?.nativeCompletion?.completedAt
+    const end = aligned[lastNative]?.nativeCompletion?.completedAt
     const next = transcript[aligned.length]?.user?.observedAt
     if (end === undefined || next === undefined || next <= end) {
       return undefined
     }
   }
+  let importFrom: number | undefined
   for (let i = firstChange; i < aligned.length; i++) {
-    const promptMatched = i < matchedPrefix && samePrompt(turns[i]!, aligned[i]!)
-    if (!antigravityShiftedTurnsMatch(aligned[i]!, transcript[i]!, promptMatched)) {
+    const turn = aligned[i]!
+    const recorded = transcript[i]
+    const promptMatched = i < matchedPrefix && samePrompt(turns[i]!, turn)
+    if (recorded && antigravityShiftedTurnsMatch(turn, recorded, promptMatched)) {
+      continue
+    }
+    if (i <= lastNative) {
       return undefined
     }
+    if (recorded && antigravityExecutionMatches(turn, recorded)) {
+      importFrom ??= i
+      continue
+    }
+    // Only replace an imported suffix already scheduled for deletion by the original comparison.
+    const original = turns.indexOf(turn)
+    if (original < matchedPrefix) {
+      return undefined
+    }
+    return { journalTurns: turns, matchedPrefix: original, importFrom: importFrom ?? i }
   }
-  return aligned
+  return { journalTurns: aligned, matchedPrefix: aligned.length, importFrom }
 }

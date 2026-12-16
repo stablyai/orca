@@ -348,18 +348,31 @@ it('retains repeated identical replies and native tools when agy omitted the fai
     'assistant:Migration complete.'
   ]
   expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual(retained)
-  await harness.writeTranscript(
-    [...recorded, agyUserLine(4, 'Apply migration', 12), agyReplyLine(5, 'External reply.', 13)],
-    20
-  )
+  const withExternalRepeat = (reply: string) => [
+    ...recorded,
+    agyUserLine(4, 'Apply migration', 12),
+    agyReplyLine(5, reply, 13),
+    agyUserLine(6, 'Check database', 14),
+    agyReplyLine(7, 'Verified.', 15)
+  ]
+  await harness.writeTranscript(withExternalRepeat('External reply.'), 20)
   await harness.refreshAtRest(reopened)
-  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+  const imported = await harness.readItems(reopened.journal)
+  expect(summarizeConversation(imported)).toEqual([
     ...retained,
     'status:continued-outside',
     'user:Apply migration',
     'turn:',
-    'assistant:External reply.'
+    'assistant:External reply.',
+    'user:Check database',
+    'turn:',
+    'assistant:Verified.'
   ])
+  await harness.writeTranscript(withExternalRepeat('Edited reply.'), 30)
+  await harness.refreshAtRest(reopened)
+  const refreshed = await harness.readItems(reopened.journal)
+  expect(summarizeConversation(refreshed).at(-4)).toBe('assistant:Edited reply.')
+  expect(refreshed.slice(-3)).toEqual(imported.slice(-3))
 })
 
 it('preserves a failed final native turn with empty assistant text on assistant drift and still supports pure rewind', async () => {

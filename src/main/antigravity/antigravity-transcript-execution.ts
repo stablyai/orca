@@ -19,14 +19,23 @@ export function readAntigravityCompletion(
   }
 }
 
+function sameImportedStep(itemId: string | null, recordId: string | undefined): boolean {
+  const key = itemId ? parseAgentJournalItemKey(itemId) : null
+  return key?.provider === 'legacy' && key.recordId === recordId
+}
+
 // A later external run can repeat the same prompt and reply with different tools.
 export function antigravityExecutionMatches(
   journal: AntigravityJournalTurn,
   transcript: AntigravityTranscriptTurn
 ): boolean {
   if (journal.importedOnly) {
-    const key = journal.userItemId ? parseAgentJournalItemKey(journal.userItemId) : null
-    return key?.provider === 'legacy' && key.recordId === transcript.user?.recordId
+    const replies = journal.importedAssistantIds ?? []
+    return (
+      sameImportedStep(journal.userItemId, transcript.user?.recordId) &&
+      replies.length === transcript.assistants.length &&
+      replies.every((id, index) => sameImportedStep(id, transcript.assistants[index]?.recordId))
+    )
   }
   const sentAt = journal.nativeCompletion?.sentAt
   const completedAt = journal.nativeCompletion?.completedAt
@@ -38,8 +47,10 @@ export function antigravityExecutionMatches(
     request >= sentAt &&
     request <= completedAt &&
     transcript.assistants.every(
-      ({ observedAt }) =>
-        observedAt !== undefined && observedAt >= request && observedAt <= completedAt
+      ({ observedAt, afterSystemMessage }) =>
+        observedAt !== undefined &&
+        observedAt >= request &&
+        (observedAt <= completedAt || (afterSystemMessage && journal.turnItemIds.size > 1))
     )
   )
 }
