@@ -1,3 +1,4 @@
+import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import {
   UsageLimitSweepSchedule,
   publishScheduledUsageLimits
@@ -142,8 +143,23 @@ export class StructuredAgentSessionUsageLimitContinue {
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
   private switchingOn = (): boolean =>
     this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true
-  private activeCut = (id: string, read: HostUsageLimitCut | null) =>
-    activeUsageLimitCut(this.deps.host.store.getRecord(id), read && timedQuota(this.deps, id, read))
+  private activeCut = (id: string, read: HostUsageLimitCut | null) => {
+    if (read?.signedOut?.cause === 'model-unavailable') {
+      const now = this.deps.now()
+      if (
+        !this.enabled() ||
+        !this.switchingOn() ||
+        !read.turnEndedAt ||
+        cutCooldownResetAt({ turnEndedAt: read.turnEndedAt, resetsAt: read.resetsAt }, now) <= now
+      ) {
+        return null
+      }
+    }
+    return activeUsageLimitCut(
+      this.deps.host.store.getRecord(id),
+      read && timedQuota(this.deps, id, read)
+    )
+  }
 
   private publishScheduled = (): Promise<void> =>
     publishScheduledUsageLimits(this.deps, this.cold, this.activeCut)
