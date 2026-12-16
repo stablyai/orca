@@ -1,3 +1,7 @@
+import { recordSettledWorkerUsage } from '../../../orchestration/workers/usage/worker-usage-recorder'
+import { summarizeWorkerPromptCache } from '../../../orchestration/workers/usage/worker-dispatch-usage'
+import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type { WorkerPromptCacheResult } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -294,6 +298,22 @@ export const AUTOMATION_METHODS = [
           waitingDeps
         )
       }
+    }
+  }),
+  defineMethod({
+    name: 'automation.workerPromptCache',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }): Promise<WorkerPromptCacheResult> => {
+      const db = runtime.getOrchestrationDb()
+      const pass = recordSettledWorkerUsage(db, runtime.agentUsageClients()).catch(() => {})
+      // Answer with what is recorded if collecting runs long; the next read picks up the rest.
+      await Promise.race([pass, new Promise((resolve) => setTimeout(resolve, 2_000).unref?.())])
+      const recorded = await orchestrationReader().read(db, 'workerDispatchUsage', {
+        now: Date.now()
+      })
+      return { agents: summarizeWorkerPromptCache(recorded) }
     }
   })
 ]

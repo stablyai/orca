@@ -155,6 +155,7 @@ export type RuntimeOrchestrationDeps = {
 
 /** What the runtime service offers its callers from here. */
 export const RUNTIME_ORCHESTRATION_API = [
+  'agentUsageClients',
   'allowOrchestrationDbConversion',
   'callOrchestrationWorkerServer',
   'coordinatorApprovalsEnabled',

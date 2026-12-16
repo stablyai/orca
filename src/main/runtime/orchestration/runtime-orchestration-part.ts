@@ -44,6 +44,7 @@ import {
   type OrchestrationCliTarget
 } from './workers/launch/orchestration-cli-command'
 import { disposeStrandedWorkerMailMonitor } from './workers/reports/unread-worker-mail-bounce'
+import type { AgentUsageClients } from '../../usage/agent-window/agent-window-usage'
 
 export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   readonly crewChanges = new CrewChanges()
@@ -121,6 +122,11 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   withOrchestrationDb(write: (db: OrchestrationDb) => void): void {
     whenOrchestrationDbClassLoads(() => write(this.getOrchestrationDb()))
+  }
+
+  /** Null until the automation service starts; it owns this host's usage stores. */
+  agentUsageClients(): AgentUsageClients | null {
+    return this.deps.host.service.parts.commands.automation.service?.agentUsageClients ?? null
   }
 
   orchestrationDbPath(): string {

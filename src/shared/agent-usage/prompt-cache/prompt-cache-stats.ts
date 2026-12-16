@@ -182,3 +182,22 @@ export function parsePromptCacheSummary(value: unknown): PromptCacheSummary | nu
     ? { first, resumed, short, unknownRuns }
     : null
 }
+
+/** One host's worker hit rates, per agent the workers ran. */
+export type WorkerPromptCacheResult = {
+  agents: { agent: string; summary: PromptCacheSummary }[]
+}
+
+/** Reads a host's worker hit rates; rows that fail to parse are dropped. */
+export function parseWorkerPromptCacheResult(value: unknown): WorkerPromptCacheResult {
+  const agents = isRecord(value) && Array.isArray(value.agents) ? value.agents : []
+  return {
+    agents: agents.flatMap((entry: unknown) => {
+      if (!isRecord(entry) || typeof entry.agent !== 'string') {
+        return []
+      }
+      const summary = parsePromptCacheSummary(entry.summary)
+      return summary ? [{ agent: entry.agent, summary }] : []
+    })
+  }
+}
