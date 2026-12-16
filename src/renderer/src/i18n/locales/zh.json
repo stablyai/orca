@@ -3545,7 +3545,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "尚未设置项目位置",
         "hostLocalGitProject": "此项目没有匹配的 Git 远程仓库",
-        "hostLocalFolderProject": "文件夹项目无法关联到其他主机",
         "pendingNotSetUp": "已在此主机跟踪项目，但尚未设置",
         "pendingSettingUp": "项目设置进行中",
         "pendingError": "项目设置需要处理",
@@ -5674,7 +5673,7 @@
             "capacityTitle": "已达到 Git Bash 控制台上限",
             "capacityDetail": "Git Bash 已达到 128 个控制台的上限，关闭未使用的 Git Bash 终端，然后重新启动此终端",
             "failedTitle": "终端已退出",
-            "failedDetail": "Shell 进程以退出代码 {{code}} 结束，输出已保留",
+            "endedDetail": "终端已不再运行",
             "close": "关闭",
             "restart": "重新启动"
           },

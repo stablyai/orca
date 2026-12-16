@@ -4500,7 +4500,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "Project location not set",
         "hostLocalGitProject": "No matched Git remote for this project",
-        "hostLocalFolderProject": "Folder projects can't link to other hosts",
         "pendingNotSetUp": "Project tracked on this host but not set up",
         "pendingSettingUp": "Project setup is in progress",
         "pendingError": "Project setup needs attention",
@@ -6754,7 +6753,7 @@
             "capacityTitle": "Git Bash console limit reached",
             "capacityDetail": "Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.",
             "failedTitle": "Terminal exited",
-            "failedDetail": "The shell process ended with exit code {{code}}. Its output is preserved.",
+            "endedDetail": "The terminal is no longer running.",
             "close": "Close",
             "restart": "Restart"
           },
@@ -28324,7 +28323,9 @@
     },
     "pause": {
       "pause": "Pause account from auto switching",
-      "resume": "Resume account for auto switching"
+      "resume": "Resume account for auto switching",
+      "badge": "Paused",
+      "badgeTooltip": "Paused from automatic switching"
     },
     "rowMenu": {
       "moreActions": "More actions",

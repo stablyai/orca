@@ -9,7 +9,10 @@ import {
   usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+import {
+  recordBunAotFallback,
+  startBunAotHelperHealthProbe
+} from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
@@ -49,6 +52,8 @@ export async function launchDaemonChild(
       ? [{ from: 'the AppImage', options: { ...options, extractedGeneration: undefined } }]
       : [])
   ]
+  const isTerminal = (e: unknown): boolean =>
+    e instanceof DaemonEndpointUnavailableError || e instanceof DaemonStartupCleanupError
   for (const rung of appImageRungs) {
     try {
       // A fresh scope nonce avoids colliding with a failed attempt's lingering FUSE server.
@@ -57,10 +62,7 @@ export async function launchDaemonChild(
         scopeSupported
       )
     } catch (error) {
-      if (
-        error instanceof DaemonEndpointUnavailableError ||
-        error instanceof DaemonStartupCleanupError
-      ) {
+      if (isTerminal(error)) {
         throw error
       }
       // Try the next launch source; the current mount remains available while this window lives.
@@ -78,15 +80,15 @@ export async function launchDaemonChild(
       if (
         directOptions.disableDesktopBunAot ||
         !usesBunAotForDaemonChild(directOptions) ||
-        error instanceof DaemonEndpointUnavailableError ||
-        error instanceof DaemonStartupCleanupError
+        isTerminal(error)
       ) {
         throw error
       }
       console.warn(
-        '[daemon] Bun AOT daemon launch failed; falling back to standard runtime:',
+        '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         error instanceof Error ? error.message : String(error)
       )
+      recordBunAotFallback('daemon', 'launch_failed')
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }

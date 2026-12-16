@@ -4485,7 +4485,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "尚未設定專案位置",
         "hostLocalGitProject": "此專案沒有相符的 Git 遠端儲存庫",
-        "hostLocalFolderProject": "資料夾專案無法連結到其他主機",
         "pendingNotSetUp": "已在此主機追蹤專案，但尚未設定",
         "pendingSettingUp": "專案設定進行中",
         "pendingError": "專案設定需要處理",
@@ -6737,7 +6736,7 @@
             "capacityTitle": "已達到 Git Bash 主控台上限",
             "capacityDetail": "Git Bash 已達到 128 個主控台的上限。關閉未使用的 Git Bash 終端機，然後重新啟動此終端機。",
             "failedTitle": "終端機已結束",
-            "failedDetail": "殼層行程以結束代碼 {{code}} 結束。其輸出已保留。",
+            "endedDetail": "終端機已不再執行。",
             "close": "關閉",
             "restart": "重新啟動"
           },

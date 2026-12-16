@@ -3462,7 +3462,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "프로젝트 위치가 설정되지 않음",
         "hostLocalGitProject": "이 프로젝트에 일치하는 Git 원격이 없습니다",
-        "hostLocalFolderProject": "폴더 프로젝트는 다른 호스트에 연결할 수 없습니다",
         "pendingNotSetUp": "이 호스트에서 추적 중이지만 프로젝트가 설정되지 않음",
         "pendingSettingUp": "프로젝트 설정 진행 중",
         "pendingError": "프로젝트 설정에 확인이 필요함",
@@ -5674,7 +5673,7 @@
             "capacityTitle": "Git Bash 콘솔 한도에 도달했습니다",
             "capacityDetail": "Git Bash가 128개 콘솔 한도에 도달했습니다. 사용하지 않는 Git Bash 터미널을 닫은 후 이 터미널을 다시 시작하세요.",
             "failedTitle": "터미널이 종료되었습니다",
-            "failedDetail": "셸 프로세스가 종료 코드 {{code}}로 끝났습니다. 출력은 보존됩니다.",
+            "endedDetail": "터미널이 더 이상 실행되고 있지 않습니다.",
             "close": "닫기",
             "restart": "다시 시작"
           },

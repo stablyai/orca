@@ -4485,7 +4485,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "Projektverzeichnis nicht festgelegt",
         "hostLocalGitProject": "Kein passendes Git-Remote für dieses Projekt",
-        "hostLocalFolderProject": "Ordnerprojekte lassen sich nicht mit anderen Hosts verknüpfen",
         "pendingNotSetUp": "Projekt auf diesem Host erfasst, aber nicht eingerichtet",
         "pendingSettingUp": "Projekteinrichtung läuft",
         "pendingError": "Projekteinrichtung erfordert Aufmerksamkeit",
@@ -6736,7 +6735,7 @@
             "capacityTitle": "Konsolenlimit von Git Bash erreicht",
             "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
-            "failedDetail": "Der Shell-Prozess wurde mit dem Exit-Code {{code}} beendet. Seine Ausgabe bleibt erhalten.",
+            "endedDetail": "Das Terminal läuft nicht mehr.",
             "close": "Schließen",
             "restart": "Neu starten"
           },

@@ -4475,7 +4475,6 @@
       },
       "projectHostSetupOptions": {
         "hostLocalGitProject": "Bu projenin eşleşen bir Git uzak deposu yok",
-        "hostLocalFolderProject": "Klasör projeleri diğer sunuculara bağlanamaz",
         "locationNotSet": "Proje konumu ayarlanmamış",
         "pendingNotSetUp": "Proje bu sunucuda izleniyor ancak kurulmadı",
         "pendingSettingUp": "Proje kurulumu sürüyor",
@@ -6736,7 +6735,7 @@
             "capacityTitle": "Git Bash konsol sınırına ulaşıldı",
             "capacityDetail": "Git Bash 128 konsol sınırına ulaştı. Kullanılmayan Git Bash terminallerini kapatın, ardından bu terminali yeniden başlatın.",
             "failedTitle": "Terminal sonlandı",
-            "failedDetail": "Kabuk işlemi {{code}} çıkış koduyla sona erdi. Çıktısı korundu.",
+            "endedDetail": "Terminal artık çalışmıyor.",
             "close": "Kapat",
             "restart": "Yeniden Başlat"
           },
