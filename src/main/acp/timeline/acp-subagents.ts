@@ -61,6 +61,15 @@ export class AcpSubagents {
   }
 
   /** Subagents not yet ended, by the id their agent names them. */
+  get hasOpen(): boolean {
+    for (const subagent of this.known.values()) {
+      if (!subagent.ended) {
+        return true
+      }
+    }
+    return false
+  }
+
   get openIds(): string[] {
     return [...this.known].flatMap(([id, subagent]) => (subagent.ended ? [] : [id]))
   }

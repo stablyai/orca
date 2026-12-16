@@ -70,7 +70,9 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
 
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
-  session: Pick<AcpStructuredSession, 'lane' | 'options'>,
+  session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
+    turns?: { syncQueueBoundary: () => void } | null
+  },
   event: AcpSessionEvent,
   at: number,
   reattaching = false
@@ -113,5 +115,8 @@ export function routeAcpSessionEvent(
         )
       : translator.sessionEvent(event, at)
   )
+  if (!reattaching) {
+    session.turns?.syncQueueBoundary()
+  }
   return steeringChanged
 }
