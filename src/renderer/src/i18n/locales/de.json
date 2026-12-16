@@ -2966,7 +2966,8 @@
         "updateAllNarrow": "Alle",
         "retryAllNarrow": "Wiederholen",
         "manualHelpIcon": "Über manuelle Updates",
-        "howToUpdate": "Update-Anleitung"
+        "howToUpdate": "Update-Anleitung",
+        "updateAnywayOne": "Trotzdem aktualisieren {{name}}"
       },
       "status": {
         "browserBlockGuidance": "Beende den Browser-Prozess (PID {{pids}}) und versuche es erneut. Sein Server läuft weiter.",

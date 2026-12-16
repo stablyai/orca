@@ -1919,7 +1919,8 @@
         "updateAllNarrow": "모두 업데이트",
         "retryAllNarrow": "모두 다시 시도",
         "manualHelpIcon": "수동 업데이트 정보",
-        "howToUpdate": "업데이트 방법"
+        "howToUpdate": "업데이트 방법",
+        "updateAnywayOne": "그래도 업데이트 {{name}}"
       },
       "status": {
         "browserBlockGuidance": "브라우저 프로세스(PID {{pids}})를 종료한 뒤 다시 시도하세요. 서버는 계속 실행됩니다.",

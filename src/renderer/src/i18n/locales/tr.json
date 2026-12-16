@@ -2966,7 +2966,8 @@
         "updateAllNarrow": "Tümü",
         "retryAllNarrow": "Yeniden dene",
         "manualHelpIcon": "Elle güncelleme hakkında",
-        "howToUpdate": "Nasıl güncellenir"
+        "howToUpdate": "Nasıl güncellenir",
+        "updateAnywayOne": "Yine de güncelle {{name}}"
       },
       "status": {
         "browserBlockGuidance": "Tarayıcı işlemini (PID {{pids}}) sonlandırıp yeniden deneyin. Sunucusu çalışmaya devam eder.",

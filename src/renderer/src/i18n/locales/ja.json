@@ -1919,7 +1919,8 @@
         "updateAllNarrow": "すべて更新",
         "retryAllNarrow": "すべて再試行",
         "manualHelpIcon": "手動更新について",
-        "howToUpdate": "更新方法"
+        "howToUpdate": "更新方法",
+        "updateAnywayOne": "それでも更新 {{name}}"
       },
       "status": {
         "browserBlockGuidance": "ブラウザープロセス (PID {{pids}}) を終了してから再試行してください。サーバーは動作し続けます。",

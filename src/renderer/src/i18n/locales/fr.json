@@ -2590,7 +2590,8 @@
         "updateAllNarrow": "Tout",
         "retryAllNarrow": "Réessayer",
         "manualHelpIcon": "À propos de la mise à jour manuelle",
-        "howToUpdate": "Comment mettre à jour"
+        "howToUpdate": "Comment mettre à jour",
+        "updateAnywayOne": "Mettre à jour quand même {{name}}"
       },
       "status": {
         "browserBlockGuidance": "Arrêtez le processus du navigateur (PID {{pids}}), puis réessayez. Son serveur continue de tourner.",

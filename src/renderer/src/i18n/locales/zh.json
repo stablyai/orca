@@ -1916,7 +1916,8 @@
         "updateAllNarrow": "全部更新",
         "retryAllNarrow": "全部重试",
         "manualHelpIcon": "关于手动更新",
-        "howToUpdate": "如何更新"
+        "howToUpdate": "如何更新",
+        "updateAnywayOne": "仍然更新 {{name}}"
       },
       "status": {
         "browserBlockGuidance": "结束浏览器进程（PID {{pids}}）后重试。其服务器会继续运行。",

@@ -2966,7 +2966,8 @@
         "updateAllNarrow": "全部更新",
         "retryAllNarrow": "全部重試",
         "manualHelpIcon": "關於手動更新",
-        "howToUpdate": "如何更新"
+        "howToUpdate": "如何更新",
+        "updateAnywayOne": "仍要更新 {{name}}"
       },
       "status": {
         "browserBlockGuidance": "結束瀏覽器行程（PID {{pids}}）後重試。其伺服器會繼續執行。",
