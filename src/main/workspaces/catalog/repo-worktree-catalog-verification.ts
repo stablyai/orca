@@ -56,7 +56,7 @@ export function runCatalogScanFlight(args: {
             outcome.kind === 'rows'
               ? // Owners are per repo id, so this registration's locator cannot leak into another.
                 {
-                  kind: 'rows',
+                  ...outcome,
                   worktrees: normalizeRows(outcome.worktrees)
                 }
               : outcome,

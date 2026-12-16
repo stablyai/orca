@@ -12,6 +12,7 @@ import {
   makeRepo,
   testState
 } from '../../../persistence/persistence-test-harness'
+import { resolveRegisteredWorktreePath } from '../removal/registered-worktree-roots-cache'
 import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
@@ -39,6 +40,7 @@ it.runIf(process.platform === 'darwin')(
       }
       const first = await listDetectedGitWorktrees(store, repo)
       expect(first.gitWorktrees[0]?.path).toBe(original)
+      expect(await resolveRegisteredWorktreePath(renamed, store)).toBe(renamed)
 
       register(renamed)
       invalidateDetectedWorktreeScanCache(repo.id)

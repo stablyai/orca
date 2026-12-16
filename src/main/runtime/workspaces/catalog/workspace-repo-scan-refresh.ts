@@ -1,4 +1,4 @@
-import { preserveRegisteredMainWorktreePath } from '../../../workspaces/catalog/registered-main-worktree-path'
+import { localWorktreeCatalogRows } from '../../../workspaces/catalog/registered-main-worktree-path'
 import { RuntimeWorkspaceCatalog } from './workspace-catalog'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
@@ -138,10 +138,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
             () => scanLocalRepoWorktreesForResolution(repo.path, gitOptions)
           )
           if (scan.ok) {
-            return {
-              kind: 'rows',
-              worktrees: await preserveRegisteredMainWorktreePath(store, repo, scan.worktrees)
-            }
+            return localWorktreeCatalogRows(store, repo, scan.worktrees)
           }
           // Publish Git's own error, as a desktop-started flight does; joined readers classify it.
           return scan.trueEmpty

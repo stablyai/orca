@@ -5,7 +5,7 @@ import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path
 
 /** One `git worktree list`; a successful empty catalog stays distinct from a failed run. */
 export type WorktreeCatalogOutcome =
-  | { kind: 'rows'; worktrees: GitWorktreeInfo[] }
+  | { kind: 'rows'; worktrees: GitWorktreeInfo[]; gitMainPath?: string }
   | { kind: 'true-empty' }
   | { kind: 'failed'; error: unknown }
 
@@ -140,7 +140,7 @@ export function patchWorktreeObservationHeads(
   }
   return {
     ...observation,
-    outcome: { kind: 'rows', worktrees },
+    outcome: { ...observation.outcome, worktrees },
     // Old pre-scan admin fingerprint no longer matches the moved HEAD; rely on adaptive TTL until next scan.
     adminFingerprint: null
   }

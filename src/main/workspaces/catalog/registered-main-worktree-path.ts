@@ -1,6 +1,6 @@
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
-  getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -9,12 +9,30 @@ import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { WorktreeCatalogOutcome } from './repo-worktree-catalog-observation'
 import { sameLocalCheckout } from './folder-upgrade-worktree-path'
 import { LOCAL_WORKTREE_PATH_PROBE_TIMEOUT_MS } from './local-worktree-path-presence'
 
+type WorktreeIdentityStore = Pick<RuntimeStore, 'peekWorktreeMetaForHost'> | null | undefined
+
+/** Keep Git's root for path-based callers even when the catalog retains an existing workspace ID. */
+export async function localWorktreeCatalogRows(
+  store: WorktreeIdentityStore,
+  repo: Repo,
+  listed: GitWorktreeInfo[]
+): Promise<WorktreeCatalogOutcome> {
+  const worktrees = await preserveRegisteredMainWorktreePath(store, repo, listed)
+  const gitMainPath = listed[0]?.path
+  return {
+    kind: 'rows',
+    worktrees,
+    ...(gitMainPath && gitMainPath !== worktrees[0]?.path ? { gitMainPath } : {})
+  }
+}
+
 /** Keep an existing main checkout's tab and PTY keys after a case-only rename on macOS. */
 export async function preserveRegisteredMainWorktreePath(
-  store: Pick<RuntimeStore, 'peekWorktreeMetaForHost'> | null | undefined,
+  store: WorktreeIdentityStore,
   repo: Repo,
   worktrees: GitWorktreeInfo[]
 ): Promise<GitWorktreeInfo[]> {
@@ -26,7 +44,7 @@ export async function preserveRegisteredMainWorktreePath(
     main.isBare ||
     repo.folderUpgradeGitRootPath ||
     isFolderRepo(repo) ||
-    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+    !isRepoOnCatalogHost(repo) ||
     main.path.toLowerCase() !== repo.path.toLowerCase() ||
     !store?.peekWorktreeMetaForHost
   ) {
