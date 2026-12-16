@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Perf contract for the live step line: the step comes from the trailing run's own header, formats
+// Perf contract (#71605) for the live step line: the step comes from the trailing run's own header, formats
 // only when its facts change, and a clock tick wakes only the duration leaf.
 import { act, cleanup, render } from '@testing-library/react'
 import { createElement } from 'react'
