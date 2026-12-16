@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
   Select,
@@ -35,7 +35,13 @@ function WorkspaceDetails({ workspace, id }: { workspace: Worktree; id?: string 
   )
 }
 
-export function ComposerExistingPrChoice({ choice }: { choice: ComposerExistingPr }) {
+export function ComposerExistingPrChoice({
+  choice,
+  children
+}: {
+  choice: ComposerExistingPr
+  children: ReactNode
+}) {
   const t = useTranslate()
   const id = useId()
   if (!choice.visible) {
@@ -150,6 +156,14 @@ export function ComposerExistingPrChoice({ choice }: { choice: ComposerExistingP
               </span>
             </span>
           </label>
+          <div
+            hidden={choice.opening}
+            inert={choice.opening}
+            data-existing-pr-new-settings
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <div className="mx-3 mb-3 ml-9 space-y-4 border-t border-border pt-3">{children}</div>
+          </div>
         </div>
       </RadioGroup>
     </fieldset>
