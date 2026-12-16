@@ -47,6 +47,7 @@ export type AgentStatusSlice = {
   updateAgentStatusState: (update: AgentStatusStateUpdate) => void
   /** Main-synced dispatch metadata for live panes that may only have title-derived status in the renderer. */
   runtimeAgentOrchestrationByPaneKey: Record<string, AgentStatusOrchestrationContext>
+  retainedTerminalParents: Record<string, string>
   /** Remote hosts' Dispatch metadata, by host then that host's pane key; kept apart from this computer's. */
   remoteAgentOrchestrationByHost: Record<string, Record<string, AgentStatusOrchestrationContext>>
   /** PTYs still reporting legacy numeric pane keys but with registry-backed UUID proof; stored separately from normal hook-reported status. */
@@ -124,7 +125,8 @@ export type AgentStatusSlice = {
 
   setRuntimeAgentOrchestrationByPaneKey: (
     entries: Record<string, AgentStatusOrchestrationContext>,
-    producerHost?: string
+    producerHost?: string,
+    retainedTerminalParents?: Record<string, string>
   ) => void
 
   setMigrationUnsupportedPty: (entry: MigrationUnsupportedPtyEntry) => void

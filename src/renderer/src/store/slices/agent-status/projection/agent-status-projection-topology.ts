@@ -154,7 +154,8 @@ export function stageProjectionTopology(
   }
   for (const field of [
     'paneForegroundAgentByPaneKey',
-    'runtimeAgentOrchestrationByPaneKey'
+    'runtimeAgentOrchestrationByPaneKey',
+    'retainedTerminalParents'
   ] as const) {
     if (state[field] === previous?.[field]) {
       continue

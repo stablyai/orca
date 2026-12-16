@@ -14,7 +14,7 @@ const DEFAULT_CACHE_TTL_MS = 1_000
 export class AgentOrchestrationGraphRevision {
   private revision = 0
   private published: Contexts = {}
-  private tasks: Contexts | undefined
+  private retainedTerminalParents: Record<string, string> | undefined
   private hasPublished = false
   private dirty = true
   private builtAt = -Infinity
@@ -26,7 +26,7 @@ export class AgentOrchestrationGraphRevision {
   constructor(
     private readonly projection: Pick<
       RuntimeAgentOrchestrationProjection,
-      'buildByPaneKey' | 'forWindow'
+      'buildByPaneKey' | 'retainedParents'
     >,
     options: {
       cacheTtlMs?: number
@@ -55,15 +55,19 @@ export class AgentOrchestrationGraphRevision {
       currentTime < this.builtAt ||
       currentTime - this.builtAt >= this.cacheTtlMs
     ) {
-      const tasks = this.projection.buildByPaneKey()
-      const next = this.projection.forWindow(tasks)
+      const next = this.projection.buildByPaneKey()
+      const parents = this.projection.retainedParents(next)
       const contexts = next ?? {}
-      if (this.revision === 0 || !isDeepStrictEqual(contexts, this.published)) {
+      if (
+        this.revision === 0 ||
+        !isDeepStrictEqual(contexts, this.published) ||
+        !isDeepStrictEqual(parents, this.retainedTerminalParents)
+      ) {
         this.revision++
         this.published = contexts
+        this.retainedTerminalParents = parents
       }
       this.hasPublished = next !== undefined
-      this.tasks = next === tasks && tasks ? this.published : tasks
       this.dirty = false
       this.builtAt = currentTime
       // Read again: the build consumes queued invalidations and may issue handles itself.
@@ -74,17 +78,25 @@ export class AgentOrchestrationGraphRevision {
   /** Current projection, rebuilding only when inputs moved or the clock TTL expired. */
   current(): Contexts | undefined {
     this.refresh()
-    return this.tasks
+    return this.hasPublished ? this.published : undefined
   }
 
   since(base: number | undefined): {
     agentOrchestrationRevision: number
     agentOrchestrationByPaneKey?: Contexts
+    retainedTerminalParents?: Record<string, string>
   } {
     this.refresh()
-    return base === this.revision || !this.hasPublished
-      ? { agentOrchestrationRevision: this.revision }
-      : { agentOrchestrationRevision: this.revision, agentOrchestrationByPaneKey: this.published }
+    if (base === this.revision) {
+      return { agentOrchestrationRevision: this.revision }
+    }
+    return {
+      agentOrchestrationRevision: this.revision,
+      ...(this.hasPublished ? { agentOrchestrationByPaneKey: this.published } : {}),
+      ...(this.retainedTerminalParents
+        ? { retainedTerminalParents: this.retainedTerminalParents }
+        : {})
+    }
   }
 }
 

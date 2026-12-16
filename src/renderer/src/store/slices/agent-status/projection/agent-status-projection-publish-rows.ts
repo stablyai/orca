@@ -60,16 +60,22 @@ export function publishProjectionRows(
         data.rows.delete(rowKey)
       }
     }
-    for (const row of next.rows) {
+    for (const source of next.rows) {
       if (!next.worktreeId) {
         continue
       }
+      const parent = state.retainedTerminalParents[source.paneKey]
+      const row =
+        parent && !source.entry.orchestration
+          ? { ...source, retainedParentPaneKey: parent }
+          : source
       const b = data.getBucket(next.worktreeId),
         prior = data.rows.get(row.paneKey)
       if (
         !b.keys.has(row.paneKey) ||
         !prior ||
         compareWorktreeAgentRows(prior, row) !== 0 ||
+        prior.retainedParentPaneKey !== row.retainedParentPaneKey ||
         prior.entry.orchestration?.parentPaneKey !== row.entry.orchestration?.parentPaneKey ||
         prior.entry.terminalHandle !== row.entry.terminalHandle ||
         prior.entry.orchestration?.parentTerminalHandle !==

@@ -105,22 +105,16 @@ function fixture() {
     getAgentStatusSnapshot: () => [evidence]
   })
   const graph = new AgentOrchestrationGraphRevision(projection, { cacheTtlMs: 0 })
-  const windowRows = () => graph.since(undefined).agentOrchestrationByPaneKey
+  const windowRows = () => graph.since(undefined).retainedTerminalParents
   return { projection, identities, dispatch, task, run, graph, windowRows, evidence }
 }
 
 it('keeps only a display edge after the last dispatch ages out, until either process changes', () => {
-  const { projection, identities, dispatch, task, graph, windowRows, evidence } = fixture()
+  const { projection, identities, dispatch, graph, windowRows, evidence } = fixture()
   db.retainWorkerTerminalResource(dispatch.id)
   expect(projection.getForPaneKey(pane)).toBeUndefined()
-  expect(windowRows()).toEqual({
-    [pane]: {
-      parentPaneKey: parent,
-      dispatchId: dispatch.id,
-      taskId: task.id,
-      dispatchStatus: 'completed'
-    }
-  })
+  expect(windowRows()).toEqual({ [pane]: parent })
+  expect(graph.since(undefined).agentOrchestrationByPaneKey).toBeUndefined()
   expect(graph.current()).toBeUndefined()
   identities.worker = 'new'
   expect(windowRows()).toBeUndefined()
@@ -136,7 +130,7 @@ it('keeps only a display edge after the last dispatch ages out, until either pro
     dispatchId: dispatch.id
   }
   evidence.binding = worker
-  expect(windowRows()?.[pane]?.parentPaneKey).toBe(parent)
+  expect(windowRows()?.[pane]).toBe(parent)
   evidence.binding = { ...worker, dispatchId: 'other' }
   expect(windowRows()).toBeUndefined()
   evidence.binding = { kind: 'unresolved', reason: 'stale_incarnation' }
@@ -153,8 +147,8 @@ it('drops a retained edge on release and leaves current assignments alone', () =
     creator: { kind: 'system' },
     maxDepth: 99
   })
-  const before = windowRows()
-  expect(before?.[pane]?.parentPaneKey).toBe(parent)
+  const before = graph.since(undefined).agentOrchestrationByPaneKey
+  expect(windowRows()?.[pane]).toBe(parent)
   expect(before?.[other]?.dispatchId).toBe(active.id)
   expect(graph.current()).toEqual({ [other]: before?.[other] })
   db.db
@@ -162,21 +156,25 @@ it('drops a retained edge on release and leaves current assignments alone', () =
       "UPDATE worker_terminal_resources SET release_state='requested' WHERE owner_dispatch_id=?"
     )
     .run(dispatch.id)
-  expect(windowRows()).toEqual({ [other]: before?.[other] })
+  expect(windowRows()).toBeUndefined()
+  expect(graph.since(undefined).agentOrchestrationByPaneKey).toEqual(before)
 })
 
 it('stops projecting the former coordinator when a run changes generation', () => {
-  const { windowRows, run } = fixture()
-  expect(windowRows()?.[pane]?.parentPaneKey).toBe(parent)
+  const { graph, run } = fixture()
+  const before = graph.since(undefined)
+  expect(before.retainedTerminalParents?.[pane]).toBe(parent)
+  const revision = before.agentOrchestrationRevision
+  expect(graph.since(revision)).toEqual({ agentOrchestrationRevision: revision })
   db.db
     .prepare('UPDATE runs SET consumer_generation = consumer_generation + 1 WHERE id = ?')
     .run(run.id)
-  expect(windowRows()).toBeUndefined()
+  expect(graph.since(revision)).toEqual({ agentOrchestrationRevision: revision + 1 })
 })
 
 it('keeps the current dispatch when the same terminal takes another task', () => {
   const { windowRows, graph, run } = fixture()
-  expect(windowRows()?.[pane]?.parentPaneKey).toBe(parent)
+  expect(windowRows()?.[pane]).toBe(parent)
   const next = db.createDispatchContext({
     taskId: db.createTask({ spec: 'new', runId: run.id }).id,
     assigneeHandle: 'term_worker',
@@ -185,6 +183,7 @@ it('keeps the current dispatch when the same terminal takes another task', () =>
     creator: { kind: 'system' },
     maxDepth: 99
   })
-  expect(windowRows()?.[pane]?.dispatchId).toBe(next.id)
-  expect(windowRows()).toEqual(graph.current())
+  expect(windowRows()).toBeUndefined()
+  expect(graph.current()?.[pane]?.dispatchId).toBe(next.id)
+  expect(graph.since(undefined).agentOrchestrationByPaneKey).toEqual(graph.current())
 })

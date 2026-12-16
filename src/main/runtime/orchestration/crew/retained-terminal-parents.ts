@@ -5,12 +5,12 @@ import { ptyInList } from '../../terminal/records/runtime-terminal-state-records
 type Contexts = Record<string, AgentStatusOrchestrationContext>
 
 // Keep the window graph's parent edge without extending dispatch freshness or mailbox authority.
-export function addRetainedTerminalParents(
+export function retainedTerminalParents(
   source: RuntimeAgentOrchestrationDependencies,
   contexts: Contexts | undefined
-): Contexts | undefined {
+): Record<string, string> | undefined {
   const db = source.getDb()
-  let result = contexts
+  let result: Record<string, string> | undefined
   if (db?.db) {
     const deps = source.openReadDependencies?.() ?? source
     for (const { activity, binding } of deps.getAgentStatusSnapshot()) {
@@ -25,6 +25,7 @@ export function addRetainedTerminalParents(
       if (
         !pane ||
         pane !== activity.paneKey ||
+        contexts?.[pane] ||
         result?.[pane] ||
         !activity.worktreeId ||
         !ptyInList({ worktreeId: activity.worktreeId }, 'host')
@@ -104,15 +105,8 @@ export function addRetainedTerminalParents(
       ) {
         continue
       }
-      if (!result || result === contexts) {
-        result = { ...contexts }
-      }
-      result[pane] = {
-        taskId: dispatch.task_id,
-        dispatchId: dispatch.id,
-        dispatchStatus: dispatch.status,
-        parentPaneKey: parent
-      }
+      result ??= {}
+      result[pane] = parent
     }
   }
   return result
