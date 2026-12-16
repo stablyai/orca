@@ -3,8 +3,16 @@ import type { WorktreeCreateRequest } from './worktree-create-payload'
 import { assertLegacyHostSetupApproved } from './host-planned-agent-launch'
 
 function request(
-  overrides: Partial<Pick<WorktreeCreateRequest, 'setupDecision' | 'options'>> = {}
-): Pick<WorktreeCreateRequest, 'setupDecision' | 'options'> {
+  overrides: Partial<
+    Pick<
+      WorktreeCreateRequest,
+      'setupDecision' | 'options' | 'approvedSetupHash' | 'approvedSetupHashes'
+    >
+  > = {}
+): Pick<
+  WorktreeCreateRequest,
+  'setupDecision' | 'options' | 'approvedSetupHash' | 'approvedSetupHashes'
+> {
   return {
     setupDecision: 'inherit',
     ...overrides
