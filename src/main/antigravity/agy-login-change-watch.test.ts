@@ -38,6 +38,7 @@ const state = vi.hoisted(
     signInHoldReads: number
     agy: unknown
     spawns: number
+    watches: number
   } => ({
     home: '',
     forceFileStore: true,
@@ -46,7 +47,8 @@ const state = vi.hoisted(
     keyring: {},
     signInHoldReads: 0,
     agy: undefined,
-    spawns: 0
+    spawns: 0,
+    watches: 0
   })
 )
 
@@ -140,6 +142,7 @@ vi.mock('../filesystem/directory-entry-watch', async () => {
       names: readonly string[],
       onChange: (name: string | null) => void
     ) => {
+      state.watches += 1
       const releases = names.map((name) => {
         const path = join(dir, name)
         const changed = () => onChange(name)
@@ -408,6 +411,32 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   }
   await publishAgyLoginStoreChange(await readBoth(), () => true)
   expect(agyDirectLoginRevision()).toBe(1)
+})
+
+it('keeps a released watch for its linger, reading what changed meanwhile on the next follow', async () => {
+  const tokenPath = join(tempHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+  await writePrivateToken(tokenPath, loginA())
+  const first = followAgyLoginChanges(() => {}, 5_000)
+  await first.ready
+  const registered = state.watches
+  first.release()
+  await writePrivateToken(tokenPath, loginB())
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(agyDirectLoginRevision()).toBe(0)
+
+  const revisions: number[] = []
+  const second = followAgyLoginChanges((rev) => revisions.push(rev), 100)
+  await second.ready
+  expect(state.watches).toBe(registered)
+  await vi.waitFor(() => expect(revisions).toHaveLength(1), { timeout: 3_000 })
+  expect(agyDirectLoginRevision()).toBe(1)
+  second.release()
+
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const third = followAgyLoginChanges(() => {})
+  await third.ready
+  expect(state.watches).toBeGreaterThan(registered)
+  third.release()
 })
 
 it('detects a switch that occurred after launch baseline before the watcher attached, and restarts idle chats on launch reconcile', async () => {
