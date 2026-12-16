@@ -23,7 +23,11 @@ export type DshProfilePatchEditorProps = {
   onApplyArgs: (transform: (latestArgs: string) => string) => void | Promise<void>
 }
 
-/** Tracks in-flight DSH argument saves so an overlay click right after a raw Arguments edit merges onto the queued value. */
+function currentPlatform(): NodeJS.Platform | undefined {
+  return typeof window !== 'undefined' ? window.api?.platform?.get().platform : undefined
+}
+
+/** Serializes DSH argument saves so an overlay click after a raw Arguments edit merges only onto succeeded writes. */
 export function useLatestDshArgsWriter(): {
   choiceSave: (
     agent: TuiAgent,
@@ -39,43 +43,53 @@ export function useLatestDshArgsWriter(): {
     launchOverlayEditor: React.ReactNode
   }
 } {
-  const pendingRef = useRef<{ value: string; inFlight: number } | null>(null)
-  const trackDshSave = async (
-    value: string,
+  const tailRef = useRef<Promise<void>>(Promise.resolve())
+  const inFlightRef = useRef(0)
+  const committedValueRef = useRef<string | null>(null)
+
+  const enqueueDsh = (
+    fallbackArgs: string | null,
+    compute: (latest: string) => string,
     persist: (value: string) => void | Promise<void>
   ): Promise<void> => {
-    const previous = pendingRef.current
-    pendingRef.current = { value, inFlight: (previous?.inFlight ?? 0) + 1 }
-    try {
-      await persist(value)
-    } finally {
-      const current = pendingRef.current
-      if (current) {
-        if (current.inFlight <= 1) {
-          pendingRef.current = null
-        } else {
-          current.inFlight -= 1
+    inFlightRef.current += 1
+    const run = async (): Promise<void> => {
+      const base = committedValueRef.current ?? fallbackArgs ?? ''
+      const nextValue = compute(base)
+      try {
+        await persist(nextValue)
+        committedValueRef.current = nextValue
+      } finally {
+        inFlightRef.current -= 1
+        if (inFlightRef.current === 0) {
+          committedValueRef.current = null
         }
       }
     }
+    const queued = tailRef.current.catch(() => undefined).then(run)
+    tailRef.current = queued.catch(() => undefined)
+    return queued
   }
+
   const trackSave = async (
     agent: string,
     value: string,
     persist: (value: string) => void | Promise<void>
   ): Promise<void> => {
     if (agent === 'dsh') {
-      await trackDshSave(value, persist)
+      await enqueueDsh(null, () => value, persist)
       return
     }
     await persist(value)
   }
+
   const choiceSave =
     (agent: TuiAgent, mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>) =>
     (patch: AgentChoicePatch | undefined, userArgs: string): Promise<void> =>
       trackSave(agent, userArgs, (value) =>
         mutate({ type: 'launch-choices', agent, patch, userArgs: value })
       )
+
   const renderEditor = (
     agent: string,
     visible: boolean,
@@ -85,12 +99,10 @@ export function useLatestDshArgsWriter(): {
     agent === 'dsh' && visible ? (
       <DshProfilePatchEditor
         argsText={renderedArgs}
-        onApplyArgs={(transform) => {
-          const base = pendingRef.current ? pendingRef.current.value : renderedArgs
-          return trackDshSave(transform(base), persist)
-        }}
+        onApplyArgs={(transform) => enqueueDsh(renderedArgs, transform, persist)}
       />
     ) : undefined
+
   const bindRow = (
     agent: string,
     visible: boolean,
@@ -174,9 +186,10 @@ export function DshProfilePatchEditor({
       setProfileDraft(null)
       return
     }
+    const platform = currentPlatform()
     write(
       `profile:${normalized}`,
-      () => onApplyArgs((latest) => setDshProfileArg(latest, normalized)),
+      () => onApplyArgs((latest) => setDshProfileArg(latest, normalized, platform)),
       () => setProfileDraft(null)
     )
   }
@@ -186,9 +199,10 @@ export function DshProfilePatchEditor({
       return
     }
     discardedProfileRef.current = false
+    const platform = currentPlatform()
     write(
       'profile:',
-      () => onApplyArgs((latest) => setDshProfileArg(latest, '')),
+      () => onApplyArgs((latest) => setDshProfileArg(latest, '', platform)),
       () => setProfileDraft(null)
     )
   }
@@ -201,27 +215,29 @@ export function DshProfilePatchEditor({
     if (!trimmed) {
       return
     }
+    const platform = currentPlatform()
     write(
       `patch:add:${trimmed}`,
-      () => onApplyArgs((latest) => addDshPatchArg(latest, trimmed)),
+      () => onApplyArgs((latest) => addDshPatchArg(latest, trimmed, platform)),
       () => setPatchDraft('')
     )
   }
 
-  const removePatch = (indexToRemove: number): void => {
+  const removePatch = (patch: string, occurrence: number): void => {
     if (disabled || pending) {
       return
     }
-    write(`patch:rm:${indexToRemove}:${parsed.patches[indexToRemove] ?? ''}`, () =>
-      onApplyArgs((latest) => removeDshPatchArg(latest, indexToRemove))
+    const platform = currentPlatform()
+    write(`patch:rm:${occurrence}:${patch}`, () =>
+      onApplyArgs((latest) => removeDshPatchArg(latest, patch, occurrence, platform))
     )
   }
 
   const patchSeen = new Map<string, number>()
-  const patchEntries = parsed.patches.map((patch, position) => {
-    const seen = (patchSeen.get(patch) ?? 0) + 1
-    patchSeen.set(patch, seen)
-    return { id: seen === 1 ? patch : `${patch}\0${seen}`, patch, position }
+  const patchEntries = parsed.patches.map((patch) => {
+    const occurrence = (patchSeen.get(patch) ?? 0) + 1
+    patchSeen.set(patch, occurrence)
+    return { id: occurrence === 1 ? patch : `${patch}\0${occurrence}`, patch, occurrence }
   })
 
   const profileLabel = t('settings.agents.dshProfileLabel', 'DSH profile')
@@ -305,7 +321,7 @@ export function DshProfilePatchEditor({
                   aria-label={t('settings.agents.dshRemovePatch', 'Remove patch overlay {{path}}', {
                     path: entry.patch
                   })}
-                  onClick={() => removePatch(entry.position)}
+                  onClick={() => removePatch(entry.patch, entry.occurrence)}
                   className="shrink-0"
                 >
                   <X className="size-3" />

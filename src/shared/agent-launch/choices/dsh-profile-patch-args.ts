@@ -1,5 +1,3 @@
-import { parseShellArgs } from '../../shell-args'
-
 export const DSH_DEFAULT_ACP_PROFILE = 'acp'
 
 const VALUE_TAKING_NON_OVERLAY_FLAGS = new Set([
@@ -31,6 +29,49 @@ export type DshProfileAndPatches = {
   problem?: DshProfileAndPatchesProblem
 }
 
+type ShellArgSpan = {
+  value: string
+  raw: string
+}
+
+/** Tokenizes shell arguments like `parseShellArgs` while retaining each word's verbatim source slice. */
+function scanShellArgSpans(input: string): ShellArgSpan[] {
+  const spans: ShellArgSpan[] = []
+  let current = ''
+  let inDouble = false
+  let inSingle = false
+  let wordStarted = false
+  let wordStart = -1
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i]
+    if (ch === '"' && !inSingle) {
+      wordStart = wordStart === -1 ? i : wordStart
+      wordStarted = wordStarted || inDouble
+      inDouble = !inDouble
+    } else if (ch === "'" && !inDouble) {
+      wordStart = wordStart === -1 ? i : wordStart
+      wordStarted = wordStarted || inSingle
+      inSingle = !inSingle
+    } else if (ch === ' ' && !inDouble && !inSingle) {
+      if (wordStarted) {
+        spans.push({ value: current, raw: input.slice(wordStart, i) })
+        current = ''
+        wordStarted = false
+        wordStart = -1
+      }
+    } else {
+      wordStart = wordStart === -1 ? i : wordStart
+      current += ch
+      wordStarted = true
+    }
+  }
+  if (wordStarted) {
+    spans.push({ value: current, raw: input.slice(wordStart) })
+  }
+  return spans
+}
+
 export function validateDshProfileName(value: string): DshProfileNameProblem | null {
   const trimmed = value.trim()
   if (!trimmed) {
@@ -45,44 +86,65 @@ export function validateDshProfileName(value: string): DshProfileNameProblem | n
   return null
 }
 
-/** Losslessly encodes a token for `parseShellArgs`, including spaces and mixed `'` / `"` quotes. */
-export function quoteDshArgToken(value: string): string {
+// Characters that require quoting on POSIX so both Orca's launcher and shell copy treat text literally.
+const POSIX_QUOTE_NEEDED = /[\s"'\\$`!;&|<>()*?[\]{}#~]/
+
+/** Encodes a token losslessly for `parseShellArgs` and the host shell (preserving POSIX backslashes and mixed quotes). */
+export function quoteDshArgToken(value: string, platform?: NodeJS.Platform): string {
   if (!value) {
-    return '""'
+    return platform === 'win32' ? '""' : "''"
   }
-  if (!/[\s"']/.test(value)) {
+  if (platform === 'win32') {
+    if (!/[\s"']/.test(value)) {
+      return value
+    }
+    if (!value.includes('"')) {
+      return `"${value}"`
+    }
+    if (!value.includes("'")) {
+      return `'${value}'`
+    }
     return value
+      .split('"')
+      .map((part) => (part ? `"${part}"` : ''))
+      .join("'\"'")
   }
-  if (!value.includes('"')) {
-    return `"${value}"`
+  // Allow leading `~/` unquoted when no other shell-special character is present.
+  const withoutTildePrefix = value.startsWith('~/') ? value.slice(2) : value
+  if (!POSIX_QUOTE_NEEDED.test(withoutTildePrefix)) {
+    return value
   }
   if (!value.includes("'")) {
     return `'${value}'`
   }
-  // Adjacent quoted fragments concatenate in `parseShellArgs`, keeping both quote types verbatim.
+  // Split on `'` and wrap runs in single quotes + literal `'` in double quotes (lossless in POSIX and `parseShellArgs`).
   return value
-    .split('"')
-    .map((part) => (part ? `"${part}"` : ''))
-    .join("'\"'")
+    .split("'")
+    .map((part) => (part ? `'${part}'` : ''))
+    .join(`"'"`)
 }
 
-function encodeFlagAndOperand(flag: '--profile' | '--patch', operand: string): string[] {
-  // Hyphen-prefixed operands must stay in `--flag=value` form so the reader does not treat them as a next flag.
+function encodeFlagAndOperand(
+  flag: '--profile' | '--patch',
+  operand: string,
+  platform?: NodeJS.Platform
+): string[] {
+  // Hyphen-prefixed operands stay in `--flag=value` form so the reader never treats them as a next flag.
   if (operand.startsWith('-')) {
-    return [`${flag}=${operand}`]
+    return [quoteDshArgToken(`${flag}=${operand}`, platform)]
   }
-  return [flag, operand]
+  return [flag, quoteDshArgToken(operand, platform)]
 }
 
 /** Parses `--profile` and repeatable `--patch` overlays from saved DSH Arguments. */
 export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches {
-  const tokens = parseShellArgs(argsText)
+  const spans = scanShellArgSpans(argsText)
   let profile: string | undefined
   const patches: string[] = []
   let problem: DshProfileAndPatchesProblem | undefined
 
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]
+  for (let index = 0; index < spans.length; index += 1) {
+    const token = spans[index]!.value
     if (token === '--') {
       break
     }
@@ -92,7 +154,7 @@ export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches
     const separator = token.indexOf('=')
     const rawOption = separator === -1 ? token : token.slice(0, separator)
     if (VALUE_TAKING_NON_OVERLAY_FLAGS.has(rawOption)) {
-      if (separator === -1 && index + 1 < tokens.length) {
+      if (separator === -1 && index + 1 < spans.length) {
         index += 1
       }
       continue
@@ -100,11 +162,11 @@ export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches
     if (rawOption !== '--profile' && rawOption !== '--patch') {
       continue
     }
-    const next = tokens[index + 1]
+    const next = spans[index + 1]?.value
     const rawValue =
       separator === -1
         ? next && !next.startsWith('-')
-          ? tokens[++index]
+          ? spans[++index]!.value
           : ''
         : token.slice(separator + 1)
     if (!rawValue || !rawValue.trim()) {
@@ -126,7 +188,6 @@ export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches
       profile = trimmed
       continue
     }
-    // Preserve verbatim patch path operand (including any intentional leading/trailing spaces).
     patches.push(rawValue)
   }
 
@@ -139,72 +200,124 @@ export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches
   }
 }
 
-/** Rewrites only `--profile` and `--patch` flags in saved Arguments while preserving all other tokens. */
+/** Rewrites only `--profile` and `--patch` flags in saved Arguments while preserving untouched tokens verbatim. */
 export function updateDshProfileAndPatches(
   argsText: string,
   next: {
     profile: string
     patches: readonly string[]
-  }
+  },
+  platform?: NodeJS.Platform
 ): string {
-  const tokens = parseShellArgs(argsText)
-  const kept: string[] = []
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]
+  const spans = scanShellArgSpans(argsText)
+  const keptRaw: string[] = []
+  const existingPatchRawByValue = new Map<string, string[][]>()
+
+  for (let index = 0; index < spans.length; index += 1) {
+    const span = spans[index]!
+    const token = span.value
     if (token === '--') {
-      kept.push(...tokens.slice(index))
+      keptRaw.push(...spans.slice(index).map((item) => item.raw))
       break
     }
     const separator = token.indexOf('=')
     const rawOption = separator === -1 ? token : token.slice(0, separator)
     if (VALUE_TAKING_NON_OVERLAY_FLAGS.has(rawOption)) {
-      kept.push(token)
-      if (separator === -1 && index + 1 < tokens.length) {
-        kept.push(tokens[++index]!)
+      keptRaw.push(span.raw)
+      if (separator === -1 && index + 1 < spans.length) {
+        keptRaw.push(spans[++index]!.raw)
       }
       continue
     }
-    if (rawOption === '--profile' || rawOption === '--patch') {
+    if (rawOption === '--profile') {
       if (separator === -1) {
-        const following = tokens[index + 1]
-        if (following !== undefined && !following.startsWith('-')) {
+        const following = spans[index + 1]
+        if (following !== undefined && !following.value.startsWith('-')) {
           index += 1
         }
       }
       continue
     }
-    kept.push(token)
+    if (rawOption === '--patch') {
+      const recordPatch = (value: string, rawTokens: string[]): void => {
+        const list = existingPatchRawByValue.get(value) ?? []
+        list.push(rawTokens)
+        existingPatchRawByValue.set(value, list)
+      }
+      if (separator === -1) {
+        const following = spans[index + 1]
+        if (following !== undefined && !following.value.startsWith('-')) {
+          recordPatch(following.value, [span.raw, following.raw])
+          index += 1
+        }
+      } else {
+        recordPatch(token.slice(separator + 1), [span.raw])
+      }
+      continue
+    }
+    keptRaw.push(span.raw)
   }
 
   const normalizedProfile = next.profile.trim()
-  const overlayTokens: string[] = []
+  const overlayRaw: string[] = []
   if (normalizedProfile && normalizedProfile !== DSH_DEFAULT_ACP_PROFILE) {
-    overlayTokens.push(...encodeFlagAndOperand('--profile', normalizedProfile))
+    overlayRaw.push(...encodeFlagAndOperand('--profile', normalizedProfile, platform))
   }
   for (const patch of next.patches) {
-    if (patch.trim()) {
-      overlayTokens.push(...encodeFlagAndOperand('--patch', patch))
+    if (!patch.trim()) {
+      continue
+    }
+    const reused = existingPatchRawByValue.get(patch)?.shift()
+    if (reused) {
+      overlayRaw.push(...reused)
+    } else {
+      overlayRaw.push(...encodeFlagAndOperand('--patch', patch, platform))
     }
   }
-  return [...overlayTokens, ...kept].map(quoteDshArgToken).join(' ')
+  return [...overlayRaw, ...keptRaw].join(' ')
 }
 
-export function setDshProfileArg(argsText: string, profile: string): string {
+export function setDshProfileArg(
+  argsText: string,
+  profile: string,
+  platform?: NodeJS.Platform
+): string {
   const current = readDshProfileAndPatches(argsText)
-  return updateDshProfileAndPatches(argsText, { profile, patches: current.patches })
+  return updateDshProfileAndPatches(argsText, { profile, patches: current.patches }, platform)
 }
 
-export function addDshPatchArg(argsText: string, patch: string): string {
+export function addDshPatchArg(
+  argsText: string,
+  patch: string,
+  platform?: NodeJS.Platform
+): string {
   const current = readDshProfileAndPatches(argsText)
   if (!patch.trim()) {
     return argsText
   }
   const patches = current.patches.includes(patch) ? current.patches : [...current.patches, patch]
-  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches })
+  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches }, platform)
 }
 
-export function removeDshPatchArg(argsText: string, indexToRemove: number): string {
+/** Removes the matching `(targetPatch, occurrence)` in the latest list; returns `argsText` unchanged if absent. */
+export function removeDshPatchArg(
+  argsText: string,
+  targetPatch: string,
+  occurrence = 1,
+  platform?: NodeJS.Platform
+): string {
   const current = readDshProfileAndPatches(argsText)
-  const patches = current.patches.filter((_, index) => index !== indexToRemove)
-  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches })
+  let seen = 0
+  const matchIndex = current.patches.findIndex((patch) => {
+    if (patch === targetPatch) {
+      seen += 1
+      return seen === occurrence
+    }
+    return false
+  })
+  if (matchIndex === -1) {
+    return argsText
+  }
+  const patches = current.patches.filter((_, index) => index !== matchIndex)
+  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches }, platform)
 }
