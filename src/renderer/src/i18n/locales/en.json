@@ -35552,7 +35552,6 @@
   "pullRequestSidebar": {
     "resolveConflictsWithAi": "Resolve conflicts with AI",
     "fixChecksWithAi": "Fix checks with AI",
-    "fixWithAi": "Fix with AI",
     "addressWithAgent": "Address with AI",
     "linkCopied": "Link copied",
     "copyLinkFailed": "Could not copy link",
