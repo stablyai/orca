@@ -47,6 +47,9 @@ export function createMarkdownFenceTracker(): MarkdownFenceTracker {
       return this.consumeRange(line, 0, line.length)
     },
     consumeRange(content: string, lineStart: number, lineEnd: number): boolean {
+      if(lineEnd-lineStart<3) return false
+      const first=content.charCodeAt(lineStart)
+      if(first!==32 && first!==96 && first!==126) return false
       FENCE_LINE.lastIndex = lineStart
       const match = FENCE_LINE.exec(content)
       if (!match || match.index !== lineStart || match[0].length > lineEnd - lineStart) {
