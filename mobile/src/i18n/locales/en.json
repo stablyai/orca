@@ -1291,6 +1291,10 @@
       "update": "Orca needs iOS {{version}} or newer. Update it in Settings > General > Software Update.",
       "cannotUpdate": "Orca needs iOS {{version}} or newer, which this device can’t install.",
       "noUpdateOffered": "If no update is offered, Orca can’t run on this device."
+    },
+    "shellTooOld": {
+      "title": "Update Orca to open this workspace",
+      "body": "This version of the app cannot open the workspace it downloaded."
     }
   },
   "navigation": {
@@ -2742,7 +2746,8 @@
       "loading": "Loading media...",
       "needsNewerOrca": "Previewing media needs a newer version.",
       "updateRequired": "Update Orca Mobile to play media in this workspace",
-      "unsupportedCodec": "Unable to play this media file. Its codec may not be supported on this device."
+      "unsupportedCodec": "Unable to play this media file. Its codec may not be supported on this device.",
+      "changed": "File changed during download. Retry the preview"
     },
     "filePreviewBody": {
       "emptyFile": "Empty file",
@@ -5115,7 +5120,8 @@
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
-      "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
+      "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest.",
+      "changed": "Attachment changed while it was loading."
     },
     "agentSession": {
       "launchFailed": "Could not open {{agent}} chat.",

@@ -1588,7 +1588,8 @@
       "openOnComputer": "Este tipo de arquivo não pode ser pré-visualizado no telefone. Abra {{name}} no seu computador.",
       "hostUpdateFeature": "A pré-visualização de anexos precisa de uma versão mais recente.",
       "loading": "Carregando anexo…",
-      "markdownTruncated": "Exibindo os primeiros {{loaded}} de {{total}}. Toque em Código-fonte para ver o restante."
+      "markdownTruncated": "Exibindo os primeiros {{loaded}} de {{total}}. Toque em Código-fonte para ver o restante.",
+      "changed": "O anexo foi alterado enquanto era carregado."
     },
     "agentSession": {
       "launchFailed": "Não foi possível abrir o chat de {{agent}}.",
@@ -2913,7 +2914,8 @@
       "loading": "Carregando mídia…",
       "needsNewerOrca": "A pré-visualização de mídia requer uma versão mais recente.",
       "updateRequired": "Atualize o Orca Mobile para reproduzir mídia neste espaço de trabalho",
-      "unsupportedCodec": "Não foi possível reproduzir este arquivo de mídia. O codec pode não ser compatível com este dispositivo."
+      "unsupportedCodec": "Não foi possível reproduzir este arquivo de mídia. O codec pode não ser compatível com este dispositivo.",
+      "changed": "O arquivo foi alterado durante o download. Tente a pré-visualização novamente"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Não foi possível verificar a conexão SSH. Reconecte o host e tente novamente."
@@ -6659,6 +6661,10 @@
       "update": "O Orca precisa do iOS {{version}} ou mais recente. Atualize-o em Ajustes > Geral > Atualização de Software.",
       "cannotUpdate": "O Orca precisa do iOS {{version}} ou mais recente, que este dispositivo não pode instalar.",
       "noUpdateOffered": "Se nenhuma atualização for oferecida, o Orca não poderá ser executado neste dispositivo."
+    },
+    "shellTooOld": {
+      "title": "Atualize o Orca para abrir este espaço de trabalho",
+      "body": "Esta versão do app não consegue abrir o espaço de trabalho que baixou."
     }
   },
   "workspace": {
