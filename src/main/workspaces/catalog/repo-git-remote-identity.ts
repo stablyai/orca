@@ -2,6 +2,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { activeAzureRemoteKey } from '../../../shared/project/host-setup/azure-setup-remote'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   deriveGitRemoteIdentity,
@@ -92,7 +93,7 @@ export async function detectGitRemoteIdentity(
 }
 
 export async function readCurrentGitRemoteIdentity(
-  repo: Pick<Repo, 'path' | 'kind' | 'gitRemoteIdentity'>
+  repo: Pick<Repo, 'path' | 'kind' | 'gitRemoteIdentity' | 'linkedAzureRemoteKey'>
 ): Promise<Pick<Repo, 'gitRemoteIdentity'>> {
   if (repo.kind === 'folder') {
     return { gitRemoteIdentity: null }
@@ -102,5 +103,8 @@ export async function readCurrentGitRemoteIdentity(
   if (probe.status === 'resolved') {
     return { gitRemoteIdentity: probe.identity }
   }
-  return { gitRemoteIdentity: probe.status === 'no-remote' ? null : repo.gitRemoteIdentity }
+  return {
+    gitRemoteIdentity:
+      probe.status === 'no-remote' || activeAzureRemoteKey(repo) ? null : repo.gitRemoteIdentity
+  }
 }

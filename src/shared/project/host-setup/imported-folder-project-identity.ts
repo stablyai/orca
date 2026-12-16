@@ -8,16 +8,16 @@ import {
 } from './project-host-setup-projection'
 import type {
   Project,
+  ProjectHostSetupCloneArgs,
   ProjectHostSetupExistingFolderArgs,
   ProjectProviderIdentity
 } from '../project-types'
 import type { Repo } from '../../repository/repo-types'
 
 /** The receiving host may not have a local record of the selected project yet. */
-export function withSourceProjectIdentity(
-  args: ProjectHostSetupExistingFolderArgs,
-  source: Project | undefined
-): ProjectHostSetupExistingFolderArgs {
+export function withSourceProjectIdentity<
+  T extends ProjectHostSetupExistingFolderArgs | ProjectHostSetupCloneArgs
+>(args: T, source: Project | undefined): T {
   const projectProviderIdentity = args.projectProviderIdentity ?? source?.providerIdentity
   const projectAzureTransport = args.projectId.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX)
     ? azureSetupTransport(

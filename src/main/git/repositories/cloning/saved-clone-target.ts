@@ -1,4 +1,7 @@
-import { matchesAzureProjectUrl } from '../../../../shared/project/host-setup/azure-setup-remote'
+import {
+  activeAzureRemoteKey,
+  matchesAzureProjectUrl
+} from '../../../../shared/project/host-setup/azure-setup-remote'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
@@ -87,6 +90,7 @@ async function isFinishedCloneOf(
   repoPath: string,
   url: string,
   hostId: ExecutionHostId,
+  linkedAzureKey: string | undefined,
   signal?: AbortSignal
 ): Promise<boolean> {
   const probe = probeIn(repoPath, hostId, signal)
@@ -97,6 +101,9 @@ async function isFinishedCloneOf(
     }
     const originUrl = await readCloneOrigin(probe, checkout.unbornBranch)
     if (!originUrl || originUrl.includes('\n')) {
+      return false
+    }
+    if (linkedAzureKey && !matchesAzureProjectUrl(originUrl, linkedAzureKey, true)) {
       return false
     }
     const requestedKey = normalizeGitRemoteUrl(url)
@@ -117,15 +124,11 @@ export async function reuseSavedCloneTarget(
   if (!saved || isFolderRepo(saved)) {
     return null
   }
-  if (
-    saved.linkedAzureRemoteKey &&
-    saved.gitRemoteIdentity &&
-    matchesAzureProjectUrl(saved.gitRemoteIdentity.remoteUrl, saved.linkedAzureRemoteKey) &&
-    !matchesAzureProjectUrl(url, saved.linkedAzureRemoteKey)
-  ) {
+  const linkedAzureKey = activeAzureRemoteKey(saved)
+  if (linkedAzureKey && !matchesAzureProjectUrl(url, linkedAzureKey, true)) {
     throw new Error('Orca has that project recorded as a different repository.')
   }
-  const isClone = await isFinishedCloneOf(saved.path, url, hostId, signal)
+  const isClone = await isFinishedCloneOf(saved.path, url, hostId, linkedAzureKey, signal)
   if (signal?.aborted) {
     throw new Error('Clone aborted')
   }

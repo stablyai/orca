@@ -1,3 +1,4 @@
+import type { Repo } from '../../repository/repo-types'
 import { isAzureDevOpsOrganizationName } from '../../git/remotes/azure-devops-organization-name'
 import {
   normalizeGitRemoteUrl,
@@ -84,7 +85,11 @@ function endpointTransport(url: string, key: string): AzureSetupTransport | unde
 }
 
 /** A stored link remains valid only while the actual checkout still names the same Azure repo. */
-export function matchesAzureProjectUrl(url: string, selectedKey: string): boolean {
+export function matchesAzureProjectUrl(
+  url: string,
+  selectedKey: string,
+  allowSameTransport = false
+): boolean {
   if (typeof url !== 'string' || typeof selectedKey !== 'string') {
     return false
   }
@@ -93,9 +98,20 @@ export function matchesAzureProjectUrl(url: string, selectedKey: string): boolea
     return false
   }
   const transport = endpointTransport(url, raw)
+  if (allowSameTransport && raw === selectedKey) {
+    return transport !== undefined
+  }
   return transport === 'ssh'
     ? matchesAzureHttpsKey(raw, selectedKey)
     : transport === 'https' && matchesAzureHttpsKey(selectedKey, raw)
+}
+
+export function activeAzureRemoteKey(
+  repo: Pick<Repo, 'linkedAzureRemoteKey' | 'gitRemoteIdentity'>
+): string | undefined {
+  const key = repo.linkedAzureRemoteKey
+  const remote = repo.gitRemoteIdentity
+  return key && remote && matchesAzureProjectUrl(remote.remoteUrl, key) ? key : undefined
 }
 
 /** Only send the verified transport to a new host. The URL itself can carry credentials. */

@@ -1,4 +1,4 @@
-import { matchesAzureProjectUrl } from './azure-setup-remote'
+import { activeAzureRemoteKey } from './azure-setup-remote'
 import { getRepoExecutionHostId } from '../../execution-host/execution-host'
 import {
   normalizeProjectHostSetupRow,
@@ -85,9 +85,7 @@ function getProjectGitRemoteIdentity(
   if (!canonicalKey || !remoteName || !remoteUrl) {
     return null
   }
-  const linked = repo.linkedAzureRemoteKey
-  const useLink = typeof linked === 'string' && matchesAzureProjectUrl(remoteUrl, linked)
-  return { canonicalKey: useLink ? linked : canonicalKey, remoteName, remoteUrl }
+  return { canonicalKey: activeAzureRemoteKey(repo) ?? canonicalKey, remoteName, remoteUrl }
 }
 
 /** Limit gh setup prompts to GitHub-backed projects proven by remote, explicit upstream or generated GitHub avatar. */

@@ -95,7 +95,7 @@ export async function resolveSetupProjectSelector(
     const { result } = await desktop.call<{ projects: Project[] }>(
       'project.list',
       { deferInlineIcons: true },
-      { timeoutMs }
+      { timeoutMs, skipRestartWait: true }
     )
     const source = result.projects.find((project) => project.id === selector)
     return azureSetupTransport(source?.gitRemoteIdentity, key)

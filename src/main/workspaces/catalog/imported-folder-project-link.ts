@@ -1,6 +1,8 @@
 import {
+  activeAzureRemoteKey,
   azureSetupTransport,
-  canLinkAzureProject
+  canLinkAzureProject,
+  matchesAzureProjectUrl
 } from '../../../shared/project/host-setup/azure-setup-remote'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
@@ -108,7 +110,14 @@ export async function linkImportedFolderToProject(
   }
   // Never merge an existing registration and its settings into a different project.
   const remote = folderRemote.gitRemoteIdentity
-  if (
+  const linkedAzureKey = activeAzureRemoteKey(repo)
+  if (linkedAzureKey) {
+    // The checkout's origin can change between refreshes, including just its port or transport.
+    if (!remote || !matchesAzureProjectUrl(remote.remoteUrl, linkedAzureKey, true)) {
+      throw new Error('Imported folder does not match the selected project identity.')
+    }
+    updates.gitRemoteIdentity = remote
+  } else if (
     created &&
     repo.kind !== 'folder' &&
     remote &&

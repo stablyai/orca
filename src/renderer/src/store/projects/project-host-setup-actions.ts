@@ -21,6 +21,7 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { normalizeProjectRow } from '../../../../shared/project/catalog/project-catalog-row-normalization'
 import {
   assertNotSshProjectHost,
+  cloneProjectOnHost,
   assertProjectHostSetupMutationRuntimeCapabilities,
   getProjectSetupRuntimeTarget,
   isSameProjectHostSetup,
@@ -53,6 +54,45 @@ export function createProjectHostSetupActions(
   | 'deleteProjectHostSetup'
   | 'setupProjectClone'
 > {
+  const adoptSetupResult = (
+    target: ReturnType<typeof getProjectSetupRuntimeTarget>,
+    result: ProjectHostSetupResult,
+    folderLink = false
+  ): ProjectHostSetupResult => {
+    const adoptedRepo = adoptFromEndpoint(target, {
+      kind: 'repo',
+      row: result.repo
+    })
+    const repo = folderLink
+      ? applyInheritedProjectGroups(get().repos, [adoptedRepo])[0]
+      : adoptedRepo
+    const setup = adoptFromEndpoint(target, {
+      kind: 'projectHostSetup',
+      row: result.setup
+    })
+    const project = normalizeProjectRow(result.project)
+    set((s) => {
+      const nextRepos = upsertSetupRepo(s.repos, repo)
+      const nextSetups = upsertProjectHostSetup(s.projectHostSetups, setup)
+      const oldId = folderLink
+        ? s.projectHostSetups.find((entry) => isSameProjectHostSetup(entry, setup))?.projectId
+        : undefined
+      const projects =
+        oldId && oldId !== project.id && !nextSetups.some((entry) => entry.projectId === oldId)
+          ? s.projects.filter((entry) => entry.id !== oldId || entry.isStandalone)
+          : s.projects
+      const nextProjects = upsertProjectKeepingLocalName(projects, project, nextRepos)
+      return {
+        repos: nextRepos,
+        projects: nextProjects,
+        projectHostSetups: nextSetups
+      }
+    })
+    toast.success(translate('auto.store.slices.repos.8bb3ad7935', 'Project added'), {
+      description: repo.displayName
+    })
+    return { ...result, project, repo, setup }
+  }
   return {
     setupProjectExistingFolder: async (args) => {
       try {
@@ -77,39 +117,7 @@ export function createProjectHostSetupActions(
                 )
               ).result
         await pinSource?.(result)
-        const adoptedRepo = adoptFromEndpoint(target, {
-          kind: 'repo',
-          row: result.repo
-        })
-        const repo = folderLink
-          ? applyInheritedProjectGroups(get().repos, [adoptedRepo])[0]
-          : adoptedRepo
-        const setup = adoptFromEndpoint(target, {
-          kind: 'projectHostSetup',
-          row: result.setup
-        })
-        const project = normalizeProjectRow(result.project)
-        set((s) => {
-          const nextRepos = upsertSetupRepo(s.repos, repo)
-          const nextSetups = upsertProjectHostSetup(s.projectHostSetups, setup)
-          const oldId = folderLink
-            ? s.projectHostSetups.find((entry) => isSameProjectHostSetup(entry, setup))?.projectId
-            : undefined
-          const projects =
-            oldId && oldId !== project.id && !nextSetups.some((entry) => entry.projectId === oldId)
-              ? s.projects.filter((entry) => entry.id !== oldId || entry.isStandalone)
-              : s.projects
-          const nextProjects = upsertProjectKeepingLocalName(projects, project, nextRepos)
-          return {
-            repos: nextRepos,
-            projects: nextProjects,
-            projectHostSetups: nextSetups
-          }
-        })
-        toast.success(translate('auto.store.slices.repos.8bb3ad7935', 'Project added'), {
-          description: repo.displayName
-        })
-        return { ...result, project, repo, setup }
+        return adoptSetupResult(target, result, folderLink)
       } catch (err) {
         console.error('Failed to set up project on host:', err)
         toastProjectAddFailure(err)
@@ -263,30 +271,18 @@ export function createProjectHostSetupActions(
         assertNotSshProjectHost(get(), args.hostId)
         const target = getProjectSetupRuntimeTarget(args.hostId)
         await assertProjectHostSetupMutationRuntimeCapabilities(target)
-        const repo =
-          target.kind === 'local'
-            ? await window.api.repos.clone({
-                url: args.url,
-                destination: args.destination,
-                folderName: args.folderName
-              })
-            : (
-                await callRuntimeRpc<{ repo: Repo }>(
-                  target,
-                  'repo.clone',
-                  {
-                    url: args.url,
-                    destination: args.destination,
-                    folderName: args.folderName
-                  },
-                  // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
-                  { timeoutMs: 10 * 60_000, wake: true }
-                )
-              ).repo
+        const setupArgs = withSourceProjectIdentity(
+          args,
+          get().projects.find((project) => project.id === args.projectId)
+        )
+        const cloned = await cloneProjectOnHost(target, setupArgs)
+        if ('result' in cloned) {
+          return adoptSetupResult(target, cloned.result)
+        }
         return await get().setupProjectExistingFolder({
           projectId: args.projectId,
           hostId: args.hostId,
-          path: repo.path,
+          path: cloned.repo.path,
           kind: 'git',
           displayName: args.displayName,
           setupMethod: 'cloned'

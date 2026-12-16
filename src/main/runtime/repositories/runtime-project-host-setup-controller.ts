@@ -53,7 +53,7 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
     kind: 'folder' | 'git',
     hostId: ExecutionHostId
   ) => Promise<{ repo: Repo; created: boolean }>
-  cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<Repo>
+  cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<{ repo: Repo; created: boolean }>
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
@@ -168,14 +168,13 @@ export class RuntimeProjectHostSetupController {
 
   async setupClone(args: ProjectHostSetupCloneArgs): Promise<ProjectHostSetupResult> {
     assertCloneHostIsSupported(args.hostId)
-    const knownRepoIds = new Set(this.deps.listRepos().map((repo) => repo.id))
-    const repo = await this.deps.cloneRepo(args)
+    const { repo, created } = await this.deps.cloneRepo(args)
     return this.completeSetup(
       { ...args, path: repo.path, kind: 'git', setupMethod: 'cloned' },
       repo,
-      !knownRepoIds.has(repo.id),
-      // Fresh-clone remote is unprobed; Git-remote linking needs that fact.
-      repo.gitRemoteIdentity === undefined
+      created,
+      // Reused checkouts can have a new origin that the saved link has not seen yet.
+      repo.gitRemoteIdentity === undefined || (!created && repo.linkedAzureRemoteKey)
         ? await (
             await import('../../workspaces/catalog/repo-git-remote-identity')
           ).readCurrentGitRemoteIdentity(repo)

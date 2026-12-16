@@ -97,12 +97,18 @@ export class RuntimeRepositoryCloneController {
   }
 
   async clone(
+    ...args: Parameters<RuntimeRepositoryCloneController['cloneWithRegistration']>
+  ): Promise<Repo> {
+    return (await this.cloneWithRegistration(...args)).repo
+  }
+
+  async cloneWithRegistration(
     url: string,
     destination: string,
     executionHostId?: ExecutionHostId | null,
     folderName?: string,
     cancellation?: CloneCancellation
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     if (!this.deps.getStore()) {
       throw new Error('runtime_unavailable')
     }
@@ -147,7 +153,7 @@ export class RuntimeRepositoryCloneController {
     typedClonePath: string,
     executionHostId?: ExecutionHostId | null,
     cancellation?: CloneCancellation
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -184,7 +190,7 @@ export class RuntimeRepositoryCloneController {
     cancellation?.signal.throwIfAborted()
     if (reused) {
       cancellation?.seal()
-      return reused
+      return { repo: reused, created: false }
     }
 
     await ensureCloneDestination(trimmedDestination)
@@ -280,6 +286,11 @@ export class RuntimeRepositoryCloneController {
       kind: 'git',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // A concurrent add can finish while we inspect the new checkout.
+    const concurrent = findSaved()
+    if (concurrent) {
+      return this.finalizeRegisteredRepo(store, concurrent)
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
@@ -292,16 +303,19 @@ export class RuntimeRepositoryCloneController {
       externalWorktreeVisibilityLegacy: false
     }
     store.addRepo(repo)
-    await this.finalizeRegisteredRepo(store, repo)
-    return store.getRepo(repo.id) ?? repo
+    return this.finalizeRegisteredRepo(store, repo, true)
   }
 
-  private async finalizeRegisteredRepo(store: RuntimeStore, repo: Repo): Promise<Repo> {
+  private async finalizeRegisteredRepo(
+    store: RuntimeStore,
+    repo: Repo,
+    created = false
+  ): Promise<{ repo: Repo; created: boolean }> {
     await prepareLocalWorktreeRootForRepo(store, repo)
     invalidateAuthorizedRootsCache()
     this.deps.invalidateResolvedWorktrees()
     this.deps.invalidateWorktreeScan(repo.id)
     this.deps.notifyReposChanged()
-    return repo
+    return { repo: created ? (store.getRepo(repo.id) ?? repo) : repo, created }
   }
 }
