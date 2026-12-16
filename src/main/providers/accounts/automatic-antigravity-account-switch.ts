@@ -35,10 +35,11 @@ import {
   agyStopped,
   recordAgySwitchOnlyStops
 } from './automatic-antigravity-switch-commit'
-import type {
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import {
+  isProvenChargeCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
 export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
@@ -207,7 +208,7 @@ export async function switchAntigravityAfterLimit(
         : cut.switchOnly
           ? 0
           : cutCooldownResetAt(cut, now)
-      const { resetAt, handledHops, walkIds, groupResets } = collectAgyGroupResets(
+      const resets = collectAgyGroupResets(
         eligibleCuts,
         source,
         group,
@@ -220,6 +221,7 @@ export async function switchAntigravityAfterLimit(
           reasons,
           accountCount: snapshot.accountCount,
           triggerHop: onwardState.hop,
+          chargeTrigger: isProvenChargeCut(trigger),
           candidateAccountId: candidate.accountId
         }
       )
@@ -232,10 +234,7 @@ export async function switchAntigravityAfterLimit(
         group,
         candidate,
         chosen: snapshot.backups.find((b) => b.account.id === candidate.accountId),
-        resetAt,
-        handledHops,
-        walkIds,
-        groupResets,
+        ...resets,
         eligibleCuts,
         reasons,
         onwardMeta: onward ? onwardState : undefined,

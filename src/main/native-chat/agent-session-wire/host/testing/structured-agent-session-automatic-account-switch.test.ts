@@ -91,6 +91,18 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
       now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
@@ -295,6 +307,18 @@ it('switches on the first live-session sweep across concurrent lease renewal and
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
       now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
@@ -622,6 +646,18 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
       now: () => now,
       usageLimitAutoContinue: auto
     })

@@ -27,10 +27,11 @@ import {
 } from './account-recovery-history'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
-import { hostSelectionId } from './host-account-mutation-queue'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult
+import {
+  MANAGED_ACCOUNT_LANES,
+  provenManagedSwitchCooldown,
+  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult
 } from './automatic-switch-adapter'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -64,18 +65,7 @@ export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
 >
-export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
-  claude: {
-    provider: 'claude',
-    accounts: (s) => s.claudeManagedAccounts,
-    hostId: (s) => hostSelectionId('claude', s)
-  },
-  codex: {
-    provider: 'codex',
-    accounts: (s) => s.codexManagedAccounts,
-    hostId: (s) => hostSelectionId('codex', s)
-  }
-}
+export { MANAGED_ACCOUNT_LANES }
 type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
@@ -243,8 +233,14 @@ export async function switchAccountAfterLimit(
     if ('reason' in next) {
       return reasonResult(next.reason)
     }
-    const sourceKey = onward ? undefined : hostCooldownAccountKey(provider, id, covered)
-    const resetAt = onward ? 0 : Math.max(0, ...affected.map((e) => cutCooldownResetAt(e.cut, now)))
+    const { sourceKey, resetAt } = provenManagedSwitchCooldown(
+      provider,
+      affected,
+      onward,
+      now,
+      cutCooldownResetAt,
+      () => hostCooldownAccountKey(provider, id, covered)
+    )
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
         return
