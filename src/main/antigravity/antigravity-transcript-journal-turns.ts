@@ -3,10 +3,13 @@
 import { setImmediate } from 'node:timers/promises'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import {
-  agyRecordedSlashCommandPrompt,
-  digestAntigravityText,
-  normalizeAntigravityText
-} from './antigravity-transcript-prompt-digests'
+  finalizeAntigravityJournalTurn,
+  isFailedAntigravityTurn,
+  type CompactRootJournalItem,
+  type CompactTurnItem,
+  type JournalTurnBuilder
+} from './antigravity-transcript-journal-items'
+import { normalizeAntigravityText } from './antigravity-transcript-prompt-digests'
 import {
   maxJournalPosition,
   minJournalPosition,
@@ -15,51 +18,9 @@ import {
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
 
+export type { CompactRootJournalItem }
+
 const ITEMS_PER_YIELD = 256
-
-export type CompactRootJournalItem =
-  | {
-      kind: 'turn'
-      itemId: string
-      sequence: number
-      sequenceIndex: number
-      turnId: string
-      userItemId?: string
-      commandTurn: boolean
-      importedTurn?: true
-      ownership: 'own' | 'foreign' | 'minted'
-    }
-  | {
-      kind: 'message'
-      itemId: string
-      sequence: number
-      sequenceIndex: number
-      role: 'user' | 'assistant'
-      text: string
-      hasNonText: boolean
-      command: boolean
-      scopedTurnId?: string
-      ownLegacyStep: boolean
-      foreignLegacyItem: boolean
-      orcaClientMessageId?: string
-    }
-
-type CompactTurnItem = Extract<CompactRootJournalItem, { kind: 'turn' }>
-
-type JournalTurnBuilder = {
-  userItemId: string | null
-  userText: string
-  hasNonText: boolean
-  importedOnly: boolean
-  ignoredCompact: boolean
-  assistantTexts: string[]
-  startPosition: PositionedJournalItem
-  endPosition: PositionedJournalItem
-  turnItemIds: Set<string>
-  sentMidTurn?: boolean
-  answeredSteer?: boolean
-  notAnswered?: boolean
-}
 
 function isFoldableSelfOpenedTurn(
   turn: CompactTurnItem | undefined,
@@ -148,6 +109,7 @@ export async function buildAntigravityJournalTurns(input: {
   const builders: JournalTurnBuilder[] = []
   const turnForTurnItemId = new Map<string, JournalTurnBuilder>()
   const userScopedTurnIds = new Set<string>()
+  let lastUserWasExcluded = false
   for (const item of input.rootItems) {
     if (
       item.kind === 'message' &&
@@ -182,17 +144,40 @@ export async function buildAntigravityJournalTurns(input: {
       }
       continue
     }
+    if (item.kind === 'provider-output' || item.kind === 'error-status') {
+      if (item.scopedTurnId && input.commandTurnItemIds.has(item.scopedTurnId)) {
+        continue
+      }
+      const target = item.scopedTurnId
+        ? turnForTurnItemId.get(item.scopedTurnId)
+        : !lastUserWasExcluded
+          ? builders.at(-1)
+          : undefined
+      if (target) {
+        if (item.kind === 'provider-output') {
+          target.hasProviderOutput = true
+        } else {
+          target.hasErrorStatus = true
+        }
+      }
+      continue
+    }
     if (
       (item.scopedTurnId && input.commandTurnItemIds.has(item.scopedTurnId)) ||
       input.rejectedSubmissionIds.has(item.itemId) ||
       input.queuedSubmissionIds.has(item.itemId)
     ) {
+      if (item.role === 'user') {
+        lastUserWasExcluded = true
+      }
       continue
     }
     if (item.role === 'user') {
       if (item.command) {
+        lastUserWasExcluded = true
         continue
       }
+      lastUserWasExcluded = false
       const scopedCandidate = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
       // A prompt submitted while a self-opened wakeup turn is open must not claim that wakeup turn.
       const associated =
@@ -224,7 +209,10 @@ export async function buildAntigravityJournalTurns(input: {
           scopedCandidate.userItemId !== scopedCandidate.itemId &&
           scopedCandidate.userItemId !== item.itemId,
         answeredSteer: input.answeredSteerSubmissionIds?.has(item.itemId) === true,
-        notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true
+        notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true,
+        hasProviderOutput: false,
+        hasFailedTurn: associated !== undefined && isFailedAntigravityTurn(associated),
+        hasErrorStatus: false
       }
       builders.push(entry)
       if (associated) {
@@ -252,7 +240,10 @@ export async function buildAntigravityJournalTurns(input: {
           assistantTexts: [],
           startPosition: positionOfJournalItem(item),
           endPosition: positionOfJournalItem(item),
-          turnItemIds: new Set<string>()
+          turnItemIds: new Set<string>(),
+          hasProviderOutput: true,
+          hasFailedTurn: false,
+          hasErrorStatus: false
         }
         builders.push(target)
       }
@@ -260,6 +251,7 @@ export async function buildAntigravityJournalTurns(input: {
         attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
       }
       target.importedOnly &&= item.ownLegacyStep
+      target.hasProviderOutput = true
       if (item.text.length > 0) {
         target.assistantTexts.push(item.text)
       }
@@ -277,32 +269,6 @@ export async function buildAntigravityJournalTurns(input: {
     // Drop adopted/imported `/compact` turns symmetrically with `readAntigravityTranscriptTurns`.
     journalTurns: builders
       .filter((entry) => !entry.ignoredCompact)
-      .map((entry) => {
-        const joinedAssist = normalizeAntigravityText(entry.assistantTexts.join('\n'))
-        const normalizedUser = normalizeAntigravityText(entry.userText)
-        const agyPrompt = agyRecordedSlashCommandPrompt(normalizedUser)
-        const hasAssistText = joinedAssist.length > 0
-        return {
-          userItemId: entry.userItemId,
-          userTextDigest: entry.userItemId !== null ? digestAntigravityText(normalizedUser) : null,
-          userTextLength: normalizedUser.length,
-          agyRecordedPrompt:
-            agyPrompt === null
-              ? null
-              : { digest: digestAntigravityText(agyPrompt), length: agyPrompt.length },
-          userTextEmpty: normalizedUser.length === 0,
-          hasNonText: entry.hasNonText,
-          importedOnly: entry.importedOnly,
-          hasAssistText,
-          assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
-          startPosition: entry.startPosition,
-          endPosition: entry.endPosition,
-          turnItemIds: entry.turnItemIds,
-          unansweredSteer:
-            !hasAssistText &&
-            (entry.notAnswered === true ||
-              (entry.sentMidTurn === true && entry.answeredSteer !== true))
-        }
-      })
+      .map(finalizeAntigravityJournalTurn)
   }
 }

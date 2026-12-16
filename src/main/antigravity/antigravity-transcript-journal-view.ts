@@ -9,15 +9,17 @@ import {
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { isStructuredAgentSessionCommandTurnId } from '../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { antigravityLegacyRecordKind } from './antigravity-imported-turn-record'
 import {
-  buildAntigravityJournalTurns,
+  clearUnrecordedFailureWithExecutionOutputs,
+  collectAntigravitySubmissionStates,
+  compactAntigravityJournalSignalItem,
   type CompactRootJournalItem
-} from './antigravity-transcript-journal-turns'
+} from './antigravity-transcript-journal-items'
+import { buildAntigravityJournalTurns } from './antigravity-transcript-journal-turns'
 import {
   digestAntigravityText,
   extractAntigravityMessageText
@@ -160,11 +162,18 @@ export async function readAntigravityJournalView(input: {
                 sequence: item.sequence,
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
+                state: turn.state,
+                ...(turn.outcome ? { outcome: turn.outcome } : {}),
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ...(ownLegacyTurn ? { importedTurn: true as const } : {}),
                 ownership: classifyAntigravityTurnOwnership(turn.turnId, parsedId, namespacePrefix)
               })
+              return
+            }
+            const signalItem = compactAntigravityJournalSignalItem(body, item)
+            if (signalItem) {
+              rootItems.push(signalItem)
               return
             }
             if (body.kind !== 'message' || (body.role !== 'user' && body.role !== 'assistant')) {
@@ -215,9 +224,6 @@ export async function readAntigravityJournalView(input: {
       const turnById = new Map<string, Extract<CompactRootJournalItem, { kind: 'turn' }>>()
       const turnByUserItemId = new Map<string, Extract<CompactRootJournalItem, { kind: 'turn' }>>()
       const commandTurnItemIds = new Set<string>()
-      const rejectedSubmissionIds = new Set<string>()
-      const answeredSteerSubmissionIds = new Set<string>()
-      const notAnsweredSubmissionIds = new Set<string>()
       let hasForeignHistory = input.hasPriorConversation || priorBoundaryPosition !== null
 
       for (let index = 0; index < rootItems.length; index++) {
@@ -238,7 +244,7 @@ export async function readAntigravityJournalView(input: {
                 : pos
             }
           }
-        } else if (item.foreignLegacyItem) {
+        } else if (item.kind === 'message' && item.foreignLegacyItem) {
           hasForeignHistory = true
           const pos = positionOfJournalItem(item)
           priorBoundaryPosition = priorBoundaryPosition
@@ -252,36 +258,20 @@ export async function readAntigravityJournalView(input: {
       }
 
       // Check bounded visited orca submissions directly so admitted-then-rejected sends are excluded.
-      let submissionChecks = 0
-      for (const item of rootItems) {
-        if (item.kind !== 'message' || !item.orcaClientMessageId) {
-          continue
-        }
-        const submission = await input.history.reads.submission(item.orcaClientMessageId)
-        input.signal.throwIfAborted()
-        if (submission) {
-          if (submission.dispatchState === 'rejected') {
-            rejectedSubmissionIds.add(item.itemId)
-          } else if (isQueuedAgentJournalSubmission(submission)) {
-            queuedSubmissionIds.add(item.itemId)
-          } else if (
-            submission.dispatchState === 'pending' ||
-            submission.dispatchState === 'unknown'
-          ) {
-            return emptyView(true, false, hasRows, contextFloorSequence, hasForeignHistory)
-          } else if (submission.dispatchState === 'accepted') {
-            if (submission.answeredInTurn != null) {
-              answeredSteerSubmissionIds.add(item.itemId)
-            }
-            if (submission.notAnswered === 'stop' || submission.notAnswered === 'close') {
-              notAnsweredSubmissionIds.add(item.itemId)
-            }
-          }
-        }
-        if (++submissionChecks % ITEMS_PER_YIELD === 0) {
-          await setImmediate()
-          input.signal.throwIfAborted()
-        }
+      const {
+        hasPendingOrUnknown,
+        rejectedSubmissionIds,
+        answeredSteerSubmissionIds,
+        notAnsweredSubmissionIds
+      } = await collectAntigravitySubmissionStates({
+        rootItems,
+        history: input.history,
+        queuedSubmissionIds,
+        itemsPerYield: ITEMS_PER_YIELD,
+        signal: input.signal
+      })
+      if (hasPendingOrUnknown) {
+        return emptyView(true, false, hasRows, contextFloorSequence, hasForeignHistory)
       }
 
       const { conversationFloorPosition, journalTurns } = await buildAntigravityJournalTurns({
@@ -297,6 +287,17 @@ export async function readAntigravityJournalView(input: {
         priorBoundaryPosition,
         signal: input.signal
       })
+
+      const outputTooLarge = await clearUnrecordedFailureWithExecutionOutputs({
+        history: input.history,
+        journalTurns,
+        contextFloorSequence,
+        maxRows: MAX_RECONCILE_JOURNAL_ROWS,
+        signal: input.signal
+      })
+      if (outputTooLarge) {
+        return emptyView(false, true, hasRows, contextFloorSequence, hasForeignHistory)
+      }
 
       return {
         hasActiveWork: false,

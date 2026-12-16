@@ -205,10 +205,13 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const { journalTurns, matchedPrefix } = matchAntigravityTranscript(
-          baseline.journalTurns,
-          read.turns
-        )
+        const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+        if (matched.alignmentBudgetExceeded) {
+          cacheOutcome = 'cooldown'
+          warn('alignment-budget-exceeded')
+          return null
+        }
+        const { journalTurns, matchedPrefix } = matched
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {
           normalizePlans = await planNormalizedAntigravityUserSteps({
