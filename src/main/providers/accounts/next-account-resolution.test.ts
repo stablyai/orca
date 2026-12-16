@@ -217,19 +217,18 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       await expect(pickFromB(roomOnA(NOW))).resolves.toMatchObject({ id: 'a' })
       await expect(pickFromB(roomOnA(NOW - 10 * HOUR))).resolves.toMatchObject({ id: 'c' })
 
-      // A guessed cooldown ends once a reading after its start shows room, unlike a provider reset.
       const until = NOW + 4 * HOUR
       const obs = (at: number, pct: number) =>
         indexAccountUsageObservations(null, [
           { accountId: 'c', rateLimits: sessionReading('c', pct, 2, at) }
         ])
-      for (const [at, pct, guessed, id] of [
+      for (const [at, pct, g, id] of [
         [NOW, 0, true, 'c'],
         [NOW, 0, false, 'a'],
         [NOW - 2 * HOUR, 0, true, 'a'],
         [NOW, 100, true, 'a']
       ] as const) {
-        settings.accountFallbackCooldowns = guessed ? { claude: { c: until } } : undefined
+        settings.accountFallbackCooldowns = g ? { claude: { c: until } } : undefined
         await expect(pickFromB(obs(at, pct), { c: until })).resolves.toMatchObject({ id })
       }
       settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }

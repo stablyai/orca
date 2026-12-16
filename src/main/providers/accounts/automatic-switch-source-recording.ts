@@ -132,11 +132,8 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   // Recheck synchronously after awaits so a concurrent turn completion cannot be overwritten.
   const guessedEntries = Object.entries(guessedUpdates)
   if (guessedEntries.length > 0) {
-    const recovered = createProviderRecoveryCheck(
-      provider,
-      deps.rateLimits?.cachedAccountUsage(provider, true),
-      deps.hasRecoveredAfter
-    )
+    const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
+    const recovered = createProviderRecoveryCheck(provider, obs, deps.hasRecoveredAfter)
     for (const [key, until] of guessedEntries) {
       if (recovered(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
         delete guessedUpdates[key]
@@ -266,23 +263,16 @@ export function pruneRemovedAgyCooldownsOnStore(
 
 export function nextManagedSwitchState(
   before: AccountSwitchSettings,
-  provider: OrderedAccountProvider,
+  p: OrderedAccountProvider,
   cd: { sourceKey: string | undefined; resetAt: number; guessed: boolean },
   handledIds: readonly string[],
   at: number
 ) {
-  const { automaticAccountSwitchHandledCuts } = nextAutomaticAccountSwitchState(
-    before,
-    provider,
-    undefined,
-    0,
-    handledIds,
-    at
-  )
+  const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, handledIds, at)
   const u = cd.sourceKey !== undefined ? { [cd.sourceKey]: cd.resetAt } : {}
   const [ex, gu] = cd.guessed ? [{}, u] : [u, {}]
   return {
-    automaticAccountSwitchHandledCuts,
-    ...applyManagedCooldownUpdates(before, provider, ex, gu, at, true)!
+    automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts,
+    ...applyManagedCooldownUpdates(before, p, ex, gu, at, true)!
   }
 }

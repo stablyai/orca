@@ -7,6 +7,7 @@ import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/p
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { createProviderRecoveryCheck } from '../../../../shared/settings/account-fallback-cooldowns'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
@@ -101,8 +102,20 @@ export function createHostAutomaticSwitchAdapters(
       revision += 1
     }
   })
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime, () => revision)
-  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
+  const tracker = (p: OrderedAccountProvider) =>
+    deps.hasRecoveredAfter ? (k: string, s: number) => deps.hasRecoveredAfter!(p, k, s) : undefined
+  const rec = (p: OrderedAccountProvider) => (k: string, s: number) =>
+    createProviderRecoveryCheck(
+      p,
+      deps.usageRateLimits()?.cachedAccountUsage(p, true),
+      tracker(p)
+    )(k, s)
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(
+    terminalRuntime,
+    () => revision,
+    rec('claude')
+  )
+  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime, rec('codex'))
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
   const managedAdapter = (
@@ -174,12 +187,7 @@ export function createHostAutomaticSwitchAdapters(
                 store.updateSettings?.(patch)
               },
               rateLimits: deps.usageRateLimits(),
-              ...(deps.hasRecoveredAfter
-                ? {
-                    hasRecoveredAfter: (key: string, since: number) =>
-                      deps.hasRecoveredAfter!(provider, key, since)
-                  }
-                : {}),
+              hasRecoveredAfter: tracker(provider),
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
               launchEnv: () => ({

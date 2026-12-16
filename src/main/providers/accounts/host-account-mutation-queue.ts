@@ -98,22 +98,19 @@ export class HostAccountMutationQueue {
         picked === null || this.coveredBySystemDefault(picked)
           ? HOST_SYSTEM_DEFAULT_USAGE_IDS[this.provider]
           : picked
-      const clearKey = (m: FloorSettings['accountCooldowns']) => {
-        const entry = m?.[this.provider]
-        if (!entry || !Object.hasOwn(entry, key)) {
+      const drop = (m: FloorSettings['accountCooldowns']) => {
+        const e = m?.[this.provider]
+        if (!e || !Object.hasOwn(e, key)) {
           return undefined
         }
-        const { [key]: _, ...rest } = entry
+        const { [key]: _, ...rest } = e
         return { ...m, [this.provider]: rest }
       }
-      const accountCooldowns = clearKey(settings.accountCooldowns)
-      const accountFallbackCooldowns = clearKey(settings.accountFallbackCooldowns)
-      return accountCooldowns || accountFallbackCooldowns
-        ? {
-            ...(accountCooldowns && { accountCooldowns }),
-            ...(accountFallbackCooldowns && { accountFallbackCooldowns })
-          }
-        : null
+      const [cd, fb] = [drop(settings.accountCooldowns), drop(settings.accountFallbackCooldowns)]
+      if (!cd && !fb) {
+        return null
+      }
+      return { ...(cd && { accountCooldowns: cd }), ...(fb && { accountFallbackCooldowns: fb }) }
     } catch (error) {
       // The pick already committed; a failed login read must not replace its result.
       console.warn('[accounts] Could not clear the picked account limit mark:', error)

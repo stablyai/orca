@@ -1,6 +1,9 @@
 import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import type { AccountCooldowns } from '../../../../shared/settings/host-owned-settings'
-import { applyManagedCooldownUpdates } from '../../../../shared/settings/account-fallback-cooldowns'
+import {
+  applyManagedCooldownUpdates,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../../shared/settings/account-fallback-cooldowns'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type {
@@ -19,7 +22,8 @@ export type CooldownStore<T = unknown> = {
 
 export function offHostLimitRecorder(
   storeForHost: () => CooldownStore | undefined,
-  provider: 'claude' | 'codex' | 'antigravity'
+  provider: 'claude' | 'codex' | 'antigravity',
+  hasRecoveredAfter?: (key: string, since: number) => boolean
 ): NonNullable<AutomaticSwitchTerminalAdapter['noteOffHostLimit']> {
   return (accountId, resetAt, now, group, guessed = false) => {
     const store = storeForHost()
@@ -36,13 +40,11 @@ export function offHostLimitRecorder(
       return
     }
     const isGuess = provider !== 'antigravity' && guessed
-    const patch = applyManagedCooldownUpdates(
-      settings,
-      provider,
-      isGuess ? {} : { [key]: resetAt },
-      isGuess ? { [key]: resetAt } : {},
-      now
-    )
+    if (isGuess && hasRecoveredAfter?.(key, resetAt - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+      return
+    }
+    const [ex, gu] = isGuess ? [{}, { [key]: resetAt }] : [{ [key]: resetAt }, {}]
+    const patch = applyManagedCooldownUpdates(settings, provider, ex, gu, now)
     if (patch) {
       store.updateSettings(
         provider === 'antigravity' ? { accountCooldowns: patch.accountCooldowns } : patch

@@ -264,15 +264,15 @@ export function earliestOtherCoolingDownAccountResetAt(
   return undefined
 }
 
-type UsageRateLimits = Pick<
-  RateLimitService,
-  'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
-> &
-  Partial<Pick<RateLimitService, 'onUsageRevision'>>
-
 export function usageLimitAutoContinueSwitchDeps(
   settings: () => Partial<AccountSwitchSettings>,
-  rateLimits: () => UsageRateLimits | null,
+  rateLimits: () =>
+    | (Pick<
+        RateLimitService,
+        'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
+      > &
+        Partial<Pick<RateLimitService, 'onUsageRevision'>>)
+    | null,
   updateSettings?: (patch: Partial<GlobalSettings>) => void,
   recovery?: AccountRecoveryOptions
 ) {

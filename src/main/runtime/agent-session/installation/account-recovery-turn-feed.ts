@@ -25,13 +25,6 @@ export type AccountRecoveryOptions = {
   }
 }
 type Seen = [run: number | null, idle: number, start: number | null, paused: boolean, turn?: string]
-const setBounded = <V>(map: Map<string, V>, key: string, value: V, limit: number) => {
-  map.delete(key)
-  map.set(key, value)
-  if (map.size > limit) {
-    map.delete(map.keys().next().value!)
-  }
-}
 export function createHostAccountRecovery(
   settings: () => Cooldowns,
   launchEnv: (p: MP) => Readonly<Record<string, string | undefined>>,
@@ -55,7 +48,12 @@ export function createHostAccountRecovery(
       noteRecovered: (p, key, at) => {
         if (Number.isFinite(at)) {
           const id = `${p}:${key}`
-          setBounded(recoveredAt, id, Math.max(recoveredAt.get(id) ?? -Infinity, at), 64)
+          const v = Math.max(recoveredAt.get(id) ?? -Infinity, at)
+          recoveredAt.delete(id)
+          recoveredAt.set(id, v)
+          if (recoveredAt.size > 64) {
+            recoveredAt.delete(recoveredAt.keys().next().value!)
+          }
         }
       },
       isNonSubscription: (p) => {
@@ -75,6 +73,17 @@ export function createAccountRecoveryDeps(
   updateSettings: ((patch: Partial<GlobalSettings>) => void) | undefined,
   options?: AccountRecoveryOptions
 ) {
+  const sweep = (s: UsageReader) => {
+    for (const p of ['claude', 'codex'] as const) {
+      const st = settings()
+      const patch =
+        hasActiveFallbackCooldown(st, p, Date.now()) &&
+        clearFallbackCooldownsAfterReadings(st, p, s.cachedAccountUsage(p, true))
+      if (patch) {
+        updateSettings?.(patch)
+      }
+    }
+  }
   return {
     noteTurnSucceeded: (
       rec: Pick<AgentSessionRecord, 'provider' | 'launchedAccount' | 'location'>,
@@ -82,12 +91,15 @@ export function createAccountRecoveryDeps(
     ) => {
       try {
         const { provider: p, launchedAccount: acc } = rec
-        if ((p !== 'claude' && p !== 'codex') || rec.location.wslDistro !== null) {
+        if (
+          (p !== 'claude' && p !== 'codex') ||
+          rec.location.wslDistro !== null ||
+          options?.isNonSubscription?.(p)
+        ) {
           return
         }
-        const key = options?.isNonSubscription?.(p)
-          ? undefined
-          : acc?.route === 'managed' && acc.accountId
+        const key =
+          acc?.route === 'managed' && acc.accountId
             ? acc.accountId
             : acc?.route === 'system'
               ? HOST_SYSTEM_DEFAULT_USAGE_IDS[p]
@@ -108,29 +120,15 @@ export function createAccountRecoveryDeps(
       if (!updateSettings) {
         return () => {}
       }
-      const source = options?.rateLimitsSource
+      const src = options?.rateLimitsSource
       let stop: (() => void) | undefined
-      const sweep = (s: UsageReader) => {
-        const now = Date.now()
-        for (const p of ['claude', 'codex'] as const) {
-          const patch = hasActiveFallbackCooldown(settings(), p, now)
-            ? clearFallbackCooldownsAfterReadings(settings(), p, s.cachedAccountUsage(p, true))
-            : null
-          if (patch) {
-            updateSettings(patch)
-          }
-        }
-      }
       const bind = (s: UsageReader | null) => {
         stop?.()
         stop = s ? (sweep(s), s.onUsageRevision?.(() => sweep(s))) : undefined
       }
-      bind(source ? source.usageRateLimits() : rateLimits())
-      source?.onRateLimits.add(bind)
-      return () => {
-        source?.onRateLimits.delete(bind)
-        stop?.()
-      }
+      bind(src ? src.usageRateLimits() : rateLimits())
+      src?.onRateLimits.add(bind)
+      return () => (src?.onRateLimits.delete(bind), stop?.())
     }
   }
 }
@@ -141,7 +139,6 @@ export function subscribeAccountRecoveryFeed(
   subscribeUsageRecovery?: () => () => void
 ): () => void {
   const seen = new Map<string, Seen>()
-  const put = (id: string, ...entry: Seen) => seen.set(id, entry)
   const stopTurns = noteTurnSucceeded
     ? host.subscribeTurnCompletions({
         id: 'host-account-recovery',
@@ -149,46 +146,32 @@ export function subscribeAccountRecoveryFeed(
           const c = seen.get(id)
           if (running && (!c || c[0] === null)) {
             const r = c?.[3] ? (c[2] ?? c[1]) : null
-            put(id, c ? (r ?? Date.now()) : 0, c?.[1] ?? 0, r, false, c?.[4])
+            seen.set(id, [c ? (r ?? Date.now()) : 0, c?.[1] ?? 0, r, false, c?.[4]])
           } else if (!running && (!c || c[0] !== null || c[3] !== awaiting)) {
             const idle = !c ? (awaiting ? 0 : Date.now()) : awaiting ? c[1] : Date.now()
-            const start = !c
-              ? awaiting
-                ? 0
-                : null
-              : c[0] !== null || c[3]
-                ? (c[2] ?? c[0] ?? c[1])
-                : c[1]
-            put(id, null, idle, start, awaiting, c?.[4])
+            const prev = c ? (c[0] === null && !c[3] ? c[1] : (c[2] ?? c[0] ?? c[1])) : null
+            seen.set(id, [null, idle, c ? prev : awaiting ? 0 : null, awaiting, c?.[4]])
           }
         },
         onClosed: (id) => seen.delete(id),
         emit: (event) => {
-          if (event.type !== 'completion') {
-            return
-          }
-          const { sessionId: id, turnId, outcome } = event.completion
-          const c = seen.get(id)
-          if (c?.[4] === turnId) {
+          const comp = event.type === 'completion' ? event.completion : null
+          const c = comp ? seen.get(comp.sessionId) : undefined
+          if (!comp || c?.[4] === comp.turnId) {
             return
           }
           const idle = c && c[0] !== null ? c[1] : Date.now()
-          put(id, c?.[0] ?? null, idle, null, c?.[3] ?? false, turnId)
-          const rec = outcome === 'success' ? store.getRecord(id) : null
-          const at =
-            rec?.location.executionHostId === store.hostId
-              ? Math.max(c?.[2] ?? c?.[1] ?? 0, rec.createdAt ?? 0)
-              : 0
-          if (rec && at > 0) {
-            noteTurnSucceeded(rec, at)
+          seen.set(comp.sessionId, [c?.[0] ?? null, idle, null, c?.[3] ?? false, comp.turnId])
+          const rec = comp.outcome === 'success' ? store.getRecord(comp.sessionId) : null
+          if (rec?.location.executionHostId === store.hostId) {
+            const at = Math.max(c?.[2] ?? c?.[1] ?? 0, rec.createdAt ?? 0)
+            if (at > 0) {
+              noteTurnSucceeded(rec, at)
+            }
           }
         }
       })
     : undefined
   const stopUsage = subscribeUsageRecovery?.()
-  return () => {
-    stopTurns?.()
-    stopUsage?.()
-    seen.clear()
-  }
+  return () => (stopTurns?.(), stopUsage?.(), seen.clear())
 }

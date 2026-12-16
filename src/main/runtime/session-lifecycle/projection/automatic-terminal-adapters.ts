@@ -98,7 +98,8 @@ export const liveSnapshotGuards = (
 
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime,
-  accountRevision?: () => number
+  accountRevision?: () => number,
+  hasRecoveredAfter?: (key: string, since: number) => boolean
 ): AutomaticSwitchTerminalAdapter {
   let cachedKey: string | null = null
   let cachedSnapshot: ClaudeRateLimitAccountsState | null = null
@@ -114,10 +115,8 @@ export function createClaudeAutomaticTerminalAdapter(
     cachedKey = key
     return cachedSnapshot
   }
-  const isTeam = (ptyId: string) => {
-    const handle = rt.handleByPtyId.get(ptyId)
-    return handle !== undefined && rt.claudeAgentTeams.holdsHandle(handle)
-  }
+  const isTeam = (ptyId: string) =>
+    rt.handleByPtyId.has(ptyId) && rt.claudeAgentTeams.holdsHandle(rt.handleByPtyId.get(ptyId)!)
   const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
     agent: 'claude',
     pty: pane.pty,
@@ -129,7 +128,7 @@ export function createClaudeAutomaticTerminalAdapter(
     agents: ['claude'],
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
-    noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude'),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude', hasRecoveredAfter),
     accountRevision,
     hostAccount: () => {
       const host = getSnapshot()
