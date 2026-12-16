@@ -25,7 +25,8 @@ export function createSubframeProtectionController(args: {
   getSubframes: () => WeakMap<Electron.WebFrameMain, SubframeProtection>
   formData: GuestFormDataTracker
   markFallbackPost: () => void
-  onSubframeReport: () => void
+  onChallenge: (previous: string | null | undefined, generation: string) => void
+  onSubframeReport: (state: SubframeProtection) => boolean
   publish: () => void
 }) {
   const {
@@ -49,8 +50,10 @@ export function createSubframeProtectionController(args: {
     frames.index(frame)
     const subframes = getSubframes()
     const existing = subframes.get(frame)
+    const generation = randomUUID()
+    args.onChallenge(existing?.generation, generation)
     const state = createSubframeState(existing, {
-      generation: randomUUID(),
+      generation,
       challenged: true,
       retryAttempts: options?.retryAttempt ?? existing?.retryAttempts ?? 0
     })
@@ -285,8 +288,9 @@ export function createSubframeProtectionController(args: {
       const state = subframes.get(senderFrame)
       if (!isGuestBlocked() && state && applySubframeReportPayload(state, payload)) {
         frames.unanswered.delete(senderFrame)
-        onSubframeReport()
-        scheduler.schedulePublish()
+        if (!onSubframeReport(state)) {
+          scheduler.schedulePublish()
+        }
       }
     },
     dispose: (): void => {

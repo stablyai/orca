@@ -1,5 +1,6 @@
 import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
 import {
+  isKnownRasterImageMimeType,
   isRasterImagePreviewDimensions,
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
 } from '../../../../../../shared/file-preview/raster-image-preview-limits'
@@ -128,10 +129,23 @@ async function readBlobHead(blob: Blob, limit: number): Promise<Uint8Array> {
   return new Uint8Array(await blob.slice(0, Math.min(blob.size, limit)).arrayBuffer())
 }
 
-/** Validates static raster magic bytes and header dimensions against shared preview limits before decode. */
+/** Animation changes thumbnail eligibility only. Every known raster needs safe dimensions. */
 export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
   const mime = blob.type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
   let bytes = await readBlobHead(blob, 65_536)
+  let dimensions = readRasterImageDimensions(bytes)
+  const known = isKnownRasterImageMimeType(mime)
+  // JPEG metadata and multi-resolution icons can extend beyond the first 64 KiB.
+  if (!dimensions && blob.size > bytes.length && (known || isConfirmedStaticJpeg(bytes))) {
+    bytes = await readBlobHead(blob, RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES)
+    dimensions = readRasterImageDimensions(bytes)
+  }
+  if (!dimensions) {
+    return known ? 'blocked' : 'skip'
+  }
+  if (!isRasterImagePreviewDimensions(dimensions)) {
+    return 'blocked'
+  }
   const isStatic =
     mime === 'image/jpeg' || mime === 'image/jpg'
       ? isConfirmedStaticJpeg(bytes)
@@ -142,24 +156,7 @@ export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterB
           : mime === 'image/png'
             ? isConfirmedStaticPng(bytes)
             : false
-  let dimensions = readRasterImageDimensions(bytes)
-  // Real JPEG ICC/MPF headers can exceed 64 KiB before SOF; widen up to the shared header limit.
-  if (
-    !dimensions &&
-    (mime === 'image/jpeg' || mime === 'image/jpg') &&
-    isStatic &&
-    blob.size > bytes.length
-  ) {
-    bytes = await readBlobHead(blob, RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES)
-    dimensions = readRasterImageDimensions(bytes)
-  }
-  if (dimensions && !isRasterImagePreviewDimensions(dimensions)) {
-    return 'blocked'
-  }
-  if (!isStatic) {
-    return 'skip'
-  }
-  return dimensions ? 'static' : 'blocked'
+  return isStatic ? 'static' : 'skip'
 }
 
 export async function isConfirmedStaticRasterBlob(blob: Blob): Promise<boolean> {

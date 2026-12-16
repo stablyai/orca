@@ -63,18 +63,53 @@ export function canAttemptBrowserGuestUnload(guest: Electron.WebContents): boole
   return !guest.isDestroyed() && !attempts.has(guest)
 }
 
-export function attemptBrowserGuestUnload(
+type UnloadOptions = {
+  prepare?: (signal: AbortSignal) => Promise<boolean>
+  canClose?: () => boolean
+  onDestroyed?: () => void
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+export async function attemptBrowserGuestUnload(
   guest: Electron.WebContents,
-  options: {
-    canClose?: () => boolean
-    onDestroyed?: () => void
-    signal?: AbortSignal
-    timeoutMs?: number
-  } = {}
+  options: UnloadOptions = {}
 ): Promise<BrowserGuestUnloadOutcome> {
   if (!canAttemptBrowserGuestUnload(guest) || options.signal?.aborted) {
-    return Promise.resolve('failed')
+    return 'failed'
   }
+  // A history change invalidates the snapshot even if it returns to the same URL before refresh ends.
+  const navigation = new AbortController()
+  const abort = (): void => navigation.abort()
+  const signal = options.signal
+    ? AbortSignal.any([navigation.signal, options.signal])
+    : navigation.signal
+  guest.on('did-start-navigation', abort)
+  guest.on('did-navigate', abort)
+  guest.on('did-frame-navigate', abort)
+  guest.on('did-navigate-in-page', abort)
+  try {
+    if (options.prepare && !(await options.prepare(signal))) {
+      return 'aborted'
+    }
+    if (signal.aborted || !canAttemptBrowserGuestUnload(guest)) {
+      return 'aborted'
+    }
+    return await closeBrowserGuest(guest, { ...options, signal })
+  } catch {
+    return 'failed'
+  } finally {
+    guest.off('did-start-navigation', abort)
+    guest.off('did-navigate', abort)
+    guest.off('did-frame-navigate', abort)
+    guest.off('did-navigate-in-page', abort)
+  }
+}
+
+function closeBrowserGuest(
+  guest: Electron.WebContents,
+  options: UnloadOptions
+): Promise<BrowserGuestUnloadOutcome> {
   return new Promise((resolve) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron emits close on its EventEmitter before destroying the guest.
     const events = guest as unknown as NodeJS.EventEmitter
@@ -98,7 +133,6 @@ export function attemptBrowserGuestUnload(
         events.off('close', closeStarted)
         guest.off('destroyed', destroyed)
         guest.off('render-process-gone', rendererGone)
-        guest.off('did-start-navigation', didStartNavigation)
       } catch {
         // Electron may have disposed the guest while emitting destroyed.
       }
@@ -112,13 +146,6 @@ export function attemptBrowserGuestUnload(
     const rendererGone = (): void => {
       if (!closing) {
         finish('aborted')
-      }
-    }
-    const didStartNavigation = (
-      details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
-    ): void => {
-      if (details.isMainFrame || !details.isSameDocument) {
-        abort()
       }
     }
     const closeStarted = (): void => {
@@ -139,7 +166,7 @@ export function attemptBrowserGuestUnload(
     }
     const close = (waitForBeforeUnload: boolean): void => {
       try {
-        if (!waitForBeforeUnload && options.canClose?.() === false) {
+        if (options.canClose?.() === false || settled) {
           finish('aborted')
         } else {
           guest.close({ waitForBeforeUnload })
@@ -177,7 +204,6 @@ export function attemptBrowserGuestUnload(
     events.on('close', closeStarted)
     guest.prependOnceListener('destroyed', destroyed)
     guest.once('render-process-gone', rendererGone)
-    guest.on('did-start-navigation', didStartNavigation)
     options.signal?.addEventListener('abort', abort, { once: true })
     attempts.set(guest, attempt)
     close(true)

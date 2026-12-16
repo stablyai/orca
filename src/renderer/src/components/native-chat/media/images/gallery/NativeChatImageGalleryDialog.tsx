@@ -15,6 +15,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesInput } from '../../../../../../../shared/keybindings/matching-input'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
+import { useNativeChatImageOriginal } from '../native-chat-image-original'
 import { NativeChatImageActionsMenu } from '../NativeChatImageActionsMenu'
 import type { NativeChatGalleryEntry } from './native-chat-image-gallery-capture'
 import type { NativeChatGalleryCloseReason } from './NativeChatImageGallery'
@@ -49,6 +50,7 @@ export function NativeChatImageGalleryDialog({
   fileLinkContext,
   canStep,
   onStep,
+  onBlocked,
   onClose,
   onCloseAutoFocus
 }: {
@@ -62,6 +64,7 @@ export function NativeChatImageGalleryDialog({
   fileLinkContext: NativeChatFileLinkContext | null
   canStep: Record<StepDirection, boolean>
   onStep: (direction: StepDirection) => void
+  onBlocked: () => void
   onClose: (reason: NativeChatGalleryCloseReason) => void
   onCloseAutoFocus: (event: Event) => void
 }): React.JSX.Element {
@@ -80,13 +83,19 @@ export function NativeChatImageGalleryDialog({
     local?.runtimeContext,
     local?.access
   )
-  const readable =
+  const original =
     image.source.kind === 'url' ? image.source.url : read.status === 'ready' ? read.src : undefined
+  const { src: readable, blocked } = useNativeChatImageOriginal(original, image.validatedSrc)
+  useLayoutEffect(() => {
+    if (open && blocked) {
+      onBlocked()
+    }
+  }, [blocked, onBlocked, open])
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable
   const src = decoded ? readable : undefined
-  const failed = !decoded || (!readable && read.status === 'failed')
+  const failed = blocked || !decoded || (!readable && read.status === 'failed')
   // Copy waits for this entry's image to load: a loading or failed image offers none.
   const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null)
   const copySrc =
@@ -154,7 +163,9 @@ export function NativeChatImageGalleryDialog({
   const loading = chip(t('components.native-chat.imageGallery.loading', 'Loading image…'), false)
   // Notes need a pointer and a keyboard, so phones view images only, as in the message's own viewer.
   const annotate =
-    entry.annotate && !window.matchMedia('(pointer: coarse)').matches ? entry.annotate : null
+    readable && entry.annotate && !window.matchMedia('(pointer: coarse)').matches
+      ? entry.annotate
+      : null
   const startAnnotating = (): void => {
     if (!annotate) {
       return

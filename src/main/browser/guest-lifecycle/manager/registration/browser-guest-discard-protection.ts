@@ -61,7 +61,7 @@ export function refreshBrowserGuestDiscardProtection(
 
 export function installBrowserGuestDiscardProtection(
   guest: Electron.WebContents,
-  changed: () => void
+  changed: (pictureInPictureCleared?: boolean) => void
 ): () => void {
   const formData = createGuestFormDataTracker(guest)
   const owner: ProtectionOwner = {
@@ -81,19 +81,18 @@ export function installBrowserGuestDiscardProtection(
     refresh: () => Promise.resolve(false)
   }
   owners.set(guest, owner)
-  let published: BrowserGuestDiscardProtection | undefined
-  const publish = (invalidateDocument = false): void => {
-    const next = readBrowserGuestDiscardProtection(guest)
-    if (
-      !invalidateDocument &&
-      published?.protection === next.protection &&
-      published.reason === next.reason
-    ) {
-      return
+  const refresher = createGuestProtectionRefresher({
+    changed,
+    readProtection: () => readBrowserGuestDiscardProtection(guest),
+    challengeAllFrames: (): boolean => {
+      const children = readChildFrames(guest)
+      if (children === null || !snapshot()) {
+        return false
+      }
+      return subframes.challengeAllForRefresh(children)
     }
-    published = next
-    changed()
-  }
+  })
+  const { publish } = refresher
   const subframes = createSubframeProtectionController({
     guest,
     isGuestBlocked: () => owner.navigating || owner.unavailable,
@@ -102,21 +101,24 @@ export function installBrowserGuestDiscardProtection(
     markFallbackPost: () => {
       owner.currentPost = true
     },
-    onSubframeReport: () => refresher.notify(),
+    onChallenge: refresher.challenge,
+    onSubframeReport: refresher.report,
     publish
   })
   const invalidate = (): void => {
     owner.generation = owner.dirty = owner.pictureInPicture = owner.pdf = null
     // Preserve per-document subframe edit/POST latches across transient unresponsiveness or cancelled navigations.
     subframes.invalidateChallenges()
-    refresher.notify()
+    refresher.clear()
     publish(true)
   }
   const snapshot = (): boolean => {
     if (guest.isDestroyed() || guest.isCrashed() || owner.navigating || owner.unavailable) {
       return false
     }
-    owner.generation = randomUUID()
+    const generation = randomUUID()
+    refresher.challenge(owner.generation, generation)
+    owner.generation = generation
     owner.dirty = owner.pictureInPicture = owner.pdf = null
     publish(true)
     try {
@@ -127,16 +129,6 @@ export function installBrowserGuestDiscardProtection(
       return false
     }
   }
-  const refresher = createGuestProtectionRefresher({
-    readProtection: () => readBrowserGuestDiscardProtection(guest),
-    challengeAllFrames: () => {
-      const children = readChildFrames(guest)
-      if (children === null || !snapshot()) {
-        return false
-      }
-      return subframes.challengeAllForRefresh(children)
-    }
-  })
   owner.refresh = refresher.refresh
   const report = (event: Electron.IpcMainEvent, channel: string, payload: unknown): void => {
     if (
@@ -185,13 +177,15 @@ export function installBrowserGuestDiscardProtection(
       'contentType' in payload && typeof payload.contentType === 'string'
         ? payload.contentType === 'application/pdf'
         : null
-    refresher.notify()
-    publish()
+    if (!refresher.report(owner)) {
+      publish()
+    }
   }
   // Only the current document protects; restored back/forward entries reload on demand.
   const navigation = (
     details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
   ): void => {
+    refresher.clear()
     if (details.isMainFrame && !details.isSameDocument) {
       owner.navigating = true
       invalidate()
@@ -219,7 +213,7 @@ export function installBrowserGuestDiscardProtection(
     owner.mediaGranted = false
     owner.subframes = new WeakMap()
     subframes.reset()
-    refresher.notify()
+    refresher.clear()
     publish()
   }
   const settled = (): void => {
@@ -251,6 +245,7 @@ export function installBrowserGuestDiscardProtection(
     subframes.snapshotSubframes('reset', !guest.isLoading())
   }
   const inPageNavigation = (_event: Electron.Event, _url: string, isMainFrame: boolean): void => {
+    refresher.clear()
     if (!isMainFrame) {
       return
     }

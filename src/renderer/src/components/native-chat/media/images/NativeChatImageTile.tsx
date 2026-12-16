@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
@@ -32,6 +32,11 @@ import {
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
 
+type TilePreview = {
+  key: string
+  register: (key: string, src: string) => () => void
+}
+
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
  *  sizes the tile (80 px squares by default) and `imageClassName` fits the image in it. */
 export function NativeChatImageTile({
@@ -39,6 +44,7 @@ export function NativeChatImageTile({
   runtimeContext,
   stagedScope,
   onOpen,
+  preview,
   onRemoteImageLoaded,
   remoteLoaded = false,
   className = 'size-20',
@@ -48,6 +54,7 @@ export function NativeChatImageTile({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   remoteLoaded?: boolean
   className?: string
@@ -77,6 +84,7 @@ export function NativeChatImageTile({
             runtimeContext={runtimeContext}
             stagedScope={stagedScope}
             onOpen={onOpen}
+            preview={preview}
             className={className}
             imageClassName={imageClassName}
           />
@@ -90,6 +98,7 @@ export function NativeChatImageTile({
       runtimeContext={runtimeContext}
       stagedScope={stagedScope}
       onOpen={onOpen}
+      preview={preview}
       className={className}
       imageClassName={imageClassName}
     />
@@ -101,6 +110,7 @@ function NativeChatImageTileContent({
   runtimeContext,
   stagedScope,
   onOpen,
+  preview,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -108,6 +118,7 @@ function NativeChatImageTileContent({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  preview?: TilePreview
   className?: string
   imageClassName?: string
 }): React.JSX.Element {
@@ -151,13 +162,9 @@ function NativeChatImageTileContent({
     imageClassName,
     measuredTileSize
   )
-  const thumbnail = useNativeChatImageThumbnail(
-    displaySrc,
-    active && Boolean(displaySrc) && fallbackToOriginalSrc !== displaySrc,
-    thumbnailGeometry
-  )
+  const thumbnail = useNativeChatImageThumbnail(displaySrc, active, thumbnailGeometry)
   const renderedSrc =
-    displaySrc && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
+    thumbnail.isThumbnail && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
   const tooltip = uploadFailed
@@ -196,13 +203,14 @@ function NativeChatImageTileContent({
   }, [isCoverTile, paneVisible])
 
   const previewable = Boolean(source) && (external || effectiveContext !== null)
-  // Keep the interactive zoom/copy button mounted once displaySrc exists, unless the image failed or exceeded pixel limits.
-  const showPreview =
-    previewable &&
-    active &&
-    Boolean(displaySrc) &&
-    displaySrc !== thumbnailErrorSrc &&
-    !thumbnail.blocked
+  const showPreview = previewable && active && renderedSrc && displaySrc !== thumbnailErrorSrc
+  const { register, key } = preview ?? {}
+  useLayoutEffect(() => {
+    if (showPreview && displaySrc && register && key) {
+      return register(key, displaySrc)
+    }
+    return undefined
+  }, [displaySrc, key, register, showPreview])
 
   if (!previewable) {
     return (
@@ -251,28 +259,24 @@ function NativeChatImageTileContent({
           uploadFailed ? 'border-destructive/70' : 'border-border'
         )}
       >
-        {renderedSrc ? (
-          <img
-            src={renderedSrc}
-            alt={label}
-            decoding="async"
-            draggable={!thumbnail.isThumbnail}
-            onError={() => {
-              if (thumbnail.isThumbnail && displaySrc && fallbackToOriginalSrc !== displaySrc) {
-                setFallbackToOriginalSrc(displaySrc)
-              } else {
-                setThumbnailErrorSrc(displaySrc ?? null)
-              }
-            }}
-            className={cn(
-              imageClassName,
-              'transition-opacity duration-200',
-              (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
-            )}
-          />
-        ) : (
-          <ImageIcon className="size-4 shrink-0 text-chat-foreground-faint" />
-        )}
+        <img
+          src={renderedSrc}
+          alt={label}
+          decoding="async"
+          draggable={renderedSrc === displaySrc}
+          onError={() => {
+            if (thumbnail.isThumbnail && displaySrc && fallbackToOriginalSrc !== displaySrc) {
+              setFallbackToOriginalSrc(displaySrc)
+            } else {
+              setThumbnailErrorSrc(displaySrc ?? null)
+            }
+          }}
+          className={cn(
+            imageClassName,
+            'transition-opacity duration-200',
+            (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
+          )}
+        />
       </button>
       {uploadOverlay}
     </div>

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { resolveObjectURL } from 'node:buffer'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatImageAttachments } from '../NativeChatImageAttachments'
@@ -34,6 +35,11 @@ const LOCAL: RuntimeFileOperationArgs = {
 beforeEach(() => {
   // No observer: every tile counts as near the viewport and shows its image.
   vi.stubGlobal('IntersectionObserver', undefined)
+  // happy-dom cannot fetch blob URLs. Read the actual fixture bytes from Node's URL registry.
+  vi.stubGlobal('fetch', async (url: string) => {
+    const blob = resolveObjectURL(url)
+    return { ok: Boolean(blob), blob: async () => blob }
+  })
   const rect = new DOMRect(0, 0, 80, 80)
   const rects: DOMRectList = {
     length: 1,
@@ -222,7 +228,8 @@ it('hands focus to a view that covers the list while the viewer has it', async (
 
 it('tries an image again once a reread brings a new payload after one would not decode', async () => {
   vi.mocked(readLocalImagePreview).mockResolvedValue({
-    content: 'AAAA',
+    content:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     isBinary: true,
     mimeType: 'image/png'
   })

@@ -25,6 +25,7 @@ export function installBrowserGuestEditProtection(port: {
   let dirty = false
   let generation: string | null = null
   let lastReported: string | undefined
+  let pictureInPictureTimer: ReturnType<typeof setTimeout> | undefined
   let probeAlive = false
   const probeEvent = createProbeEventName()
 
@@ -41,7 +42,11 @@ export function installBrowserGuestEditProtection(port: {
       port.send(BROWSER_GUEST_PROTECTION_REPORT, { ready: true })
     }
   }
-  const onPageHide = (): void => {
+  const onPageHide = (event: PageTransitionEvent): void => {
+    if (event.isTrusted) {
+      clearTimeout(pictureInPictureTimer)
+      pictureInPictureTimer = undefined
+    }
     port.onPageHide?.()
   }
 
@@ -55,9 +60,7 @@ export function installBrowserGuestEditProtection(port: {
     window.addEventListener('enterpictureinpicture', pictureInPictureChanged, true)
     window.addEventListener('leavepictureinpicture', pictureInPictureChanged, true)
     window.addEventListener('pageshow', onPageShow)
-    if (port.onPageHide) {
-      window.addEventListener('pagehide', onPageHide)
-    }
+    window.addEventListener('pagehide', onPageHide)
   }
 
   // document.open()/write() clears all window/document event listeners without reloading the preload.
@@ -87,6 +90,16 @@ export function installBrowserGuestEditProtection(port: {
       dirty,
       pictureInPicture: isPictureInPicture(),
       contentType: document.contentType
+    }
+    // A shadow root can hide the exit event. Poll only while this frame reports PiP.
+    if (payload.pictureInPicture && pictureInPictureTimer === undefined) {
+      pictureInPictureTimer = setTimeout(() => {
+        pictureInPictureTimer = undefined
+        report()
+      }, 1_000)
+    } else if (!payload.pictureInPicture) {
+      clearTimeout(pictureInPictureTimer)
+      pictureInPictureTimer = undefined
     }
     const key = `${dirty} ${payload.pictureInPicture} ${payload.contentType}`
     if (snapshot || key !== lastReported) {

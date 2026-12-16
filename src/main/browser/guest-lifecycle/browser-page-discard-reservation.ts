@@ -38,43 +38,35 @@ export async function reserveBrowserPageDiscard(
     return false
   }
   let history: History
-  try {
-    if (browserGuestShowsFormPost(guest)) {
-      return false
-    }
-    // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
-    const entries = redactBrowserHistorySnapshot(
-      guest.navigationHistory
-        .getAllEntries()
-        .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
-    )
-    const index = guest.navigationHistory.getActiveIndex()
-    if (
-      !entries.length ||
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= entries.length ||
-      entries.some((entry) => !entry.url)
-    ) {
-      return false
-    }
-    history = { entries, index }
-  } catch {
-    return false
-  }
   const abortController = new AbortController()
   page.discardAbort = abortController
   let committed = false
   try {
-    // Re-challenge every live frame before unload so silent state (e.g. shadow-DOM PiP) vetoes discard.
-    if (
-      !(await refreshBrowserGuestDiscardProtection(guest, abortController.signal)) ||
-      abortController.signal.aborted
-    ) {
-      return false
-    }
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
+      prepare: async (signal) => {
+        if (browserGuestShowsFormPost(guest)) {
+          return false
+        }
+        // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
+        const entries = redactBrowserHistorySnapshot(
+          guest.navigationHistory
+            .getAllEntries()
+            .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
+        )
+        const index = guest.navigationHistory.getActiveIndex()
+        if (
+          !entries.length ||
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index >= entries.length ||
+          entries.some((entry) => !entry.url)
+        ) {
+          return false
+        }
+        history = { entries, index }
+        return refreshBrowserGuestDiscardProtection(guest, signal)
+      },
       canClose: () =>
         pages.get(pageId) === page &&
         isDiscardable(page, guest) &&

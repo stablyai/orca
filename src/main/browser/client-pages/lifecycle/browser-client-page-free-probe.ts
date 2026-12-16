@@ -45,16 +45,7 @@ export async function probeAndFreeBrowserClientPage(input: {
   canClose: () => boolean
 }): Promise<boolean> {
   const { browserPageId, page, guest, host } = input
-  const currentUrl = guest.getURL()
-  const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
-  if (
-    browserGuestShowsFormPost(guest) ||
-    !normalizedUrl ||
-    normalizedUrl.startsWith('file:') ||
-    currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
-  ) {
-    return false
-  }
+  let currentUrl: string
   const abortController = new AbortController()
   let committed = false
   let resolveProbe!: () => void
@@ -67,19 +58,26 @@ export async function probeAndFreeBrowserClientPage(input: {
   }
   input.probing.set(browserPageId, probeEntry)
   try {
-    // Re-challenge every live frame before unload so silent state (e.g. shadow-DOM PiP) vetoes discard.
-    if (
-      !(await refreshBrowserGuestDiscardProtection(guest, abortController.signal)) ||
-      abortController.signal.aborted ||
-      input.lifetimeSignal.aborted ||
-      !input.canClose() ||
-      browserGuestShowsFormPost(guest)
-    ) {
-      return false
-    }
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
-      canClose: () => input.canClose() && !browserGuestShowsFormPost(guest),
+      prepare: async (signal) => {
+        currentUrl = guest.getURL()
+        const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
+        if (
+          browserGuestShowsFormPost(guest) ||
+          !normalizedUrl ||
+          normalizedUrl.startsWith('file:') ||
+          currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
+        ) {
+          return false
+        }
+        return refreshBrowserGuestDiscardProtection(guest, signal)
+      },
+      canClose: () =>
+        host.pages.get(browserPageId) === page &&
+        !input.lifetimeSignal.aborted &&
+        input.canClose() &&
+        !browserGuestShowsFormPost(guest),
       onDestroyed: () => {
         if (host.pages.get(browserPageId) !== page || input.lifetimeSignal.aborted) {
           return

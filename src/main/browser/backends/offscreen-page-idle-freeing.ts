@@ -186,61 +186,54 @@ export function probeOffscreenPageIdleFree(input: {
     input.idleClock.restart(browserPageId, win.webContents, onIdle)
     return
   }
+  const guest = win.webContents
   const canClose = (): boolean =>
     input.isCurrent() &&
     input.isEnabled() &&
     !win.isDestroyed() &&
+    win.webContents === guest &&
     !input.idleClock.isWaiting(browserPageId) &&
-    !rendererPublicationThrottle.isLeased(win.webContents) &&
+    !rendererPublicationThrottle.isLeased(guest) &&
     isSaved({ browserPageId, worktreeId }) &&
-    !mustKeepOffscreenPage(browserPageId, win.webContents, {
+    !mustKeepOffscreenPage(browserPageId, guest, {
       browserManager: input.browserManager,
       bridge: input.bridge
     }) &&
-    !browserGuestShowsFormPost(win.webContents)
+    !browserGuestShowsFormPost(guest)
   if (!canClose()) {
     input.idleClock.restart(browserPageId, win.webContents, onIdle)
     return
   }
   let entries: Electron.NavigationEntry[]
   let index: number
-  try {
-    const history = win.webContents.navigationHistory
-    entries = redactBrowserHistorySnapshot(history.getAllEntries())
-    index = history.getActiveIndex()
-  } catch {
-    input.idleClock.restart(browserPageId, win.webContents, onIdle)
-    return
-  }
   const controller = new AbortController()
   input.unloadProbes.set(browserPageId, controller)
   let committed = false
-  void (async () => {
-    // Re-challenge every live frame before unload so silent state (e.g. shadow-DOM PiP) vetoes discard.
-    const refreshed = await refreshBrowserGuestDiscardProtection(win.webContents, controller.signal)
-    if (!refreshed || controller.signal.aborted || !canClose()) {
-      return 'aborted' as const
-    }
-    return attemptBrowserGuestUnload(win.webContents, {
-      signal: controller.signal,
-      canClose,
-      onDestroyed: () => {
-        if (!input.isCurrent()) {
-          return
-        }
-        committed = true
-        // Tabs closed while freed never come back through this backend; drop their history here.
-        for (const [pageId, page] of input.freedPages) {
-          if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
-            input.freedPages.delete(pageId)
-          }
-        }
-        input.freedPages.set(browserPageId, { worktreeId, entries, index })
-        // Downloads outlive the page, as they do when its renderer dies.
-        input.releasePage(browserPageId)
+  void attemptBrowserGuestUnload(guest, {
+    signal: controller.signal,
+    prepare: (signal) => {
+      const history = guest.navigationHistory
+      entries = redactBrowserHistorySnapshot(history.getAllEntries())
+      index = history.getActiveIndex()
+      return refreshBrowserGuestDiscardProtection(guest, signal)
+    },
+    canClose,
+    onDestroyed: () => {
+      if (!input.isCurrent()) {
+        return
       }
-    })
-  })().then((outcome) => {
+      committed = true
+      // Tabs closed while freed never come back through this backend; drop their history here.
+      for (const [pageId, page] of input.freedPages) {
+        if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
+          input.freedPages.delete(pageId)
+        }
+      }
+      input.freedPages.set(browserPageId, { worktreeId, entries, index })
+      // Downloads outlive the page, as they do when its renderer dies.
+      input.releasePage(browserPageId)
+    }
+  }).then((outcome) => {
     if (input.unloadProbes.get(browserPageId) === controller) {
       input.unloadProbes.delete(browserPageId)
     }

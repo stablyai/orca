@@ -6,6 +6,7 @@ import {
 } from './native-chat-image-thumbnail-codec'
 import {
   generateThumbnailWithSlot,
+  needsNativeChatImageInspection,
   prepareCompactThumbnailCacheKey,
   type ThumbnailJobResult
 } from './native-chat-image-thumbnail-queue'
@@ -36,20 +37,6 @@ type InFlightJob = {
 const thumbnailCache = new Map<string, ThumbnailCacheEntry>()
 const inFlightJobs = new Map<string, InFlightJob>()
 let cachedBytes = 0
-
-// Bypass thumbnail queueing up front for inline GIF/SVG/APNG/AVIF data URLs so they render immediately.
-const SUPPORTED_STATIC_DATA_URL_PREFIX = /^data:image\/(?:jpeg|jpg|png|webp|bmp)(?:[;,]|$)/i
-
-function canGenerateThumbnail(src: string | undefined): src is string {
-  return Boolean(
-    src &&
-    (/^blob:/i.test(src) || SUPPORTED_STATIC_DATA_URL_PREFIX.test(src)) &&
-    typeof createImageBitmap === 'function' &&
-    typeof URL !== 'undefined' &&
-    typeof URL.createObjectURL === 'function' &&
-    (typeof OffscreenCanvas !== 'undefined' || typeof document !== 'undefined')
-  )
-}
 
 function deleteCacheEntry(entry: ThumbnailCacheEntry): void {
   if (thumbnailCache.get(entry.key) === entry) {
@@ -138,7 +125,7 @@ function handleWaiterSettlement(
       activeJob.revokedUnclaimed = true
       URL.revokeObjectURL(result.url)
     }
-    return { url: null, blocked: false, release: () => {} }
+    return { url: null, blocked: true, release: () => {} }
   }
   const cached = thumbnailCache.get(key)
   if (cached) {
@@ -169,7 +156,7 @@ export function acquireNativeChatImageThumbnail(
   promise: Promise<{ url: string | null; blocked: boolean; release: () => void }>
   cancelWait: () => void
 } {
-  if (!/^blob:/i.test(src) && !SUPPORTED_STATIC_DATA_URL_PREFIX.test(src)) {
+  if (!needsNativeChatImageInspection(src)) {
     return {
       promise: Promise.resolve({ url: null, blocked: false, release: () => {} }),
       cancelWait: () => {}
@@ -181,8 +168,18 @@ export function acquireNativeChatImageThumbnail(
   }
   const promise = prepareCompactThumbnailCacheKey(src, geometry, keyAbortController.signal).then(
     (key) => {
-      if (keyAbortController.signal.aborted || !key) {
-        return { url: null, blocked: false, release: () => {} }
+      if (keyAbortController.signal.aborted) {
+        return { url: null, blocked: true, release: () => {} }
+      }
+      if (!key) {
+        // Insecure LAN origins lack Web Crypto. Never retain a data URL as a cache key.
+        return generateThumbnailWithSlot(src, null, keyAbortController.signal).then(
+          ({ blocked }) => ({
+            url: null,
+            blocked,
+            release: () => {}
+          })
+        )
       }
       const existing = thumbnailCache.get(key)
       if (existing) {
@@ -222,7 +219,7 @@ export function useNativeChatImageThumbnail(
   active: boolean,
   geometry: ThumbnailGeometry
 ): { src: string | undefined; isThumbnail: boolean; blocked: boolean } {
-  const eligible = active && canGenerateThumbnail(src)
+  const eligible = active && needsNativeChatImageInspection(src)
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
     src: string
@@ -279,7 +276,7 @@ export function useNativeChatImageThumbnail(
   }, [crop, eligible, geometryKey, src, targetHeight, targetWidth])
 
   if (!eligible) {
-    return { src, isThumbnail: false, blocked: false }
+    return { src: active ? src : undefined, isThumbnail: false, blocked: false }
   }
   if (retained?.src === src) {
     if (retained.blocked) {

@@ -246,28 +246,43 @@ export function prepareCompactThumbnailCacheKey(
 
 export type ThumbnailJobResult = { url: string | null; byteSize: number; blocked: boolean }
 
-/** Fetches, validates header dimensions, decodes, crops, and encodes a thumbnail within the decode slot queue. */
+export function needsNativeChatImageInspection(src: string | undefined): src is string {
+  return Boolean(src && /^(?:blob|data):/i.test(src))
+}
+
+function canGenerateThumbnail(): boolean {
+  return (
+    typeof createImageBitmap === 'function' &&
+    typeof URL !== 'undefined' &&
+    typeof URL.createObjectURL === 'function' &&
+    (typeof OffscreenCanvas !== 'undefined' || typeof document !== 'undefined')
+  )
+}
+
+/** A null geometry checks the original without decoding or retaining a thumbnail. */
 export async function generateThumbnailWithSlot(
   src: string,
-  geometry: ThumbnailGeometry,
+  geometry: ThumbnailGeometry | null,
   signal: AbortSignal
 ): Promise<ThumbnailJobResult> {
   if (!(await acquireThumbnailDecodeSlot(signal))) {
-    return { url: null, byteSize: 0, blocked: false }
+    return { url: null, byteSize: 0, blocked: true }
   }
+  let validated = false
   let bitmap: ImageBitmap | null = null
   try {
     const response = await fetch(src, { signal })
     if (!response.ok || signal.aborted) {
-      return { url: null, byteSize: 0, blocked: false }
+      return { url: null, byteSize: 0, blocked: true }
     }
     const blob = await response.blob()
     if (signal.aborted) {
-      return { url: null, byteSize: 0, blocked: false }
+      return { url: null, byteSize: 0, blocked: true }
     }
     const inspection = await inspectRasterBlobForThumbnail(blob)
-    if (signal.aborted || inspection !== 'static') {
-      return { url: null, byteSize: 0, blocked: !signal.aborted && inspection === 'blocked' }
+    validated = inspection !== 'blocked'
+    if (signal.aborted || inspection !== 'static' || !geometry || !canGenerateThumbnail()) {
+      return { url: null, byteSize: 0, blocked: !validated }
     }
     bitmap = await createImageBitmap(blob)
     const plan = computeThumbnailDrawPlan(bitmap.width, bitmap.height, geometry)
@@ -282,7 +297,7 @@ export async function generateThumbnailWithSlot(
     }
     return { url: URL.createObjectURL(thumbBlob), byteSize: thumbBlob.size, blocked: false }
   } catch {
-    return { url: null, byteSize: 0, blocked: false }
+    return { url: null, byteSize: 0, blocked: !validated }
   } finally {
     bitmap?.close()
     releaseThumbnailDecodeSlot()

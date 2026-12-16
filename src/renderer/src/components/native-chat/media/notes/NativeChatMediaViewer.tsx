@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import { useNativeChatImageOriginal } from '../images/native-chat-image-original'
 import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
 import { NativeChatMediaViewerPicture } from './NativeChatMediaViewerPicture'
 import {
@@ -11,7 +12,7 @@ import {
   NativeChatMediaViewerTopBar
 } from './NativeChatMediaViewerChrome'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
-import type { NativeChatMediaNote, NativeChatNotesSource } from './native-chat-media-notes'
+import type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
 import { useNativeChatNotesDelivery } from './use-native-chat-notes-delivery'
 import { nativeChatAnnotateReason } from './native-chat-notes-reasons'
 import { useNativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
@@ -46,29 +47,7 @@ type ViewerDialogActions = {
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
 }
 
-export type NativeChatMediaViewerProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  src: string | null
-  title: string
-  source: NativeChatNotesSource
-  opener: React.RefObject<Element | null>
-  initialNotes?: readonly NativeChatMediaNote[]
-  offset?: number
-  fallback?: React.ReactNode
-  annotatable?: boolean
-  annotateHidden?: boolean
-  startAnnotating?: boolean
-  onInteractOutside?: React.ComponentProps<typeof DialogContent>['onInteractOutside']
-  copySrc?: string
-  onPrevious?: (() => void) | null
-  position?: { index: number; count: number }
-  onNext?: (() => void) | null
-  /** A video: played under its frame, with each note on the frame it was made on. */
-  kind?: 'image' | 'video'
-  /** A video opened from a link: its editor tab, reached through Close so no note is dropped. */
-  onOpenInEditor?: () => void
-}
+export type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
 
 /** Full-window image viewer with notes: Annotate, numbered pins and boxes, and a Notes panel. */
 export function NativeChatMediaViewer(props: NativeChatMediaViewerProps): React.JSX.Element {
@@ -80,6 +59,11 @@ export function NativeChatMediaViewer(props: NativeChatMediaViewerProps): React.
 }
 
 function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element {
+  const image = useNativeChatImageOriginal(
+    props.kind !== 'video' ? (props.src ?? undefined) : undefined,
+    props.validatedSrc
+  )
+  const src = props.kind === 'video' ? props.src : (image.src ?? null)
   const focusSession = useNativeChatMediaViewerFocusSession()
   const actionsRef = useRef<ViewerDialogActions | null>(null)
   const closeShortcutRef = useImagePreviewCloseShortcut(() => void actionsRef.current?.close())
@@ -99,7 +83,7 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
       aria-describedby={undefined}
       showCloseButton={false}
       surface="media-canvas"
-      data-native-chat-copy-image-src={props.copySrc}
+      data-native-chat-copy-image-src={src ? props.copySrc : undefined}
       {...focusHandlers}
       onInteractOutside={(event) => {
         props.onInteractOutside?.(event)
@@ -116,6 +100,7 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
       <ViewerBody
         key={mediaKey}
         {...props}
+        src={src}
         actionsRef={actionsRef}
         animateSwap={stepState.stepped}
         frozenDockTop={frozenDockTop}

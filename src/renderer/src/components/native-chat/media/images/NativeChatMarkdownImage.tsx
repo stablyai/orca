@@ -24,6 +24,7 @@ import {
   nativeChatImageFileLinkContext
 } from './native-chat-markdown-image-owner'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
+import { useNativeChatImageOriginal } from './native-chat-image-original'
 import { NativeChatImageActionsMenu } from './NativeChatImageActionsMenu'
 import {
   NativeChatGalleryMessageContext,
@@ -167,7 +168,9 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     })
   }, [visible])
   const imageSrc = external || attachment ? src : leaseActive ? loadedSrc : undefined
-  const displaySrc = imageSrc === failedSrc ? undefined : imageSrc
+  const { src: displaySrc } = useNativeChatImageOriginal(
+    imageSrc === failedSrc ? undefined : imageSrc
+  )
   if (footprint && leaseActive && localSrc && localImageStatus === 'failed') {
     setFootprint(undefined)
   }
@@ -207,6 +210,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
             title,
             label: name,
             source: gallerySource,
+            validatedSrc: displaySrc,
             actions: canOfferActions ? { href: imageHref, isFile: Boolean(target) } : undefined
           }
         }
@@ -235,6 +239,9 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       alt={title}
       open={open && visible}
       onOpenChange={(nextOpen) => {
+        if (nextOpen && !displaySrc && imageSrc) {
+          return
+        }
         if (nextOpen) {
           handingOff.current = false
           setRetryKey((key) => key + 1)

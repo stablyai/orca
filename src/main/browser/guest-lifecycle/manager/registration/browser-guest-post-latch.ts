@@ -107,58 +107,101 @@ export function evaluateGuestDiscardProtection(
 
 const REFRESH_CHALLENGE_TIMEOUT_MS = 500
 
-/** Re-challenges every live frame before discard so silent state changes (e.g. shadow-DOM PiP) veto close. */
+type FrameReport = Pick<ProtectionOwner, 'generation' | 'dirty' | 'pictureInPicture' | 'pdf'>
+
+/** Validate each reply in constant time. Only the last clean reply needs the current live tree. */
 export function createGuestProtectionRefresher(args: {
   readProtection: () => BrowserGuestDiscardProtection
   challengeAllFrames: () => boolean
+  changed: (pictureInPictureCleared: boolean) => void
 }) {
-  const waiters = new Set<() => void>()
-  const notify = (): void => {
-    for (const check of Array.from(waiters)) {
-      check()
+  let published: BrowserGuestDiscardProtection | undefined
+  let hadPictureInPicture = false
+  const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
+    const next = args.readProtection()
+    const cleared = hadPictureInPicture && next.protection === 'discardable'
+    if (
+      !cleared &&
+      !invalidateDocument &&
+      published?.protection === next.protection &&
+      published.reason === next.reason
+    ) {
+      return next
+    }
+    published = next
+    if (cleared) {
+      hadPictureInPicture = false
+    }
+    args.changed(cleared)
+    return next
+  }
+  const outstanding = new Set<string>()
+  let challenging = false
+  let finish: ((ok: boolean) => void) | undefined
+  const clear = (): void => finish?.(false)
+  const checkComplete = (): void => {
+    if (!challenging && outstanding.size === 0) {
+      finish?.(publish().protection === 'discardable')
     }
   }
   const refresh = (
     signal?: AbortSignal,
     timeoutMs = REFRESH_CHALLENGE_TIMEOUT_MS
   ): Promise<boolean> => {
-    if (signal?.aborted || args.readProtection().protection !== 'discardable') {
+    if (signal?.aborted || finish) {
       return Promise.resolve(false)
     }
-    if (!args.challengeAllFrames()) {
+    const current = args.readProtection()
+    if (current.protection !== 'discardable' && current.reason !== 'picture-in-picture') {
       return Promise.resolve(false)
     }
     return new Promise<boolean>((resolve) => {
-      let settled = false
-      const finish = (ok: boolean): void => {
-        if (settled) {
-          return
-        }
-        settled = true
+      const timer = setTimeout(clear, timeoutMs)
+      timer.unref?.()
+      finish = (ok) => {
+        finish = undefined
+        outstanding.clear()
         clearTimeout(timer)
-        waiters.delete(check)
-        signal?.removeEventListener('abort', onAbort)
+        signal?.removeEventListener('abort', clear)
         resolve(ok)
       }
-      const onAbort = (): void => finish(false)
-      const check = (): void => {
-        if (signal?.aborted) {
-          finish(false)
-          return
+      signal?.addEventListener('abort', clear, { once: true })
+      challenging = true
+      try {
+        if (!args.challengeAllFrames()) {
+          clear()
         }
-        const current = args.readProtection()
-        if (current.protection === 'discardable') {
-          finish(true)
-        } else if (current.protection !== 'unknown') {
-          finish(false)
-        }
+      } finally {
+        challenging = false
       }
-      const timer = setTimeout(() => finish(false), timeoutMs)
-      timer.unref?.()
-      waiters.add(check)
-      signal?.addEventListener('abort', onAbort, { once: true })
-      check()
+      checkComplete()
     })
   }
-  return { notify, refresh, clear: () => notify() }
+  return {
+    refresh,
+    publish,
+    clear,
+    challenge(previous: string | null | undefined, generation: string): void {
+      if (finish) {
+        if (previous) {
+          outstanding.delete(previous)
+        }
+        outstanding.add(generation)
+      }
+    },
+    report(frame: FrameReport): boolean {
+      hadPictureInPicture ||= frame.pictureInPicture === true
+      if (!finish || !frame.generation) {
+        return false
+      }
+      if (frame.dirty !== false || frame.pictureInPicture !== false || frame.pdf !== false) {
+        clear()
+        return false
+      }
+      if (outstanding.delete(frame.generation)) {
+        checkComplete()
+      }
+      return true
+    }
+  }
 }

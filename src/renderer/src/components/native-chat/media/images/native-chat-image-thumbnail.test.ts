@@ -237,6 +237,27 @@ describe('native chat thumbnail static-format verification, geometry, and real a
     blockedHandle.release()
   })
 
+  it('requires safe dimensions before falling back to an inline original without Web Crypto or bitmap support', async () => {
+    vi.stubGlobal('Worker', undefined)
+    vi.stubGlobal('crypto', undefined)
+    vi.stubGlobal('createImageBitmap', undefined)
+    const geometry = { targetWidth: 256, targetHeight: 256, crop: 'contain' as const }
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ', 'base64')
+    const check = async (mime: string): Promise<boolean> => {
+      const src = `data:image/${mime};base64,${png.toString('base64')}`
+      const handle = await acquireNativeChatImageThumbnail(src, geometry).promise
+      handle.release()
+      return handle.blocked
+    }
+    expect(await check('apng')).toBe(false)
+    png.writeUInt32BE(8192, 16)
+    png.writeUInt32BE(8192, 20)
+    expect(await check('png')).toBe(true)
+    expect(await check('apng')).toBe(true)
+    png.writeUInt32BE(0, 16)
+    expect(await check('png')).toBe(true)
+  })
+
   it('drops abandoned queued thumbnail requests immediately when canceled while decode slots are busy', async () => {
     const pendingFetches: (() => void)[] = []
     const fetchMock = vi.fn(

@@ -1,0 +1,27 @@
+import type { DialogContent } from '@/components/ui/dialog'
+import type { NativeChatMediaNote, NativeChatNotesSource } from './native-chat-media-notes'
+
+export type NativeChatMediaViewerProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  src: string | null
+  validatedSrc?: string
+  title: string
+  source: NativeChatNotesSource
+  opener: React.RefObject<Element | null>
+  initialNotes?: readonly NativeChatMediaNote[]
+  offset?: number
+  fallback?: React.ReactNode
+  annotatable?: boolean
+  annotateHidden?: boolean
+  startAnnotating?: boolean
+  onInteractOutside?: React.ComponentProps<typeof DialogContent>['onInteractOutside']
+  copySrc?: string
+  onPrevious?: (() => void) | null
+  position?: { index: number; count: number }
+  onNext?: (() => void) | null
+  /** A video: played under its frame, with each note on the frame it was made on. */
+  kind?: 'image' | 'video'
+  /** A video opened from a link: its editor tab, reached through Close so no note is dropped. */
+  onOpenInEditor?: () => void
+}
