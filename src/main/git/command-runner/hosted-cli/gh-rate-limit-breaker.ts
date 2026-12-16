@@ -61,7 +61,7 @@ function breakerKey(bucket: GhRateLimitBucket, scope = DEFAULT_SCOPE): string {
 }
 
 // gh api flags that take a separate value, so the endpoint arg can be found.
-const GH_API_VALUE_FLAGS = new Set([
+export const GH_API_VALUE_FLAGS = new Set([
   '--cache',
   '--jq',
   '-q',
@@ -81,13 +81,45 @@ const GH_API_VALUE_FLAGS = new Set([
   '-p'
 ])
 
+const GH_API_SHORT_VALUE_FLAGS = new Set(['X', 'f', 'F', 'H', 'q', 't', 'p'])
+
+/** Parses spf13/pflag short clusters (e.g. `-iXPOST`, `-if`, `-HX-Foo:1`) into the first value flag and optional inline value. */
+export function parseGhApiShortValueFlag(
+  arg: string
+): { flag: string; inlineValue?: string } | null {
+  if (!arg.startsWith('-') || arg.startsWith('--') || arg.length < 2) {
+    return null
+  }
+  for (let j = 1; j < arg.length; j++) {
+    const ch = arg[j]
+    if (ch === '=') {
+      return null
+    }
+    if (GH_API_SHORT_VALUE_FLAGS.has(ch)) {
+      if (j + 1 === arg.length) {
+        return { flag: ch }
+      }
+      return { flag: ch, inlineValue: arg[j + 1] === '=' ? arg.slice(j + 2) : arg.slice(j + 1) }
+    }
+  }
+  return null
+}
+
 export function findGhApiEndpoint(args: readonly string[]): string | null {
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
+    if (arg === '--') {
+      return args[i + 1] ?? null
+    }
     if (!arg.startsWith('-')) {
       return arg
     }
     if (GH_API_VALUE_FLAGS.has(arg)) {
+      i++
+      continue
+    }
+    const shortFlag = parseGhApiShortValueFlag(arg)
+    if (shortFlag && shortFlag.inlineValue === undefined) {
       i++
     }
   }

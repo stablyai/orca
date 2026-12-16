@@ -5,12 +5,10 @@ import {
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { usageLimitStopWithdrawal } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
@@ -274,12 +272,6 @@ export function readUsageLimitChain(
     inputBound = ordinal
   }
   return { bounded: false, chain }
-}
-
-export function readJournalSqlUsageLimitStopWithdrawal(
-  state: JournalSqlStatusContext
-): UsageLimitContinueIdentity | undefined {
-  return usageLimitStopWithdrawal(readJournalSqlUsageLimitCut(state))
 }
 
 export function readJournalSqlOrcaStopCut(

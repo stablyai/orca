@@ -133,10 +133,9 @@ export type SubmissionRejectionKind = Exclude<
   (typeof STATUS_ROW_ONLY_FAILURE_KINDS)[number]
 >
 
-export function isSubmissionRejectionKind(value: unknown): value is SubmissionRejectionKind {
+export function isSubmissionRejectionKind(key: unknown): key is SubmissionRejectionKind {
   return (
-    isAgentSessionFailureKind(value) &&
-    !STATUS_ROW_ONLY_FAILURE_KINDS.some((statusOnly) => statusOnly === value)
+    isAgentSessionFailureKind(key) && !STATUS_ROW_ONLY_FAILURE_KINDS.some((kind) => kind === key)
   )
 }
 
@@ -174,6 +173,9 @@ export type AgentSessionProviderRetry = {
   maxRetries?: number
 }
 
+export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
+  'antigravity-prediction-permission-denied'
+
 export type AgentSessionFailureFact = {
   kind: AgentSessionFailureKind
   account?: AgentSessionAccountKind
@@ -205,6 +207,8 @@ export type AgentSessionFailureFact = {
   agentUpdate?: string
   /** On `agentSwitchFailed`: the target agent and why the switch could not run. */
   agentSwitch?: AgentSessionAgentSwitchFailure
+  /** On `providerRejected`: classified before truncation as Google's exact 403 prediction denial. */
+  predictionPermissionDenied?: true
 }
 
 export type AgentSessionBackgroundStop = 'task' | 'all'
@@ -256,7 +260,10 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(kind === 'modelUnavailable' && readAgentUpdate(extra.agentUpdate)
       ? { agentUpdate: extra.agentUpdate }
       : {}),
-    ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {})
+    ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
+    ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
+      ? { predictionPermissionDenied: true as const }
+      : {})
   }
 }
 
@@ -331,7 +338,10 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(requestTimeout ? { requestTimeout } : {}),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
     ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
-    ...(agentSwitch ? { agentSwitch } : {})
+    ...(agentSwitch ? { agentSwitch } : {}),
+    ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
+      ? { predictionPermissionDenied: true as const }
+      : {})
   })
 }
 
