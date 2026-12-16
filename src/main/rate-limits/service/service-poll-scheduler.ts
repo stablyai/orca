@@ -1,3 +1,4 @@
+export { UsagePollScheduler } from './usage-poll-scheduler'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
@@ -183,100 +184,6 @@ export function computeNextFailureRetryAt(args: {
     }
   }
   return earliest
-}
-
-/** Arms a single demand-driven timeout only while usage is watched, disarming completely when idle. */
-export class UsagePollScheduler {
-  private timer: ReturnType<typeof setTimeout> | null = null
-  private timerTargetAt: number | null = null
-  private started = false
-  private tickInFlight = false
-  private wasWatched = false
-  private lastRegularPollAt = 0
-
-  start(): void {
-    this.started = true
-  }
-
-  stop(): void {
-    this.started = false
-    this.tickInFlight = false
-    this.wasWatched = false
-    this.clear()
-  }
-
-  markRegularPoll(now: number): void {
-    this.lastRegularPollAt = now
-  }
-
-  clear(): void {
-    if (this.timer) {
-      clearTimeout(this.timer)
-      this.timer = null
-      this.timerTargetAt = null
-    }
-  }
-
-  sync(args: {
-    isStopped: () => boolean
-    isWatched: () => boolean
-    pollInterval: number
-    nextFailureRetryAt: (now: number) => number | null
-    onRegularPoll: () => Promise<void>
-    onFailureRetry: () => Promise<void>
-    resync: () => void
-  }): void {
-    if (!this.started || args.isStopped() || !args.isWatched()) {
-      this.wasWatched = false
-      this.clear()
-      return
-    }
-    if (this.tickInFlight) {
-      return
-    }
-    const now = Date.now()
-    const rearmedFromUnwatched = !this.wasWatched
-    this.wasWatched = true
-    if (
-      rearmedFromUnwatched &&
-      (this.lastRegularPollAt === 0 ||
-        now < this.lastRegularPollAt ||
-        now - this.lastRegularPollAt >= args.pollInterval)
-    ) {
-      this.lastRegularPollAt = now
-    }
-    const regularDueAt = this.lastRegularPollAt + args.pollInterval
-    const failureRetryAt = args.nextFailureRetryAt(now)
-    const targetAt =
-      failureRetryAt !== null && failureRetryAt < regularDueAt ? failureRetryAt : regularDueAt
-    if (this.timer && this.timerTargetAt === targetAt) {
-      return
-    }
-    this.clear()
-    this.timerTargetAt = targetAt
-    this.timer = setTimeout(
-      () => {
-        this.timer = null
-        this.timerTargetAt = null
-        if (!this.started || args.isStopped() || !args.isWatched()) {
-          return
-        }
-        const fireNow = Date.now()
-        this.tickInFlight = true
-        const run =
-          fireNow >= regularDueAt
-            ? ((this.lastRegularPollAt = fireNow), args.onRegularPoll())
-            : args.onFailureRetry()
-        void run
-          .catch(() => {})
-          .finally(() => {
-            this.tickInFlight = false
-            args.resync()
-          })
-      },
-      Math.max(0, targetAt - now)
-    )
-  }
 }
 
 export function shouldRefreshAntigravityReading(args: {

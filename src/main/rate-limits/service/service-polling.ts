@@ -1,9 +1,9 @@
+import { CodexAutoResetSchedule } from './codex-auto-reset-schedule'
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
 import {
   collectActiveProviderStates,
   computeNextFailureRetryAt,
   dueScheduledFailureRetryProviders,
-  failureRetryThrottleMs,
   planActiveWindowRefresh,
   shouldRefreshAntigravityReading
 } from './service-poll-scheduler'
@@ -20,9 +20,21 @@ import {
   type ActiveRateLimitProvider,
   type ActiveWindowRefreshPlan
 } from './service-types'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
+  private readonly codexAutoReset = new CodexAutoResetSchedule()
+  setCodexAutoResetPoller(poller: (() => Promise<void>) | null): void {
+    if (this.codexAutoReset.set(poller)) {
+      this.syncPollTimer()
+    }
+  }
+
+  protected pendingOrDisabledSnapshot(provider: 'opencode-go' | 'minimax' | 'zcode') {
+    return this.isProviderUsageEnabled(provider)
+      ? this.withFetchingStatus(null, provider)
+      : providerDisabledUsageSnapshot(provider)
+  }
+
   setPollingInterval(ms: number): void {
     this.pollInterval = normalizePollingInterval(ms)
     this.pollScheduler.clear()
@@ -53,6 +65,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
           streaks: this.activeFailureStreakByProvider,
           lastRetryAt: this.lastActiveFailureRetryAtByProvider
         }),
+      nextBackgroundTaskAt: (now) => this.codexAutoReset.dueAt(now),
+      onBackgroundTask: () => this.codexAutoReset.run(),
       onRegularPoll: () => this.fetchAll(),
       onFailureRetry: () => this.runScheduledFailureRetries(),
       resync: () => this.syncPollTimer()
@@ -90,24 +104,6 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       (provider) => this.isProviderActiveForPolling(provider),
       this.isClaudeOAuthUsageEnabled()
     )
-  }
-
-  /** When a provider's reading was last checked; Claude counts its last completed check. */
-  protected providerCheckedAt(
-    provider: ActiveRateLimitProvider,
-    limits: ProviderRateLimits
-  ): number | null {
-    return provider === 'claude' ? this.lastClaudeCheckCompletedAt : limits.updatedAt
-  }
-
-  /** Whether a failing provider's backoff allows another automatic read now. */
-  protected failureRetryDue(provider: ActiveRateLimitProvider, now: number): boolean {
-    const throttleMs = failureRetryThrottleMs(
-      provider,
-      this.activeFailureStreakByProvider[provider]
-    )
-    const elapsed = now - this.lastActiveFailureRetryAtByProvider[provider]
-    return elapsed < 0 || elapsed >= throttleMs
   }
 
   protected getActiveWindowRefreshPlan(now: number): ActiveWindowRefreshPlan {

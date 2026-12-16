@@ -1,14 +1,17 @@
+import type { CodexAutomaticResetKind } from '../../shared/agent-accounts/codex/codex-automatic-reset-policy'
+import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
 import { spawn } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
+
 import type { CodexRateLimitAccountsState } from '../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
+
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
@@ -17,10 +20,7 @@ import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
 import { CodexAccountSelection } from './account-management/codex-account-selection'
-import {
-  HostAccountMutationQueue,
-  markManagedAccountSignedOut
-} from '../providers/accounts/host-account-mutation-queue'
+import { HostAccountMutationQueue } from '../providers/accounts/host-account-mutation-queue'
 import { CodexAccountRegistration } from './account-management/codex-account-registration'
 import type {
   CodexAccountAddTarget,
@@ -60,7 +60,6 @@ export class CodexAccountService {
   private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
     return this.mutations.person(operation)
   }
-  private readonly renameListeners = new Set<() => void>()
   private cancelPendingCodexLogin: (() => boolean) | null = null
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
@@ -74,7 +73,7 @@ export class CodexAccountService {
   private readonly registration: CodexAccountRegistration
 
   constructor(
-    private readonly store: Store,
+    store: Store,
     rateLimits: RateLimitService,
     private readonly runtimeHome: CodexRuntimeHomeService,
     lifecycle: CodexAccountServiceLifecycle = {}
@@ -96,7 +95,9 @@ export class CodexAccountService {
       serializeMutation: (operation) => this.serializeMutation(operation),
       getSnapshot: () => this.selection.snapshot(),
       toSummary: (account) =>
-        toCodexManagedAccountSummary(account, store.getSettings().managedAccountDisplayNames)
+        toCodexManagedAccountSummary(account, store.getSettings().managedAccountDisplayNames),
+      onAutomaticResult: (account, status, kind) =>
+        this.selection.recordExpiringResetStatus(account, status, kind)
     })
     this.selection = new CodexAccountSelection({
       store,
@@ -222,23 +223,12 @@ export class CodexAccountService {
     accountId: string,
     displayName: string | null
   ): Promise<CodexRateLimitAccountsState> {
-    const before = this.store.getSettings().managedAccountDisplayNames
-    const state = this.selection.rename(accountId, displayName)
-    // Account streams otherwise republish only on usage changes; an unchanged name writes nothing.
-    if (this.store.getSettings().managedAccountDisplayNames !== before) {
-      for (const listener of this.renameListeners) {
-        listener()
-      }
-    }
-    return state
+    return this.selection.rename(accountId, displayName)
   }
 
   /** Listeners live as long as their account stream subscription. */
   onAccountRenamed(listener: () => void): () => void {
-    this.renameListeners.add(listener)
-    return () => {
-      this.renameListeners.delete(listener)
-    }
+    return this.selection.onAccountDetailsChanged(listener)
   }
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
@@ -261,16 +251,7 @@ export class CodexAccountService {
   }
 
   markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
-    return this.serializeMutation(async () => {
-      const next = markManagedAccountSignedOut(
-        this.store.getSettings().codexManagedAccounts,
-        accountId,
-        signedOutAt
-      )
-      if (next) {
-        this.store.updateSettings({ codexManagedAccounts: next })
-      }
-    })
+    return this.serializeMutation(() => this.selection.markAccountSignedOut(accountId, signedOutAt))
   }
 
   consumeRateLimitResetCredit(
@@ -282,6 +263,20 @@ export class CodexAccountService {
 
   async consumeCurrentRateLimitResetCredit(): Promise<CodexRateLimitResetResult> {
     return this.resetCredits.consumeCurrent()
+  }
+
+  setAutoUseExpiringReset(
+    accountId: string,
+    enabled: boolean,
+    policy: CodexAutomaticResetKind = 'expiry'
+  ): Promise<CodexRateLimitAccountsState> {
+    return this.serializeMutation(() =>
+      this.selection.setAutoUseExpiringReset(accountId, enabled, policy)
+    )
+  }
+
+  checkExpiringResetCredit(usageChanged = false): Promise<void> {
+    return this.resetCredits.checkAutomaticCredit(usageChanged)
   }
 
   private async runCodexLogin(

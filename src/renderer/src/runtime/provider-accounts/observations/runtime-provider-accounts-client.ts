@@ -1,13 +1,6 @@
-import type {
-  ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+import type * as accounts from '../../../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  applyAccountUsageUpdates,
-  readAccountUsageDelta,
-  readAccountsRosterRevision
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import * as usageUpdates from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -16,8 +9,8 @@ import { translate } from '@/i18n/i18n'
 
 // Mirrors OrcaRuntime.getAccountsSnapshot() / the accounts.subscribe payload.
 export type ProviderAccountsSnapshot = {
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
+  claude: accounts.ClaudeRateLimitAccountsState
+  codex: accounts.CodexRateLimitAccountsState
   rateLimits: RateLimitState | null
   // Partial local failures substitute empty state; that half is not an authoritative roster.
   failedProviders?: ('claude' | 'codex')[]
@@ -31,6 +24,7 @@ type ProviderAccountsSubscriptionMessage = {
 const REMOTE_ACCOUNTS_FIRST_SNAPSHOT_TIMEOUT_MS = 15_000
 // Selection applies before slow usage refreshes; allow time so broken auth does not report an already-applied switch as failed.
 export const REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS = 30_000
+const mutationOptions = { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
 const pendingProviderAccountsSnapshots = new Map<string, Promise<ProviderAccountsSnapshot>>()
 
 export function getProviderAccountsOwnerKey(target: RuntimeClientTarget): string {
@@ -42,11 +36,11 @@ export type ProviderAccountsWatcher = {
   close: () => void
 }
 
-export function emptyClaudeAccountsState(): ClaudeRateLimitAccountsState {
+export function emptyClaudeAccountsState(): accounts.ClaudeRateLimitAccountsState {
   return { accounts: [], activeAccountId: null, activeAccountIdsByRuntime: { host: null, wsl: {} } }
 }
 
-export function emptyCodexAccountsState(): CodexRateLimitAccountsState {
+export function emptyCodexAccountsState(): accounts.CodexRateLimitAccountsState {
   return { accounts: [], activeAccountId: null, activeAccountIdsByRuntime: { host: null, wsl: {} } }
 }
 
@@ -149,12 +143,12 @@ export function watchProviderAccounts(
             return
           }
           const message = typed.result
-          const delta = readAccountUsageDelta(message)
+          const delta = usageUpdates.readAccountUsageDelta(message)
           if (delta) {
             if (latest?.rateLimits && delta.rosterRevision === rosterRevision) {
               latest = {
                 ...latest,
-                rateLimits: applyAccountUsageUpdates(latest.rateLimits, delta.updates)
+                rateLimits: usageUpdates.applyAccountUsageUpdates(latest.rateLimits, delta.updates)
               }
               handlers.onSnapshot(latest)
             } else {
@@ -165,7 +159,7 @@ export function watchProviderAccounts(
           if ((message.type === 'ready' || message.type === 'snapshot') && message.snapshot) {
             receivedSnapshot = true
             latest = message.snapshot
-            rosterRevision = readAccountsRosterRevision(message)
+            rosterRevision = usageUpdates.readAccountsRosterRevision(message)
             handlers.onSnapshot(latest)
           }
         },
@@ -245,13 +239,13 @@ export function fetchProviderAccountsSnapshot(
 export async function removeClaudeProviderAccount(
   target: RuntimeClientTarget,
   accountId: string
-): Promise<ClaudeRateLimitAccountsState> {
+): Promise<accounts.ClaudeRateLimitAccountsState> {
   if (target.kind === 'environment') {
-    return callRuntimeRpc<ClaudeRateLimitAccountsState>(
+    return callRuntimeRpc<accounts.ClaudeRateLimitAccountsState>(
       target,
       'accounts.removeClaude',
       { accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+      mutationOptions
     )
   }
   return window.api.claudeAccounts.remove({ accountId })
@@ -260,13 +254,13 @@ export async function removeClaudeProviderAccount(
 export async function removeCodexProviderAccount(
   target: RuntimeClientTarget,
   accountId: string
-): Promise<CodexRateLimitAccountsState> {
+): Promise<accounts.CodexRateLimitAccountsState> {
   if (target.kind === 'environment') {
-    return callRuntimeRpc<CodexRateLimitAccountsState>(
+    return callRuntimeRpc<accounts.CodexRateLimitAccountsState>(
       target,
       'accounts.removeCodex',
       { accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+      mutationOptions
     )
   }
   return window.api.codexAccounts.remove({ accountId })
@@ -281,9 +275,7 @@ async function renameOnHost<T>(
   hostLabel: string | null
 ): Promise<T> {
   try {
-    return await callRuntimeRpc<T>(target, method, rename, {
-      timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS
-    })
+    return await callRuntimeRpc<T>(target, method, rename, mutationOptions)
   } catch (error) {
     throw renameUnsupportedOnOldHost(error, hostLabel)
   }
@@ -312,7 +304,7 @@ export function renameClaudeProviderAccount(
   target: RuntimeClientTarget,
   rename: ProviderAccountRename,
   hostLabel: string | null
-): Promise<ClaudeRateLimitAccountsState> {
+): Promise<accounts.ClaudeRateLimitAccountsState> {
   return target.kind === 'environment'
     ? renameOnHost(target, 'accounts.renameClaude', rename, hostLabel)
     : window.api.claudeAccounts.rename(rename)
@@ -322,8 +314,22 @@ export function renameCodexProviderAccount(
   target: RuntimeClientTarget,
   rename: ProviderAccountRename,
   hostLabel: string | null
-): Promise<CodexRateLimitAccountsState> {
+): Promise<accounts.CodexRateLimitAccountsState> {
   return target.kind === 'environment'
     ? renameOnHost(target, 'accounts.renameCodex', rename, hostLabel)
     : window.api.codexAccounts.rename(rename)
+}
+
+export function setCodexAutoUseExpiringReset(
+  target: RuntimeClientTarget,
+  setting: { accountId: string; enabled: boolean }
+): Promise<accounts.CodexRateLimitAccountsState> {
+  return target.kind === 'environment'
+    ? callRuntimeRpc<accounts.CodexRateLimitAccountsState>(
+        target,
+        'accounts.setCodexAutoUseExpiringReset',
+        setting,
+        mutationOptions
+      )
+    : window.api.codexAccounts.setAutoUseExpiringReset(setting)
 }

@@ -140,7 +140,10 @@ export function getCodexResetCreditSummary(
   }
 }
 
-export function getCodexResetCreditOutcomeCopy(outcome: CodexResetCreditOutcome): {
+export function getCodexResetCreditOutcomeCopy(
+  outcome: CodexResetCreditOutcome,
+  t: Translate = translate
+): {
   title: string
   message: string
 } {
@@ -150,22 +153,22 @@ export function getCodexResetCreditOutcomeCopy(outcome: CodexResetCreditOutcome)
       return {
         title:
           outcome === 'reset'
-            ? translate('components.codexResetCredit.resetTitle', 'Rate limits reset')
-            : translate('components.codexResetCredit.alreadyAppliedTitle', 'Reset already applied'),
-        message: translate('components.codexResetCredit.refresh', 'Codex usage has been refreshed.')
+            ? t('components.codexResetCredit.resetTitle', 'Rate limits reset')
+            : t('components.codexResetCredit.alreadyAppliedTitle', 'Reset already applied'),
+        message: t('components.codexResetCredit.refresh', 'Codex usage has been refreshed.')
       }
     case 'nothingToReset':
       return {
-        title: translate('components.codexResetCredit.nothingToResetTitle', 'Nothing to reset'),
-        message: translate(
+        title: t('components.codexResetCredit.nothingToResetTitle', 'Nothing to reset'),
+        message: t(
           'components.codexResetCredit.nothingToResetMessage',
           'No eligible Codex rate-limit window is exhausted.'
         )
       }
     case 'noCredit':
       return {
-        title: translate('components.codexResetCredit.noResetTitle', 'No reset available'),
-        message: translate(
+        title: t('components.codexResetCredit.noResetTitle', 'No reset available'),
+        message: t(
           'components.codexResetCredit.noResetMessage',
           'This account has no earned reset credits available.'
         )

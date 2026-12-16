@@ -1,4 +1,10 @@
 import type {
+  RpcResponse,
+  CodexAppServerBaseOptions,
+  CodexAppServerRpcResult
+} from './codex-app-server-rpc-types'
+export type { CodexRpcRateLimitChild } from './codex-app-server-rpc-types'
+import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -12,8 +18,7 @@ import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-di
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
 import {
   classifyCodexProbeContact,
-  classifyCodexRpcErrorFailureKind,
-  type CodexProbeContact
+  classifyCodexRpcErrorFailureKind
 } from './codex-rpc-failure-kind'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
@@ -25,48 +30,6 @@ const JSON_RPC_METHOD_NOT_FOUND = -32601
 
 /** Older Codex CLIs without `account/rateLimitResetCredit/consume` return -32601; callers fall back to HTTP. */
 export class CodexRpcMethodUnsupportedError extends Error {}
-
-type RpcResponse = { id: number; result?: unknown; error?: { code: number; message: string } }
-type RpcDataStream = {
-  on(event: 'data', listener: (chunk: Buffer) => void): unknown
-  off(event: 'data', listener: (chunk: Buffer) => void): unknown
-}
-type RpcInputStream = {
-  write(data: string): unknown
-  on(event: 'error', listener: (error: Error) => void): unknown
-  off(event: 'error', listener: (error: Error) => void): unknown
-}
-type CodexRpcCloseListener = (code: number | null, signal: NodeJS.Signals | null) => void
-
-export type CodexRpcRateLimitChild = {
-  stdin: RpcInputStream
-  stdout: RpcDataStream
-  stderr: RpcDataStream
-  on(event: 'error', listener: (error: Error) => void): unknown
-  on(event: 'close', listener: CodexRpcCloseListener): unknown
-  once(event: 'close', listener: CodexRpcCloseListener): unknown
-  off(event: 'error', listener: (error: Error) => void): unknown
-  off(event: 'close', listener: CodexRpcCloseListener): unknown
-}
-
-type CodexAppServerBaseOptions = {
-  child: CodexRpcRateLimitChild
-  codexCommand: string
-  initTimeoutMs: number
-  rpcTimeoutMs: number
-  signal?: AbortSignal
-  onSpawnError?: (error: Error) => void
-  onContact?: (contact: CodexProbeContact) => void
-  terminate: () => Promise<void>
-}
-
-type CodexAppServerRpcResult =
-  | { kind: 'ok'; result: unknown }
-  | { kind: 'rpc-error'; code: number; message: string; stderr: string }
-  | { kind: 'spawn-error'; error: Error; stderr: string }
-  | { kind: 'exit'; code: number | null; signal: NodeJS.Signals | null; stderr: string }
-  | { kind: 'timeout'; stderr: string }
-  | { kind: 'aborted' }
 
 function runCodexAppServerRequest(
   options: CodexAppServerBaseOptions & { method: string; params?: unknown }
@@ -182,6 +145,7 @@ function runCodexAppServerRequest(
               child.stdin.write(
                 `${JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} })}\n`
               )
+              options.beforeDispatch?.()
               requestId = sendRpc(options.method, options.params)
             } catch (error) {
               onStdinError(error instanceof Error ? error : new Error(String(error)))
@@ -282,11 +246,24 @@ export async function readCodexRateLimitsViaRpc(
 export async function consumeCodexResetCreditViaRpc(
   options: CodexAppServerBaseOptions & { idempotencyKey: string }
 ): Promise<CodexRateLimitResetOutcome> {
+  const dispatch: { refused: boolean; error?: unknown } = { refused: false }
   const response = await runCodexAppServerRequest({
     ...options,
+    beforeDispatch: () => {
+      try {
+        options.beforeDispatch?.()
+      } catch (error) {
+        dispatch.refused = true
+        dispatch.error = error
+        throw error
+      }
+    },
     method: 'account/rateLimitResetCredit/consume',
     params: { idempotencyKey: options.idempotencyKey }
   })
+  if (dispatch.refused) {
+    throw dispatch.error
+  }
   if (response.kind === 'ok') {
     return mapRpcConsumeOutcome(response.result)
   }

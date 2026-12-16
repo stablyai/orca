@@ -17,6 +17,10 @@ import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/us
 import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
 
 export type CodexAccountsApi = {
+  setAutoUseExpiringReset: (args: {
+    accountId: string
+    enabled: boolean
+  }) => Promise<CodexRateLimitAccountsState>
   list: () => Promise<CodexRateLimitAccountsState>
   add: (args?: {
     runtime?: 'host' | 'wsl'

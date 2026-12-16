@@ -7,22 +7,8 @@ import {
   normalizeClaudeAccountSelectionTarget,
   type NormalizedClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
-import type {
-  AntigravityTargetUsageRead,
-  ClaudeRateLimitResetResult,
-  ProviderRateLimits,
-  RateLimitRuntimeTarget,
-  RuntimeTargetUsageProvider,
-  RuntimeTargetUsageRead,
-  TargetUsageReadProvider,
-  UseClaudeResetGrantRequest
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  antigravityTargetUsageReadError,
-  executeAntigravityTargetUsageRead,
-  raceDeadline,
-  resolveNormalizedAntigravityTargetKey
-} from './antigravity-target-usage-read'
+import type * as usageTypes from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import * as antigravityUsage from './antigravity-target-usage-read'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
@@ -30,9 +16,12 @@ import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 const ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS = 10_000
 
-const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
+const PROVIDERS: readonly usageTypes.TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
 
-type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
+type ProviderRead = {
+  reading: usageTypes.ProviderRateLimits | null
+  readingAccountId?: string | null
+}
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
   private selectedHostClaudeAccountIdResolver: (() => string | null) | null = null
@@ -42,8 +31,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   }
 
   async useClaudeResetGrant(
-    options: UseClaudeResetGrantRequest
-  ): Promise<ClaudeRateLimitResetResult> {
+    options: usageTypes.UseClaudeResetGrantRequest
+  ): Promise<usageTypes.ClaudeRateLimitResetResult> {
     if (this.publicationStopped || this.claudeResetInFlight) {
       return { outcome: this.publicationStopped ? 'staleOffer' : 'failed' }
     }
@@ -92,18 +81,32 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     }
   }
 
+  async refreshCodexForExpiringReset(
+    target: usageTypes.RateLimitRuntimeTarget
+  ): Promise<usageTypes.RateLimitState> {
+    if (this.isSameCodexTarget(this.codexFetchTarget, target)) {
+      await this.fetchCodexOnly({ force: true })
+    }
+    return this.getState()
+  }
+
+  async refreshDeepSeek(): Promise<usageTypes.RateLimitState> {
+    await this.fetchDeepSeekOnly({ force: true })
+    return this.getState()
+  }
+
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
   async readUsageForRuntimeTarget(
-    target: RateLimitRuntimeTarget,
-    providers: readonly TargetUsageReadProvider[],
-    readSelection: () => Record<RuntimeTargetUsageProvider, string | null>,
+    target: usageTypes.RateLimitRuntimeTarget,
+    providers: readonly usageTypes.TargetUsageReadProvider[],
+    readSelection: () => Record<usageTypes.RuntimeTargetUsageProvider, string | null>,
     explicit = false
-  ): Promise<RuntimeTargetUsageRead> {
+  ): Promise<usageTypes.RuntimeTargetUsageRead> {
     // Why: the list arrives over IPC, so only known providers are read.
     const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
     const before = readSelection()
     const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
-    const readOne = (provider: TargetUsageReadProvider): Promise<ProviderRead> =>
+    const readOne = (provider: usageTypes.TargetUsageReadProvider): Promise<ProviderRead> =>
       this.readProviderForTarget(provider, target, signal, explicit).catch(
         (error): ProviderRead => ({
           reading: usageReadError(provider, error)
@@ -112,7 +115,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     // Each provider fails alone: one resolver's rejection must not discard the other's reading.
     const reads = await Promise.all(wanted.map(readOne))
     const after = readSelection()
-    const result: RuntimeTargetUsageRead = {}
+    const result: usageTypes.RuntimeTargetUsageRead = {}
     wanted.forEach((provider, index) => {
       const { reading, readingAccountId } = reads[index]
       // Why: the resolver's own account wins; otherwise only an unchanged selection proves whose reading it is.
@@ -132,8 +135,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   }
 
   private async readProviderForTarget(
-    provider: TargetUsageReadProvider,
-    target: RateLimitRuntimeTarget,
+    provider: usageTypes.TargetUsageReadProvider,
+    target: usageTypes.RateLimitRuntimeTarget,
     signal: AbortSignal,
     explicit: boolean
   ): Promise<ProviderRead> {
@@ -148,25 +151,9 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       return { reading: null }
     }
     if (provider === 'copilot') {
-      const combinedSignal = AbortSignal.any([signal, providerSignal])
-      const { readCopilotUsageForTarget } = await import('../providers/copilot/copilot-wsl-usage')
-      if (isBlocked()) {
-        return { reading: null, readingAccountId: null }
-      }
-      let reading: ProviderRateLimits | null
-      try {
-        // The deadline must cover the WSL running-state check as well as the distro/gh read.
-        reading =
-          (await raceDeadline(readCopilotUsageForTarget(target, combinedSignal), combinedSignal)) ??
-          null
-      } catch (error) {
-        if (providerSignal.aborted) {
-          return { reading: null, readingAccountId: null }
-        }
-        throw error
-      }
-      // Why null: Copilot has no Orca-managed accounts, so its reading is the target's System default.
-      return { reading: isBlocked() ? null : reading, readingAccountId: null }
+      const { readEnabledCopilotUsageForTarget } =
+        await import('../providers/copilot/copilot-wsl-usage')
+      return readEnabledCopilotUsageForTarget(target, signal, providerSignal, isBlocked)
     }
     return provider === 'claude'
       ? this.readClaudeUsageForTarget(
@@ -193,7 +180,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     const providerSignal = this.providerUsageAbortSignal('claude')
     const combinedSignal = AbortSignal.any([signal, providerSignal])
     const loaded = await Promise.all([
-      raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
+      antigravityUsage.raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
       import('../providers/claude/claude-active-usage-fetch')
     ]).catch((error: unknown) => {
       if (providerSignal.aborted) {
@@ -225,10 +212,10 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   ): Promise<ProviderRead> {
     const providerSignal = this.providerUsageAbortSignal('codex')
     const combinedSignal = AbortSignal.any([signal, providerSignal])
-    // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
+    // The deadline must cover the WSL probes, not just the fetch: antigravityUsage.raceDeadline rejects a hung one.
     let home: Awaited<ReturnType<typeof this.resolveCodexHome>> | undefined
     try {
-      home = await raceDeadline(this.resolveCodexHome(target), combinedSignal)
+      home = await antigravityUsage.raceDeadline(this.resolveCodexHome(target), combinedSignal)
     } catch (error) {
       if (providerSignal.aborted) {
         return { reading: null }
@@ -268,12 +255,14 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
 
   /** A WSL distro's Antigravity reading on its own lane; never switches this desktop's fetch target or publishes state. */
   async readAntigravityUsageForTarget(
-    target: RateLimitRuntimeTarget,
+    target: usageTypes.RateLimitRuntimeTarget,
     explicit = false
-  ): Promise<AntigravityTargetUsageRead> {
+  ): Promise<usageTypes.AntigravityTargetUsageRead> {
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       return {
-        reading: antigravityTargetUsageReadError(new Error('WSL is not available on this device.')),
+        reading: antigravityUsage.antigravityTargetUsageReadError(
+          new Error('WSL is not available on this device.')
+        ),
         accounts: []
       }
     }
@@ -289,12 +278,15 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       AbortSignal.timeout(ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS),
       providerSignal
     ])
-    const targetKey = await resolveNormalizedAntigravityTargetKey(target, resolveSignal)
+    const targetKey = await antigravityUsage.resolveNormalizedAntigravityTargetKey(
+      target,
+      resolveSignal
+    )
     if (isStoppedOrDisabled()) {
       return { reading: null, accounts: [] }
     }
     return this.antigravityTargetUsageReads.run(targetKey, explicit, (flightSignal) =>
-      executeAntigravityTargetUsageRead(
+      antigravityUsage.executeAntigravityTargetUsageRead(
         {
           target,
           targetKey,

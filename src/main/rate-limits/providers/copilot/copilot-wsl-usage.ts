@@ -1,3 +1,4 @@
+import { raceDeadline } from '../../service/antigravity-target-usage-read'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
@@ -157,4 +158,28 @@ export async function readCopilotUsageForTarget(
     throw new Error('No WSL distro was named for this Copilot usage read.')
   }
   return readWslCopilotUsage(distro, signal)
+}
+
+export async function readEnabledCopilotUsageForTarget(
+  target: RateLimitRuntimeTarget,
+  signal: AbortSignal,
+  providerSignal: AbortSignal,
+  isBlocked: () => boolean
+): Promise<{ reading: ProviderRateLimits | null; readingAccountId: null }> {
+  const combinedSignal = AbortSignal.any([signal, providerSignal])
+  if (isBlocked()) {
+    return { reading: null, readingAccountId: null }
+  }
+  let reading: ProviderRateLimits | null
+  try {
+    reading =
+      (await raceDeadline(readCopilotUsageForTarget(target, combinedSignal), combinedSignal)) ??
+      null
+  } catch (error) {
+    if (providerSignal.aborted) {
+      return { reading: null, readingAccountId: null }
+    }
+    throw error
+  }
+  return { reading: isBlocked() ? null : reading, readingAccountId: null }
 }

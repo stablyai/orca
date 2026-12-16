@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { SetCodexAutoUseExpiringResetParams } from '../../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { CodexAccountAddTarget } from '../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -63,6 +64,10 @@ export function registerCodexAccountHandlers(
   ipc.handle('codexAccounts:remove', (_event, args: { accountId: string }) =>
     codexAccounts.removeAccount(args.accountId)
   )
+  ipc.handle('codexAccounts:setAutoUseExpiringReset', (_event, raw: unknown) => {
+    const { accountId, enabled, policy } = SetCodexAutoUseExpiringResetParams.parse(raw)
+    return codexAccounts.setAutoUseExpiringReset(accountId, enabled, policy)
+  })
   ipc.handle(
     'codexAccounts:rename',
     (_event, args: { accountId: string; displayName: string | null }) =>

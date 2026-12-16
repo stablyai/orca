@@ -227,6 +227,7 @@ export async function consumeCodexRateLimitResetCreditFromBackend(
   options: {
     codexHomePath?: string | null
     idempotencyKey: string
+    beforeDispatch?: () => void
   },
   request: CodexBackendRequest
 ): Promise<CodexRateLimitResetOutcome> {
@@ -238,6 +239,7 @@ export async function consumeCodexRateLimitResetCreditFromBackend(
   if (!headers) {
     throw new Error('Codex not signed in')
   }
+  options.beforeDispatch?.()
   const response = await request(
     'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume',
     {
@@ -245,7 +247,8 @@ export async function consumeCodexRateLimitResetCreditFromBackend(
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ redeem_request_id: options.idempotencyKey }),
       signal
-    }
+    },
+    options.beforeDispatch
   )
   if (!response.ok) {
     await cancelUnreadResponseBody(response)

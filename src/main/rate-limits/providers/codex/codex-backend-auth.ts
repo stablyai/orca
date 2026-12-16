@@ -17,7 +17,11 @@ const LAUNCH_MARGIN_MS = 60 * 1000
 const PROACTIVE_EXPIRY_WINDOW_MS = 5 * 60 * 1000 + LAUNCH_MARGIN_MS
 const SCHEDULED_REFRESH_INTERVAL_MS = 8 * 24 * 60 * 60 * 1000 - LAUNCH_MARGIN_MS
 
-export type CodexBackendRequest = (url: string, init: RequestInit) => Promise<Response>
+export type CodexBackendRequest = (
+  url: string,
+  init: RequestInit,
+  beforeDispatch?: () => void
+) => Promise<Response>
 
 type CodexAuthFile = {
   OPENAI_API_KEY?: string | null
