@@ -401,7 +401,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
         if (disposed || sequence !== eventSequence) {
           return
         }
-        if (!isWindowVisible()) {
+        if (activation || !isWindowVisible()) {
           burstRefresh = null
           return
         }
@@ -409,7 +409,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
         retryTimer = setTimeout(() => {
           retryTimer = null
           burstRefresh = null
-          if (activation || disposed || sequence !== eventSequence || !isWindowVisible()) {
+          if (disposed || sequence !== eventSequence || !isWindowVisible()) {
             return
           }
           void refresh({ force: true, targets: [LOCAL_TARGET] })

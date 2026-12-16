@@ -58,3 +58,23 @@ it('publishes a pending activation alongside a new host without resampling skipp
     'environment:b:all': other
   })
 })
+
+it('publishes a fresh scan for the first URL after local PTY activation settles', async () => {
+  const onAdvertisedUrlChanged = vi.fn<typeof window.api.workspacePorts.onAdvertisedUrlChanged>(
+    () => () => {}
+  )
+  vi.stubGlobal('api', { ...window.api, workspacePorts: { onAdvertisedUrlChanged } })
+  const worktree = makeWorktree({ id: 'a::/a', repoId: 'a' })
+  useAppStore.setState({ worktreesByRepo: { a: [worktree] } })
+  const empty: WorkspacePortScanResult = { platform: 'linux', scannedAt: 1, ports: [] }
+  vi.mocked(runWorkspacePortScanForTarget).mockResolvedValue(empty)
+  await act(async () => {
+    render(<WorkspacePortScanner />)
+  })
+  const emit = onAdvertisedUrlChanged.mock.calls[0][0]
+  await act(async () => emit({ kind: 'first-local-pty' }))
+
+  vi.mocked(runWorkspacePortScanForTarget).mockResolvedValue({ ...empty, scannedAt: 2 })
+  await act(async () => emit({ worktreeId: worktree.id, port: 3000 }))
+  expect(useAppStore.getState().workspacePortScansByKey['local:all'].scannedAt).toBe(2)
+})
