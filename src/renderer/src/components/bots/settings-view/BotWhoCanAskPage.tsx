@@ -8,10 +8,18 @@ import { ACCOUNT_CONNECTORS } from '../bot-connectors'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useDiscordCard } from '../discord/BotDiscordCard'
 import { useGitHubCard } from '../github/BotGitHubCard'
+import { useLarkWhoCanAsk } from '../lark/use-lark-who-can-ask'
 import { useLinearCard } from '../linear/BotLinearCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
 
-type PeopleEntry = Extract<BotConnectorEntry, { kind: 'slack' | 'linear' | 'discord' | 'github' }>
+type PeopleEntry = Extract<
+  BotConnectorEntry,
+  { kind: 'slack' | 'linear' | 'discord' | 'github' | 'lark' }
+>
+
+function LarkPeople({ bot, entry }: { bot: Bot; entry: PeopleEntry & { kind: 'lark' } }) {
+  return <ConnectorPeople bot={bot} entry={entry} people={useLarkWhoCanAsk(bot, entry.lark)} />
+}
 
 function ConnectorPeople({
   bot,
@@ -84,7 +92,8 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
       entry.kind === 'slack' ||
       entry.kind === 'linear' ||
       entry.kind === 'discord' ||
-      entry.kind === 'github'
+      entry.kind === 'github' ||
+      entry.kind === 'lark'
   )
   if (entries.length === 0) {
     return <BotNoConnectors bot={bot} />
@@ -99,6 +108,8 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             return <LinearPeople key={entry.key} bot={bot} entry={entry} linear={entry.linear} />
           case 'discord':
             return <DiscordPeople key={entry.key} bot={bot} entry={entry} server={entry.discord} />
+          case 'lark':
+            return <LarkPeople key={entry.key} bot={bot} entry={entry} />
           case 'github':
             return (
               <GitHubPeople
