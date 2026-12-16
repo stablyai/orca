@@ -21,7 +21,7 @@ export function readUtf8CodePointAt(text: string, index: number): number {
   return (leadUnit - 0xd800) * 0x400 + (trailUnit - 0xdc00) + 0x10000
 }
 
-const NON_ASCII = /[^\x00-\x7f]/
+const NON_ASCII = /[\u0080-\uffff]/
 
 export function measureUtf8ByteLength(
   text: string,
@@ -56,10 +56,10 @@ const utf8Encoder = new TextEncoder()
 let utf8Scratch = new Uint8Array(0)
 
 function encodedPrefixLength(text: string, maxBytes: number): number {
-    if (utf8Scratch.length < maxBytes) {
-      const capacity = Math.min(MAX_UTF8_SCRATCH_BYTES, Math.max(maxBytes, utf8Scratch.length * 2))
-      utf8Scratch = new Uint8Array(capacity)
-    }
+  if (utf8Scratch.length < maxBytes) {
+    const capacity = Math.min(MAX_UTF8_SCRATCH_BYTES, Math.max(maxBytes, utf8Scratch.length * 2))
+    utf8Scratch = new Uint8Array(capacity)
+  }
   return utf8Encoder.encodeInto(text, utf8Scratch.subarray(0, maxBytes)).read
 }
 
@@ -85,6 +85,12 @@ export function clampUtf8TextTail(text: string, maxBytes: number): Utf8TextTail 
     return { text: '', bytes: 0 }
   }
 
+  if (maxBytes >= 128 && Number.isSafeInteger(maxBytes)) {
+    const tail = text.slice(-maxBytes)
+    if (!NON_ASCII.test(tail)) {
+      return { text: tail, bytes: tail.length }
+    }
+  }
   let start = text.length
   let bytes = 0
   while (start > 0) {
@@ -105,7 +111,9 @@ export function clampUtf8TextPrefix(text: string, maxBytes: number): string {
   if (!text || maxBytes <= 0) {
     return ''
   }
-  if (text.length * 3 <= maxBytes) return text
+  if (text.length * 3 <= maxBytes) {
+    return text
+  }
   if (maxBytes >= 128 && Number.isSafeInteger(maxBytes) && maxBytes <= MAX_UTF8_SCRATCH_BYTES) {
     return text.slice(0, encodedPrefixLength(text, maxBytes))
   }
@@ -125,9 +133,17 @@ export function clampUtf8TextPrefix(text: string, maxBytes: number): string {
 
 export function getUtf8ChunkEndIndex(text: string, startIndex: number, maxBytes: number): number {
   let bytes = 0
-  if (Number.isSafeInteger(startIndex) && startIndex >= 0 && startIndex < text.length &&
-      Number.isSafeInteger(maxBytes) && maxBytes >= 128 && maxBytes <= MAX_UTF8_SCRATCH_BYTES) {
-    if ((text.length - startIndex) * 3 <= maxBytes) return text.length
+  if (
+    Number.isSafeInteger(startIndex) &&
+    startIndex >= 0 &&
+    startIndex < text.length &&
+    Number.isSafeInteger(maxBytes) &&
+    maxBytes >= 128 &&
+    maxBytes <= MAX_UTF8_SCRATCH_BYTES
+  ) {
+    if ((text.length - startIndex) * 3 <= maxBytes) {
+      return text.length
+    }
     // One extra unit lets the encoder see pairs straddling the byte ceiling.
     const part = text.slice(startIndex, startIndex + maxBytes + 1)
     return startIndex + encodedPrefixLength(part, maxBytes)
