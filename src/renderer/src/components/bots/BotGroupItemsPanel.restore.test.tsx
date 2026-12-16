@@ -104,7 +104,6 @@ vi.mock('./items/BotItemsFilter', () => ({
   botItemChatName: () => 'chat'
 }))
 vi.mock('./items/BotItemsAllClear', () => ({ renderBotGroupItemsAllClear: () => null }))
-vi.mock('./items/use-bot-item-back-focus', () => ({ useBotItemBackFocus: () => {} }))
 vi.mock('@/components/right-sidebar/layout/right-sidebar-gutter-resize', () => ({
   useRightSidebarGutterResize: () => ({})
 }))

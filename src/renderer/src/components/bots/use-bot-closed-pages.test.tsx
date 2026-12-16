@@ -2,12 +2,15 @@
 import { Children } from 'react'
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { botRefKey } from '@/lib/bot-hosts'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { BOT_ITEM_NO_FILTER } from '../../../../shared/bots/bot-item-groups'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
-import { ClosedPageCancelled } from './items/bot-items-closed-pages'
+import { useBotItemReturnRow } from './items/use-bot-item-back-focus'
+import { ClosedPageCancelled, ClosedStep, closedOpening } from './items/bot-items-closed-pages'
 import { acquireActiveScopedBotItemsRead, KEPT_ITEM_LISTS } from './items/bot-items-kept-cache'
 import { useBotItemsShownList } from './items/use-bot-items-shown-list'
 import {
@@ -66,7 +69,10 @@ function mount(view: string, id = `closed-${++serial}`, initialChat = 'chat-home
   }
   const useGroup = (chatId: string) => {
     const session = useBotItemWalkSession(id)
-    const filter = session.current?.filters?.filter ?? { ...BOT_ITEM_NO_FILTER, botIds: [id] }
+    const filter = session.current?.filters?.filter ?? {
+      ...BOT_ITEM_NO_FILTER,
+      botIds: [botRefKey(bot)]
+    }
     const groupChatIds = session.current?.filters?.groupChatIds ?? [chatId]
     const { list, readers } = useBotGroupItems(members, filter, 10_000, () => groupChatIds)
     return { list, readers, walk: useFilteredBotItemWalk(list, session, { filter, groupChatIds }) }
@@ -338,7 +344,7 @@ it('cancels an old visible filter even after switching back to the same members'
   await land(page(1, 50))
   await land(page(151, 200, 500))
   const load = result.current.group.list.loadMoreClosed!
-  rerender([id])
+  rerender([botRefKey({ hostId: 'local', id })])
   rerender(null)
   await expect(load()).rejects.toBeInstanceOf(ClosedPageCancelled)
 })
@@ -355,7 +361,7 @@ it('counts and resolves a reassigned UID once, on the member with its newest ver
   await land(previous)
   expect(result.current.group.list.closedTotal).toBe(101)
   expect(result.current.group.shown).toHaveLength(99)
-  expect(result.current.group.botOfUid('uid-1')).toBe(members[0])
+  expect(result.current.group.ownerOfUid('uid-1')?.bot).toBe(members[0])
   const more = result.current.group.list.loadMoreClosed!()
   await Promise.resolve()
   const reassigned = page(151, 151, 51)
@@ -363,6 +369,127 @@ it('counts and resolves a reassigned UID once, on the member with its newest ver
   await land(reassigned)
   await land(page(151, 151, 51))
   expect((await more).items.filter((item) => item.uid === 'uid-151')).toEqual(reassigned.items)
-  expect(result.current.group.botOfUid('uid-151')).toBe(members[0])
+  expect(result.current.group.ownerOfUid('uid-151')?.bot).toBe(members[0])
   expect(result.current.group.list.closedTotal).toBe(100)
+})
+
+function tied(number: number, more = true): BotItemsListRead {
+  return {
+    items: [makeTestBotItem(number, { status: 'done', lastActivityAt: 900 })],
+    counts: { done: more ? 3 : 1 },
+    seenEventId: 'e1',
+    nextClosedCursor: more ? `900:${number}` : undefined
+  }
+}
+
+it('holds a tied #1 behind unloaded #50 both on screen and in a direct page', async () => {
+  const { result, readers } = pair()
+  render(readers)
+  await land({
+    ...tied(51),
+    items: Array.from({ length: 50 }, (_, i) => tied(100 - i).items[0]),
+    counts: { done: 52 }
+  })
+  await land(tied(1, false))
+  expect(result.current.group.list.groups.closed.at(-1)?.number).toBe(51)
+  const more = result.current.group.list.loadMoreClosed!()
+  await Promise.resolve()
+  await land({ ...tied(50), counts: { done: 52 } })
+  expect((await more).items.slice(-2).map((item) => item.number)).toEqual([51, 50])
+})
+
+it('blocks only at the highest stalled cursor, including the item number', () => {
+  const sources = [51, 1].map((number) => ({
+    key: String(number),
+    memberKey: String(number),
+    read: tied(number),
+    seenEventId: '',
+    landed: true
+  }))
+  const step = new ClosedStep(closedOpening(sources, new Set(), 1000), sources)
+  step.record('51', tied(51), tied(50))
+  step.record('1', tied(1), tied(1))
+  step.record('1', tied(1), tied(1))
+  expect(step.blocked).toBe(false)
+  step.record('51', tied(50), tied(49, false))
+  expect(step.blocked).toBe(true)
+})
+
+it.each(['success', 'failure'])(
+  'cancels a single-bot page %s across a Needs you round trip',
+  async (outcome) => {
+    const bot = makeTestBot({ id: `single-${++serial}` })
+    const { result, rerender } = renderHook(
+      (needsYou: boolean) =>
+        useBotItemsShownList(
+          bot,
+          null,
+          { ...BOT_ITEM_NO_FILTER, chatIds: ['chat-home'], needsYou },
+          1000,
+          ''
+        ),
+      { initialProps: false }
+    )
+    await land(page(1, 50))
+    const load = result.current.loadMoreClosed!
+    const cancelled = expect(load()).rejects.toBeInstanceOf(ClosedPageCancelled)
+    rerender(true)
+    rerender(false)
+    await act(async () => {
+      reads.shift()!(outcome === 'success' ? page(51, 100) : Promise.reject(new Error('old page')))
+      await cancelled
+    })
+    await expect(load()).rejects.toBeInstanceOf(ClosedPageCancelled)
+  }
+)
+
+it('waits for an exhausted member to land but ignores its later cursor when paging Next', async () => {
+  const { result, readers, members } = pair()
+  render(readers)
+  await land(page(51, 100, 101))
+  await land(page(1, 1, 1))
+  act(() => result.current.walk.open('uid-100'))
+  emitBotsChangedWindowEvent('local', { botIds: [members[1].id], kinds: ['items'] })
+  await land(page(1, 50, 100))
+  await act(async () => result.current.walk.step(1))
+  await land(page(101, 101, 101))
+  expect(result.current.walk.uid).toBe('uid-101')
+  expect(result.current.walk.failed).toBe(false)
+})
+
+it('keeps same-ID member filters and counts separate across hosts', async () => {
+  const local = makeTestBot({ id: `twin-${++serial}` })
+  const remote = stampBotHost('runtime:other', local)
+  const members = [local, remote]
+  const { result } = renderHook(() =>
+    useBotGroupItems(members, { botIds: [botRefKey(remote)], needsYou: false }, 1000, () => [
+      'chat-home'
+    ])
+  )
+  render(result.current.readers)
+  await land({ ...page(1, 1, 1), items: [makeTestBotItem(1)] })
+  await land({ ...page(2, 3, 3), items: [makeTestBotItem(2), makeTestBotItem(3)] })
+  expect(result.current.shown.map((item) => item.number)).toEqual([2, 3])
+  expect(result.current.openCounts.get(botRefKey(local))).toBe(1)
+  expect(result.current.openCounts.get(botRefKey(remote))).toBe(2)
+})
+
+it('resolves Back against the new thread scope only after its item read lands', async () => {
+  const members = [makeTestBot({ id: `return-${++serial}` })]
+  const { result, rerender } = renderHook(
+    (chat: string) => {
+      const group = useBotGroupItems(members, BOT_ITEM_NO_FILTER, 1000, () => [chat])
+      const back = useBotItemReturnRow(group.list.groups, group.itemsLanded)
+      return { group, back }
+    },
+    { initialProps: 'chat-home' }
+  )
+  const readers = render(result.current.group.readers)
+  await land(page(1, 8, 8))
+  rerender('new-thread')
+  readers.rerender(result.current.group.readers)
+  act(() => result.current.back.setTarget({ uid: 'uid-8', walk: null }))
+  expect(result.current.back.pending).toBe(true)
+  await land(page(1, 9, 9, 'new-thread'))
+  expect(result.current.back.focusUid).toBe('uid-8')
 })

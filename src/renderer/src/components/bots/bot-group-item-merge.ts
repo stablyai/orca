@@ -3,8 +3,10 @@ import type { BotItem } from '../../../../shared/bots/bot-items'
 import {
   botItemsNeedingOwner,
   groupBotsItems,
-  botItemsClosedInTimeOrder
+  botItemsClosedInTimeOrder,
+  type BotClosedRows
 } from '../../../../shared/bots/bot-item-groups'
+import type { ClosedStep } from './items/bot-items-closed-pages'
 import type { BotItemsShownList } from './items/use-bot-items-shown-list'
 
 export type OwnedItem = { bot: Bot; item: BotItem }
@@ -32,7 +34,7 @@ type GroupRead = {
   seenEventId: string | null
   list: Pick<
     BotItemsShownList,
-    'shown' | 'items' | 'staleDays' | 'closedTotal' | 'closedEnded' | 'closedEndAt'
+    'scoped' | 'shown' | 'items' | 'staleDays' | 'closedTotal' | 'closedEnded' | 'closedEnd'
   >
 }
 
@@ -51,7 +53,10 @@ export function uniqueGroupReads<T extends GroupRead>(reads: readonly T[], now: 
     const closed = dropped.filter((item) => item.status === 'done' || item.status === 'canceled')
     return {
       ...read,
-      needsYou: Math.max(0, read.needsYou - botItemsNeedingOwner(dropped, list.staleDays, now)),
+      // Everywhere uses the host's independent badge, which may already exclude these rows.
+      needsYou: list.scoped
+        ? read.needsYou - botItemsNeedingOwner(dropped, list.staleDays, now)
+        : read.needsYou,
       list: {
         ...list,
         items: list.items.filter(owns),
@@ -64,19 +69,18 @@ export function uniqueGroupReads<T extends GroupRead>(reads: readonly T[], now: 
 }
 
 /** A member's loaded Closed items as the filter shows them, and whether it has more pages. */
-export function memberClosed(read: GroupRead): {
-  closed: BotItem[]
-  more: boolean
-  endAt: number | null
-} {
+export function memberClosed(read: GroupRead): BotClosedRows {
   return {
     closed: read.list.shown.filter((item) => item.status === 'done' || item.status === 'canceled'),
     more: !read.list.closedEnded,
-    endAt: read.list.closedEndAt ?? null
+    end: read.list.closedEnd ?? null
   }
 }
 
-export function groupMemberItems(shownReads: readonly GroupRead[], now: number) {
+export function groupMemberItems(
+  shownReads: readonly (GroupRead & { scopeKey: string })[],
+  now: number
+) {
   const grouped = groupBotsItems(
     shownReads.map((read) => ({
       items: read.list.shown,
@@ -98,5 +102,9 @@ export function groupMemberItems(shownReads: readonly GroupRead[], now: number) 
       waitingClosed.add(item.uid)
     }
   }
-  return { groups: { ...grouped, closed }, waitingClosed }
+  const closedForStep = (step: ClosedStep) => {
+    const pages = shownReads.filter((read) => step.includes(read.scopeKey)).map(memberClosed)
+    return { items: botItemsClosedInTimeOrder(pages), more: pages.some((page) => page.more) }
+  }
+  return { groups: { ...grouped, closed }, waitingClosed, closedForStep }
 }

@@ -25,8 +25,8 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
         loadMoreClosed: () => (bot === paired ? left : remaining).promise
       }
     })),
-    memberClosed: () => ({ closed: [], more: true, endAt: null }),
-    currentScopes: () => members,
+    memberClosed: () => ({ closed: [], more: true, end: null }),
+    current: () => ({ memberScopes: members, owners: new Map() }),
     activeLoads,
     pagedOwners
   })
@@ -68,8 +68,11 @@ it('merges a page overlapping the refreshed member tail by UID', async () => {
         }
       }
     ],
-    memberClosed: () => ({ closed: [tail], more: true, endAt: 2 }),
-    currentScopes: () => new Map([[botRefKey(bot), botRefKey(bot)]]),
+    memberClosed: () => ({ closed: [tail], more: true, end: { at: 2, number: 51 } }),
+    current: () => ({
+      memberScopes: new Map([[botRefKey(bot), botRefKey(bot)]]),
+      owners: new Map()
+    }),
     activeLoads: new Set(),
     pagedOwners: new Map()
   })
@@ -97,8 +100,8 @@ it.each(['scope', 'lease', 'failure'])(
           loadMoreClosed: () => (bot === first ? settled : pending).promise
         }
       })),
-      memberClosed: () => ({ closed: [], more: true, endAt: null }),
-      currentScopes: () => scopes,
+      memberClosed: () => ({ closed: [], more: true, end: null }),
+      current: () => ({ memberScopes: scopes, owners: new Map() }),
       activeLoads: new Set(),
       pagedOwners
     })
@@ -119,3 +122,33 @@ it.each(['scope', 'lease', 'failure'])(
     expect(pagedOwners.size).toBe(0)
   }
 )
+
+it('excludes a stale Closed page when a hidden member reopens its UID during the load', async () => {
+  const old = makeTestBot()
+  const next = makeTestBot({ id: 'next' })
+  const stale = makeTestBotItem(9, { status: 'done' })
+  const newer = makeTestBotItem(9, { version: 2 })
+  const memberScopes = new Map([old, next].map((bot) => [botRefKey(bot), botRefKey(bot)]))
+  const owners = new Map()
+  const pagedOwners = new Map<string, PagedOwner>()
+  const page = runGroupClosedPageLoad({
+    shownReads: [
+      {
+        bot: old,
+        scopeKey: botRefKey(old),
+        list: {
+          items: [],
+          closedLive: () => true,
+          loadMoreClosed: async () => ({ items: [stale], more: false })
+        }
+      }
+    ],
+    memberClosed: () => ({ closed: [], more: true }),
+    current: () => ({ memberScopes, owners }),
+    activeLoads: new Set(),
+    pagedOwners
+  })
+  owners.set('uid-9', { bot: next, item: newer })
+  expect((await page).items).toEqual([])
+  expect(pagedOwners.has('uid-9')).toBe(false)
+})

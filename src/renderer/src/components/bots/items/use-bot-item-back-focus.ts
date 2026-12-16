@@ -1,7 +1,22 @@
 // Back from an item: its pane goes, and with it the focus. The row Back returns to takes focus as it mounts
 // or draws; until one does, or when no row can (every row filtered out or gone), the list's scroller holds it,
 // so keys still reach the panel rather than the page.
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
+import { botItemWalkReturnRow, type BotItemWalk } from '../../../../../shared/bots/bot-item-walk'
+
+type LeftItem = { uid: string; walk: BotItemWalk | null }
+
+/** Back releases the walk's opening chats. Choose the return row once the current chats have landed. */
+export function useBotItemReturnRow(groups: BotItemGroups, landed: boolean) {
+  const [target, setTarget] = useState<LeftItem | string | null>(null)
+  const pending = target !== null && typeof target !== 'string'
+  if (pending && landed) {
+    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id].map((item) => item.uid))
+    setTarget(botItemWalkReturnRow(target.walk, target.uid, listed))
+  }
+  return { focusUid: pending ? null : target, pending, setTarget }
+}
 
 export function useBotItemBackFocus(
   paneShown: boolean,

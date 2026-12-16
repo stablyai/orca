@@ -122,16 +122,21 @@ export function appendBotItemsClosedPage(
   }
 }
 
+export type BotItemPlace = { at: number; number: number }
+
+/** Positive when a is newer than b in the host's Closed order. */
+export function compareBotItemPlaces(a: BotItemPlace, b: BotItemPlace): number {
+  return a.at - b.at || a.number - b.number
+}
+
 /** A Closed cursor's place: `at:number` of the last row before it. */
-export function botItemCursorPlace(
-  cursor: string | null | undefined
-): { at: number; number: number } | null {
+export function botItemCursorPlace(cursor: string | null | undefined): BotItemPlace | null {
   const [at, number] = (cursor ?? '').split(':').map(Number)
   return Number.isFinite(at) && Number.isFinite(number) ? { at: at!, number: number! } : null
 }
 
 /** At or above the place in Closed order (newest activity first, then highest number). */
-export function botItemReaches(item: BotItem, place: { at: number; number: number }): boolean {
+export function botItemReaches(item: BotItem, place: BotItemPlace): boolean {
   return (
     item.lastActivityAt > place.at ||
     (item.lastActivityAt === place.at && item.number >= place.number)

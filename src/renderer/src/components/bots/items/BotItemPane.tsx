@@ -7,6 +7,8 @@ import { flushSync } from 'react-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
+import type { BotItemViewGroup } from '../bot-group-item-owner'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -38,12 +40,14 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
+  group,
   named = false
 }: {
   bot: Bot
   uid: string
   /** The item's list row: its header shows from it while the item reads. */
   listed?: BotItem
+  group?: BotItemViewGroup
   walk: BotItemWalkState
   offline: boolean
   onBack: () => void
@@ -54,7 +58,8 @@ export function BotItemPane({
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
         <BotItemView
-          key={uid}
+          key={`${botRefKey(bot)}\0${uid}`}
+          group={group}
           bot={bot}
           uid={uid}
           listed={listed}

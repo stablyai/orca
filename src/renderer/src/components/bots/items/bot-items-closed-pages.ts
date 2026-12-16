@@ -1,12 +1,22 @@
 import { translate } from '@/i18n/i18n'
 import { isBotItemUnseen, sortBotItemRows } from '../../../../../shared/bots/bot-item-groups'
-import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/bot-item-merge'
+import {
+  botItemCursorPlace,
+  botItemReaches,
+  compareBotItemPlaces,
+  type BotItemPlace
+} from '../../../../../shared/bots/bot-item-merge'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 
 export class ClosedPageCancelled extends Error {}
 
-export type BotItemsClosedPage = { items: readonly BotItem[]; more: boolean }
+export type BotItemsClosedPage = {
+  items: readonly BotItem[]
+  more: boolean
+  /** Full member result before projecting the newly loaded Closed rows. */
+  read?: BotItemsListRead
+}
 export type ClosedSource = {
   key: string
   memberKey: string
@@ -57,12 +67,7 @@ function advances(from: BotItemsListRead, to: BotItemsListRead): boolean {
   }
   const start = botItemCursorPlace(cursor)
   const end = botItemCursorPlace(next)
-  return (
-    !next ||
-    Boolean(
-      start && end && (start.at > end.at || (start.at === end.at && start.number > end.number))
-    )
-  )
+  return !next || Boolean(start && end && compareBotItemPlaces(start, end) > 0)
 }
 
 export type ClosedOpening = {
@@ -70,7 +75,8 @@ export type ClosedOpening = {
     string,
     {
       memberKey: string
-      end: ReturnType<typeof botItemCursorPlace>
+      end: BotItemPlace | null
+      contributes: boolean
       seenEventId: string
     }
   >
@@ -87,7 +93,15 @@ export function closedOpening(
     sources: new Map(
       sources.map(({ key, memberKey, read, seenEventId }) => [
         key,
-        { memberKey, end: botItemCursorPlace(read?.nextClosedCursor), seenEventId }
+        {
+          memberKey,
+          end: botItemCursorPlace(read?.nextClosedCursor),
+          contributes: Boolean(
+            read?.nextClosedCursor ||
+            read?.items.some((item) => isClosed(item) && waiting.has(item.uid))
+          ),
+          seenEventId
+        }
       ])
     ),
     waiting,
@@ -127,14 +141,14 @@ export class ClosedStep {
     sources: readonly ClosedSource[]
   ) {
     for (const { key, read } of sources) {
-      if (read) {
+      if (read && this.includes(key)) {
         this.include(key, read)
       }
     }
   }
 
   includes(key: string): boolean {
-    return this.opening.sources.has(key) && !this.departed.has(key)
+    return !!this.opening.sources.get(key)?.contributes && !this.departed.has(key)
   }
 
   remove(key: string): void {
@@ -148,22 +162,26 @@ export class ClosedStep {
   }
 
   get blocked(): boolean {
-    let cutoff = -Infinity
-    let stalled = -Infinity
+    let cutoff: BotItemPlace | null = null
+    let blocked = false
     for (const [key, read] of this.pages) {
-      if (read.nextClosedCursor) {
-        const at = botItemCursorPlace(read.nextClosedCursor)?.at ?? Infinity
-        cutoff = Math.max(cutoff, at)
-        if (this.exhausted(key)) {
-          stalled = Math.max(stalled, at)
-        }
+      if (!read.nextClosedCursor) {
+        continue
+      }
+      const end = botItemCursorPlace(read.nextClosedCursor) ?? { at: Infinity, number: Infinity }
+      const order = cutoff ? compareBotItemPlaces(end, cutoff) : 1
+      if (order > 0) {
+        cutoff = end
+        blocked = this.exhausted(key)
+      } else if (order === 0 && this.exhausted(key)) {
+        blocked = true
       }
     }
-    return stalled > -Infinity && stalled === cutoff
+    return blocked
   }
 
   record(key: string, before: BotItemsListRead, after: BotItemsListRead): void {
-    if (this.departed.has(key)) {
+    if (!this.includes(key)) {
       return
     }
     if (!after.nextClosedCursor || advances(before, after)) {
@@ -214,7 +232,9 @@ export function createClosedPages(reader: ClosedReader) {
 
   const request = async (): Promise<BotItemsListRead> => {
     try {
-      const after = await reader.readMore()
+      const after = await reader.readMore().catch((error: unknown) => {
+        throw live() ? error : new ClosedPageCancelled()
+      })
       if (!live()) {
         throw new ClosedPageCancelled()
       }
@@ -262,7 +282,7 @@ export function createClosedPages(reader: ClosedReader) {
         const items = after.items.filter(
           (item) => isClosed(item) && !before.has(item.uid) && (!end || !botItemReaches(item, end))
         )
-        return { items, more: Boolean(after.nextClosedCursor) }
+        return { items, more: Boolean(after.nextClosedCursor), read: after }
       }
       return {
         pendingClosed: () => {

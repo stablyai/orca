@@ -439,7 +439,7 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
     })
   ])
 
-  // N2(a): a newly paged Closed item resolves to its read's host, not the later paired twin in botById.
+  // N2(a): a newly paged Closed item resolves to its read's host, not the later paired twin.
   const localPagedClosed = makeTestBotItem(3, {
     uid: 'item-local-closed',
     status: 'done',
@@ -455,7 +455,7 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
     resolve({ items: [localPagedClosed], counts: { working: 1, done: 1 }, seenEventId: 'e1' })
   }
   await pagePromise
-  expect(current.botOfUid('item-local-closed')?.hostId).toBe('local')
+  expect(current.ownerOfUid('item-local-closed')?.bot.hostId).toBe('local')
 })
 
 function closedRow(botId: string, number: number, lastActivityAt = 1000 - number) {
@@ -623,7 +623,11 @@ it.each(['during', 'after'])(
     await act(async () => {
       result.current.retry()
       landClosed(id, closedRows(id, 51), 150, '900:100')
-      expect(await interrupted).toEqual({ items: [], more: true })
+      expect(await interrupted).toMatchObject({
+        items: [],
+        more: true,
+        read: { nextClosedCursor: '900:100' }
+      })
     })
     if (when === 'after') {
       expect(result.current.list.pendingClosed()).toEqual([])

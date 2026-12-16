@@ -174,7 +174,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
-          key={id}
+          key={id === 'closed' && !props.closedTotal ? 'empty-closed' : id}
           id={id}
           {...props}
           owner={owner}

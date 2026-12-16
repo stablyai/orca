@@ -18,6 +18,7 @@ import {
   missingClosedReads,
   ClosedPageCancelled,
   ClosedStep,
+  type BotItemsClosedPage,
   type ClosedOpening,
   type ClosedSource
 } from './bot-items-closed-pages'
@@ -58,7 +59,7 @@ export type BotItemWalkState = {
   open: (uid: string) => void
   step: (direction: 1 | -1) => void
   retry: () => void
-  markGone: (uid: string) => void
+  markGone: (uid: string, gone?: boolean) => void
   /** Closes the item; returns what it left, for Back's focus. */
   close: () => { uid: string; walk: BotItemWalk | null } | null
 }
@@ -67,6 +68,8 @@ export type BotItemWalkState = {
 export type BotItemWalkList = Pick<BotItemsShownList, 'groups' | 'closedTotal' | 'closedEnded'> & {
   /** Loaded group rows awaiting another member's page to settle their order. */
   waitingClosed?: ReadonlySet<string>
+  /** Recompute the merged cutoff using only members that can extend this walk. */
+  closedForStep?: (step: ClosedStep) => BotItemsClosedPage
   pendingClosed?: BotItemsShownList['pendingClosed']
   closedSources?: readonly ClosedSource[]
   memberKeys?: ReadonlySet<string>
@@ -167,8 +170,9 @@ export function useFilteredBotItemWalk(
         return
       }
       const pageStep = new ClosedStep(opening, list.closedSources ?? [])
-      const loaded = pageStep.ordered(list.groups.closed)
-      let read = botItemWalkExtend(walk, loaded, list.closedEnded)
+      const initial = list.closedForStep?.(pageStep)
+      const loaded = pageStep.ordered(initial?.items ?? list.groups.closed)
+      let read = botItemWalkExtend(walk, loaded, initial ? !initial.more : list.closedEnded)
       let next = botItemWalkStep(read, uid, direction)
       while (next?.kind === 'page') {
         if (!list.loadMoreClosed || pageStep.blocked) {
@@ -231,10 +235,16 @@ export function useFilteredBotItemWalk(
     },
     // A functional update, like a step's page landing: the two apply in order over one state, whichever
     // comes first.
-    markGone: (uid) =>
-      setCurrent((prev) =>
-        prev?.uid !== uid ? prev : prev.restored ? null : prev.gone ? prev : { ...prev, gone: true }
-      ),
+    markGone: (uid, gone = true) =>
+      setCurrent((prev) => {
+        if (prev?.uid !== uid) {
+          return prev
+        }
+        if (gone && prev.restored) {
+          return null
+        }
+        return prev.gone === gone ? prev : { ...prev, gone }
+      }),
     close: () => {
       const left = current ? { uid: current.uid, walk: current.walk } : null
       settle(null)

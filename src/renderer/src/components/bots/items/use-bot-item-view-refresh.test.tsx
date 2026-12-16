@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
@@ -8,6 +11,8 @@ import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 type Page = { item: BotItem; events: []; earlierCursor: null }
 const showBotItem = vi.hoisted(() => vi.fn<() => Promise<Page>>())
 vi.mock('./use-bot-items', () => ({ showBotItem }))
+const lookup = vi.hoisted(() => vi.fn<() => Promise<Page>>())
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: lookup }))
 
 afterEach(cleanup)
 
@@ -32,4 +37,46 @@ it('stays unrefreshed while a change that arrived during the first read is still
   await act(async () => reads[1]!(page('After the ask')))
   expect(result.current.item?.title).toBe('After the ask')
   expect(result.current.refreshed).toBe(true)
+})
+
+const missing = new RuntimeRpcCallError({
+  id: 'show',
+  ok: false,
+  error: { code: 'not_found', message: 'No such item' }
+})
+
+it('follows a reassignment on another member host before declaring an item deleted', async () => {
+  const old = makeTestBot()
+  const next = stampBotHost('runtime:away', old)
+  const item = makeTestBotItem(42, { version: 2, owner: { botId: next.id, name: next.name } })
+  const page: Page = { item, events: [], earlierCursor: null }
+  showBotItem.mockRejectedValueOnce(missing).mockResolvedValueOnce(page)
+  lookup.mockRejectedValueOnce(missing).mockResolvedValueOnce(page)
+  let owner = old
+  const { result, rerender } = renderHook(() =>
+    useBotItemView(owner, item.uid, undefined, {
+      members: [old, next],
+      onResolved: (found) => {
+        owner = found.bot
+      }
+    })
+  )
+  await act(async () => {})
+  expect(owner.hostId).toBe('runtime:away')
+  expect(result.current.deleted).toBe(false)
+  await act(async () => rerender())
+  expect(result.current.item?.version).toBe(2)
+  expect(result.current.deleted).toBe(false)
+})
+
+it('clears a previous deletion after a confirmed re-read', async () => {
+  const item = makeTestBotItem(43)
+  showBotItem
+    .mockRejectedValueOnce(missing)
+    .mockResolvedValueOnce({ item, events: [], earlierCursor: null })
+  const { result } = renderHook(() => useBotItemView(bot, item.uid))
+  await act(async () => {})
+  expect(result.current.deleted).toBe(true)
+  await act(async () => rereadBotItemView(bot, item.uid))
+  expect(result.current.deleted).toBe(false)
 })

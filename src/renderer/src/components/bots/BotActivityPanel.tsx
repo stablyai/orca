@@ -77,12 +77,12 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   const bot = useBotForWorkspace(workspaceId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
   if (group) {
-    return <BotGroupItemsPanel key={group.id} group={group} />
+    return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={bot.id} bot={bot} />
+  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */

@@ -40,6 +40,7 @@ import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-i
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
+import type { BotItemViewGroup } from '../bot-group-item-owner'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
@@ -62,6 +63,7 @@ export function BotItemView({
   bot,
   uid,
   listed,
+  group,
   takeFocus,
   commentRef,
   nav,
@@ -72,6 +74,7 @@ export function BotItemView({
   bot: Bot
   uid: string
   listed?: BotItem
+  group?: BotItemViewGroup
   commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
   takeFocus?: () => boolean
@@ -80,12 +83,11 @@ export function BotItemView({
   /** Called once, when the item first shows. */
   onShown?: (item: BotItem) => void
   onLoading?: () => (() => void) | undefined
-  onGone?: (uid: string) => void
+  onGone?: (uid: string, gone: boolean) => void
 }): React.JSX.Element {
-  const view = useBotItemView(bot, uid, listed)
+  const view = useBotItemView(bot, uid, listed, group, onGone)
   const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
-  useEffect(() => void (deleted && onGone?.(uid)), [deleted, onGone, uid])
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
   useEffect(() => {

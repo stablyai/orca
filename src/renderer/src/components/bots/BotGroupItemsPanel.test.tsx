@@ -107,8 +107,10 @@ vi.mock('./use-bot-group-items', () => ({
       needChatOf: () => ({ chatId: null, chat: null }),
       botOf: () => first,
       // The planned row is the paired member's while it's read; older closed items aren't loaded.
-      botOfUid: (uid: string) =>
-        uid === planned.uid ? (shown.find((bot) => bot.id === 'p') ?? null) : null,
+      ownerOfUid: (uid: string) => {
+        const bot = shown.find((bot) => bot.id === 'p')
+        return uid === planned.uid && bot ? { bot, item: planned } : null
+      },
       seenOf: () => 'e10',
       list: {
         groups: {

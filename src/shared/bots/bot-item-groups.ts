@@ -2,6 +2,7 @@
 // Closed. Rows changed since the owner last opened the tab come first, then the latest change; Snoozed,
 // soonest back first.
 import type { BotItemsStale } from '../bot-types'
+import { botItemReaches, compareBotItemPlaces, type BotItemPlace } from './bot-item-merge'
 import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
@@ -193,26 +194,34 @@ export function sortBotItemRows(
   )
 }
 
-/** Several bots' loaded Closed items as one list in time order, newest first. Each bot pages its own,
- *  so an item older than the loaded end of a bot with more pages waits: that bot's next page may hold
- *  newer ones. `more`: the bot has Closed pages not read yet; `endAt`: its loaded end's last activity,
- *  when known (else its oldest loaded item's). */
-export function botItemsClosedInTimeOrder(
-  bots: readonly { closed: readonly BotItem[]; more: boolean; endAt?: number | null }[]
-): BotItem[] {
-  const tails = bots.flatMap(({ closed, more, endAt }) =>
-    !more
-      ? []
-      : endAt != null
-        ? [endAt]
-        : closed.length > 0
-          ? [Math.min(...closed.map((item) => item.lastActivityAt))]
-          : []
-  )
-  const cutoff = tails.length > 0 ? Math.max(...tails) : -Infinity
+export type BotClosedRows = {
+  closed: readonly BotItem[]
+  more: boolean
+  end?: BotItemPlace | null
+}
+
+/** A member's next page may precede any row below its cursor, including ties on activity. */
+export function botItemsClosedInTimeOrder(bots: readonly BotClosedRows[]): BotItem[] {
+  let cutoff: BotItemPlace | null = null
+  for (const bot of bots) {
+    if (!bot.more) {
+      continue
+    }
+    let end = bot.end
+    if (!end) {
+      for (const item of bot.closed) {
+        if (!end || !botItemReaches(item, end)) {
+          end = { at: item.lastActivityAt, number: item.number }
+        }
+      }
+    }
+    if (end && (!cutoff || compareBotItemPlaces(end, cutoff) > 0)) {
+      cutoff = end
+    }
+  }
   return bots
     .flatMap(({ closed }) => closed)
-    .filter((item) => item.lastActivityAt >= cutoff)
+    .filter((item) => !cutoff || botItemReaches(item, cutoff))
     .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt || b.number - a.number)
 }
 

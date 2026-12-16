@@ -1,17 +1,18 @@
 // One item as its view shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole.
 // It paints at once from the list's row or the last read of it, then reads what changed since.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { BotRef } from '@/lib/bot-hosts'
+import { findGroupItemOwner, type BotItemViewGroup } from '../bot-group-item-owner'
+import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
 import {
   addBotItemViewReread,
   rereadBotItemViews
 } from '../../../../../shared/bots/bot-item-view-rereads'
-import { showBotItem } from './use-bot-items'
+import { showBotItem, type BotItemShow } from './use-bot-items'
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -58,7 +59,14 @@ export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
 }
 
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */
-export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
+export function useBotItemView(
+  bot: BotRef,
+  uid: string,
+  listed?: BotItem,
+  group?: BotItemViewGroup,
+  onGone?: (uid: string, gone: boolean) => void
+): BotItemViewRead {
+  const currentGroup = useEffectEvent(() => group)
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -69,6 +77,12 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const [failed, setFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
+  const reportGone = useEffectEvent((gone: boolean) => onGone?.(uid, gone))
+  useEffect(() => {
+    if (deleted || refreshed) {
+      reportGone(deleted)
+    }
+  }, [deleted, refreshed])
   const [attempt, setAttempt] = useState(0)
   const current = useRef<Loaded | null>(null)
   useLayoutEffect(() => {
@@ -93,12 +107,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
           if (live) {
-            setLoaded({
-              item: page.item,
-              events: page.events,
-              earlierCursor: page.earlierCursor ?? null,
-              eventsRead: true
-            })
+            setLoaded(loadedPage(page))
           }
         } else {
           // Changes since: only the events after the newest one shown.
@@ -120,6 +129,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
         if (live) {
           setFailed(false)
+          setDeleted(false)
           // Why: a change during this read is read next; until then this read may be stale.
           if (!again) {
             setRefreshed(true)
@@ -127,12 +137,27 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
       } catch (error) {
         if (live && isItemGone(error)) {
-          setDeleted(true)
-        } else {
-          console.warn('[bots] items: reading an item failed', error)
-          if (live) {
-            setFailed(true)
+          const members = currentGroup()?.members
+          const owner = members
+            ? await findGroupItemOwner(members, uid).catch(() => undefined)
+            : null
+          if (live && !again) {
+            if (owner === undefined) {
+              setFailed(true)
+            } else if (owner === null) {
+              setDeleted(true)
+            } else if (isSameBot(ref, owner.bot)) {
+              setLoaded(loadedPage(owner))
+              setFailed(false)
+              setDeleted(false)
+              setRefreshed(true)
+            } else {
+              currentGroup()?.onResolved(owner)
+            }
           }
+        } else if (live) {
+          console.warn('[bots] items: reading an item failed', error)
+          setFailed(true)
         }
       }
       // After the catch, so no error skips it (no finally: the React Compiler can't take one).
@@ -189,6 +214,15 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     deleted,
     loadEarlier,
     retry: () => setAttempt((value) => value + 1)
+  }
+}
+
+function loadedPage(page: BotItemShow): Loaded {
+  return {
+    item: page.item,
+    events: page.events,
+    earlierCursor: page.earlierCursor ?? null,
+    eventsRead: true
   }
 }
 

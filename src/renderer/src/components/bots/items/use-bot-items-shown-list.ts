@@ -23,6 +23,7 @@ import {
 } from './use-bot-items'
 import {
   createClosedPages,
+  NO_CLOSED_READER,
   type BotItemsClosedPage,
   type ClosedSource,
   type ClosedStep
@@ -54,8 +55,8 @@ export type BotItemsShownList = {
   pendingClosed: () => readonly Promise<BotItemsClosedPage>[]
   /** Every Closed item this list counts is loaded. */
   closedEnded: boolean
-  /** The last activity of the loaded Closed end, while more pages remain. */
-  closedEndAt?: number | null
+  /** The host's last loaded Closed position, while more pages remain. */
+  closedEnd: ReturnType<typeof botItemCursorPlace>
 }
 
 export function useBotItemsShownList(
@@ -102,17 +103,24 @@ export function useBotItemsShownGroups(
   const cursor = read?.nextClosedCursor ?? null
   const { hostId, id } = bot
   const { readMore, snapshot, live } = chatRead
+  const { needsYou } = filter
+  const closedEnd = useMemo(
+    () => (needsYou ? null : botItemCursorPlace(cursor)),
+    [needsYou, cursor]
+  )
   const pages = useMemo(
     () =>
       createClosedPages(
-        filtered
-          ? { readMore, snapshot, live }
-          : {
-              readMore: () => readMoreBotItems({ hostId, id }),
-              snapshot: () => botItemsReadSnapshot({ hostId, id })
-            }
+        needsYou
+          ? NO_CLOSED_READER
+          : filtered
+            ? { readMore, snapshot, live }
+            : {
+                readMore: () => readMoreBotItems({ hostId, id }),
+                snapshot: () => botItemsReadSnapshot({ hostId, id })
+              }
       ),
-    [filtered, readMore, snapshot, live, hostId, id]
+    [needsYou, filtered, readMore, snapshot, live, hostId, id]
   )
   useLayoutEffect(() => pages.mount(), [pages])
   const landed = state?.landed ?? (filtered ? chatRead.landed : !!read)
@@ -156,7 +164,7 @@ export function useBotItemsShownGroups(
     loadMoreClosed: filter.needsYou || !cursor ? null : loadMore,
     pendingClosed,
     closedEnded: filter.needsYou || (read !== null && !cursor),
-    closedEndAt: filter.needsYou ? null : (botItemCursorPlace(cursor)?.at ?? null)
+    closedEnd
   }
 }
 
