@@ -1,11 +1,15 @@
 import { join } from 'node:path'
-import { existsSync, lstatSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { realpath, readdir, stat } from 'node:fs/promises'
 import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../codex/configuration/homes/codex-home-paths'
-import { getCodexAccountHomeSessionDirectories } from '../codex/history/rollouts/codex-account-home-discovery'
+import {
+  getCodexAccountHomeSessionDirectories,
+  getCodexHomeSessionDirectories
+} from '../codex/history/rollouts/codex-account-home-discovery'
+import { isCodexSessionRolloutFileName } from '../codex/history/rollouts/codex-session-file-listing'
 import { listGuestCodexAccountHomes } from '../codex-accounts/managed-homes/guest-codex-account-homes'
 import { getLegacyCopiedCodexSessionBridgeScanPreference } from '../codex/history/bridges/codex-session-bridge'
 import { normalizeFsPath } from '../usage/worktree-attribution/usage-path-comparison'
@@ -48,7 +52,7 @@ async function walkJsonlFiles(
       appendDiscoveredFiles(files, await walkJsonlFiles(fullPath, progress))
       continue
     }
-    if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+    if (entry.isFile() && isCodexSessionRolloutFileName(entry.name)) {
       files.push(fullPath)
     }
   }
@@ -68,24 +72,18 @@ export function getCodexSessionsDirectory(): string {
   return join(getOrcaManagedCodexHomePath(), 'sessions')
 }
 
-function ownedSessionsDirectory(home: string): string[] {
-  const sessionsPath = join(home, 'sessions')
-  try {
-    // Why: a redirected sessions root could make usage scan unrelated, unbounded trees.
-    return lstatSync(sessionsPath).isDirectory() ? [sessionsPath] : []
-  } catch {
-    return []
-  }
-}
-
 export function getCodexSessionDirectories(): string[] {
-  // Include runtime, system and account homes to avoid undercounting multi-account usage.
+  const managedHome = getOrcaManagedCodexHomePath()
+  const systemHome = getSystemCodexHomePath()
+  // Include runtime, system and account homes, active and archived, to avoid undercounting usage.
   return [
-    getCodexSessionsDirectory(),
-    join(getSystemCodexHomePath(), 'sessions'),
+    join(managedHome, 'sessions'),
+    join(managedHome, 'archived_sessions'),
+    join(systemHome, 'sessions'),
+    join(systemHome, 'archived_sessions'),
     ...getCodexAccountHomeSessionDirectories(),
     // Homes a paired desktop's chosen Codex accounts run in on this host.
-    ...listGuestCodexAccountHomes().flatMap(ownedSessionsDirectory)
+    ...listGuestCodexAccountHomes().flatMap(getCodexHomeSessionDirectories)
   ].filter((dirPath, index, allDirPaths) => allDirPaths.indexOf(dirPath) === index)
 }
 

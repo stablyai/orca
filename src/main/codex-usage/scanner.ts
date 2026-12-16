@@ -1,3 +1,4 @@
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import {
   getLegacySourceSkipBytesByPath,
@@ -57,59 +58,74 @@ export async function scanCodexUsageFiles(
   )
 
   const readBytesByPath = new Map<string, number>()
+  const unavailablePaths = new Set<string>()
   const reusedByPath = new Map<string, CodexUsagePersistedFile>()
   const resumeByPath = new Map<string, CodexRolloutResumePlan>()
   const pathsToParse: string[] = []
   const STAT_BATCH_SIZE = 16
   for (let start = 0; start < files.length; start += STAT_BATCH_SIZE) {
     const batch = files.slice(start, start + STAT_BATCH_SIZE)
-    const infos = await Promise.all(batch.map((filePath) => getProcessedFileInfo(filePath)))
+    const infos = await Promise.all(
+      batch.map((filePath) =>
+        getProcessedFileInfo(filePath).catch((error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            return null
+          }
+          throw error
+        })
+      )
+    )
     for (let i = 0; i < batch.length; i += 1) {
       const filePath = batch[i]
       const fileInfo = infos[i]
       const legacySourceSkipBytes = legacySourceSkipBytesByPath.get(filePath) ?? 0
-      const previous = previousByPath.get(filePath)
-      const mustReclaimDeferred = lostOwnerPath && previous?.hasDeferredClaims !== false
-      // Reuse and resume both build on the cached projections, so a record missing them is reparsed.
-      const hasReusableRecord =
-        previous &&
-        typeof previous.ctimeMs === 'number' &&
-        (typeof previous.physicalFileId === 'string' || previous.physicalFileId === null) &&
-        Array.isArray(previous.sessions) &&
-        Array.isArray(previous.dailyAggregates)
-      const canReuse =
-        !mustReclaimDeferred &&
-        legacySourceSkipBytes === 0 &&
-        previous &&
-        hasReusableRecord &&
-        previous.mtimeMs === fileInfo.mtimeMs &&
-        previous.size === fileInfo.size &&
-        previous.ctimeMs === fileInfo.ctimeMs &&
-        previous.physicalFileId === fileInfo.physicalFileId &&
-        Array.isArray(previous.ownedEventKeys) &&
-        typeof previous.hasDeferredClaims === 'boolean'
-      if (canReuse) {
-        reusedByPath.set(filePath, previous)
+      if (!fileInfo) {
+        // A rollout archived or restored between discovery and stat is scanned from its new root.
+        unavailablePaths.add(filePath)
       } else {
-        // Resume growing rollouts; reclaims and legacy suffix parses require fresh context.
-        if (
+        const previous = previousByPath.get(filePath)
+        const mustReclaimDeferred = lostOwnerPath && previous?.hasDeferredClaims !== false
+        // Reuse and resume both build on the cached projections, so a record missing them is reparsed.
+        const hasReusableRecord =
+          previous &&
+          typeof previous.ctimeMs === 'number' &&
+          (typeof previous.physicalFileId === 'string' || previous.physicalFileId === null) &&
+          Array.isArray(previous.sessions) &&
+          Array.isArray(previous.dailyAggregates)
+        const canReuse =
           !mustReclaimDeferred &&
           legacySourceSkipBytes === 0 &&
           previous &&
           hasReusableRecord &&
-          fileInfo.size > previous.size
-        ) {
-          const state = await resolveCodexRolloutResume(filePath, previous)
-          if (state) {
-            resumeByPath.set(filePath, { state, previous })
+          previous.mtimeMs === fileInfo.mtimeMs &&
+          previous.size === fileInfo.size &&
+          previous.ctimeMs === fileInfo.ctimeMs &&
+          previous.physicalFileId === fileInfo.physicalFileId &&
+          Array.isArray(previous.ownedEventKeys) &&
+          typeof previous.hasDeferredClaims === 'boolean'
+        if (canReuse) {
+          reusedByPath.set(filePath, previous)
+        } else {
+          // Resume growing rollouts; reclaims and legacy suffix parses require fresh context.
+          if (
+            !mustReclaimDeferred &&
+            legacySourceSkipBytes === 0 &&
+            previous &&
+            hasReusableRecord &&
+            fileInfo.size > previous.size
+          ) {
+            const state = await resolveCodexRolloutResume(filePath, previous)
+            if (state) {
+              resumeByPath.set(filePath, { state, previous })
+            }
           }
+          pathsToParse.push(filePath)
+          readBytesByPath.set(
+            filePath,
+            fileInfo.size -
+              Math.max(resumeByPath.get(filePath)?.state.parsedBytes ?? 0, legacySourceSkipBytes)
+          )
         }
-        pathsToParse.push(filePath)
-        readBytesByPath.set(
-          filePath,
-          fileInfo.size -
-            Math.max(resumeByPath.get(filePath)?.state.parsedBytes ?? 0, legacySourceSkipBytes)
-        )
       }
       onFilesScanned?.(1)
     }
@@ -121,6 +137,9 @@ export async function scanCodexUsageFiles(
   // Forks copy usage records; retained claims and sorted-path parsing prevent double-counting.
   const eventOwnerByKey = new Map<string, string>()
   for (const filePath of files) {
+    if (unavailablePaths.has(filePath)) {
+      continue
+    }
     const retained = previousByPath.get(filePath)
     for (const eventKey of retained?.ownedEventKeys ?? []) {
       // First retained claim wins so conflicting projections stay deterministic.
@@ -133,7 +152,7 @@ export async function scanCodexUsageFiles(
   const parsedByPath = new Map<string, CodexUsagePersistedFile>()
   const readBudget = new UsageScanReadBudget()
   const checkpointDue = createUsageScanCheckpointClock()
-  let lostOwnerKeys = lostOwnerPath
+  let lostOwnerKeys = lostOwnerPath || unavailablePaths.size > 0
   const parseAndPublish = async (
     filePath: string,
     resume?: CodexRolloutResumePlan
@@ -150,8 +169,16 @@ export async function scanCodexUsageFiles(
       commitEventKey: (eventKey) => {
         eventOwnerByKey.set(eventKey, filePath)
       }
+    }).catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
     })
-    const currentKeys = new Set(processed.ownedEventKeys)
+    if (!processed) {
+      unavailablePaths.add(filePath)
+    }
+    const currentKeys = new Set(processed?.ownedEventKeys ?? [])
     for (const key of previous?.ownedEventKeys ?? []) {
       if (eventOwnerByKey.get(key) === filePath && !currentKeys.has(key)) {
         eventOwnerByKey.delete(key)
@@ -159,7 +186,11 @@ export async function scanCodexUsageFiles(
       }
     }
     reusedByPath.delete(filePath)
-    parsedByPath.set(filePath, processed)
+    if (processed) {
+      parsedByPath.set(filePath, processed)
+    } else {
+      parsedByPath.delete(filePath)
+    }
   }
 
   for (const [index, filePath] of pathsToParse.entries()) {
@@ -169,9 +200,10 @@ export async function scanCodexUsageFiles(
     if (onCheckpoint && !lostOwnerKeys && checkpointDue()) {
       // Unparsed files keep their previous record, so ownership matches a scan that stopped here.
       await onCheckpoint(
-        files.flatMap(
-          (path) =>
-            parsedByPath.get(path) ?? reusedByPath.get(path) ?? previousByPath.get(path) ?? []
+        files.flatMap((path) =>
+          unavailablePaths.has(path)
+            ? []
+            : (parsedByPath.get(path) ?? reusedByPath.get(path) ?? previousByPath.get(path) ?? [])
         )
       )
     }

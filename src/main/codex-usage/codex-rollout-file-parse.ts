@@ -1,6 +1,9 @@
+import { createReadStream } from 'node:fs'
 import { basename } from 'node:path'
+import { createInterface } from 'node:readline'
 import {
   readJsonlFileSnapshot,
+  sameJsonlFileSnapshot,
   type JsonlFileSnapshot
 } from '../usage/source-input/jsonl/jsonl-file-snapshot'
 import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
@@ -9,6 +12,10 @@ import {
   validateJsonlFileReader,
   jsonlPhysicalFileId
 } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
+import {
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from '../native-chat/transcript-streaming/transcript-zstd-decompression'
 import { attributeCodexUsageEvent } from './codex-usage-event-attribution'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import { parseCodexUsageRecord, type CodexUsageParseContext } from './codex-usage-record-parser'
@@ -85,7 +92,7 @@ function createParseContext(
     }
   }
   return {
-    sessionId: basename(filePath, '.jsonl'),
+    sessionId: rolloutSessionIdFromPath(filePath),
     sessionCwd: null,
     currentCwd: null,
     currentModel: null,
@@ -95,11 +102,70 @@ function createParseContext(
   }
 }
 
+function rolloutSessionIdFromPath(filePath: string): string {
+  return basename(filePath).replace(/\.jsonl(?:\.zst)?$/, '')
+}
+
+// Codex compresses cold rollouts to .jsonl.zst; the archive is read-only, so it never resumes by byte offset.
+async function parseCompressedCodexUsageFile(
+  filePath: string,
+  resolveWorktree: UsageWorktreeResolver,
+  options: CodexRolloutParseOptions
+): Promise<CodexUsagePersistedFile> {
+  for (;;) {
+    const snapshot = await readJsonlFileSnapshot(filePath)
+    const context = createParseContext(filePath, {})
+    const accumulator = codexUsageAggregation.createAccumulator()
+    const ownedEventKeys = new Set<string>()
+    let hasDeferredClaims = false
+    const rawStream = createReadStream(filePath)
+    const input = zstdTranscriptStream(rawStream)
+    const lines = createInterface({ input, crlfDelay: Infinity })
+    try {
+      for await (const line of lines) {
+        const parsed = parseCodexUsageRecord(line, context)
+        if (!parsed) {
+          continue
+        }
+        if (options.canClaimEventKey && !options.canClaimEventKey(parsed.eventKey)) {
+          hasDeferredClaims = true
+          continue
+        }
+        ownedEventKeys.add(parsed.eventKey)
+        const attributed = await attributeCodexUsageEvent(parsed, resolveWorktree)
+        if (attributed) {
+          accumulator.add(attributed)
+        }
+      }
+    } finally {
+      lines.close()
+      input.destroy()
+      rawStream.destroy()
+    }
+    if (!sameJsonlFileSnapshot(snapshot, await readJsonlFileSnapshot(filePath))) {
+      continue
+    }
+    for (const eventKey of ownedEventKeys) {
+      options.commitEventKey?.(eventKey)
+    }
+    return {
+      ...processedFileInfo(filePath, snapshot),
+      ...accumulator.finalize(),
+      ownedEventKeys: [...ownedEventKeys],
+      hasDeferredClaims,
+      parseResumeState: null
+    }
+  }
+}
+
 export async function parseCodexUsageFile(
   filePath: string,
   resolveWorktree: UsageWorktreeResolver,
   options: CodexRolloutParseOptions = {}
 ): Promise<CodexUsagePersistedFile> {
+  if (isZstdTranscriptPath(filePath)) {
+    return parseCompressedCodexUsageFile(filePath, resolveWorktree, options)
+  }
   let parseOptions = options
   for (;;) {
     const reader = await openJsonlFileReader(filePath)
