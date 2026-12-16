@@ -35522,12 +35522,8 @@
     "couldNotLoadDetails": "Couldn't load details",
     "couldNotLoadDescription": "Couldn't load description",
     "retry": "Retry",
-    "conflictsInFiles_one": "Conflicts in {{count}} file",
-    "conflictsInFiles_other": "Conflicts in {{count}} files",
     "commandsCopied": "Commands copied",
     "copyFailed": "Could not copy",
-    "commitsBehindShort": "{{count}} behind",
-    "baseCommit": "base {{sha}}",
     "noReviewers": "No reviewers",
     "copyBranch": "Click to copy branch name",
     "branchCopied": "Branch copied",
@@ -35578,6 +35574,9 @@
     "searchLabels": "Search labels",
     "reviewersSaveFailed": "Couldn't update reviewers",
     "reviewerTeam": "Team",
-    "reviewerLocked": "{{value0}} already reviewed"
+    "reviewerLocked": "{{value0}} already reviewed",
+    "resolveConflicts": "Resolve conflicts",
+    "conflictsTitle": "This branch has conflicts that must be resolved",
+    "openInSourceControl": "Open in Source Control"
   }
 }

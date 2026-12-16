@@ -10,7 +10,6 @@ import { githubProjectHost } from '../../../../../../shared/github/projects/proj
 import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import { ChecksPropertyRow } from './pull-request-checks-property-row'
-import { ConflictsPropertyRow } from './pull-request-conflicts-row'
 import { ReviewersPropertyRow } from './pull-request-reviewers-row'
 import { LabelsPropertyRow } from './pull-request-labels-row'
 import { InlineReviewersPropertyRow } from './pull-request-reviewer-picker'
@@ -232,7 +231,6 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
       <BranchRow {...p} />
       {p.statusRow}
       {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
-      {model.activeConflictReview && <ConflictsPropertyRow model={model} />}
       {model.activeReview && reviewersRow(p)}
       {model.activeReview && (
         <LabelsPropertyRow

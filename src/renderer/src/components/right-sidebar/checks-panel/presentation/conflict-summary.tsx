@@ -22,6 +22,19 @@ export function buildMergeabilityRecalculationCommands(): string {
   ].join('\n')
 }
 
+/** A branch name can hold "$(", "`" or ";", so a pasted command quotes anything beyond plain refs. */
+function shellQuote(value: string): string {
+  return /^[\w./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
+}
+
+/** What "Copy Commands" puts on the clipboard to bring the base into this branch. */
+export function buildConflictResolutionCommands(base: string, localMergeIsClean: boolean): string {
+  if (localMergeIsClean) {
+    return buildMergeabilityRecalculationCommands()
+  }
+  return ['git fetch origin', `git merge ${shellQuote(`origin/${base}`)}`].join('\n')
+}
+
 export function ConflictingFilesSection({ pr }: { pr: ConflictReview }): React.JSX.Element | null {
   const t = useTranslate()
   const files = pr.conflictSummary?.files ?? []

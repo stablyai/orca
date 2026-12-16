@@ -19,6 +19,10 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostedReviewActionModel } from './HostedReviewActions'
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 import {
+  ResolveConflictsAction,
+  type PullRequestConflictActions
+} from './pull-request-resolve-conflicts'
+import {
   ActionTooltip,
   AiBlockerActionButton,
   MergedReviewActions,
@@ -76,12 +80,15 @@ export function usePullRequestHeaderActions(props: {
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
   hideDeleteWorkspace?: boolean
+  /** Set while conflicts block the merge: the one action becomes Resolve conflicts. */
+  conflict?: PullRequestConflictActions | null
 }): {
   inlineActions: React.ReactNode
   overflowAction: PullRequestHeaderOverflowAction | null
   actionError: string | null
 } {
-  const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
+  const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace, conflict } =
+    props
   const t = useTranslate()
   const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
   const menuDisabled =
@@ -144,6 +151,13 @@ export function usePullRequestHeaderActions(props: {
       return { inlineActions: aiButton ?? readyBtn, overflowAction: null, actionError }
     }
     return { inlineActions: null, overflowAction: null, actionError }
+  }
+  if (conflict) {
+    return {
+      inlineActions: <ResolveConflictsAction actions={conflict} />,
+      overflowAction: null,
+      actionError
+    }
   }
   const queueBlocked =
     review.mergeable === 'CONFLICTING' ||

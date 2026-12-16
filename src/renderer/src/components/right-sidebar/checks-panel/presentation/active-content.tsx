@@ -20,6 +20,9 @@ import {
   isResolvedPRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { PullRequestActivitySection } from './pull-request-activity-section'
+import { appStoreActions } from '@/store/actions'
+import { buildConflictResolutionCommands } from './conflict-summary'
+import { copyText } from '../review-data/use-pull-request-sidebar-details'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -147,15 +150,35 @@ export function ChecksPanelActiveContent({
     !hasBrokenChecks &&
     (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
       (checks.length === 0 && activeReview.status === 'pending'))
+  const resolveWithAi = activeConflictReview
+    ? {
+        label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
+        busy: isResolvingConflictsWithAI,
+        disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
+        disabledReason: aiActionDisabledReason,
+        onClick: () => void handleResolveConflictsWithAI()
+      }
+    : null
+  const conflict = activeConflictReview
+    ? {
+        resolveWithAi: sourceControlAiActionsVisible ? resolveWithAi : null,
+        syncing: model.isSyncingBranch,
+        canSync: Boolean(activeWorktree?.path),
+        onSyncBranch: () => void model.handleSyncBranch(),
+        onCopyCommands: () =>
+          copyText(
+            buildConflictResolutionCommands(
+              pr?.baseRefName ?? activeReview.baseRefName ?? 'main',
+              activeConflictReview.conflictSummary?.localMergeState === 'clean'
+            ),
+            t('pullRequestSidebar.commandsCopied', 'Commands copied')
+          ),
+        onOpenSourceControl: () => appStoreActions.setRightSidebarTab('source-control')
+      }
+    : null
   const { primary: aiBlocker, secondaryFix } = sourceControlAiActionsVisible
     ? selectPullRequestAiActions(
-        activeConflictReview && {
-          label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
-          busy: isResolvingConflictsWithAI,
-          disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
-          disabledReason: aiActionDisabledReason,
-          onClick: () => void handleResolveConflictsWithAI()
-        },
+        resolveWithAi,
         hasBrokenChecks && {
           label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
           busy: isFixingChecksWithAI,
@@ -180,7 +203,7 @@ export function ChecksPanelActiveContent({
     <>
       {actions ? (
         <PullRequestHeaderWithActions
-          {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions }}
+          {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions, conflict }}
           hideDeleteWorkspace={hideDeleteWorkspace}
           titleInputRef={model.titleInputRef}
         />

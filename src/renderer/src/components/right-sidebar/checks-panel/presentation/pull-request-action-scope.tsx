@@ -5,6 +5,7 @@ import {
   type PullRequestPrimaryAiAction
 } from '../../hosted-review/provider-actions/HostedReviewActions'
 import { usePullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
+import type { PullRequestConflictActions } from '../../hosted-review/provider-actions/pull-request-resolve-conflicts'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 
@@ -34,7 +35,8 @@ export function PullRequestHeaderWithActions({
   hasPendingChecks,
   onBack,
   hideLinkActions,
-  hideDeleteWorkspace
+  hideDeleteWorkspace,
+  conflict
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   actions: HostedReviewActionModel
@@ -44,6 +46,7 @@ export function PullRequestHeaderWithActions({
   onBack?: () => void
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
+  conflict?: PullRequestConflictActions | null
 }) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
@@ -53,7 +56,8 @@ export function PullRequestHeaderWithActions({
     actions,
     aiBlocker,
     hasPendingChecks,
-    hideDeleteWorkspace
+    hideDeleteWorkspace,
+    conflict
   })
   return (
     <PullRequestSidebarHeader
