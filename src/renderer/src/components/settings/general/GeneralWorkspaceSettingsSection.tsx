@@ -105,7 +105,7 @@ export function GeneralWorkspaceSettingsSection({
             )}
             description={t(
               'auto.components.settings.GeneralWorkspaceSettingsSection.externalWorktreesDescription',
-              'Choose which worktrees created outside Orca appear by default on this host.'
+              'Choose which worktrees created outside Orca appear on this host.'
             )}
             className="py-3"
             keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.worktrees)}
@@ -126,7 +126,7 @@ export function GeneralWorkspaceSettingsSection({
             )}
             description={t(
               'auto.components.settings.GeneralWorkspaceSettingsSection.3d538a98f7',
-              "Choose apps available from a workspace's Open in menu."
+              'Choose apps for the workspace’s Open in menu.'
             )}
             keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.openIn)}
             className="space-y-3 py-3"
