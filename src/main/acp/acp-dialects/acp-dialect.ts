@@ -161,10 +161,7 @@ export type AcpDialectNotification =
       end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
       failureDetail?: string
       /** Replaces the update that reported it. */
-      failure?: Pick<
-        AcpTurnEnding,
-        'stopReason' | 'failureDetail' | 'failureFrame' | 'usageLimit' | 'notSignedIn'
-      >
+      failure?: AcpReportedFailure
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
       /** A held provisional failure fails the turn only when the prompt fails; any other end
@@ -199,12 +196,19 @@ export type AcpTurnEnding = {
   usageLimit?: AgentSessionUsageLimit
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
+  /** Exact 403 PERMISSION_DENIED on aiplatform.endpoints.predict, marked before frame truncation. */
+  predictionPermissionDenied?: true
   hookBlock?: AcpHookBlock
   /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
   cancel?: AcpPromptCancel
   /** The concurrent steer opening synchronously after this turn yields, keeping live tasks in the dock. */
   nextTurn?: string
 }
+
+type AcpReportedFailure = Omit<
+  AcpTurnEnding,
+  'at' | 'durationMs' | 'modelNotSelected' | 'hookBlock' | 'cancel' | 'nextTurn'
+>
 
 /** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
 export type AcpPromptCancel = 'stop' | 'steer' | 'close'
@@ -350,12 +354,7 @@ export type AcpDialect = {
   /** A retry of a failed model call this update announces; null when the agent says retrying is over. */
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
-  promptFailure?(
-    error: AcpAgentError,
-    at: number
-  ):
-    | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
-    | undefined
+  promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
   authenticationRequired?(error: AcpAgentError): boolean
   /** The configured MCP server this start rejection names as why the session could not start. */
   startupMcpServerFailure?(error: AcpAgentError): string | undefined

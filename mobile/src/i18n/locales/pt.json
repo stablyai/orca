@@ -2334,6 +2334,16 @@
         "role": {
           "generalPurpose": "Uso geral"
         }
+      },
+      "botContext": {
+        "soul": "Alma atualizada aplicada",
+        "memory": "Memória editada fora deste chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} mudança",
+        "changes_other": "{{count}} mudanças",
+        "tidiedMemory": "Memória organizada",
+        "changes_many": "{{count}} mudanças"
       }
     },
     "hostOfflineBanner": {

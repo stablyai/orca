@@ -1,0 +1,323 @@
+// End-to-end host invariants for safe stopAgent-only idle-child retirement on proven external advance.
+
+import { afterEach, expect, it, vi } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  claudeProviderHandle,
+  codexProviderHandle
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type * as relays from '../../../provider-relay/app-provider-relays'
+import { claudeAndCodexAgents } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
+import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
+import type { StructuredAgentSessionGoneRun } from './structured-agent-session-conversation-open'
+import {
+  collectSubscriber,
+  createRestTestRig,
+  foundRestTestChat,
+  readerSaw,
+  REST_TEST_CALLER,
+  restTestSend,
+  type RestTestRig
+} from './testing/structured-agent-session-rest-test-rig.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD,
+  hostTestAttachParams
+} from './testing/structured-agent-session-host-test-data.test-fixture'
+
+const keptRelayPid = vi.hoisted((): { pid: number | null } => ({ pid: null }))
+vi.mock('../../../provider-relay/app-provider-relays', async (importOriginal) => {
+  const actual = await importOriginal<typeof relays>()
+  return { ...actual, keptRunningProviderRelayPid: () => keptRelayPid.pid }
+})
+
+let activeRig: RestTestRig | null = null
+
+afterEach(async () => {
+  keptRelayPid.pid = null
+  await activeRig?.dispose()
+  activeRig = null
+})
+
+function runRefreshOn(rig: RestTestRig) {
+  const c = rig.host.collaboratorsForTests()
+  return refreshOpenStructuredAgentSessionAtRestHistory(
+    {
+      ...c,
+      isStarting: (id) => c.runtimeState.startFlights.has(id),
+      retireIdleChild: c.lifetime.idleSweep.retireIdleChild
+    },
+    SESSION
+  )
+}
+
+async function waitForDelivery(rig: RestTestRig, count: number) {
+  await vi.waitFor(() => {
+    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(count)
+    expect(rig.host.collaboratorsForTests().runtimeState.hasDeliveryWork(SESSION)).toBe(false)
+  })
+}
+
+async function setupIdleWarmChat(options?: {
+  prove?: () => Promise<boolean>
+  hasOpenDispatch?: () => boolean
+}) {
+  const prove = vi.fn(options?.prove ?? (async () => true))
+  const reconcile = vi.fn(async ({ journal, record }: StructuredAgentSessionGoneRun) => {
+    await journal.appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: 'ext-reply-1' },
+      {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'External terminal reply' }]
+      },
+      { fence: record.currentFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  })
+  const agents = claudeAndCodexAgents({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double only exposes at-rest hooks on registry adapter.
+    claude: { proveExternalHistoryAdvance: prove, reconcileAtRestHistory: reconcile } as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: codex omits proveExternalHistoryAdvance in this PR.
+    codex: { reconcileAtRestHistory: reconcile } as never
+  })
+  const rig = await createRestTestRig({
+    agents,
+    idleSweep: { intervalMs: 60_000, idleMs: () => null },
+    ...(options?.hasOpenDispatch ? { hasOpenDispatch: options.hasOpenDispatch } : {})
+  })
+  activeRig = rig
+  rig.adapter.acquire.mockImplementation(async ({ fence, spawnToken }) => ({
+    acquisitionGeneration: `gen-${fence}`,
+    process: { hostId: 'local', pid: 4242, processStartTimeMs: 1_700_000_000_000, spawnToken },
+    link: {
+      linkId: `link-${fence}`,
+      handle: claudeProviderHandle(THREAD, 'leaf-1'),
+      origin: rig.store.getRecord(SESSION)?.providerHandleChain.length ? 'resumed' : 'created',
+      mintedAtFence: fence,
+      observedAt: rig.clock.now
+    }
+  }))
+  const attached = await rig.host.attach(
+    REST_TEST_CALLER,
+    hostTestAttachParams(null, {
+      provider: 'claude',
+      agent: 'claude',
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' },
+      providerHandle: { kind: 'claude', sessionId: THREAD, leafUuid: null }
+    })
+  )
+  expect(attached.ok).toBe(true)
+  await rig.store.setSessionTabVisibility(SESSION, true)
+  expect(
+    (await rig.host.send(REST_TEST_CALLER, restTestSend('hello', attached.ok ? attached.fence : 1)))
+      .ok
+  ).toBe(true)
+  await waitForDelivery(rig, 1)
+  const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+  await session.journal.appendItem(
+    { provider: 'claude', sessionId: THREAD, uuid: 'stream-1' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Streaming...' }] },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  expect(session.lastProviderTurnCommit).toBeUndefined()
+  const appendTurn = (turnId: string, state: 'running' | 'completed', at: number) =>
+    session.journal.appendItem(
+      { provider: 'orca', clientMessageId: turnId },
+      state === 'running'
+        ? { kind: 'turn', turnId, state, startedAt: at }
+        : { kind: 'turn', turnId, state, completedAt: at },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await appendTurn('turn-1', 'completed', rig.clock.now + 500)
+  expect(session.lastProviderTurnCommit).toMatchObject({
+    fence: 1,
+    committedAt: rig.clock.now + 500
+  })
+  return { rig, session, prove, reconcile, runRefresh: () => runRefreshOn(rig), appendTurn }
+}
+
+it('retires only the idle child under idle-stop=Never, streams external turns to live subscribers, and resumes cleanly on next send', async () => {
+  let advance = false
+  const { rig, session, reconcile, runRefresh } = await setupIdleWarmChat({
+    prove: async () => advance
+  })
+  const sub = collectSubscriber()
+  const unsub = await rig.host.subscribe({ id: 'sub-live', sessionId: SESSION, emit: sub.emit })
+  try {
+    await runRefresh()
+    expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+    expect(session.child).not.toBeNull()
+
+    advance = true
+    await runRefresh()
+    expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
+    expect(session.child).toBeNull()
+    expect(rig.host.hasSession(SESSION)).toBe(true)
+    expect(rig.store.getConversation(SESSION)?.ownerObservation.claimStatus).toBe('released')
+    expect(reconcile).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(readerSaw(sub.events).texts).toContain('External terminal reply'))
+
+    const freshFence = rig.store.getConversation(SESSION)!.currentFence
+    expect((await rig.host.send(REST_TEST_CALLER, restTestSend('follow up', freshFence))).ok).toBe(
+      true
+    )
+    await waitForDelivery(rig, 2)
+    expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
+  } finally {
+    unsub()
+  }
+})
+
+it('never evicts when busy, guarded by relay/rewind/childWork/dispatch/prompt, or confirmIdle rejects', async () => {
+  let openDispatch = false
+  const { rig, session, reconcile, runRefresh, appendTurn } = await setupIdleWarmChat({
+    hasOpenDispatch: () => openDispatch
+  })
+  const expectKept = async () => {
+    await runRefresh()
+    expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+    expect(reconcile).not.toHaveBeenCalled()
+    expect(session.child).not.toBeNull()
+  }
+
+  openDispatch = true
+  await expectKept()
+  openDispatch = false
+
+  rig.adapter.holdsDispatch.mockReturnValue(true)
+  await expectKept()
+  rig.adapter.holdsDispatch.mockReturnValue(false)
+
+  const delivery = rig.host.collaboratorsForTests().clientDelivery
+  delivery.publishChildWork(SESSION, [
+    {
+      type: 'live',
+      observedAt: rig.clock.now,
+      child: {
+        handle: { idKind: 'task_id', id: 'bg-1' },
+        kind: 'agent',
+        residency: 'background',
+        state: 'working',
+        stoppable: false
+      }
+    }
+  ])
+  await vi.waitFor(() => expect(delivery.childWorkOpen(SESSION)).toBe(true))
+  await expectKept()
+  delivery.publishChildWork(SESSION, [
+    {
+      type: 'ended',
+      observedAt: rig.clock.now + 10,
+      handle: { idKind: 'task_id', id: 'bg-1' },
+      outcome: 'succeeded'
+    }
+  ])
+  await vi.waitFor(() => expect(delivery.childWorkOpen(SESSION)).toBe(false))
+
+  keptRelayPid.pid = 9999
+  await expectKept()
+  keptRelayPid.pid = null
+
+  const origGetConv = rig.store.getConversation.bind(rig.store)
+  const convSpy = vi.spyOn(rig.store, 'getConversation').mockImplementation((id) => {
+    const view = origGetConv(id)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: synthetic rewind phase for guard check.
+    return view ? { ...view, rewind: { phase: 'prepared' } as never } : view
+  })
+  await expectKept()
+  convSpy.mockRestore()
+
+  for (const verdict of ['busy', 'unknown'] as const) {
+    rig.adapter.confirmIdle.mockResolvedValueOnce(verdict)
+    await expectKept()
+  }
+
+  await appendTurn('turn-active', 'running', rig.clock.now + 600)
+  await expectKept()
+
+  await appendTurn('turn-active', 'completed', rig.clock.now + 700)
+  await session.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'approval-1' },
+    {
+      kind: 'approval',
+      title: 'Run cmd',
+      detail: null,
+      options: [{ id: 'allow', label: 'Allow' }],
+      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await expectKept()
+})
+
+it('cancels retirement when a concurrent send races proof or confirmIdle, and keeps chat open when stop fails', async () => {
+  const proofGate = Promise.withResolvers<boolean>()
+  const { rig, session, prove, reconcile, runRefresh, appendTurn } = await setupIdleWarmChat({
+    prove: () => proofGate.promise
+  })
+
+  // Race 1: send arrives while proof is awaiting -> warm child stays alive and takes the send.
+  const firstRefresh = runRefresh()
+  await vi.waitFor(() => expect(prove).toHaveBeenCalled())
+  const racedSend = await rig.host.send(REST_TEST_CALLER, restTestSend('concurrent send', 1))
+  expect(racedSend.ok).toBe(true)
+  proofGate.resolve(true)
+  await firstRefresh
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+  expect(reconcile).not.toHaveBeenCalled()
+  expect(session.child).not.toBeNull()
+
+  await waitForDelivery(rig, 2)
+  await appendTurn('turn-2', 'completed', rig.clock.now + 900)
+
+  const confirmGate = Promise.withResolvers<'idle'>()
+  rig.adapter.confirmIdle.mockImplementationOnce(() => confirmGate.promise)
+  prove.mockResolvedValue(true)
+  const secondRefresh = runRefresh()
+  await vi.waitFor(() => expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(1))
+  expect((await rig.host.send(REST_TEST_CALLER, restTestSend('race confirm', 1))).ok).toBe(true)
+  confirmGate.resolve('idle')
+  await secondRefresh
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+  expect(session.child).not.toBeNull()
+
+  await waitForDelivery(rig, 3)
+  await appendTurn('turn-3', 'completed', rig.clock.now + 1_100)
+  rig.adapter.confirmIdle.mockImplementationOnce(async () => {
+    prove.mockResolvedValue(false)
+    return 'idle' as const
+  })
+  await runRefresh()
+  expect(session.child).not.toBeNull()
+  prove.mockResolvedValue(true)
+  rig.adapter.closeSession.mockResolvedValueOnce(false)
+  await runRefresh()
+  expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
+  expect(reconcile).not.toHaveBeenCalled()
+  expect(rig.host.hasSession(SESSION)).toBe(true)
+})
+
+it('bails with zero I/O for adapters without proveExternalHistoryAdvance', async () => {
+  const reconcile = vi.fn(async () => {})
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double without proof hook.
+  const adapter = { reconcileAtRestHistory: reconcile } as never
+  const rig = await createRestTestRig({
+    agents: claudeAndCodexAgents({ claude: adapter, codex: adapter })
+  })
+  activeRig = rig
+  rig.adapter.acquire.mockImplementation(async ({ fence, spawnToken }) => ({
+    acquisitionGeneration: `codex-${fence}`,
+    process: { hostId: 'local', pid: 5252, processStartTimeMs: 1_700_000_000_000, spawnToken },
+    link: {
+      linkId: `link-${fence}`,
+      handle: codexProviderHandle(THREAD),
+      origin: 'created',
+      mintedAtFence: fence,
+      observedAt: rig.clock.now
+    }
+  }))
+  await foundRestTestChat(rig)
+  await runRefreshOn(rig)
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+  expect(reconcile).not.toHaveBeenCalled()
+})

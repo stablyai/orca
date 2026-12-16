@@ -9,17 +9,26 @@ export function codexPhysicalRolloutId(path: string): string | null {
   return (match?.[2] ?? match?.[1])?.toLowerCase() ?? null
 }
 
-export async function codexHistorySources(filePath: string, roots?: readonly string[]) {
+export async function codexHistorySources(
+  filePath: string,
+  roots?: readonly string[],
+  signal?: AbortSignal,
+  check: () => void = () => signal?.throwIfAborted(),
+  bounded = false
+) {
   let stores: string[] | undefined
   let selected = filePath
   for (const root of roots ?? []) {
+    check()
     const name = basename(root)
     const candidates =
       name === 'sessions' || name === 'archived_sessions'
         ? [join(dirname(root), 'sessions'), join(dirname(root), 'archived_sessions')]
         : [root]
     for (const store of candidates) {
+      check()
       const admitted = await admitTranscriptPath(store, filePath)
+      check()
       if (admitted) {
         stores = candidates
         selected = admitted.path
@@ -38,6 +47,7 @@ export async function codexHistorySources(filePath: string, roots?: readonly str
   return { path: selected, resolve }
 
   async function resolve(id: string): Promise<string> {
+    check()
     if (!stores) {
       throw new Error('The conversation history account is unavailable.')
     }
@@ -48,8 +58,12 @@ export async function codexHistorySources(filePath: string, roots?: readonly str
         stores[indexedStores],
         'codex',
         [],
-        { extensions: new Set(['.jsonl', '.zst']), strictErrors: true },
+        { extensions: new Set(['.jsonl', '.zst']), strictErrors: true, signal },
         (path) => {
+          check()
+          if (bounded && indexed.size >= 4096) {
+            throw new Error('The conversation history index is too large.')
+          }
           const physicalId = codexPhysicalRolloutId(path)
           if (!physicalId) {
             return
@@ -71,7 +85,9 @@ export async function codexHistorySources(filePath: string, roots?: readonly str
     const found = paths.get(key)
     if (found) {
       for (const store of stores) {
+        check()
         const admitted = await admitTranscriptPath(store, found)
+        check()
         if (admitted) {
           return admitted.path
         }

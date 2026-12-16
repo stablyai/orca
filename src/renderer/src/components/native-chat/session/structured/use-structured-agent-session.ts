@@ -248,6 +248,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       send: useStructuredAgentSessionCommandWrite(sessionId, write)
     }),
     journalItems: transcript.transcriptItems,
+    /** The same rows with each restart's resume unfolded, for scans of requests and failed starts. */
+    structureJournalItems: transcript.structureItems,
     /** The live tail's rows, while an older window may show instead. */
     liveJournalItems: transportState.journalItems,
     /** The host's latest `/clear`, which may sit past the loaded rows. */

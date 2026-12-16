@@ -9,7 +9,10 @@ import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-i
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
-import { isOnwardSwitchCutEligible } from '../providers/accounts/automatic-switch-onward'
+import {
+  isOnwardSwitchCutEligible,
+  readHandledSwitchRoot
+} from '../providers/accounts/automatic-switch-onward'
 import { readAgyConversationBackend } from './agy-conversation-backend'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
@@ -19,16 +22,15 @@ import { pickAutomaticSwitchSkipReason } from '../providers/accounts/automatic-s
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
 
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
-export function agyQuotaGroup(model?: string): AgyQuotaGroup {
+export const agyQuotaGroup = (model?: string): AgyQuotaGroup => {
   const id = model?.trim()
-  if (!id) {
-    return 'all'
-  }
-  return /^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)
-    ? 'gemini'
-    : /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)
-      ? '3p'
-      : 'all'
+  return !id
+    ? 'all'
+    : /^(?:google\/)?(?:gemini|gemma)-|^tab_/i.test(id)
+      ? 'gemini'
+      : /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i.test(id)
+        ? '3p'
+        : 'all'
 }
 
 export function agyRecordResumeCursor(
@@ -63,16 +65,15 @@ export function agyRecordQuotaGroup(
   return group
 }
 
-export function agyCooldownKey(accountId: string, group: AgyQuotaGroup): string {
-  return `${accountId}:${group}`
-}
+export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
+  `${accountId}:${group}`
 
-export function isAgyAccountCoolingDown(
+export const isAgyAccountCoolingDown = (
   cooldowns: Readonly<Record<string, number>> | undefined,
   accountId: string,
   group: AgyQuotaGroup,
   now: number
-): boolean {
+): boolean => {
   const active = (g: AgyQuotaGroup) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
   return Boolean(
     cooldowns &&
@@ -80,16 +81,13 @@ export function isAgyAccountCoolingDown(
   )
 }
 
-export function isAgyCredentialSignedIn(
+export const isAgyCredentialSignedIn = (
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
   now: number
-): boolean {
-  return (
-    Boolean(parsed.refreshToken) ||
-    parsed.accessTokenExpiresAt === null ||
-    parsed.accessTokenExpiresAt > now
-  )
-}
+): boolean =>
+  Boolean(parsed.refreshToken) ||
+  parsed.accessTokenExpiresAt === null ||
+  parsed.accessTokenExpiresAt > now
 
 export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
@@ -171,7 +169,14 @@ type AgySwitchCutLike = {
   id: string
   record?: Pick<AgentSessionRecord, 'launchedAccount' | 'providerHandleChain' | 'accountHome'>
   subject?: { kind: 'terminal'; model?: string }
-  cut: { chain: number; turnEndedAt: number; fence?: number; resetsAt?: number; turnItemId: string }
+  cut: {
+    chain: number
+    turnEndedAt: number
+    fence?: number
+    resetsAt?: number
+    turnItemId: string
+    switchOnly?: true
+  }
   home: AgentSessionRecord['accountHome']
   onward?: { accountId: string; signedOutAt: number }
 }
@@ -190,13 +195,15 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
 ) {
   const { cut, record, subject, onward } = trigger
   const handledOk = onward
-    ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId)
-    : !handled.has(deps.cutId)
+    ? isOnwardSwitchCutEligible(handled, deps.cutId, onward.accountId, undefined, {
+        maxHops: Infinity
+      })
+    : !readHandledSwitchRoot(handled, deps.cutId).present
   if (
     cut.chain !== 0 ||
     cut.turnEndedAt <= after ||
     cut.turnEndedAt > now ||
-    (!onward && cutCooldownResetAt(cut, now) <= now) ||
+    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now) ||
     !handledOk ||
     !deps.source ||
     !deps.sameHome ||
@@ -231,57 +238,6 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
         group: agyQuotaGroup(backend.model)
       }
     : undefined
-}
-
-export function collectAgyGroupResets<
-  T extends Pick<AgySwitchCutLike, 'id' | 'record' | 'subject' | 'cut'>
->(
-  cuts: readonly T[],
-  source: string,
-  group: AgyQuotaGroup,
-  cutId: string,
-  resetAt: number,
-  now: number,
-  deps: {
-    isCurrent: (cut: T) => boolean
-    launchAccountId: (cut: T) => string | undefined
-    cutIdentity: (cut: T) => string
-  }
-) {
-  const groupResets: Record<string, number> = {}
-  const handledIds = [cutId]
-  for (const other of cuts) {
-    if (
-      other.cut.chain !== 0 ||
-      other.cut.turnEndedAt > now ||
-      !deps.isCurrent(other) ||
-      deps.launchAccountId(other) !== source
-    ) {
-      continue
-    }
-    const h = other.record
-      ? agentSessionProviderHandleChainHead(other.record.providerHandleChain)?.handle
-      : undefined
-    const otherGroup = other.record
-      ? h?.agent === 'antigravity' && h.transport === 'acp'
-        ? agyQuotaGroup(readAgyConversationBackend(h.resumeCursor)?.model)
-        : null
-      : other.subject?.kind === 'terminal'
-        ? agyQuotaGroup(other.subject.model)
-        : null
-    const otherReset = otherGroup ? cutCooldownResetAt(other.cut, now) : 0
-    if (!otherGroup || otherReset <= now) {
-      continue
-    }
-    if (otherGroup === group) {
-      resetAt = Math.max(resetAt, otherReset)
-      handledIds.push(deps.cutIdentity(other))
-    } else {
-      const key = agyCooldownKey(source, otherGroup)
-      groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
-    }
-  }
-  return { resetAt, handledIds, groupResets }
 }
 
 /** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */

@@ -2396,6 +2396,17 @@
         "role": {
           "generalPurpose": "Общего назначения"
         }
+      },
+      "botContext": {
+        "soul": "Применена обновлённая личность",
+        "memory": "Память изменена вне этого чата"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} изменение",
+        "changes_other": "{{count}} изменения",
+        "tidiedMemory": "Память упорядочена",
+        "changes_few": "{{count}} изменения",
+        "changes_many": "{{count}} изменений"
       }
     },
     "pullDownMenu": {

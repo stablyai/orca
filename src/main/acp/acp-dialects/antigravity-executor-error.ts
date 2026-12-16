@@ -8,9 +8,14 @@ import type { AcpTurnEnding } from './acp-dialect'
 const MAX_PARSED_LENGTH = 16_384
 // Google names a refused key in its ErrorInfo reason (API_KEY_INVALID, API_KEY_EXPIRED, ...).
 const KEY_REASON = /\breason:API_KEY_[A-Z_]+/
+const KEY_REASON_SIGNAL = /\breason:API_KEY_[A-Z_]+\b|"reason"[ \t]*:[ \t]*"API_KEY_[A-Z_]+"/
 const VERIFICATION_REASON =
   /\breason:VALIDATION_REQUIRED\b|"reason"[ \t]*:[ \t]*"VALIDATION_REQUIRED"/
 const PERMISSION_DENIED_SIGNAL = /\bPERMISSION_DENIED\b|\(403\)|\bError 403\b|\bcode 403\b/
+const HTTP_403_SIGNAL = /\(403\)|\b(?:Error|code|status|HTTP) 403\b|"code"[ \t]*:[ \t]*403\b/i
+const PERMISSION_DENIED_STATUS = /\bPERMISSION_DENIED\b/
+const PREDICTION_PERMISSION_NAME = 'aiplatform.endpoints.predict'
+const PREDICTION_PERMISSION = /(?<![A-Za-z0-9._-])aiplatform\.endpoints\.predict(?![A-Za-z0-9._-])/
 const EXECUTOR_API_ERROR =
   /^(\u26a0 agent executor error: [^\n]*?Error (\d{3}), Message: ([^\n]*?)), Status: ([A-Z_]+)(?:, Details: ([^\n]*))?$/
 const PLACEHOLDER_MODEL_ENUM = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
@@ -86,6 +91,38 @@ export function antigravityVerificationPromptWords(
   }
   const combined = dataWords && message ? `${dataWords}\n${message}` : (dataWords ?? message)
   return isAntigravityVerificationErrorText(combined) ? combined : undefined
+}
+
+/** Bounded provider-error predicate for Google's exact 403 prediction permission denial. */
+export const isAntigravityPredictionPermissionDeniedText = (text: string | undefined): boolean =>
+  text !== undefined &&
+  text.length <= MAX_PARSED_LENGTH &&
+  text.includes(PREDICTION_PERMISSION_NAME) &&
+  !VERIFICATION_REASON.test(text) &&
+  !KEY_REASON_SIGNAL.test(text) &&
+  HTTP_403_SIGNAL.test(text) &&
+  PERMISSION_DENIED_STATUS.test(text) &&
+  PREDICTION_PERMISSION.test(text)
+
+/** Bounded check for prompt RPC errors so oversized or non-matching failures allocate nothing. */
+export function antigravityPredictionDeniedPromptWords(
+  dataWords: string | undefined,
+  message: string
+): string | undefined {
+  const dataLength = dataWords?.length ?? 0
+  const totalLength =
+    dataWords && message ? dataLength + 1 + message.length : dataLength + message.length
+  if (totalLength === 0 || totalLength > MAX_PARSED_LENGTH) {
+    return undefined
+  }
+  if (
+    !dataWords?.includes(PREDICTION_PERMISSION_NAME) &&
+    !message.includes(PREDICTION_PERMISSION_NAME)
+  ) {
+    return undefined
+  }
+  const combined = dataWords && message ? `${dataWords}\n${message}` : (dataWords ?? message)
+  return isAntigravityPredictionPermissionDeniedText(combined) ? combined : undefined
 }
 
 export function unwrapAntigravityWarningFrame(text: string): string | undefined {

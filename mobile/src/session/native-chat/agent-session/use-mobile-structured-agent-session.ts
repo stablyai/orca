@@ -4,7 +4,10 @@ import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
+import {
+  mobileStructuredAgentSessionWorking,
+  preWorkAgent
+} from './mobile-structured-agent-session-working'
 import {
   runningStructuredAgentSessionTurnId,
   structuredAgentSessionQueueSendsNext
@@ -119,12 +122,8 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
-  const transcript = useMobileStructuredTranscript(
-    effectiveAgent,
-    state,
-    sends.optimistic,
-    sessionKey
-  )
+  const optimistic = sends.optimistic
+  const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
@@ -293,8 +292,9 @@ export function useMobileStructuredAgentSession(
       busy: busy || sendsOut.sending(),
       send: rewindState.sendWithOutcome
     }),
-    unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
+    unresolvedFailureRows: useMobileUnresolvedFailureRows(transcriptItems),
     promptSuggestion: sessionState.promptSuggestion,
+    preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
     harnessSwitch: {
       ...harnessSwitchBase,
       queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null

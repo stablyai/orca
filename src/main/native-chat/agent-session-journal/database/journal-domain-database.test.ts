@@ -34,7 +34,7 @@ import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/age
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { migrateJournalDomainSchema } from '../journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
-import { readJournalDomainOutline } from '../journal-domain-outline'
+import { readJournalDomainOutline, saveJournalDomainOutlineCache } from '../journal-domain-outline'
 import { readJournalDomainEarliestAcceptedOperationSequence } from '../journal-domain-send-and-prompt-reads'
 import { sqlJournalStatusItems } from '../journal-sql-status-items'
 import { JournalSqlScope } from '../journal-sql-scope'
@@ -492,6 +492,7 @@ it('skips full-table journal_items index builds on populated upgrades and serves
     'journal_items_opener_sequence',
     'journal_items_root_turn_position',
     'journal_items_usage_limit_status',
+    'journal_items_prediction_denied_status',
     'journal_items_producer_ordinal'
   ]
   const deferredTableIndexes = [
@@ -719,4 +720,38 @@ it('matches v1.4.286 fallback results and index plans for usage-limit and outlin
   expect(outlineSql).toContain('INDEXED BY journal_items_visible_position')
   expect(outlineSql).not.toContain('journal_items_send_place')
   prepareSpy.mockRestore()
+})
+
+it('rebuilds an outline an earlier build cached, and serves one this build cached', () => {
+  const db = open(join(directory(), 'outline-cache.db'))
+  const source = JSON.stringify({
+    item: { itemId: 'msg-1', sequence: 1, body: { kind: 'message', role: 'user', blocks: [] } },
+    message: { id: 'msg-1', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+    preview: { text: 'hello', imageCount: 0 }
+  })
+  // The earlier build's outline still lists a message this build no longer does.
+  const earlier = JSON.stringify({
+    sessionId: 's1',
+    cursor: { sequence: 1 },
+    entries: [{ itemId: 'resume', sequence: 1, preview: 'Orca restarted.', imageCount: 0 }],
+    omittedEntries: 0
+  })
+  db.exec(`
+    INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+      VALUES('s1', 'w1', 'ep1', 1, 0, 1);
+    INSERT INTO journal_items(
+      session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+      hidden, root, kind, message_role, turn_id, turn_item_id, opener_item_id,
+      payload_json, outline_source_json, placement_json
+    ) VALUES ('s1', 'ep1', 'msg-1', 1, 1, 1, 0, 1, 0, 1, 'message', 'user', NULL, NULL, NULL,
+      '{"itemId":"msg-1","sequence":1,"body":{"kind":"message","role":"user","blocks":[]}}',
+      '${source}', '{}');
+    INSERT INTO journal_outline_cache VALUES('s1', 'ep1', 1, 0, 65536, '${earlier}');
+  `)
+  const scope = new JournalSqlScope(db, 's1', 'ep1')
+
+  const rebuilt = readJournalDomainOutline(scope, 65536)
+  expect(rebuilt.outline.entries.map((entry) => entry.itemId)).toEqual(['msg-1'])
+  expect(saveJournalDomainOutlineCache(db, rebuilt.cache!)).toBe(true)
+  expect(readJournalDomainOutline(scope, 65536)).toEqual({ outline: rebuilt.outline })
 })

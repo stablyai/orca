@@ -11,7 +11,6 @@ import {
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
-import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchAdapter,
@@ -24,7 +23,10 @@ import {
 } from './structured-agent-session-switch-verdicts'
 
 import { trackChatAccountSwitchAttempt } from '../../../telemetry/automatic-account-switch-telemetry'
-import { takeDeferredSwitchCuts } from './structured-agent-session-switch-eligibility'
+import {
+  switchVerdictCutKey,
+  takeDeferredSwitchCuts
+} from './structured-agent-session-switch-eligibility'
 
 /** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
  *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
@@ -153,11 +155,13 @@ export function createAccountSwitchController(
             skipped.delete(provider)
             continue
           }
-          const candidateKeys = candidates.map((c) => automaticSwitchCutIdentity(c.id, c.cut))
+          const candidateKeys = candidates.map((c) => switchVerdictCutKey(c.id, c.cut))
           const now = context.now()
           const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
             .map((c, i) =>
-              c.onward ? `${candidateKeys[i]}:onward:${c.onward.accountId}` : candidateKeys[i]
+              c.onward
+                ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`
+                : candidateKeys[i]
             )
             .join(',')}`
           const record = (m?: Extract<typeof result, AutomaticAccountSwitchCut>) =>
@@ -181,11 +185,16 @@ export function createAccountSwitchController(
                   return undefined
                 }
                 const sameSignedOut = trigger.onward
-                  ? read.signedOut?.at === trigger.onward.signedOutAt
+                  ? read.signedOut?.at === trigger.onward.signedOutAt &&
+                    read.signedOut.fence === trigger.cut.signedOut?.fence &&
+                    (read.signedOut.cause ?? 'signed-out') ===
+                      (trigger.onward.cause ?? 'signed-out') &&
+                    read.signedOut.resetsAt === trigger.onward.resetsAt
                   : !read.signedOut
                 const currentCut =
                   sameSignedOut &&
                   read.chain === 0 &&
+                  read.switchOnly === trigger.cut.switchOnly &&
                   read.turnEndedAt === trigger.cut.turnEndedAt &&
                   usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)
                 return currentCut ? await run() : undefined

@@ -2360,6 +2360,16 @@
         "role": {
           "generalPurpose": "Usage général"
         }
+      },
+      "botContext": {
+        "soul": "Mise à jour de l’âme prise en compte",
+        "memory": "Mémoire modifiée en dehors de ce chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} modification",
+        "changes_other": "{{count}} modifications",
+        "tidiedMemory": "Mémoire rangée",
+        "changes_many": "{{count}} modifications"
       }
     },
     "hostOfflineBanner": {

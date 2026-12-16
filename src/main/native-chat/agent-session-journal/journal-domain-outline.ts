@@ -1,6 +1,7 @@
 import {
   projectAgentSessionConversationOutline,
-  type AgentSessionConversationOutline
+  type AgentSessionConversationOutline,
+  type AgentSessionConversationOutlineEntry
 } from '../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type Database from '../../sqlite/sync-database'
@@ -20,6 +21,11 @@ export type JournalOutlineCache = {
   json: string
 }
 
+/** Bump whenever the outline's projection changes. Older builds serve a stamped outline as is. */
+const OUTLINE_CACHE_VERSION = 2
+
+type CachedOutline = AgentSessionConversationOutline & { cacheVersion?: number }
+
 /** Cold reads reconstruct compact facts; ordinary writes never regroup the chat. */
 export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: number) {
   const { db, prefix } = scope
@@ -36,7 +42,11 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     .get(...prefix, sequence, revision, budgetBytes)
   if (stored) {
     try {
-      return { outline: scope.decode<AgentSessionConversationOutline>(stored.outline_json) }
+      const { cacheVersion, ...outline } = scope.decode<CachedOutline>(stored.outline_json)
+      // An outline an earlier build cached is rebuilt, so a projection change reaches saved chats.
+      if (cacheVersion === OUTLINE_CACHE_VERSION) {
+        return { outline }
+      }
     } catch {
       // A damaged cache can be reconstructed from the current compact source.
     }
@@ -52,35 +62,12 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     .prepare(sourcesSql)
     .all(...prefix)
     .map((row) => scope.decode<JournalOutlineSource>(row.outline_source_json))
-  const byId = new Map(sources.map((source) => [source.item.itemId, source]))
   const submissions = db
     .prepare(`SELECT outline_json FROM journal_submission_attempts
     INDEXED BY journal_submission_ordinal WHERE session_id=? AND epoch=? AND current=1 ORDER BY ordinal`)
     .all(...prefix)
     .map((row) => scope.decode<AgentJournalSubmission>(row.outline_json))
-  const entries = projectAgentSessionConversationOutline(
-    sources.map((source) => source.item),
-    submissions,
-    (messages, keys) => {
-      const replies = new Map<string, string>()
-      for (let index = messages.length - 1; index >= 0; index--) {
-        const key = keys[index]
-        const reply = byId.get(messages[index].id)?.reply
-        if (key !== undefined && reply && !replies.has(key)) {
-          replies.set(key, reply)
-        }
-      }
-      return replies
-    },
-    {
-      projectItems: (items) =>
-        items.flatMap((item) => {
-          const message = byId.get(item.itemId)?.message
-          return message ? [message] : []
-        }),
-      userPreview: (message) => byId.get(message.id)!.preview!
-    }
-  )
+  const entries = journalOutlineEntries(sources, submissions)
   const outline = boundJournalConversationOutline(
     { sessionId: scope.sessionId, cursor: journalDomainContextHead(db, scope) },
     entries,
@@ -94,7 +81,10 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       sequence,
       revision,
       budgetBytes,
-      json: JSON.stringify(outline)
+      json: JSON.stringify({
+        ...outline,
+        cacheVersion: OUTLINE_CACHE_VERSION
+      } satisfies CachedOutline)
     } satisfies JournalOutlineCache
   }
 }
@@ -129,5 +119,36 @@ export function saveJournalDomainOutlineCache(
     source_revision=excluded.source_revision,budget_bytes=excluded.budget_bytes,outline_json=excluded.outline_json`)
         .run(cache.budgetBytes, cache.json, ...prefix, cache.sequence, cache.revision).changes
     ) > 0
+  )
+}
+
+/** Outline entries from the compact rows the journal stores for it. */
+export function journalOutlineEntries(
+  sources: readonly JournalOutlineSource[],
+  submissions: readonly AgentJournalSubmission[]
+): AgentSessionConversationOutlineEntry[] {
+  const byId = new Map(sources.map((source) => [source.item.itemId, source]))
+  return projectAgentSessionConversationOutline(
+    sources.map((source) => source.item),
+    submissions,
+    (messages, keys) => {
+      const replies = new Map<string, string>()
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const key = keys[index]
+        const reply = byId.get(messages[index].id)?.reply
+        if (key !== undefined && reply && !replies.has(key)) {
+          replies.set(key, reply)
+        }
+      }
+      return replies
+    },
+    {
+      projectItems: (items) =>
+        items.flatMap((item) => {
+          const message = byId.get(item.itemId)?.message
+          return message ? [message] : []
+        }),
+      userPreview: (message) => byId.get(message.id)!.preview!
+    }
   )
 }

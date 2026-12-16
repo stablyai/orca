@@ -7,7 +7,14 @@ import type { CodexResetCreditExpectedScope } from '../../../agent-accounts/code
 export type AgentSessionUsageAccount =
   // displayName is absent from hosts older than account names.
   | { kind: 'managed'; email: string; displayName?: string }
-  | { kind: 'system' }
+  | { kind: 'system'; email?: string }
+  | {
+      kind: 'billing'
+      method: 'apiKey' | 'gemini-api-key' | 'agent-platform' | 'oauth-business'
+      email?: string
+      displayName?: string
+    }
+  | { kind: 'unknown'; reason?: 'unreadable' | 'signedOut' | 'keychainLocked' }
   // An Orca-shared home may hold a different account now; only a live chat knows its email.
   | { kind: 'shared'; email?: string }
 

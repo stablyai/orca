@@ -2296,6 +2296,15 @@
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
         }
+      },
+      "botContext": {
+        "soul": "Aktualisierte Seele angewendet",
+        "memory": "Gedächtnis außerhalb dieses Chats bearbeitet"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} Änderung",
+        "changes_other": "{{count}} Änderungen",
+        "tidiedMemory": "Gedächtnis aufgeräumt"
       }
     },
     "hostOfflineBanner": {

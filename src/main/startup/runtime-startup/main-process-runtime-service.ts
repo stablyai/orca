@@ -20,7 +20,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
 import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
@@ -156,14 +155,10 @@ export function initializeMainProcessRuntime(
   agentHookServer.subscribeEnrichedStatus((enriched) =>
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
   )
-  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
-  // Main records pane resume state from accepted status, and owns paired-server upstream layout streams.
-
-  agentHookServer.subscribeEnrichedStatus((enriched) =>
-    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+  deps.registerCleanup(
+    bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
   )
-  agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
-  agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
+  // Main owns paired-server upstream layout streams.
   runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),

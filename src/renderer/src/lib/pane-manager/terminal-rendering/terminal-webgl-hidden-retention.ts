@@ -10,18 +10,23 @@ export { createSyncFramePredicate, isPaneHoldingSynchronizedFrame, type SyncFram
 
 // Hidden panes drop their ~15 MiB drawing buffers after 30s (#52650), leaving ~3.5 MiB/context
 // and +0 MiB Metal graphics on macOS; Mesa/ANGLE retain ~8-15 MiB driver heap per live context,
-// so non-macOS caps lower while keeping the 4 most-recent hidden surfaces instant.
+// so keep the lower budget on full worktree hides.
 const MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS_MACOS = 12
 const MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS_NON_MACOS = 4
+// Match TERMINAL_TAB_HOT_RETAIN_LIMIT for single-pane tabs. Each split still costs one slot.
+const MAX_RETAINED_DESKTOP_TAB_CONTEXTS = 6
 
-export function maxRetainedHiddenWebglContexts(): number {
-  const isDesktopMac =
-    typeof navigator !== 'undefined' &&
-    navigator.userAgent.includes('Macintosh') &&
-    !(navigator.maxTouchPoints > 0)
-  return isDesktopMac
-    ? MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS_MACOS
-    : MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS_NON_MACOS
+export function maxRetainedHiddenWebglContexts(mode: 'full' | 'tab'): number {
+  if (typeof navigator !== 'undefined') {
+    const { userAgent, maxTouchPoints } = navigator
+    if (userAgent.includes('Macintosh') && !(maxTouchPoints > 0)) {
+      return MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS_MACOS
+    }
+    if (mode === 'tab' && /Windows|Linux/.test(userAgent) && !userAgent.includes('Android')) {
+      return MAX_RETAINED_DESKTOP_TAB_CONTEXTS
+    }
+  }
+  return MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS_NON_MACOS
 }
 
 /** Identity of the surface whose hidden panes are retained; compared by reference only. */
@@ -103,7 +108,7 @@ function stripAnyPanesFromEntry(entry: RetainedHiddenEntry, needed: number): num
 }
 
 function findOldestNonSyncEntryIndex(
-  skipOwner: HiddenWebglRetentionOwner,
+  skipOwner: HiddenWebglRetentionOwner | undefined,
   isSync: SyncFramePredicate
 ): number {
   for (let i = 0; i < retainedEntries.length; i++) {
@@ -126,7 +131,8 @@ function removeEntry(owner: HiddenWebglRetentionOwner): void {
 export function tryRetainHiddenPanesWebgl(
   owner: HiddenWebglRetentionOwner,
   livePanes: () => Iterable<ManagedPaneInternal>,
-  options?: {
+  options: {
+    maxContexts: number
     preserveOrderIfRetained?: boolean
     detachDomOnEvict?: boolean
     isSync?: SyncFramePredicate
@@ -152,10 +158,10 @@ export function tryRetainHiddenPanesWebgl(
     otherTotal += count
   }
 
-  const preservePosition = existingIndex !== -1 && options?.preserveOrderIfRetained === true
-  const maxContexts = maxRetainedHiddenWebglContexts()
+  const preservePosition = existingIndex !== -1 && options.preserveOrderIfRetained === true
+  const { maxContexts } = options
   const detachDomOnEvict =
-    options?.detachDomOnEvict ??
+    options.detachDomOnEvict ??
     (existingIndex !== -1 ? retainedEntries[existingIndex].detachDomOnEvict : false)
   const entry: RetainedHiddenEntry = { owner, livePanes, detachDomOnEvict }
   const ownCount = liveContextCount(entry)
@@ -180,7 +186,7 @@ export function tryRetainHiddenPanesWebgl(
     return true
   }
 
-  const isSync = options?.isSync ?? createSyncFramePredicate()
+  const isSync = options.isSync ?? createSyncFramePredicate()
 
   // Preflight: scan existing retained owners first and stop as soon as enough ordinary panes cover overflow;
   // only scan incoming panes if existing protected DEC-2026 panes would force rejecting an ordinary incoming owner.
@@ -230,15 +236,20 @@ export function tryRetainHiddenPanesWebgl(
   }
 
   let total = otherTotal + ownCount
+  let evictedSelf = false
   // 1. Evict oldest purely ordinary owners first.
   while (total > maxContexts) {
-    const idx = findOldestNonSyncEntryIndex(owner, isSync)
+    const idx = findOldestNonSyncEntryIndex(preservePosition ? undefined : owner, isSync)
     if (idx === -1) {
       break
     }
     const [evicted] = retainedEntries.splice(idx, 1)
     total -= liveContextCount(evicted)
-    disposeEntryContexts(evicted)
+    if (evicted === entry) {
+      evictedSelf = true
+    } else {
+      disposeEntryContexts(evicted)
+    }
   }
   // 2. Strip ordinary panes from mixed owners (oldest existing first, then incoming) before sacrificing any DEC-2026 frame.
   if (total > maxContexts) {
@@ -250,7 +261,7 @@ export function tryRetainHiddenPanesWebgl(
       total -= stripOrdinaryPanesFromEntry(candidate, total - maxContexts, isSync)
     }
   }
-  if (total > maxContexts) {
+  if (!evictedSelf && total > maxContexts) {
     total -= stripOrdinaryPanesFromEntry(entry, total - maxContexts, isSync)
   }
   // 3. Only if synchronized frames themselves exceed the cap, strip just enough oldest individual contexts instead of evicting whole split tabs.
@@ -271,6 +282,9 @@ export function tryRetainHiddenPanesWebgl(
         i += 1
       }
     }
+  }
+  if (evictedSelf) {
+    return false
   }
   const retainedCount = liveContextCount(entry)
   if (retainedCount === 0) {

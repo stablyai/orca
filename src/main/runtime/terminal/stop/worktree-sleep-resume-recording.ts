@@ -192,7 +192,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   }
 
   /** Runs `write` after every resume record write queued before it. */
-  protected inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T> {
+  inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T> {
     const written = this.hookStatusResumeWrites.then(write)
     this.hookStatusResumeWrites = written.then(
       () => {},

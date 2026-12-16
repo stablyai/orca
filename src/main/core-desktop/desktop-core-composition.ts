@@ -63,6 +63,8 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   const { native, paths } = deps
   core.uninstallRepoMaintenanceIdleGate = installRepoMaintenanceIdleGate({
     isQuitting: native.isQuitting,
+    isOnBatteryPower: native.isOnBatteryPower,
+    subscribeBattery: native.subscribeBattery,
     getWorkingAgentCount: native.getWorkingAgentCount,
     getActiveAgentWorktreeIds: native.getMaintenanceActiveWorktreeIds,
     getRepoPathById: (repoId) => store.getRepo(repoId)?.path
