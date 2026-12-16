@@ -407,10 +407,6 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-export function useOptionalRpcClientContext(): RpcClientContextValue | null {
-  return useContext(Ctx)
-}
-
 export function useRpcClientContext(): RpcClientContextValue {
   const ctx = useContext(Ctx)
   if (!ctx) {

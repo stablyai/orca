@@ -57,10 +57,6 @@ export function createLarkTurnUi(p: {
   return new LocalTurnUi<LarkTurnContext, string>({
     now,
     activityThrottleMs: patchThrottleMs,
-    ackOn: async ({ appId, inboundMessageId: id }) => {
-      const rx = await getClient(appId)?.addReaction(id, 'OnIt')
-      return rx?.reactionId ? () => getClient(appId)?.deleteReaction(id, rx.reactionId) : undefined
-    },
     postStatus: async (s) => {
       const client = getClient(s.accountId)
       const card = cardFor(s.meta.botName, s.externalId, 'Thinking…')
@@ -195,7 +191,6 @@ function collectAnswered(
     if (!s.deliveryIds.some((id) => answered.has(id))) {
       continue
     }
-    void turnUi.clearSlotAcks(s)
     if (s.statusRef) {
       if (!seen.has(s.statusRef)) {
         seen.add(s.statusRef)

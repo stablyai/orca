@@ -1,24 +1,28 @@
-import { BACKEND_DOCUMENT_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
 import {
   demuxBackendPort,
   isDirectMethod,
   type BackendStreamFrame
 } from '../../shared/backend/backend-terminal-port-contract'
 import { ipcRenderer } from 'electron'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import {
+  BackendPortRpcCore as BackendPortRpc,
+  type BackendPort
+} from '../../shared/backend/backend-port-rpc-core'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_DOCUMENT_RPC_LIMITS,
   BACKEND_STALL_REPORT,
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
   type BackendConnectionListener
-} from '../../shared/backend/backend-service-contract'
+} from '../../shared/backend/backend-service-constants'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
 import { acquireBackendPort } from '../backend/acquire-backend-port'
 
 let connection: BackendPortRpc | undefined
 let transport: ReturnType<typeof demuxBackendPort> | undefined
 let lastIncarnation: string | undefined
+const portOpenListeners = new Set<(replacement: boolean) => void>()
 const reconnectListeners = new Set<() => void>()
 const streamListeners = new Map<string, Set<(payload: unknown) => void>>()
 let connecting:
@@ -103,7 +107,7 @@ function runAttempt(
             return false
           }
           client.notePeerActivity()
-          streamListeners.get(frame.c)?.forEach((listener) => listener(frame.p))
+          dispatchStream(frame.c, frame.p)
           return true
         },
         () => client.close()
@@ -129,11 +133,13 @@ function runAttempt(
             }
           : undefined
       )
-      const restarted = lastIncarnation !== undefined && lastIncarnation !== incarnation
+      const replacement = lastIncarnation !== undefined
+      const restarted = replacement && lastIncarnation !== incarnation
       lastIncarnation = incarnation
       transport = next
       connection = client
       connecting = undefined
+      portOpenListeners.forEach((listener) => listener(replacement))
       entry.resolve(client)
       publishConnection(true)
       if (restarted) {
@@ -182,6 +188,9 @@ function connect(purpose: BackendConnectionPurpose = 'demand'): Promise<BackendP
 
 ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
   publishConnection(state.connected)
+  if (state.connected && streamListeners.size && !connection) {
+    void connect().catch(() => {})
+  }
   if (!state.connected && state.unavailable && !unavailable) {
     unavailable = true
     for (const listener of connectionListeners) {
@@ -193,6 +202,11 @@ ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStat
 export function invokeDirect(method: string, params?: unknown): Promise<unknown> {
   if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
     return Promise.reject(new Error('This operation is not available to Orca windows.'))
+  }
+  // A watchdog tick may be the only demand after port loss. Reconnect without carrying old totals.
+  if (!connection && method === 'pty:reportRendererDeliveryState') {
+    void connect().catch(() => {})
+    return Promise.reject(new Error('Terminal delivery is disconnected.'))
   }
   return connection
     ? connection.call(method, params)
@@ -206,7 +220,25 @@ export function sendStream(frame: BackendStreamFrame): boolean {
   return transport.sendStream(frame)
 }
 
+export function onPortOpen(listener: (replacement: boolean) => void): () => void {
+  portOpenListeners.add(listener)
+  return () => {
+    portOpenListeners.delete(listener)
+  }
+}
+
+export function dispatchStream(channel: string, payload: unknown): void {
+  streamListeners.get(channel)?.forEach((listener) => listener(payload))
+}
+
+export function streamListenerCount(channel: string): number {
+  return streamListeners.get(channel)?.size ?? 0
+}
+
 export function onStream(channel: string, listener: (payload: unknown) => void): () => void {
+  if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !streamListeners.size && !connection) {
+    void connect().catch(() => {})
+  }
   const listeners = streamListeners.get(channel) ?? new Set()
   streamListeners.set(channel, listeners)
   listeners.add(listener)

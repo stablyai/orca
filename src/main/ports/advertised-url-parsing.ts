@@ -11,9 +11,9 @@ import type {
 } from './advertised-url-watcher'
 
 const PER_PTY_BUFFER_LIMIT = 4096
-export const PENDING_PRE_BIND_LIMIT = 16 * 1024
+const PENDING_PRE_BIND_LIMIT = 16 * 1024
 /** Bound failed-spawn PTYs that never reach bindPty. */
-export const MAX_PENDING_ENTRIES = 32
+const MAX_PENDING_ENTRIES = 32
 export const MAX_CACHE_ENTRIES = 256
 const URL_CANDIDATE_LIMIT = 2048
 
@@ -38,6 +38,29 @@ export function cacheKey(worktreeId: string, port: number): CacheKey {
 export function worktreeIdFromCacheKey(key: CacheKey, port: number): string {
   const suffix = `::${port}`
   return key.endsWith(suffix) ? key.slice(0, -suffix.length) : key
+}
+
+export function bufferPendingPtyOutput(
+  pending: Map<string, string>,
+  ptyId: string,
+  chunk: string
+): void {
+  const prior = pending.get(ptyId) ?? ''
+  const combined = prior + chunk
+  const merged =
+    combined.length > PENDING_PRE_BIND_LIMIT
+      ? ownRetainedString(combined.slice(-PENDING_PRE_BIND_LIMIT))
+      : combined
+  // Reinsert to refresh LRU order before evicting old unbound PTYs.
+  pending.delete(ptyId)
+  pending.set(ptyId, merged)
+  while (pending.size > MAX_PENDING_ENTRIES) {
+    const oldest = pending.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    pending.delete(oldest)
+  }
 }
 
 export class PtyBuffer {

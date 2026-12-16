@@ -1,6 +1,6 @@
 // The `@` list's bot rows, as the desktop's: a bot with "Chats ›", and one level down "‹ Bot" over its chats.
 import { Pressable, Text, View } from 'react-native'
-import { ChevronLeft, ChevronRight, RotateCcw, Server } from 'lucide-react-native'
+import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react-native'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { ChatBadgedIcon } from '../../../../bots/MobileBotChatLeading'
 import { useNow } from '../../../../hooks/use-now'
@@ -28,58 +28,32 @@ export function MobileNativeChatComposerBotRow({
   const { bot } = row
   switch (row.kind) {
     case 'bot': {
-      const statusLabel = bot.paused
+      const note = bot.paused
         ? t('bots.chat.mentionPaused', 'Paused')
-        : bot.hostOffline
-          ? t('bots.list.offline', 'Offline')
+        : bot.own
+          ? t('bots.chat.mentionOwnChats', 'Your other chats')
           : null
-      const ownNote =
-        !bot.paused && bot.own ? t('bots.chat.mentionOwnChats', 'Your other chats') : null
-      const hostA11y = bot.hostLabel
-        ? bot.hostOffline
-          ? t('chat.hostOutage.offline', '{{hostName}} is offline', {
-              hostName: bot.hostLabel
-            })
-          : bot.hostLabel
-        : null
-      const accessibilityLabel = [bot.name, hostA11y, bot.paused ? statusLabel : ownNote]
-        .filter(Boolean)
-        .join(', ')
-      const dimmed = bot.paused || Boolean(bot.hostOffline)
       return (
         <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={accessibilityLabel}
+            accessibilityLabel={note ? `${bot.name}, ${note}` : bot.name}
             accessibilityState={{ disabled: bot.paused }}
             disabled={bot.paused}
             style={({ pressed }) => [styles.main, pressed && styles.pressed]}
             onPress={() => onPick(row)}
           >
             <MobileBotAvatar avatar={bot.avatar} size={20} />
-            <View style={[styles.titleRow, dimmed && styles.dimmed]}>
-              <Text style={styles.name} numberOfLines={1}>
+            <View style={styles.body}>
+              <Text style={[styles.name, bot.paused && styles.dimmed]} numberOfLines={1}>
                 {bot.name}
               </Text>
-              {bot.hostLabel ? (
-                <View style={styles.hostBadge}>
-                  <Server size={12} color={colors.textMuted} strokeWidth={2} />
-                  <Text style={styles.hostLabel} numberOfLines={1}>
-                    {bot.hostLabel}
-                  </Text>
-                </View>
-              ) : null}
-              {ownNote ? (
-                <Text style={[styles.muted, styles.ownNote]} numberOfLines={1}>
-                  {ownNote}
+              {note ? (
+                <Text style={styles.muted} numberOfLines={1}>
+                  {note}
                 </Text>
               ) : null}
             </View>
-            {statusLabel ? (
-              <Text style={styles.statusLabel} numberOfLines={1}>
-                {statusLabel}
-              </Text>
-            ) : null}
           </Pressable>
           {row.chats && onOpenChats ? (
             <Pressable
@@ -215,41 +189,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     gap: 2
   },
-  titleRow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6
-  },
   name: {
     ...type.rowTitle,
-    color: colors.textPrimary,
-    flexShrink: 1,
-    minWidth: 0
-  },
-  hostBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    maxWidth: '40%',
-    minWidth: 0,
-    flexShrink: 0
-  },
-  hostLabel: {
-    ...type.rowSubtitle,
-    color: colors.textMuted,
-    flexShrink: 1,
-    minWidth: 0
-  },
-  ownNote: {
-    flexShrink: 1,
-    minWidth: 0
-  },
-  statusLabel: {
-    ...type.rowSubtitle,
-    color: colors.textMuted,
-    flexShrink: 0
+    color: colors.textPrimary
   },
   muted: {
     ...type.rowSubtitle,

@@ -21,6 +21,7 @@ import {
   isSignedOutContinueBlockedOnHost,
   onwardAdapterMethods
 } from './automatic-switch-onward'
+import { followAgyHostMove } from './automatic-antigravity-follow'
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import {
   rememberTerminalOnward,
@@ -331,19 +332,22 @@ describe('automatic-switch-onward invariants', () => {
     let activeHost = 'a'
     let currentPane = { ...pane, pty: { ptyId: 'pty-a', incarnationId: 'inc-1' } }
     const switchFn = vi.fn<AutomaticSwitchAdapter['switch']>(async () => {
-      activeHost = 'b'
-      currentPane = { ...pane, pty: { ptyId: 'pty-b', incarnationId: 'inc-2' } }
+      activeHost = activeHost === 'a' ? 'b' : 'c'
       return {
         id: 'terminal:tab:leaf',
         cut: orig,
         home: { variable: 'CODEX_HOME' as const, path: '/tmp/a' },
-        movedTo: 'b',
+        movedTo: activeHost,
         handled: []
       }
     })
     let followupResult = false
+    let now = NOW + 1_500
+    let warm = async () => true
+    let hydrated = true
     const tul = new TerminalUsageLimit({
-      now: () => NOW + 1_000,
+      now: () => now,
+      attemptTimeoutMs: 50,
       isSwitchingEnabled: () => true,
       readHookRow: () =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook row fixture for TerminalUsageLimit
@@ -354,11 +358,10 @@ describe('automatic-switch-onward invariants', () => {
       paneMover: () =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal mover stub for TerminalUsageLimit
         ({
-          noteLimitedPane: () => ({ followupAccepted: Promise.resolve(followupResult) }),
-          unnoteLimitedPane: () => {},
-          whenIdle: async () => {},
-          movePane: async () => true,
-          followupAccepted: () => Promise.resolve(followupResult),
+          movePane: async () => {
+            currentPane = { ...pane, pty: { ptyId: `pty-${activeHost}`, incarnationId: 'inc-2' } }
+            return { moved: true, followupAccepted: Promise.resolve(followupResult) }
+          },
           clearHolderSnapshots: () => {}
         }) as never,
       adapters: () =>
@@ -372,6 +375,7 @@ describe('automatic-switch-onward invariants', () => {
               terminal: {
                 agents: ['codex'],
                 resumes: true,
+                warm: () => warm(),
                 hostAccount: () => activeHost,
                 limit: (r) =>
                   r.mainAgent?.failure?.error === 'usage_limit' ? { resetsAt: NOW + HOUR } : null,
@@ -379,7 +383,7 @@ describe('automatic-switch-onward invariants', () => {
                 paneForKey: () =>
                   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane stub
                   currentPane as never,
-                paneAccount: (p) => (p.pty.ptyId === 'pty-a' ? 'a' : 'b')
+                paneAccount: (p) => (hydrated ? (p.pty.ptyId === 'pty-a' ? 'a' : 'b') : undefined)
               }
             }
           ]
@@ -422,13 +426,37 @@ describe('automatic-switch-onward invariants', () => {
     await tul.awaitLimitSwitch('tab:leaf', NOW + 1_000)
     expect(switchFn).toHaveBeenCalledTimes(2)
     hookRow = { ...row, stateStartedAt: NOW + 1_500 }
+    const ready = Promise.withResolvers<boolean>()
+    warm = vi.fn(() => {
+      now += 50
+      return ready.promise
+    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
     tul.observe(doneChange as never)
     // Worker turn-stop reports wait on this registered onward outcome.
     const onwardOutcome = tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)
     expect(onwardOutcome).not.toBeNull()
-    await onwardOutcome
+    expect(await onwardOutcome).toEqual({ outcome: 'unmoved' })
+    ready.resolve(true)
+    await Promise.resolve()
+    expect(await tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)).toEqual({ outcome: 'unmoved' })
+    expect(warm).toHaveBeenCalledTimes(2)
+    hydrated = false
+    warm = vi.fn(async () => false)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
+    tul.observe(doneChange as never)
+    expect(await tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)).toEqual({ outcome: 'unmoved' })
+    expect(warm).toHaveBeenCalledTimes(1)
+    expect(switchFn).toHaveBeenCalledTimes(2)
+    hydrated = true
+    warm = async () => true
+    tul.reconcileHydratedPane('tab:leaf')
+    expect(await tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
     expect(switchFn).toHaveBeenCalledTimes(3)
+    expect(currentPane.pty.ptyId).toBe('pty-c')
     expect(switchFn.mock.calls[2][0].cuts[0].onward).toEqual({
       accountId: 'b',
       signedOutAt: NOW + 500
@@ -495,7 +523,7 @@ describe('automatic-switch-onward invariants', () => {
       isSignedOutContinueBlockedOnHost(
         settings,
         'antigravity',
-        'acct-3',
+        'acct-65',
         0,
         NOW,
         'acct-2',
@@ -504,6 +532,18 @@ describe('automatic-switch-onward invariants', () => {
       )
     ).toBe(false)
 
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        settings,
+        'antigravity',
+        'acct-3',
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'quota'
+      )
+    ).toBe(true)
     // prepareAgyOnwardCut never writes signedOutAt or signed-out label for prediction-denied or quota.
     const runPromptFreeUsageOp = vi.fn()
     const reasons: Parameters<typeof prepareAgyOnwardCut>[3] = []
@@ -568,6 +608,19 @@ describe('automatic-switch-onward invariants', () => {
       stop: false
     })
 
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        { ...settings, automaticAccountSwitching: true },
+        'antigravity',
+        ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey,
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'quota'
+      )
+    ).toBe(false)
+
     // Null selection stays blocked for non-auth causes; rollback aborts if handledCuts changed concurrently.
     expect(
       isSignedOutContinueBlockedOnHost(
@@ -608,4 +661,33 @@ describe('automatic-switch-onward invariants', () => {
       )
     ).toBeNull()
   })
+})
+
+it('joins only fresh concurrent departures and refuses a previously visited target', () => {
+  const settings = {
+    ...getDefaultSettings('/tmp'),
+    automaticAccountSwitching: true,
+    automaticAccountSwitchFloors: { antigravity: 100 }
+  }
+  let target = 'B'
+  const follow = followAgyHostMove(
+    {
+      settings: () => settings,
+      isAgyHost: () => true,
+      requireStore: () => ({
+        getSettings: () => settings,
+        updateSettings: (patch) => Object.assign(settings, patch)
+      })
+    },
+    () => target
+  )
+  expect(follow('root', 'A', 99, false, true)).toBe(false)
+  expect(follow('root', 'A', 101, true, true)).toBe(false)
+  expect(follow('root', 'A', 101, false, true)).toBe(true)
+  target = 'C'
+  expect(follow('root', 'B', 102, false, true)).toBe(false)
+  expect(follow('root', 'auth:oauth-business:B', 102, true, true)).toBe(false)
+  expect(follow('root', 'B', 102, true, true)).toBe(true)
+  target = 'A'
+  expect(follow('root', 'C', 103, true, true)).toBe(false)
 })

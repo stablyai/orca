@@ -1,6 +1,7 @@
 // What each side of a bot request reads, worked out from Orca's record of it: who sent it and for whom,
 // how to answer and where the answer appears, and what the sender does when an answer comes back.
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
+import { slackPlaceOfConversation } from '../../shared/connectors/slack-place'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { slackThreadPostCommand } from '../../shared/bots/bot-item-report-hint'
 import type { BotRequestConversation, BotWakingPlace } from './bot-request-asker'
@@ -75,10 +76,9 @@ export function botRequestAnswerRef(record: BotRequestRecord): string | null {
   if (record.purpose !== 'handoff' || conversation?.source !== 'slack' || !inChannel) {
     return null
   }
-  // A Slack conversation is `team:channel:thread:botUser` (the cloud's perThreadBotConversationId).
-  const [team, channel, thread] = conversation.externalId.split(':')
-  return team && channel && thread
-    ? ['slack', team, channel, thread].map((part) => encodeURIComponent(part)).join(':')
+  const place = slackPlaceOfConversation(conversation)
+  return place?.threadTs && !place.channelId.startsWith('D')
+    ? `slack:${place.teamId}:${place.channelId}:${place.threadTs}`
     : null
 }
 

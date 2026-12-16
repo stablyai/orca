@@ -6,6 +6,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
@@ -32,6 +33,7 @@ import {
 export { larkReplyAccount } from './lark-reply-drainer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
+const ACK_REACTION_EMOJI = 'OnIt'
 
 export type LarkBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -53,6 +55,7 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly turnUi: LarkTurnUi
   private readonly replyInThreadDisabled = new Set<string>()
+  private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
 
@@ -66,14 +69,14 @@ export class LarkBridge {
       now: this.now,
       patchThrottleMs: deps.patchThrottleMs ?? DEFAULT_PATCH_THROTTLE_MS
     })
+    this.ackReactions = new ConnectorAckReactions<string>(async (appId, messageId, reactionId) => {
+      await deps.getClient(appId)?.deleteReaction(messageId, reactionId)
+    }, '[lark-bridge]')
     this.drainer = new LarkReplyDrainer({
-      stateStore: deps.stateStore,
-      getClient: deps.getClient,
-      listConnectedAppIds: deps.listConnectedAppIds,
-      getBotNameForApp: deps.getBotNameForApp,
-      replyJournal: deps.replyJournal,
+      ...deps,
       replyInThreadDisabled: this.replyInThreadDisabled,
       ...bindStatusCardDrainerCallbacks(this.turnUi, deps.stateStore),
+      clearAckReactions: (appId, messageIds) => this.ackReactions.clear(appId, messageIds),
       retryBaseMs: deps.outboxRetryBaseMs
     })
   }
@@ -95,6 +98,7 @@ export class LarkBridge {
     this.unwatch?.()
     this.unwatch = null
     this.turnUi.clearAccount()
+    this.ackReactions.forget()
     this.drainer.stop()
   }
 
@@ -106,6 +110,7 @@ export class LarkBridge {
         this.replyInThreadDisabled.delete(key)
       }
     }
+    this.ackReactions.forget(appId)
     this.drainer.clearApp(appId)
   }
 
@@ -115,8 +120,9 @@ export class LarkBridge {
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
-    return this.dispatch(routed).catch((error: unknown) => {
-      void notifyLarkDispatchFailed(this.deps.getClient(routed.app.appId), routed.event.messageId)
+    return this.dispatch(routed).catch(async (error: unknown) => {
+      await notifyLarkDispatchFailed(this.deps.getClient(routed.app.appId), routed.event.messageId)
+      await this.ackReactions.clear(routed.app.appId, [routed.event.messageId])
       throw error
     })
   }
@@ -143,6 +149,10 @@ export class LarkBridge {
       ;({ text, images } = prepared)
     }
     this.startWatching()
+    const ack = client
+      .addReaction(routed.event.messageId, ACK_REACTION_EMOJI)
+      .then((r) => r.reactionId || null)
+    this.ackReactions.track(routed.app.appId, routed.event.messageId, ack)
 
     let containerId = routed.event.chatId
     let statusMessageId: string | undefined
@@ -165,6 +175,7 @@ export class LarkBridge {
     }
 
     const externalId = larkConversationExternalId(routed.app.appId, containerId)
+    this.ackReactions.setConversation(routed.app.appId, routed.event.messageId, externalId)
     const turn = await openLarkTurn(this.turnUi, this.deps.stateStore, client, {
       accountId: routed.app.appId,
       externalId,
@@ -180,29 +191,32 @@ export class LarkBridge {
       }
     })
 
-    const sendPromise = deliverLocalMessage(
-      seam,
-      this.deps.host(),
-      { source: 'lark', externalId },
-      routed.event.messageId,
-      {
-        agent: routed.bot.agent,
-        target: { kind: 'bot', botId: routed.bot.id },
-        prompt: text,
-        asker: buildConnectorAsker({ ...routed, text }),
-        reply: { account: larkReplyAccount(routed.app.appId) },
-        ...(images.length > 0 ? { images } : {})
-      }
-    )
     let delivery
     try {
-      delivery = await sendPromise
+      delivery = await deliverLocalMessage(
+        seam,
+        this.deps.host(),
+        { source: 'lark', externalId },
+        routed.event.messageId,
+        {
+          agent: routed.bot.agent,
+          target: { kind: 'bot', botId: routed.bot.id },
+          prompt: text,
+          asker: buildConnectorAsker({ ...routed, text }),
+          reply: { account: larkReplyAccount(routed.app.appId) },
+          ...(images.length > 0 ? { images } : {})
+        }
+      )
     } catch (error) {
       await releaseLarkTurn(this.turnUi, externalId, turn, false)
       throw error
     }
     if (delivery.outcome !== 'accepted' || delivery.inTurn) {
-      await releaseLarkTurn(this.turnUi, externalId, turn, delivery.outcome === 'accepted')
+      const accepted = delivery.outcome === 'accepted'
+      await releaseLarkTurn(this.turnUi, externalId, turn, accepted)
+      if (!accepted) {
+        await this.ackReactions.clear(routed.app.appId, [routed.event.messageId])
+      }
     }
   }
 
@@ -275,6 +289,10 @@ export class LarkBridge {
     ) {
       return
     }
+    if (event.kind === 'unlinked') {
+      await this.ackReactions.clearConversation(parsed.appId, externalId)
+      return
+    }
     if (event.kind === 'activity') {
       await this.turnUi.handleActivity(externalId, event.text ?? 'Working…', event.turnId, true)
       return
@@ -283,9 +301,6 @@ export class LarkBridge {
       return
     }
     const ended = this.turnUi.shiftTurn(externalId)
-    if (ended) {
-      void this.turnUi.clearSlotAcks(ended)
-    }
     await this.drainer.handleTurnEnded(
       parsed.appId,
       event,

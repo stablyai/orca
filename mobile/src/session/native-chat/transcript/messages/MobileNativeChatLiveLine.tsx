@@ -8,14 +8,12 @@ import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
-import { feedback, layout, spacing } from '../../../../theme/mobile-theme'
+import { feedback, layout } from '../../../../theme/mobile-theme'
 import {
   chatRowType,
-  HALF_RULE_GAP,
   scaledTranscriptGlyphSize,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  TURN_LINE_HEIGHT,
   turnLineHit,
   TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
@@ -31,13 +29,16 @@ export function MobileNativeChatLiveLine({
   line,
   waitingOn,
   onToggleReasoning,
-  fontScale
+  fontScale,
+  gapAbove
 }: {
   line: LiveLine
   /** The chat's agent, named on the line until the turn's first output. */
   waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
+  /** The list's gap under the last row it draws. */
+  gapAbove: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -55,27 +56,19 @@ export function MobileNativeChatLiveLine({
   )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  const { hidden, underTurnBar } = line
+  const { hidden } = line
   const labelType = chatRowType(fontScale)
   const glyphSize = scaledTranscriptGlyphSize(fontScale, 14)
-  // Keeps the 10 pt gap from the turn line to the live label text across text zoom levels.
-  const underTurnBarStyle = underTurnBar
-    ? {
-        marginTop: Math.max(
-          0,
-          HALF_RULE_GAP - Math.max(0, TURN_LINE_HEIGHT - labelType.lineHeight) / 2
-        )
-      }
-    : undefined
+  const apart = gapAbove > 0 ? { paddingTop: gapAbove } : undefined
   if (resolved.source === 'compacting') {
     return (
-      <View style={[styles.body, underTurnBarStyle]}>
+      <View style={[styles.body, apart]}>
         <MobileNativeChatDivider label={label} fontScale={fontScale} state="running" />
       </View>
     )
   }
   return (
-    <View style={!hidden ? (underTurnBarStyle ?? styles.apart) : undefined}>
+    <View style={!hidden ? apart : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
           sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
       <Pressable
@@ -101,7 +94,7 @@ export function MobileNativeChatLiveLine({
               {label}
             </Text>
             {reasoning ? (
-              <View style={open ? styles.caretOpen : undefined}>
+              <View style={[styles.rowEnd, open && styles.caretOpen]}>
                 <ChevronRight
                   size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
                   color={colors.textMuted}
@@ -133,10 +126,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 0,
     overflow: 'hidden'
   },
-  // 16 pt under the row before it, which pads the other 8.
-  apart: {
-    marginTop: spacing.sm
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -156,6 +145,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     flexShrink: 1
   },
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },

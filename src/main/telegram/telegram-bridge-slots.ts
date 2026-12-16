@@ -1,10 +1,13 @@
-// Telegram adapter over shared LocalTurnUi: typing refresh, status message, 👀 ack removal, Stop, and orphan sweep.
+// Telegram adapter over shared LocalTurnUi: typing refresh, status message, Stop, and orphan sweep.
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard } from './telegram-bridge-delivery'
 import type { TelegramStateStore } from './telegram-state-store'
+
+export const telegramDeliveryId = (botId: string, chatId: number, msgId: number): string =>
+  `tg:${botId}:${chatId}:${msgId}`
 
 export type TelegramStatusRef = { chatId: number; messageId: number }
 export type TelegramSlotMeta = {
@@ -31,11 +34,6 @@ export function createTelegramTurnUi(p: {
     now,
     activityThrottleMs: statusThrottleMs ?? 3_000,
     statusKey: (botId, ref) => `${botId}:${ref.chatId}:${ref.messageId}`,
-    ackOn: async ({ client, target, replyToMessageId: messageId }) => {
-      await client.setMessageReaction({ chatId: target.chatId, messageId, emoji: '👀' })
-      return () =>
-        client.setMessageReaction({ chatId: target.chatId, messageId }).then(() => undefined)
-    },
     onSlotStart: (slot) => {
       const { client, target } = slot.meta
       const tick = (): void => {

@@ -1,4 +1,4 @@
-const MAX_HANDLED_SWITCH_CUTS = 64
+export const MAX_HANDLED_SWITCH_CUTS = 64
 const HANDLED_SWITCH_WALK_MARKER = ':walk:{'
 
 export type ParsedHandledSwitchWalk = {

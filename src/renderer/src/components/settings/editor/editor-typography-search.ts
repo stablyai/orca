@@ -24,7 +24,7 @@ export const getEditorTypographySearchEntries = createLocalizedCatalog(() => ({
     title: translate('auto.components.settings.editorTypography.253fc29ebb', 'Editor font size'),
     description: translate(
       'auto.components.settings.editorTypography.fontSizeDesc',
-      'Base size for file editors and diff views. Leave empty to follow the terminal font size.'
+      'Applies to editors and diffs. Leave blank to match the terminal.'
     ),
     keywords: [
       ...editorTypographyKeywords(),
@@ -35,7 +35,7 @@ export const getEditorTypographySearchEntries = createLocalizedCatalog(() => ({
     title: translate('auto.components.settings.editorTypography.09d72edc6f', 'Editor font weight'),
     description: translate(
       'auto.components.settings.editorTypography.fontWeightDesc',
-      'Weight for file editors and diff views. Leave empty for regular weight (400).'
+      'Applies to editors and diffs. Leave blank for regular (400).'
     ),
     keywords: [
       ...editorTypographyKeywords(),
@@ -47,7 +47,7 @@ export const getEditorTypographySearchEntries = createLocalizedCatalog(() => ({
     title: translate('auto.components.settings.editorTypography.8e8a87f9ed', 'Editor line height'),
     description: translate(
       'auto.components.settings.editorTypography.lineHeightDesc',
-      'Line spacing as a multiple of the editor font size; values of 8 or more are read as pixels. Leave empty or 0 for automatic spacing.'
+      'Use a font size multiplier or 8 and above for pixels. Leave blank or enter 0 for automatic spacing.'
     ),
     keywords: [
       ...editorTypographyKeywords(),
@@ -84,7 +84,7 @@ export const getEditorTypographySearchEntries = createLocalizedCatalog(() => ({
     title: translate('auto.components.settings.editorTypography.d4b7264499', 'Font smoothing'),
     description: translate(
       'auto.components.settings.editorTypography.fontSmoothingDesc',
-      'How terminals and code editors smooth text. Native draws heavier glyphs, closer to other macOS terminals.'
+      'Native makes text heavier in terminals and editors, like other macOS terminals.'
     ),
     keywords: [
       ...editorTypographyKeywords(),

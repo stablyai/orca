@@ -58,6 +58,7 @@ export type LarkReplyDrainerDeps = {
     client: LarkRestClient,
     appId: string
   ) => Promise<void>
+  clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   retryBaseMs?: number
 }
 
@@ -205,6 +206,7 @@ export class LarkReplyDrainer {
         : null
     if (markdown === null || !target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
+      await this.deps.clearAckReactions?.(appId, deliveryIds)
       return
     }
     const claimed = this.deps.claimStatusCard
@@ -230,23 +232,21 @@ export class LarkReplyDrainer {
                 }
               )
         : undefined
-      if (outcome === 'no_answer') {
-        await deliverLarkCard(client, target, buildNoteCard(markdown), {
-          replyInThreadDisabled: this.deps.replyInThreadDisabled,
-          uuid: answerDeliveryId,
-          updateStatusCard
-        })
-        return
-      }
-      const footerText =
-        outcome === 'answered' && tookMs !== undefined
-          ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
-          : target.botName
-      await deliverLarkAnswer(client, target, markdown, footerText, {
+      const deliverOpts = {
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         uuid: answerDeliveryId,
         updateStatusCard
-      })
+      }
+      if (outcome === 'no_answer') {
+        await deliverLarkCard(client, target, buildNoteCard(markdown), deliverOpts)
+      } else {
+        const footerText =
+          outcome === 'answered' && tookMs !== undefined
+            ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
+            : target.botName
+        await deliverLarkAnswer(client, target, markdown, footerText, deliverOpts)
+      }
+      await this.deps.clearAckReactions?.(appId, deliveryIds)
     } finally {
       claimed?.release()
     }
@@ -274,6 +274,9 @@ export class LarkReplyDrainer {
         replyInThreadDisabled,
         drainOutbox: journal ? () => void this.drain(ended.appId) : undefined
       })
+      if (!event.stateOnly || !journal) {
+        await this.deps.clearAckReactions?.(appId, ended.deliveryIds)
+      }
       return
     }
     if (!client) {

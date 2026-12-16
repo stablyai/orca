@@ -79,6 +79,7 @@ export type DrainTelegramOutboxParams = {
   getBot: () => Bot | null
   finishSlot: (id: string, count: number) => Promise<TelegramFinishedSlot | undefined>
   sweepOrphans?: () => Promise<void>
+  clearAckReactions?: (deliveryIds: readonly string[]) => Promise<void>
   progress: TelegramAnswerProgress
   onRetryAfter?: (delayMs: number) => void
   now: () => number
@@ -91,23 +92,32 @@ export async function handleTelegramTurnEndReply(input: {
   target: TelegramConversationTarget
   bot: Bot | null
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
-}): Promise<void> {
-  const { client, stateStore, target, bot, event } = input
+  clearAckForTurnEnd?: (botId: string, externalId: string, deliveryId?: string) => Promise<void>
+}): Promise<boolean> {
+  const { client, stateStore, target, bot, event, clearAckForTurnEnd } = input
   if (!client) {
-    return
+    return false
   }
   const { externalId } = event.conversation
   const ownedReply = localOwnedTurnReplyProse(event)
   if (ownedReply) {
-    await deliverTelegramAnswer({
+    const delivered = await deliverTelegramAnswer({
       client,
       stateStore,
       externalId,
       target,
       markdown: ownedReply,
       botName: bot?.name ?? 'Orca'
-    }).catch(() => undefined)
+    }).then(
+      () => true,
+      () => false
+    )
+    if (delivered) {
+      await clearAckForTurnEnd?.(target.telegramBotId, externalId, event.answerDeliveryId)
+    }
+    return delivered
   }
+  return false
 }
 
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
@@ -167,6 +177,7 @@ async function drainAnswer(
     progress.slot ??= slot
     fresh.forEach((r) => progress.rows.add(r.deliveryId))
   }
+  const clearAcks = () => p.clearAckReactions?.(group.map((r) => r.deliveryId))
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
@@ -219,6 +230,7 @@ async function drainAnswer(
         .then(() => p.stateStore.flush())
         .catch(() => undefined)
     }
+    await clearAcks()
     await ack()
     return 'done'
   } catch (error) {
@@ -229,6 +241,7 @@ async function drainAnswer(
       return 'next'
     }
     if (isPermanentSendFailure(error)) {
+      await clearAcks()
       await ack().catch(() => p.onRetryAfter?.(15_000))
       return 'next'
     }

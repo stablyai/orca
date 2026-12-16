@@ -118,10 +118,6 @@ export function usePageBridgeClient(): BridgeRpcClient {
   return client
 }
 
-export function useOptionalRpcClientContext(): RpcClientContextValue | null {
-  return useContext(Ctx)
-}
-
 export function useRpcClientContext(): RpcClientContextValue {
   const value = useContext(Ctx)
   if (!value) {

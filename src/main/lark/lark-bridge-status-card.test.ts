@@ -434,10 +434,10 @@ describe('LarkBridge status card recall', () => {
     expect(deleted).toEqual([])
 
     patchGate.resolve()
+    await vi.waitFor(() => expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0001', 'r'))
+    deleteRxGate.resolve()
     await drainPromise
     expect(deleted).toEqual([])
-    expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0001', 'r')
-    deleteRxGate.resolve()
     close()
   })
 })

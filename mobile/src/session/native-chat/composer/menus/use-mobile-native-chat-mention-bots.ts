@@ -19,7 +19,6 @@ import {
 import { readHostMethodReply } from '../../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { useBotPurposes } from '../../../../bots/use-bot-purposes'
-import { useMobilePairedServerMentions } from '../../../../bots/use-mobile-paired-server-mentions'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
@@ -46,14 +45,6 @@ export type MentionBot = {
   own: boolean
   /** What it is for, from its SOUL.md; never for the chat's own bot. */
   purpose?: string
-  /** Paired server environment id when this bot runs on a relayed server. */
-  server?: string
-  /** Paired computer installation id when this bot runs on a client paired to this server. */
-  client?: string
-  /** Display name of the other computer this bot runs on; absent for the active host. */
-  hostLabel?: string
-  /** True when the other computer this bot runs on is currently offline. */
-  hostOffline?: boolean
 }
 
 export type MentionBotChats =
@@ -105,14 +96,6 @@ export function useMobileNativeChatMentionBots(
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const purposes = useBotPurposes(open && listsBots ? client : null)
-  const crossHostBots = useMobilePairedServerMentions({
-    open,
-    enabled: listsBots,
-    client,
-    hostKey,
-    pairedHostId: target?.pairedHostId ?? null,
-    executionHost: target?.executionHost
-  })
 
   // Drop stale chat reads when switching hosts or clients.
   useEffect(() => {
@@ -121,36 +104,30 @@ export function useMobileNativeChatMentionBots(
   }, [client, hostKey])
 
   const bots = useMemo(() => {
-    const active = (() => {
-      if (!listing || !hostKey) {
-        return NO_BOTS
-      }
-      const selfKey = selfId ? mentionBotKey(hostKey, selfId) : null
-      const listed = listing.map((bot): MentionBot => {
-        const key = mentionBotKey(hostKey, bot.id)
-        const own = key === selfKey
-        const saved = own ? undefined : purposes.get(bot.id)
-        // A template's purpose is saved in English and reads in the UI language, as on the desktop.
-        const purpose = saved ? botTemplateText(saved, t) : undefined
-        return {
-          key,
-          id: bot.id,
-          name: bot.name,
-          avatar: mobileBotAvatarSource(bot),
-          paused: bot.paused,
-          own,
-          ...(purpose ? { purpose } : {})
-        }
-      })
-      // The chat's own bot leads, for its other chats, only where chats can be picked.
-      const own = listed.filter((bot) => bot.own && chatPicks)
-      return [...own, ...listed.filter((bot) => !bot.own)]
-    })()
-    if (crossHostBots.length === 0) {
-      return active
+    if (!listing || !hostKey) {
+      return NO_BOTS
     }
-    return active.length === 0 ? crossHostBots : [...active, ...crossHostBots]
-  }, [listing, hostKey, selfId, chatPicks, purposes, t, crossHostBots])
+    const selfKey = selfId ? mentionBotKey(hostKey, selfId) : null
+    const listed = listing.map((bot): MentionBot => {
+      const key = mentionBotKey(hostKey, bot.id)
+      const own = key === selfKey
+      const saved = own ? undefined : purposes.get(bot.id)
+      // A template's purpose is saved in English and reads in the UI language, as on the desktop.
+      const purpose = saved ? botTemplateText(saved, t) : undefined
+      return {
+        key,
+        id: bot.id,
+        name: bot.name,
+        avatar: mobileBotAvatarSource(bot),
+        paused: bot.paused,
+        own,
+        ...(purpose ? { purpose } : {})
+      }
+    })
+    // The chat's own bot leads, for its other chats, only where chats can be picked.
+    const own = listed.filter((bot) => bot.own && chatPicks)
+    return [...own, ...listed.filter((bot) => !bot.own)]
+  }, [listing, hostKey, selfId, chatPicks, purposes, t])
 
   // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
   const listed = listing !== null

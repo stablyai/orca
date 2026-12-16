@@ -16,7 +16,7 @@ import {
   normalizeAntigravityHitAccountId
 } from '../../antigravity/agy-usage-limit-accounts'
 import {
-  usageLimitContinueIdentity,
+  switchFreeIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -140,7 +140,18 @@ export function isSignedOutContinueBlockedOnHost(
     return true
   }
   if (cause !== 'signed-out') {
-    return !selectedId || failedAccountId === undefined || selectedId === failedAccountId
+    if (!selectedId || failedAccountId === undefined || selectedId === failedAccountId) {
+      return true
+    }
+    const root = readHandledSwitchRoot(
+      readAutomaticAccountSwitchHandledCuts(settings, provider),
+      cutId
+    )
+    const manual =
+      (provider === 'antigravity' && selectedId.startsWith('auth:')) ||
+      settings.automaticAccountSwitching !== true ||
+      automaticAccountSwitchAfter(settings, provider) > signedOutAt
+    return root.visited.has(selectedId) || (!manual && (!root.present || root.stopped))
   }
   if (failedAccountId !== undefined) {
     return selectedId === failedAccountId && authAt <= signedOutAt
@@ -260,7 +271,7 @@ export function isSignedOutContinueAllowed(
       record,
       cut.signedOut.at,
       failedId,
-      `${id}:${usageLimitContinueIdentity(cut)}`,
+      `${id}:${switchFreeIdentity(cut)}`,
       cut.signedOut.cause
     )
   }

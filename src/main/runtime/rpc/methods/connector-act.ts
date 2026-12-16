@@ -1,3 +1,4 @@
+import { slackPlaceOfConversation } from '../../../../shared/connectors/slack-place'
 import {
   cloudConversation,
   type ConnectorCloudFeature
@@ -16,6 +17,7 @@ import {
 import { postConnectorAction } from '../../../connector-cloud/connector-actions'
 import { actionGoesToSlack, slackActionArgs } from '../../../connector-cloud/connector-slack-text'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
+import type { ReplyTarget } from '../../../external-conversations/external-conversation-types'
 import { defineMethod, type RpcContext } from '../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../bots/bot-request-asker'
@@ -44,9 +46,10 @@ import {
 export { ConnectorActError } from './connector-act-error'
 
 /** `slack find --search` with no place searches the Slack workspace of the conversation the run
- *  answers (its id starts with the workspace); elsewhere the bot names one. */
-function searchedWorkspace(key: { source: string; externalId: string } | undefined): string {
-  const workspace = key?.source === 'slack' ? key.externalId.split(':')[0] : undefined
+ *  answers; elsewhere the bot names one. */
+function searchedWorkspace(target: ReplyTarget | null | undefined): string {
+  const workspace =
+    target && slackPlaceOfConversation({ ...target.key, slackPlace: target.slackPlace })?.teamId
   if (!workspace) {
     throw new ConnectorActError(
       'connector_invalid_request',
@@ -157,15 +160,11 @@ export async function actAsBot(
     throw signedOutError({ server: orcaSignInServer(runtime), botName: bot.name })
   }
   if (!cloud || !features) {
-    if (cloudStatus === 'ok' && cloud?.isIdle()) {
-      throw new ConnectorActError(
-        'connector_not_connected',
-        'No bot on this host is connected to Slack, Linear, or GitHub yet. Run `orca bot connectors --offer <slack|linear|github>` to link one.'
-      )
-    }
     throw new ConnectorActError(
       'connector_not_connected',
-      "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
+      cloudStatus === 'ok' && cloud?.isIdle()
+        ? 'No bot on this host is connected to Slack, Linear, or GitHub yet. Run `orca bot connectors --offer <slack|linear|github>` to link one.'
+        : "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
     )
   }
   if (!features.has('actions' satisfies ConnectorCloudFeature)) {
@@ -241,7 +240,7 @@ export async function actAsBot(
   const staging = args.upload !== undefined || args.stage === true
   const scheduled = verb === 'post' && args.postAt !== undefined
   const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
-  const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target?.key) : ref
+  const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target) : ref
   const actsFor = await botTurnFor(
     runtime,
     sessionId,

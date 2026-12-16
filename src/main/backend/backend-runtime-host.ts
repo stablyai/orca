@@ -2,12 +2,12 @@ import {
   installBackendWindowsGitEnvironment,
   registerBackendCatalogIpcHandlers
 } from './backend-catalog-ipc-registration'
+import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams,
-  type BackendBootstrap,
-  type BackendDocumentBinding
+  type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
@@ -28,6 +28,7 @@ import {
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
+  type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
@@ -58,13 +59,9 @@ import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-s
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
+  terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
-  invokeDocument(
-    binding: BackendDocumentBinding,
-    method: string,
-    params: unknown,
-    signal: AbortSignal
-  ): Promise<unknown>
+  invokeDocument: BackendDocumentOperation
 }
 
 export async function startDesktopBackendRuntimeHost(args: {
@@ -88,19 +85,14 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const hostSend = async (
+  const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
+    await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal).catch(() => {})
+  }
+  const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
-    sendArgs: unknown[]
-  ): Promise<void> => {
-    await control
-      .call(
-        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-        { op: 'send', senderId, channel, args: sendArgs },
-        abortSignal
-      )
-      .catch(() => {})
-  }
+    args: unknown[]
+  ) => notifyHost({ op: 'send', senderId, channel, args })
   const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
@@ -122,6 +114,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     {
       userDataPath: config.paths.userData,
       supervised: true,
+      desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
@@ -167,17 +160,14 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
   const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
-  void control
-    .call(
-      BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-      { op: 'proxySettings', httpProxyUrl, httpProxyBypassRules },
-      abortSignal
-    )
-    .catch(() => {})
+  void notifyHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })
   terminalIpcHost.attachRuntime(runtime)
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
   const ipcOptions = {
+    userDataPath: config.paths.userData,
+    rewatchMountedPaths: (paths: ReadonlySet<string>) =>
+      void notifyHost({ op: 'rewatchMountedPaths', paths: [...paths] }),
     registrar: coreIpcHost.registrar,
     runtime,
     store,
@@ -187,7 +177,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   }
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
-    userDataPath: config.paths.userData,
     hostTrash: async (path) => {
       await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
     },
@@ -203,6 +192,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
   return {
+    terminal: terminalIpcHost.direct,
     async invokeControl(method, params, signal) {
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
         const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
@@ -283,7 +273,7 @@ export async function startDesktopBackendRuntimeHost(args: {
               } catch {}
             })
           },
-          desktopRuntimeDispatchOptions(rpc.connectionId, signal)
+          { ...desktopRuntimeDispatchOptions(rpc.connectionId, signal), windowKey: rpc.windowKey }
         )
         if (emittedError) {
           await eventTail

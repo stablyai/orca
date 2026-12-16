@@ -1,6 +1,6 @@
 import { dirname } from 'node:path'
+import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import {
-  detachSharedRustPtyHostClient,
   getActiveRustPtyHostClient,
   isDetachedRustPtyHostOwnedByAnotherDaemon
 } from '../../pty/rust-pty-host/pty-backend'
@@ -10,44 +10,55 @@ import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import {
   abortTerminalHostHandover,
   canImportTerminalHostHandover,
-  detachTerminalHostSessionsForHandover,
   exportTerminalHostHandover,
   importTerminalHostHandover,
   removeExportedBundle
 } from '../terminal-host/terminal-host-handover'
-import { releaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
+import { DaemonHandoverRetirement } from './daemon-server-disposal'
 import {
   HandoverImportReceiptCache,
-  type DaemonHandoverContext,
+  type DaemonHandoverContext as Context,
   type ImportHandoverReply
 } from './daemon-handover-receipt-cache'
 import { isSoleConnectedDaemonClient } from './daemon-shutdown-requests'
 
-export type { DaemonHandoverContext }
+export type DaemonHandoverContext = Context & {
+  stopHostTerminals: () => void
+  notifyRetainedForChats?: () => void
+}
 
 const EXPORT_ABANDON_TIMEOUT_MS = 30_000
 const MAX_POST_EVICTION_ABORT_RETRIES = 10
 
 export class DaemonHandoverController {
   private preparingExport = false
-  private retired = false
+  private readonly retirement = new DaemonHandoverRetirement()
   private inFlightImports = 0
   private postEvictionAbortRetries = 0
-  private exportedRustClient: RustPtyHostClient | null = null
   private lease: {
     clientId: string
     ctx: DaemonHandoverContext
+    client: RustPtyHostClient | null
+    allowActiveRelays: boolean
     bundlePath?: string
     cleanup?: Promise<void>
   } | null = null
   private exportAbandonTimer: ReturnType<typeof setTimeout> | null = null
   private readonly importReceipts = new HandoverImportReceiptCache()
 
-  constructor(private readonly stopHostTerminals: () => void) {}
+  constructor(private readonly protocolVersion: number) {}
 
-  // Rust has closed the claim window before cleanup. Only another handover must wait for removal.
-  get blocksWork(): boolean {
-    return this.preparingExport || (this.lease !== null && !this.lease.cleanup)
+  get acceptsNewWork(): boolean {
+    // A successful rollback closes the claim window before bundle cleanup finishes.
+    return !this.retired && !this.preparingExport && (!this.lease || !!this.lease.cleanup)
+  }
+
+  get isDrainingForRelays(): boolean {
+    return this.retirement.state === 'draining'
+  }
+
+  private get retired(): boolean {
+    return this.retirement.state !== 'open'
   }
 
   private get isExporting(): boolean {
@@ -55,7 +66,7 @@ export class DaemonHandoverController {
   }
 
   get isRetired(): boolean {
-    return this.retired
+    return this.retirement.state === 'retired'
   }
 
   get busy(): boolean {
@@ -77,7 +88,7 @@ export class DaemonHandoverController {
       )
     }
     if (request.type === 'exportHandoverState') {
-      return this.exportState(clientId, ctx)
+      return this.exportState(clientId, ctx, request.payload?.targetProtocolVersion)
     }
     if (request.type === 'abortHandoverState') {
       return this.abortState(ctx)
@@ -86,7 +97,7 @@ export class DaemonHandoverController {
       return this.importState(request.payload, ctx)
     }
     if (request.type === 'completeHandoverRetirement') {
-      return this.completeRetirement(clientId, request.id, ctx)
+      return this.retirement.commit(this.takeSource(), ctx, { clientId, requestId: request.id })
     }
     if (request.type === 'rebindEndpoint') {
       return this.rebind(request.payload, ctx)
@@ -111,7 +122,6 @@ export class DaemonHandoverController {
   }
 
   private resetExportState(): void {
-    this.exportedRustClient = null
     this.clearExportLease()
   }
 
@@ -138,7 +148,12 @@ export class DaemonHandoverController {
     }
   }
 
-  private async exportState(clientId: string, ctx: DaemonHandoverContext): Promise<unknown> {
+  private async exportState(
+    clientId: string,
+    ctx: DaemonHandoverContext,
+    target = 0
+  ): Promise<unknown> {
+    const allowActiveRelays = Number.isSafeInteger(target) && target > this.protocolVersion
     if (this.inFlightImports > 0) {
       return { ok: false, reason: 'handover_import_in_progress' }
     }
@@ -147,7 +162,7 @@ export class DaemonHandoverController {
         ? 'handover_already_in_progress'
         : ctx.admission().inFlight > 0
           ? 'spawns_in_flight'
-          : !ctx.relays().idle()
+          : !allowActiveRelays && !ctx.relays().idle()
             ? 'provider_relays_active'
             : !isSoleConnectedDaemonClient(ctx.connections(), clientId)
               ? 'other_clients_connected'
@@ -155,12 +170,15 @@ export class DaemonHandoverController {
     if (decline) {
       return { ok: false, reason: decline }
     }
-    const lease = { clientId, ctx }
+    const lease = { clientId, ctx, allowActiveRelays, client: getActiveRustPtyHostClient() }
     this.preparingExport = true
     this.lease = lease
-    this.exportedRustClient = getActiveRustPtyHostClient()
     try {
-      const result = await exportTerminalHostHandover(ctx.hostHandover(), dirname(ctx.tokenPath()))
+      const result = await exportTerminalHostHandover(
+        ctx.hostHandover(),
+        dirname(ctx.tokenPath()),
+        !ctx.relays().idle()
+      )
       if (this.lease !== lease) {
         if (result.ok) {
           await removeExportedBundle(result.bundlePath)
@@ -170,13 +188,16 @@ export class DaemonHandoverController {
       if (!result.ok) {
         this.resetExportState()
       } else {
+        HostTerminalLedger.setHandover(ctx.hostHandover().ledgerDir, result.handoverId)
         this.lease.bundlePath = result.bundlePath
         this.armExportLease()
         ctx.log().log('handover-exported', { count: result.exportedCount })
       }
       return result
     } catch (error) {
-      await this.abortAbandonedExport('export_failed')
+      if (this.lease === lease) {
+        await this.abortAbandonedExport('export_failed')
+      }
       throw error
     } finally {
       this.preparingExport = false
@@ -192,7 +213,7 @@ export class DaemonHandoverController {
       return { ok: true }
     }
     const lease = this.lease
-    const client = this.exportedRustClient
+    const client = lease.client
     if (client?.isClosed || client !== getActiveRustPtyHostClient()) {
       const claimed = await isDetachedRustPtyHostOwnedByAnotherDaemon().catch(() => false)
       if (this.lease !== lease) {
@@ -203,10 +224,7 @@ export class DaemonHandoverController {
         this.armExportLease(2_000)
         return { ok: true }
       }
-      this.clearExportLease()
-      await this.retireAfterCommit('abort-after-commit', ctx, (serverClose) =>
-        ctx.lifecycle().finishRpcShutdownWithoutReply(serverClose)
-      )
+      await this.retirement.commit(this.takeSource(), ctx)
       ctx.log().log('handover-retired-after-commit', { abandonedReason, claimed })
       return { ok: true }
     }
@@ -220,6 +238,7 @@ export class DaemonHandoverController {
       throw error
     }
     if (this.lease === lease && rolledBack && lease.bundlePath) {
+      HostTerminalLedger.setHandover(ctx.hostHandover().ledgerDir)
       lease.cleanup ??= removeExportedBundle(lease.bundlePath)
       await lease.cleanup
     }
@@ -266,46 +285,10 @@ export class DaemonHandoverController {
     })
   }
 
-  private async completeRetirement(
-    clientId: string,
-    requestId: string,
-    ctx: DaemonHandoverContext
-  ): Promise<{ retiring: true }> {
+  private takeSource() {
+    const source = this.lease
     this.clearExportLease()
-    ctx.log().log('handover-retirement-begin')
-    const controlSocket = ctx.connections().get(clientId)?.controlSocket
-    await this.retireAfterCommit('complete-retirement', ctx, (serverClose) => {
-      if (controlSocket) {
-        ctx.lifecycle().deferRpcShutdownUntilReply(clientId, requestId, controlSocket, serverClose)
-      } else {
-        ctx.lifecycle().finishRpcShutdownWithoutReply(serverClose)
-      }
-    })
-    return { retiring: true }
-  }
-
-  private async retireAfterCommit(
-    phase: 'complete-retirement' | 'abort-after-commit',
-    ctx: DaemonHandoverContext,
-    finishExit: (serverClose: Promise<void>) => void
-  ): Promise<void> {
-    this.retired = true
-    // Release Windows KILL_ON_JOB_CLOSE before arming shutdown deadline or awaiting detach so a stall/throw never kills adopted PTYs.
-    if (!releaseHostProcessKillOnCloseJob()) {
-      ctx.lifecycle().protectAdoptedHost(this.exportedRustClient?.hostPid ?? null)
-      ctx.log().log('handover-windows-job-release-failed', { phase })
-    }
-    const serverClose = ctx.lifecycle().beginOrdinaryShutdownFence()
-    // Unlink owned PID/token immediately so staged rebind does not hit EEXIST on Attempt 1.
-    ctx.lifecycle().unlinkOwnedArtifacts()
-    this.stopHostTerminals()
-    detachTerminalHostSessionsForHandover(ctx.hostHandover())
-    const exportedClient = this.exportedRustClient
-    this.exportedRustClient = null
-    if (exportedClient && getActiveRustPtyHostClient() === exportedClient) {
-      await detachSharedRustPtyHostClient().catch(() => {})
-    }
-    finishExit(serverClose)
+    return source
   }
 
   private rebind(
