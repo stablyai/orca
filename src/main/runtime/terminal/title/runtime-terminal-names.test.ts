@@ -168,7 +168,7 @@ it.each([
 
 /** The phone's row for a terminal whose agent titles it, after a phone or CLI rename. */
 async function phoneRowAfterRename(
-  method: string,
+  method: 'terminal.rename' | 'session.tabs.setTabProps',
   name: string,
   { windowClosed = false, deps }: { windowClosed?: boolean; deps?: RuntimeConstructionDependencies }
 ) {
@@ -198,7 +198,7 @@ it.each([
   ['session.tabs.setTabProps', false],
   ['terminal.rename', true],
   ['session.tabs.setTabProps', true]
-])(
+] as const)(
   "keeps a renamed terminal's agent on the phone (%s, window closed: %s)",
   async (method, windowClosed) => {
     // No status hooks: the agent's terminal title is all the phone has to go on.
