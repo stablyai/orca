@@ -16,12 +16,8 @@ const request: NotificationDispatchRequest = {
 }
 
 function deliveryTo(window: { visible: boolean; minimized: boolean; focused: boolean }) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the focus check reads these three methods alone.
-  const browserWindow = {
-    isVisible: () => window.visible,
-    isMinimized: () => window.minimized,
-    isFocused: () => window.focused
-  } as unknown as BrowserWindow
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service reads isFocused alone; visibility goes through isWindowVisible.
+  const browserWindow = { isFocused: () => window.focused } as unknown as BrowserWindow
   const deliverNative = vi.fn(() => ({ delivered: true }) as const)
   const service = createNotificationDeliveryService({
     readNotificationSettings: () => ({
@@ -29,7 +25,8 @@ function deliveryTo(window: { visible: boolean; minimized: boolean; focused: boo
       suppressWhenFocused: true
     }),
     findActiveWindow: () => browserWindow,
-    isWindowVisible: () => window.visible && !window.minimized,
+    // Main's rule (isMainWindowVisible): shown and not minimized.
+    isWindowVisible: (target) => target === browserWindow && window.visible && !window.minimized,
     setTrayAttention: () => {},
     isNotificationSupported: () => true,
     dispatchMobileNotification: () => {},
