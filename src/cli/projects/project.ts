@@ -1,3 +1,4 @@
+import { isRepoKeyedProjectId } from '../../shared/project/host-setup/project-host-setup-projection'
 import type {
   Project,
   ProjectHostSetup,
@@ -137,6 +138,12 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
       displayName: getOptionalStringFlag(flags, 'display-name'),
       // Last, so a bad local flag fails before the name lookup reaches the server.
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
+    }
+    if (kind === 'folder' && isRepoKeyedProjectId(args.projectId)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use the Orca app to link folders across hosts. The CLI cannot verify the source folder.'
+      )
     }
     const result = await callProjectHostSetup<{ result: ProjectHostSetupResult }>(
       client,

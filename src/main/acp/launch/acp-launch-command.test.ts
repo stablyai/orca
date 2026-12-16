@@ -1,5 +1,15 @@
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { findHostProgram } from './acp-launch-command'
+import {
+  acpHostBackendInput,
+  acpHostProgramTakesNewChats,
+  findHostProgram,
+  resolveAcpLaunchCommand,
+  resolveAcpLaunchCommandAsync
+} from './acp-launch-command'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { prepareAcpLaunch } from './acp-structured-launch-preparation'
 
 describe('findHostProgram', () => {
@@ -89,5 +99,105 @@ describe('prepareAcpLaunch with a kept relay', () => {
         () => {}
       )
     ).rejects.toThrow('login failed')
+  })
+})
+
+describe('Antigravity Command override resolution', () => {
+  const createExecutable = (directory: string, name: string): string => {
+    mkdirSync(directory, { recursive: true })
+    const file = join(directory, process.platform === 'win32' ? `${name}.cmd` : name)
+    writeFileSync(file, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\necho ok\n')
+    if (process.platform !== 'win32') {
+      chmodSync(file, 0o755)
+    }
+    return file
+  }
+
+  it('honors agentCmdOverrides for Antigravity chat launch and host backend outside PATH', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'acp-agy-override-'))
+    try {
+      const home = join(dir, 'home')
+      const stateDir = join(dir, 'state')
+      const customAgy = createExecutable(join(home, 'custom-bin'), 'agy')
+      const pathBin = join(dir, 'path-bin')
+      createExecutable(pathBin, 'agy')
+
+      const override = process.platform === 'win32' ? customAgy : '~/custom-bin/agy'
+      const envNoPath = { HOME: home, USERPROFILE: home, PATH: join(dir, 'empty-bin') }
+      const settings = { agentCmdOverrides: { antigravity: override } }
+
+      const syncResolved = resolveAcpLaunchCommand(ANTIGRAVITY_LAUNCH_SPEC, envNoPath, {
+        commandSettings: settings,
+        dataDirectory: null
+      })
+      const asyncResolved = await resolveAcpLaunchCommandAsync(ANTIGRAVITY_LAUNCH_SPEC, envNoPath, {
+        commandSettings: settings,
+        dataDirectory: null
+      })
+      expect(syncResolved.command).toBe(customAgy)
+      expect(asyncResolved.command).toBe(customAgy)
+
+      const backend = await acpHostBackendInput(
+        ANTIGRAVITY_LAUNCH_SPEC,
+        envNoPath,
+        stateDir,
+        settings
+      )
+      expect(backend?.command).toBe(customAgy)
+      expect(
+        await acpHostProgramTakesNewChats(ANTIGRAVITY_LAUNCH_SPEC, envNoPath, stateDir, settings)
+      ).toBe(true)
+
+      // An unrunnable explicit override must not silently fall back to PATH.
+      const invalidSettings = { agentCmdOverrides: { antigravity: join(dir, 'missing', 'agy') } }
+      const envWithPath = { HOME: home, USERPROFILE: home, PATH: pathBin }
+      const invalidBackend = await acpHostBackendInput(
+        ANTIGRAVITY_LAUNCH_SPEC,
+        envWithPath,
+        stateDir,
+        invalidSettings
+      )
+      expect(invalidBackend?.command).toBe('agy')
+      expect(invalidBackend?.commandResolutionError?.message).toContain('Command setting')
+      expect(
+        await acpHostProgramTakesNewChats(
+          ANTIGRAVITY_LAUNCH_SPEC,
+          envWithPath,
+          stateDir,
+          invalidSettings
+        )
+      ).toBe(false)
+
+      // Wrapper overrides preserve prefixArgs in host backend probes/sign-in.
+      const wrapperBin = createExecutable(join(dir, 'wrappers'), 'wrap')
+      const wrapperSettings = {
+        agentCmdOverrides: { antigravity: `"${wrapperBin}" --flag "${override}"` }
+      }
+      const wrapperBackend = await acpHostBackendInput(
+        ANTIGRAVITY_LAUNCH_SPEC,
+        envNoPath,
+        stateDir,
+        wrapperSettings
+      )
+      expect(wrapperBackend?.command).toBe(wrapperBin)
+      expect(wrapperBackend?.prefixArgs).toEqual(['--flag', customAgy])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('finds default ~/.gemini/bin/agy without an explicit override', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'acp-agy-gemini-bin-'))
+    try {
+      const home = join(dir, 'home')
+      const stateDir = join(dir, 'state')
+      const geminiAgy = createExecutable(join(home, '.gemini', 'bin'), 'agy')
+      const envNoPath = { HOME: home, USERPROFILE: home, PATH: join(dir, 'empty-bin') }
+
+      const backend = await acpHostBackendInput(ANTIGRAVITY_LAUNCH_SPEC, envNoPath, stateDir, {})
+      expect(backend?.command).toBe(geminiAgy)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

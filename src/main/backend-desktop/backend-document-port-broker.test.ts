@@ -217,7 +217,7 @@ function isDocReply(value: unknown): value is { docId: string; method: string } 
 }
 
 describe('per-document MessagePort lifecycle', () => {
-  it('brokers nonce-correlated ports end-to-end and retires peers on navigation, replacement, and close', async () => {
+  it.each([false, true])('retires after reload and close (crash: %s)', async (crash) => {
     const incarnation = 'backend-inc-1'
     const retiredIds: string[] = []
     const reasons: string[] = []
@@ -237,6 +237,7 @@ describe('per-document MessagePort lifecycle', () => {
     })
 
     const broker = new BackendDocumentPortBroker({
+      tracksTerminalWindows: true,
       isDesiredRunning: () => true,
       onActivity: () => {},
       onDocumentRetired: (id, reason) => {
@@ -309,8 +310,17 @@ describe('per-document MessagePort lifecycle', () => {
     expect(peers.size).toBe(1)
     peers.retire(firstReply.docId, 'replaced')
     expect(peers.size).toBe(1)
+    if (crash) {
+      contents.emit('render-process-gone')
+      expect(broker.size).toBe(0)
+      expect(peers.size).toBe(0)
+    }
     contents.destroy()
-    expect(reasons).toEqual(['replaced', 'closed'])
+    expect(reasons).toEqual(crash ? ['replaced', 'replaced', 'closed'] : ['replaced', 'closed'])
+    if (crash) {
+      expect(retiredIds[2]).toBe(retiredIds[1])
+    }
+    expect(contents.listenerCount('destroyed')).toBe(0)
     expect(broker.size).toBe(0)
     expect(peers.size).toBe(0)
     second.port.close()
@@ -579,20 +589,61 @@ it('shares an acquisition and announces only a new backend incarnation', async (
     ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
   }))
   let incarnation = 'one'
+  const received: string[][] = []
   const ports: MockBackendPort[] = []
   vi.doMock('../../preload/backend/acquire-backend-port', () => ({
     acquireBackendPort: async () => {
       const pair = createMockPortPair()
       ports.push(pair.backendSide)
-      new BackendPortRpc(pair.backendSide.toBackendPort(), incarnation, async (method) => method)
+      const frames: string[] = []
+      received.push(frames)
+      const peers = new BackendDocumentPeers(
+        incarnation,
+        async (_binding, method) => {
+          frames.push(method)
+          return method
+        },
+        undefined,
+        {
+          onStream: (_binding, frame) => frames.push(frame.c),
+          invoke: async (_binding, method) => {
+            frames.push(method)
+            return method
+          }
+        }
+      )
+      peers.admit(
+        {
+          type: 'client',
+          incarnation,
+          document: {
+            id: crypto.randomUUID(),
+            role: 'main',
+            trust: 'full',
+            windowKey: 'main',
+            webContentsId: 1
+          }
+        },
+        pair.backendSide.toBackendPort(),
+        true
+      )
       return { port: pair.rendererSide, incarnation }
     }
   }))
   const client = await import('../../preload/usage/backend-port-client')
+  const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+  const unsubscribe = ptyApi.onData(() => {})
+  expect(ptyApi.getPtyDataListenerCount()).toBe(1)
+  ptyApi.rendererDispatcherReady()
+  const resets: string[] = []
+  const offReset = ptyApi.onDeliveryReset?.(() => resets.push(incarnation))
   const restarts: string[] = []
   const off = client.onReconnected(() => restarts.push(incarnation))
   for (const next of ['one', 'one', 'two']) {
     incarnation = next
+    if (ports.length) {
+      ipc.emit('backend:connectionChanged', {}, { connected: true })
+    }
     await expect(
       Promise.all([
         client.backendUsageTransport.invoke('claudeUsage:getSummary'),
@@ -601,7 +652,58 @@ it('shares an acquisition and announces only a new backend incarnation', async (
     ).resolves.toEqual(['claudeUsage:getSummary', 'pty:writeAccepted'])
     ports.at(-1)?.close()
   }
+  unsubscribe()
+  expect(ptyApi.getPtyDataListenerCount()).toBe(0)
+  expect(received.map((frames) => frames[0])).toEqual(Array(3).fill('pty:rendererDispatcherReady'))
   expect(ports).toHaveLength(3)
+  expect(resets).toEqual(['one', 'two'])
   expect(restarts).toEqual(['two'])
+  offReset?.()
   off()
+})
+
+it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {
+  vi.resetModules()
+  vi.useFakeTimers()
+  const pair = createMockPortPair()
+  const ipc = Object.assign(new EventEmitter(), { send: vi.fn() })
+  vi.doMock('electron', () => ({ ipcRenderer: ipc }))
+  vi.doMock('../../shared/backend/desktop-core-owner-switch', () => ({
+    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+  }))
+  vi.doMock('../../preload/backend/acquire-backend-port', () => ({
+    acquireBackendPort: async () => ({ port: pair.rendererSide, incarnation: 'one' })
+  }))
+  try {
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const frames: unknown[] = []
+    pair.backendSide.toBackendPort().onMessage((frame) => frames.push(frame))
+    const refused: string[] = []
+    const off = ptyApi.onWriteUnavailable(({ id }) => refused.push(id))
+    const offData = ptyApi.onData(() => {})
+    ptyApi.write('a', 'secret', 'driving')
+    expect(refused).toEqual(['a'])
+    await expect(
+      ptyApi.reportRendererDeliveryState({
+        processedCharsByPty: { a: 100000 },
+        receivedCharsByPty: { a: 100000 }
+      })
+    ).rejects.toThrow('disconnected')
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(frames).toEqual([])
+    const pending = ptyApi.writeAccepted('a', 'x', 'driving')
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(frames).toEqual([
+      expect.objectContaining({ method: 'pty:writeAccepted' }),
+      expect.objectContaining({ ping: expect.any(String) })
+    ])
+    expect(ipc.send).toHaveBeenCalledOnce()
+    offData()
+    off()
+    pair.backendSide.close()
+    await expect(pending).rejects.toThrow()
+  } finally {
+    pair.backendSide.close()
+    vi.useRealTimers()
+  }
 })

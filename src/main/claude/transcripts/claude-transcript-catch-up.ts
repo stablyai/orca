@@ -212,6 +212,7 @@ export async function catchUpClaudeTranscript(input: {
     const tail = leafAbsent
       ? null
       : await readClaudeTranscriptTail({
+          signal,
           filePath,
           leafUuid: leaf,
           ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),

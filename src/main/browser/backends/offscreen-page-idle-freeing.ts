@@ -3,7 +3,11 @@ import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { readBrowserGuestDiscardAdmission } from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
+import { browserGuestShowsFormPost } from '../guest-lifecycle/browser-guest-freeing'
+import {
+  readBrowserGuestDiscardAdmission,
+  refreshBrowserGuestDiscardProtection
+} from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import {
   attemptBrowserGuestUnload,
   canAttemptBrowserGuestUnload
@@ -38,6 +42,7 @@ export function mustKeepOffscreenPage(
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
+    contents.isLoading?.() === true ||
     (contents.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(contents)) ||
     readBrowserGuestDiscardAdmission(contents, true).protection !== 'discardable' ||
     deps.browserManager.getPopupPages().some((popup) => popup.openerBrowserPageId === browserPageId)
@@ -181,36 +186,43 @@ export function probeOffscreenPageIdleFree(input: {
     input.idleClock.restart(browserPageId, win.webContents, onIdle)
     return
   }
+  const guest = win.webContents
   const canClose = (): boolean =>
     input.isCurrent() &&
     input.isEnabled() &&
     !win.isDestroyed() &&
+    win.webContents === guest &&
     !input.idleClock.isWaiting(browserPageId) &&
-    !rendererPublicationThrottle.isLeased(win.webContents) &&
+    !rendererPublicationThrottle.isLeased(guest) &&
     isSaved({ browserPageId, worktreeId }) &&
-    !mustKeepOffscreenPage(browserPageId, win.webContents, {
+    !mustKeepOffscreenPage(browserPageId, guest, {
       browserManager: input.browserManager,
       bridge: input.bridge
-    })
+    }) &&
+    !browserGuestShowsFormPost(guest)
   if (!canClose()) {
     input.idleClock.restart(browserPageId, win.webContents, onIdle)
     return
   }
   let entries: Electron.NavigationEntry[]
   let index: number
-  try {
-    const history = win.webContents.navigationHistory
-    entries = redactBrowserHistorySnapshot(history.getAllEntries())
-    index = history.getActiveIndex()
-  } catch {
-    input.idleClock.restart(browserPageId, win.webContents, onIdle)
-    return
-  }
   const controller = new AbortController()
   input.unloadProbes.set(browserPageId, controller)
   let committed = false
-  void attemptBrowserGuestUnload(win.webContents, {
+  const restart = (): void => {
+    if (input.isCurrent() && !win.isDestroyed()) {
+      input.idleClock.restart(browserPageId, guest, onIdle)
+    }
+  }
+  void attemptBrowserGuestUnload(guest, {
     signal: controller.signal,
+    onRetryableAbort: restart,
+    prepare: (signal) => {
+      const history = guest.navigationHistory
+      entries = redactBrowserHistorySnapshot(history.getAllEntries())
+      index = history.getActiveIndex()
+      return refreshBrowserGuestDiscardProtection(guest, signal)
+    },
     canClose,
     onDestroyed: () => {
       if (!input.isCurrent()) {
@@ -234,12 +246,8 @@ export function probeOffscreenPageIdleFree(input: {
     if (outcome === 'destroyed' && committed) {
       noteBrowserPageGuestEvicted(browserPageId)
     }
-    if (
-      (outcome === 'failed' || outcome === 'aborted') &&
-      input.isCurrent() &&
-      !win.isDestroyed()
-    ) {
-      input.idleClock.restart(browserPageId, win.webContents, onIdle)
+    if (outcome === 'failed') {
+      restart()
     }
   })
 }

@@ -36,6 +36,7 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  attemptTimeoutMs?: number
   now: () => number
 }
 
@@ -43,10 +44,11 @@ export const isTerminalAccountSpent = (
   adapter: AutomaticSwitchAdapter,
   accountId: string | null,
   cooldowns: Readonly<Record<string, number>> | undefined,
-  now: number
+  now: number,
+  group?: string
 ): boolean =>
   adapter.terminal?.isAccountSpent
-    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now)
+    ? adapter.terminal.isAccountSpent(accountId, cooldowns, now, group)
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
 
@@ -235,6 +237,7 @@ export function noteDisabledOrRemoteTerminalLimit(
     })
   }
 }
+
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
   label: string,
@@ -272,6 +275,19 @@ export function isTerminalPaneCurrent(
     isIdle(deps.phaseOf(paneKey)) &&
     deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
     (!terminal.paneForKey ||
-      (cur?.pty.ptyId === pane.pty.ptyId && cur?.pty.incarnationId === pane.pty.incarnationId))
+      (cur?.pty.ptyId === pane.pty.ptyId &&
+        cur?.pty.incarnationId === pane.pty.incarnationId &&
+        cur.session?.id === pane.session?.id))
   )
+}
+
+export function classifyTerminalAdapterLimit(
+  adapter: AutomaticSwitchAdapter | undefined,
+  row: AgentStatusIpcPayload,
+  now: number
+) {
+  const limit = adapter?.terminal?.limit?.(row, now) ?? null
+  return adapter && limit && !limit.cause
+    ? { provider: adapter.provider, label: adapter.label, limit }
+    : null
 }

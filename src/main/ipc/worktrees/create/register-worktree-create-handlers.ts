@@ -1,4 +1,3 @@
-import { ipcMain, app } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type {
@@ -36,13 +35,22 @@ import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../../shared/window-ownership/window-ownership-contracts'
-import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
-import { windowOfSender } from '../../../window/app-window-registry'
-import { ownerOf, sendToSenderWindow } from '../../../window/app-window-routing'
+import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceIdentity
+} from '../../../../shared/window-ownership/window-claims'
+
+type WorktreeCreateHost = {
+  resolveSenderWindow(sender: Electron.WebContents): { windowKey: string; kind: string } | null
+  ownerOf(workspace: WorkspaceIdentity): string
+  sendToSenderWindow(sender: Electron.WebContents, channel: string, payload: unknown): void
+  getUserDataPath(): string
+}
 
 export function registerWorktreeCreateHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  host: WorktreeCreateHost
 ): void {
   const { mainWindow, store, runtime, options } = context
 
@@ -57,9 +65,9 @@ export function registerWorktreeCreateHandlers(
     )
     runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
     const createdWorkspace = runtime.resolveWorkspaceIdentity(worktree.id, hostId)
-    const senderWindow = windowOfSender(sender)
+    const senderWindow = host.resolveSenderWindow(sender)
     const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
-    if (senderWindow?.kind === 'workspace' && ownerOf(createdWorkspace) !== creatorWindowKey) {
+    if (senderWindow?.kind === 'workspace' && host.ownerOf(createdWorkspace) !== creatorWindowKey) {
       try {
         await runtime.windowOwnership.claim(
           {
@@ -81,9 +89,9 @@ export function registerWorktreeCreateHandlers(
         })
       }
     }
-    const ownerWindowKey = ownerOf(createdWorkspace)
+    const ownerWindowKey = host.ownerOf(createdWorkspace)
     if (creatorWindowKey !== ownerWindowKey) {
-      sendToSenderWindow(sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
+      host.sendToSenderWindow(sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
         workspace: createdWorkspace,
         windowKey: ownerWindowKey
       })
@@ -210,7 +218,7 @@ export function registerWorktreeCreateHandlers(
         let result: CreateWorktreeResult
         try {
           result = await adoptProvisionedRootSshCheckout({
-            userDataPath: app.getPath('userData'),
+            userDataPath: host.getUserDataPath(),
             request: args,
             repo,
             store,
