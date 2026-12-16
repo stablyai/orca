@@ -130,15 +130,19 @@ export async function beginSubmissionHandover(
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
-  try {
-    carried = await ctx.journal.prepareHandover({
+  const prepare = async (fence: number, scope: typeof turnScope) => {
+    const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
-      fence: ctx.fence,
-      turnScope,
+      fence,
+      turnScope: scope,
       body
     })
+    carried = prepared.carried
     await loadProviderHandoff()
-    await rideAlong.claim(ctx.fence, turnScope)
+    await rideAlong.claim(fence, scope, prepared.personal)
+  }
+  try {
+    await prepare(ctx.fence, turnScope)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -158,14 +162,7 @@ export async function beginSubmissionHandover(
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
-    carried = await ctx.journal.prepareHandover({
-      clientMessageId,
-      fence,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-      body
-    })
-    await loadProviderHandoff()
-    await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    await prepare(fence, AGENT_JOURNAL_THREAD_SCOPE)
     if (!baselineCaptured) {
       await ensurePreDispatchBaseline(true)
     }

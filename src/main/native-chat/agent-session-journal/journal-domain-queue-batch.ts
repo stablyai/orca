@@ -35,6 +35,7 @@ import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import {
   queueBatchRevision,
+  queuePauseHolding,
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
 import {
@@ -166,7 +167,7 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  // Matches the publication, which shows waiting notices as cards while any pause is visible.
+  // Match the cards covered by the published pause.
   const paused = visibleResumableQueuePause(pauses, liveCards) !== null
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
@@ -180,7 +181,7 @@ export function admitJournalQueueBatch(
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      queuedMessageShowsAsCard(message, paused) &&
+      queuedMessageShowsAsCard(message, paused && !!queuePauseHolding(pauses, card)) &&
       (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
     )
   })

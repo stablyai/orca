@@ -33,7 +33,7 @@ import {
 export type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
-  claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
+  claim: (fence: number, turnScope: AgentJournalTurnScope, personal?: boolean) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
   prepareCatchUp: (signal?: AbortSignal) => Promise<void>
   /** `sent` with what rides along, behind any provider `handoff` context. */
@@ -52,14 +52,14 @@ export function structuredAgentSessionRideAlong(
   body: AgentJournalMessageItem
 ): StructuredAgentSessionRideAlong {
   // Every message that starts a turn names it, attachments or not; the plan rides only on some.
-  const readPlan = (scope: AgentJournalTurnScope) => {
+  const readPlan = (scope: AgentJournalTurnScope, personal: boolean) => {
     if (scope.kind === 'thread') {
       ctx.turnContext?.handedOver?.(ctx.sessionId, body)
     }
     if (!ctx.turnContext || scope.kind !== 'thread') {
       return Promise.resolve(null)
     }
-    carried = sendCarriesRideAlong(scope, submission, body)
+    carried = sendCarriesRideAlong(scope, personal, body)
     if (carried) {
       return ctx.turnContext.plan(ctx.sessionId, body, held, submission.clientMessageId)
     }
@@ -83,7 +83,7 @@ export function structuredAgentSessionRideAlong(
   let replacementPreparedLinkId: string | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
-    claim: async (fence, scope) => {
+    claim: async (fence, scope, personal = submission.source?.kind === 'user') => {
       const record = ctx.record?.()
       const link = owedHistoryCatchUp(record)
       if (
@@ -106,14 +106,14 @@ export function structuredAgentSessionRideAlong(
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
       const [read, named] = await Promise.all([
-        readPlan(scope),
-        agentSessionSendDeliversStoppedHistory(submission, body)
+        readPlan(scope, personal),
+        agentSessionSendDeliversStoppedHistory(personal, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
           : null
       ])
       plan = read
       mentions = named ?? null
-      results = await carriedAutomationResults(ctx.journal, scope, submission, body)
+      results = await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
     prepareCatchUp: async (signal) => {
@@ -221,7 +221,8 @@ function sendDeliversReplacementCatchUp(
       (submission.origin === undefined &&
         submission.source === undefined &&
         isBotGroupMemberSession(sessionId)) ||
-      agentSessionSendDeliversStoppedHistory(submission, body))
+      submission.source?.kind === 'user' ||
+      submission.queuedMessageId !== undefined)
   )
 }
 

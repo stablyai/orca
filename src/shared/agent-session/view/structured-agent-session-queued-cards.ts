@@ -124,7 +124,7 @@ export function queuedMessageSteersIn(
     message.state === 'waiting' &&
     !message.paused &&
     session.agentWorking === true &&
-    !session.queuePaused
+    !(session.queuePaused && message.queuePaused !== false)
   )
 }
 
@@ -170,7 +170,7 @@ export function projectQueuedMessageCards(
         ? 'returned'
         : message.paused
           ? 'paused'
-          : session.queuePaused
+          : session.queuePaused && message.queuePaused !== false
             ? 'queue-paused'
             : 'turn'
     const from = readAgentMessageSource(message.body.from)
@@ -223,13 +223,13 @@ export function projectQueuedMessageCards(
 }
 
 export function queuedMessageShowsAsCard(
-  message: Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>,
+  message: Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body' | 'queuePaused'>,
   queuePaused: boolean
 ): boolean {
   return (
     message.state === 'returned' ||
     !!message.paused ||
-    queuePaused ||
+    (queuePaused && message.queuePaused !== false) ||
     !isOrcaNoticeSend(message.body)
   )
 }

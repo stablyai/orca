@@ -4,6 +4,11 @@ import {
   claudeDispatchInvokesSlashCommand
 } from '../../../../claude/structured/dispatch/claude-structured-dispatch-content'
 import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  automationResultNoteBody,
+  automationResultNoteClientMessageId
+} from '../../../../../shared/bots/bot-automation-result-note'
+import { projectQueuedMessageCards } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { chatThatTookIt } from '../../../../bots/bot-automation-sessions'
 import { deliver, botMessageBody, type BotRunFields } from '../../../../bots/bot-chat-delivery'
 import { lookAroundPrompt } from '../../../../bots/bot-look-around-prompt'
@@ -185,6 +190,17 @@ async function received(id: string) {
   return messageWords(inputs()[0]![0].body)
 }
 
+async function publishedCards() {
+  const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!page.ok) {
+    throw new Error('history refused')
+  }
+  return projectQueuedMessageCards(page.page.queuedMessages, [], {
+    queuePaused: !!page.page.queuePause,
+    agentWorking: true
+  })
+}
+
 it.each(['resume', 'relay'])(
   'runs past a stopped draft and releases it only on %s',
   async (release) => {
@@ -216,13 +232,44 @@ it.each(['resume', 'relay'])(
     await providerTurn(first, 'running')
     expect(await rig.queuePause()).toEqual({ reason: 'stopped' })
     const next = hostTestOperationId()
-    expect((await relay(next, { memorySource: 'Automation Weekly' })).outcome.kind).toBe('queued')
+    const weekly =
+      release === 'relay'
+        ? { ...run, automationRun: { ...run.automationRun, runId: 'run-2' } }
+        : { memorySource: 'Automation Weekly' }
+    expect((await relay(next, weekly)).outcome.kind).toBe('queued')
     expect(await journal().queuedMessages.get(next)).toMatchObject({ unattended: true })
+    if (release === 'relay') {
+      expect(await publishedCards()).toMatchObject([
+        { messageId: followUp, hold: 'queue-paused' },
+        { messageId: next, hold: 'turn' }
+      ])
+    } else {
+      await journal().appendItem(
+        { provider: 'orca', clientMessageId: automationResultNoteClientMessageId('previous') },
+        automationResultNoteBody({
+          automationId: 'daily',
+          automationName: 'Daily',
+          botName: 'Scout',
+          runId: 'previous',
+          trigger: 'schedule',
+          outcome: 'finished',
+          result: 'reports are ready',
+          at: HOST_TEST_NOW
+        }),
+        {
+          fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        }
+      )
+    }
     await providerTurn(first, 'completed')
     await eventually(async () => expect((await rig.handoff(next))?.handedOverAt).toBeDefined())
     const second = await rig.handoffId(next)
     const update = await received(second)
-    expect(update).toContain('Orca sent this background update')
+    expect(update).toContain(
+      release === 'relay' ? 'Orca sent this automation run' : 'Orca sent this background update'
+    )
+    expect(update).not.toContain('reports are ready')
     expect(update).not.toContain('withdrawn before handover')
     await rig.settleAccepted(second, 'weekly')
     await providerTurn(second, 'completed')
@@ -252,34 +299,45 @@ it.each(['resume', 'relay'])(
     const released = await received(await rig.handoffId(followUp))
     expect(released).toContain('then fix the tests')
     if (release === 'resume') {
+      expect(released).toContain('reports are ready')
       expect(released).toContain('withdrawn before handover')
     }
     expect(await rig.queuePause()).toBeNull()
   }
 )
 
-it('keeps Resume for a lone automation queued across restart', async () => {
-  rig = await createQueuedMessageTestRig({ restartable: true })
-  const working = await rig.workingSend()
-  await rig.settleAccepted(working, 'working')
-  await providerTurn(working, 'running')
-  const id = hostTestOperationId()
-  expect((await relay(id, run)).outcome.kind).toBe('queued')
-  await rig.restartHostProcess()
-  expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
-  expect(await journal().queuedMessages.get(id)).toMatchObject({
-    state: 'waiting',
-    unattended: true
-  })
-  const result = await mail()
-  await received(result.sent!)
-  await rig.settleAccepted(result.sent!, 'report')
-  expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
-  expect(await rig.handoff(id)).toBeUndefined()
-  expect(await rig.resume()).toMatchObject({ ok: true })
-  await eventually(async () => expect((await rig.handoff(id))?.handedOverAt).toBeDefined())
-  expect(await received(await rig.handoffId(id))).toContain('Orca sent this automation run')
-})
+it.each(['stop', 'restart'])(
+  'keeps Resume for a lone automation queued before %s',
+  async (hold) => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(working, 'running')
+    const id = hostTestOperationId()
+    expect((await relay(id, run)).outcome.kind).toBe('queued')
+    if (hold === 'restart') {
+      await rig.restartHostProcess()
+    } else {
+      expect(await rig.stop()).toMatchObject({ ok: true })
+      await providerTurn(working, 'interrupted')
+    }
+    const reason = hold === 'restart' ? 'restarted' : 'stopped'
+    expect(await publishedCards()).toMatchObject([{ messageId: id, hold: 'queue-paused' }])
+    expect(await rig.queuePause()).toEqual({ reason })
+    expect(await journal().queuedMessages.get(id)).toMatchObject({
+      state: 'waiting',
+      unattended: true
+    })
+    const result = await mail()
+    await received(result.sent!)
+    await rig.settleAccepted(result.sent!, 'report')
+    expect(await rig.queuePause()).toEqual({ reason })
+    expect(await rig.handoff(id)).toBeUndefined()
+    expect(await rig.resume()).toMatchObject({ ok: true })
+    await eventually(async () => expect((await rig.handoff(id))?.handedOverAt).toBeDefined())
+    expect(await received(await rig.handoffId(id))).toContain('Orca sent this automation run')
+  }
+)
 
 it('returns a run with its own id after failed startup', async () => {
   rig = await createQueuedMessageTestRig()
