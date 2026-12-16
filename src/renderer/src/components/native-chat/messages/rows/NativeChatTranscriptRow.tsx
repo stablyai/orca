@@ -56,7 +56,7 @@ export type NativeChatTranscriptRowContext = {
   onToggleExpandedTurn: (turnKey: string) => void
   /** Opens a subagent's own view; absent where the transcript has none to open. */
   onOpenSubagent?: (agentId: string) => void
-  onOpenReply?: (message: NativeChatMessage, turnKey: string | undefined) => void
+  onOpenReply?: (message: NativeChatMessage) => void
   onScrollMessageToTop: (element: HTMLElement) => void
   onRevealDiff: (target: NativeChatDiffTarget) => void
 }
@@ -242,7 +242,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           inActingTurn={slot.inActingTurn === true}
           endsResponse={slot.endsResponse}
           onOpenReply={context.onOpenReply}
-          replyTurnKey={turnKey}
           latestResponse={slot.latestResponse === true}
           onScrollMessageToTop={context.onScrollMessageToTop}
           deliveryNotice={deliveryNotice}

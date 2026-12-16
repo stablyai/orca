@@ -58,7 +58,6 @@ export function NativeChatAssistantMessageRow({
     continuesTurn = false,
     endsResponse,
     onOpenReply,
-    replyTurnKey,
     latestResponse = true,
     runtimeContext,
     fork
@@ -140,7 +139,7 @@ export function NativeChatAssistantMessageRow({
           messageId={message.role === 'assistant' ? message.id : undefined}
           onOpenReply={
             onOpenReply && message.role === 'assistant' && words.length > 0
-              ? () => onOpenReply(message, replyTurnKey)
+              ? () => onOpenReply(message)
               : undefined
           }
           timestamp={message.timestamp}

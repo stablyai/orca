@@ -7,16 +7,14 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { nativeChatReplyMarkdown } from './native-chat-reply-markdown'
 
 export function useOpenNativeChatReply(
-  workspaceId: string | null | undefined,
-  rows: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
-): ((reply: NativeChatMessage, turnKey: string | undefined) => void) | undefined {
+  workspaceId: string | null | undefined
+): ((reply: NativeChatMessage) => void) | undefined {
   const t = useTranslate()
-  const openReply = useLatestHandler((reply: NativeChatMessage, turnKey: string | undefined) => {
+  const openReply = useLatestHandler((reply: NativeChatMessage) => {
     if (!workspaceId) {
       return
     }
-    const markdown = nativeChatReplyMarkdown(rows, turnKeys, reply, turnKey)
+    const markdown = nativeChatReplyMarkdown(reply)
     if (!markdown) {
       return
     }

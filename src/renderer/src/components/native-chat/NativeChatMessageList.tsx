@@ -311,7 +311,7 @@ export function NativeChatMessageList({
     slots: allSlots
   })
 
-  const openReply = useOpenNativeChatReply(workspaceId, rows, turnKeys)
+  const openReply = useOpenNativeChatReply(workspaceId)
   const rowContext = useNativeChatTranscriptRowContext({
     session,
     turnBot,
