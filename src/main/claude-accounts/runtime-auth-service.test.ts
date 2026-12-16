@@ -17,9 +17,7 @@ it('refreshes only host-managed profiles that exist on disk', async () => {
     const prepareAccount = vi.fn(async (accountId: string) =>
       join(dataRoot, 'claude-profiles', accountId, 'home')
     )
-    const service = Object.create(
-      ClaudeRuntimeAuthService.prototype
-    ) as ClaudeRuntimeAuthService & {
+    type RuntimeAuthServiceHarness = {
       dataRoot: string
       router: {
         systemDefaultHome(): string
@@ -37,6 +35,7 @@ it('refreshes only host-managed profiles that exist on disk', async () => {
       profileDiscoveryGeneration: number
       refreshProfileSettings(accountIds?: Iterable<string>): Promise<void>
     }
+    const service = Object.create(ClaudeRuntimeAuthService.prototype) as RuntimeAuthServiceHarness
     Object.assign(service, {
       dataRoot,
       router: { systemDefaultHome: () => systemHome, prepareAccount },
