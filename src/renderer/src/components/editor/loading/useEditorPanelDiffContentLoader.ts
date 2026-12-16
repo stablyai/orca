@@ -183,24 +183,26 @@ export function useEditorPanelDiffContentLoader({
                         },
                         readOptions
                       )
-                    : effectiveDiffSource === 'turn' && file.turnDiff
-                      ? getRuntimeGitCommitDiff(
-                          {
-                            target: fileTarget,
-                            worktreeId: taskFolderMember ? null : file.worktreeId,
-                            worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
-                            connectionId
-                          },
-                          {
-                            commitOid: file.turnDiff.afterOid,
-                            parentOid: file.turnDiff.beforeOid,
-                            filePath: taskFolderMember?.relativePath ?? file.relativePath,
-                            oldPath: file.branchOldPath
-                          },
-                          taskFolderMember
-                            ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
-                            : readOptions
-                        )
+                    : effectiveDiffSource === 'turn'
+                      ? file.turnDiff
+                        ? getRuntimeGitCommitDiff(
+                            {
+                              target: fileTarget,
+                              worktreeId: taskFolderMember ? null : file.worktreeId,
+                              worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
+                              connectionId
+                            },
+                            {
+                              commitOid: file.turnDiff.afterOid,
+                              parentOid: file.turnDiff.beforeOid,
+                              filePath: taskFolderMember?.relativePath ?? file.relativePath,
+                              oldPath: file.branchOldPath
+                            },
+                            taskFolderMember
+                              ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
+                              : readOptions
+                          )
+                        : Promise.reject(new Error('Missing turn comparison for diff tab.'))
                       : getRuntimeGitDiff(
                           {
                             target: fileTarget,

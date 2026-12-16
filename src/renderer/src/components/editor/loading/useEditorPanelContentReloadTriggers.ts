@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
 import type { DiffContent, EditorPanelFileContentLoader } from './editor-panel-content-types'
@@ -20,6 +20,7 @@ type UseEditorPanelContentReloadTriggersParams = {
   isVisibleRef: MutableRefObject<boolean>
   openFilesRef: MutableRefObject<OpenFile[]>
   invalidateDiffContent: (fileIds: string[]) => void
+  dropDiffContent: (fileIds: string[]) => void
   invalidateFileContent: (fileIds: string[]) => void
   loadDiffContent: EditorPanelDiffContentLoader
   loadFileContent: EditorPanelFileContentLoader
@@ -33,6 +34,7 @@ export function useEditorPanelContentReloadTriggers({
   isVisibleRef,
   openFilesRef,
   invalidateDiffContent,
+  dropDiffContent,
   invalidateFileContent,
   loadDiffContent,
   loadFileContent
@@ -106,16 +108,35 @@ export function useEditorPanelContentReloadTriggers({
     openFilesRef
   ])
 
+  // The reload request each open tab last answered; a tab back in the foreground repeats its own.
+  const handledDiffReloads = useRef<Record<string, number>>({})
   useEffect(() => {
     const nonce = activeFile?.diffContentReloadNonce
-    if (!activeFile?.id || nonce === undefined || nonce === 0) {
+    const fileId = activeFile?.id
+    const open = openFilesRef.current
+    for (const handledId of Object.keys(handledDiffReloads.current)) {
+      if (!open.some((f) => f.id === handledId)) {
+        delete handledDiffReloads.current[handledId]
+      }
+    }
+    if (
+      !fileId ||
+      nonce === undefined ||
+      nonce === 0 ||
+      handledDiffReloads.current[fileId] === nonce
+    ) {
       return
     }
-    const current = openFilesRef.current.find((f) => f.id === activeFile.id)
+    handledDiffReloads.current[fileId] = nonce
+    const current = open.find((f) => f.id === fileId)
     if (!current || !isReloadableSingleFileDiffTab(current)) {
       return
     }
-    invalidateDiffContent([current.id])
+    if (current.diffSource === 'turn') {
+      dropDiffContent([current.id])
+    } else {
+      invalidateDiffContent([current.id])
+    }
     if (!isVisibleRef.current) {
       return
     }
@@ -123,6 +144,7 @@ export function useEditorPanelContentReloadTriggers({
   }, [
     activeFile?.diffContentReloadNonce,
     activeFile?.id,
+    dropDiffContent,
     invalidateDiffContent,
     loadDiffContent,
     isVisibleRef,

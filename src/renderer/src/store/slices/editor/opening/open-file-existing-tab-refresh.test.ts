@@ -35,13 +35,10 @@ function reopen(existing: OpenFile, turnDiff: TurnDiff) {
 }
 
 it('reloads a turn diff when its tab is reopened for another turn or for the working tree', () => {
-  // Arrange
   const firstTurn = turnDiffTab(FIRST_TURN)
 
-  // Act
   const secondTurn = reopen(firstTurn, SECOND_TURN)
 
-  // Assert
   expect(secondTurn?.diffContentReloadNonce).toBe(1)
   expect(secondTurn?.turnDiff).toEqual(SECOND_TURN)
 

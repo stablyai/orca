@@ -156,7 +156,6 @@ export function openDetectedFilePath(
           statResult = await statUserOpenedPath(fileContext, mappedFilePath)
         }
       } catch (error) {
-        // Why: a turn diff reads its checkpoints, so a file a later turn deleted still shows its turn.
         if (!isMissingDiffViewError(deps, error)) {
           reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
           return
@@ -199,7 +198,6 @@ export function openDetectedFilePath(
       }
     }
 
-    // Why: a checkpoint diff compares historical blobs, even when a later turn replaced the path with a folder.
     if (statResult.isDirectory && !deps.diffView) {
       if (refuseExplicitNonEditorRoute()) {
         return

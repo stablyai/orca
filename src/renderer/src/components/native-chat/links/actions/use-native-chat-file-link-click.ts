@@ -46,14 +46,13 @@ export type NativeChatFileOpener = {
   destinationFor: (href: string) => ExplicitFileOpenDestination
   /** Opens at exactly `destination`, ignoring link-click settings; a browser failure toasts, never the editor. */
   open: (href: string, options: { destination: ExplicitFileOpenDestination }) => void
-  /** The checkpoints around the turn `itemId` opened, asked of the chat's host; absent where no host owns the chat. */
-  turnDiffBounds?: (itemId: string) => Promise<AgentSessionTurnDiffBounds | null>
+  /** The checkpoints around the turn `itemId` opened, for a file the diff reads; absent where no host owns the chat. */
+  turnDiffBounds?: (itemId: string, filePath: string) => Promise<AgentSessionTurnDiffBounds | null>
   /** Opens the href as a read-only diff between a turn's checkpoints. */
   openTurnDiff?: (href: string, turnDiff: AgentSessionTurnDiffBounds) => void
 }
 
-/** The host that records a chat's turn checkpoints. */
-export type NativeChatTurnDiffHost = { sessionId: string; target: RuntimeClientTarget }
+type NativeChatTurnDiffHost = { sessionId: string; target: RuntimeClientTarget }
 
 export function nativeChatExplicitFileDestination(
   state: AppState,
@@ -92,11 +91,11 @@ function createNativeChatExplicitFileOpener(
     open: (href, { destination }) =>
       openNativeChatFileHref(href, context, { explicitDestination: destination }),
     ...(turnDiff && {
-      turnDiffBounds: (itemId) =>
+      turnDiffBounds: (itemId, filePath) =>
         callStructuredAgentSession<AgentSessionTurnDiffBounds | null>(
           turnDiff.target,
           'agentSession.turnDiffBounds',
-          { sessionId: turnDiff.sessionId, itemId }
+          { sessionId: turnDiff.sessionId, itemId, filePath }
         ),
       openTurnDiff: (href, bounds) =>
         openNativeChatFileHref(href, context, {

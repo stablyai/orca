@@ -34,17 +34,21 @@ function hasReloadableStatusEntry(
   return true
 }
 
+/** A diff tab whose right side is the index's or the working file's current state, so a status or disk change must reload it. */
+export function isLiveDiffTab(file: Pick<OpenFile, 'diffSource' | 'turnDiff'>): boolean {
+  return (
+    file.diffSource === 'staged' ||
+    file.diffSource === 'unstaged' ||
+    (file.diffSource === 'turn' && file.turnDiff?.afterOid === null)
+  )
+}
+
 /** `fileStatusEntries` are the status rows of this file alone. */
 export function shouldReloadDiffOnGitStatusChange(
   file: OpenFile,
   fileStatusEntries?: readonly GitStatusEntry[]
 ): boolean {
   return (
-    file.mode === 'diff' &&
-    // Why: a turn still open to the working tree shows that file as it is now.
-    (file.diffSource === 'unstaged' ||
-      file.diffSource === 'staged' ||
-      (file.diffSource === 'turn' && file.turnDiff?.afterOid === null)) &&
-    hasReloadableStatusEntry(file, fileStatusEntries)
+    file.mode === 'diff' && isLiveDiffTab(file) && hasReloadableStatusEntry(file, fileStatusEntries)
   )
 }

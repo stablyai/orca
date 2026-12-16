@@ -15,6 +15,7 @@ import {
   pathIdentity,
   type IndexedPath
 } from './editor-external-watch-path-lookup'
+import { isLiveDiffTab } from '../loading/editor-panel-diff-reload'
 
 // NFC can only fold a spelling that has a non-ASCII code unit, so ASCII paths skip the cross-spelling index.
 const NON_ASCII = /[\u0080-\uffff]/
@@ -119,7 +120,7 @@ class IndexedOpenFileLookup {
         continue
       }
       if (file.mode === 'diff') {
-        if (file.diffSource === 'unstaged' || file.diffSource === 'staged') {
+        if (isLiveDiffTab(file)) {
           const indexedDiff: IndexedOpenFile = { file, index, identity: null }
           addToListMap(this.diffsByRelativePath, file.relativePath, indexedDiff)
           if (matchesOtherSpellings && !file.isDirty && NON_ASCII.test(file.relativePath)) {

@@ -20,7 +20,7 @@ function getDiffTabLabel(
   name: string,
   source: OpenFile['diffSource'],
   t: Translate = translate,
-  /** A turn whose later side is the working tree, so edits made since can join its diff. */
+  /** Set while no later turn has bounded the turn. */
   toWorkingTree = false
 ): string {
   if (source === 'staged') {

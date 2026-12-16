@@ -10,6 +10,8 @@ export const STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS: ReadonlyMap<string, num
   ['agentSession.sleepWorkspace', 120_000],
   // It stops an idle agent and finds the chat's transcripts in a history scan before answering.
   ['agentSession.delete', 120_000],
+  // Two checkpoint lookups and a Git read answer it; a slower host leaves the row opening the current file.
+  ['agentSession.turnDiffBounds', 10_000],
   // A cold Codex read or a Claude sign-in finish (exchange, reconnect, re-read) can run long.
   ['agentSession.mcp', 90_000],
   // Claude may ask the person first; the host gives up on the call after five minutes.

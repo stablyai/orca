@@ -127,6 +127,25 @@ export function useEditorPanelContentState({
     })
   }, [])
 
+  // A tab re-purposed for another comparison shows loading instead of the previous one until it re-reads.
+  const dropDiffContent = useCallback((fileIds: string[]): void => {
+    const uniqueIds = new Set(fileIds)
+    for (const fileId of uniqueIds) {
+      diffReadGenerationRef.current[fileId] = ++diffReadGenerationCounterRef.current
+    }
+    setDiffContents((prev) => {
+      const next = { ...prev }
+      let changed = false
+      for (const fileId of uniqueIds) {
+        if (next[fileId] !== undefined) {
+          delete next[fileId]
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [])
+
   const invalidateContent = useCallback(
     (fileIds: string[]): void => {
       invalidateFileContent(fileIds)
@@ -225,6 +244,7 @@ export function useEditorPanelContentState({
     isVisibleRef,
     openFilesRef,
     invalidateDiffContent,
+    dropDiffContent,
     invalidateFileContent,
     loadDiffContent,
     loadFileContent

@@ -37,7 +37,8 @@ export type StructuredAgentSessionRewindCheckpoints = {
   turnDiffBounds: (
     sessionId: string,
     itemId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    filePath?: string
   ) => Promise<AgentSessionTurnDiffBounds | null>
   preflightRestoreForRewind: (
     sessionId: string,
@@ -245,8 +246,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
     },
     checkRewindCheckpoint: (sessionId, itemId, signal) =>
       getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
-    turnDiffBounds: (sessionId, itemId, signal) =>
-      getService().turnDiffBounds({ sessionId, itemId, signal }),
+    turnDiffBounds: (sessionId, itemId, signal, filePath) =>
+      getService().turnDiffBounds({ sessionId, itemId, filePath, signal }),
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy }),
     restoreForRewind: (sessionId, itemId, operationId) => {

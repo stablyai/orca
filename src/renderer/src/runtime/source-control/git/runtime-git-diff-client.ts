@@ -184,7 +184,6 @@ export async function getRuntimeGitBranchDiff(
 export async function getRuntimeGitCommitDiff(
   context: RuntimeGitContext,
   args: {
-    /** Null compares the working tree's file. */
     commitOid: string | null
     parentOid?: string | null
     filePath: string

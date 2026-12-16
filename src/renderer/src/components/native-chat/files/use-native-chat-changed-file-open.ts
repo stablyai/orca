@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
@@ -10,7 +10,10 @@ import type { NativeChatTurnDiffFile } from '../../../../../shared/native-chat/t
 import { useNativeChatFileOpen } from '../links/actions/native-chat-link-click-context'
 import type { NativeChatFileCardAction } from './NativeChatFileCard'
 
-/** Opens a changed file as its turn's diff where the turn's checkpoints survive, else as its current version; null where this chat cannot open files, or the turn deleted it. */
+// A click this short needs no feedback; a slower one disables the row until it settles.
+const OPEN_FEEDBACK_DELAY_MS = 100
+
+/** Opens a changed file as its turn's diff where the turn's checkpoints hold it, else as its current version; null where this chat cannot open files, or the turn deleted it. */
 export function useNativeChatChangedFileOpen(
   file: NativeChatTurnDiffFile,
   /** The message that opened the file's turn; its checkpoint is where the diff starts. */
@@ -18,13 +21,27 @@ export function useNativeChatChangedFileOpen(
 ): NativeChatFileCardAction | null {
   const t = useTranslate()
   const opener = useNativeChatFileOpen()
+  const [pending, setPending] = useState(false)
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (feedbackTimer.current !== null) {
+        clearTimeout(feedbackTimer.current)
+      }
+    },
+    []
+  )
   const href = createNativeChatFileHref(file.path, 'literal')
   const absolutePath = useMemo(() => opener?.resolvePath(href) ?? null, [href, opener])
   // Why: a checkpoint holds only files under the chat's worktree; one outside it keeps opening as before.
-  const insideWorktree = Boolean(
-    absolutePath !== null && getRelativePathInsideRoot(absolutePath, opener?.worktreePath ?? null)
-  )
-  const turnDiffBounds = turnKey && insideWorktree ? opener?.turnDiffBounds : undefined
+  const relativePath =
+    absolutePath !== null
+      ? (getRelativePathInsideRoot(absolutePath, opener?.worktreePath ?? null)?.replace(
+          /\\/g,
+          '/'
+        ) ?? null)
+      : null
+  const turnDiffBounds = turnKey && relativePath !== null ? opener?.turnDiffBounds : undefined
   const openTurnDiff = opener?.openTurnDiff
   // A deleted file has nothing to open, so it never asks whether it opens as a page.
   const page =
@@ -36,19 +53,25 @@ export function useNativeChatChangedFileOpen(
   if (!opener || file.deleted) {
     return null
   }
-  if (turnDiffBounds && openTurnDiff) {
+  if (relativePath !== null && turnKey && turnDiffBounds && openTurnDiff) {
     return {
       label: t('components.native-chat.turnDiff.openTurnDiff', 'Open turn diff'),
       tooltip: t(
         'components.native-chat.turnDiff.openTurnDiffCopy',
-        "This turn's change, or the current version once its checkpoints are gone"
+        'Diff from the start of this turn, or the current version if it is unavailable'
       ),
+      pending,
       onOpen: () => {
-        // Why: a file opened while this row's bounds are being read is the newer click.
+        // The newest click owns the open; an older row's late bounds must not open over it.
         const isCurrentRequest = beginLinkOpenRequest()
-        // An older host or a failed read leaves the row opening what it always did.
-        const bounds = turnKey ? turnDiffBounds(turnKey).catch(() => null) : Promise.resolve(null)
+        feedbackTimer.current = setTimeout(() => setPending(true), OPEN_FEEDBACK_DELAY_MS)
+        // A host without the file's checkpoints leaves the row opening what it always did.
+        const bounds = turnDiffBounds(turnKey, relativePath).catch(() => null)
         void bounds.then((turnDiff) => {
+          if (feedbackTimer.current !== null) {
+            clearTimeout(feedbackTimer.current)
+          }
+          setPending(false)
           if (!isCurrentRequest()) {
             return
           }

@@ -17,6 +17,7 @@ import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { notifyEditorExternalFileChange } from '../../autosave/editor-autosave'
 import { editorModelSiblingTabs } from '../../save/queue/editor-save-disk-precondition'
+import { isLiveDiffTab } from '../../loading/editor-panel-diff-reload'
 
 // Tab identity, routing and disk-read helpers shared by the reload entry point and its dirty-model path.
 
@@ -116,8 +117,7 @@ export function reloadEditorFileThroughWatcherPath(file: OpenFile): void {
             // Same tab kinds a watcher event for this path reaches.
             (tab.mode === 'edit' ||
               tab.mode === 'markdown-preview' ||
-              (tab.mode === 'diff' &&
-                (tab.diffSource === 'unstaged' || tab.diffSource === 'staged'))) &&
+              (tab.mode === 'diff' && isLiveDiffTab(tab))) &&
             normalizeRuntimePathForComparison(tab.filePath) === pathKey
         )
     }

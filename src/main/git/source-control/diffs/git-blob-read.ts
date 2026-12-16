@@ -12,11 +12,8 @@ import { offlineGitEnv } from '../../command-runner/git-environment/git-process-
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
-import {
-  hasCheckoutConversion,
-  hasTextconvDriver,
-  isImageOrPdfPreviewPath
-} from './textconv-driver'
+import { readCheckoutConversion } from './checkout-conversion'
+import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
@@ -47,7 +44,12 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
  * How a path with a textconv driver is shown: `textconv` is the text `git diff` shows (read-only
  * sides); `checkout` is what checkout writes, so reverts into an editable side restore real bytes.
  */
-export type BlobConversion = { mode: 'textconv' | 'checkout'; hasDriver: Promise<boolean> }
+export type BlobConversion = {
+  mode: 'textconv' | 'checkout'
+  hasDriver: Promise<boolean>
+  /** False when a configured command or an unstampable input shapes the bytes, so caching cannot prove them. */
+  cacheable: Promise<boolean>
+}
 type GitBlobConversion = BlobConversion | { mode: 'raw' }
 
 /** Start one driver lookup to share between both sides of a diff. */
@@ -57,14 +59,20 @@ export function blobConversion(
   options: GitRuntimeOptions,
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
-  // Why: checkout runs smudge/process filters even without a textconv driver, and either changes its bytes.
-  const hasDriver =
-    mode === 'checkout'
-      ? hasTextconvDriver(worktreePath, filePath, options).then(
-          (hasTextconv) => hasTextconv || hasCheckoutConversion(worktreePath, filePath, options)
-        )
-      : hasTextconvDriver(worktreePath, filePath, options)
-  return { mode, hasDriver }
+  const hasTextconv = hasTextconvDriver(worktreePath, filePath, options)
+  if (mode === 'textconv') {
+    return { mode, hasDriver: hasTextconv, cacheable: hasTextconv.then((has) => !has) }
+  }
+  // The working tree holds what checkout wrote, so its stored side is shown the same way.
+  const both = Promise.all([hasTextconv, readCheckoutConversion(worktreePath, filePath, options)])
+  return {
+    mode,
+    hasDriver: both.then(([textconv, checkout]) => textconv || checkout.applies),
+    cacheable: both.then(
+      ([textconv, checkout]) =>
+        !textconv && !checkout.external && (!checkout.applies || checkout.stamp !== null)
+    )
+  }
 }
 
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
@@ -252,8 +260,8 @@ async function listPathEntry(
 }
 
 /**
- * A working-tree file as a diff side. `readLinkText` reads a symlink as Git stores it, for read-only
- * comparisons; the editable working-tree side follows the link, as its saves write the referent.
+ * `readLinkText` reads a symlink as Git stores it, for read-only comparisons; the editable working-tree
+ * side follows the link, as its saves write the referent.
  */
 export async function readWorkingTreeFile(
   filePath: string,
@@ -269,7 +277,6 @@ export async function readWorkingTreeFile(
     const missing = code === 'ENOENT' || code === 'ENOTDIR'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
   }
-  // Why: Git stores a symlink as its target text; following it would compare a different object.
   if (readLinkText && fileStat.isSymbolicLink()) {
     try {
       const target = await readlink(filePath, { encoding: 'buffer' })

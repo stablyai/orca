@@ -218,8 +218,12 @@ export class RewindCheckpointService {
       : { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
   }
 
-  /** Read-only bounds for reviewing one turn; null while either side's baseline is gone. */
-  turnDiffBounds(input: { sessionId: string; itemId: string; signal?: AbortSignal }) {
+  turnDiffBounds(input: {
+    sessionId: string
+    itemId: string
+    filePath?: string
+    signal?: AbortSignal
+  }) {
     return readTurnDiffBounds(this.storage, input)
   }
 

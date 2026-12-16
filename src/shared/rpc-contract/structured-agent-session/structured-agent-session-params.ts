@@ -285,3 +285,14 @@ export const RewindCheckpointParams = lazyZodSchema(() =>
     })
     .strict()
 )
+
+export const TurnDiffBoundsParams = lazyZodSchema(() =>
+  z
+    .object({
+      sessionId: SessionId,
+      itemId: Identifier('Invalid item id', 4096),
+      // The diff's file; a path the checkpoints never held yields no bounds.
+      filePath: Identifier('Invalid file path', 4096).optional()
+    })
+    .strict()
+)

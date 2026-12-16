@@ -1,20 +1,16 @@
-import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitReportedPath } from '../git-pathspec'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
-import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
+import { readAttributeFilesStamp } from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
-  readHostFilesStamp,
   readWorktreePathsDiffStamp,
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
 import { buildDiffResult } from './diff-result'
-import { isImageOrPdfPreviewPath } from './textconv-driver'
 import {
   blobConversion,
   type GitBlobReadResult,
@@ -94,7 +90,7 @@ async function loadDiffThroughSettledCache(
   return loaded.result
 }
 
-/** Besides HEAD, index and file, a raw result depends on whether config and attributes give a side a textconv driver. */
+/** Besides HEAD, index and file, a raw result depends on whether config and attributes give a side a conversion. */
 async function readFileDiffStamp(
   worktreePath: string,
   filePath: string,
@@ -102,70 +98,53 @@ async function readFileDiffStamp(
   options: FileDiffOptions,
   revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
-  const [baseStamp, textconvStamp] = await Promise.all([
+  const [baseStamp, conversionStamp] = await Promise.all([
     // A staged diff compares HEAD to the index, so the working tree is not one of its inputs.
     readWorktreePathsDiffStamp(worktreePath, staged ? [] : [filePath], options),
-    readTextconvInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
+    readConversionInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
   ])
-  if (!baseStamp || !textconvStamp) {
+  if (!baseStamp || !conversionStamp) {
     return null
   }
   return {
-    value: JSON.stringify([baseStamp.value, textconvStamp.value]),
-    newestTimestampMs: Math.max(baseStamp.newestTimestampMs, textconvStamp.newestTimestampMs),
-    capturedAtMs: Math.min(baseStamp.capturedAtMs, textconvStamp.capturedAtMs)
+    value: JSON.stringify([baseStamp.value, conversionStamp.value]),
+    newestTimestampMs: Math.max(baseStamp.newestTimestampMs, conversionStamp.newestTimestampMs),
+    capturedAtMs: Math.min(baseStamp.capturedAtMs, conversionStamp.capturedAtMs)
   }
 }
 
-/** Stamp the configured conversion drivers and, when any exist, the attribute files that can assign one. */
-async function readTextconvInputsStamp(
+/** Stamp what decides a side's conversion: the configured drivers, the EOL config, and the attribute files that can select one. */
+async function readConversionInputsStamp(
   worktreePath: string,
   filePath: string,
   staged: boolean,
   options: FileDiffOptions,
   revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
-  if (
-    isImageOrPdfPreviewPath(filePath) &&
-    (!staged || options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
-  ) {
-    return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
-  }
   // Revalidates the config files it was read from; null where the host cannot stamp them (WSL Git).
   const config = await readStampedGitConfig(worktreePath, options, {
     revalidateAgedByStat: revalidateAgedConfigByStat
   })
-  if (
-    !config ||
-    (config.diffTextconvDrivers.size === 0 && config.checkoutFilterDrivers.size === 0)
-  ) {
-    // Without a stampable driver the base stamp alone decides reuse, as for any raw diff.
+  if (!config || (staged && config.diffTextconvDrivers.size === 0)) {
+    // Staged sides convert only through a textconv driver; on an unstampable host the base stamp decides reuse.
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
   }
-  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-  if (!hostWorktreePath) {
-    return null
-  }
-  const gitattributesPaths = new Set<string>()
-  // Windows callers pass backslash-separated paths; the ancestor walk splits on '/'.
-  addGitattributesStampPaths(gitattributesPaths, gitReportedPath(filePath, worktreePath, options))
-  if (staged && options.oldPath !== undefined) {
-    addGitattributesStampPaths(
-      gitattributesPaths,
-      gitReportedPath(options.oldPath, worktreePath, options)
-    )
-  }
-  const attributesStamp = await readHostFilesStamp([
-    ...[...gitattributesPaths].map((repoPath) => path.join(hostWorktreePath, repoPath)),
-    ...config.attributeFiles
-  ])
+  // An unstaged side also takes checkout conversion, which an attribute file can enable at any time.
+  const attributes = await readAttributeFilesStamp(
+    worktreePath,
+    staged && options.oldPath !== undefined ? [filePath, options.oldPath] : [filePath],
+    config.attributeFiles,
+    options
+  )
   return (
-    attributesStamp && {
-      ...attributesStamp,
+    attributes && {
+      ...attributes,
       value: JSON.stringify([
         [...config.diffTextconvDrivers].sort(),
         [...config.checkoutFilterDrivers].sort(),
-        attributesStamp.value
+        config.values.get('core.autocrlf') ?? null,
+        config.values.get('core.eol') ?? null,
+        attributes.value
       ])
     }
   )
@@ -303,7 +282,7 @@ async function loadDiff(
     tooLarge
   )
   // Converted output depends on config, keys and tools the stamp doesn't cover.
-  const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)
+  const reusable = !readFailed && (await conversion.cacheable) && (await leftConversion.cacheable)
   // Mark proven deletions so previewers can distinguish them from failed empty reads.
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }

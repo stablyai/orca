@@ -41,7 +41,6 @@ export function useNativeChatLinkActions(
     sessionId: string | null
     isVisible: boolean
     resolveWebLinkSource?: NativeChatWebLinkSourceResolver
-    /** The host recording this chat's turn checkpoints; only a structured session has one. */
     turnDiffTarget?: RuntimeClientTarget
   }
 ): NativeChatLinkActions {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -19,15 +19,11 @@ vi.mock('./git-blob-read', async (importOriginal) => {
 })
 
 let repo: string | undefined
-const extraDirs: string[] = []
 const realPlatform = process.platform
 
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { value: realPlatform })
   vi.useRealTimers()
-  for (const dir of extraDirs.splice(0)) {
-    await removeTree(dir)
-  }
   if (repo) {
     await removeTree(repo)
   }
@@ -49,29 +45,6 @@ it('shows a file untracked by git rm --cached as added in the unstaged diff', as
     modifiedContent: 'line one\n'
   })
 })
-
-it.skipIf(process.platform === 'win32')(
-  'shows a smudged working tree file as unchanged without a textconv driver',
-  async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-    repo = dir
-    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
-    await git(['init', '-q'])
-    await writeFile(join(dir, '.gitattributes'), '*.txt filter=lower\n')
-    await git(['config', 'filter.lower.clean', 'tr a-z A-Z'])
-    await git(['config', 'filter.lower.smudge', 'tr A-Z a-z'])
-    // The clean filter stores upper case; checkout smudges it back to what the disk holds.
-    await writeFile(join(dir, 'f.txt'), 'before\n')
-    await git(['add', '.'])
-    await commitFixture(git)
-
-    expect(await getDiff(dir, 'f.txt', false)).toMatchObject({
-      kind: 'text',
-      originalContent: 'before\n',
-      modifiedContent: 'before\n'
-    })
-  }
-)
 
 it.skipIf(process.platform === 'win32')(
   'reads a symlink as its target text in a read-only comparison only',
@@ -105,130 +78,69 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
-  'applies a checkout filter whose name is also a special attribute value',
-  async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-    repo = dir
-    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
-    await git(['init', '-q'])
-    // `set` is a literal driver name here, not the attribute's boolean spelling.
-    await writeFile(join(dir, '.gitattributes'), '*.txt filter=set\n')
-    await git(['config', 'filter.set.clean', 'tr a-z A-Z'])
-    await git(['config', 'filter.set.smudge', 'tr A-Z a-z'])
-    await writeFile(join(dir, 'f.txt'), 'before\n')
-    await git(['add', '.'])
-    await commitFixture(git)
-
-    expect(await getDiff(dir, 'f.txt', false)).toMatchObject({
-      kind: 'text',
-      originalContent: 'before\n',
-      modifiedContent: 'before\n'
-    })
+it.skipIf(process.platform === 'win32')('shows the stored side as checkout wrote it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  // A filter needs no textconv driver, and its name may spell an attribute value.
+  await writeFile(
+    join(dir, '.gitattributes'),
+    'smudged.txt filter=lower\nnamed.txt filter=set\nkeyword.txt ident\n'
+  )
+  for (const driver of ['lower', 'set']) {
+    await git(['config', `filter.${driver}.clean`, 'tr a-z A-Z'])
+    await git(['config', `filter.${driver}.smudge`, 'tr A-Z a-z'])
   }
-)
-
-it.skipIf(process.platform === 'win32')('applies checkout filters to image paths', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-  repo = dir
-  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
-  await git(['init', '-q'])
-  await writeFile(join(dir, '.gitattributes'), '*.png filter=lower\n')
-  await git(['config', 'filter.lower.clean', 'tr a-z A-Z'])
-  await git(['config', 'filter.lower.smudge', 'tr A-Z a-z'])
-  await writeFile(join(dir, 'img.png'), Buffer.from('abc\0def\n'))
+  await writeFile(join(dir, 'smudged.txt'), 'before\n')
+  await writeFile(join(dir, 'named.txt'), 'before\n')
+  await writeFile(join(dir, 'keyword.txt'), '$Id$\n')
   await git(['add', '.'])
   await commitFixture(git)
-  const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
-
-  const diff = await getCommitDiff(dir, {
-    commitOid: null,
-    parentOid: head,
-    filePath: 'img.png'
-  })
-  expect(diff.kind).toBe('binary')
-  expect(diff.originalContent).toBe(diff.modifiedContent)
-})
-
-it.skipIf(process.platform === 'win32')('applies built-in ident checkout conversion', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-  repo = dir
-  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
-  await git(['init', '-q'])
-  await writeFile(join(dir, '.gitattributes'), '*.txt ident\n')
-  await writeFile(join(dir, 'f.txt'), '$Id$\n')
-  await git(['add', '.'])
-  await commitFixture(git)
-  const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
   // A real checkout writes the ident-expanded text to disk; recreate that state.
-  await rm(join(dir, 'f.txt'))
-  await git(['checkout', '--', 'f.txt'])
+  await rm(join(dir, 'keyword.txt'))
+  await git(['checkout', '--', 'keyword.txt'])
 
-  const diff = await getCommitDiff(dir, {
-    commitOid: null,
-    parentOid: head,
-    filePath: 'f.txt'
+  expect(await getDiff(dir, 'smudged.txt', false)).toMatchObject({
+    kind: 'text',
+    originalContent: 'before\n',
+    modifiedContent: 'before\n'
   })
-  expect(diff).toMatchObject({ kind: 'text' })
-  expect(diff.originalContent).toBe(diff.modifiedContent)
-  expect(diff.originalContent).toContain('$Id: ')
+  expect(await getDiff(dir, 'named.txt', false)).toMatchObject({
+    kind: 'text',
+    originalContent: 'before\n',
+    modifiedContent: 'before\n'
+  })
+  const keyword = await getDiff(dir, 'keyword.txt', false)
+  expect(keyword.originalContent).toBe(await readFile(join(dir, 'keyword.txt'), 'utf8'))
+  expect(keyword.originalContent).toContain('$Id: ')
 })
 
 it.skipIf(process.platform === 'win32')(
-  'shows a checkpoint path whose parent became a file as deleted',
+  'shows both textconv sides of a comparison against the working tree',
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
     repo = dir
     const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
     await git(['init', '-q'])
-    await mkdir(join(dir, 'sub'), { recursive: true })
-    await writeFile(join(dir, 'sub', 'a.txt'), 'a\n')
+    await writeFile(join(dir, '.gitattributes'), '*.txt diff=upper\n')
+    // Git appends the file's path to a textconv command, which therefore ends in a redirect.
+    await git(['config', 'diff.upper.textconv', 'tr a-z A-Z <'])
+    await writeFile(join(dir, 'conv.txt'), 'abc\n')
     await git(['add', '.'])
     await commitFixture(git)
     const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
-    await rm(join(dir, 'sub'), { recursive: true, force: true })
-    await writeFile(join(dir, 'sub'), 'now a file\n')
+    // No trailing newline exercises Git's "\ No newline at end of file" marker.
+    await writeFile(join(dir, 'conv.txt'), 'abc\ndef')
 
     expect(
-      await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'sub/a.txt' })
-    ).toMatchObject({ kind: 'text', originalContent: 'a\n', modifiedContent: '' })
+      await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'conv.txt' })
+    ).toMatchObject({ kind: 'text', originalContent: 'ABC\n', modifiedContent: 'ABC\nDEF' })
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  'reads an initialized submodule as its pointer on the working-tree side',
-  async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-    repo = dir
-    const git = (args: string[], cwd = dir) => gitExecFileAsync(args, { cwd })
-    await git(['init', '-q'])
-    await writeFile(join(dir, 'f.txt'), 'x\n')
-    await git(['add', '.'])
-    await commitFixture(git)
-    const origin = await mkdtemp(join(tmpdir(), 'orca-git-sub-origin-'))
-    extraDirs.push(origin)
-    const originGit = (args: string[]) => gitExecFileAsync(args, { cwd: origin })
-    await originGit(['init', '-q'])
-    await writeFile(join(origin, 'a.txt'), 'one\n')
-    await originGit(['add', '.'])
-    await commitFixture(originGit)
-    await git(['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', origin, 'vendor/lib'])
-    await commitFixture(git)
-    const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
-    const subHead = (await git(['rev-parse', 'HEAD'], join(dir, 'vendor/lib'))).stdout.trim()
-
-    expect(
-      await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'vendor/lib' })
-    ).toMatchObject({
-      kind: 'text',
-      originalContent: `Subproject commit ${subHead}\n`,
-      modifiedContent: `Subproject commit ${subHead}\n`
-    })
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'refreshes a cached binary diff once config or .gitattributes enables a textconv driver',
+  'refreshes a cached diff once config or attributes enable a conversion',
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
     repo = dir
@@ -260,6 +172,20 @@ it.skipIf(process.platform === 'win32')(
     await mkdir(join(dir, '.git', 'info'), { recursive: true })
     await writeFile(join(dir, '.git', 'info', 'attributes'), '*.bin diff=nul\n')
     expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject(textconvDiff)
+
+    // Checkout conversion from config alone must also replace a cached raw result.
+    const plain = { kind: 'text', originalContent: 'a\nb\n', modifiedContent: 'a\nb\n' }
+    await writeFile(join(dir, 't.txt'), 'a\nb\n')
+    await git(['add', '--', 't.txt'])
+    expect(await getDiff(dir, 't.txt', false)).toMatchObject(plain)
+    await git(['config', 'core.autocrlf', 'true'])
+    expect(await getDiff(dir, 't.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'a\r\nb\r\n',
+      modifiedContent: 'a\nb\n'
+    })
+    await git(['config', '--unset', 'core.autocrlf'])
+    expect(await getDiff(dir, 't.txt', false)).toMatchObject(plain)
   }
 )
 

@@ -15,9 +15,9 @@ import type {
   ConflictReviewState,
   DiffSource,
   OpenCheckRunDetailsState,
-  OpenConflictMetadata,
-  TurnDiffCompare
+  OpenConflictMetadata
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
+import type { AgentSessionTurnDiffBounds } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
 export type BranchCompareLike = Pick<
   GitBranchCompareSummary,
@@ -57,7 +57,7 @@ export type OpenFile = {
   diffSource?: DiffSource
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
-  turnDiff?: TurnDiffCompare
+  turnDiff?: AgentSessionTurnDiffBounds
   branchOldPath?: string
   combinedAlternate?: CombinedDiffAlternate
   combinedAreaFilter?: string

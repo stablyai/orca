@@ -110,7 +110,8 @@ export function getEditorHeaderOpenFileState(
   if (file.diffSource === 'branch') {
     return { canOpen: branchEntry?.status !== 'deleted' || !branchEntry }
   }
-  if (file.diffSource === 'commit') {
+  // A diff that ends at a past snapshot has no file to open.
+  if (file.diffSource === 'commit' || (file.diffSource === 'turn' && file.turnDiff?.afterOid)) {
     return { canOpen: false }
   }
 

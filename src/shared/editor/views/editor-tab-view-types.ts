@@ -43,9 +43,6 @@ export type CommitCompareSnapshot = Pick<
   message?: string
 }
 
-/** One turn's checkpoints; the working tree stands in for the later one while no later turn has bounded it. */
-export type TurnDiffCompare = AgentSessionTurnDiffBounds
-
 export type CombinedDiffAlternate = {
   source: 'combined-all' | 'combined-branch'
   branchCompare?: BranchCompareSnapshot
@@ -97,7 +94,7 @@ export type EditorTabView =
       diffSource?: DiffSource
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
-      turnDiff?: TurnDiffCompare
+      turnDiff?: AgentSessionTurnDiffBounds
       branchOldPath?: string
       combinedAlternate?: CombinedDiffAlternate
       combinedAreaFilter?: string

@@ -23273,7 +23273,7 @@
         "hidden": "Orca won't show turn diffs anymore",
         "showDiff": "Show diff: {{path}}",
         "openTurnDiff": "Open turn diff",
-        "openTurnDiffCopy": "This turn's change, or the current version once its checkpoints are gone",
+        "openTurnDiffCopy": "Diff from the start of this turn, or the current version if it is unavailable",
         "deleted": "Deleted"
       },
       "receipt": {

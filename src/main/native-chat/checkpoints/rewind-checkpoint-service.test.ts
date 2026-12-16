@@ -121,8 +121,8 @@ function seedTurnOpeners(db: Database.Database, itemIds: readonly string[]): voi
   const insert = db.prepare(
     `INSERT INTO journal_items(
        session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
-       hidden, root, kind, message_role, prompt, payload_json, outline_source_json, placement_json
-     ) VALUES ('sess-1', 'epoch-1', ?, ?, 1, ?, 0, 0, 0, 1, 'message', 'user', 1, ?, NULL, '{}')`
+       hidden, root, kind, message_role, prompt, turn_scope_kind, payload_json, outline_source_json, placement_json
+     ) VALUES ('sess-1', 'epoch-1', ?, ?, 1, ?, 0, 0, 0, 1, 'message', 'user', 1, 'thread', ?, NULL, '{}')`
   )
   itemIds.forEach((itemId, index) => {
     const sequence = (index + 1) * 10
@@ -215,22 +215,28 @@ describe('RewindCheckpointService', () => {
     const { db, storage } = createSqliteStorage()
     seedTurnOpeners(db, ['orca:send:m1', 'orca:send:m2'])
     const service = new RewindCheckpointService(storage, silentLogger)
-
     const baseline = (itemId: string) =>
       service.captureTurnBaseline({ sessionId: 'sess-1', itemId, cwd: repo, wslDistro: null })
+    const bounds = (itemId: string, filePath: string) =>
+      service.turnDiffBounds({ sessionId: 'sess-1', itemId, filePath })
+    await writeFile(path.join(repo, '.gitignore'), 'ignored.tmp\n', 'utf8')
+
     await baseline('orca:send:m1')
     await writeFile(path.join(repo, 'tracked.txt'), 'v2-agent\n', 'utf8')
     await baseline('orca:send:m2')
     await writeFile(path.join(repo, 'tracked.txt'), 'v3-agent\n', 'utf8')
+    await writeFile(path.join(repo, 'ignored.tmp'), 'ignored edit\n', 'utf8')
 
-    const first = await service.turnDiffBounds({ sessionId: 'sess-1', itemId: 'orca:send:m1' })
+    const first = await bounds('orca:send:m1', 'tracked.txt')
     expect(await git(repo, ['show', `${first?.beforeOid}:tracked.txt`])).toBe('v1')
     expect(await git(repo, ['show', `${first?.afterOid}:tracked.txt`])).toBe('v2-agent')
 
     // The turn a session ended on has no later baseline, so the working tree is where it ended.
-    const last = await service.turnDiffBounds({ sessionId: 'sess-1', itemId: 'orca:send:m2' })
+    const last = await bounds('orca:send:m2', 'tracked.txt')
     expect(await git(repo, ['show', `${last?.beforeOid}:tracked.txt`])).toBe('v2-agent')
     expect(last?.afterOid).toBeNull()
+    // Checkpoint staging never adds an ignored file, so its edits are not the checkpoints' to compare.
+    expect(await bounds('orca:send:m2', 'ignored.tmp')).toBeNull()
   })
 
   it('leaves a turn unbounded while a later turn has no checkpoint of its own, or its own is gone', async () => {
