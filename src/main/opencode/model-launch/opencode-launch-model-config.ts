@@ -20,6 +20,8 @@ export function resolveOpenCodeLaunchModelConfig(options: {
 }): string | null {
   if (
     !options.model ||
+    // Fresh OpenCode sessions strip the variant from a root-only model.
+    (options.effort !== undefined && options.effort !== 'default' && !options.primaryAgent) ||
     (options.effort !== undefined &&
       (!isOpenCodeLaunchEffort(options.effort) || options.model.includes('#'))) ||
     (options.configContent?.length ?? 0) > 1_048_576

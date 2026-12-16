@@ -24,6 +24,14 @@ describe('resolveOpenCodeLaunchModelConfig', () => {
       resolveOpenCodeLaunchModelConfig({
         configContent: undefined,
         model: 'openai/gpt-5.5',
+        effort: 'high'
+      })
+    ).toBeNull()
+    expect(
+      resolveOpenCodeLaunchModelConfig({
+        configContent: undefined,
+        primaryAgent: 'build',
+        model: 'openai/gpt-5.5',
         effort: 'high#max'
       })
     ).toBeNull()
