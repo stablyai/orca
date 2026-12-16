@@ -222,7 +222,12 @@ export function NativeChatMcpAppFrame({
               Number.isFinite(data.at) &&
               live.current.displayMode === 'inline'
             ) {
-              scroll.report(data.reader, data.at, 'touch' in data && data.touch === true)
+              scroll.report(
+                data.reader,
+                data.at,
+                'touch' in data && data.touch === true,
+                'edge' in data && data.edge === true
+              )
             }
             return
           }

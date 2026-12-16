@@ -30,10 +30,10 @@ export function trackMcpAppScroll(
   }
   transcript?.addEventListener('scroll', scroll)
   return {
-    report(delta: number, at: number, isTouch: boolean) {
-      if (!isTouch && delta < 0 && transcript && transcript.scrollTop <= 0) {
+    report(delta: number, at: number, isTouch: boolean, edge: boolean) {
+      if (edge && delta < 0 && transcript && transcript.scrollTop <= 0) {
         input = movement = 0
-        forward(delta, false)
+        forward(delta, isTouch)
         return
       }
       input = delta
