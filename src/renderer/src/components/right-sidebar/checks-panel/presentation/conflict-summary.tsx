@@ -7,6 +7,9 @@ import type {
   PRMergeableState
 } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { quotePosixShell } from '../../../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePowerShellLiteral } from '../../../../../../shared/shell/launch/powershell-native-argument'
 
 export type ConflictReview = {
   checksSummary?: ProviderCheckSummary
@@ -23,16 +26,23 @@ export function buildMergeabilityRecalculationCommands(): string {
 }
 
 /** A branch name can hold "$(", "`" or ";", so a pasted command quotes anything beyond plain refs. */
-function shellQuote(value: string): string {
-  return /^[\w./-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
+function shellQuote(value: string, windows: boolean): string {
+  if (/^[\w./-]+$/.test(value)) {
+    return value
+  }
+  return windows ? quotePowerShellLiteral(value) : quotePosixShell(value)
 }
 
 /** What "Copy Commands" puts on the clipboard to bring the base into this branch. */
-export function buildConflictResolutionCommands(base: string, localMergeIsClean: boolean): string {
+export function buildConflictResolutionCommands(
+  base: string,
+  localMergeIsClean: boolean,
+  windows = getRendererAppPlatform() === 'win32'
+): string {
   if (localMergeIsClean) {
     return buildMergeabilityRecalculationCommands()
   }
-  return ['git fetch origin', `git merge ${shellQuote(`origin/${base}`)}`].join('\n')
+  return ['git fetch origin', `git merge ${shellQuote(`origin/${base}`, windows)}`].join('\n')
 }
 
 export function ConflictingFilesSection({ pr }: { pr: ConflictReview }): React.JSX.Element | null {

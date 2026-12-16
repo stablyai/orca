@@ -98,6 +98,14 @@ export function usePullRequestHeaderActions(props: {
     actions.statusPending !== null
   const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
   const { isGitLab, readying, stateUpdating, actionError } = actions
+  // Conflicts block a draft too; its Ready for review stays in the Status row.
+  if (conflict && (review.state === 'open' || review.state === 'draft')) {
+    return {
+      inlineActions: <ResolveConflictsAction actions={conflict} />,
+      overflowAction: null,
+      actionError
+    }
+  }
   if (review.state !== 'open') {
     if (review.state === 'merged') {
       return {
@@ -151,13 +159,6 @@ export function usePullRequestHeaderActions(props: {
       return { inlineActions: aiButton ?? readyBtn, overflowAction: null, actionError }
     }
     return { inlineActions: null, overflowAction: null, actionError }
-  }
-  if (conflict) {
-    return {
-      inlineActions: <ResolveConflictsAction actions={conflict} />,
-      overflowAction: null,
-      actionError
-    }
   }
   const queueBlocked =
     review.mergeable === 'CONFLICTING' ||

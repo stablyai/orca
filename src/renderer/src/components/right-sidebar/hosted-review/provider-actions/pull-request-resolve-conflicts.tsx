@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { PullRequestPrimaryAiAction } from './HostedReviewStateActions'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { ActionTooltip, type PullRequestPrimaryAiAction } from './HostedReviewStateActions'
 
 export type PullRequestConflictActions = {
   /** Present only when AI actions are on for this workspace. */
@@ -57,21 +58,24 @@ export function ResolveConflictsAction({
           </div>
           <div className="mt-2 ml-6 flex flex-wrap gap-1.5">
             {ai && (
-              <Button
-                type="button"
-                variant="default"
-                size="xs"
-                disabled={ai.disabled}
-                title={ai.disabledReason ?? undefined}
-                onClick={run(ai.onClick)}
-              >
-                {ai.busy ? (
-                  <LoaderCircle className={cn('size-3', SPIN)} />
-                ) : (
-                  <Sparkles className="size-3" />
-                )}
-                {ai.label}
-              </Button>
+              <TooltipProvider>
+                <ActionTooltip disabled={ai.disabled} text={ai.disabledReason}>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="xs"
+                    disabled={ai.disabled}
+                    onClick={run(ai.onClick)}
+                  >
+                    {ai.busy ? (
+                      <LoaderCircle className={cn('size-3', SPIN)} />
+                    ) : (
+                      <Sparkles className="size-3" />
+                    )}
+                    {ai.label}
+                  </Button>
+                </ActionTooltip>
+              </TooltipProvider>
             )}
             <Button
               type="button"

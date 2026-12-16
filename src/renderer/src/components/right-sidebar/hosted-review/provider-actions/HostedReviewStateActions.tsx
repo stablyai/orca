@@ -20,7 +20,7 @@ export type PullRequestPrimaryAiAction = {
 }
 
 type MaybeAiAction = PullRequestPrimaryAiAction | false | null | undefined
-const canRunAi = (a: MaybeAiAction): a is PullRequestPrimaryAiAction =>
+export const canRunAi = (a: MaybeAiAction): a is PullRequestPrimaryAiAction =>
   Boolean(a && (!a.disabled || a.busy))
 export const shouldUseAutoMergePrimary = (
   autoKind: 'enable' | 'disable' | null,

@@ -33,7 +33,10 @@ import {
   usePullRequestSidebarDetails
 } from '../review-data/use-pull-request-sidebar-details'
 import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
-import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
+import {
+  canRunAi,
+  selectPullRequestAiActions
+} from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
 import { useHostedReviewAccess } from '../review-data/use-hosted-review-access'
 import { PullRequestStatusRow } from './pull-request-status-row'
@@ -178,19 +181,20 @@ export function ChecksPanelActiveContent({
         onOpenSourceControl: () => appStoreActions.setRightSidebarTab('source-control')
       }
     : null
+  const fixWithAi = hasBrokenChecks && {
+    label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
+    busy: isFixingChecksWithAI,
+    disabled:
+      isFixingChecksWithAI ||
+      Boolean(fixChecksDisabledReason) ||
+      (brokenCheckCount === 0 && !pipelineFailed),
+    disabledReason: fixChecksDisabledReason,
+    onClick: () => void handleFixChecksWithAI()
+  }
   const { primary: aiBlocker, secondaryFix } = sourceControlAiActionsVisible
     ? selectPullRequestAiActions(
         resolveWithAi,
-        hasBrokenChecks && {
-          label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
-          busy: isFixingChecksWithAI,
-          disabled:
-            isFixingChecksWithAI ||
-            Boolean(fixChecksDisabledReason) ||
-            (brokenCheckCount === 0 && !pipelineFailed),
-          disabledReason: fixChecksDisabledReason,
-          onClick: () => void handleFixChecksWithAI()
-        },
+        fixWithAi,
         activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
           unresolvedCommentGroups.length > 0 && {
             label: t('pullRequestSidebar.addressWithAgent', 'Address with AI'),
@@ -237,7 +241,12 @@ export function ChecksPanelActiveContent({
         detailsError={detailsError}
         coldChecks={coldChecks}
         onReloadDetails={reloadDetails}
-        fixChecksAction={secondaryFix}
+        fixChecksAction={
+          // Conflicts own the header, so a runnable Fix with AI stays on the Checks row.
+          conflict && sourceControlAiActionsVisible && canRunAi(fixWithAi)
+            ? fixWithAi
+            : secondaryFix
+        }
         access={access.access}
         accessError={access.error}
         accessLoading={access.loading}
