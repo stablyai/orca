@@ -69,7 +69,12 @@ export function PullRequestStatusRow({
     </>
   )
   const label = t('pullRequestSidebar.statusLabel', 'Status')
-  const surface = useGridAnchoredSurface()
+  const {
+    open: surfaceOpen,
+    setOpen: setSurfaceOpen,
+    setTrigger,
+    contentProps: surfaceProps
+  } = useGridAnchoredSurface()
   const reviewLabel = actions?.reviewLabel ?? ''
   const itemLabel = (item: PullRequestStatusMenuItem) =>
     item === 'close'
@@ -106,12 +111,10 @@ export function PullRequestStatusRow({
   return (
     <PropertyRow icon={<Icon className={tone} />} label={label}>
       {items.length > 0 ? (
-        <DropdownMenu modal={false} open={surface.open} onOpenChange={surface.setOpen}>
+        <DropdownMenu modal={false} open={surfaceOpen} onOpenChange={setSurfaceOpen}>
           <DropdownMenuTrigger asChild disabled={busy}>
             <button
-              ref={(el) => {
-                surface.triggerRef.current = el
-              }}
+              ref={setTrigger}
               type="button"
               className={GHOST_TRIGGER}
               aria-label={`${label}: ${statusWord(shown, t)}`}
@@ -119,7 +122,7 @@ export function PullRequestStatusRow({
               {word}
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent {...surface.contentProps}>
+          <DropdownMenuContent {...surfaceProps}>
             {readiness.map(renderItem)}
             {readiness.length > 0 && state.length > 0 && <DropdownMenuSeparator />}
             {state.map(renderItem)}

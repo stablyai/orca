@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react'
+import React, { createContext, useContext, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 
@@ -10,15 +10,15 @@ export const COUNT_PILL = `${COUNT_PILL_STATIC} cursor-pointer hover:text-foregr
 export const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const GRID_X = 16
 
-const GridContext = createContext<React.RefObject<HTMLDivElement | null> | null>(null)
+const GridContext = createContext<HTMLDivElement | null>(null)
 
 /** Icon-only label column: values start at one x on every row, right after the icon slot. */
 export function PropertyGrid({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement | null>(null)
+  const [grid, setGrid] = useState<HTMLDivElement | null>(null)
   return (
-    <GridContext.Provider value={ref}>
+    <GridContext.Provider value={grid}>
       <TooltipProvider>
-        <div ref={ref} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 px-4 py-2">
+        <div ref={setGrid} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 px-4 py-2">
           {children}
         </div>
       </TooltipProvider>
@@ -69,20 +69,18 @@ export function PropertyRow({
 /** Floating surfaces open under their row at the grid's x and width, measured once per open. */
 export function useGridAnchoredSurface() {
   const grid = useContext(GridContext)
-  const triggerRef = useRef<HTMLElement | null>(null)
+  // Elements live in state, not refs, because handlers built during render read them.
+  const [triggerEl, setTrigger] = useState<HTMLElement | null>(null)
   const [place, setPlace] = useState<{ alignOffset: number; width: number } | null>(null)
   const [open, setOpenState] = useState(false)
-  const setOpen = useCallback(
-    (next: boolean) => {
-      const box = grid?.current?.getBoundingClientRect()
-      const trigger = triggerRef.current?.getBoundingClientRect()
-      if (next && box && trigger) {
-        setPlace({ alignOffset: box.left + GRID_X - trigger.left, width: box.width - GRID_X * 2 })
-      }
-      setOpenState(next)
-    },
-    [grid]
-  )
+  const setOpen = (next: boolean) => {
+    const box = grid?.getBoundingClientRect()
+    const trigger = triggerEl?.getBoundingClientRect()
+    if (next && box && trigger) {
+      setPlace({ alignOffset: box.left + GRID_X - trigger.left, width: box.width - GRID_X * 2 })
+    }
+    setOpenState(next)
+  }
   const contentProps = {
     align: 'start' as const,
     sideOffset: 4,
@@ -90,10 +88,10 @@ export function useGridAnchoredSurface() {
     style: place ? { width: place.width } : undefined,
     // A press on the row's own triggers toggles the surface instead of closing and reopening it.
     onPointerDownOutside: (event: { target: EventTarget | null; preventDefault: () => void }) => {
-      if (event.target instanceof Node && triggerRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && triggerEl?.contains(event.target)) {
         event.preventDefault()
       }
     }
   }
-  return { open, setOpen, triggerRef, contentProps }
+  return { open, setOpen, setTrigger, contentProps }
 }

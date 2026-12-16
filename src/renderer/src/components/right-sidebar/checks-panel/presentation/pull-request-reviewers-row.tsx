@@ -133,10 +133,15 @@ export function ReviewersPropertyRow(props: {
   const key = `${canEdit ? 1 : 0}:${rows.map((r) => `${r.login}:${r.stateLabel}`).join(',')}`
   const named = useWrapFit(1, key)
   const bare = useWrapFit(1, key)
-  const surface = useGridAnchoredSurface()
+  const {
+    open: surfaceOpen,
+    setOpen: setSurfaceOpen,
+    setTrigger,
+    contentProps: surfaceProps
+  } = useGridAnchoredSurface()
   const label = t('auto.components.PullRequestPage.00d3be6bcd', 'Reviewers')
   const addLabel = t('pullRequestSidebar.addReviewers', 'Add reviewers')
-  const open = canEdit ? () => surface.setOpen(!surface.open) : undefined
+  const open = canEdit ? () => setSurfaceOpen(!surfaceOpen) : undefined
   let body: React.ReactNode
   if (!item) {
     body = props.detailsLoading ? (
@@ -254,27 +259,27 @@ export function ReviewersPropertyRow(props: {
     : null
   return (
     <PropertyRow icon={<Users />} label={label}>
-      <Popover open={surface.open} onOpenChange={surface.setOpen}>
+      <Popover open={surfaceOpen} onOpenChange={setSurfaceOpen}>
         <PopoverAnchor asChild>
           <span
-            ref={(el) => {
-              surface.triggerRef.current = el
-            }}
+            ref={setTrigger}
             className="relative flex min-w-0 flex-1 flex-wrap items-center gap-x-1"
           >
             {body}
           </span>
         </PopoverAnchor>
         {canEdit && item && repo && (
-          <PopoverContent {...surface.contentProps} className="p-3 text-xs">
-            <PRReviewersPanel
-              item={{ ...item, repoId: repo.id }}
-              loading={false}
-              repoPath={repo.path}
-              sourceContext={src}
-              onReviewersRequested={NOOP}
-              onMutated={props.onReviewersChanged}
-            />
+          <PopoverContent {...surfaceProps}>
+            <div className="p-3 text-xs">
+              <PRReviewersPanel
+                item={{ ...item, repoId: repo.id }}
+                loading={false}
+                repoPath={repo.path}
+                sourceContext={src}
+                onReviewersRequested={NOOP}
+                onMutated={props.onReviewersChanged}
+              />
+            </div>
           </PopoverContent>
         )}
       </Popover>
