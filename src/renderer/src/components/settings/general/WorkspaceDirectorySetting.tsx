@@ -26,16 +26,42 @@ import {
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import { RemoteWorkspaceDirectorySetting } from './RemoteWorkspaceDirectorySetting'
 
 type WorkspaceDirectorySettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
 }
 
 export function WorkspaceDirectorySetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: WorkspaceDirectorySettingProps): React.JSX.Element {
+  if (hostScope.target.kind === 'environment') {
+    return (
+      <RemoteWorkspaceDirectorySetting
+        hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    )
+  }
+  return <LocalWorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+}
+
+function LocalWorkspaceDirectorySetting({
+  settings,
+  updateSettings
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const { hostOptions } = useSidebarHostScopeOptions()
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)

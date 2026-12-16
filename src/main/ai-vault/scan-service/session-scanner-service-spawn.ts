@@ -27,7 +27,7 @@ import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-us
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
-import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
+import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-options'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'

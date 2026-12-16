@@ -54,6 +54,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     acquiredAccountHome: () => currentHome,
     now: () => NOW + 1000,
     usageLimitAutoContinue: {
+      accountWitness: () => currentHome.path,
       isAccountSwitchingEnabled: () => true,
       isEnabled: () => true,
       isWorkspaceAsleep: () => asleep,
@@ -114,7 +115,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
   }
 
-  const failWithUsageLimit = async (name: string, at: number) => {
+  const failWithUsageLimit = async (name: string, at: number, reset = true) => {
     const turn = { provider: 'orca' as const, clientMessageId: name }
     const turnItemId = agentJournalItemKey(turn)
     // Status row lands before turn completion, matching real provider failure commits.
@@ -124,7 +125,9 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
         kind: 'status',
         tone: 'warning',
         ...agentSessionFailureWords(
-          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } }),
+          agentSessionFailureFact('usageLimitReached', {
+            usageLimit: reset ? { resetsAt: RESET } : {}
+          }),
           { surface: 'row' }
         )
       },
@@ -156,6 +159,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     startTurn,
     settleContinuations,
     failWithUsageLimit,
+    selectOther: () => void (currentHome = { ...home, path: `${home.path}-other` }),
     setAfter: (v: number) => void (after = v),
     setAsleep: (v: boolean) => void (asleep = v),
     setIdle: (v: boolean) => void (idle = v),
@@ -513,3 +517,71 @@ it('releases a switched verdict to stays when new work or a provider switch supe
     await ctx.rig.dispose()
   }
 })
+
+it.each([
+  [true, false],
+  [false, false],
+  [true, true]
+])(
+  'waits for acceptance when another chat selected the account (reset %s, idle eviction %s)',
+  async (reset, evict) => {
+    const ctx = await setupQuietSwitchRig('codex')
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    const host = ctx.rig.host
+    const send = host.send.bind(host)
+    let sends = 0
+    host.send = async (...args) => {
+      sends++
+      entered.resolve()
+      await gate.promise
+      return send(...args)
+    }
+    try {
+      await ctx.startTurn('late')
+      if (reset) {
+        ctx.selectOther()
+      } else {
+        ctx.setSwitch(async () => {
+          ctx.selectOther()
+          return undefined
+        })
+      }
+      const turn = await ctx.failWithUsageLimit('late', NOW + 1000, reset)
+      const verdicts: unknown[] = []
+      const observe = () =>
+        host.usageLimitContinue.awaitLimitSwitch(SESSION, turn).then((v) => verdicts.push(v))
+      const first = observe()
+      await entered.promise
+      const second = observe()
+      await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+      expect(verdicts).toEqual([])
+      expect(ctx.completions).toEqual([])
+      if (evict) {
+        const previous = ctx.fence()
+        await host.serialize(SESSION, () =>
+          host
+            .collaboratorsForTests()
+            .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+        )
+        expect(ctx.fence()).toBeGreaterThan(previous)
+      }
+      gate.resolve()
+      if (evict) {
+        await eventually(async () => {
+          await host.usageLimitContinue.tick()
+          expect(sends).toBe(2)
+        })
+      }
+      await Promise.all([first, second])
+      expect(verdicts).toEqual(['moved', 'moved'])
+      await ctx.settleContinuations()
+      await host.usageLimitContinue.tick()
+      expect(sends).toBe(evict ? 2 : 1)
+      expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+    } finally {
+      gate.resolve()
+      await ctx.rig.dispose()
+    }
+  }
+)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -108,21 +108,13 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [searching, setSearching] = useState(() => Boolean(props.initialQuery?.trim()))
   const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
   const scrollReveal = useScrollRevealScrollbar()
-  const refocusSearch = useRef(false)
+  // Why: the keyed pane remounts its search, so a switch made from search focuses the new one.
+  const [focusSearch, setFocusSearch] = useState(false)
   const pane: AgentPickerEntry | undefined =
     entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]
-  useEffect(() => {
-    if (!refocusSearch.current) {
-      return
-    }
-    refocusSearch.current = false
-    railPane.searchSlot
-      ?.querySelector<HTMLInputElement>('[cmdk-input]')
-      ?.focus({ preventScroll: true })
-  }, [pane?.agent, railPane.searchSlot])
   if (!pane) {
     if (!props.selectAgentOnTab) {
       return null
@@ -166,10 +158,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       </DropdownMenuItem>
     )
   }
-  const showPane = (next: Agent, focusSearch = false, picked?: AgentPickerDraft) => {
-    if (focusSearch && next !== pane.agent) {
-      refocusSearch.current = true
-    }
+  const showPane = (next: Agent, fromSearch: boolean, picked?: AgentPickerDraft) => {
+    setFocusSearch(fromSearch)
     setSearchPick(picked)
     setPaneAgent(next)
     setSwitched(true)
@@ -199,7 +189,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         return
       }
       setTerminalPane(false)
-      showPane(next)
+      // A rail click keeps focus where it was (the tab's mousedown is prevented).
+      showPane(next, Boolean(railPane.searchSlot?.contains(document.activeElement)))
       if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
         props.onPick(next)
       }
@@ -273,6 +264,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
           leadingChoices={leadingChoices}
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
+          focusSearch={focusSearch}
           searchPick={searchPick?.agent === pane.agent ? searchPick : undefined}
           onShowAgent={(next, picked) => showPane(next, true, picked)}
           onSearchQueryChange={(query) => {

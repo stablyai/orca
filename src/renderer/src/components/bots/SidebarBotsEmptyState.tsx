@@ -28,7 +28,6 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
 
   const pitch = useSidebarBotsCardPitch()
 
-  // Quiet until onboarding settles, or once the Bots feature tip already pitched them.
   const quiet = (
     <div className="px-2">
       <Button type="button" size="xs" variant="ghost-muted" onClick={onNewBot}>

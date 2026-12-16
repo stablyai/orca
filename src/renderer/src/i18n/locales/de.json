@@ -4768,7 +4768,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Funktionsweise von Linear in Orca, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Experimentelle Orca-Plugins installieren und verwalten.",
+        "pluginsDescription": "Orca-Plugins installieren und verwalten.",
         "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
         "artifactsTitle": "Artefakte",
         "artifactsDescription": "HTML- und Markdown-Dateien mit dem Team teilen und ihre öffentlichen Links verwalten.",
@@ -5851,6 +5851,8 @@
         "linearModeHasWorktree": "Mit Arbeitsbereich",
         "linearModeHasWorktreeTooltip": "Mit einem Orca-Arbeitsbereich verknüpfte Linear-Issues",
         "linearEmptyHasWorktree": "Es sind noch keine Linear-Issues mit einem Orca-Arbeitsbereich verknüpft. Die Arbeit aus einem Linear-Issue starten, damit es hier erscheint.",
+        "linearDueDate": "Fällig am {{date}}",
+        "linearOverdue": "Überfällig · {{date}}",
         "linearOpenAttachedWorkspace": "Mit {{value0}} verknüpften Arbeitsbereich öffnen",
         "linearWorktreesColumn": "Arbeitsbereiche",
         "jiraBoardEmptyColumn": "Keine Issues",
@@ -6310,7 +6312,6 @@
                 "c377a4f06a": "Suche",
                 "c392c749a6": "REST-API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Geltungsbereich des Kontingents",
                 "remainingOfLimitResetsIn": "{{remaining}} von {{limit}} übrig · Zurücksetzung in {{reset}}"
               }
             }
@@ -14408,8 +14409,6 @@
               "cards": {
                 "c90f2ef419": "Erneut prüfen",
                 "dd3529015d": "Verbindung mit {{value0}} trennen",
-                "8b2408a8e5": "Jira ist für diese Laufzeitumgebung verbunden. Erneut prüfen, wenn die Liste verbundener Sites veraltet erscheint.",
-                "8c20e76308": "Für jede verbundene Jira-Site speichert die aktive Laufzeitumgebung einen Token.",
                 "c24e56c532": "Testen",
                 "3e7c10d286": "Wird getestet…",
                 "a2c0015fb8": "Überprüft",
@@ -14417,16 +14416,11 @@
                 "60996beda6": "Jira-Site hinzufügen",
                 "7ca5ffffdb": "Issues aus Jira Cloud durchsuchen, erstellen und als Ausgangspunkt für die Arbeit verwenden.",
                 "a1093a06c7": "Der Jira-Zugriff wird geprüft, bevor Einrichtungsaktionen angezeigt werden.",
-                "cef18762a2": "Zugriff mit einem persönlichen API-Schlüssel aus den Linear-Einstellungen hinzufügen. Schlüssel mit Vollzugriff können alle Teams einsehen, auf die der Schlüsselinhaber Zugriff hat.",
-                "6224fe9d34": "Für jeden verbundenen Linear-Arbeitsbereich speichert die aktive Laufzeitumgebung einen Schlüssel. Schlüssel mit Vollzugriff können alle Teams abdecken, auf die der Schlüsselinhaber Zugriff hat; eingeschränkte Schlüssel können jederzeit ersetzt werden.",
                 "1a12e33fe5": "Linear-Zugriff hinzufügen",
                 "622c224082": "Zugriff auf Arbeitsbereich hinzufügen",
                 "eae4a9f16b": "Linear-Zugriff hinzufügen, um Issues zu durchsuchen und zu verknüpfen.",
                 "fe9231215b": "Der Linear-Zugriff wird geprüft, bevor Einrichtungsaktionen angezeigt werden.",
                 "disconnect_all": "Verbindung trennen",
-                "account_scope_prefix": "Kontogeltungsbereich",
-                "2d60ec7921": "Eine Jira Cloud-Site mit einem API-Token oder eine selbst gehostete Jira-Instanz mit einem persönlichen Zugriffstoken oder Benutzernamen und Passwort verbinden. Die Zugangsdaten werden an die ausgewählte entfernte Laufzeitumgebung gesendet und dort mit der von ihr unterstützten Verschlüsselung gespeichert.",
-                "977e360b71": "Eine Jira Cloud-Site mit einem API-Token oder eine selbst gehostete Jira-Instanz mit einem persönlichen Zugriffstoken oder Benutzernamen und Passwort verbinden. Die Zugangsdaten werden lokal gespeichert und verschlüsselt, sofern der lokale Laufzeitspeicher dies unterstützt.",
                 "statusConnected": "Verbunden",
                 "statusNotConnected": "Nicht verbunden",
                 "linearTokenName": "Linear-API-Token",
@@ -14493,12 +14487,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Entfernter Server: {{value0}}",
-          "remoteServerRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem entfernten Server abgerufen. Um das Kontingent eines anderen Hosts anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
           "remoteServerCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Um einen anderen Host zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server.",
-          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server.",
-          "remoteServerIntegration": "Dieses Konto ist auf diesem entfernten Server gespeichert, und Änderungen hier werden dort übernommen. Wähle oben in den Einstellungen im Host-Menü einen anderen Host aus.",
-          "localIntegration": "Dieses Konto ist auf diesem Desktop-Client gespeichert. Wähle oben in den Einstellungen im Host-Menü einen Server aus, um dessen Konto anzuzeigen."
+          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server."
         },
         "settingOwnership": {
           "clientDefault": "Client-Standard",
@@ -14775,10 +14765,8 @@
                   "installed": "Installiert",
                   "notInstalled": "Nicht installiert",
                   "recheck": "Erneut prüfen",
-                  "description": "Ermöglicht Agenten, Linear-Aufgaben zu lesen und zu bearbeiten. Die vollständige geführte Einrichtung (Verbindung + Skill + Sichtbarkeit) befindet sich unter Einstellungen → Aufgabenquellen.",
                   "copyFailed": "Der Befehl konnte nicht kopiert werden.",
                   "copyCommand": "Befehl kopieren",
-                  "installedDescription": "Agenten-Skill installiert. Zum Aktualisieren folgenden Befehl ausführen:",
                   "copiedCommand": "Befehl kopiert."
                 }
               },
@@ -15130,7 +15118,6 @@
           "description": "Orca-Plugins installieren und verwalten. Plugins laufen auf diesem Computer, auch für SSH-Arbeitsbereiche.",
           "logsFailed": "Plugin-Protokolle konnten nicht geladen werden.",
           "rollbackFailed": "Dieses Plugin konnte nicht zurückgesetzt werden. Möglicherweise ist keine vorherige unveränderliche Version verfügbar.",
-          "alpha": "Alpha",
           "fileTypeSuggestionsLabel": "Plugins für unbekannte Dateien vorschlagen",
           "restartFailed": "{{value0}} konnte nicht neu gestartet werden."
         },
@@ -15173,7 +15160,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Experimentelle Orca-Plugins installieren und verwalten.",
+            "description": "Orca-Plugins installieren und verwalten.",
             "install": "Plugin installieren",
             "permissions": "Plugin-Berechtigungen",
             "logs": "Plugin-Protokolle",
@@ -16622,9 +16609,6 @@
           "updateNeedsReview": "Update muss geprüft werden",
           "updatedTo": "Auf {{value0}} aktualisiert",
           "devUnverified": "Dev · nicht verifiziert"
-        },
-        "PluginsAlphaNotice": {
-          "body": "Die Plugin-Schnittstelle kann sich ändern. Rechne mit Feinheiten."
         },
         "PluginStatus": {
           "needsReview": "Muss geprüft werden",
@@ -18969,7 +18953,6 @@
                 "14e144f7a7": "GitLab-API-Kontingent",
                 "0a891e8935": "REST-API",
                 "953f7c6062": "Dieser GitLab-Host hat keine Header zum Ratenlimit zurückgegeben.",
-                "budget_scope_prefix": "Geltungsbereich des Kontingents",
                 "resetUnknown": "unbekannt",
                 "remainingOfLimit": "{{remaining}} von {{limit}} übrig, Zurücksetzung in {{reset}}"
               }
@@ -22108,13 +22091,7 @@
         "dismiss": "Verstanden"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Paket anzeigen",
-        "55c86654b7": "Installationsbefehl kopieren",
-        "53e1559f99": "Manuelle Installation erforderlich",
-        "a7ac6ec78b": "Orca hat das Systempaket heruntergeladen. Orca beenden, bevor das Update über ein Terminal abgeschlossen wird.",
-        "82c6dbea00": "Den Befehl kopieren, Orca beenden und den Befehl in einem Systemterminal auf dem Computer ausführen, auf dem Orca installiert ist. Anschließend Orca erneut öffnen.",
         "53c4b8e148": "Kein verwendbarer Authentifizierungsagent hat auf die Installationsanfrage mit erhöhten Rechten geantwortet.",
-        "c732bcbf8f": "Paket wird geprüft…",
         "aa57fa4f80": "Befehl kopiert. Orca beenden, den Befehl in einem Systemterminal ausführen, um {{value0}} zu installieren, und anschließend Orca erneut öffnen.",
         "b7e7c5bc95": "Orca gleicht die heruntergeladene Datei beim Erstellen dieses Befehls mit den Release-Metadaten ab. Die Signatur des Systempakets selbst wird nicht geprüft, und Orca kann danach nicht mehr für die Datei bürgen."
       },
@@ -22130,6 +22107,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Die Verbindung zum entfernten Server wurde unterbrochen.",
         "streamConnectionUnreachable": "Der entfernte Server ist nicht erreichbar.",
+        "streamBrowserConnectionLost": "Verbindung zum entfernten Browser verloren.",
         "streamBrowserUnavailable": "Der entfernte Browser ist nicht verfügbar. Seine Einrichtung auf dem Server prüfen.",
         "streamRestartFailed": "Der Stream des entfernten Browsers konnte nicht neu gestartet werden.",
         "streamCapabilityUnsupported": "Die ausgewählte Laufzeitumgebung unterstützt kein Streaming entfernter Browser."
@@ -22918,7 +22896,6 @@
       "agentStep": {
         "worksInChat": "Funktioniert in der Chat-Oberfläche",
         "terminalAgents": "Als Terminal-Agenten verfügbar",
-        "chatAvailable": "Chat verfügbar",
         "agentsOpenIn": "Agenten starten in der",
         "terminalUi": "Terminal-Oberfläche",
         "noAgentsForChat": "<em>Keine Agenten in deinem PATH gefunden.</em> Die Chat-Oberfläche funktioniert mit {{agents}}. Installiere einen oder fahre fort und füge später einen Agenten hinzu.",
@@ -24206,8 +24183,6 @@
         "openRun": "Ausführung öffnen",
         "notRead": "{{name}} hat das noch nicht gelesen. Es wird mit deiner nächsten Nachricht gesendet.",
         "read": "{{name}} hat das mit deiner nächsten Nachricht gelesen.",
-        "sentWithOne": "Mit 1 Automatisierungsergebnis gesendet",
-        "sentWithMany": "Mit {{count}} Automatisierungsergebnissen gesendet",
         "cleared": "Ist eingetroffen, bevor der Chat geleert wurde. Es wird nicht an {{name}} gesendet."
       },
       "slashCommandDescriptions": {
@@ -24397,9 +24372,7 @@
         "copyFailed": "Kopieren fehlgeschlagen",
         "copyIdentity": "{{value0}} kopieren",
         "detachedCommit": "Commit {{head}} (kein Branch)",
-        "mainCheckout": "Haupt-Checkout",
-        "turnWorking": "Warte, bis dieser Durchgang fertig ist.",
-        "worktree": "Worktree"
+        "turnWorking": "Warte, bis dieser Durchgang fertig ist."
       },
       "creationChatNotOpened": "Dein Worktree ist bereit, aber der Chat konnte nicht geöffnet werden. Erneut versuchen, um ihn mit deiner Nachricht zu öffnen.",
       "explicitChatWindows": "Der Chat dieses Agenten ist unter Windows noch nicht verfügbar. Öffne ihn stattdessen in einem Terminal.",
@@ -24484,12 +24457,12 @@
         "recover": "Erstellung prüfen"
       },
       "usage": {
-        "description": "Nutzung für das Codex-Konto dieses Chats anzeigen",
-        "loading": "Codex-Nutzung wird geladen…",
-        "failed": "Die Codex-Nutzung konnte nicht geladen werden. Erneut versuchen.",
+        "description": "Konto und Nutzung für diesen Chat anzeigen",
+        "loading": "{{provider}}-Nutzung wird geladen…",
+        "failed": "Die {{provider}}-Nutzung konnte nicht geladen werden.",
         "codexVersion": "Diese Codex-Version meldet keine Nutzung. Codex aktualisieren.",
         "apiKeyAuth": "Die Codex-Nutzung ist mit einem API-Schlüssel nicht verfügbar. Zum Anzeigen der Nutzung bei Codex mit einem ChatGPT-Konto anmelden.",
-        "title": "Codex-Nutzung",
+        "title": "{{provider}}-Nutzung",
         "account": "Von diesem Chat verwendetes Konto",
         "retry": "Erneut versuchen",
         "resetFailed": "Die Codex-Limits konnten nicht zurückgesetzt werden. Erneut versuchen.",
@@ -24500,7 +24473,14 @@
           "nothingToReset": "Derzeit gibt es nichts zurückzusetzen.",
           "noCredit": "Für dieses Konto ist kein Codex-Credit zum Zurücksetzen mehr übrig.",
           "alreadyRedeemed": "Dieser Credit zum Zurücksetzen wurde bereits verwendet."
-        }
+        },
+        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "claudeAccount": "Claude-Konto",
+        "googleAccount": "Gespeichertes Google-Konto",
+        "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
+        "geminiKey": "Gemini-API-Schlüssel",
+        "signedOut": "Nicht angemeldet",
+        "unknown": "Konto nicht verfügbar"
       },
       "cardKindHidden": {
         "description": "Das kannst du jederzeit hier ändern:",
@@ -25221,7 +25201,7 @@
       },
       "needsYou": {
         "tag": "Braucht dich",
-        "open": "Öffnen"
+        "answered": "Beantwortet"
       },
       "botFold": {
         "count": "{{count}} Updates",
@@ -26679,7 +26659,6 @@
           "stopAgentInWorkspaceTitle": "Den Agenten in „{{name}}“ stoppen?",
           "stopRunningCommandTitle": "Laufenden Befehl stoppen?",
           "agentWorkStops": "Die aktuelle Arbeit wird gestoppt und nicht fortgesetzt.",
-          "sleepWorkspaceInstead": "Arbeitsbereich in Ruhezustand versetzen",
           "stopAgentSentence": "Agenten stoppen",
           "stopAndClose": "Stoppen und schließen"
         }
@@ -26718,13 +26697,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Linear-Zugriff von hier aus zu ändern.",
-        "hostUnreachable": "Linear-Zugriff konnte von {{host}} nicht gelesen werden. Stattdessen wird nichts von diesem Computer angezeigt."
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Linear-Zugriff von hier aus zu ändern."
       },
       "jira": {
         "disconnectFailed": "Jira konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern.",
-        "hostUnreachable": "Jira-Zugriff konnte von {{host}} nicht gelesen werden. Stattdessen wird nichts von diesem Computer angezeigt."
+        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern."
       },
       "statusUnavailable": "Nicht verfügbar",
       "bitbucket": {
@@ -27929,7 +27906,6 @@
       "switched": "Zu {{account}} gewechselt",
       "switchedDescription": "Neue Chats verwenden dieses Konto ab sofort. Chats mit laufendem Durchgang wechseln bei ihrer nächsten Nachricht.",
       "switchFailedToast": "Antigravity-Konto konnte nicht aktualisiert werden.",
-      "authMethod": "Anmelden mit",
       "personal": "Google-Konto",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google-Cloud-Projekt",
@@ -27984,8 +27960,6 @@
       "description": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "descriptionWindows": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Ein Wechsel gilt für die standardmäßige agy-Anmeldung des Hosts. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "signInGoogle": "Mit Google anmelden",
-      "addAccount": "Konto hinzufügen",
-      "addAccountInApp": "Melde dich bei einem weiteren Google-Konto an. Beide bleiben hier gespeichert, sodass du zwischen ihnen wechseln kannst.",
       "chatCancelSignIn": "Anmeldung abbrechen",
       "chatCopied": "Kopiert",
       "chatCopySignInLink": "Anmeldelink kopieren",
@@ -28038,7 +28012,6 @@
       "terminalAccountFallbackDescription": "{{selected}} konnte nicht verwendet werden: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity-Konten konnten nicht geladen werden.",
-        "incompleteAuthConfig": "Die Antigravity-Kontoeinstellungen sind unvollständig. Wähle einen Kontotyp und gib ein Google Cloud-Projekt sowie einen Standort für Gemini Enterprise ein.",
         "missingGcpFields": "Gib ein Google Cloud-Projekt und einen Standort ein."
       },
       "addAdc": "Dieser Host verwendet gcloud. Entferne AGY_ADC_AUTH, um ein Google-Konto hinzuzufügen.",
@@ -32035,9 +32008,7 @@
         "change": "Ändern",
         "answeredSkippedCount": "{{count}} beantwortet, {{skipped}} übersprungen",
         "skip": "Überspringen",
-        "skipQuestion": "Diese Frage überspringen",
-        "gotIt": "Verstanden",
-        "navigateTip": "Navigieren"
+        "skipQuestion": "Diese Frage überspringen"
       },
       "readMoreClosedFailed": "Weitere geschlossene Einträge konnten nicht gelesen werden",
       "wait": {
@@ -34018,7 +33989,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Die Discord-Beta ist derzeit ausgelastet. Wir geben Bescheid, sobald wieder Plätze frei sind.",
+        "capacityReached": "Orca kann derzeit keinen weiteren Discord-Servern hinzugefügt werden. Versuche es später erneut.",
         "off": "Discord ist noch nicht verfügbar.",
         "notAllowed": "Discord ist für dieses Orca-Konto noch nicht aktiviert.",
         "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",
@@ -34319,7 +34290,10 @@
         "invalidCredentials": "Diese Zugangsdaten wurden von {{service}} nicht akzeptiert. Prüfe App ID, App Secret und Region.",
         "denied": "Anmeldung in {{service}} abgebrochen. Scanne erneut oder richte es manuell ein.",
         "qrDenied": "Anmeldung in {{service}} abgebrochen.",
-        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen."
+        "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen.",
+        "appAlreadyLinkedHost": "Diese {{service}}-App ist bereits auf {{host}} verbunden. Trenne sie dort oder verwende eine separate App.",
+        "appAlreadyLinkedLocal": "Diese {{service}}-App ist bereits auf diesem Computer verbunden. Trenne sie zuerst oder verwende eine separate App.",
+        "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App."
       },
       "whoCanAsk": {
         "searchIn": "Personen in {{org}} suchen",
@@ -34473,19 +34447,13 @@
       "sameOwner": "Verwende eine andere Adresse als die Konten auf diesem Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto dieses Computers",
-      "changes": "Änderungen",
-      "default": "Wird zum Standard des Bots für Automatisierungen, neue Slack-Threads, Umsehen, Gedächtnispflege und neue Nebenchats",
-      "staysSame": "Bleibt unverändert",
-      "kept": "Diese Unterhaltung, Gedächtnis, Skills, Tools und Elemente",
-      "others": "Andere Chats und Slack-Threads behalten ihren Agenten",
-      "continuesOnRemote": "Dieser Home-Chat wird mit {model} fortgesetzt und nutzt das {{agent}}-Konto seines Computers",
       "title": "{{name}} zu {{agent}} wechseln?",
-      "action": "Zu {{agent}} wechseln"
+      "action": "Zu {{agent}} wechseln",
+      "body": "Dieser Chat, neue Chats und Automatisierungen verwenden {{agent}}. Andere Chats und Slack-Threads bleiben unverändert."
     },
     "followUpsChangeNotice": {
-      "title": "Bots bearbeiten Folgenachrichten jetzt schneller",
-      "howItWorks": "So funktioniert’s"
+      "title": "Neu: Bots lesen Nachrichten früher",
+      "details": "Details"
     },
     "followUpsChangeDialog": {
       "title": "Nachrichten an einen beschäftigten Bot",

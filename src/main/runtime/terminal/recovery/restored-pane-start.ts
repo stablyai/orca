@@ -132,6 +132,7 @@ export class PaneStarter {
       })
       .finally(() => {
         if (this.inFlight.get(key) === start) {
+          this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
         }
       })
@@ -179,8 +180,8 @@ export class PaneStarter {
         }
       )
       .finally(() => {
-        this.ports.startEnded?.(pane)
         if (this.inFlight.get(key) === start) {
+          this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
         }
       })

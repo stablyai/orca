@@ -4,6 +4,7 @@ import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-s
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
   usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
@@ -14,8 +15,6 @@ import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
-/** Default readiness IPC budget; callers may allow longer. */
-export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
 const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
 const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
 const STARTUP_STDERR_MAX_BYTES = 8192
@@ -242,7 +241,7 @@ async function launchDaemonChildAttempt(
 
     timer = setTimeout(() => {
       void fail(new Error('Daemon startup timed out'))
-    }, options.startupTimeoutMs ?? DAEMON_CHILD_STARTUP_TIMEOUT_MS)
+    }, resolveDaemonStartupTimeoutMs(options.startupTimeoutMs))
 
     child.on('message', onReadyMessage)
     child.on('error', onStartupError)
