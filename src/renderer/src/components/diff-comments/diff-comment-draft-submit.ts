@@ -1,0 +1,252 @@
+import { useCallback, type MutableRefObject } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import {
+  snapshotDiffCommentDraft,
+  type CarriedDiffCommentDraft,
+  type DraftZoneEntry
+} from './diff-comment-view-zone-entry'
+
+export type InFlightDiffCommentSubmission = {
+  entry: DraftZoneEntry
+  snapshot: CarriedDiffCommentDraft
+}
+
+/** Manages protected per-submission retry queuing when a failed submit is displaced by another draft. */
+export function useFailedDiffCommentSubmitQueue(args: {
+  unmountedRef: MutableRefObject<boolean>
+  draftZoneRef: MutableRefObject<DraftZoneEntry | null>
+  pendingDraftRef: MutableRefObject<CarriedDiffCommentDraft | null>
+  failedSubmitQueueRef: MutableRefObject<CarriedDiffCommentDraft[]>
+  reopenDraftRef: MutableRefObject<(pending: CarriedDiffCommentDraft) => boolean>
+  syncDraftProtection: (node?: Element | null) => void
+}): {
+  promoteNextFailedSubmit: () => void
+  restoreFailedSubmit: (pending: CarriedDiffCommentDraft) => void
+} {
+  const {
+    unmountedRef,
+    draftZoneRef,
+    pendingDraftRef,
+    failedSubmitQueueRef,
+    reopenDraftRef,
+    syncDraftProtection
+  } = args
+
+  const promoteNextFailedSubmit = useCallback((): void => {
+    if (unmountedRef.current || draftZoneRef.current || pendingDraftRef.current) {
+      return
+    }
+    const next = failedSubmitQueueRef.current.shift()
+    if (!next) {
+      return
+    }
+    if (!reopenDraftRef.current(next)) {
+      pendingDraftRef.current = next
+    }
+    syncDraftProtection()
+  }, [
+    draftZoneRef,
+    failedSubmitQueueRef,
+    pendingDraftRef,
+    reopenDraftRef,
+    syncDraftProtection,
+    unmountedRef
+  ])
+
+  const restoreQueuedFailedSubmit = useCallback(
+    (pending: CarriedDiffCommentDraft): void => {
+      if (unmountedRef.current) {
+        return
+      }
+      const index = failedSubmitQueueRef.current.indexOf(pending)
+      if (index === -1) {
+        return
+      }
+      failedSubmitQueueRef.current.splice(index, 1)
+      const current = draftZoneRef.current
+      if (current && !current.submitting && current.body.trim().length > 0) {
+        failedSubmitQueueRef.current.unshift(snapshotDiffCommentDraft(current))
+      }
+      const previousPending = pendingDraftRef.current
+      if (previousPending && previousPending.body.trim().length > 0) {
+        failedSubmitQueueRef.current.unshift(previousPending)
+      }
+      pendingDraftRef.current = null
+      if (!reopenDraftRef.current(pending)) {
+        pendingDraftRef.current = pending
+      }
+      syncDraftProtection()
+    },
+    [
+      draftZoneRef,
+      failedSubmitQueueRef,
+      pendingDraftRef,
+      reopenDraftRef,
+      syncDraftProtection,
+      unmountedRef
+    ]
+  )
+
+  const discardQueuedFailedSubmit = useCallback(
+    (pending: CarriedDiffCommentDraft): void => {
+      const index = failedSubmitQueueRef.current.indexOf(pending)
+      if (index === -1) {
+        return
+      }
+      failedSubmitQueueRef.current.splice(index, 1)
+      syncDraftProtection()
+    },
+    [failedSubmitQueueRef, syncDraftProtection]
+  )
+
+  const restoreFailedSubmit = useCallback(
+    (pending: CarriedDiffCommentDraft): void => {
+      if (unmountedRef.current) {
+        return
+      }
+      if (draftZoneRef.current || pendingDraftRef.current) {
+        failedSubmitQueueRef.current.push(pending)
+        syncDraftProtection()
+        notifyDisplacedFailedDiffCommentSubmit({
+          pending,
+          onRestore: restoreQueuedFailedSubmit,
+          onDiscard: discardQueuedFailedSubmit
+        })
+        return
+      }
+      if (!reopenDraftRef.current(pending)) {
+        pendingDraftRef.current = pending
+      }
+      syncDraftProtection()
+    },
+    [
+      discardQueuedFailedSubmit,
+      draftZoneRef,
+      failedSubmitQueueRef,
+      pendingDraftRef,
+      reopenDraftRef,
+      restoreQueuedFailedSubmit,
+      syncDraftProtection,
+      unmountedRef
+    ]
+  )
+
+  return { promoteNextFailedSubmit, restoreFailedSubmit }
+}
+
+/** Refreshes the in-flight submission snapshot right before its card detaches so live edits and selection survive. */
+export function captureDetachingDiffCommentSubmissions(
+  inFlightSubmissions: Map<object, InFlightDiffCommentSubmission>,
+  entry: DraftZoneEntry
+): void {
+  for (const submission of inFlightSubmissions.values()) {
+    if (submission.entry !== entry) {
+      continue
+    }
+    const live = snapshotDiffCommentDraft(entry)
+    submission.snapshot = {
+      ...live,
+      body: live.body || submission.snapshot.body
+    }
+  }
+}
+
+/** Shows a recoverable toast when a failed comment submit is queued behind another active draft. */
+export function notifyDisplacedFailedDiffCommentSubmit(args: {
+  pending: CarriedDiffCommentDraft
+  onRestore: (pending: CarriedDiffCommentDraft) => void
+  onDiscard: (pending: CarriedDiffCommentDraft) => void
+}): void {
+  const { pending, onRestore, onDiscard } = args
+  toast.error(
+    translate(
+      'auto.components.diff.comments.displacedFailedSubmit',
+      'Failed to save comment on line {{line}}',
+      { line: pending.draft.lineNumber }
+    ),
+    {
+      duration: 12_000,
+      action: {
+        label: translate('auto.components.diff.comments.restoreDraft', 'Restore'),
+        onClick: () => onRestore(pending)
+      },
+      cancel: {
+        label: translate('auto.components.diff.comments.discardDraft', 'Discard'),
+        onClick: () => onDiscard(pending)
+      }
+    }
+  )
+}
+
+/** Runs an inline diff comment submit while keeping its live draft protected against parking across model swaps. */
+export async function runProtectedDiffCommentSubmit(args: {
+  entry: DraftZoneEntry
+  lineNumber: number
+  startLine?: number
+  body: string
+  createComment: (payload: {
+    lineNumber: number
+    startLine?: number
+    body: string
+  }) => Promise<boolean>
+  inFlightSubmissions: Map<object, InFlightDiffCommentSubmission>
+  editorDomNode: Element | null
+  isCurrentEntry: () => boolean
+  disposeDraftZone: (focusEditor?: boolean) => void
+  onSubmitSettledSuccess: () => void
+  restoreFailedSubmit: (pending: CarriedDiffCommentDraft) => void
+  syncDraftProtection: (node?: Element | null) => void
+}): Promise<boolean> {
+  const {
+    entry,
+    lineNumber,
+    startLine,
+    body,
+    createComment,
+    inFlightSubmissions,
+    editorDomNode,
+    isCurrentEntry,
+    disposeDraftZone,
+    onSubmitSettledSuccess,
+    restoreFailedSubmit,
+    syncDraftProtection
+  } = args
+  entry.submitting = true
+  const submissionToken = {}
+  const initialSnapshot = snapshotDiffCommentDraft(entry)
+  const record: InFlightDiffCommentSubmission = {
+    entry,
+    snapshot: {
+      ...initialSnapshot,
+      body: initialSnapshot.body || body
+    }
+  }
+  inFlightSubmissions.set(submissionToken, record)
+  syncDraftProtection(editorDomNode)
+  let succeeded = false
+  try {
+    const result = await createComment({ lineNumber, startLine, body })
+    succeeded = result !== false
+    return result
+  } finally {
+    if (isCurrentEntry()) {
+      const live = snapshotDiffCommentDraft(entry)
+      record.snapshot = {
+        ...live,
+        body: live.body || record.snapshot.body
+      }
+    }
+    entry.submitting = false
+    inFlightSubmissions.delete(submissionToken)
+    if (succeeded) {
+      if (isCurrentEntry()) {
+        disposeDraftZone(entry.domNode.contains(document.activeElement))
+        onSubmitSettledSuccess()
+      }
+    } else if (!isCurrentEntry()) {
+      restoreFailedSubmit(record.snapshot)
+    }
+    syncDraftProtection()
+  }
+}

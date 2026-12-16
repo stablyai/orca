@@ -44,6 +44,10 @@ type ImageViewerProps = {
   preferenceKey?: string | null
   // Omission disables PDF scroll memory because diff/conflict surfaces can share a path.
   scrollCacheKey?: string | null
+  /** Optional per-pane cache key for preserving image pan/zoom transforms across remounts. */
+  panZoomCacheKey?: string | null
+  /** Optional open-tab owner ID for pinning pan/zoom transforms while the tab remains open. */
+  panZoomOwnerId?: string
   /** A writable tab's id; only then can a PDF's form fields be filled in and saved. */
   editFileId?: string | null
   focusPane?: ViewerFocusPane | null
@@ -59,6 +63,8 @@ export default function ImageViewer({
   layout = 'fill',
   preferenceKey,
   scrollCacheKey = null,
+  panZoomCacheKey = null,
+  panZoomOwnerId,
   editFileId = null,
   focusPane = null
 }: ImageViewerProps): JSX.Element {
@@ -122,6 +128,7 @@ export default function ImageViewer({
           filePath={filePath}
           preferenceKey={preferenceKey}
           scrollCacheKey={scrollCacheKey}
+          scrollOwnerId={panZoomOwnerId ?? editFileId ?? focusPane?.file.id ?? null}
           editFileId={editFileId}
           focusPane={focusPane}
         />
@@ -188,6 +195,8 @@ export default function ImageViewer({
       imageSize={imageSize}
       isVector={svgMarkup !== null}
       estimatedSize={estimatedSize}
+      panZoomCacheKey={panZoomCacheKey ?? scrollCacheKey}
+      panZoomOwnerId={panZoomOwnerId ?? editFileId ?? focusPane?.file.id}
       onLoad={onLoad}
       onError={onError}
     />
@@ -206,6 +215,8 @@ function FilledImage({
   imageSize,
   isVector,
   estimatedSize,
+  panZoomCacheKey,
+  panZoomOwnerId,
   onLoad,
   onError
 }: {
@@ -214,9 +225,17 @@ function FilledImage({
   imageSize: PanZoomSize | null
   isVector: boolean
   estimatedSize: string
+  panZoomCacheKey?: string | null
+  panZoomOwnerId?: string
 } & ImageLoadHandlers): JSX.Element {
   const t = useTranslate()
-  const panZoom = usePanZoomViewport({ content: imageSize, upscale: isVector, contain: true })
+  const panZoom = usePanZoomViewport({
+    content: imageSize,
+    upscale: isVector,
+    contain: true,
+    cacheKey: panZoomCacheKey,
+    cacheOwnerId: panZoomOwnerId
+  })
   useViewerZoomCommands(panZoom, 'pane')
   const zoomPercent = Math.round(panZoom.scale * 100)
 

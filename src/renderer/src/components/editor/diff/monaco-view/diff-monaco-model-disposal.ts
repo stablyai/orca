@@ -17,13 +17,13 @@ export type DisposableMonacoModel = Pick<editor.ITextModel, 'dispose' | 'isAttac
   uri: { toString(skipEncoding?: boolean): string }
 }
 
-export type MonacoModelRegistry = {
+export type MonacoModelRegistry<TModel extends DisposableMonacoModel = DisposableMonacoModel> = {
   Uri: {
     parse(value: string): unknown
   }
   editor: {
-    getModel(uri: unknown): DisposableMonacoModel | null
-    getModels(): DisposableMonacoModel[]
+    getModel(uri: unknown): TModel | null
+    getModels(): TModel[]
   }
 }
 
@@ -45,6 +45,23 @@ type DiffViewerModelPaths = { originalModelPath: string; modifiedModelPath: stri
 
 // Views unmount while keeping their models, so a remount must know which pair it supersedes.
 const lastDiffViewerModelPathsByOwner = new Map<string, Map<string, DiffViewerModelPaths>>()
+// Persist large-diff generation across park/remount until actual tab close so saved undo is never disposed as superseded.
+const largeDiffGenerationByOwner = new Map<string, Map<string, number>>()
+
+export function recallDiffViewerLargeDiffGeneration(ownerKey: string, modelKey: string): number {
+  return largeDiffGenerationByOwner.get(ownerKey)?.get(modelKey) ?? 0
+}
+
+export function advanceDiffViewerLargeDiffGeneration(ownerKey: string, modelKey: string): number {
+  let byModelKey = largeDiffGenerationByOwner.get(ownerKey)
+  if (!byModelKey) {
+    byModelKey = new Map()
+    largeDiffGenerationByOwner.set(ownerKey, byModelKey)
+  }
+  const next = (byModelKey.get(modelKey) ?? 0) + 1
+  byModelKey.set(modelKey, next)
+  return next
+}
 
 export function recallDiffViewerModelPaths(
   ownerKey: string,
@@ -72,6 +89,7 @@ export function hasDiffViewerModelPaths(ownerKey: string): boolean {
 
 export function forgetDiffViewerModelPaths(ownerKey: string): void {
   lastDiffViewerModelPathsByOwner.delete(ownerKey)
+  largeDiffGenerationByOwner.delete(ownerKey)
 }
 
 export function getDiffViewerMonacoModelPaths({
@@ -112,16 +130,35 @@ export function disposeUnattachedMonacoModelPaths(
 }
 
 /** Sweep owned prefixes in one registry pass; per-prefix scans multiply retained-model enumeration and URI allocations. */
-export function disposeUnattachedMonacoModelsByPathPrefixes(
-  monacoRegistry: MonacoModelRegistry,
+export function disposeUnattachedMonacoModelsByPathPrefixes<
+  TModel extends DisposableMonacoModel = DisposableMonacoModel
+>(
+  monacoRegistry: MonacoModelRegistry<TModel>,
   modelPathPrefixes: readonly string[],
-  onAttachedModel?: (model: DisposableMonacoModel, prefix: string) => void,
-  isStillOwned: (prefix: string) => boolean = () => true
+  onAttachedModel?: (model: TModel, prefix: string) => void,
+  isStillOwned: (prefix: string) => boolean = () => true,
+  shouldDispose?: (model: TModel, prefix: string) => boolean
 ): void {
   if (modelPathPrefixes.length === 0) {
     return
   }
 
+  const matchPrefix = createModelPathPrefixMatcher(modelPathPrefixes)
+  for (const model of monacoRegistry.editor.getModels()) {
+    const prefix = matchPrefix(model.uri)
+    if (prefix !== undefined && isStillOwned(prefix)) {
+      if (model.isAttachedToEditor()) {
+        onAttachedModel?.(model, prefix)
+      } else if (!shouldDispose || shouldDispose(model, prefix)) {
+        model.dispose()
+      }
+    }
+  }
+}
+
+export function createModelPathPrefixMatcher(
+  modelPathPrefixes: Iterable<string>
+): (uri: DisposableMonacoModel['uri']) => string | undefined {
   const ownedPrefixes = new Set(modelPathPrefixes)
   let shortestPrefixLength = Number.POSITIVE_INFINITY
   let longestPrefixLength = 0
@@ -131,19 +168,10 @@ export function disposeUnattachedMonacoModelsByPathPrefixes(
   }
 
   const bounds = { shortestPrefixLength, longestPrefixLength }
-  for (const model of monacoRegistry.editor.getModels()) {
-    // Uri.parse can expose decoded or encoded tab IDs; match both renderings.
-    const prefix =
-      findOwnedPathPrefix(model.uri.toString(true), ownedPrefixes, bounds) ??
-      findOwnedPathPrefix(model.uri.toString(), ownedPrefixes, bounds)
-    if (prefix !== undefined && isStillOwned(prefix)) {
-      if (model.isAttachedToEditor()) {
-        onAttachedModel?.(model, prefix)
-      } else {
-        model.dispose()
-      }
-    }
-  }
+  // Uri.parse can expose decoded or encoded tab IDs. Both forms include the diff: scheme.
+  return (uri) =>
+    findOwnedPathPrefix(uri.toString(true), ownedPrefixes, bounds) ??
+    findOwnedPathPrefix(uri.toString(), ownedPrefixes, bounds)
 }
 
 /** Probe URI colon boundaries for exact/prefix ownership, making work depend on segments rather than owned-prefix count. */

@@ -44,6 +44,7 @@ export function createPdfViewerSession({
   viewerDiv,
   doc,
   scrollCacheKey,
+  scrollOwnerId = null,
   formsEditable,
   getScalePreference,
   scaleBounds,
@@ -54,6 +55,7 @@ export function createPdfViewerSession({
   viewerDiv: HTMLDivElement
   doc: pdfjsLib.PDFDocumentProxy
   scrollCacheKey: string | null
+  scrollOwnerId?: string | null
   formsEditable: boolean
   getScalePreference: () => PdfScalePreference
   scaleBounds: { min: number; max: number }
@@ -118,7 +120,8 @@ export function createPdfViewerSession({
   const recorder = scrollCacheKey
     ? createPdfViewPositionRecorder({
         key: scrollCacheKey,
-        write: (key, position) => setWithLRU(pdfViewPositionCache, key, position)
+        write: (key, position) =>
+          setWithLRU(pdfViewPositionCache, key, position, undefined, scrollOwnerId ?? undefined)
       })
     : null
 

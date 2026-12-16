@@ -1,24 +1,135 @@
 import type { editor, ISelection } from 'monaco-editor'
+import type {
+  PanZoomSize,
+  PanZoomView
+} from '../../../../../../shared/document-preview/pan-zoom-view'
 
-// Sixty-four entries preserves scroll/cursor/selection/fold state across multi-worktree sessions.
+// Sixty-four closed-view entries preserve scroll/cursor/selection/fold state across sessions; open views are pinned and never evicted.
 const CACHE_MAX_ENTRIES = 64
 
-/** Bound module-scoped maps with insertion-order LRU, evicting one oldest entry after each set. Consumers may supply their own limit. */
+type MapPinState = {
+  ownersByKey: Map<unknown, Set<string>>
+  unpinnedKeys: Set<unknown>
+  maxEntries: number
+  map: Map<unknown, unknown>
+}
+
+type PinnedCacheEntry = {
+  state: MapPinState
+  key: unknown
+}
+
+const mapPinStateByMap = new WeakMap<object, MapPinState>()
+const pinnedEntriesByOwner = new Map<string, PinnedCacheEntry[]>()
+const liveOwnerChecks = new Set<(ownerId: string) => boolean>()
+
+/** Registers a live open-tab verifier so transient/synthetic IDs stay in bounded LRU and never pin forever. */
+export function registerLiveEditorViewStateOwnerCheck(
+  check: (ownerId: string) => boolean
+): () => void {
+  liveOwnerChecks.add(check)
+  return () => {
+    liveOwnerChecks.delete(check)
+  }
+}
+
+function isVerifiedLiveOwner(ownerId: string): boolean {
+  if (liveOwnerChecks.size === 0) {
+    return true
+  }
+  for (const check of liveOwnerChecks) {
+    if (check(ownerId)) {
+      return true
+    }
+  }
+  return false
+}
+
+function evictOverflowUnpinned(state: MapPinState): void {
+  while (state.unpinnedKeys.size > state.maxEntries) {
+    const oldest = state.unpinnedKeys.values().next().value
+    state.unpinnedKeys.delete(oldest)
+    state.map.delete(oldest)
+  }
+}
+
+function pinCacheKey(state: MapPinState, key: unknown, ownerId: string): void {
+  let owners = state.ownersByKey.get(key)
+  if (!owners) {
+    owners = new Set()
+    state.ownersByKey.set(key, owners)
+  }
+  if (!owners.has(ownerId)) {
+    owners.add(ownerId)
+    state.unpinnedKeys.delete(key)
+    let entries = pinnedEntriesByOwner.get(ownerId)
+    if (!entries) {
+      entries = []
+      pinnedEntriesByOwner.set(ownerId, entries)
+    }
+    entries.push({ state, key })
+  }
+}
+
+/** Release open-view pins in O(1) amortized time per entry so bulk tab close scales linearly. */
+export function unpinEditorViewStateOwner(ownerId: string): void {
+  const entries = pinnedEntriesByOwner.get(ownerId)
+  if (!entries) {
+    return
+  }
+  pinnedEntriesByOwner.delete(ownerId)
+  for (const { state, key } of entries) {
+    const owners = state.ownersByKey.get(key)
+    if (!owners) {
+      continue
+    }
+    owners.delete(ownerId)
+    if (owners.size === 0) {
+      state.ownersByKey.delete(key)
+      if (state.map.has(key)) {
+        state.unpinnedKeys.add(key)
+        evictOverflowUnpinned(state)
+      }
+    }
+  }
+}
+
+/** Bound module-scoped maps with insertion-order LRU while keeping still-open views pinned until close. */
 export function setWithLRU<K, V>(
   map: Map<K, V>,
   key: K,
   value: V,
-  maxEntries: number = CACHE_MAX_ENTRIES
+  maxEntries: number = CACHE_MAX_ENTRIES,
+  ownerId?: string
 ): void {
   map.delete(key)
   map.set(key, value)
-  if (map.size > maxEntries) {
-    // Use iterator.done: undefined can be a valid generic Map key and must still be evicted.
-    const first = map.keys().next()
-    if (!first.done) {
-      map.delete(first.value)
+  const pin = ownerId && isVerifiedLiveOwner(ownerId)
+  const limit = Math.max(0, maxEntries)
+  let state = mapPinStateByMap.get(map)
+  if (!state) {
+    // Caches that never pin already have their full LRU order in the map.
+    if (!pin) {
+      while (map.size > limit) {
+        const oldest = map.keys().next()
+        if (oldest.done) {
+          break
+        }
+        map.delete(oldest.value)
+      }
+      return
     }
+    state = { map, ownersByKey: new Map(), unpinnedKeys: new Set(map.keys()), maxEntries: limit }
+    mapPinStateByMap.set(map, state)
   }
+  state.maxEntries = limit
+  if (pin) {
+    pinCacheKey(state, key, ownerId)
+  } else if (!state.ownersByKey.has(key)) {
+    state.unpinnedKeys.delete(key)
+    state.unpinnedKeys.add(key)
+  }
+  evictOverflowUnpinned(state)
 }
 
 // Module maps preserve positions across remount without broadcasting store updates on every scroll.
@@ -45,3 +156,7 @@ export const diffViewStateCache = new Map<string, editor.IDiffEditorViewState>()
 
 // Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
 export const editorViewStateCache = new Map<string, editor.ICodeEditorViewState>()
+
+// Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
+export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
+export const imagePanZoomCache = new Map<string, ImagePanZoomSnapshot>()

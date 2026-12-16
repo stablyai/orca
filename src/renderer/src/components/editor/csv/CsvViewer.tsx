@@ -88,9 +88,15 @@ export default function CsvViewer({
     if (delimiterChoice === 'auto' && filter === '' && sort === null) {
       csvViewStateCache.delete(viewStateKey)
     } else {
-      setWithLRU(csvViewStateCache, viewStateKey, { delimiterChoice, filter, sort })
+      setWithLRU(
+        csvViewStateCache,
+        viewStateKey,
+        { delimiterChoice, filter, sort },
+        undefined,
+        fileId
+      )
     }
-  }, [delimiterChoice, filter, sort, viewStateKey])
+  }, [delimiterChoice, fileId, filter, sort, viewStateKey])
   const storedKey = JSON.stringify([
     preferenceKey ??
       buildFileViewPreferenceKey({

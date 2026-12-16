@@ -170,6 +170,7 @@ export function EditorEditFileSurface({
           mimeType={fileContent.mimeType ?? 'video/mp4'}
           filePath={activeFile.filePath}
           playbackCacheKey={pdfViewStateKey}
+          playbackOwnerId={activeFile.id}
           source={fileContent.byteSource}
         />
       )
@@ -194,6 +195,8 @@ export function EditorEditFileSurface({
               mimeType={fileContent.mimeType}
               preferenceKey={pdfPreferenceKey}
               scrollCacheKey={pdfViewStateKey}
+              panZoomCacheKey={pdfViewStateKey}
+              panZoomOwnerId={activeFile.id}
               focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
               editFileId={isEditorWritableView(activeFile) ? activeFile.id : null}
             />
@@ -254,6 +257,13 @@ export function EditorEditFileSurface({
 
   // Remount per pane/path so cleanup snapshots scroll instead of reusing an instance across files.
   const monacoRemountKey = `${viewStateScopeId}\u0000${activeFile.filePath}`
+  const matchedReveal = matchesPendingEditorReveal(
+    pendingEditorReveal,
+    activeFile,
+    viewStateScopeId
+  )
+    ? pendingEditorReveal
+    : null
   const monacoEditor = (
     // Contain Monaco initialization errors to this pane; retry remounts the editor.
     <RecoverableRenderErrorBoundary
@@ -286,21 +296,9 @@ export function EditorEditFileSurface({
         worktreeId={activeFile.worktreeId}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled && isMarkdown}
         conflictDecorationsEnabled={activeFile.conflict?.conflictStatus === 'unresolved'}
-        revealLine={
-          matchesPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
-            ? pendingEditorReveal.line
-            : undefined
-        }
-        revealColumn={
-          matchesPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
-            ? pendingEditorReveal.column
-            : undefined
-        }
-        revealMatchLength={
-          matchesPendingEditorReveal(pendingEditorReveal, activeFile, viewStateScopeId)
-            ? pendingEditorReveal.matchLength
-            : undefined
-        }
+        revealLine={matchedReveal?.line}
+        revealColumn={matchedReveal?.column}
+        revealMatchLength={matchedReveal?.matchLength}
         markdownDocuments={isMarkdown ? markdownDocuments.markdownDocuments : undefined}
       />
     </RecoverableRenderErrorBoundary>
@@ -341,6 +339,8 @@ export function EditorEditFileSurface({
       svgSource={currentContent}
       filePath={activeFile.filePath}
       mimeType="image/svg+xml"
+      panZoomCacheKey={`${editorViewStateKey}:svg`}
+      panZoomOwnerId={activeFile.id}
     />
   ) : isMermaid && mdViewMode === 'rich' ? (
     <MermaidViewer

@@ -227,6 +227,7 @@ export function DiffCommentDraftCard({
         {/* Textarea */}
         <ImeTextarea
           ref={setTextareaRef}
+          readOnly={submitting}
           className="orca-diff-comment-popover-textarea"
           placeholder={
             placeholder ??

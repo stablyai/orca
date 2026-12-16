@@ -7177,7 +7177,9 @@
                   "097a982ee0": "Loading files...",
                   "90eb94dc48": "Enter an http:// or https:// URL.",
                   "queryTooLarge": "Search text is too large.",
-                  "absolutePathRemoteBlocked": "Absolute paths require a local workspace."
+                  "absolutePathRemoteBlocked": "Absolute paths require a local workspace.",
+                  "checkingDomain": "Checking domain...",
+                  "domainLookupFailed": "Could not verify domain. Enter an http:// or https:// URL."
                 }
               },
               "menu": {
@@ -17703,7 +17705,14 @@
             "aiVaultSessionHistory": "Agents",
             "folderWorkspaces": "Attached worktrees",
             "parentPrChecks": "PR Checks",
-            "creatingWorkspace": "Available when the workspace is ready"
+            "creatingWorkspace": "Available when the workspace is ready",
+            "explorer": "Explorer",
+            "sourceControl": "Source Control",
+            "checks": "Checks",
+            "ports": "Ports",
+            "vault": "AI Vault",
+            "workspaces": "Workspaces",
+            "prChecks": "PR Checks"
           },
           "right": {
             "panel": {
@@ -20490,7 +20499,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "Note already sent"
-          }
+          },
+          "displacedFailedSubmit": "Failed to save comment on line {{line}}",
+          "restoreDraft": "Restore",
+          "discardDraft": "Discard"
         }
       },
       "dictation": {
@@ -31006,7 +31018,8 @@
       },
       "connect": {
         "linked": "Slack linked."
-      }
+      },
+      "setupTitle": "Set up Slack"
     },
     "whoCanAsk": {
       "searching": "Searching…",
@@ -31125,7 +31138,8 @@
       "needYou_other": "{{count}} need you",
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
-      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
+      "title": "Connectors"
     },
     "files": {
       "tab": "Files"
@@ -34147,7 +34161,8 @@
       "shareButton": "Share",
       "viewing": "Viewing {{name}}’s workspace",
       "back": "Back",
-      "backTip": "Back (Esc)"
+      "backTip": "Back (Esc)",
+      "title": "People"
     },
     "offline": "Offline",
     "windowMenu": {
@@ -34280,7 +34295,8 @@
         "title": "Sign out of Discord as @{{username}}?",
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
-      }
+      },
+      "setupTitle": "Set up Discord"
     },
     "telegram": {
       "setup": {
@@ -34363,7 +34379,8 @@
         "noMatchDetail": "People {{name}} has seen in Telegram appear here. Ask them to send a message in a shared group or DM first.",
         "outsiders": "Anyone else gets a polite reply to ask you.",
         "notYet": "Reconnect Telegram to add people."
-      }
+      },
+      "setupTitle": "Set up Telegram"
     },
     "lark": {
       "setup": {
@@ -35518,5 +35535,9 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "Loading {{panel}}…",
+    "loadingPanel": "Loading panel…"
   }
 }

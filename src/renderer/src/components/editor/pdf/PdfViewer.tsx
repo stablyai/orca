@@ -47,6 +47,8 @@ type PdfViewerProps = {
   preferenceKey?: string | null
   // Omit scroll memory for diff/conflict surfaces that can mount several viewers on the same path.
   scrollCacheKey?: string | null
+  /** Live open tab ID that pins cached PDF scroll position until the tab actually closes. */
+  scrollOwnerId?: string | null
   /** The writable tab whose form fields this viewer fills in; without it forms are read-only. */
   editFileId?: string | null
   /** The editor pane this viewer fills; it takes the focus an open hands to that pane. */
@@ -70,6 +72,7 @@ function PdfDocumentViewer({
   filePath,
   preferenceKey = null,
   scrollCacheKey = null,
+  scrollOwnerId = null,
   editFileId = null,
   focusPane = null
 }: PdfViewerProps): JSX.Element {
@@ -110,6 +113,7 @@ function PdfDocumentViewer({
     [preferenceKey]
   )
 
+  const resolvedScrollOwnerId = scrollOwnerId ?? editFileId ?? focusPane?.file.id ?? null
   useEffect(() => {
     const container = containerRef.current
     const viewerDiv = viewerDivRef.current
@@ -130,6 +134,7 @@ function PdfDocumentViewer({
           viewerDiv,
           doc,
           scrollCacheKey,
+          scrollOwnerId: resolvedScrollOwnerId,
           formsEditable: formDraft !== null,
           getScalePreference: () => scalePreferenceRef.current,
           scaleBounds: SCALE_BOUNDS,
@@ -165,6 +170,7 @@ function PdfDocumentViewer({
     preferenceKey,
     recordScalePreference,
     resetFormEditing,
+    resolvedScrollOwnerId,
     scrollCacheKey
   ])
 
