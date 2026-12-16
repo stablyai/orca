@@ -84,7 +84,7 @@ export const statusGlyphs = defineFixture({
   )
 })
 
-// A long title with its row focused: the actions fade over the title's end.
+// A long title with its row focused: the title makes room for the actions.
 export const actionsOverLongTitle = defineFixture({
   width: 420,
   render: () => (
@@ -100,11 +100,11 @@ export const actionsOverLongTitle = defineFixture({
     </div>
   ),
   interact: (frame) => {
-    frame.querySelector<HTMLElement>('[data-bot-item-open]')?.focus({ focusVisible: false })
+    frame.querySelector<HTMLElement>('[data-bot-item-open]')?.focus({ focusVisible: true })
   }
 })
 
-// A narrow sidebar: Done, Snooze, and Cancel still fit over the title's end.
+// A narrow sidebar: one menu keeps the title readable.
 export const actionsNarrow = defineFixture({
   width: 240,
   render: () => (

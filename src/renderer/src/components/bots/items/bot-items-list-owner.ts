@@ -14,7 +14,7 @@ export type BotItemsListMembers = {
   needBot: (need: BotNeedView) => Bot
   /** The chat a row names on its second line, for a row outside the chats the list is about. */
   placeOf: (item: BotItem) => string | null
-  /** Which rows have that second line, without naming it; null when no row can. */
+  /** Which rows have a second line; null when no row can. */
   placed?: ((item: BotItem) => boolean) | null
 }
 
@@ -22,7 +22,7 @@ export type ListOwner = Omit<BotItemsListMembers, 'needBot'> & {
   needBot: Bot | BotItemsListMembers['needBot']
   /** Rows show their bot's face: the list is a group's. */
   faces: boolean
-  /** The teammates a row names before its age; null for the owner's own and when the list marks none. */
+  /** The teammates a row names under its title; null for the owner's own and when the list marks none. */
   personOf: (item: BotItem) => string | null
 }
 
@@ -43,6 +43,7 @@ export function listOwner(
     seenOf: () => seenEventId,
     needBot: bot,
     placeOf: () => null,
+    placed: personMark ? (item) => Boolean(personMark(item)) : null,
     faces: false,
     personOf
   }

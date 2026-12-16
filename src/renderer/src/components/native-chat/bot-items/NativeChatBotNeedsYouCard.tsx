@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { cn } from '@/lib/class-names'
 import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
@@ -47,7 +48,7 @@ function NeedsYouRow({
       </span>
       <span
         className={cn(
-          'shrink-0 whitespace-nowrap text-xs',
+          'min-w-0 text-xs [overflow-wrap:anywhere] @[28em]/ask:max-w-[40%] @[28em]/ask:shrink-0',
           waiting
             ? 'font-medium text-agent-question-text dark:text-agent-question'
             : 'text-chat-foreground-faint'
@@ -58,7 +59,7 @@ function NeedsYouRow({
       <span
         title={item.question}
         className={cn(
-          'min-w-0 grow basis-0 truncate text-sm',
+          'order-last col-span-full line-clamp-3 min-w-0 grow text-sm leading-5 [overflow-wrap:anywhere] @[28em]/ask:order-none @[28em]/ask:line-clamp-2',
           waiting ? 'font-medium text-chat-foreground-strong' : 'text-chat-foreground-faint'
         )}
       >
@@ -69,6 +70,7 @@ function NeedsYouRow({
   )
   const rowClass = cn(
     NATIVE_CHAT_TIMELINE_ROW_CLASS,
+    'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-y-0.5 py-1 @max-[10em]/ask:gap-x-1 @[28em]/ask:flex @[28em]/ask:py-0',
     openItem &&
       cn(
         NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
@@ -106,15 +108,18 @@ export function NativeChatBotNeedsYouCards({
 }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
   const bot = useBotForChat(owner)
-  const group = useBotGroupForWorkspace(bot ? null : (owner?.worktreeId ?? null))
+  const group = useBotGroupForWorkspace(
+    bot ? null : (owner?.worktreeId ?? null),
+    owner ? getRuntimeTargetHostId(owner.target) : undefined
+  )
   const home = bot ?? group
   // The bot that owns the items: the note's owner, else this bot's own chat's (a group owns none).
   const itemBot = home && ownerBotId ? { hostId: home.hostId, id: ownerBotId } : bot
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="@container/ask flex flex-col gap-1.5 text-sm">
       {items.map((item) => (
         <NeedsYouRow
-          key={item.questionId ?? item.uid}
+          key={`${item.uid}:${item.questionId ?? ''}`}
           item={item}
           home={home}
           itemBot={itemBot}

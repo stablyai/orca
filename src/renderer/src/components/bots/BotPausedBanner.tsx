@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Pause } from 'lucide-react'
 import { toast } from 'sonner'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
@@ -31,8 +32,25 @@ export function BotPausedBanner({
       <p className="min-w-0 flex-1 font-medium text-foreground">
         {t('bots.paused.banner', 'Paused. Nothing runs for you until you turn it back on.')}
       </p>
-      <Button type="button" variant="outline" size="xs" disabled={resuming} onClick={resume}>
-        {t('bots.paused.resume', 'Resume')}
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className="relative"
+        aria-busy={resuming}
+        disabled={resuming}
+        onClick={resume}
+      >
+        <span
+          className={resuming ? 'opacity-0 transition-opacity delay-200 duration-0' : undefined}
+        >
+          {t('bots.paused.resume', 'Resume')}
+        </span>
+        {resuming ? (
+          <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
+            <LoadingSpinner className="size-3.5" />
+          </span>
+        ) : null}
       </Button>
     </div>
   )

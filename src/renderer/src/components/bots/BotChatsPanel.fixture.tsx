@@ -393,7 +393,7 @@ const filterOpen = (agent: Parameters<typeof stubBotPanel>[1]) =>
     width: 420,
     store: chatsTab('working'),
     setup: stubBotPanel(ACTIVITY, agent, SHARED_CHATS),
-    render: () => <BotPanelFrame />,
+    render: () => <BotPanelFrame shared />,
     interact: openPersonFilter
   })
 
@@ -403,7 +403,7 @@ export const sharedPersonPicked = defineFixture({
   width: 420,
   store: chatsTab('working'),
   setup: stubBotPanel(ACTIVITY, sharedBot, SHARED_CHATS),
-  render: () => <BotPanelFrame />,
+  render: () => <BotPanelFrame shared />,
   interact: async (frame) => {
     await openPersonFilter(frame)
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(

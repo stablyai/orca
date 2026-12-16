@@ -6,17 +6,21 @@ import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
-import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { readBotGroups, readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
-import { findBotByWorkspace } from '../bot-workspace'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { findBotByWorkspace, type BotChatHome } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
-export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+/** A null uid asks for the bot's Home list; both destinations use the settings leave guard. */
+export type BotItemOpenRequest = { bot: string; uid: string | null; ownerBotId?: string }
 
 let request: BotItemOpenRequest | null = null
 const listeners = new Set<() => void>()
@@ -25,22 +29,40 @@ function announce(): void {
   listeners.forEach((listener) => listener())
 }
 
+function showBotItems(next: BotItemOpenRequest): void {
+  request = next
+  appStoreActions.setRightSidebarTab('bot-activity')
+  appStoreActions.setRightSidebarOpen(true)
+  announce()
+}
+
+/** The bot's own chat header takes the open panel back to its list. */
+export function openBotItemsHome(bot: BotRef): void {
+  showBotItems({ bot: botRefKey(bot), uid: null })
+}
+
 export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
   const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
   if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
     return
   }
-  request = { bot: botRefKey(bot), uid, ownerBotId }
-  useAppStore.getState().setRightSidebarTab('bot-activity')
-  useAppStore.getState().setRightSidebarOpen(true)
-  announce()
+  showBotItems({ bot: botRefKey(bot), uid, ownerBotId })
 }
 
 /** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
-export function openBotItemInHome(uid: string, ownerBotId?: string): void {
-  const workspaceId = useAppStore.getState().activeWorktreeId
+export function openBotItemInHome(
+  uid: string,
+  ownerBotId?: string,
+  chat?: BotChatHome | null
+): void {
+  const workspaceId = chat?.worktreeId ?? useAppStore.getState().activeWorktreeId
+  const hostId = chat ? getRuntimeTargetHostId(chat.target) : undefined
   const home =
-    findBotByWorkspace(readBots(), workspaceId) ?? botOfHomeWorkspace(readBotGroups(), workspaceId)
+    findBotByWorkspace(readBots(), workspaceId, hostId) ??
+    botOfHomeWorkspace(
+      hostId ? (readBotGroupsOnHost(hostId) ?? []) : readBotGroups(),
+      workspaceId ? physicalWorkspaceOf(workspaceId) : null
+    )
   if (home) {
     openBotItem(home, uid, ownerBotId)
   }
@@ -134,7 +156,7 @@ export function runBotItemLinkOpen(
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
 export function hasPendingBotItemOpenRequest(bot: BotRef): boolean {
-  return request !== null && request.bot === botRefKey(bot)
+  return request !== null && request.uid !== null && request.bot === botRefKey(bot)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -156,17 +178,22 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
   }
 }
 
-/** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
+/** Takes one request for this bot. Home is a no-op when the list is already visible. */
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownerBotId?: string) => void
+  open: (uid: string, ownerBotId?: string) => void,
+  back?: () => void
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
       request = null
       announce()
-      open(pending.uid, pending.ownerBotId)
+      if (pending.uid === null) {
+        back?.()
+      } else {
+        open(pending.uid, pending.ownerBotId)
+      }
     }
-  }, [pending, open])
+  }, [pending, open, back])
 }

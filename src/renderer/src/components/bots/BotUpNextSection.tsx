@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
+import { RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -19,6 +21,7 @@ import { GitHubIcon } from '../icons/GitHubIcon'
 import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
 import { BotPanelSection } from './BotPanelSection'
+import { actionFor } from './BotNeedRow'
 import { BotRowHoverCard } from './BotPanelRow'
 import { useBotPanelFold } from './use-bot-panel-fold'
 import { dismissSuggestion, lookNow, startSuggestion } from './bot-up-next-actions'
@@ -92,8 +95,7 @@ function useNewSuggestions(
   }
 }
 
-/** The header's Look now: a spinner while looking (it opens the steps when there are some), else a
- *  refresh shown on hover or focus whose tooltip says when it last looked. */
+// The spinner opens the steps when there are some.
 function UpNextLookButton({
   looking,
   stepsOpen,
@@ -118,7 +120,7 @@ function UpNextLookButton({
         aria-disabled={onToggleSteps ? undefined : true}
         onClick={onToggleSteps ?? undefined}
       >
-        <LoaderCircle className="animate-spin" />
+        <LoadingSpinner className="size-3.5" />
       </Button>
     )
   }
@@ -140,15 +142,9 @@ function UpNextLookButton({
   )
 }
 
-// Takes the pointer only while the row shows its actions, so a hidden action is never clicked.
-const REVEALED_POINTER =
-  "can-hover:pointer-events-none group-hover/upnext:pointer-events-auto [[class~='group/upnext']:has(:focus-visible)_&]:pointer-events-auto"
-
-// Inline beside the title without hover. With hover, an overlay over the row's end on hover or focus;
-// the fade hides the text it covers. Only the buttons take the pointer, so a click on the backdrop
-// around them still opens the row's link.
+// The actions stay reachable by Tab. Once shown they take their own space beside the text.
 const ROW_ACTIONS_CLASS_NAME =
-  "flex shrink-0 items-center self-stretch pr-1.5 pl-1 can-hover:pointer-events-none can-hover:absolute can-hover:inset-y-0 can-hover:right-0 can-hover:rounded-r-sm can-hover:bg-accent can-hover:text-accent-foreground can-hover:opacity-0 can-hover:transition-opacity can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-6 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-accent group-hover/upnext:opacity-100 [[class~='group/upnext']:has(:focus-visible)_&]:opacity-100"
+  'flex shrink-0 items-center self-stretch pr-1.5 can-hover:pointer-events-none can-hover:absolute can-hover:inset-y-0 can-hover:right-0 can-hover:opacity-0 group-hover/upnext:static group-hover/upnext:pointer-events-auto group-hover/upnext:opacity-100 group-has-[:focus-visible]/upnext:static group-has-[:focus-visible]/upnext:pointer-events-auto group-has-[:focus-visible]/upnext:opacity-100'
 
 function UpNextRow({
   bot,
@@ -161,9 +157,20 @@ function UpNextRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const Icon = item.source ? SOURCE_ICONS[item.source] : null
-  const link = item.link
-  // The panel's fieldset already disables Start and Dismiss; this says why, and their variants keep them readable.
   const offline = useBotHostOffline(bot.hostId)
+  const [pending, setPending] = useState<'start' | 'dismiss' | null>(null)
+  const handle = (action: 'start' | 'dismiss'): void => {
+    if (pending || offline) {
+      return
+    }
+    setPending(action)
+    const run = action === 'start' ? startSuggestion : dismissSuggestion
+    void run(bot, item.id).finally(() => setPending(null))
+  }
+  const start = t('bots.upNext.start', 'Start')
+  const dismiss = t('bots.upNext.dismiss', 'Dismiss')
+  const link = item.link
+  // The panel's fieldset already disables Start and Dismiss. This explains why.
   const offlineId = useId()
   const offlineText = t('bots.upNext.hostOffline', '{{bot}}’s computer is offline', {
     bot: bot.name
@@ -173,34 +180,60 @@ function UpNextRow({
       className={cn(
         'flex items-center gap-1',
         // Disabled buttons take no pointer, so the group under them takes it and says why.
-        offline && `cursor-not-allowed ${REVEALED_POINTER}`
+        offline && 'cursor-not-allowed',
+        pending && 'cursor-wait'
       )}
     >
       <Button
         variant="outline-on-accent"
         size="xs"
-        className={cn(!offline && REVEALED_POINTER)}
-        disabled={offline}
+        className="relative"
+        disabled={offline || pending !== null}
+        aria-busy={pending === 'start'}
+        aria-label={actionFor(t, start, item.title)}
         aria-describedby={offline ? offlineId : undefined}
-        onClick={() => void startSuggestion(bot, item.id)}
+        onClick={() => handle('start')}
       >
-        {t('bots.upNext.start', 'Start')}
+        <span
+          className={cn(pending === 'start' && 'opacity-0 transition-opacity delay-200 duration-0')}
+        >
+          {start}
+        </span>
+        {pending === 'start' ? (
+          <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
+            <LoadingSpinner className="size-3.5" />
+          </span>
+        ) : null}
       </Button>
-      <Button
-        variant="ghost-on-accent"
-        size="icon-xs"
-        className={cn(!offline && REVEALED_POINTER)}
-        disabled={offline}
-        aria-label={t('bots.upNext.dismiss', 'Dismiss')}
-        aria-describedby={offline ? offlineId : undefined}
-        onClick={() => void dismissSuggestion(bot, item.id)}
-      >
-        <X />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost-on-accent"
+            size="icon-xs"
+            className="relative"
+            aria-busy={pending === 'dismiss'}
+            disabled={offline || pending !== null}
+            aria-label={actionFor(t, dismiss, item.title)}
+            aria-describedby={offline ? offlineId : undefined}
+            onClick={() => handle('dismiss')}
+          >
+            <X
+              className={cn(
+                pending === 'dismiss' && 'opacity-0 transition-opacity delay-200 duration-0'
+              )}
+            />
+            {pending === 'dismiss' ? (
+              <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
+                <LoadingSpinner className="size-3.5" />
+              </span>
+            ) : null}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{dismiss}</TooltipContent>
+      </Tooltip>
     </span>
   )
   return (
-    // The ring sits on the row, outside the actions' backdrop, so it is never cut off at the end.
     <div className="group/upnext relative flex w-full min-w-0 items-start rounded-sm hover:bg-accent has-focus-visible:bg-accent has-[>button:focus-visible]:ring-1 has-[>button:focus-visible]:ring-ring">
       <BotRowHoverCard
         card={
@@ -243,7 +276,12 @@ function UpNextRow({
           ) : null}
         </button>
       </BotRowHoverCard>
-      <span className={ROW_ACTIONS_CLASS_NAME}>
+      <span
+        className={cn(
+          ROW_ACTIONS_CLASS_NAME,
+          pending && 'can-hover:static can-hover:pointer-events-auto can-hover:opacity-100'
+        )}
+      >
         {offline ? (
           <Tooltip>
             <TooltipTrigger asChild>{actions}</TooltipTrigger>
@@ -285,7 +323,7 @@ export function BotUpNextSection({
   const sectionRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (glowing) {
-      sectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      sectionRef.current?.scrollIntoView({ block: 'nearest', behavior: motionSafeScrollBehavior() })
     }
   }, [glowing])
   if (items.length === 0 && !looking) {
@@ -331,8 +369,7 @@ export function BotUpNextSection({
           </>
         )
       }
-      actions={looking ? null : lookButton}
-      live={looking ? lookButton : null}
+      live={lookButton}
     >
       {runSessionId && stepsOpen ? <BotLookSteps bot={bot} sessionId={runSessionId} /> : null}
       {items.map((item) => (

@@ -31375,7 +31375,6 @@
       "twiceDailyAt": "duas vezes por dia, {{first}} e {{second}}",
       "morningsAt": "toda manhã às {{time}}",
       "weekdays": "dias úteis, {{schedule}}",
-      "empty": "Peça a {{name}} no chat para executar algo em um horário programado ou quando algo acontecer.",
       "today": "Hoje às {{time}}",
       "tomorrow": "Amanhã às {{time}}",
       "tidyEveryDayAfter": "Todos os dias após {{time}}",
@@ -32473,7 +32472,8 @@
         "waitingOnEvent": "Aguardando: {{what}}",
         "waitingOnReminder": "Aguardando lembrete",
         "waitingOnReminderAt": "Aguardando lembrete · {{when}}",
-        "waitingOnUntil": "Aguardando: {{what}} · até {{when}}"
+        "waitingOnUntil": "Aguardando: {{what}} · até {{when}}",
+        "moreActions": "Mais ações para {{title}}"
       },
       "snooze": {
         "back": "Voltar",
@@ -32530,7 +32530,8 @@
         "needsYou": "Nada precisa de você.",
         "title": "Nenhum item ainda",
         "short": "Nenhum item ainda. Quando {{bot}} assume algo, aparece aqui.",
-        "person": "Nenhum item de {{name}}."
+        "person": "Nenhum item de {{name}}.",
+        "openHome": "Abrir Home Chat"
       },
       "field": {
         "chat": "Chat",

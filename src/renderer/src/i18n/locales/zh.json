@@ -30638,7 +30638,6 @@
       "tab": "文件"
     },
     "upcoming": {
-      "empty": "在聊天中让 {{name}} 按计划运行任务，或在某件事发生时运行",
       "lookFirst": "首次聊天后开始 · 频率：{{every}}",
       "tidyUp": "整理记忆",
       "today": "今天 {{time}}",
@@ -31798,7 +31797,8 @@
         "needsYou": "暂无事项需要你",
         "title": "还没有事项",
         "short": "还没有事项。当 {{bot}} 接手任务时，会显示在这里",
-        "person": "没有来自 {{name}} 的事项。"
+        "person": "没有来自 {{name}} 的事项。",
+        "openHome": "打开主聊天"
       },
       "field": {
         "chat": "聊天",
@@ -31873,7 +31873,8 @@
         "waitingOnEvent": "等待 {{what}}",
         "waitingOnReminder": "等待提醒",
         "waitingOnReminderAt": "等待提醒 · {{when}}",
-        "waitingOnUntil": "等待 {{what}} · 直到 {{when}}"
+        "waitingOnUntil": "等待 {{what}} · 直到 {{when}}",
+        "moreActions": "{{title}} 的更多操作"
       },
       "selected": "已选择 {{count}} 项",
       "stale": {

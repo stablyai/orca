@@ -142,7 +142,7 @@ function SectionWalk({
       seed.find((row) => row.uid === walk.uid) ??
       walkClosed.find((row) => row.uid === walk.uid))
     : null
-  useBotItemBackFocus(open != null, scroll)
+  const backState = useBotItemBackFocus(open != null, scroll)
   const toggle = (label: string, on: boolean, flip: () => void) => (
     <button
       type="button"
@@ -206,6 +206,7 @@ function SectionWalk({
             staleDays={WALK_STALE_DAYS}
             now={WALK_NOW}
             focusUid={returnTo}
+            backState={backState}
             onOpen={(row) => {
               setReturnTo(null)
               walk.open(row.uid)

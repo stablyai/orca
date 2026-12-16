@@ -92,6 +92,11 @@ export function BotUpcomingSection({
       (row.kind === 'automation' && deletion.pending.get(row.row.automation.id)?.admittedAsTrouble)
   )
   const newLabel = t('bots.automations.new', 'New automation')
+  const createAutomation = (): void => {
+    void openBotHomeTab(bot, {
+      draft: t('bots.automations.newDraft', 'Set up an automation that ')
+    })
+  }
   const fold = useBotPanelFold(bot.id, 'automations')
   const confirmButton = useRef<HTMLButtonElement | null>(null)
   const [dialogId, setDialogId] = useState(0)
@@ -250,30 +255,27 @@ export function BotUpcomingSection({
         title={t('bots.automations.title', 'Automations')}
         fold={fold}
         folded={foldedRows.map((row) => item(row, true))}
-        actionsShown={newShown}
+        actionsShown={newShown || fold.open}
         actions={
-          // Icon-only, like the Bots header's "+": the tooltip and accessible name carry the label.
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                ref={newButton}
-                variant="ghost"
-                size="icon-xs"
-                aria-label={newLabel}
-                onBlur={() => setNewShown(false)}
-                onClick={() =>
-                  void openBotHomeTab(bot, {
-                    draft: t('bots.automations.newDraft', 'Set up an automation that ')
-                  })
-                }
-              >
-                <Plus />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {newLabel}
-            </TooltipContent>
-          </Tooltip>
+          hasAutomations || !fold.open ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  ref={newButton}
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={newLabel}
+                  onBlur={() => setNewShown(false)}
+                  onClick={createAutomation}
+                >
+                  <Plus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {newLabel}
+              </TooltipContent>
+            </Tooltip>
+          ) : null
         }
       >
         {shown.map((row) => item(row, false))}
@@ -289,23 +291,30 @@ export function BotUpcomingSection({
               })
             }
           >
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 py-1 [overflow-wrap:anywhere]">
               {t('bots.automations.all', 'All {{count}} automations', { count: listed })}
-              {listedPaused > 0
-                ? ` · ${t('bots.automations.pausedCount', '{{count}} paused', { count: listedPaused })}`
-                : null}
+              {listedPaused > 0 ? (
+                <span className="@max-[14rem]:sr-only">
+                  {' · '}
+                  {t('bots.automations.pausedCount', '{{count}} paused', { count: listedPaused })}
+                </span>
+              ) : null}
             </span>
             <ChevronRight className="size-3.5 shrink-0" />
           </button>
         ) : null}
         {hasAutomations ? null : (
-          <p className="py-1 pr-2 pl-8 text-xs text-muted-foreground">
-            {t(
-              'bots.upcoming.empty',
-              'Ask {{name}} in chat to run something on a schedule or when something happens.',
-              { name: bot.name }
-            )}
-          </p>
+          <Button
+            ref={newButton}
+            variant="ghost-muted"
+            size="toolbar"
+            className="justify-start"
+            onBlur={() => setNewShown(false)}
+            onClick={createAutomation}
+          >
+            <Plus className="size-4" />
+            <span className="truncate">{newLabel}</span>
+          </Button>
         )}
       </BotPanelSection>
       <AutomationDeleteDialog

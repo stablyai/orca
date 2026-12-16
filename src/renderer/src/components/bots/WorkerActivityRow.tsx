@@ -172,7 +172,13 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
               ) : null
             }
-            metaClassName={props.meta === undefined ? 'max-w-[60%] truncate' : undefined}
+            metaClassName={cn(
+              'max-w-[60%] truncate',
+              props.running &&
+                props.canStop &&
+                props.nested &&
+                'can-hover:group-hover/worker:hidden can-hover:group-has-[:focus-visible]/worker:hidden'
+            )}
             detail={
               props.detail !== undefined ? (
                 props.detail
@@ -198,14 +204,15 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
           // Shown on hover, as the row's other actions are; centered on the title's line box.
           <span
             className={cn(
-              'mr-1 flex items-center opacity-0 transition-opacity group-hover/worker:opacity-100 focus-within:opacity-100',
-              // Nested rows are narrow: Stop covers the time on hover rather than taking width from the title.
-              props.nested ? 'absolute top-1.5 right-0 h-4 rounded-sm bg-accent' : 'mt-1.5 h-5'
+              'mt-1.5 mr-1 flex h-5 items-center can-hover:pointer-events-none can-hover:opacity-0 group-hover/worker:pointer-events-auto group-hover/worker:opacity-100 group-has-[:focus-visible]/worker:pointer-events-auto group-has-[:focus-visible]/worker:opacity-100',
+              // Stop replaces the whole time or state; a long status must not peek out behind it.
+              props.nested &&
+                'h-4 can-hover:absolute can-hover:right-0 can-hover:group-hover/worker:static can-hover:group-has-[:focus-visible]/worker:static'
             )}
           >
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-on-accent"
               size="xs"
               aria-label={t('bots.activity.stopWorker', 'Stop {{value0}}', {
                 value0: props.title
@@ -220,6 +227,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       </div>
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
+          title={props.title}
           agent={worker?.agent ?? props.agent}
           progressNote={progressNote ? `${progressNote} ${progressAge}` : undefined}
           summary={worker?.summary ?? props.summary}

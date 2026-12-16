@@ -2,24 +2,21 @@
 // the item in the Items tab (a one-item line opens it from anywhere on the line); the owner's comment
 // is their own message, headed by the item's chip. A run of the owner's quick changes to one item
 // folds into one row that opens into each change; a line stays on one line (chips and a worker's name
-// cut short, a cut-short note opens whole), and a bulk line shows a few chips then "+N more".
-import { useEffect, useRef, useState } from 'react'
+// cut short, a cut-short note opens whole), and a bulk line opens to show every item.
+import { useContext, useEffect, useRef, useState } from 'react'
 import { ListTodo, MessageSquare } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
-import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
-import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
 import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
 import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
-import { findBotForChat, useBotForChat } from '@/components/bots/bot-workspace'
+import { findBotForChat } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
-import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
+import type { BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
 import {
@@ -28,7 +25,7 @@ import {
 } from '../messages/events/native-chat-inline-chip'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
 import { NativeChatUserMessageBody } from '../messages/rows/NativeChatUserMessageBody'
-import { useBotItemChipPreview } from './bot-item-live-read'
+import { ItemChip, ItemChipList } from './NativeChatBotItemChip'
 import {
   botItemNoteLines,
   botItemNoteRunLine,
@@ -40,66 +37,22 @@ import type { AgentMessageSender } from '../../../../../shared/agent-session/jou
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
+import { NativeChatTranscriptScrollContext } from '../viewport/scroll/native-chat-transcript-scroll-context'
 
-function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
-  const t = useTranslate()
-  const bot = useBotForChat(useNativeChatVisualOwner(), useAppStoreKey('activeWorktreeId'))
-  const live = useBotItemChipPreview(bot, item.uid)
-  return (
-    <span className="flex flex-col gap-0.5">
-      <span className="font-medium">{live?.title ?? item.title}</span>
-      {live ? <span>{botItemStatusName(live.status, t)}</span> : null}
-    </span>
-  )
-}
-
-export function ItemChip({
-  item,
-  className,
-  ownerBotId
-}: {
-  item: BotItemNoteItem
-  className?: string
-  ownerBotId?: string
-}): React.JSX.Element {
-  const t = useTranslate()
-  // The preview, and its live read, exist only while the tooltip is open.
-  const [open, setOpen] = useState(false)
-  return (
-    <Tooltip open={open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          // The glyph alone shows the status, so the chip says it.
-          aria-label={t('bots.items.chat.chipLabel', '{{title}}, {{status}}', {
-            title: item.title,
-            status: botItemStatusName(item.status, t)
-          })}
-          className={cn(NATIVE_CHAT_INLINE_CHIP, className)}
-          onClick={() => openBotItemInHome(item.uid, ownerBotId)}
-        >
-          <BotItemStatusIcon status={item.status} />
-          <span className="min-w-0 truncate">{item.title}</span>
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {open ? <ChipPreview item={item} /> : null}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
+export { ItemChip }
 
 /** The chat that made a change, opening that chat. */
 function ChatChip({ chat }: { chat: BotItemNoteLineChat }): React.JSX.Element {
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   return (
     <button
       type="button"
       aria-label={t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}
       className={NATIVE_CHAT_INLINE_CHIP}
       onClick={() => {
-        const bot = findBotForChat(readBots(), owner, useAppStore.getState().activeWorktreeId)
+        const bot = findBotForChat(readBots(), owner, activeWorktreeId)
         if (bot) {
           // Home Chat by its live session, which a /clear moved past the chat id.
           openBotSession(bot, (chat.home && bot.chatSessionId) || chat.chatId)
@@ -114,6 +67,8 @@ function ChatChip({ chat }: { chat: BotItemNoteLineChat }): React.JSX.Element {
 
 /** Chips a bulk line shows before "+N more". */
 const CHIPS_SHOWN = 3
+const PREVIEW_CHIP =
+  '@max-[44em]/event-row:hidden group-has-[[aria-expanded=true]]/event-row:hidden'
 
 /** A linked worker this chat started as the Started row draws it: its chip, opening the worker.
  *  Any other link's name cuts short as a chip does, whole on hover. */
@@ -155,46 +110,72 @@ function LinkName({ link }: { link: BotItemNoteLineLink }): React.JSX.Element {
 /** The line's parts, each its own piece of the one-line row (which spaces them). */
 function LineWords({
   line,
-  allChips,
-  onAllChips,
   detailRef,
+  ownerChange,
   ownerName,
   ownerBotId
 }: {
   line: BotItemNoteLine & { kind: 'line' }
-  allChips: boolean
-  onAllChips: () => void
   detailRef?: React.Ref<HTMLSpanElement>
+  ownerChange?: boolean
   ownerName?: string | null
   ownerBotId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
+  const bulk = line.items.length > 1
+  const chips = line.items.slice(0, CHIPS_SHOWN)
   const hiddenChips = line.items.length - chips.length
   const after = line.link?.after ?? line.chat?.after
   return (
     <>
-      {line.lead ? <span className="shrink-0">{line.lead}</span> : null}
+      {line.lead ? (
+        <span
+          className={cn(
+            'max-w-full shrink-0 truncate @max-[18em]/event-row:text-xs @max-[18em]/event-row:leading-6',
+            !bulk && line.tail && !line.detail && '@max-[15em]/event-row:sr-only'
+          )}
+        >
+          {line.lead}
+        </span>
+      ) : null}
       {line.chat ? <ChatChip chat={line.chat} /> : null}
       {line.chat && line.link && line.chat.after ? (
         <span className="shrink-0">{line.chat.after}</span>
       ) : null}
       {line.link ? <LinkName link={line.link} /> : null}
       {after ? <span className="shrink-0">{after}</span> : null}
+      {bulk ? (
+        <span
+          className={cn(
+            'truncate text-chat-foreground @[44em]/event-row:hidden group-has-[[aria-expanded=true]]/event-row:hidden',
+            ownerChange && '@max-[18em]/event-row:hidden'
+          )}
+        >
+          {chips.map((item) => item.title).join(', ')}
+        </span>
+      ) : null}
       {chips.map((item) => (
-        <ItemChip key={item.uid} item={item} ownerBotId={ownerBotId} />
+        <ItemChip
+          key={item.uid}
+          item={item}
+          className={
+            bulk ? PREVIEW_CHIP : '@max-[18em]/event-row:gap-0.5 @max-[18em]/event-row:px-1'
+          }
+          ownerBotId={ownerBotId}
+        />
       ))}
       {hiddenChips > 0 ? (
-        <button
-          type="button"
-          className="shrink-0 text-xs text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={onAllChips}
-        >
+        <span className={cn('shrink-0 text-xs text-chat-foreground', PREVIEW_CHIP)}>
           {t('bots.items.chat.moreItems', '+{{count}} more', { count: hiddenChips })}
-        </button>
+        </span>
       ) : null}
       {line.tail || line.detail ? (
-        <span ref={detailRef} className={line.detail ? NATIVE_CHAT_ROW_SHARE : 'shrink-0'}>
+        <span
+          ref={detailRef}
+          className={
+            line.detail ? NATIVE_CHAT_ROW_SHARE : 'shrink-0 truncate @max-[18em]/event-row:text-xs'
+          }
+        >
           {line.tail}
           {line.detail ? <span className="text-chat-foreground">: {line.detail}</span> : null}
         </span>
@@ -232,23 +213,26 @@ function lineLabel(line: BotItemNoteLine & { kind: 'line' }, ownerLabel?: string
 /** One item change on the shared status row; a note cut short opens whole under it. */
 function QuietLine({
   line,
+  note,
   at,
-  ownerName,
-  ownerBotId
+  ownerName
 }: {
   line: BotItemNoteLine & { kind: 'line' }
+  note: BotItemNoteView
   at?: number
   ownerName?: string | null
-  ownerBotId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const [allChips, setAllChips] = useState(false)
+  const ownerBotId = note.owner?.botId
+  const chat = useNativeChatVisualOwner()
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
+  const bulk = line.items.length > 1
   const [cut, setCut] = useState(false)
   const measuredCut = useRef(false)
   const detail = useRef<HTMLSpanElement | null>(null)
   useEffect(() => {
     const node = detail.current
-    if (!node || !line.detail) {
+    if (!node || !line.detail || bulk) {
       return
     }
     // A fresh observation reports the initial size after the transcript's synchronous commits.
@@ -259,7 +243,7 @@ function QuietLine({
         setCut(next)
       }
     })
-  }, [line, allChips])
+  }, [line, bulk])
   // A one-item line opens its item anywhere on it; the chip stays the keyboard target.
   const opens = line.items.length === 1 ? line.items[0]!.uid : undefined
   const ownerLabel = ownerName
@@ -272,7 +256,7 @@ function QuietLine({
         opens
           ? (event) => {
               if (!(event.target instanceof Element && event.target.closest('button'))) {
-                openBotItemInHome(opens, ownerBotId)
+                openBotItemInHome(opens, ownerBotId, chat)
               }
             }
           : undefined
@@ -282,13 +266,26 @@ function QuietLine({
         icon={<ListTodo className="size-3.5" aria-hidden />}
         label={lineLabel(line, ownerLabel)}
         timestamp={at}
-        details={cut ? <p className="whitespace-pre-wrap">{line.detail}</p> : undefined}
+        alwaysShowChevron
+        disclosureKey={bulk || cut ? `item-note:${note.noteId}:${line.items[0]!.uid}` : undefined}
+        onOpenChange={(open) => {
+          if (open) {
+            transcriptScroll?.readerLeavesEnd()
+          }
+        }}
+        detailsAreRows={bulk}
+        details={
+          bulk ? (
+            <ItemChipList items={line.items} ownerBotId={ownerBotId} detail={line.detail} />
+          ) : cut ? (
+            <p className="whitespace-pre-wrap">{line.detail}</p>
+          ) : undefined
+        }
       >
         <LineWords
           line={line}
-          allChips={allChips}
-          onAllChips={() => setAllChips(true)}
           detailRef={detail}
+          ownerChange={note.by === 'owner'}
           ownerName={ownerName}
           ownerBotId={ownerBotId}
         />
@@ -367,9 +364,9 @@ function Lines({
           <QuietLine
             key={`line:${line.items[0]!.uid}`}
             line={line}
+            note={note}
             at={at}
             ownerName={index === firstActivityIndex ? ownerName : null}
-            ownerBotId={note.owner?.botId}
           />
         )
       )}
@@ -402,6 +399,7 @@ export function NativeChatBotItemNoteRow({
       icon={<ListTodo className="size-3.5" aria-hidden />}
       label={lineLabel(line, ownerLabel)}
       timestamp={timestamp}
+      alwaysShowChevron
       disclosureKey={`item-note-run:${note.noteId}`}
       clampDetails={false}
       details={
@@ -412,13 +410,7 @@ export function NativeChatBotItemNoteRow({
         </div>
       }
     >
-      <LineWords
-        line={line}
-        allChips
-        onAllChips={() => {}}
-        ownerName={ownerName}
-        ownerBotId={note.owner?.botId}
-      />
+      <LineWords line={line} ownerName={ownerName} ownerBotId={note.owner?.botId} />
     </NativeChatEventRow>
   )
 }

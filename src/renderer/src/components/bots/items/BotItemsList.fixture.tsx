@@ -122,7 +122,7 @@ export const snoozed = defineFixture({
   ),
   interact: async (frame) => {
     const header = [...frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
-      (button) => button.getAttribute('aria-label') === 'Snoozed'
+      (button) => button.parentElement?.querySelector('h3')?.textContent === 'Snoozed'
     )
     if (header?.getAttribute('aria-expanded') === 'false') {
       header.click()
@@ -130,6 +130,8 @@ export const snoozed = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
 })
+
+export const snoozedNarrow = defineFixture({ ...snoozed, width: 252 })
 
 const waitItems = [
   makeTestBotItem(52, {
@@ -205,7 +207,7 @@ const everyoneItems = [
   })
 ]
 
-// Everyone's items on a shared agent: a teammate's row names them before its age; the owner's are unmarked.
+// Everyone's items on a shared agent: a teammate's row names them below the title; the owner's are unmarked.
 export const everyone = defineFixture({
   width: 340,
   render: () => (

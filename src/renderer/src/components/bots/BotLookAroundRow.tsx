@@ -2,7 +2,8 @@
 // trouble, Look now on hover or focus, and its settings in the ⋯ menu.
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { useMemo } from 'react'
-import { LoaderCircle, RefreshCw, Settings, Eye } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { RefreshCw, Settings, Eye } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { botLookAround, type UpNextState } from '../../../../shared/bots/bot-look-around'
@@ -128,7 +129,7 @@ export function LookAroundRow({
         <>
           {setting.on ? (
             <BotRowIconButton label={lookNow.label} disabled={looking} onClick={lookNowClicked}>
-              {looking ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+              {looking ? <LoadingSpinner /> : <RefreshCw />}
             </BotRowIconButton>
           ) : (
             <PauseResumeButton item={toggle} />

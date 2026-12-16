@@ -4,10 +4,18 @@ import { translate } from '@/i18n/i18n'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
+import { botErrorMessage } from './bot-presentation'
 
 /** The host's refusal code, from a runtime error's message. */
 function refusalCode(error: unknown): string {
   return error instanceof Error ? error.message : ''
+}
+
+function suggestionFailure(error: unknown): string {
+  const code = refusalCode(error)
+  return ['not_found', 'already_started', 'already_dismissed', 'no_longer_listed'].includes(code)
+    ? translate('bots.upNext.startFailed', 'That suggestion is no longer listed.')
+    : botErrorMessage(error)
 }
 
 function lookNowRefusalText(code: string): string {
@@ -30,7 +38,7 @@ export async function startSuggestion(bot: Bot, suggestionId: string): Promise<v
     await openBotHomeTab(bot, { draft: ask })
   } catch (error) {
     console.error('Failed to start a suggestion:', error)
-    toast.error(translate('bots.upNext.startFailed', 'That suggestion is no longer listed.'))
+    toast.error(suggestionFailure(error))
   }
 }
 
@@ -42,6 +50,7 @@ export async function dismissSuggestion(bot: Bot, suggestionId: string): Promise
     })
   } catch (error) {
     console.error('Failed to dismiss a suggestion:', error)
+    toast.error(suggestionFailure(error))
   }
 }
 

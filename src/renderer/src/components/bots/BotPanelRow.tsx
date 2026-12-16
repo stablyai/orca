@@ -191,8 +191,7 @@ export function BotPanelRow({
       data-bot-panel-row={rowKey}
       className={cn(
         'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-state=open]]:bg-accent',
-        hasContextMenu &&
-          'has-[[data-bot-row-open]:focus-visible]:ring-1 has-[[data-bot-row-open]:focus-visible]:ring-ring has-[[data-bot-row-open]:focus-visible]:ring-inset'
+        'has-[[data-bot-row-open]:focus-visible]:ring-1 has-[[data-bot-row-open]:focus-visible]:ring-ring has-[[data-bot-row-open]:focus-visible]:ring-inset'
       )}
     >
       <span
@@ -200,7 +199,16 @@ export function BotPanelRow({
       >
         {icon}
       </span>
-      <BotRowHoverCard card={card ? <BotRowCardBody card={card} /> : null}>
+      <BotRowHoverCard
+        card={
+          card ? (
+            <>
+              <p className="mb-1 font-medium">{title}</p>
+              <BotRowCardBody card={card} />
+            </>
+          ) : null
+        }
+      >
         <button
           type="button"
           aria-label={label === title ? undefined : label}
@@ -210,8 +218,8 @@ export function BotPanelRow({
           data-bot-row-open={onOpen ? '' : undefined}
           className={cn(
             'min-w-0 flex-1 truncate rounded-sm text-left text-[13px] leading-5 focus-visible:outline-none',
-            !hasContextMenu && 'focus-visible:ring-1 focus-visible:ring-ring',
-            onOpen ? 'cursor-pointer' : 'cursor-default',
+            !onOpen && 'focus-visible:ring-1 focus-visible:ring-ring',
+            onOpen ? 'cursor-pointer after:absolute after:inset-0' : 'cursor-default',
             dimmed ? 'text-muted-foreground' : 'text-foreground'
           )}
           onClick={onOpen}

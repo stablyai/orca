@@ -1,17 +1,10 @@
 // The chat pill always shows avatar + name (no tooltip needed); header containers at most 260 CSS px wide hide it entirely.
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { openBotItemsHome } from '../items/bot-item-open'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { BotAvatar } from '../BotAvatar'
 import './bot-home-banner.css'
-
-/** The chat is on its bot’s page, so this opens that bot’s Activity panel. */
-function openBotActivityPanel(): void {
-  const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
-  setRightSidebarTab('bot-activity')
-  setRightSidebarOpen(true)
-}
 
 /** `note`, muted after the name: whose agent it is (a teammate's) or whose Home (the owner on a
  *  teammate's). A shared agent has no Activity panel here, so its pill opens nothing. */
@@ -27,10 +20,10 @@ export function BotHomeBanner({
   const t = useTranslate()
   const content = (
     <>
-      <BotAvatar bot={bot} className="rounded-full text-3xs" />
+      <BotAvatar bot={bot} className="size-5.5 rounded-full text-3xs" />
       <span data-bot-home-banner-name="">{bot.name}</span>
       {note ? (
-        <span data-bot-home-banner-note="" className="shrink-0 font-normal text-muted-foreground">
+        <span data-bot-home-banner-note="" className="font-normal text-muted-foreground">
           {note}
         </span>
       ) : null}
@@ -46,7 +39,7 @@ export function BotHomeBanner({
       aria-label={t('bots.tabs.homeBanner', "Open {{name}}'s page", { name: bot.name })}
       onClick={(event) => {
         event.stopPropagation()
-        openBotActivityPanel()
+        openBotItemsHome(bot)
       }}
     >
       {content}
