@@ -3,7 +3,8 @@ import {
   fakeCredential,
   createDirectHost,
   SAVED_ACCOUNT,
-  START
+  START,
+  withPlatform
 } from './service-antigravity-accounts.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
@@ -156,14 +157,10 @@ it('keeps the roster when the target stops resolving mid-fetch', async () => {
   saved.push({ ...SAVED_ACCOUNT })
   vaultStat.mockResolvedValueOnce(undefined)
   const { login } = await recorder.readSnapshot(HOST)
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-  Object.defineProperty(process, 'platform', { value: 'linux' })
-  try {
-    const wsl: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+  const wsl: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+  await withPlatform('linux', async () => {
     expect(await recorder.finish(wsl, login!, antigravityOk(42))).toBeNull()
-  } finally {
-    Object.defineProperty(process, 'platform', platform)
-  }
+  })
 })
 
 it('decrypts the vault once per read around a saved-login poll', async () => {
@@ -208,6 +205,29 @@ it('keeps a sign-in hold when the login cannot be read again after usage', async
     retryAtMs: expect.any(Number)
   })
   expect(events.filter((event) => event === 'usage')).toHaveLength(1)
+})
+
+it('lets a joined WSL target read reuse the one re-read after a vault error at completion', async () => {
+  const { rate, controls, saved } = await directHost('win32')
+  await withPlatform('win32', async () => {
+    const ubuntu: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    rate.setAntigravityFetchTarget(ubuntu)
+    await rate.syncAntigravityAccountsSnapshot()
+    Object.assign(controls, { running: true, guestAgy: true })
+    saved.push({ ...SAVED_ACCOUNT })
+    let usages = 0
+    controls.onEvent = (event) => {
+      if (event === 'usage') {
+        controls.signInRequired = usages++ > 0
+      }
+    }
+    vaultStat
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }))
+    const { reading } = await rate.readAntigravityUsageForTarget(ubuntu, true)
+    expect(reading?.usageMetadata?.failureKind).toBe('missing-credentials')
+    expect(usages).toBe(2)
+  })
 })
 
 it('re-reads a switched login once, then leaves it to the next poll', async () => {
