@@ -15,6 +15,7 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
+import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -132,6 +133,7 @@ export async function initializeBackendOwnedMainProcessReady(
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
+  registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   terminalForwarder.register()
   // macOS app activation skips DOM focus events, so emit the AI Vault refresh signal from main.
   const onAiVaultWindowFocus = (_event: unknown, window: BrowserWindow): void => {
@@ -140,6 +142,7 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   }
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    forwarder.onCatalogConnectionChanged(next.connected)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()

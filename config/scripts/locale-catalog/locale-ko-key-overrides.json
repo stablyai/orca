@@ -1007,9 +1007,6 @@
   "auto.components.github.PRFilterSections.b1d9fdea08": {
     "ko": "라벨"
   },
-  "auto.components.github.github.rate.limit.display.budget_scope_prefix": {
-    "ko": "예산 범위"
-  },
   "auto.components.github.pr.merge.state.039c072f94": {
     "ko": "뒤처짐"
   },
@@ -1063,9 +1060,6 @@
   },
   "auto.components.gitlab.gitlab.rate.limit.display.3e2c982cfa": {
     "ko": "남음, 재설정까지"
-  },
-  "auto.components.gitlab.gitlab.rate.limit.display.budget_scope_prefix": {
-    "ko": "예산 범위"
   },
   "auto.components.gitlab.gitlab.rate.limit.display.ea8ad0bae8": {
     "ko": "/"
@@ -2675,14 +2669,8 @@
   "auto.components.settings.privacy.search.79c319948b": {
     "ko": "사용량"
   },
-  "auto.components.settings.providerAccountScope.localRateLimit": {
-    "ko": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요."
-  },
   "auto.components.settings.providerAccountScope.remoteServer": {
     "ko": "원격 서버: {{value0}}"
-  },
-  "auto.components.settings.providerAccountScope.remoteServerRateLimit": {
-    "ko": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요."
   },
   "auto.components.settings.quick.commands.search.2d8aff42be": {
     "ko": "실행"
@@ -2822,20 +2810,11 @@
   "auto.components.settings.task.tracker.integration.cards.60996beda6": {
     "ko": "Jira 사이트 추가"
   },
-  "auto.components.settings.task.tracker.integration.cards.6224fe9d34": {
-    "ko": "연결된 각 Linear 워크스페이스에는 활성 런타임에 저장되는 키가 하나씩 있습니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀에 적용될 수 있으며, 제한된 키는 언제든 교체할 수 있습니다."
-  },
   "auto.components.settings.task.tracker.integration.cards.622c224082": {
     "ko": "워크스페이스 액세스 추가"
   },
   "auto.components.settings.task.tracker.integration.cards.7ca5ffffdb": {
     "ko": "Jira Cloud 이슈를 탐색하고 생성하며, 이슈에서 작업을 시작합니다."
-  },
-  "auto.components.settings.task.tracker.integration.cards.8b2408a8e5": {
-    "ko": "이 런타임에 Jira가 연결되어 있습니다. 연결된 사이트 목록이 오래된 것 같으면 다시 확인하세요."
-  },
-  "auto.components.settings.task.tracker.integration.cards.8c20e76308": {
-    "ko": "연결된 각 Jira 사이트에는 활성 런타임이 저장한 토큰이 하나씩 있습니다."
   },
   "auto.components.settings.task.tracker.integration.cards.a1093a06c7": {
     "ko": "설정 작업을 표시하기 전에 Jira 액세스를 확인하는 중입니다."
@@ -2843,14 +2822,8 @@
   "auto.components.settings.task.tracker.integration.cards.a2c0015fb8": {
     "ko": "확인됨"
   },
-  "auto.components.settings.task.tracker.integration.cards.account_scope_prefix": {
-    "ko": "계정 범위"
-  },
   "auto.components.settings.task.tracker.integration.cards.c90f2ef419": {
     "ko": "다시 확인"
-  },
-  "auto.components.settings.task.tracker.integration.cards.cef18762a2": {
-    "ko": "Linear 설정의 개인 API 키로 액세스를 추가합니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀을 볼 수 있습니다."
   },
   "auto.components.settings.task.tracker.integration.cards.dd3529015d": {
     "ko": "{{value0}} 연결 해제"

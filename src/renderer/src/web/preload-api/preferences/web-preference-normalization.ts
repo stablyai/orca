@@ -228,3 +228,40 @@ export function runtimeChatPermissionSetting(
     ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
     : {}
 }
+
+export function isStoredSettingsObject(raw: string | null): boolean {
+  if (!raw) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
+/** Workspace root and nesting settings owned by the paired serving host. */
+export function runtimeWorkspaceDirectorySettings(
+  settings: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof settings.workspaceDir === 'string' && settings.workspaceDir.length > 0
+      ? { workspaceDir: settings.workspaceDir }
+      : {}),
+    ...(typeof settings.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: settings.nestWorkspaces }
+      : {})
+  }
+}
+
+export function runtimeWorkspaceDirectorySettingUpdates(
+  updates: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof updates.workspaceDir === 'string' ? { workspaceDir: updates.workspaceDir } : {}),
+    ...(typeof updates.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: updates.nestWorkspaces }
+      : {})
+  }
+}

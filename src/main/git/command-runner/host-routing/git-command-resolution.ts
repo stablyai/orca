@@ -5,11 +5,7 @@ import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridg
 
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import {
-  findGitSubcommandIndex,
-  hasLeadingGitConfig,
-  isWslDirectGitReadCommand
-} from '../../../../shared/git/commands/git-command-classification'
+import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
 import { withFetchSkipAutoMaintenanceArgs } from '../../../../shared/git/fetch/git-fetch-auto-maintenance'
 import { withBackgroundNoFsmonitorArgs } from '../../../../shared/git/compatibility/git-background-fsmonitor-args'
 import {
@@ -29,26 +25,12 @@ import {
 } from './wsl-command-resolution'
 import type { GitExecOptions } from '../git-exec-options'
 
-function withDiffNoAutoRefreshIndexArgs(args: string[]): string[] {
-  const subcommandIndex = findGitSubcommandIndex(args)
-  if (
-    subcommandIndex === -1 ||
-    args[subcommandIndex] !== 'diff' ||
-    hasLeadingGitConfig(args, subcommandIndex, /^diff\.autorefreshindex(?:=|$)/i)
-  ) {
-    return args
-  }
-  return ['-c', 'diff.autoRefreshIndex=false', ...args]
-}
-
 function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
   const withMaintenance =
     options.timeout !== undefined || options.signal !== undefined
       ? withFetchSkipAutoMaintenanceArgs(args)
       : args
-  return withDiffNoAutoRefreshIndexArgs(
-    withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
-  )
+  return withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.
