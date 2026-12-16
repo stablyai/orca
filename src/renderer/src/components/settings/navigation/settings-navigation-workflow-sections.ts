@@ -29,7 +29,7 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildWorkflowSettingsSections(
-  { isWebClient, botsEnabled, floatingWorkspaceInSettings }: SettingsNavigationBuildOptions,
+  { isWebClient, floatingWorkspaceInSettings }: SettingsNavigationBuildOptions,
   terminalPaneSearchEntries: SettingsNavSection['searchEntries'],
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -72,7 +72,8 @@ export function buildWorkflowSettingsSections(
       badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
     },
     // Bots run on this computer, so their links are managed here, beside skill links.
-    ...(botsEnabled && !isWebClient
+    // Skill links show without bots; the pane explains bot links when bots are off.
+    ...(!isWebClient
       ? [
           {
             id: 'shared-links',
@@ -98,7 +99,7 @@ export function buildWorkflowSettingsSections(
       title: t('sessionHistory.settings.title', 'Agent Session Search'),
       description: t(
         'sessionHistory.settings.description',
-        'Search everything your agents have said and done, on this computer and on any paired Orca server.'
+        'Search agent conversations and actions here and on paired servers.'
       ),
       icon: History,
       searchEntries: [

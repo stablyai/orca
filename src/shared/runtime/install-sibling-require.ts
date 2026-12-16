@@ -1,20 +1,30 @@
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,
   isBunStandaloneRuntime
 } from './bun-compiled-executable'
 
-/** Directory containing staged siblings: the executable dir for a compiled Bun binary, else `fallbackDir`. */
-export function installSiblingDir(fallbackDir: string): string {
-  return isBunCompiledExecutable() ? dirname(process.execPath) : fallbackDir
+export const ORCA_APP_RESOURCES_PATH_ENV = 'ORCA_APP_RESOURCES_PATH'
+
+function compiledSiblingBaseDir(): string {
+  const resourcesDir = process.env[ORCA_APP_RESOURCES_PATH_ENV]?.trim()
+  if (resourcesDir && isAbsolute(resourcesDir)) {
+    return resourcesDir
+  }
+  return dirname(process.execPath)
 }
 
-/** `createRequire` anchored at the physical install dir in compiled Bun builds (never the baked build-host `__filename`). */
+/** Directory containing staged siblings: the app resources/executable dir for a compiled Bun binary, else `fallbackDir`. */
+export function installSiblingDir(fallbackDir: string): string {
+  return isBunCompiledExecutable() ? compiledSiblingBaseDir() : fallbackDir
+}
+
+/** `createRequire` anchored at the physical install/resources dir in compiled Bun builds (never the baked build-host `__filename`). */
 export function installSiblingRequire(fallbackFilename: string): NodeRequire {
   return createRequire(
-    isBunCompiledExecutable() ? join(dirname(process.execPath), 'package.json') : fallbackFilename
+    isBunCompiledExecutable() ? join(compiledSiblingBaseDir(), 'package.json') : fallbackFilename
   )
 }
 

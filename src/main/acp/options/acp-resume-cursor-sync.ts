@@ -1,4 +1,9 @@
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
@@ -29,6 +34,24 @@ type AcpResumeCursorSession = Pick<
   | 'syncResumeCursor'
 >
 
+export function assertAcpOpenModelList(
+  spec: Pick<AcpStructuredLaunch['spec'], 'agent' | 'dialect'>,
+  kept: boolean,
+  options: Pick<AcpStructuredOptions, 'read'>
+): void {
+  if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
+    throw new AgentSessionStartFailure(
+      new Error(`${spec.agent} listed no models`),
+      'never',
+      agentSessionFailureFact('startFailed', {
+        detail: spec.dialect.emptyModelListMessage
+          ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
+          : undefined
+      })
+    )
+  }
+}
+
 export async function completeAcpHandshakeLink(
   input: {
     launch: AcpStructuredLaunch
@@ -51,6 +74,7 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
+  assertAcpOpenModelList(spec, kept, options)
   const bound = {
     agent: spec.agent,
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,

@@ -3,6 +3,7 @@ import { MountedTerminalWorktrees } from '../workspace-mounting/split-group-moun
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeMap } from '../../../store/slices/worktrees/listing/use-worktree-catalog'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { WorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
@@ -52,7 +53,7 @@ export function useTerminalWorkspaceFoundation() {
   const terminalWorktreeParkingTimersRef = useRef(new Map<string, number>())
   const worktreesById = useWorktreeMap()
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const renderedActiveWorktreeId = activeWorktreeId
   const activeWorktreeDeferralHostId = useAppStore((state) =>
     getResolvedExecutionHostIdForWorktree(state, renderedActiveWorktreeId)
@@ -102,25 +103,28 @@ export function useTerminalWorkspaceFoundation() {
     () => new Set(workspaceSurfaceIds),
     [workspaceSurfaceIds]
   )
-  const activeView = useAppStore((state) => state.activeView)
+  const activeView = useAppStoreKey('activeView')
   // Root subscriptions track mount/parking transitions; LiveTerminalTabBar alone consumes title-only updates.
-  const tabsByWorktree = useAppStore((state) =>
-    terminalTopologyProjectionRef.current!.project(state.tabsByWorktree)
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+    terminalTopologyProjectionRef.current!.project(tabsByWorktree)
   )
-  const pendingStartupByTabId = useAppStore((state) => state.pendingStartupByTabId)
-  const terminalParkingEnabled = useAppStore(
-    (state) => state.settings?.terminalHiddenViewParking !== false
+  const pendingStartupByTabId = useAppStoreKey('pendingStartupByTabId')
+  const terminalParkingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalHiddenViewParking !== false
   )
-  const terminalSshParkingEnabled = useAppStore(
-    (state) => state.settings?.terminalSshViewParking !== false
+  const terminalSshParkingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalSshViewParking !== false
   )
   const pairedRuntimeParkingEnvironmentIds = usePairedRuntimeParkingEnvironmentIds()
-  const terminalRetentionBudgetEnabled = useAppStore(
-    (state) => state.settings?.terminalHiddenWorktreeRetentionBudget !== false
+  const terminalRetentionBudgetEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalHiddenWorktreeRetentionBudget !== false
   )
-  const terminalTitleSnapshotAuthorityEnabled = useAppStore((state) =>
+  const terminalTitleSnapshotAuthorityEnabled = useAppStoreKey('settings', (fieldValue) =>
     isMainTerminalSideEffectAuthorityForPty({
-      settings: state.settings,
+      settings: fieldValue,
       runtimeEnvironmentId: null
     })
   )

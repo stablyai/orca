@@ -497,6 +497,9 @@ describe('OpenCode reactive wakeups', () => {
     await eventually(() =>
       expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({ task: [], subagent: [] })
     )
+    // The adapter drops the hold before this sweep's journal writes renew idle activity.
+    lastSweepAt = 0
+    await eventually(() => expect(lastSweepAt).toBeGreaterThanOrEqual(nowMs))
     nowMs += 35 * 60_000
     await eventually(() => expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false))
 

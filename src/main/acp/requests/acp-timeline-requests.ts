@@ -82,9 +82,9 @@ const requestToolSchema = lazyZodSchema(() =>
   })
 )
 
-/** What a card shows the steer read point: a question, or a permission for a tool call. Null for
- *  a card that is not this session's own agent's: another session's, a sessionless one, a child
- *  agent's. A question counts before any tool call id is looked at. */
+/** What a card shows the steer read point: a question (carrying its tool call id for form
+ *  elicitations), or a permission for a tool call. Null for another session's, a sessionless,
+ *  or a child agent's card. */
 export function acpSteerReadRequest(
   method: string,
   params: unknown,
@@ -105,7 +105,9 @@ export function acpSteerReadRequest(
     return null
   }
   if (presentation.body.kind === 'question') {
-    return { kind: 'question' }
+    return method === ACP_FORM_ELICITATION_METHOD && callId
+      ? { kind: 'question', toolCallId: callId }
+      : { kind: 'question' }
   }
   return method === 'session/request_permission' && callId
     ? { kind: 'permission', toolCallId: callId }
