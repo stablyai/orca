@@ -23091,7 +23091,16 @@
         "renameSessionTerminal": "在终端中重命名会话",
         "timelineTerminal": "在终端中浏览会话时间线",
         "exportTerminal": "在终端中导出会话",
-        "buildSwitch": "切换到构建模式"
+        "buildSwitch": "切换到构建模式",
+        "antigravityBoost": "调用 Boost 多智能体编排器处理复杂任务",
+        "antigravityBrowser": "调用浏览器智能体执行网页任务",
+        "antigravityCompact": "立即压缩对话（总结历史以释放上下文窗口）",
+        "antigravityGoal": "持续运行直至指定目标完全达成",
+        "antigravityGrillMe": "通过提问访谈对齐计划",
+        "antigravityLearn": "回顾近期的成功或纠正以沉淀可复用技能或规则",
+        "antigravityPlan": "执行任务前先仔细规划",
+        "antigravitySchedule": "按定期计划或一次性计时器执行指令",
+        "antigravityTeamwork": "调用多智能体团队自主处理大型项目"
       },
       "transcript": {
         "imageFallback": "图片"

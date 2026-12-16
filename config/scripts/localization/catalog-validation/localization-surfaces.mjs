@@ -17,6 +17,14 @@ const REPORTED_SKILL_COPY = path.join(
   'composer',
   'native-chat-reported-skill.ts'
 )
+const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
+  'src',
+  'shared',
+  'native-chat',
+  'input',
+  'commands',
+  'antigravity-slash-command-descriptions.ts'
+)
 const NATIVE_CHAT_SHARED_FORMATTERS = [
   path.join('src', 'shared', 'bots', 'bot-memory-updated-note.ts'),
   path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
@@ -81,6 +89,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
+      ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY,
       path.join(
         'src',
         'shared',
@@ -147,6 +156,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
+      ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY,
       path.join(
         'src',
         'shared',

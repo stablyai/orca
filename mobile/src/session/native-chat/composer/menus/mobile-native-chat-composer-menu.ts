@@ -85,7 +85,8 @@ export function mobileComposerCatalog({
             mcpPanel: structured.mcpPanel
           }),
           t,
-          structured.conversationCommands
+          structured.conversationCommands,
+          agent
         ),
         structured,
         t

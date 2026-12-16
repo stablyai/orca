@@ -72,4 +72,77 @@ describe('structured slash descriptions on the phone', () => {
     expect(rows.get('mcp')).toBe('Manage MCP servers')
     expect(rows.get('compact')).toBe('Compact conversation context')
   })
+
+  it('localizes known Antigravity built-in descriptions only for Antigravity chats', () => {
+    const reported = [
+      { name: 'goal', description: 'Run until the specified goal is completely finished.' },
+      { name: 'plan', description: 'Plan carefully before executing a task.' },
+      { name: 'grill-me', description: 'Interview me to align on a plan.' },
+      { name: 'schedule', description: 'Custom user schedule command' },
+      { name: '__proto__', description: 'Run until the specified goal is completely finished.' },
+      { name: 'constructor', description: 'toString' }
+    ]
+    const { commands: agyCommands } = mobileComposerCatalog({
+      agent: 'antigravity',
+      structured: {
+        reported: reported.map((entry) => ({ ...entry, kind: 'command' as const })),
+        conversationCommands: ['clear', 'compact'],
+        mcpPanel: true
+      },
+      interactionModeSupported: false,
+      t
+    })
+    const agyRows = new Map(agyCommands.map((command) => [command.name, command.description]))
+    expect(agyRows.get('goal')).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityGoal»'
+    )
+    expect(agyRows.get('plan')).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityPlan»'
+    )
+    expect(agyRows.get('grill-me')).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityGrillMe»'
+    )
+    expect(agyRows.get('schedule')).toBe('Custom user schedule command')
+    expect(agyRows.get('__proto__')).toBe('Run until the specified goal is completely finished.')
+    expect(agyRows.get('constructor')).toBe('toString')
+
+    const { commands: agyWithModes } = mobileComposerCatalog({
+      agent: 'antigravity',
+      structured: {
+        reported: [
+          {
+            name: 'compact',
+            description:
+              'Compact the conversation now (summarize history to free up the context window).',
+            kind: 'command'
+          },
+          { name: 'plan', description: 'Plan carefully before executing a task.', kind: 'command' }
+        ],
+        conversationCommands: ['clear']
+      },
+      interactionModeSupported: true,
+      t
+    })
+    const agyModeRows = new Map(agyWithModes.map((command) => [command.name, command.description]))
+    expect(agyModeRows.get('compact')).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityCompact»'
+    )
+    expect(agyModeRows.get('plan')).toBe(
+      '«components.native-chat.slashCommandDescriptions.planSwitch»'
+    )
+
+    const claudeRows = descriptions('claude', [
+      { name: 'goal', description: 'Run until the specified goal is completely finished.' },
+      { name: 'grill-me', description: 'Interview me to align on a plan.' }
+    ])
+    expect(claudeRows.get('goal')).toBe('Run until the specified goal is completely finished.')
+    expect(claudeRows.get('grill-me')).toBe('Interview me to align on a plan.')
+
+    const codexRows = descriptions('codex', [
+      { name: 'browser', description: 'Invoke a browser agent for web tasks.' },
+      { name: 'grill-me', description: 'Interview me to align on a plan.' }
+    ])
+    expect(codexRows.get('browser')).toBe('Invoke a browser agent for web tasks.')
+    expect(codexRows.get('grill-me')).toBe('Interview me to align on a plan.')
+  })
 })
