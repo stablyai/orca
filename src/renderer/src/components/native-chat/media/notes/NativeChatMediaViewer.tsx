@@ -123,9 +123,8 @@ function ViewerBody({
   onFreezeDockTop: (top: number | null) => void
 }): React.JSX.Element {
   const editor = useNativeChatNotesEditor({ notes, offset, imageSrc: frame?.src })
-  const [wantsAnnotating, setAnnotating] = useState(
-    Boolean(notes?.length) || (startAnnotating && annotatable)
-  )
+  const startWithNotes = Boolean(notes?.length) || (startAnnotating && annotatable)
+  const [wantsAnnotating, setAnnotating] = useState(startWithNotes)
   const [panelHidden, setPanelHidden] = useState(false)
   const isVideo = kind === 'video'
   const pinned = useNotedImage(currentSrc, refreshingSrc, editor.imageSrc)
@@ -161,13 +160,15 @@ function ViewerBody({
   if (!hasUsableOriginal && editor.status?.kind === 'removed') {
     editor.setStatus(null)
   }
-  const reject = failed && !keepImage ? onImageRejected : undefined
+  const hasDecoded = useRef(false)
   useLayoutEffect(() => {
+    hasDecoded.current = Boolean(frame) || hasDecoded.current
     if (frame && !imageLoaded) {
       onImageLoaded(null)
+    } else if (failed && !keepImage && !hasDecoded.current) {
+      onImageRejected?.()
     }
-    reject?.()
-  }, [frame, imageLoaded, onImageLoaded, reject])
+  }, [failed, frame, imageLoaded, keepImage, onImageLoaded, onImageRejected])
   const loaded = isVideo ? video.loaded : imageLoaded
   // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
   const phone = window.matchMedia('(pointer: coarse)').matches

@@ -12,6 +12,7 @@ import {
 import {
   installBrowserGuestDiscardProtection,
   noteBrowserGuestFormData,
+  noteBrowserGuestIdleDiscard,
   readBrowserGuestDiscardProtection,
   refreshBrowserGuestDiscardProtection,
   setBrowserGuestSemanticVisibility
@@ -663,6 +664,49 @@ describe('browser guest discard protection across subframes', () => {
       vi.useRealTimers()
     }
   })
+
+  it.each(['dispatch', 'admission'])(
+    'rearms only once when a child is awaiting verification at idle %s',
+    (stage) => {
+      vi.useFakeTimers()
+      const { guest, emitter, mainFrame, reportClean, verifyClean } = createFakeGuest()
+      const child = createFakeFrame(2, 7, mainFrame)
+      let rearms = 0
+      const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
+        if (rearm) {
+          rearms++
+        }
+      })
+      try {
+        verifyClean(mainFrame)
+        setBrowserGuestSemanticVisibility(guest, false)
+        mainFrame.framesInSubtree = [mainFrame, child]
+        emitter.emit('frame-created', {}, { frame: child })
+        if (stage === 'dispatch') {
+          vi.runAllTimers()
+          noteBrowserGuestIdleDiscard(guest)
+        } else {
+          noteBrowserGuestIdleDiscard(guest, readBrowserGuestDiscardProtection(guest))
+        }
+        reportClean(child, 'stale')
+        vi.runAllTimers()
+        expect(rearms).toBe(0)
+        reportClean(child)
+        vi.runAllTimers()
+        expect(rearms).toBe(1)
+
+        emitter.emit('frame-created', {}, { frame: child })
+        vi.runAllTimers()
+        noteBrowserGuestIdleDiscard(guest)
+        reportClean(child)
+        vi.runAllTimers()
+        expect(rearms).toBe(1)
+      } finally {
+        dispose()
+        vi.useRealTimers()
+      }
+    }
+  )
 
   it('lets late verification rearm once per hidden episode without admitting a timed-out challenge', async () => {
     vi.useFakeTimers()

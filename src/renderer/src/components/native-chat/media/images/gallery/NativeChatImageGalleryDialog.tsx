@@ -86,9 +86,9 @@ export function NativeChatImageGalleryDialog({
     undefined,
     image.validatedSrc
   )
-  const [loaded, setLoaded] = useState<{ key: string; cacheKey: string | null; src: string }>()
-  const decodedSrc =
-    open && loaded?.key === entry.key && loaded.cacheKey === read.cacheKey ? loaded.src : undefined
+  const [loaded, setLoaded] = useState<{ key: string; cacheKey: string | null; src?: string }>()
+  const hasDecoded = open && loaded?.key === entry.key && loaded.cacheKey === read.cacheKey
+  const decodedSrc = hasDecoded ? loaded.src : undefined
   const preview = read.status === 'loading' ? decodedSrc : undefined
   const original = image.source.kind === 'url' ? image.source.url : (preview ?? read.src)
   const { src: readable, blocked } = useNativeChatImageOriginal(
@@ -103,12 +103,15 @@ export function NativeChatImageGalleryDialog({
   const failed = blocked || !decoded || readFailed
   const rejected = blocked || (!decoded && image.label !== undefined && !image.validatedSrc)
   useLayoutEffect(() => {
-    if (open && rejected) {
+    if (open && rejected && !hasDecoded) {
       onBlocked()
     }
-  }, [onBlocked, open, rejected])
-  if (loaded && (!decodedSrc || decodedSrc !== src)) {
+  }, [hasDecoded, onBlocked, open, rejected])
+  if (loaded && !hasDecoded) {
     setLoaded(undefined)
+  } else if (loaded?.src && decodedSrc !== src) {
+    // Release the old URL but remember that this entry already opened.
+    setLoaded({ key: loaded.key, cacheKey: loaded.cacheKey })
   }
   // A key lease alone cannot keep the decoded blob alive through a slow reread.
   useLayoutEffect(() => {
@@ -171,7 +174,7 @@ export function NativeChatImageGalleryDialog({
       className="flex max-w-full items-center gap-2 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
     >
       <span className="truncate">{text}</span>
-      {status && readFailed ? (
+      {status && read.cacheKey ? (
         <Button
           type="button"
           variant="ghost"

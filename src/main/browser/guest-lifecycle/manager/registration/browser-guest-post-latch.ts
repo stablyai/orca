@@ -24,7 +24,7 @@ export type ProtectionOwner = {
   pdf: boolean | null
   subframes: WeakMap<Electron.WebFrameMain, SubframeProtection>
   resetProvenZeroPost: () => void
-  refresh: (signal?: AbortSignal, timeoutMs?: number) => Promise<boolean>
+  refresher: ReturnType<typeof createGuestProtectionRefresher>
   changed: () => void
 }
 
@@ -189,35 +189,38 @@ export function createGuestProtectionRefresher(args: {
     cancelRetry()
     finish?.('reject')
   }
+  const rememberInterruption = (episode: typeof retryEpisode): boolean => {
+    const current = readBrowserGuestHiddenEpisode(args.guest)
+    if (!episode || episode.retriedRefresh || episode !== current) {
+      return false
+    }
+    if (retryEpisode && episode !== retryEpisode) {
+      cancelRetry()
+    }
+    retryEpisode = episode
+    return true
+  }
+  const noteIdleDiscard = (protection = published): void => {
+    if (protection?.reason === 'frames' && !finish) {
+      rememberInterruption(readBrowserGuestHiddenEpisode(args.guest))
+    }
+  }
   const checkComplete = (): void => {
     if (!challenging && outstanding.size === 0) {
       finish?.(publish().protection === 'discardable' ? 'admit' : 'reject')
     }
   }
-  const refresh = (
-    signal?: AbortSignal,
-    timeoutMs = REFRESH_CHALLENGE_TIMEOUT_MS
-  ): Promise<boolean> => {
+  const refresh = (signal?: AbortSignal, timeoutMs = REFRESH_CHALLENGE_TIMEOUT_MS) => {
     if (signal?.aborted || finish) {
       return Promise.resolve(false)
     }
     const current = args.readProtection()
     if (current.protection !== 'discardable' && current.reason !== 'picture-in-picture') {
+      noteIdleDiscard(current)
       return Promise.resolve(false)
     }
     cancelRetry()
     const episode = readBrowserGuestHiddenEpisode(args.guest)
-    const rememberInterruption = (): boolean => {
-      if (
-        !episode ||
-        episode.retriedRefresh ||
-        episode !== readBrowserGuestHiddenEpisode(args.guest)
-      ) {
-        return false
-      }
-      retryEpisode = episode
-      return true
-    }
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         finish?.('interrupted')
@@ -233,11 +236,11 @@ export function createGuestProtectionRefresher(args: {
         clearTimeout(timer)
         signal?.removeEventListener('abort', clear)
         if (outcome === 'interrupted') {
-          rememberInterruption()
+          rememberInterruption(episode)
         } else if (outcome === 'admit' && signal && episode && !episode.retriedRefresh) {
           stopWatchingUnload = onBrowserGuestUnloadInterrupted(signal, () => {
             stopWatchingUnload = undefined
-            if (rememberInterruption() && !waitingForLoad) {
+            if (rememberInterruption(episode) && !waitingForLoad) {
               args.challengeAllFrames()
             }
           })
@@ -257,6 +260,7 @@ export function createGuestProtectionRefresher(args: {
     })
   }
   return {
+    noteIdleDiscard,
     refresh,
     publish,
     clear,

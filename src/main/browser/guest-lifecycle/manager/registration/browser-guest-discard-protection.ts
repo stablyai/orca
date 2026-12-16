@@ -11,7 +11,7 @@ import type { BrowserPageStateFormData } from './browser-page-state-form-data'
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT,
-  type BrowserGuestDiscardProtection
+  type BrowserGuestDiscardProtection as Protection
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   createGuestFormDataTracker,
@@ -33,17 +33,19 @@ export function invalidateBrowserGuestDiscardProtection(guest: Electron.WebConte
   }
 }
 
-export function readBrowserGuestDiscardProtection(
-  guest: Electron.WebContents
-): BrowserGuestDiscardProtection {
+export function readBrowserGuestDiscardProtection(guest: Electron.WebContents): Protection {
   return evaluateGuestDiscardProtection(guest, owners.get(guest))
 }
 
 export function readBrowserGuestDiscardAdmission(
   guest: Electron.WebContents,
   proactive: boolean
-): BrowserGuestDiscardProtection {
+): Protection {
   return readBrowserGuestIdleProtection(guest, readBrowserGuestDiscardProtection(guest), proactive)
+}
+
+export function noteBrowserGuestIdleDiscard(guest: Electron.WebContents, state?: Protection): void {
+  owners.get(guest)?.refresher.noteIdleDiscard(state)
 }
 
 /** Sends a fresh challenge to every live frame before discard and vetoes missing or protected replies. */
@@ -52,7 +54,7 @@ export function refreshBrowserGuestDiscardProtection(
   signal?: AbortSignal,
   timeoutMs?: number
 ): Promise<boolean> {
-  return owners.get(guest)?.refresh(signal, timeoutMs) ?? Promise.resolve(false)
+  return owners.get(guest)?.refresher.refresh(signal, timeoutMs) ?? Promise.resolve(false)
 }
 
 export function installBrowserGuestDiscardProtection(
@@ -60,6 +62,15 @@ export function installBrowserGuestDiscardProtection(
   changed: (rearmIdle?: boolean) => void
 ): () => void {
   const formData = createGuestFormDataTracker(guest)
+  const refresher = createGuestProtectionRefresher({
+    guest,
+    changed,
+    readProtection: () => readBrowserGuestDiscardProtection(guest),
+    challengeAllFrames: (): boolean => {
+      const children = readChildFrames(guest)
+      return children !== null && snapshot() && subframes.challengeAllForRefresh(children)
+    }
+  })
   const owner: ProtectionOwner = {
     changed,
     generation: null,
@@ -74,18 +85,9 @@ export function installBrowserGuestDiscardProtection(
     pdf: null,
     subframes: new WeakMap(),
     resetProvenZeroPost: formData.reset,
-    refresh: () => Promise.resolve(false)
+    refresher
   }
   owners.set(guest, owner)
-  const refresher = createGuestProtectionRefresher({
-    guest,
-    changed,
-    readProtection: () => readBrowserGuestDiscardProtection(guest),
-    challengeAllFrames: (): boolean => {
-      const children = readChildFrames(guest)
-      return children !== null && snapshot() && subframes.challengeAllForRefresh(children)
-    }
-  })
   const { publish } = refresher
   const subframes = createSubframeProtectionController({
     guest,
@@ -128,7 +130,6 @@ export function installBrowserGuestDiscardProtection(
       return false
     }
   }
-  owner.refresh = refresher.refresh
   const report = (event: Electron.IpcMainEvent, channel: string, payload: unknown): void => {
     if (
       channel !== BROWSER_GUEST_PROTECTION_REPORT ||
