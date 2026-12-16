@@ -7,6 +7,7 @@ import type {
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
+import { LarkAckReactions } from './lark-ack-reactions'
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
   buildConnectorAsker,
@@ -32,7 +33,6 @@ import { rewatchLocal } from '../external-conversations/external-conversation-wa
 export { larkReplyAccount } from './lark-reply-drainer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
-const ACK_REACTION_EMOJI = 'OnIt'
 
 export type LarkBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -56,6 +56,7 @@ export class LarkBridge {
   private readonly turns = new Map<string, ActiveLarkTurnUi[]>()
   private readonly replyInThreadDisabled = new Set<string>()
   private readonly drainer: LarkReplyDrainer
+  private readonly ackReactions = new LarkAckReactions((appId) => this.deps.getClient(appId))
   private unwatch: (() => void) | null = null
 
   constructor(deps: LarkBridgeDeps) {
@@ -91,6 +92,7 @@ export class LarkBridge {
     this.unwatch?.()
     this.unwatch = null
     this.turns.clear()
+    this.ackReactions.forgetAll()
     this.drainer.stop()
   }
 
@@ -106,6 +108,7 @@ export class LarkBridge {
         this.replyInThreadDisabled.delete(key)
       }
     }
+    this.ackReactions.forgetApp(appId)
     this.drainer.clearApp(appId)
   }
 
@@ -117,6 +120,7 @@ export class LarkBridge {
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
     return this.dispatch(routed).catch((error: unknown) => {
       void notifyLarkDispatchFailed(this.deps.getClient(routed.app.appId), routed.event.messageId)
+      void this.ackReactions.clear(routed.app.appId, [routed.event.messageId])
       throw error
     })
   }
@@ -143,7 +147,7 @@ export class LarkBridge {
       ;({ text, images } = prepared)
     }
     this.startWatching()
-    void client.addReaction(routed.event.messageId, ACK_REACTION_EMOJI).catch(() => undefined)
+    this.ackReactions.add(client, routed.app.appId, routed.event.messageId)
 
     let containerId = routed.event.chatId
     let statusMessageId: string | undefined
@@ -209,7 +213,7 @@ export class LarkBridge {
       throw error
     }
     if (delivery.outcome !== 'accepted' || delivery.inTurn) {
-      await releaseTurnSlot(
+      const merged = await releaseTurnSlot(
         this.turns,
         client,
         externalId,
@@ -217,6 +221,8 @@ export class LarkBridge {
         delivery.outcome === 'accepted',
         this.deps.stateStore
       )
+      // A merged message keeps its reaction until the running turn it joined ends.
+      await this.ackReactions.clear(routed.app.appId, merged ? [] : turn.deliveryIds)
     }
   }
 
@@ -312,5 +318,6 @@ export class LarkBridge {
       this.turns.delete(externalId)
     }
     await this.drainer.handleTurnEnded(parsed.appId, event, ended, this.now())
+    await this.ackReactions.clear(parsed.appId, ended?.deliveryIds ?? [])
   }
 }

@@ -23,7 +23,8 @@ function fakeClient(opts: { failChat?: string } = {}) {
   const sentTo: string[] = []
   const replies: { messageId: string; replyInThread: boolean }[] = []
   const client = {
-    addReaction: vi.fn(async () => ({ reactionId: 'r' })),
+    addReaction: vi.fn(async (messageId: string) => ({ reactionId: `r_${messageId}` })),
+    deleteReaction: vi.fn(async (_messageId: string, _reactionId: string) => {}),
     sendMessage: vi.fn(async (input: { receiveId: string }) => {
       if (opts.failChat && input.receiveId === opts.failChat) {
         throw new LarkApiError({
@@ -454,6 +455,34 @@ describe('LarkBridge status card recall', () => {
       'fallback-delivered report'
     )
     expect(raw.sendMessage).toHaveBeenCalledTimes(sendsBefore)
+    close()
+  })
+})
+
+describe('LarkBridge acknowledgement reaction', () => {
+  it('removes the OnIt reaction from the message once its turn ends', async () => {
+    const { bridge, routed, endTurn, raw, close } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    expect(raw.addReaction).toHaveBeenCalledWith('om_msg_0001', 'OnIt')
+    expect(raw.deleteReaction).not.toHaveBeenCalled()
+
+    endTurn()
+    await vi.waitFor(() =>
+      expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0001', 'r_om_msg_0001')
+    )
+    close()
+  })
+
+  it('keeps the reaction on a message merged into a running turn until that turn ends', async () => {
+    const { bridge, routed, endTurn, raw, close } = setup({ outcome: 'accepted', inTurn: true })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    await bridge.dispatchInbound(routed('om_msg_0002')) // merged into turn 1
+    expect(raw.deleteReaction).not.toHaveBeenCalled()
+
+    endTurn()
+    await vi.waitFor(() => expect(raw.deleteReaction).toHaveBeenCalledTimes(2))
+    expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0001', 'r_om_msg_0001')
+    expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0002', 'r_om_msg_0002')
     close()
   })
 })
