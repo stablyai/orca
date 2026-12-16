@@ -303,6 +303,6 @@ if (!isMainThread && isHangWatchdogWorkerData(workerData)) {
   runWatchdog(workerData)
 } else if (!isMainThread && workerData === 'orca-hang-pressure') {
   void import('./hang-incident-snapshot')
-    .then(({ serveMacPressureProbes }) => serveMacPressureProbes())
+    .then(({ serveMacPressureProbe }) => serveMacPressureProbe())
     .catch(() => parentPort?.close())
 }

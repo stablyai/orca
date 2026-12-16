@@ -3,7 +3,6 @@ import { freemem, loadavg, totalmem } from 'node:os'
 import { parentPort, resourceLimits, SHARE_ENV } from 'node:worker_threads'
 import { sanitizeCrashReportString } from '../../shared/crash-reporting/crash-report-redaction'
 import { redactString } from '../../shared/observability/redactor'
-import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import type { CompletedHangContext, HangMachineSnapshot } from './hang-observations'
 
@@ -49,52 +48,65 @@ export function parseMacHangPressure(
   }
 }
 
-type PressureReply = { id: number; pressure: ReturnType<typeof parseMacHangPressure> | null }
+type Pressure = ReturnType<typeof parseMacHangPressure>
+let collectingPressure = false
 
-let pressureQueue: WorkerThreadRequestQueue<{ id: number }, PressureReply> | undefined
-
-function pressureWorker(
-  entryPath: string
-): WorkerThreadRequestQueue<{ id: number }, PressureReply> {
-  // A stalled posix_spawn must not stop the watchdog recording or escalating the next hang.
-  return (pressureQueue ??= new WorkerThreadRequestQueue({
-    factory: () =>
-      spawnWorkerThread(entryPath, {
-        name: 'orca-hang-pressure',
-        workerData: 'orca-hang-pressure',
-        env: SHARE_ENV,
-        resourceLimits
-      }),
-    idleTeardownMs: 1_000,
-    awaitRetirement: true,
-    maxConsecutiveDeaths: 1,
-    createUnavailableError: (message) => new Error(message),
-    describeTimeout: () => 'Pressure probe timed out',
-    describeExit: (code) => `Pressure probe exited (${code})`,
-    describeCrashLoop: (message) => message,
-    onUnavailable: () => {}
-  }))
-}
-
-export function serveMacPressureProbes(): void {
-  parentPort?.on('message', ({ id }: { id: number }) => {
-    void probeMacPressure().then(
-      (pressure) => parentPort?.postMessage({ id, pressure }),
-      () => parentPort?.postMessage({ id, pressure: null })
-    )
+async function readMacPressure(entryPath: string, signal: AbortSignal): Promise<Pressure | null> {
+  // Never stack new launches behind a worker stuck in posix_spawn or still reaping its children.
+  if (collectingPressure) {
+    return null
+  }
+  const worker = spawnWorkerThread(entryPath, {
+    name: 'orca-hang-pressure',
+    workerData: 'orca-hang-pressure',
+    env: SHARE_ENV,
+    resourceLimits
+  })
+  collectingPressure = true
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(2_500)])
+  return new Promise<Pressure | null>((resolve) => {
+    const finish = (pressure: Pressure | null): void => {
+      deadline.removeEventListener('abort', cancel)
+      resolve(pressure)
+    }
+    const cancel = (): void => {
+      // Terminating the worker would discard its child kill timers. Let it exit after cleanup.
+      worker.postMessage('abort')
+      finish(null)
+    }
+    deadline.addEventListener('abort', cancel, { once: true })
+    worker.once('message', finish)
+    worker.once('error', () => finish(null))
+    worker.once('exit', () => {
+      collectingPressure = false
+      finish(null)
+    })
   })
 }
 
-async function probeMacPressure(): Promise<ReturnType<typeof parseMacHangPressure>> {
+export async function serveMacPressureProbe(): Promise<void> {
+  const controller = new AbortController()
+  parentPort?.once('message', () => controller.abort())
+  parentPort?.once('close', () => controller.abort())
+  try {
+    parentPort?.postMessage(await probeMacPressure(controller.signal))
+  } finally {
+    parentPort?.close()
+  }
+}
+
+async function probeMacPressure(signal: AbortSignal): Promise<Pressure> {
   const { runProcess } = await import('@orca/process-host')
   const commands = await Promise.allSettled([
     runProcess({
+      signal,
       program: '/usr/sbin/sysctl',
       args: ['vm.swapusage', 'kern.memorystatus_level', 'kern.memorystatus_vm_pressure_level'],
       timeoutMs: 2_000,
       maxOutputBytes: 32 * 1024
     }),
     runProcess({
+      signal,
       program: '/usr/bin/vm_stat',
       timeoutMs: 2_000,
       maxOutputBytes: 32 * 1024
@@ -128,11 +140,9 @@ export async function collectHangMachineSnapshot(
     load15: process.platform === 'win32' ? null : loads[2]
   }
   if (process.platform === 'darwin' && !signal.aborted) {
-    const result = await pressureWorker(entryPath)
-      .dispatch((id) => ({ id }), 2_500, signal)
-      .catch(() => null)
-    if (result?.pressure) {
-      Object.assign(snapshot, result.pressure)
+    const pressure = await readMacPressure(entryPath, signal).catch(() => null)
+    if (pressure) {
+      Object.assign(snapshot, pressure)
     }
   }
   snapshot.completedAt = Date.now()
