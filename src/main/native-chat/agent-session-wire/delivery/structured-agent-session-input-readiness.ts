@@ -129,7 +129,7 @@ export async function assertStructuredAgentSessionInputReady(input: {
   if (
     selection?.messageId === next.clientMessageId &&
     !selection.current(
-      binding.accountKey,
+      binding.accountTarget ?? binding.accountKey,
       deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
     )
   ) {

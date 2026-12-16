@@ -93,7 +93,7 @@ export type AttachFlowInput = {
     acquisitionGeneration: string | null,
     owner: AttachedOwner,
     /** The account the spawned child launched under, as far as its adapter reports one. */
-    launched: { accountHome?: AgentSessionAccountHome; accountKey?: string }
+    launched: { accountHome?: AgentSessionAccountHome; accountKey?: string; accountTarget?: string }
   ) => Promise<void> | void
   /** Wait outside commits for sink drains/provider reads. */
   beforePublish?: (owner: AttachedOwner) => Promise<void>
@@ -157,7 +157,7 @@ export async function performAttach(
   ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
     let record: AgentSessionRecord
     let acquisitionGeneration: string | null = null
-    let launched: { accountHome?: AgentSessionAccountHome; accountKey?: string } = {}
+    let launched: Parameters<AttachFlowInput['onAttached']>[3] = {}
     let owner: AttachedOwner = 'kept'
     let reservedRecord: AgentSessionRecord | null = null
     let unsupportedReservationSettlementAttempted = false
@@ -213,15 +213,16 @@ export async function performAttach(
         // Successful creates replay at rest after their child ends; next send starts another.
         owner = 'none'
       } else {
-        const acquired = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
+        const {
+          record: acquiredRecord,
+          acquisitionGeneration: nextGeneration,
+          ...rest
+        } = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
           acquireOwner(input, record)
         )
-        record = acquired.record
-        acquisitionGeneration = acquired.acquisitionGeneration
-        launched = {
-          ...(acquired.accountHome ? { accountHome: acquired.accountHome } : {}),
-          ...(acquired.accountKey !== undefined ? { accountKey: acquired.accountKey } : {})
-        }
+        record = acquiredRecord
+        acquisitionGeneration = nextGeneration
+        launched = rest
         owner = 'acquired'
       }
     } catch (error) {

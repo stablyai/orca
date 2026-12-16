@@ -42,6 +42,7 @@ export async function acquireOwner(
   acquisitionGeneration: string
   accountHome?: AgentSessionAccountHome
   accountKey?: string
+  accountTarget?: string
 }> {
   const fence = record.lease.runtimeFence
   const spawnToken = record.lease.reservedSpawnToken
@@ -146,11 +147,14 @@ export async function acquireOwner(
       acquired.launchAccount.kind === 'kept' && !input.restartAccountCurrent
         ? undefined
         : acquired.accountKey
+    const accountTarget =
+      acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountTarget
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
       ...(accountHome ? { accountHome } : {}),
-      ...(accountKey !== undefined ? { accountKey } : {})
+      ...(accountKey !== undefined ? { accountKey } : {}),
+      ...(accountTarget !== undefined ? { accountTarget } : {})
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {

@@ -129,6 +129,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly accountHome?: AccountHome
   /** The saved account it launched on, when its home can't tell (memory only). */
   readonly accountKey?: string
+  /** Selection it was prepared for, when a failed restore leaves `accountKey` elsewhere (memory only). */
+  readonly accountTarget?: string
   /** The launch source that may publish observations for this child. */
   readonly catalogSource?: AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */

@@ -70,6 +70,8 @@ export type AgentSessionAcquisition = {
   launchAccount: AgentSessionLaunchAccountProof
   /** Operational saved-account key when the home alone can't say (see `launchAccountKey`). */
   accountKey?: string
+  /** Selection the launch was prepared for, when a failed restore leaves `accountKey` elsewhere. */
+  accountTarget?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
