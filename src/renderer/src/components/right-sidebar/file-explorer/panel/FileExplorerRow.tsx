@@ -43,6 +43,7 @@ export type FileExplorerRowProps = {
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
   canOpenInOrcaBrowser: boolean
   canCollapseFolderSubtree: boolean
+  isDropTarget?: boolean
   targetDir: string
   targetDepth: number
   selectionSize: number
@@ -88,6 +89,7 @@ export function FileExplorerRow({
   runtimeDownloadContext,
   canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
+  isDropTarget = false,
   targetDir,
   targetDepth,
   selectionSize,
@@ -146,11 +148,12 @@ export function FileExplorerRow({
         <button
           data-file-explorer-row=""
           data-selected={isSelected ? 'true' : undefined}
+          data-flashing={isFlashing ? 'true' : undefined}
           className={cn(
-            'flex h-[26px] w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
-            !isSelected && 'hover:bg-accent hover:text-foreground',
+            'relative isolate flex h-[26px] w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors before:pointer-events-none before:absolute before:inset-y-0 before:left-1.5 before:right-1.5 before:-z-10 before:rounded-sm before:content-[""] before:transition-colors',
+            !isSelected && 'hover:before:bg-accent hover:text-foreground',
             isSelected && 'text-accent-foreground',
-            isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
+            isDropTarget && 'before:bg-border'
           )}
           style={{ paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px` }}
           ref={setRowDragNode}
