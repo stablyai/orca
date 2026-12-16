@@ -210,6 +210,7 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
           seamAnswers: [...seamCtrl.answers],
           seamCancels: [...seamCtrl.cancels],
           outboundAnswers,
+          outboundFiles: [],
           longAnswerPayloads: [],
           notices,
           ackAddedCount: 0,

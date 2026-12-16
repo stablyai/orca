@@ -44,6 +44,7 @@ export async function runTelegramStep(ctx: TelegramStepContext, step: ScenarioSt
       await runTelegramPromptAction(ctx, step)
       break
     case 'inbound_typed_prompt_reply':
+    case 'agent_bot_reply_files':
       break
     case 'release_download':
       if (step.expectFastText) {

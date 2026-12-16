@@ -154,6 +154,7 @@ export const larkDriverFactory: ConformanceDriverFactory = {
 
     const stepCtx: LarkStepContext = {
       runId,
+      dir,
       server,
       seamCtrl,
       threads: new Map(),

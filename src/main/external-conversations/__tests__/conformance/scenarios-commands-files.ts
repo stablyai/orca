@@ -209,6 +209,37 @@ export const COMMAND_FILE_HEALTH_SCENARIOS: readonly ConformanceScenario[] = [
     ]
   },
   {
+    id: 'files.file-out-reply',
+    group: 'files',
+    title: 'bot reply --file drains queued text and delivers images and files',
+    needs: ['fileOut'],
+    fallback: 'admission.owner-dm',
+    steps: [
+      {
+        kind: 'inbound_message',
+        id: 'm_file_out',
+        actor: 'owner',
+        place: { kind: 'dm', actor: 'owner' },
+        text: 'Send the chart and report'
+      },
+      {
+        kind: 'agent_bot_reply_files',
+        conversation: 'dm_owner',
+        replyId: 'rep_files_1',
+        text: 'Here are the chart and report.',
+        files: [
+          { kind: 'image', name: 'chart.png', content: 'png' },
+          { kind: 'file', name: 'report.pdf', content: '%PDF-1.4 sample' }
+        ],
+        turnId: 1
+      }
+    ],
+    expect: [
+      { kind: 'outbound_answer_count', count: 1, contains: 'Here are the chart and report.' },
+      { kind: 'outbound_files', count: 2, kinds: ['image', 'file'] }
+    ]
+  },
+  {
     id: 'health.second-consumer-conflict',
     group: 'health',
     title: 'a second consumer taking events raises health conflict',

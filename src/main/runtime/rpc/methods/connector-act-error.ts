@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/connectors/external-conversation-link'
 import type { ExternalConversationSeam } from '../../../external-conversations/external-conversation-seam'
 import { localReplyAccount } from '../../../external-conversations/local-connector-replies'
+import { LOCAL_CONNECTOR_CAPABILITIES } from '../../../local-connectors/capabilities'
 
 /** A refusal whose code the CLI reads and whose message a bot can act on. */
 export class ConnectorActError extends Error {
@@ -71,8 +72,13 @@ export function localConnectorTextOnly(
 }
 
 export function localTextOnlyRefusal(source: ConnectorSource): ConnectorActError {
+  const supportsFiles =
+    (source === 'lark' || source === 'telegram' || source === 'imessage') &&
+    LOCAL_CONNECTOR_CAPABILITIES[source].fileOut !== null
   return new ConnectorActError(
     'local_connector_text_only',
-    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes only --text. Files, cards, buttons, reactions and line notes work in Slack, GitHub, Linear and Discord.`
+    supportsFiles
+      ? `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes --text and --file. Cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
+      : `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes only --text. Files, cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
   )
 }

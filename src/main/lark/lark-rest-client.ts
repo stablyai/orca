@@ -223,14 +223,31 @@ export class LarkRestClient {
   async uploadFile(input: {
     fileName: string
     fileType: 'stream' | 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'
-    bytes: Buffer
+    bytes: Buffer | Blob
   }): Promise<{ fileKey: string }> {
-    const form = new FormData()
-    form.set('file_type', input.fileType)
-    form.set('file_name', input.fileName)
-    form.set('file', new Blob([new Uint8Array(input.bytes)]), input.fileName)
-    const res = await this.transport.authedMultipart('/open-apis/im/v1/files', form)
+    const blob = input.bytes instanceof Blob ? input.bytes : new Blob([new Uint8Array(input.bytes)])
+    const res = await this.transport.authedMultipart('/open-apis/im/v1/files', () => {
+      const form = new FormData()
+      form.set('file_type', input.fileType)
+      form.set('file_name', input.fileName)
+      form.set('file', blob, input.fileName)
+      return form
+    })
     return { fileKey: asLarkString(asLarkRecord(res.data)?.file_key) ?? '' }
+  }
+
+  async uploadImage(input: {
+    fileName: string
+    bytes: Buffer | Blob
+  }): Promise<{ imageKey: string }> {
+    const blob = input.bytes instanceof Blob ? input.bytes : new Blob([new Uint8Array(input.bytes)])
+    const res = await this.transport.authedMultipart('/open-apis/im/v1/images', () => {
+      const form = new FormData()
+      form.set('image_type', 'message')
+      form.set('image', blob, input.fileName)
+      return form
+    })
+    return { imageKey: asLarkString(asLarkRecord(res.data)?.image_key) ?? '' }
   }
 
   downloadMessageResource(input: {

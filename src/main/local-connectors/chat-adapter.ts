@@ -35,13 +35,34 @@ export type InboundMessage = {
   readonly botSenderId?: string | null
 }
 
+export type OutboundFileItem = {
+  readonly index: number
+  readonly path: string
+  readonly name: string
+  readonly sizeBytes: number
+  readonly isImage: boolean
+}
+export type OutboundFileRefusalReason =
+  | 'too_large'
+  | 'chat_blocks_files'
+  | 'permission'
+  | 'rejected'
+  | 'unreachable'
+  | 'unknown_outcome'
+export type OutboundFileSendResult =
+  | { readonly ok: true; readonly index: number }
+  | { readonly ok: false; readonly index: number; readonly reason: OutboundFileRefusalReason }
+
 export type ChatAdapter = {
   readonly source: LocalConnectorSource
   readonly can: ChatCapabilities
-  /** True when only the owner may ask and unauthorized senders are dropped silently (iMessage 1:1). */
   readonly ownerOnly?: boolean
-  /** Resolves the paired owner DM destination for proactive posts on this adapter, if paired. */
   ownerPlace?(botId: string): Promise<OwnerPlaceTarget | null> | OwnerPlaceTarget | null
+  sendFiles?(
+    externalId: string,
+    replyId: string,
+    files: readonly OutboundFileItem[]
+  ): Promise<readonly OutboundFileSendResult[]>
 }
 
 export const LOCAL_CHAT_ADAPTERS: Record<LocalConnectorSource, ChatAdapter> = {

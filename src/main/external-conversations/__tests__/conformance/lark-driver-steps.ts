@@ -8,6 +8,7 @@ import { runPostToOwnerStep } from './post-to-owner-step'
 import type { ScenarioStep } from './contract'
 import {
   LARK_APP_SCOUT,
+  runLarkBotReplyFiles,
   runLarkInboundMessage,
   runLarkPromptAction,
   runLarkStopAction,
@@ -194,6 +195,9 @@ export async function runLarkStep(ctx: LarkStepContext, step: ScenarioStep): Pro
       await ctx.getService().bridge.drainReplies(LARK_APP_SCOUT)
       break
     }
+    case 'agent_bot_reply_files':
+      await runLarkBotReplyFiles(ctx, step, resolveExternalId(step.conversation))
+      break
     case 'agent_fill_answer': {
       const externalId = resolveExternalId(step.conversation)
       ctx.seamCtrl.fillAnswer({

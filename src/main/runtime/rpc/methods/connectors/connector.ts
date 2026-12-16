@@ -9,6 +9,7 @@ import {
   ConnectorPostOwner,
   ConnectorReply,
   ConnectorWakeReplyPlace,
+  CONNECTOR_REPLY_CLOUD_FILES,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
@@ -40,6 +41,7 @@ import {
 } from '../../../../external-conversations/local-connector-replies'
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
 import { postToOwner } from '../../../../local-connectors/post-to-owner'
+import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
 import { namedOrCallerBot } from '../bots-caller-bot'
 import { localTextOnlyRefusal } from '../connector-act-error'
 
@@ -61,7 +63,7 @@ export const CONNECTOR_METHODS = [
     share: 'not-shared',
     params: ConnectorReply,
     handler: async (params, context) => {
-      const { replyId, text, review } = params
+      const { replyId, text, review, files } = params
       const paneKey = 'paneKey' in params ? params.paneKey : chatPaneKey(params.sessionId)
       const target = requireSeam(context.runtime).replyTarget(paneKey)
       if (!target) {
@@ -79,6 +81,9 @@ export const CONNECTOR_METHODS = [
       if (!conversation && !localReplyAccount(target.key)) {
         throw new Error('not_a_cloud_conversation')
       }
+      if (conversation && files?.length) {
+        throw new Error(CONNECTOR_REPLY_CLOUD_FILES)
+      }
       if (target.turnId === null) {
         throw new Error('no_current_turn')
       }
@@ -89,6 +94,20 @@ export const CONNECTOR_METHODS = [
           throw localTextOnlyRefusal(target.key.source)
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
+        if (files?.length) {
+          return sendLocalFiles({
+            runtime: context.runtime,
+            journal,
+            paneKey,
+            replyId,
+            target: { ...target, turnId: target.turnId },
+            text,
+            files
+          })
+        }
+        if (!text) {
+          throw new InvalidArgumentError('Missing text')
+        }
         await queueLocalReply(journal, {
           paneKey,
           replyId,
@@ -98,6 +117,9 @@ export const CONNECTOR_METHODS = [
         })
         wakeReplyDrainers(context.runtime)
         return { status: 'queued' as const, place: target.place, local: true as const }
+      }
+      if (!text) {
+        throw new InvalidArgumentError('Missing text')
       }
       const cloud = context.runtime.getConnectorCloud()
       const acknowledge =

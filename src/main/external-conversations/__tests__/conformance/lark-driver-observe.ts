@@ -76,6 +76,7 @@ export function buildLarkObservation(
 ): AdapterObservation {
   const notices: ObservedNotice[] = []
   const outboundAnswers: string[] = []
+  const outboundFiles: { kind: 'image' | 'file' }[] = []
   const statusCardIds = new Set<string>()
   const clearedStatusIds = new Set<string>()
   const statusUpdates: string[] = []
@@ -84,7 +85,8 @@ export function buildLarkObservation(
 
   for (const op of ops) {
     if (op.kind === 'send' || op.kind === 'reply') {
-      if (op.msgType === 'file') {
+      if (op.msgType === 'image' || op.msgType === 'file') {
+        outboundFiles.push({ kind: op.msgType })
         continue
       }
       const promptId = promptIdFromCard(op.content)
@@ -169,6 +171,7 @@ export function buildLarkObservation(
     seamAnswers: [...seam.answers],
     seamCancels: [...seam.cancels],
     outboundAnswers,
+    outboundFiles,
     longAnswerPayloads: [...tracker.uploadedPayloads],
     notices,
     ackAddedCount: reactions.length,
