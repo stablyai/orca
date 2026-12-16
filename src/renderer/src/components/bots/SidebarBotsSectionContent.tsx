@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -324,7 +325,7 @@ export function SidebarBotsSectionContent({
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : (
-              <>
+              <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
                     entries={entries}
@@ -390,7 +391,7 @@ export function SidebarBotsSectionContent({
                 {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
                   <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
                 ) : null}
-              </>
+              </React.Suspense>
             )}
           </div>
         </BotsRevealProvider>

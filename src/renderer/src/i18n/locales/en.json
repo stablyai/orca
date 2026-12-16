@@ -27722,6 +27722,7 @@
   "common": {
     "new": "New",
     "search": "Search",
+    "loading": "Loading…",
     "retry": "Retry",
     "cancel": "Cancel",
     "unassigned": "Unassigned",

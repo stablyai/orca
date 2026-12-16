@@ -9,7 +9,7 @@ import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 
-const Viewport = lazyWithPreload(
+const viewportChunk = lazyWithPreload(
   () =>
     import('./VirtualizedWorktreeViewport').then((module) => ({
       default: module.VirtualizedWorktreeViewport
@@ -17,7 +17,7 @@ const Viewport = lazyWithPreload(
   { reloadKey: 'worktree-viewport' }
 )
 
-export const preloadWorktreeViewport = Viewport.preload
+export const preloadWorktreeViewport = viewportChunk.preload
 
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
   // TanStack Virtual owns scroll correction. Native overflow anchoring fights it and causes jumps.
@@ -35,6 +35,12 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
   props: VirtualizedWorktreeViewportProps
 ) {
   const t = useTranslate()
+  // Keep React.lazy's cached rejection inside the boundary so Retry gets a fresh attempt.
+  const [Viewport] = useState(() =>
+    viewportChunk.isLoaded()
+      ? viewportChunk
+      : React.lazy(async () => ({ default: await viewportChunk.load() }))
+  )
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const setScrollRootRef = useCallback((node: HTMLDivElement | null) => {
