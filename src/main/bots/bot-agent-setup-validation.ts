@@ -240,15 +240,16 @@ export async function prepareBotAgentSetupUpdate(
   if (agentSwitch) {
     assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
   }
-  const settings = runtime.requireStore().getSettings()
   let ctx: CatalogContext | null = null
   const validate = (agent: BotAgent, launch: BotLaunch) =>
-    ctx && validateBotLaunch(agent, launch, ctx, settings, isCli)
+    ctx && validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings(), isCli)
   if (
     (agentSwitch || !sameBotAgentSetup(boundSetup, setupOf(tentative))) &&
     tentative.validateLaunch
   ) {
-    const defaultModel = settings.agentLaunchChoices?.[tentative.agent]?.model?.trim() || undefined
+    const defaultModel =
+      runtime.requireStore().getSettings().agentLaunchChoices?.[tentative.agent]?.model?.trim() ||
+      undefined
     ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
       cliHints: isCli,
       selectedModel: tentative.launch?.model ?? defaultModel,
