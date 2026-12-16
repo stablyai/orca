@@ -199,11 +199,9 @@ export function memoryFactProof(
     if (!mayTouchHomeFile(body, folder, 'MEMORY.md', target)) {
       continue
     }
-    if (body.kind === 'diff') {
-      const owner = companionDiffCallIdForItemId(item.itemId)
-      if (owner !== null && uncompletedCalls.has(owner)) {
-        continue
-      }
+    const owner = body.kind === 'diff' ? companionDiffCallIdForItemId(item.itemId) : null
+    if (owner !== null && uncompletedCalls.has(owner)) {
+      continue
     }
     if (
       (body.kind === 'diff' && body.patch.truncated) ||
@@ -216,28 +214,30 @@ export function memoryFactProof(
       return 'truncated'
     }
     const isDiff = body.kind === 'diff' || (body.kind === 'tool-call' && body.name === 'Diff')
-    for (const file of landedEditFiles(body) ?? []) {
+    const files = landedEditFiles(body)
+    if (isDiff && files === null) {
+      return 'truncated'
+    }
+    for (const file of files ?? []) {
       if (!matchesHomeTarget(folder, file.path, target)) {
+        if (file.oldPath !== null && matchesHomeTarget(folder, file.oldPath, target)) {
+          return 'truncated'
+        }
         continue
       }
-      if (file.truncated) {
+      if (
+        file.truncated ||
+        file.changeKind === 'deleted' ||
+        file.changeKind === 'renamed' ||
+        (isDiff
+          ? wholeFileDiffRewrite(file, hadFacts)
+          : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind, hadFacts))
+      ) {
         return 'truncated'
       }
       const keysOf = (kind: 'add' | 'del') =>
         new Set(file.lines.flatMap((line) => (line.kind === kind ? [factKey(line.text)] : [])))
       const [delKeys, addKeys] = [keysOf('del'), keysOf('add')]
-      if (
-        isDiff
-          ? wholeFileDiffRewrite(file, hadFacts)
-          : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind, hadFacts)
-      ) {
-        for (const key of added) {
-          if (!addKeys.has(key)) {
-            added.delete(key)
-          }
-        }
-        continue
-      }
       for (const key of delKeys) {
         if (key !== null && !addKeys.has(key)) {
           added.delete(key)
