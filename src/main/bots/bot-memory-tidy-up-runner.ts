@@ -204,12 +204,9 @@ export class BotTidyUpRunner {
           return null
         })
       let chats = await readChats()
-      // Unread chats are never skipped: the watermark stays, and a scheduled run tries again on a
-      // later tick. Tidy now says why it stopped.
+      // Unread chats are never skipped: the watermark stays and the failed run takes the night's slot.
       if (chats === null) {
-        if (by === 'now') {
-          stop(TIDY_UP_FAILURES.unreadChats)
-        }
+        stop(TIDY_UP_FAILURES.unreadChats)
         return
       }
       if (chats.length === 0 && by === 'scheduled') {
@@ -339,9 +336,10 @@ export class BotTidyUpRunner {
         this.slots.drop(bot.id)
       }
       this.ownSessions.delete(sessionId)
-    }
-    if (!applying && !gate.deferred() && 'error' in ended) {
-      await turnOffFailedTidyUp(this.deps, bot.id, ended.error)
+      // In finally so stop()+return paths also reach the failure limit.
+      if (begun && !applying && !deferred && 'error' in ended) {
+        await turnOffFailedTidyUp(this.deps, bot.id, ended.error)
+      }
     }
   }
 }
