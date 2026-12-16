@@ -20,6 +20,8 @@ export type ExternalConversationHost = {
   bots?: ConversationBots
   /** Absent where chats start no orchestration workers. */
   workers?: ConversationWorkersHost
+  /** A local bridge watches with it (asLocalBridge): it routes or masks prompts by who raised them. */
+  localBridge?: true
 }
 
 // Pending finishes must not keep the process alive.

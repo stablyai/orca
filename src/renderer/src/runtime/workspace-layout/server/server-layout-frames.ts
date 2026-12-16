@@ -34,6 +34,7 @@ import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-s
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { createPureClientFreezeController } from './pure-client-desktop-overlay-sync'
 import { createServerEditorHandover } from './server-layout-editor-handover'
+import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import {
   isFrameDrawnServerWorkspace,
@@ -147,6 +148,9 @@ function openServerFrames(
       applyingFrames = true
       try {
         store.setState(patch)
+        if (patch.browserPagesByWorkspace || patch.browserTabsByWorktree) {
+          applyPendingBrowserActivity(store.getState(), environmentId, gated)
+        }
       } finally {
         applyingFrames = previous
       }

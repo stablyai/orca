@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { setAndroidHostClipboard } from '../../emulator/android/android-host-clipboard'
 
 export const EMULATOR_IPC_CHANNELS = [
   'emulator:frameStreamStart',
@@ -10,8 +11,23 @@ export const EMULATOR_IPC_CHANNELS = [
 ] as const
 
 export function registerLazyEmulatorHandlers(
-  resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined
+  resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined,
+  androidClipboardSyncEnabled: () => boolean
 ): void {
+  setAndroidHostClipboard({
+    enabled: androidClipboardSyncEnabled,
+    write: (text) =>
+      import('../../window/clipboard/clipboard-text-publisher')
+        .then(({ publishClipboardText }) => publishClipboardText(text, 'ordinary'))
+        .then(
+          () => true,
+          () => {
+            // The cause can name platform state, and the copied text must never reach a log.
+            console.warn('[emulator] could not write the Android clipboard to this computer')
+            return false
+          }
+        )
+  })
   registerLazyIpcHandleGroup(EMULATOR_IPC_CHANNELS, async (ipc) => {
     const [
       { registerEmulatorFrameStreamHandlers },

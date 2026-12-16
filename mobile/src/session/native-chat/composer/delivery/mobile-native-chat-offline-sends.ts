@@ -32,6 +32,7 @@ export type MobileNativeChatOfflineSend = {
   readonly paused?: 'failed' | 'closed'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
+  readonly editKey?: string
 }
 
 const NO_SENDS: readonly MobileNativeChatOfflineSend[] = []
@@ -43,7 +44,8 @@ function write(
   scope: string,
   update: (
     current: readonly MobileNativeChatOfflineSend[]
-  ) => readonly MobileNativeChatOfflineSend[]
+  ) => readonly MobileNativeChatOfflineSend[],
+  persist = true
 ): void {
   const current = queues.get(scope) ?? NO_SENDS
   const next = update(current)
@@ -57,7 +59,9 @@ function write(
   }
   listeners.forEach((listener) => listener())
   // Saved with the tab's chat draft, so a message queued before a kill comes back.
-  saveMobileNativeChatDraft(scope, 'immediate')
+  if (persist) {
+    saveMobileNativeChatDraft(scope, 'immediate')
+  }
 }
 
 export function mobileNativeChatOfflineSendScopes(): string[] {
@@ -72,7 +76,7 @@ export function readMobileNativeChatOfflineSends(
 
 export function queueMobileNativeChatOfflineSend(
   scope: string,
-  send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq'>
+  send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq' | 'editKey'>
 ): void {
   write(scope, (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }])
 }
@@ -146,17 +150,66 @@ export function savedMobileNativeChatOfflineSends(
   )
 }
 
-export function beginMobileNativeChatOfflineSend(scope: string, id: string): boolean {
-  let started = false
-  write(scope, (current) => {
-    const queued = current.find((send) => send.id === id)
-    if (!queued || current.some((send) => send.sending)) {
-      return current
-    }
-    started = true
-    return current.map((send) => (send === queued ? { ...send, sending: true as const } : send))
-  })
-  return started
+export function beginMobileNativeChatOfflineEdit(
+  scope: string,
+  id: string,
+  editKey: string
+): MobileNativeChatOfflineSend | undefined {
+  const sends = readMobileNativeChatOfflineSends(scope)
+  const queued = sends.find((send) => send.id === id)
+  if (!queued || queued.sending || queued.goal || sends.some((send) => send.editKey)) {
+    return undefined
+  }
+  write(
+    scope,
+    (current) => current.map((send) => (send === queued ? { ...send, editKey } : send)),
+    false
+  )
+  return queued
+}
+
+type OfflineEditBody = Pick<
+  MobileNativeChatOfflineSend,
+  'text' | 'images' | 'files' | 'skills' | 'skillOrigin'
+>
+
+export function finishMobileNativeChatOfflineEdit(
+  scope: string,
+  editKey: string,
+  body?: OfflineEditBody
+): boolean {
+  const queued = readMobileNativeChatOfflineSends(scope).find((send) => send.editKey === editKey)
+  if (!queued) {
+    return false
+  }
+  const { editKey: _editKey, ...send } = queued
+  write(
+    scope,
+    (current) => current.map((row) => (row === queued ? { ...send, ...body } : row)),
+    body !== undefined
+  )
+  return true
+}
+
+export function beginMobileNativeChatOfflineSend(
+  scope: string,
+  id: string,
+  manual: boolean
+): MobileNativeChatOfflineSend | undefined {
+  const sends = readMobileNativeChatOfflineSends(scope)
+  const queued = sends.find((send) => send.id === id)
+  if (
+    !queued ||
+    queued.editKey ||
+    (!manual && (queued.paused || sends[0] !== queued)) ||
+    sends.some((send) => send.sending)
+  ) {
+    return undefined
+  }
+  write(scope, (current) =>
+    current.map((send) => (send === queued ? { ...send, sending: true as const } : send))
+  )
+  return queued
 }
 
 /** A sent message leaves; one that didn't go stays in its place, paused. */

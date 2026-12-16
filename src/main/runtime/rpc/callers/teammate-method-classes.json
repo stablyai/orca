@@ -1346,6 +1346,11 @@
     "workspaceCleanup.scan",
     "workspaceCleanup.scanStream",
     "workspacePorts.probePage",
+    "workspaceSpace.analyze",
+    "workspaceSpace.analyzeStream",
+    "workspaceSpace.cancel",
+    "workspaceSpace.getCachedAnalysis",
+    "workspaceSpace.getAnalysisPage",
     "worktree.persistSortOrder",
     "worktree.releaseBotHome",
     "worktree.resolveCallerParent"

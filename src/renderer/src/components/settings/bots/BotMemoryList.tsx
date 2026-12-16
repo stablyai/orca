@@ -3,7 +3,11 @@ import { ArrowUpRight, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
+import {
+  SETTINGS_INSET_ROW_RULES,
+  SettingsInsetGroup
+} from '@/components/bots/settings-view/BotSettingsRows'
+import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -260,58 +264,65 @@ export function BotMemoryList({
             {t('settings.bots.memoryEmpty', 'No facts saved yet.')}
           </p>
         ) : null}
-        {facts.map((fact) =>
-          edited?.line === fact.line ? (
-            <div key={fact.line} data-inset-row="">
-              {editor}
-            </div>
-          ) : (
-            <div
-              key={fact.line}
-              data-inset-row=""
-              className="group relative px-3 py-2 transition-colors hover:bg-accent/50"
-            >
-              <button
-                type="button"
-                className="block w-full text-left text-[13px] leading-[18.5px] text-foreground focus-visible:outline-none"
-                onClick={() => openEdit(fact)}
+        <SettingsGroupScrollRows
+          rowCount={facts.length}
+          label={t('settings.bots.memory', 'Memory')}
+          inset
+          rowsClassName={SETTINGS_INSET_ROW_RULES}
+        >
+          {facts.map((fact) =>
+            edited?.line === fact.line ? (
+              <div key={fact.line} data-inset-row="">
+                {editor}
+              </div>
+            ) : (
+              <div
+                key={fact.line}
+                data-inset-row=""
+                className="group relative px-3 py-2 transition-colors hover:bg-accent/50"
               >
-                {fact.text}
-              </button>
-              {fact.date || fact.source ? (
-                <div className="mt-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
-                  {fact.date ? (
-                    <span className="shrink-0 tabular-nums">{shortDate(fact.date)}</span>
-                  ) : null}
-                  {fact.date && fact.source ? <span aria-hidden>·</span> : null}
-                  {fact.source ? <FactSource source={fact.source} /> : null}
-                </div>
-              ) : null}
-              <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-0.5 rounded-md bg-sidebar/90 pl-1.5 opacity-0 motion-safe:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_150ms_step-end] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-focus-within:backdrop-blur-xs motion-safe:group-focus-within:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms] group-hover:pointer-events-auto group-hover:opacity-100 group-hover:backdrop-blur-xs motion-safe:group-hover:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms]">
-                <Button
+                <button
                   type="button"
-                  variant="muted-field-icon"
-                  size="icon-xs"
-                  aria-label={editLabel}
-                  title={editLabel}
+                  className="block w-full text-left text-[13px] leading-[18.5px] text-foreground focus-visible:outline-none"
                   onClick={() => openEdit(fact)}
                 >
-                  <Pencil className="size-3" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost-destructive"
-                  size="icon-xs"
-                  aria-label={forgetLabel}
-                  title={forgetLabel}
-                  onClick={() => void run(() => edits.forget(fact.text))}
-                >
-                  <Trash2 className="size-3" />
-                </Button>
+                  {fact.text}
+                </button>
+                {fact.date || fact.source ? (
+                  <div className="mt-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
+                    {fact.date ? (
+                      <span className="shrink-0 tabular-nums">{shortDate(fact.date)}</span>
+                    ) : null}
+                    {fact.date && fact.source ? <span aria-hidden>·</span> : null}
+                    {fact.source ? <FactSource source={fact.source} /> : null}
+                  </div>
+                ) : null}
+                <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-0.5 rounded-md bg-sidebar/90 pl-1.5 opacity-0 motion-safe:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_150ms_step-end] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-focus-within:backdrop-blur-xs motion-safe:group-focus-within:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms] group-hover:pointer-events-auto group-hover:opacity-100 group-hover:backdrop-blur-xs motion-safe:group-hover:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms]">
+                  <Button
+                    type="button"
+                    variant="muted-field-icon"
+                    size="icon-xs"
+                    aria-label={editLabel}
+                    title={editLabel}
+                    onClick={() => openEdit(fact)}
+                  >
+                    <Pencil className="size-3" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost-destructive"
+                    size="icon-xs"
+                    aria-label={forgetLabel}
+                    title={forgetLabel}
+                    onClick={() => void run(() => edits.forget(fact.text))}
+                  >
+                    <Trash2 className="size-3" />
+                  </Button>
+                </div>
               </div>
-            </div>
-          )
-        )}
+            )
+          )}
+        </SettingsGroupScrollRows>
       </SettingsInsetGroup>
     </div>
   )
