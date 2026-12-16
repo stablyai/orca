@@ -224,6 +224,14 @@ export function registerPluginHandlers(
     )
   })
 
+  ipc.handle('plugins:desktopCommandMenu', async (event, args: unknown) => {
+    const { pluginKey, commandId } = invokeCommandArgsSchema.parse(args)
+    if (event.senderFrame !== event.sender.mainFrame || !pluginService.desktopCommands) {
+      throw new Error('Desktop commands unavailable')
+    }
+    await pluginService.desktopCommands.menu(event.sender.id, pluginKey, commandId)
+  })
+
   ipc.handle('plugins:invokeCommand', async (_event, args: unknown) => {
     // Why before whenReady: the caller's deadline started when it asked, not when plugins loaded.
     const askedAt = Date.now()

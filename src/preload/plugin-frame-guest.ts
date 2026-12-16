@@ -14,10 +14,11 @@ import {
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'sendToHost' | 'on'>
+  ipcRenderer: Pick<IpcRenderer, 'sendToHost' | 'send' | 'on'>
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
 
+const floating = process.argv.includes('--orca-floating-plugin')
 const admitSend = createPluginFrameSendBudget()
 const gestures = createPluginFrameGestureTracker()
 let receiver: ((message: unknown) => void) | null = null
@@ -30,7 +31,7 @@ window.addEventListener(
   (event) => {
     gestures.note(event)
     // Why its own channel: the page can post any envelope, so a save chord counts only from here.
-    if (event.isTrusted && !event.repeat && (event.metaKey || event.ctrlKey)) {
+    if (!floating && event.isTrusted && !event.repeat && (event.metaKey || event.ctrlKey)) {
       ipcRenderer.sendToHost(PRELOAD_PLUGIN_FRAME_KEY_CHANNEL, {
         key: String(event.key).slice(0, 64),
         code: String(event.code).slice(0, 64),
@@ -79,6 +80,10 @@ if (process.isMainFrame && document.contentType === 'text/html') {
         const refusal = admitSend(message)
         if (refusal) {
           refuse(message, refusal)
+          return
+        }
+        if (floating) {
+          ipcRenderer.send(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, message)
           return
         }
         ipcRenderer.sendToHost(PRELOAD_PLUGIN_FRAME_IPC_CHANNEL, message, {

@@ -31,7 +31,7 @@ export type ComputerSidecarMethod =
 
 type ComputerSidecarRequest = {
   id: number
-  method: ComputerSidecarMethod
+  method: ComputerSidecarMethod | 'desktopPick'
   params: unknown
 }
 
@@ -93,8 +93,17 @@ export class ComputerSidecarProcess {
     return result
   }
 
-  private async send(method: ComputerSidecarMethod, params: unknown): Promise<unknown> {
+  pick(requester: string, signal: AbortSignal): Promise<unknown> {
+    return this.send('desktopPick', { requester }, signal)
+  }
+
+  private async send(
+    method: ComputerSidecarRequest['method'],
+    params: unknown,
+    signal?: AbortSignal
+  ): Promise<unknown> {
     const child = await this.ensureStarted()
+    signal?.throwIfAborted()
     if (!child.send) {
       const error = new RuntimeClientError(
         'accessibility_error',

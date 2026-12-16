@@ -135,6 +135,10 @@ export async function executePluginHostCall(
       }
     }
     await auditMutation('ok').catch(() => undefined)
+    if (input.method === 'desktop.pick') {
+      scope.assertActive()
+      scope.signal?.throwIfAborted()
+    }
     return { ok: true, value: validated.value }
   } catch (error) {
     await auditMutation('error').catch(() => undefined)

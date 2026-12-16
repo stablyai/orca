@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
@@ -33,9 +34,11 @@ function resultPreview(result: unknown): string | null {
 /** Runs one plugin command the same way the palette does, and says what happened. Built-in
  *  actions leave Settings first, since they act on the app behind it. */
 export function PluginContributionActionCommand({
+  desktop = false,
   command,
   unavailableReason
 }: {
+  desktop?: boolean
   command: ActivePluginCommand
   /** Set when the command can't run right now; the button stays visible but off. */
   unavailableReason: string | null
@@ -78,20 +81,42 @@ export function PluginContributionActionCommand({
       setRunning(false)
     }
   }
+  const menu = desktop && !isWebClientLocation() ? window.api.plugins.desktopCommandMenu : undefined
   return (
-    <Button
-      variant="outline"
-      size="xs"
-      disabled={running || unavailableReason !== null}
-      title={unavailableReason ?? undefined}
-      aria-label={t(
-        'auto.components.settings.PluginContributionActionCommand.runName',
-        'Run {{value0}}',
-        { value0: command.title }
-      )}
-      onClick={() => void run()}
-    >
-      {t('auto.components.settings.PluginContributionActionCommand.run', 'Run')}
-    </Button>
+    <>
+      {menu &&
+      command.handler.type === 'worker' &&
+      command.context === 'global' &&
+      !command.replaces ? (
+        <Button
+          variant="outline"
+          size="xs"
+          disabled={running}
+          onClick={() => {
+            void menu({ pluginKey: command.pluginKey, commandId: command.id }).catch(() =>
+              toast.error(
+                t('plugins.desktop.local', 'Desktop commands require a local Mac workspace')
+              )
+            )
+          }}
+        >
+          {t('plugins.desktop.menu', 'Desktop…')}
+        </Button>
+      ) : null}
+      <Button
+        variant="outline"
+        size="xs"
+        disabled={running || unavailableReason !== null}
+        title={unavailableReason ?? undefined}
+        aria-label={t(
+          'auto.components.settings.PluginContributionActionCommand.runName',
+          'Run {{value0}}',
+          { value0: command.title }
+        )}
+        onClick={() => void run()}
+      >
+        {t('auto.components.settings.PluginContributionActionCommand.run', 'Run')}
+      </Button>
+    </>
   )
 }

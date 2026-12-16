@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <style>
+      body {
+        display: grid;
+        gap: 12px;
+        margin: 16px;
+        color-scheme: light dark;
+        font: 14px var(--orca-font-sans, sans-serif);
+        background: var(--orca-background, Canvas);
+        color: var(--orca-foreground, CanvasText);
+      }
+      textarea,
+      button {
+        padding: 8px;
+        background: var(--orca-input, Canvas);
+        color: inherit;
+        border: 1px solid var(--orca-border, GrayText);
+        border-radius: var(--orca-radius, 6px);
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+        background: var(--orca-primary, Highlight);
+        color: var(--orca-primary-foreground, HighlightText);
+      }
+      img {
+        max-width: 100%;
+        max-height: 160px;
+      }
+      output {
+        color: var(--orca-muted-foreground, GrayText);
+      }
+    </style>
+    <strong>Selection draft</strong>
+    <img hidden alt="Selected area" />
+    <textarea
+      rows="6"
+      maxlength="4096"
+      aria-label="Report"
+      placeholder="Describe what went wrong"
+    ></textarea>
+    <button>Send to demo worker</button>
+    <output>Local demo. Nothing leaves this Mac.</output>
+    <script>
+      const report = document.querySelector('textarea')
+      const preview = document.querySelector('img')
+      const statusLine = document.querySelector('output')
+      async function take() {
+        const draft = await orca.plugin.request('draft.take')
+        if (!draft) return
+        preview.hidden = draft.kind !== 'image'
+        if (preview.hidden) {
+          preview.removeAttribute('src')
+        } else {
+          preview.src = 'data:image/png;base64,' + draft.png
+        }
+        report.value = draft.kind === 'text' ? draft.text : ''
+      }
+      orca.plugin.on('draft.available', take)
+      void take()
+      document.querySelector('button').onclick = async () => {
+        if (!report.value.trim() || report.value.length > 4096) {
+          statusLine.textContent = 'Enter a report of up to 4096 characters.'
+          return
+        }
+        const result = await orca.plugin.request('draft.send', { question: report.value })
+        if (result.received) {
+          report.value = ''
+          preview.removeAttribute('src')
+          preview.hidden = true
+          statusLine.textContent = 'Report text received locally. The image stayed in the preview.'
+        }
+      }
+    </script>
+  </body>
+</html>

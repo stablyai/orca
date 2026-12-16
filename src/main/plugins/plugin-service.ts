@@ -1,3 +1,4 @@
+import type { PluginDesktopController } from './workers/host-api/plugin-host-desktop-bindings'
 import type { PluginEventName } from '../../shared/plugins/contributions/plugin-event-contribution'
 import {
   capabilityKinds,
@@ -52,6 +53,7 @@ import type { PluginEventDeliveryContext } from './events/plugin-event-delivery'
 import { PluginInstallationState } from './installation/plugin-installation-state'
 
 export class PluginService {
+  desktopCommands?: PluginDesktopController
   readonly options: PluginServiceOptions
   private readonly audit: PluginAuditLog
   private readonly workerController: LazyPluginWorkerController
@@ -59,7 +61,7 @@ export class PluginService {
   readonly contentPacks: ReturnType<typeof createPluginContentPacks>
   readonly panels: LazyPluginPanelController
   readonly panelBridge: LazyPluginPanelBridge
-  private readonly hostCall: PluginServiceHostCall
+  readonly executeHostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
   private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
@@ -71,7 +73,7 @@ export class PluginService {
   private readonly reconciled: PluginReconciledRevisions
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
-    deactivate: (pluginKey) => this.workerController.deactivate(pluginKey),
+    deactivate: (pluginKey) => this.deactivatePlugin(pluginKey),
     notifyChanged: () => this.notifyChanged(false)
   })
 
@@ -90,7 +92,7 @@ export class PluginService {
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'warn'),
       runtimeDelegate: () => this.runtimeDelegate
     })
-    this.hostCall = createPluginServiceHostCall((pluginKey, caller) =>
+    this.executeHostCall = createPluginServiceHostCall((pluginKey, caller) =>
       resolvePluginServiceHostCallPolicy({
         pluginKey,
         caller,
@@ -107,8 +109,7 @@ export class PluginService {
     this.panels = new LazyPluginPanelController({
       resolveApprovedPlugin: resolveApproved,
       contentVerifier: this.contentVerifier,
-      executeHostCall: (pluginKey, method, params, surface, caller) =>
-        this.executeHostCall(pluginKey, method, params, surface, caller),
+      executeHostCall: this.executeHostCall,
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'error'),
       onSessionClosed: (panelId) => this.panelBridge.close(panelId)
     })
@@ -282,10 +283,6 @@ export class PluginService {
     return plugin ? capabilityKinds(plugin.manifest.capabilities) : null
   }
 
-  readonly executeHostCall = (
-    ...args: Parameters<PluginServiceHostCall>
-  ): ReturnType<PluginServiceHostCall> => this.hostCall(...args)
-
   invokeCommand(pluginKey: string, commandId: string, args?: unknown, startBy?: number) {
     const [plugin, workers] = [this.findApprovedPlugin(pluginKey), this.workerController]
     return invokePluginWorkerCommand(pluginKey, plugin, workers, commandId, args, startBy)
@@ -318,6 +315,7 @@ export class PluginService {
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 
   async deactivatePlugin(pluginKey: string): Promise<void> {
+    this.desktopCommands?.revoke(pluginKey)
     await this.workerController.deactivate(pluginKey)
     this.notifyChanged(false)
   }
@@ -340,6 +338,7 @@ export class PluginService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.desktopCommands?.dispose()
     this.housekeeping.dispose()
     this.panels.dispose()
     this.panelBridge.dispose()

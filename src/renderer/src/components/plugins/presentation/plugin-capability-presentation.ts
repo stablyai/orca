@@ -91,6 +91,12 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.automationWrite',
         PLUGIN_CAPABILITY_DESCRIPTIONS['automation:write']
       )
+    case 'desktop:shortcut':
+      return t('plugins.desktop.shortcut', PLUGIN_CAPABILITY_DESCRIPTIONS['desktop:shortcut'])
+    case 'desktop:pick':
+      return t('plugins.desktop.pick', PLUGIN_CAPABILITY_DESCRIPTIONS['desktop:pick'])
+    case 'desktop:panel':
+      return t('plugins.desktop.panel', PLUGIN_CAPABILITY_DESCRIPTIONS['desktop:panel'])
     case 'history:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',

@@ -11,6 +11,7 @@ import {
   GitBranch,
   GitBranchPlus,
   History,
+  Monitor,
   KeyRound,
   Palette,
   ScrollText,
@@ -38,6 +39,9 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'appearance:write': Palette,
   'automation:read': Workflow,
   'automation:write': Workflow,
+  'desktop:shortcut': Monitor,
+  'desktop:pick': Monitor,
+  'desktop:panel': Monitor,
   'history:read': History
 }
 
@@ -47,7 +51,13 @@ export function pluginCapabilityIcon(kind: string): LucideIcon {
   return CAPABILITY_ICONS[kind] ?? ShieldCheck
 }
 
-type PluginAccessArea = 'workspaces' | 'agents' | 'terminals' | 'automations' | 'history'
+type PluginAccessArea =
+  | 'workspaces'
+  | 'agents'
+  | 'terminals'
+  | 'automations'
+  | 'history'
+  | 'desktop'
 type PluginAccessAreaTag = { key: string; icon: LucideIcon; label: string }
 
 const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' | 'data'> = {
@@ -60,6 +70,9 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'terminal:read': 'terminals',
   'automation:read': 'automations',
   'automation:write': 'automations',
+  'desktop:shortcut': 'desktop',
+  'desktop:pick': 'desktop',
+  'desktop:panel': 'desktop',
   'history:read': 'history',
   'appearance:write': 'appearance',
   'notifications:show': 'notifications',
@@ -90,6 +103,8 @@ function areaTag(area: (typeof AREA_OF)[string], t: Translate): Omit<PluginAcces
         icon: Workflow,
         label: t('auto.components.settings.PluginInstallConsent.area.automations', 'Automations')
       }
+    case 'desktop':
+      return { icon: Monitor, label: t('plugins.desktop.area', 'Desktop') }
     case 'history':
       return {
         icon: History,
@@ -128,6 +143,7 @@ export function pluginAccessAreaTags(
     'agents',
     'terminals',
     'automations',
+    'desktop',
     'history',
     'appearance',
     'notifications',
