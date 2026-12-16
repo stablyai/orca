@@ -168,8 +168,9 @@ export function BotWorkerHistory({ bot }: { bot: Bot }): React.JSX.Element {
                     {t('bots.history.retries', 'Retries {{count}}', { count: retries })}
                   </span>
                   <span className="block text-2xs">
-                    {last.attempt.observedModel || unknown} · {t('bots.history.effort', 'Effort')}{' '}
-                    {last.attempt.observedEffort || unknown}
+                    {last.attempt.providerReportedModel || unknown} ·{' '}
+                    {t('bots.history.effort', 'Effort')}{' '}
+                    {last.attempt.providerReportedEffort || unknown}
                   </span>
                 </summary>
                 {partial ? (
@@ -207,9 +208,15 @@ export function BotWorkerHistory({ bot }: { bot: Bot }): React.JSX.Element {
                         {t('bots.history.launch', 'Launch')} · {a.launchModel || unknown} ·{' '}
                         {a.launchEffort || unknown}
                       </div>
+                      {a.admittedModel || a.admittedEffort ? (
+                        <div>
+                          {t('bots.history.admitted', 'Admitted by host')} ·{' '}
+                          {a.admittedModel || unknown} · {a.admittedEffort || unknown}
+                        </div>
+                      ) : null}
                       <div>
                         {t('bots.history.observed', 'Reported model / effort')} ·{' '}
-                        {a.observedModel || unknown} · {a.observedEffort || unknown}
+                        {a.providerReportedModel || unknown} · {a.providerReportedEffort || unknown}
                       </div>
                       {worker.summary ? (
                         <p className="text-muted-foreground">{worker.summary}</p>

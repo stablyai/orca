@@ -64,8 +64,10 @@ const workerSchema = lazyZodSchema(() =>
         requestedEffort: z.string().optional(),
         launchModel: z.string().optional(),
         launchEffort: z.string().optional(),
-        observedModel: z.string().optional(),
-        observedEffort: z.string().optional()
+        admittedModel: z.string().optional(),
+        admittedEffort: z.string().optional(),
+        providerReportedModel: z.string().optional(),
+        providerReportedEffort: z.string().optional()
       })
     ),
     title: z.string(),

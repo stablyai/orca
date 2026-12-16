@@ -15,8 +15,10 @@ export type BotWorkerAttempt = {
   requestedEffort?: string
   launchModel?: string
   launchEffort?: string
-  observedModel?: string
-  observedEffort?: string
+  admittedModel?: string
+  admittedEffort?: string
+  providerReportedModel?: string
+  providerReportedEffort?: string
 }
 
 export type BotChatTreeWorker = {

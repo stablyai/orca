@@ -130,7 +130,10 @@ export function sessionWorkerIsWorking(
 }
 
 /** A worker report is stored as JSON; its body (else its short subject) is the readable result. */
-export function workerResultSummary(result: string): string | null {
+export function workerResultSummary(
+  result: string,
+  redact: (text: string) => string = (text) => text
+): string | null {
   let text = result
   try {
     const parsed: unknown = JSON.parse(result)
@@ -143,6 +146,9 @@ export function workerResultSummary(result: string): string | null {
   } catch {
     // A plain-text result is its own summary.
   }
-  const clipped = sliceAtCodeUnitLimit(text.trim(), ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
+  const clipped = sliceAtCodeUnitLimit(
+    redact(text).trim(),
+    ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX
+  )
   return clipped || null
 }

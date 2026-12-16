@@ -37,8 +37,8 @@ export function workerLaunchSelections(json: string) {
     requestedEffort: requested?.effort,
     launchModel: settings?.configured?.model,
     launchEffort: settings?.configured?.effort,
-    observedModel: settings?.runtime?.model,
-    observedEffort: settings?.runtime?.effort
+    admittedModel: settings?.runtime?.model,
+    admittedEffort: settings?.runtime?.effort
   }
 }
 

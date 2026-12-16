@@ -54,7 +54,7 @@ export function workerHistory(
         return []
       }
       if (last.attempt.outcome === 'completed') {
-        const model = last.attempt.observedModel
+        const model = last.attempt.providerReportedModel
         split.set(model, (split.get(model) ?? 0) + 1)
         completed++
       }

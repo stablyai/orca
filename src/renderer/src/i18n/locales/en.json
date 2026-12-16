@@ -34628,7 +34628,8 @@
       "open": "Open worker",
       "requested": "Requested",
       "launch": "Launch",
-      "observed": "Reported model / effort"
+      "observed": "Reported model / effort",
+      "admitted": "Admitted by host"
     }
   },
   "plugins": {

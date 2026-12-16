@@ -4,12 +4,17 @@ import {
   botChatTreeDispatchWorker,
   type BotChatHostTree
 } from '../../shared/bots/bot-chat-tree-model'
-import { workerResultSummary } from '../../shared/orchestration-session-workers'
+import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
+import {
+  workerResultSummary,
+  type OrchestrationSessionWorker
+} from '../../shared/orchestration-session-workers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { ownsTurnFailure } from '../runtime/orchestration/db/dispatch-context/dispatch-worker-result'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { workerLaunchSelections } from '../runtime/orchestration/workers/launch/worker-launch-observation'
+import { redactFailure } from '../runtime/orchestration/workers/turn-stops/worker-turn-stop-wording'
+import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
 import type { BotChatTreeParts } from './bot-chat-tree-host'
 
 /** Read just this bot's recent settled dispatches, independently of the Chats tab's per-chat page. */
@@ -30,6 +35,10 @@ export async function readBotWorkerHistory(
         dispatchIds: recent.map(({ dispatch }) => dispatch.id)
       }
     )
+    const workers = await readDispatchWorkers(runtime, [...batch.workerDispatches.keys()], {
+      prefetched: batch
+    }).catch((): OrchestrationSessionWorker[] => [])
+    const locations = new Map(workers.map((worker) => [worker.dispatchId, worker] as const))
     for (const entry of recent) {
       const { dispatch, chatId } = entry
       const row = batch.dispatches.get(dispatch.id)
@@ -40,17 +49,28 @@ export async function readBotWorkerHistory(
       const startedAt = Date.parse(exposeUtcTimestamp(row.dispatched_at ?? row.created_at) ?? '')
       const handle = worker?.agent_terminal_handle ?? row.assignee_handle
       const failed = dispatch.failed
+      const location = locations.get(dispatch.id)
+      const summary =
+        failed && row.last_failure ? workerResultSummary(row.last_failure, redactFailure) : null
       const rows = byChat.get(chatId) ?? []
       rows.push({
         ...botChatTreeDispatchWorker(entry, undefined),
+        ...(location
+          ? {
+              host: location.host,
+              ...(location.hostEnvironmentId
+                ? { hostId: toRuntimeExecutionHostId(location.hostEnvironmentId) }
+                : {}),
+              ...(location.worktreeId ? { worktreeId: location.worktreeId } : {}),
+              ...(location.paneKey ? { paneKey: location.paneKey } : {})
+            }
+          : {}),
         title: clipActivityTitle(
           batch.taskTitles?.get(row.task_id) || dispatch.title || row.task_id
         ),
         startedAt: Number.isFinite(startedAt) ? startedAt : dispatch.at,
         ...(failed && !handle ? { neverStarted: true } : {}),
-        ...(failed && ownsTurnFailure(row.last_failure) && row.last_failure
-          ? { summary: workerResultSummary(row.last_failure) ?? undefined }
-          : {}),
+        ...(summary ? { summary } : {}),
         attempt: {
           taskId: row.task_id,
           retryOf: row.retry_of_dispatch_id ?? undefined,
