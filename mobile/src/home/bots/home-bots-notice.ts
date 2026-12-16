@@ -43,6 +43,10 @@ export function homeBotsNotice(
       if (entry.answer.kind !== 'bots' || !entry.answer.enabled) {
         return []
       }
+      // A server can accept new bots even when its paired desktop is too old to relay creation.
+      if (entry.mode === 'live' && entry.answer.takesCreate) {
+        return []
+      }
       return [
         {
           key: entry.key,
