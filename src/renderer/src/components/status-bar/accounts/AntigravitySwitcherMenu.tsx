@@ -216,6 +216,11 @@ function AntigravitySwitcherForOwner({
         try {
           const previous = state
           const startedAt = captureSequence()
+          // Load in parallel with the switch RPC and contain chunk errors so a succeeded switch is never reported as failed.
+          const sessionsPromise = loadAntigravityAccountSwitchSessions().catch((error: unknown) => {
+            console.error('Failed to load Antigravity account switch session handler:', error)
+            return null
+          })
           const next = await selectAntigravityAccount(
             owner.target,
             runtimeTarget,
@@ -223,10 +228,10 @@ function AntigravitySwitcherForOwner({
             readAntigravityRunningSessionsPolicy()
           )
           apply(next, startedAt)
-          const { handleRunningAntigravityTerminalsAfterSelect } =
-            await loadAntigravityAccountSwitchSessions()
+          const sessions = await sessionsPromise
           if (
-            handleRunningAntigravityTerminalsAfterSelect({
+            !sessions ||
+            sessions.handleRunningAntigravityTerminalsAfterSelect({
               owner: owner.target,
               target: runtimeTarget,
               previous,

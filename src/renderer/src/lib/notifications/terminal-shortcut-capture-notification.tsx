@@ -14,6 +14,7 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const STORAGE_PREFIX = 'orca.terminalShortcutCapturedNotice.'
 const NOTICE_DURATION_MS = 20_000
+const pendingNoticeActions = new Set<KeybindingActionId>()
 
 function hasShownNotice(actionId: KeybindingActionId): boolean {
   try {
@@ -54,10 +55,10 @@ export function showTerminalShortcutCaptureNotification({
   if (!definition || !isKeybindingPotentialTerminalConflict(definition)) {
     return
   }
-  if (hasShownNotice(actionId)) {
+  if (hasShownNotice(actionId) || pendingNoticeActions.has(actionId)) {
     return
   }
-  markNoticeShown(actionId)
+  pendingNoticeActions.add(actionId)
 
   const bindingLabel = formatKeybindingList(
     getEffectiveKeybindingsForAction(actionId, platform, keybindings),
@@ -68,11 +69,15 @@ export function showTerminalShortcutCaptureNotification({
     reloadKey: 'keybinding-title-copy',
     canRecover: () => false
   })
-    .then(({ localizedKeybindingTitle }) =>
+    .then(({ localizedKeybindingTitle }) => {
+      markNoticeShown(actionId)
       showNotice(`${localizedKeybindingTitle(definition)} (${bindingLabel})`)
-    )
+    })
     .catch((error: unknown) => {
       console.error('Failed to show the terminal shortcut notice:', error)
+    })
+    .finally(() => {
+      pendingNoticeActions.delete(actionId)
     })
 }
 
