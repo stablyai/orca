@@ -34,7 +34,10 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
-import { readBotTurnPromptCache } from '../bot-turn-usage/bot-turn-usage-store'
+import {
+  readBotTurnLastEndedAt,
+  readBotTurnPromptCache
+} from '../bot-turn-usage/bot-turn-usage-store'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -71,6 +74,7 @@ const IN_PLACE: {
   workerDispatchUsage: () => {
     throw new Error('workerDispatchUsage needs an orchestration database file')
   },
+  botTurnLastEndedAt: (connection, args) => readBotTurnLastEndedAt(connection, args),
   botTurnPromptCache: (connection, args) => readBotTurnPromptCache(connection, args),
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
