@@ -317,6 +317,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'automation.create': CALLERS_1,
   'automation.delete': CALLERS_10,
   'automation.list': CALLERS_5,
+  'automation.promptCacheStats': CALLERS_0,
   'automation.rerun': CALLERS_12,
   'automation.runNow': CALLERS_10,
   'automation.runs': CALLERS_10,

@@ -75,6 +75,7 @@ export type UsageOverviewModel = {
   activeDays: number
   estimatedCostUsd: number | null
   hasPartialCost: boolean
+  /** Cache reads and writes as a share of prompt tokens (new input plus cache), never of output. */
   cacheShare: number | null
   daily: UsageOverviewDailyPoint[]
   loadedRanges: Pick<UsageSummary, 'range' | 'rangeStartDay'>[]
