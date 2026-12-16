@@ -8,6 +8,7 @@ export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024
 
 export type McpAppModelContextUpdate = {
   itemId: string
+  legacyRow?: string
   server: string
   tool: string
   text: string
@@ -16,11 +17,12 @@ export type McpAppModelContextUpdate = {
 class McpAppModelContext {
   private readonly latest = new Map<
     string,
-    { id: string; raw: string; quoted: string; writers: number }
+    { id: string; legacyRow?: string; raw: string; quoted: string; writers: number }
   >()
 
-  inspect(itemId: string, removeIf?: string): McpAppContextInspection {
-    const entry = this.latest.get(itemId)
+  inspect(itemId: string, removeIf?: string, legacyRow?: string): McpAppContextInspection {
+    const saved = this.latest.get(itemId)
+    const entry = saved?.legacyRow === legacyRow ? saved : undefined
     if (removeIf !== undefined) {
       if (!entry || entry.id !== removeIf || entry.writers > 0) {
         return 'not-removed'
@@ -32,7 +34,7 @@ class McpAppModelContext {
   }
 
   /** Replaces this app's context; empty text clears it. */
-  set({ itemId, server, tool, text }: McpAppModelContextUpdate): void {
+  set({ itemId, legacyRow, server, tool, text }: McpAppModelContextUpdate): void {
     this.latest.delete(itemId)
     if (text.trim() === '') {
       return
@@ -42,6 +44,7 @@ class McpAppModelContext {
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
     this.latest.set(itemId, {
       id: randomUUID(),
+      legacyRow,
       writers: 0,
       raw: text,
       quoted: `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
@@ -52,6 +55,10 @@ class McpAppModelContext {
       }
       this.latest.delete(oldest)
     }
+  }
+
+  discard(itemId: string): void {
+    this.latest.delete(itemId)
   }
 
   empty(): boolean {
@@ -118,11 +125,12 @@ export function setMcpAppModelContext(sessionId: string, update: McpAppModelCont
 export function inspectMcpAppModelContext(
   sessionId: string,
   itemId: string,
-  removeIf?: string
+  removeIf?: string,
+  legacyRow?: string
 ): McpAppContextInspection {
   const context = contexts.get(sessionId)
   const text = context
-    ? context.inspect(itemId, removeIf)
+    ? context.inspect(itemId, removeIf, legacyRow)
     : removeIf === undefined
       ? null
       : 'not-removed'
@@ -131,6 +139,22 @@ export function inspectMcpAppModelContext(
   }
   return text
 }
+export function reconcileMcpAppContext(
+  sessionId: string,
+  changes: readonly { itemId: string }[]
+): void {
+  const context = contexts.get(sessionId)
+  if (!context) {
+    return
+  }
+  for (const { itemId } of changes) {
+    context.discard(itemId)
+  }
+  if (context.empty()) {
+    contexts.delete(sessionId)
+  }
+}
+
 export function dropMcpAppModelContext(sessionId: string): void {
   contexts.delete(sessionId)
 }

@@ -32,14 +32,18 @@ import {
 async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
   const host = await requireInstalledStructuredHost(ctx, sessionId, true)
   const item = await host.historyItem(sessionId, itemId)
-  return item?.body.kind === 'tool-call' ? journalMcpApp(item.body) : undefined
+  if (item?.body.kind !== 'tool-call') {
+    return undefined
+  }
+  const app = journalMcpApp(item.body)
+  return app && { ...app, legacyRow: JSON.stringify([item.sequence, item.revision]) }
 }
 
 async function appOfRow(
   ctx: RpcContext,
   sessionId: string,
   itemId: string
-): Promise<AgentJournalMcpApp | null> {
+): Promise<(AgentJournalMcpApp & { legacyRow: string }) | null> {
   const app = await capturedApp(ctx, sessionId, itemId)
   // Codex reuses item IDs. Never carry an approval or context across two views.
   return app && app.viewId === undefined && !app.previewState && !app.cancelled ? app : null
@@ -128,7 +132,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         if (inspect || removeIf !== undefined) {
           requireStructuredSessionHost(ctx, sessionId)
-          return inspectMcpAppModelContext(sessionId, itemId, removeIf)
+          return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.legacyRow)
         }
         const text = [
           ...(content ?? []).map((block) => block.text),
@@ -139,7 +143,18 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         }
         // Only agents that answer app requests carry the context into their turns.
         await agentOf(ctx, sessionId)
-        setMcpAppModelContext(sessionId, { itemId, server: app.server, tool: app.tool, text })
+        const current = await appOfRow(ctx, sessionId, itemId)
+        requireStructuredSessionHost(ctx, sessionId)
+        if (current?.legacyRow !== app.legacyRow) {
+          return notAnApp()
+        }
+        setMcpAppModelContext(sessionId, {
+          itemId,
+          legacyRow: app.legacyRow,
+          server: app.server,
+          tool: app.tool,
+          text
+        })
         return null
       }) satisfies Promise<AgentSessionMcpAppModelContextResult>
   }),
