@@ -143,6 +143,19 @@ describe('automation prompt cache summary', () => {
   })
 })
 
+describe('resumed runs after retention', () => {
+  it('keeps a run the collector saw continue a session as resumed once the first run is gone', () => {
+    const continued = {
+      ...usage('claude', 'session-a', { input: 2_000, read: 95_000, write: 3_000 })
+    }
+    const summary = summarizeAutomationRunUsage([
+      run('only-retained', 300, { ...continued, continuedSession: true })
+    ]).promptCache!
+    expect(summary.resumed.runs).toBe(1)
+    expect(summary.first.runs).toBe(0)
+  })
+})
+
 describe('automation list usage summary from another host', () => {
   it('keeps the usage totals but drops a malformed or impossible prompt cache summary', () => {
     const totals = {
