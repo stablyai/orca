@@ -1,3 +1,5 @@
+import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
+import { structuredTargetSelectionsEqual } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 
@@ -27,4 +29,47 @@ export function botChatPick(
   target: StructuredAgentSessionTargetSelection
 ): StructuredAgentSessionTargetSelection {
   return scope === 'home' ? { ...target, botChatOnly: true } : target
+}
+
+type Picked = StructuredAgentSessionTargetSelection
+export function planBotChatPick(
+  row: { scope: 'home' | 'group' | 'side'; active: string; current: { agent: string } },
+  before: Picked | null,
+  { agent, model, effort }: { agent: string; model?: string; effort?: string }
+) {
+  if (row.current.agent === agent) {
+    return before ? botChatPick(row.scope, before) : null
+  }
+  if (row.active === agent) {
+    return null
+  }
+  const options = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+  return botChatPick(row.scope, { agent, ...(model || effort ? { options } : {}) })
+}
+
+// Only change writeback authority. Restaging via the provider would refilter saved options.
+export async function retainHomePick(
+  store: Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>,
+  session: string,
+  before: Picked,
+  stillCurrent: () => boolean
+) {
+  const record = store.getRecord(session)
+  if (!record || !structuredTargetSelectionsEqual(record.stagedTargetSelection, before)) {
+    return false
+  }
+  const targetSelection = botChatPick('home', before)
+  await store.updateRecord(
+    session,
+    { kind: 'staged-target-selection', targetSelection, now: Date.now() },
+    () => {
+      if (store.getRecord(session) !== record || !stillCurrent()) {
+        throw new Error('Home changed during provider switch')
+      }
+    }
+  )
+  return structuredTargetSelectionsEqual(
+    store.getRecord(session)?.stagedTargetSelection,
+    targetSelection
+  )
 }

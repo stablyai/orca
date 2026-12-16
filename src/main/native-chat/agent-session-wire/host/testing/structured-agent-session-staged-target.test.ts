@@ -1,6 +1,10 @@
 import { rm, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { botChatPick } from '../../../../bots/bot-provider-coordination'
+import {
+  botChatPick,
+  planBotChatPick,
+  retainHomePick
+} from '../../../../bots/bot-provider-coordination'
 import {
   beginBotSwitch,
   openBotSwitchJournal,
@@ -164,6 +168,29 @@ describe('staged target selection for non-composer wakes', () => {
     expect((await stageTarget(current, null, () => false)).ok).toBe(false)
     expect(current.store.getConversation(SESSION)?.stagedTargetSelection?.agent).toBe('codex')
   })
+
+  it.each([false, true])(
+    'retains an explicit Home model but only restores writeback on rollback (commit=%s)',
+    async (commit) => {
+      const current = await createIdleRig()
+      await openBotSwitchJournal(current.store, current.root, () => undefined)
+      expect((await stageTarget(current, AGY_PICK)).ok).toBe(true)
+      const planned = planBotChatPick(
+        { scope: 'home', active: 'claude', current: AGY_PICK },
+        AGY_PICK,
+        { agent: AGY_PICK.agent, model: 'new-default' }
+      )
+      const batch = await beginBotSwitch(current.store, 'bot', [
+        { session: SESSION, provider: 'claude', before: AGY_PICK, planned }
+      ])
+      expect(await retainHomePick(current.store, SESSION, AGY_PICK, () => true)).toBe(true)
+      await batch!.finish(commit)
+      await current.crashRestartHostFromDisk()
+      expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(
+        commit ? { ...AGY_PICK, botChatOnly: true } : AGY_PICK
+      )
+    }
+  )
 
   it.each([
     { echo: false, batch: false },

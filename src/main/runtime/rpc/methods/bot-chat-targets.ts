@@ -1,4 +1,9 @@
-import { botChatPick, withBotDefaults } from '../../../bots/bot-provider-coordination'
+import {
+  botChatPick,
+  planBotChatPick,
+  retainHomePick,
+  withBotDefaults
+} from '../../../bots/bot-provider-coordination'
 import { beginBotSwitch } from '../../../bots/bot-switch-journal'
 import { StaleBotSetupError } from '../../../bots/bot-controller-store'
 import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -108,17 +113,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
   }
   const entries = rows.map((row) => {
     const before = store.getRecord(row.id)?.stagedTargetSelection ?? null
-    const planned =
-      row.current.agent === agent
-        ? before
-        : row.active === agent
-          ? null
-          : botChatPick(row.scope, {
-              agent,
-              ...(model || effort
-                ? { options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) } }
-                : {})
-            })
+    const planned = planBotChatPick(row, before, change)
     return { session: row.id, provider: row.active, before, planned }
   })
   const host = requireStructuredSessionHost(ctx, sessionId)
@@ -131,7 +126,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
   const done: { before: Row; after: Row }[] = []
   let retainedOptions = 0
   try {
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
       const record = store.getRecord(row.id)
       if (!record) {
         return result('stale')
@@ -139,6 +134,17 @@ async function switchBot(ctx: RpcContext, change: Change) {
       if (row.current.agent === agent) {
         if ((model && model !== row.current.model) || (effort && effort !== row.current.effort)) {
           retainedOptions++
+        }
+        const { before, planned } = entries[index]
+        if (before && !before.botChatOnly && planned?.botChatOnly) {
+          const read = () => targets(ctx, row.id, bot.id)[0]
+          const current = () => read()?.revision === row.revision
+          const saved = await retainHomePick(host.deps.store, row.id, before, current)
+          const after = read()
+          if (!saved || !after || after.state !== 'idle') {
+            return result('stale')
+          }
+          done.push({ before: row, after })
         }
         continue
       }
