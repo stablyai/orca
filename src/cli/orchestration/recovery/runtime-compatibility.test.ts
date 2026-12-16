@@ -60,8 +60,17 @@ describe('withInvokedCliCommandInNextStep', () => {
         "Run `orca-ide computer get-app-state --app <app> --json --environment 'orca dev'` to see what the app shows now."
       )
       expect(
-        withInvokedCliCommandInNextStep("orca status --environment 'it'\\''orca dev' --json")
-      ).toBe("orca-ide status --environment 'it'\\''orca dev' --json")
+        withInvokedCliCommandInNextStep(
+          "Run `orca computer get-app-state --app <app> --json --environment 'run orca dev'` to see what the app shows now."
+        )
+      ).toBe(
+        "Run `orca-ide computer get-app-state --app <app> --json --environment 'run orca dev'` to see what the app shows now."
+      )
+      expect(
+        withInvokedCliCommandInNextStep(
+          "orca status --environment 'it'\\''$ orca `orca dev`' --json"
+        )
+      ).toBe("orca-ide status --environment 'it'\\''$ orca `orca dev`' --json")
       expect(
         withInvokedCliCommandInNextStep(
           "Do not re-run 'orca open' to recover, or check 'orca status --json'."
