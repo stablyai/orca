@@ -47,13 +47,20 @@ function sameDoneSegment(
   )
 }
 
-/** A restatement of one hook turn end: the newer row's content (reply text, verdict) wins, but an
+/** A restatement of one host-stamped turn end: the newer row's content (reply text, verdict) wins, but an
  *  agent the earlier row named is kept when the restatement omits it. */
 export function mergeSameHookEnd(
   earlier: AgentCompletionStatusSnapshot | null,
   next: AgentCompletionStatusSnapshot
 ): AgentCompletionStatusSnapshot {
-  if (!earlier || !sameDoneSegment(earlier, next) || earlier.turnEndedAt !== next.turnEndedAt) {
+  // Why: only a host turn-end stamp proves one end; stamp-less rows (older hosts, local agents)
+  // sharing a pinned state clock may be different turns, so their content must not mix.
+  if (
+    !earlier ||
+    !sameDoneSegment(earlier, next) ||
+    next.turnEndedAt === undefined ||
+    earlier.turnEndedAt !== next.turnEndedAt
+  ) {
     return next
   }
   const agentType = next.agentType ?? earlier.agentType

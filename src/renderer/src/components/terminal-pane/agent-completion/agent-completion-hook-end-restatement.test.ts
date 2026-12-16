@@ -124,4 +124,14 @@ describe('hook turn end restatements', () => {
       lastAssistantMessage: 'Second answer.'
     })
   })
+
+  it('stamp-less ends on a pinned state clock never mix their content', () => {
+    const h = createHarness()
+    h.observe(done({ turnEndedAt: undefined, lastAssistantMessage: 'First answer.' }))
+    vi.advanceTimersByTime(100)
+    h.observe(agentless({ turnEndedAt: undefined }))
+    vi.advanceTimersByTime(10_000)
+    expect(h.banners).toHaveLength(1)
+    expect(h.banners[0]!.status).not.toHaveProperty('lastAssistantMessage')
+  })
 })
