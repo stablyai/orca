@@ -169,8 +169,14 @@ export class TelegramTurnSlots {
     return this.ackReactions?.clear(botId, deliveryIds) ?? Promise.resolve()
   }
 
-  clearAckConversation(botId: string, externalId: string): Promise<void> {
-    return this.ackReactions?.clearConversation(botId, externalId) ?? Promise.resolve()
+  clearAckConversation(botId: string, externalId: string, oldestOnly = false): Promise<void> {
+    return this.ackReactions?.clearConversation(botId, externalId, oldestOnly) ?? Promise.resolve()
+  }
+
+  clearAckForTurnEnd(botId: string, externalId: string, deliveryId?: string): Promise<void> {
+    return deliveryId
+      ? this.clearAckDeliveries(botId, [deliveryId])
+      : this.clearAckConversation(botId, externalId, true)
   }
 
   clearBot(id?: string): void {

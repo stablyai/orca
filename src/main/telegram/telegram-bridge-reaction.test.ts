@@ -527,4 +527,93 @@ describe('Telegram acknowledgement reaction lifecycle', () => {
     expect(clearCalls()).toHaveLength(1)
     bridge.stopWatching()
   })
+
+  it('clears 👀 after no-journal fallback delivery even when the 10-minute status slot already expired', async () => {
+    const { fake, stateStore, client, bot, router } = await createHarness()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    let nowMs = FIXED_NOW_MS
+    let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
+    const seamStub: Pick<ExternalConversationSeam, 'watch' | 'send' | 'start' | 'linkedChat'> & {
+      receipts: { known: () => boolean }
+    } = {
+      receipts: { known: () => false },
+      watch: (_h, cb) => {
+        watchListener = cb
+        return () => {
+          watchListener = null
+        }
+      },
+      linkedChat: () => null,
+      send: async () => ({ outcome: 'accepted' as const }),
+      start: async (_h, key) => ({ conversation: key, initial: { outcome: 'accepted' as const } })
+    }
+    const bridge = new TelegramBridge({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double
+      seam: () => seamStub as unknown as ExternalConversationSeam,
+      host: () => ({}),
+      stateStore,
+      getClient: (id) => (id === BOT_ID ? client : null),
+      listConnectedBotIds: () => [BOT_ID],
+      getBotForTelegramId: () => bot,
+      now: () => nowMs
+    })
+
+    const routed = await router.routeUpdate(CRED, {
+      update_id: 103,
+      message: {
+        message_id: 42,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        date: Math.floor(FIXED_NOW_MS / 1000),
+        text: 'long fallback turn'
+      }
+    })
+    if (routed.kind === 'message') {
+      await bridge.dispatchInbound(routed)
+    }
+    const clearCalls = () =>
+      fake.recordedCalls.filter(
+        (c) =>
+          c.method === 'setMessageReaction' &&
+          c.body.message_id === 42 &&
+          Array.isArray(c.body.reaction) &&
+          c.body.reaction.length === 0
+      )
+
+    // Let the 10-minute status slot expire before the turn finishes.
+    nowMs += 11 * 60_000
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() =>
+      expect(fake.recordedCalls.some((c) => c.method === 'deleteMessage')).toBe(true)
+    )
+    expect(clearCalls()).toHaveLength(0)
+
+    watchListener!({
+      kind: 'turn-ended',
+      conversation: { source: 'telegram', externalId: EXT_ID },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      origin: 'delivery',
+      turnId: 1,
+      stopReason: 'success',
+      lastAssistantMessage: 'Fallback answer after 11 minutes.',
+      at: nowMs
+    })
+    await vi.waitFor(() => expect(clearCalls()).toHaveLength(1))
+    const sendIdx = fake.recordedCalls.findIndex(
+      (c) =>
+        c.method === 'sendMessage' &&
+        String(c.body.text ?? '').includes('Fallback answer after 11 minutes.')
+    )
+    const clearIdx = fake.recordedCalls.findIndex(
+      (c) =>
+        c.method === 'setMessageReaction' &&
+        c.body.message_id === 42 &&
+        Array.isArray(c.body.reaction) &&
+        c.body.reaction.length === 0
+    )
+    expect(sendIdx).toBeGreaterThan(-1)
+    expect(clearIdx).toBeGreaterThan(sendIdx)
+    bridge.stopWatching()
+  })
 })

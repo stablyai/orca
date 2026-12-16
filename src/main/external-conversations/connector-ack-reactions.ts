@@ -62,11 +62,12 @@ export class ConnectorAckReactions<T> {
     )
   }
 
-  clearConversation(accountId: string, externalId: string): Promise<void> {
+  clearConversation(accountId: string, externalId: string, oldestOnly = false): Promise<void> {
     const ids = [...this.pending.values()]
       .filter((e) => e.accountId === accountId && e.externalId === externalId)
       .map((e) => e.messageId)
-    return ids.length > 0 ? this.clear(accountId, ids) : Promise.resolve()
+    const toClear = oldestOnly ? ids.slice(0, 1) : ids
+    return toClear.length > 0 ? this.clear(accountId, toClear) : Promise.resolve()
   }
 
   forget(accountId?: string): void {

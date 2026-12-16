@@ -296,13 +296,14 @@ export class TelegramBridge {
           .catch(() => undefined)
       }
     } else if (event.kind === 'turn-ended') {
-      await handleTelegramTurnEndReply({
+      const fallbackDelivered = await handleTelegramTurnEndReply({
         client,
         stateStore: this.deps.stateStore,
         replyJournal: this.deps.replyJournal?.(),
         target,
         bot: this.deps.getBotForTelegramId(target.telegramBotId),
-        event
+        event,
+        slots: this.slots
       })
       if (!client) {
         return
@@ -311,12 +312,9 @@ export class TelegramBridge {
       await this.drainReplies(target.telegramBotId)
       // Same head means the drain answered nothing here; otherwise the head is the next queued message.
       // While a retry waits, the reply may still be owed, and its retry closes this slot itself.
-      if (
-        head &&
-        this.slots.turns.get(externalId)?.[0] === head &&
-        !this.retryTimers.has(target.telegramBotId)
-      ) {
-        const clearAck = !(event.stateOnly && this.deps.replyJournal?.())
+      const sameHead = head && this.slots.turns.get(externalId)?.[0] === head
+      if (sameHead && !this.retryTimers.has(target.telegramBotId)) {
+        const clearAck = !fallbackDelivered && !(event.stateOnly && this.deps.replyJournal?.())
         await this.slots.finish(client, externalId, undefined, { clearAck })
       }
     }
