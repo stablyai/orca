@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -11,8 +11,8 @@ import {
 
 export function GitHostWebSchemesField(): React.JSX.Element {
   const t = useTranslate()
-  const settingsLoaded = useAppStore((s) => s.settings !== null)
-  const schemes = useAppStore((s) => s.settings?.gitHostWebSchemes)
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
+  const schemes = useAppStoreKey('settings', (settings) => settings?.gitHostWebSchemes)
   const [draft, setDraft] = useState(() => formatGitHostWebSchemesText(schemes))
   const [saveFailed, setSaveFailed] = useState(false)
   const dirtyRef = useRef(false)

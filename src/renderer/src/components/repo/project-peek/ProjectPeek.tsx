@@ -21,7 +21,7 @@ import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../Re
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor'
 import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-remote-display'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const REMOTE_ICONS = { github: Github, gitlab: Gitlab, other: Globe } as const
 
@@ -199,7 +199,7 @@ export function ProjectPeek({
   const openSettingsPage = appStoreActions.openSettingsPage
   const autoColor = useRepoAutoMarkColor(repo)
   const hostId = getRepoExecutionHostId(repo)
-  const gitHostWebSchemes = useAppStore((state) => state.settings?.gitHostWebSchemes)
+  const gitHostWebSchemes = useAppStoreKey('settings', (settings) => settings?.gitHostWebSchemes)
   const remote = getProjectRemoteDisplay(repo, gitHostWebSchemes)
   // Same-ID repos can exist on several hosts; write to the owner of this card's repo.
   // Why: the repo prop lags queued writes on a slow host. Every icon write from this card passes
