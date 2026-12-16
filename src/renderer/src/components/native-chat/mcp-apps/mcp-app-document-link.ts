@@ -3,6 +3,8 @@ import { MCP_APP_DOCUMENT_HANDSHAKE } from '../../../../../shared/native-chat/mc
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const MAX_UNCONFIRMED_MESSAGES = 256
 
+type AnchorClick = { pending: number; opened: boolean; fallback?: string }
+
 export type McpAppDocumentLink = {
   post: (message: unknown) => void
   /** The document has handed over its port. */
@@ -18,7 +20,7 @@ export type McpAppDocumentLink = {
 export function attachMcpAppDocumentLink(
   frame: HTMLIFrameElement,
   proof: string,
-  deliver: (data: unknown) => void,
+  deliver: (data: unknown, trackOpen?: (opening: Promise<void>) => void) => void,
   onStop: (reason: 'missing' | 'navigated') => void
 ): McpAppDocumentLink {
   let port: MessagePort | undefined
@@ -26,10 +28,10 @@ export function attachMcpAppDocumentLink(
   let loaded = false
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
-  const anchors = new Set<number>()
+  const anchors = new Map<number, AnchorClick>()
   let synchronousClick: number | undefined
   let deferredClick: number | undefined
-  const unconfirmed = new Map<number, unknown>()
+  const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick }>()
 
   const dispose = (): void => {
     disposed = true
@@ -48,11 +50,19 @@ export function attachMcpAppDocumentLink(
     dispose()
     onStop(reason)
   }
-  function probeDocument(data: unknown): void {
+  function tryFallback(click: AnchorClick): void {
+    if (!disposed && !click.pending && !click.opened && click.fallback) {
+      probeDocument({ reader: click.fallback, proof })
+    }
+  }
+  function probeDocument(data: unknown, click?: AnchorClick): void {
     if (!port || unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) {
       return
     }
-    unconfirmed.set(nextProbe, data)
+    if (click) {
+      click.pending++
+    }
+    unconfirmed.set(nextProbe, { data, click })
     port.postMessage({ alive: nextProbe++ })
   }
   function receive(event: MessageEvent): void {
@@ -92,10 +102,36 @@ export function attachMcpAppDocumentLink(
           return
         }
         const probe = 'alive' in answer ? answer.alive : undefined
-        if (typeof probe === 'number' && unconfirmed.has(probe)) {
-          const message = unconfirmed.get(probe)
-          unconfirmed.delete(probe)
-          deliver(message)
+        if (typeof probe !== 'number') {
+          return
+        }
+        const message = unconfirmed.get(probe)
+        if (!message) {
+          return
+        }
+        unconfirmed.delete(probe)
+        const { click } = message
+        if (!click) {
+          deliver(message.data)
+          return
+        }
+        // Admission is synchronous. A refused request never starts an open.
+        let opening: Promise<void> | undefined
+        deliver(message.data, (attempt) => {
+          opening = attempt
+        })
+        const settle = (opened: boolean): void => {
+          click.opened ||= opened
+          click.pending--
+          tryFallback(click)
+        }
+        if (opening) {
+          void opening.then(
+            () => settle(true),
+            () => settle(false)
+          )
+        } else {
+          settle(false)
         }
       }
       return
@@ -108,9 +144,8 @@ export function attachMcpAppDocumentLink(
     if (typeof data === 'object' && data) {
       if ('method' in data && data.method === 'ui/open-link') {
         const activeClick = synchronousClick ?? deferredClick
-        if (activeClick !== undefined) {
-          anchors.delete(activeClick)
-        }
+        probeDocument(data, activeClick === undefined ? undefined : anchors.get(activeClick))
+        return
       } else if (
         'proof' in data &&
         data.proof === proof &&
@@ -121,7 +156,7 @@ export function attachMcpAppDocumentLink(
         const id = data.anchor
         switch (data.phase) {
           case 'start':
-            anchors.add(id)
+            anchors.set(id, { pending: 0, opened: false })
             synchronousClick = id
             break
           case 'resume':
@@ -135,13 +170,13 @@ export function attachMcpAppDocumentLink(
             if (deferredClick === id) {
               deferredClick = undefined
             }
-            if (
-              data.phase === 'end' &&
-              anchors.delete(id) &&
-              'url' in data &&
-              typeof data.url === 'string'
-            ) {
-              probeDocument({ reader: data.url, proof })
+            if (data.phase === 'end') {
+              const click = anchors.get(id)
+              anchors.delete(id)
+              if (click && 'url' in data && typeof data.url === 'string') {
+                click.fallback = data.url
+                tryFallback(click)
+              }
             }
             break
         }
