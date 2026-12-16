@@ -177,9 +177,6 @@ export class AcpTimelineTranslator {
   contextModels = (models: unknown, at: number): ProviderTimelineEvent[] =>
     this.context.models(models, at, this.dialect, { thread: this.options.sessionId })
 
-  /** A sent prompt is owed an answer, whether or not its turn has opened. */
-  prompting = (): boolean => this.prompts.current !== undefined
-
   /** Discard loaded history except context-window information. */
   beginLoad = (): void => this.context.beginLoad(Boolean(this.prompts.current))
 

@@ -38,8 +38,8 @@ export class AcpHiddenContextReport {
     this.release()
   }
 
-  /** True when the chat must not show the update now. `replayed` is the command when no turn is
-   *  open: a kept agent then replays its reply to an app that never asked. */
+  /** True when the chat must not show the update now. `replayed` is the command unless the person
+   *  typed it: a kept agent replays its reply to an app that never asked, told by its wording. */
   withholds(
     update: SessionUpdate | undefined,
     deliver: () => void,

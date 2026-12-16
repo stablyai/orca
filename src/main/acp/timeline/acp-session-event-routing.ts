@@ -70,7 +70,9 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
 
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
-  session: Pick<AcpStructuredSession, 'lane' | 'options'>,
+  session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
+    turns?: Pick<AcpStructuredSession['turns'], 'typed'> | null
+  },
   event: AcpSessionEvent,
   at: number,
   reattaching = false
@@ -101,11 +103,12 @@ export function routeAcpSessionEvent(
     }
   }
   const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
-  const { translator, openTurnId } = session.lane
   const update = event.kind === 'known' ? event.notification.update : undefined
-  const idle = openTurnId === null && !translator.prompting()
-  const replayed = idle ? session.options.dialect.contextReport : undefined
-  if (reattaching || !translator.context.hidden.withholds(update, deliver, replayed)) {
+  const command = session.options.dialect.contextReport
+  // A kept agent replays a reply this app never asked for; only one the person typed is shown.
+  const replayed = command && !session.turns?.typed(`/${command.name}`) ? command : undefined
+  const { hidden } = session.lane.translator.context
+  if (reattaching || !hidden.withholds(update, deliver, replayed)) {
     deliver()
   }
   return steeringChanged

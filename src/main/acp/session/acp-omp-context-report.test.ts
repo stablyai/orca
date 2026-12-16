@@ -112,3 +112,24 @@ it('shows a reply whole when the command is never answered', async () => {
 
   expect(JSON.stringify(chat.steps)).toContain('"two"')
 })
+
+it('shows the reply when the person types the command', async () => {
+  const chat = await openOmpRun(['context'])
+  await chat.send('/context')
+  chat.say(REPORT, 'm1')
+  await chat.answer(0)
+
+  expect(JSON.stringify(chat.steps)).toContain('Context window:')
+})
+
+it('hides a report a kept agent replays into a turn that did not ask for it', async () => {
+  const chat = await openOmpRun(['context'])
+  await chat.send('first')
+  chat.say(REPORT, 'm1')
+  chat.say('one', 'm2')
+  await chat.answer(0)
+
+  const written = JSON.stringify(chat.steps)
+  expect(written).toContain('"one"')
+  expect(written).not.toContain('Context window:')
+})

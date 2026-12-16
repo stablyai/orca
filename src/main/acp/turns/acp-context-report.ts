@@ -8,6 +8,17 @@ export function askAcpContextReport(
   lane: AcpStructuredLane,
   now: () => number
 ): void {
+  // After the tick: a message released with the idle signal goes out first, alone in its turn.
+  queueMicrotask(() => {
+    try {
+      ask(child, lane, now)
+    } catch {
+      // Callers are ending a turn or a Stop; the card keeps its total.
+    }
+  })
+}
+
+function ask(child: AcpStructuredChild, lane: AcpStructuredLane, now: () => number): void {
   const { connection, options, turns } = child
   const command = options.dialect.contextReport
   const { context, providerSessionId } = lane.translator
@@ -29,7 +40,12 @@ export function askAcpContextReport(
   const openTurn = lane.openTurnId
   if (openTurn !== null) {
     // The journal still holds a turn open: the host's command turn, or an end it has yet to admit.
-    void lane.whenTurnLeaves(openTurn).then(() => askAcpContextReport(child, lane, now))
+    void lane.whenTurnLeaves(openTurn).then(() => {
+      // Still open means the lane closed instead.
+      if (lane.openTurnId !== openTurn) {
+        askAcpContextReport(child, lane, now)
+      }
+    })
     return
   }
   hidden.begin()
@@ -37,7 +53,13 @@ export function askAcpContextReport(
   // Settled in wire order: the next prompt's output may already be behind the answer.
   const settled = (outcome: unknown): void => {
     answered = true
-    if (outcome instanceof Error) {
+    const ended =
+      typeof outcome === 'object' &&
+      outcome !== null &&
+      'stopReason' in outcome &&
+      outcome.stopReason === 'end_turn'
+    // A failed or stopped command replied nothing, so held text is other output.
+    if (!ended) {
       hidden.abandon()
       return
     }
@@ -66,8 +88,8 @@ export function askAcpContextReport(
   }
   try {
     connection.sideCommand(`/${command.name}`, null, settled).catch(unsent)
-  } catch {
-    // Callers are ending a turn or a Stop; a failed ask must not reach them.
+  } catch (error) {
     unsent()
+    throw error
   }
 }
