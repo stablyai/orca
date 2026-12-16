@@ -178,6 +178,7 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
     ) {
       return false
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
     const row = this.state.lastStatusByPaneKey.get(ownerPaneKey) as
       | EnrichedAgentHookEventPayload
       | undefined

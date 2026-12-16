@@ -131,7 +131,7 @@ it('replaces only an ended agent’s row, and keeps that agent’s late exit pro
     worktreeId: 'wt-1',
     agentType: 'dsh',
     providerSession: { key: 'session_id', id: 'resumed' },
-    launchedAt: Date.now() + 1
+    launchedAt: Date.parse('2100-01-01T00:00:00Z')
   })
   ingestProgramStatusOsc(server, report('state=working:app=dsh-tui'))
   expect(shown()).toEqual([{ agent: 'dsh', state: 'working', session: 'resumed' }])
