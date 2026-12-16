@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { nativeTheme, type BrowserWindow, type Point, type TitleBarOverlayOptions } from 'electron'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { installMainWindowStateLifecycle } from './main-window-state-lifecycle'
 import { installTitleBarOverlaySync, syncWindowChrome } from './main-window-visual-lifecycle'
@@ -13,28 +13,27 @@ vi.mock('electron', async () => {
   }
 })
 
-afterEach(() => {
-  vi.unstubAllGlobals()
+beforeEach(() => {
+  vi.useFakeTimers()
 })
 
-// Per-window zoom (#59055) and painted overlays (#64840) used to rewrite matching native state at startup.
-it('restores only changed levels and preserves painted colors through reload and theme changes', async () => {
-  vi.stubGlobal('process', { ...process, platform: 'win32' })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+function createZoomWebContents() {
   const levels: number[] = []
-  const overlays: TitleBarOverlayOptions[] = []
-  const webContents = Object.assign(new EventEmitter(), {
+  return Object.assign(new EventEmitter(), {
+    levels,
     getZoomLevel: () => levels.at(-1) ?? 0,
-    setZoomLevel: (level: number) => levels.push(level)
+    setZoomLevel: (level: number) => levels.push(level),
+    send: vi.fn()
   })
-  const win = Object.assign(new EventEmitter(), {
-    webContents,
-    isDestroyed: () => false,
-    setTitleBarOverlay: (options: TitleBarOverlayOptions) => overlays.push(options)
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the load and overlay events run.
-  const mainWindow = win as unknown as BrowserWindow
+}
+
+function installZoomLifecycle(mainWindow: BrowserWindow) {
   const nativeSettings = createDetachedNativeSettingsProjection('')
-  installTitleBarOverlaySync(mainWindow)
   const lifecycle = installMainWindowStateLifecycle({
     mainWindow,
     nativeSettings,
@@ -42,6 +41,23 @@ it('restores only changed levels and preserves painted colors through reload and
     savedMaximized: false,
     savedFullScreen: false
   })
+  return { nativeSettings, lifecycle }
+}
+
+// Per-window zoom (#59055) and painted overlays (#64840) used to rewrite matching native state at startup.
+it('restores only changed levels and preserves painted colors through reload and theme changes', async () => {
+  vi.stubGlobal('process', { ...process, platform: 'win32' })
+  const overlays: TitleBarOverlayOptions[] = []
+  const webContents = createZoomWebContents()
+  const win = Object.assign(new EventEmitter(), {
+    webContents,
+    isDestroyed: () => false,
+    setTitleBarOverlay: (options: TitleBarOverlayOptions) => overlays.push(options)
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the load and overlay events run.
+  const mainWindow = win as unknown as BrowserWindow
+  installTitleBarOverlaySync(mainWindow)
+  const { nativeSettings, lifecycle } = installZoomLifecycle(mainWindow)
   try {
     webContents.emit('dom-ready')
     syncWindowChrome(mainWindow, 1, { color: '#123456' })
@@ -52,10 +68,11 @@ it('restores only changed levels and preserves painted colors through reload and
     Object.assign(nativeTheme, { shouldUseDarkColors: true })
     nativeTheme.emit('updated')
     nativeTheme.emit('updated')
-    syncWindowChrome(mainWindow, 1.2, { color: '#123456', symbolColor: '#abcdef' })
-    syncWindowChrome(mainWindow, 1.2, {})
+    // The renderer sampled 1x before main restored 120%.
+    syncWindowChrome(mainWindow, 1, { color: '#123456', symbolColor: '#abcdef' })
+    syncWindowChrome(mainWindow, 1, {})
 
-    expect(levels).toEqual([1])
+    expect(webContents.levels).toEqual([1])
     expect(overlays).toEqual([
       { height: 35, color: '#f5f5f5', symbolColor: '#0a0a0a' },
       { height: 35, color: '#123456', symbolColor: '#0a0a0a' },
@@ -72,11 +89,13 @@ it('restores only changed levels and preserves painted colors through reload and
   }
 })
 
-it('repairs a lost traffic light position and restores the latest zoom after fullscreen', () => {
+it('repairs lost traffic lights and retains the clamped startup zoom after fullscreen', async () => {
   vi.stubGlobal('process', { ...process, platform: 'darwin' })
   const positions: Point[] = []
   let position: Point | null = null
+  const webContents = createZoomWebContents()
   const win = Object.assign(new EventEmitter(), {
+    webContents,
     isDestroyed: () => false,
     getWindowButtonPosition: () => position,
     setWindowButtonPosition: (point: Point) => {
@@ -84,7 +103,7 @@ it('repairs a lost traffic light position and restores the latest zoom after ful
       position = point
     }
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only native button positioning and fullscreen events run.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only load, button positioning and fullscreen events run.
   const window = win as unknown as BrowserWindow
   syncWindowChrome(window, 1)
   syncWindowChrome(window, 1)
@@ -92,8 +111,16 @@ it('repairs a lost traffic light position and restores the latest zoom after ful
   position = null
   syncWindowChrome(window, 1)
   expect(position).toEqual({ x: 16, y: 12 })
-  syncWindowChrome(window, 1.2)
-  position = null
-  win.emit('leave-full-screen')
-  expect(position).toEqual({ x: 16, y: 16 })
+  const { nativeSettings, lifecycle } = installZoomLifecycle(window)
+  try {
+    await nativeSettings.requestCoreWrite({ kind: 'ui', updates: { uiZoomLevel: 10 } })
+    webContents.emit('dom-ready')
+    expect(webContents.getZoomLevel()).toBe(5)
+    expect(position).toEqual({ x: 16, y: 39 })
+    position = null
+    win.emit('leave-full-screen')
+    expect(position).toEqual({ x: 16, y: 39 })
+  } finally {
+    lifecycle.dispose()
+  }
 })

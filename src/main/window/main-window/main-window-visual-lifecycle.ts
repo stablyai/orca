@@ -117,16 +117,18 @@ function trafficLightPosition(zoomFactor: number): Electron.Point {
 /** Native window controls do not scale with webFrame zoom; keep them aligned with the zoomed CSS titlebar. */
 export function syncWindowChrome(
   win: BrowserWindow,
-  zoomFactor: number,
+  reportedZoomFactor: number,
   colors?: TitleBarOverlayColors
 ): void {
-  if (win.isDestroyed() || !Number.isFinite(zoomFactor) || zoomFactor <= 0) {
+  if (win.isDestroyed() || !Number.isFinite(reportedZoomFactor) || reportedZoomFactor <= 0) {
     return
   }
   if (process.platform !== 'darwin' && !titleBarOverlayWindows.has(win)) {
     return
   }
   const previous = windowChromeStates.get(win)
+  // A palette update can carry a zoom sampled before dom-ready restored this window.
+  const zoomFactor = colors && previous ? previous.zoomFactor : reportedZoomFactor
   const dark = nativeTheme.shouldUseDarkColors
   // A zoom-only sync keeps the painted colors. An explicit empty palette clears them.
   const { color, symbolColor } = colors ?? previous ?? {}
