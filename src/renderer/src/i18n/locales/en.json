@@ -35557,6 +35557,9 @@
     "statusMerged": "Merged",
     "reopenReview": "Reopen {{review}}",
     "statusChangeFailed": "Couldn't change status",
-    "statusRefreshFailed": "Couldn't refresh status"
+    "statusRefreshFailed": "Couldn't refresh status",
+    "writePermissionDenied": "You don't have permission to change this {{review}}.",
+    "writeUnreachable": "Can't reach {{host}}.",
+    "writeFailureDetails": "Details"
   }
 }

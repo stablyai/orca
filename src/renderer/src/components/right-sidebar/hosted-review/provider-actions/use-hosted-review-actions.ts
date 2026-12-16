@@ -276,6 +276,7 @@ export function useHostedReviewActions({
     isGitLab,
     blocked: merging || readying || stateUpdating !== null,
     lock,
+    reviewLabel,
     onRefreshReview,
     setActionError
   })
