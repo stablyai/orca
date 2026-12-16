@@ -488,6 +488,11 @@ it('ends an Antigravity reply before a model-invented user turn, at rest and as 
     expect(extractAssistantTextFromLine(line)).toBe(reply)
     expect(agentChatEntryOf(item, () => false)).toMatchObject({ role: 'assistant', text: reply })
   }
+  // A fence that opens on a list item's line and closes indented does not hide the turn after it.
+  const listed = '- ```sh\n  terraform plan\n  ```'
+  expect(shown(assistantMsg(`${listed}\n${invented}`))).toEqual([
+    { type: 'text', text: `${listed}\n${reply}` }
+  ])
   // However much of the turn has streamed in, from `USER_REQUEST_` on.
   for (let end = reply.length + '\nUSER_REQUEST_'.length; end < invented.length; end++) {
     expect(shown(assistantMsg(invented.slice(0, end)))).toEqual([{ type: 'text', text: reply }])

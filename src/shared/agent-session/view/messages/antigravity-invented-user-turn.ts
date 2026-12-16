@@ -13,6 +13,9 @@ const TURN_OPENS = ['<USER_REQUEST>', '<SYSTEM_MESSAGE>']
 // A streamed reply can stop inside the marker; no shorter start of it is hidden, so a reply may
 // end on a line such as `USER_REQUEST`.
 const MARKER_START = 'USER_REQUEST_'
+// A fence can open on a list item's own line (`- \`\`\`sh`). Its indented closer must not be read
+// as the opener of a fence around the rest of the reply.
+const LIST_MARKER = / {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}/y
 
 /** The next line with text at or after `from`, and where the line after it starts: -1 when the
  *  text ends on this line, null when no such line is left. */
@@ -57,9 +60,35 @@ export function withoutAntigravityInventedUserTurn(text: string): string {
     return text
   }
   const fences = createMarkdownFenceTracker()
+  let listFence = createMarkdownFenceTracker()
   for (let start = 0; start < text.length;) {
     const end = findMarkdownLineEnd(text, start)
     const next = skipMarkdownLineBreak(text, end)
+    if (listFence.insideFence) {
+      let indent = start
+      while (indent < end && (text.charCodeAt(indent) === 32 || text.charCodeAt(indent) === 9)) {
+        indent++
+      }
+      if (indent > start || end === start) {
+        listFence.consumeRange(text, indent, end)
+        start = next
+        continue
+      }
+      // A line at column 0 ends the list item, and its fence with it.
+      listFence = createMarkdownFenceTracker()
+    }
+    if (!fences.insideFence) {
+      LIST_MARKER.lastIndex = start
+      // The delimiter follows the marker's own spaces: further in, it is indented code.
+      if (
+        LIST_MARKER.test(text) &&
+        text.charCodeAt(LIST_MARKER.lastIndex) !== 32 &&
+        listFence.consumeRange(text, LIST_MARKER.lastIndex, end)
+      ) {
+        start = next
+        continue
+      }
+    }
     if (
       !fences.consumeRange(text, start, end) &&
       !fences.insideFence &&
