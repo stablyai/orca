@@ -85,11 +85,12 @@ const safeLoginTarget = (): { home: string; stores: AgyLoginStore[] } => {
  *  direct-login baseline once. */
 export async function reconcileAgyLoginWatchAfterInAppSignIn(): Promise<boolean> {
   await unifiedFlag.syncAgyUnifiedFlagSlot(safeLoginTarget().home)
-  return reconcileInAppAgyDirectLogin((snapshots) => {
-    if (followers.size > 0) {
-      snapshots.forEach((snapshot, dir) => seen.has(dir) && seen.set(dir, snapshot))
-    }
-  })
+  // A lingering watch stops rather than keep what it read before the sign-in.
+  return reconcileInAppAgyDirectLogin((snapshots) =>
+    linger
+      ? stopWatching()
+      : snapshots.forEach((snapshot, dir) => seen.has(dir) && seen.set(dir, snapshot))
+  )
 }
 
 async function publishChanges(): Promise<void> {
@@ -284,8 +285,8 @@ function stopWatching(): void {
   ;[activeStores, keychainReadAt, settle, watching] = [[], null, null, Promise.resolve()]
 }
 
-// Nothing reads now or soon: no check runs, no change waits to settle, no watch is set up again.
-const idle = (): boolean => !checking && !settle && !attaching.size
+// Nothing reads now or soon: no check runs, no change waits to be read, no watch is set up again.
+const idle = (): boolean => !checking && !settle && !pending.size && !attaching.size
 // Lingers only when idle with setup done and every store watched, so a lingering watch never reads
 // or registers.
 const quiet = (): boolean => idle() && settled === watching && watchers.size === activeStores.length
@@ -306,7 +307,7 @@ export function followAgyLoginChanges(
   const { home, stores } = safeLoginTarget()
   generationAbort ??= new AbortController()
   const at = generation
-  const watchSignal = generationAbort.signal
+  const signal = generationAbort.signal
   activeStores = stores
   const flagWatch = unifiedFlag.attachAgyUnifiedFlagWatch(home, () => stores.forEach(changed))
   const setups = [watching, flagWatch]
@@ -316,13 +317,12 @@ export function followAgyLoginChanges(
       newlyAttached.add(store.dir)
       // Read once both watches are live, so a write or flag move in between is in the read or a watch.
       setups.push(
-        Promise.all([attach(store, home), flagWatch])
-          .then(() => readAgyLoginStoreSnapshot(store, { signal: watchSignal }))
-          .then((contents) => {
-            if (at === generation && !seen.has(store.dir)) {
-              seen.set(store.dir, contents)
-            }
-          })
+        Promise.all([attach(store, home), flagWatch]).then(async () => {
+          const contents = at === generation && (await readAgyLoginStoreSnapshot(store, { signal }))
+          if (contents && at === generation && !seen.has(store.dir)) {
+            seen.set(store.dir, contents)
+          }
+        })
       )
     }
   }
