@@ -164,8 +164,8 @@ function consumeAntigravityRecordLine(accumulator: SessionAccumulator, line: str
     return
   }
 
-  if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content) {
-    const reply = withoutAntigravityInventedUserTurn(content)
+  if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && typeof record.content === 'string') {
+    const reply = withoutAntigravityInventedUserTurn(record.content).trim()
     const cleaned = unwrapAntigravityTaskNoticeEcho(reply)
     const text = cleaned === undefined ? reply : cleaned
     if (text) {

@@ -36,7 +36,7 @@ export function extractAssistantTextFromLine(line: string): string | undefined {
   ) {
     const reply = withoutAntigravityInventedUserTurn(record.content)
     const cleaned = unwrapAntigravityTaskNoticeEcho(reply)
-    return cleaned === undefined ? reply : (cleaned ?? undefined)
+    return (cleaned === undefined ? reply : cleaned) || undefined
   }
   const effective = claudeMessageWithoutSyntheticText(record)
   if (!effective) {

@@ -77,7 +77,12 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"kiro"') > 0 AND instr(rows.session, '"title":"Kiro ') > 0`
   ],
   // Jcode rows that counted injected <system-reminder> messages and their tokens.
-  ['jcode_system_reminder_rows_version', `instr(rows.session, '"agent":"jcode"') > 0`]
+  ['jcode_system_reminder_rows_version', `instr(rows.session, '"agent":"jcode"') > 0`],
+  [
+    // Antigravity rows whose preview kept a user turn the model invented after its reply.
+    'antigravity_invented_user_turn_rows_version',
+    `instr(rows.session, '"agent":"antigravity"') > 0 AND instr(rows.session, 'USER_REQUEST_WAIT_END') > 0`
+  ]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

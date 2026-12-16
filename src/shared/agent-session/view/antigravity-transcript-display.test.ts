@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { agentChatEntryOf } from '../../agent-conversations/agent-chat-entries'
 import { extractAssistantTextFromLine } from '../../agent-hook-listener/transcript-entry-text'
 import { nativeChatFindSource } from '../../native-chat/find/native-chat-find-text'
 import type {
@@ -327,18 +328,40 @@ it('unwraps echoed Antigravity background-task notices across surfaces while pre
   }
 })
 
-it('ends an Antigravity reply at the wait marker that starts an invented user turn, unless the marker is fenced', () => {
+it('ends an Antigravity reply before a model-invented user turn, at rest and as it streams, and keeps text that only names the marker or tags', () => {
   const reply = 'Run the plan, then paste its output.'
-  const invented = `${reply}\nUSER_REQUEST_WAIT_END\nuser\n<USER_REQUEST>\nApply complete! Resources: 0 added, 1 changed, 0 destroyed.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-16T00:05:13+04:00.\n</ADDITIONAL_METADATA>`
-  for (const content of [invented, invented.replaceAll('\n', '\r\n')]) {
+  const turn =
+    'USER_REQUEST_WAIT_END\nuser\n<USER_REQUEST>\nApply complete! Resources: 0 added, 1 changed, 0 destroyed.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-16T00:05:13+04:00.\n</ADDITIONAL_METADATA>'
+  const invented = `${reply}\n${turn}`
+  const shown = (item: AgentJournalRenderItem) =>
+    projectStructuredItemsToNativeChat([item])[0]?.blocks
+  for (const content of [
+    invented,
+    invented.replaceAll('\n', '\r\n'),
+    `${reply}\nUSER_REQUEST_WAIT_END\nuser\n<SYSTEM_MESSAGE>\nThe task finished.\n</SYSTEM_MESSAGE>`
+  ]) {
     const item = assistantMsg(content)
-    expect(projectStructuredItemsToNativeChat([item])[0]?.blocks).toEqual([
-      { type: 'text', text: reply }
-    ])
+    expect(shown(item)).toEqual([{ type: 'text', text: reply }])
     expect(rootAssistantProse(item)).toBe(reply)
     const line = JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content })
     expect(extractAssistantTextFromLine(line)).toBe(reply)
+    expect(agentChatEntryOf(item, () => false)).toMatchObject({ role: 'assistant', text: reply })
   }
-  const quoted = assistantMsg(`It looks like this:\n\`\`\`text\n${invented}\n\`\`\``)
-  expect(projectStructuredItemsToNativeChat([quoted])[0]?.blocks).toEqual(quoted.body.blocks)
+  // However much of the turn has streamed in, from `USER_REQUEST_` on.
+  for (let end = reply.length + '\nUSER_REQUEST_'.length; end < invented.length; end++) {
+    expect(shown(assistantMsg(invented.slice(0, end)))).toEqual([{ type: 'text', text: reply }])
+  }
+  for (const whole of [
+    `It looks like this:\n\`\`\`text\n${invented}\n\`\`\``,
+    `- \`\`\`text\n  ${turn.replaceAll('\n', '\n  ')}\n  \`\`\``,
+    `${reply}\nUSER_REQUEST_WAIT_END\nis the marker and <USER_REQUEST> is the tag.`,
+    `${reply}\nUSER_REQUEST_WAIT_END\nuser\nis the role line that follows it.`,
+    'The tag is called\nUSER_REQUEST'
+  ]) {
+    const item = assistantMsg(whole)
+    expect(shown(item)).toEqual(item.body.blocks)
+  }
+  const asked = msg(invented)
+  expect(shown(asked)).toEqual(asked.body.blocks)
+  expect(agentChatEntryOf(asked, () => false)).toMatchObject({ role: 'user', text: invented })
 })
