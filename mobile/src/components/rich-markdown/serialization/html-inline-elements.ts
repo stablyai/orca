@@ -88,14 +88,13 @@ export function imgMd(el: Element, spell: boolean): string {
   return `![${alt}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
 }
 
-/** Whether the reader would take all of this text back as one link's label. */
-function readsAsLinkLabel(label: string): boolean {
-  const text = `[${label}](x)`
+/** Whether the reader would take all of this text back as one link's label, with all of the address after it. */
+export function readsAsLinkLabel(label: string, address = 'x'): boolean {
+  const text = `[${label}](${address})`
   let codeSpans: MarkdownCodeSpanScanner | undefined
   const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
-  return (
-    scanLink(text, 0, getCodeSpans, createParenCloseLookup(text), null)[0]?.[0] === label.length + 1
-  )
+  const link = scanLink(text, 0, getCodeSpans, createParenCloseLookup(text), null)[0]
+  return link?.[0] === label.length + 1 && link[1] === text.length - 1
 }
 
 // A label is written as it is, or with its brackets spelled out when the reader would not take it back whole.
@@ -132,9 +131,10 @@ export function anchorMd(
   return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
 }
 
-// The `*`, `_` and `~` tails the write in progress put back on their URLs, each as the reader must show it again.
-// Null while a write leaves them as text instead.
-let rejoinedTails: string[] | null = []
+// Each bare URL with a `*`, `_` or `~` tail in the write in progress, as the reader must show it again.
+let closableTails: string[] = []
+// Whether this write leaves those tails as text, where the usual escaping applies.
+let tailsAsText = false
 // Numbers each of those URLs for the read-back, so a typed copy of one cannot stand in for it. The page drops a NUL from text.
 const TAIL_MARK = /\0\d+\//g
 
@@ -150,19 +150,19 @@ export function textAfterBareUrl(node: Node, parts: string[]): string {
     return text
   }
   const url = link.textContent ?? ''
-  const closable = /[*_~]/.test(tail)
-  if (parts.at(-1) !== encodeLiteralEntitiesOutsideCode(url) || (closable && !rejoinedTails)) {
+  if (parts.at(-1) !== encodeLiteralEntitiesOutsideCode(url)) {
     return text
   }
-  let written = encodeLiteralEntitiesOutsideCode(url + tail)
-  if (closable && rejoinedTails) {
-    const at = url.indexOf('//') + 2
-    const mark = `\0${rejoinedTails.length}/`
-    rejoinedTails.push(bareUrlHtml(url.slice(0, at) + mark + url.slice(at), tail))
-    written = written.slice(0, at) + mark + written.slice(at)
+  if (!/[*_~]/.test(tail)) {
+    parts[parts.length - 1] = encodeLiteralEntitiesOutsideCode(url + tail)
+    return text.slice(tail.length)
   }
-  parts[parts.length - 1] = written
-  return text.slice(tail.length)
+  const at = url.indexOf('//') + 2
+  const mark = `\0${closableTails.length}/`
+  closableTails.push(bareUrlHtml(url.slice(0, at) + mark + url.slice(at), tail))
+  const written = encodeLiteralEntitiesOutsideCode(tailsAsText ? url : url + tail)
+  parts[parts.length - 1] = written.slice(0, at) + mark + written.slice(at)
+  return tailsAsText ? text : text.slice(tail.length)
 }
 
 /**
@@ -171,35 +171,34 @@ export function textAfterBareUrl(node: Node, parts: string[]): string {
  * When neither way reads back, the tails stay on their URLs.
  */
 export function keepingBareUrlTails(write: () => string, breaks: InlineLineBreaks): string {
-  rejoinedTails = []
-  try {
-    const marked = write()
-    const tails = rejoinedTails
-    if (tails.length === 0) {
-      return marked
-    }
-    const readsBack = (written: string, expected: string[]): boolean => {
-      const html = renderInline(written, breaks !== 'newline')
-      let from = 0
-      for (const tail of expected) {
-        from = html.indexOf(tail, from)
-        if (from === -1) {
-          return false
-        }
-        from += tail.length
+  const readsBack = (written: string): boolean => {
+    const html = renderInline(written, breaks !== 'newline')
+    let from = 0
+    for (const tail of closableTails) {
+      from = html.indexOf(tail, from)
+      if (from === -1) {
+        return false
       }
-      return true
+      from += tail.length
     }
-    const markdown = marked.replace(TAIL_MARK, '')
-    if (readsBack(marked, tails)) {
-      return markdown
+    return true
+  }
+  closableTails = []
+  try {
+    const onUrls = write()
+    if (closableTails.length === 0) {
+      return onUrls
     }
-    rejoinedTails = null
+    if (readsBack(onUrls)) {
+      return onUrls.replace(TAIL_MARK, '')
+    }
+    closableTails = []
+    tailsAsText = true
     const asText = write()
-    const unmarked = tails.map((tail) => tail.replace(TAIL_MARK, ''))
-    return readsBack(asText, unmarked) ? asText : markdown
+    return (readsBack(asText) ? asText : onUrls).replace(TAIL_MARK, '')
   } finally {
-    rejoinedTails = []
+    closableTails = []
+    tailsAsText = false
   }
 }
 

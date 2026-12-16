@@ -1,5 +1,6 @@
 import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
+import { readsAsLinkLabel } from './html-inline-elements'
 import { bareUrlLinkEnd } from './markdown-inline-scanners'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
@@ -134,12 +135,12 @@ export function finalizeMarks(
     const nextIdx = nonEmpty(parts, ci, 1)
     const prev = prevIdx !== -1 ? parts[prevIdx]! : ''
     const next = nextIdx !== -1 ? parts[nextIdx]! : ''
-    // A mark opening right against a bare URL would be read as more of that URL. One with brackets or a backtick is no better as a link.
-    if (
-      partKinds[prevIdx] === PART_OTHER &&
-      /^https?:\/\/[^\s[\]()`]+$/i.test(prev.slice(0, bareUrlLinkEnd(prev)))
-    ) {
-      parts[prevIdx] = explicitLink(prev)
+    // A mark opening right against a bare URL would be read as more of that URL, unless the URL is no link when written as one.
+    if (partKinds[prevIdx] === PART_OTHER && /^https?:\/\/\S+$/i.test(prev)) {
+      const link = prev.slice(0, bareUrlLinkEnd(prev))
+      if (readsAsLinkLabel(link, link)) {
+        parts[prevIdx] = explicitLink(prev)
+      }
     }
     const dChar = openDelim[0]!
     const dCode = dChar.charCodeAt(0)
