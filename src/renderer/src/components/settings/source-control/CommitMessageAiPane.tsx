@@ -220,7 +220,7 @@ export function CommitMessageAiPane({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.CommitMessageAiPane.2339a89104',
-              'Adds AI buttons that run the selected agent with the command template for that action.'
+              'Show buttons that run the selected agent with each action’s template.'
             )}
           </p>
         </div>

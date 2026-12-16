@@ -25,6 +25,8 @@ export type RestoredPaneTrigger = {
   launchToken?: string
   /** A layout command's start (Restart, wake, startPane): the command already ruled on a spent start. */
   byLayoutCommand?: true
+  /** Record the replacement terminal as this pane's window start (used by restartPane). */
+  trackAsWindowStart?: true
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
 }
@@ -37,6 +39,8 @@ export type RestoredPaneStartPorts = {
   hasResumeRecord?: (pane: RestoredPane) => boolean
   /** Main shows the pane held: a newer build's terminal service may still run it. */
   isHeld?: (pane: RestoredPane, boundPtyId: string | undefined) => boolean
+  /** Main retained this pane in the exited state until an explicit Restart. */
+  isExited?: (pane: RestoredPane, boundPtyId: string | undefined) => boolean
   /** Shows the pane starting, before any await, so no view starts it too. */
   starting?: (pane: RestoredPane) => void
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
@@ -114,6 +118,11 @@ export class PaneStarter {
       .then((pty) => {
         if (pty) {
           this.started.set(key, pty)
+          if (trigger.trackAsWindowStart) {
+            remember(this.windowStarts, key, pty.id)
+          } else if (this.windowStarts.get(key) === NO_TERMINAL) {
+            this.windowStarts.delete(key)
+          }
         }
         return pty
       })
@@ -132,6 +141,7 @@ export class PaneStarter {
       })
       .finally(() => {
         if (this.inFlight.get(key) === start) {
+          this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
         }
       })
@@ -179,8 +189,8 @@ export class PaneStarter {
         }
       )
       .finally(() => {
-        this.ports.startEnded?.(pane)
         if (this.inFlight.get(key) === start) {
+          this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
         }
       })
@@ -213,6 +223,9 @@ export class PaneStarter {
     pane: RestoredPane,
     bound: string | null | undefined = this.ports.boundPtyId(pane)
   ): boolean {
+    if (bound !== null && this.ports.isExited?.(pane, bound)) {
+      return true
+    }
     const ran = this.windowStarts.get(makePaneKey(pane.tabId, pane.leafId))
     const ended =
       ran === NO_TERMINAL
@@ -226,6 +239,11 @@ export class PaneStarter {
     for (const [key, started] of this.started) {
       if (started.id === ptyId) {
         this.started.delete(key)
+      }
+    }
+    for (const [key, ran] of this.windowStarts) {
+      if (ran === ptyId) {
+        this.windowStarts.delete(key)
       }
     }
   }

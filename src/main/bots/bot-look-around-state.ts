@@ -125,7 +125,7 @@ export function expired(state: BotLookState, now: number): BotLookState {
 }
 
 export function beginRun(state: BotLookState, sessionId: string, now: number): BotLookState {
-  return withBackgroundRun(state, sessionId, now, MAX_RUNS, true)
+  return withBackgroundRun(state, sessionId, now, MAX_RUNS, { ephemeral: true })
 }
 
 /** A finished look replaces the open list with what it suggested; a failed one only adds. */

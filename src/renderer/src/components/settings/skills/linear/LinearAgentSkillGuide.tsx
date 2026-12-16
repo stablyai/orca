@@ -127,7 +127,7 @@ export function LinearAgentSkillGuide({
       title={t('auto.components.settings.LinearAgentSkillGuide.setupTitle', 'Setup checklist')}
       description={t(
         'auto.components.settings.LinearAgentSkillGuide.setupBody',
-        'All three are required for the full Tasks + agent loop. First-time path is also under Task Sources.'
+        'Complete all three steps to use Linear with agents in Tasks.'
       )}
       action={
         <span className="inline-flex items-center gap-2">

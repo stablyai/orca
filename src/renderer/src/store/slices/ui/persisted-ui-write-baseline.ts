@@ -86,6 +86,7 @@ export const PERSISTED_UI_WRITE_BASELINE_FIELDS = Object.keys(
 
 /** A hydrated mirror: the write baseline plus the workspace choices a bot page's panel stands in for. */
 type PersistedUIWriteSource = PersistedUIWriteBaseline & {
+  appRailPreview?: { sidebarOpen: boolean } | null
   rightSidebarOpenBeforeBots?: boolean | null
   rightSidebarTabBeforeBots?: PersistedUIState['rightSidebarTab'] | null
 }
@@ -95,6 +96,9 @@ function persistedFieldValue(
   source: PersistedUIWriteSource,
   field: keyof PersistedUIWriteBaseline
 ): unknown {
+  if (field === 'sidebarOpen') {
+    return source.appRailPreview?.sidebarOpen ?? source.sidebarOpen
+  }
   if (field === 'rightSidebarOpen') {
     return source.rightSidebarOpenBeforeBots ?? source.rightSidebarOpen
   }

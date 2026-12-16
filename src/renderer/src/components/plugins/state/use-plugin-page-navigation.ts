@@ -40,16 +40,25 @@ export function usePluginPageNavigation(
   const [history, setHistory] = useState<string[]>([])
   const historyRef = useRef(history)
   const openKey = history.at(-1) ?? null
+  const originGroup = useRef<string | undefined>(undefined)
   const [returnKey, setReturnKey] = useState<string | null>(null)
 
   useEffect(() => {
     if (openKey || !returnKey) {
       return
     }
-    const name = document.querySelector<HTMLButtonElement>(
+    // A responsive highlight may hide the first copy of a visible catalog row.
+    const names = document.querySelectorAll<HTMLButtonElement>(
       `[data-plugin-key="${CSS.escape(returnKey)}"] [data-plugin-row-name]`
     )
-    name?.focus()
+    const visible = Array.from(names).filter((name) => name.getClientRects().length > 0)
+    const original = visible.find(
+      (name) =>
+        name.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup ===
+        originGroup.current
+    )
+    const target = original ?? visible[0]
+    target?.focus()
     setReturnKey(null)
   }, [openKey, returnKey])
 
@@ -57,6 +66,10 @@ export function usePluginPageNavigation(
     (pluginKey, options) => {
       if (historyRef.current.at(-1) === pluginKey) {
         return
+      }
+      if (historyRef.current.length === 0) {
+        originGroup.current =
+          document.activeElement?.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup
       }
       onNavigate?.(pluginKey)
       historyRef.current = [
