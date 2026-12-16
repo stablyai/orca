@@ -171,11 +171,9 @@ export function limitProjector(
       const current = AGY_HOST_SELECTION.current()
       const target = AGY_HOST_SELECTION.target()
       const host = adapter.terminal?.hostAccount() ?? null
-      const selected = agy.find((a) => a.selected ?? a.active)?.accountId
       tuple.push(
         current,
         target,
-        selected,
         AGY_HOST_SELECTION.selectionRevision(),
         savedChatAuthIsPersonal(settings.antigravityChatAuth),
         !antigravitySignInHoldsNativeLogin()
@@ -193,9 +191,10 @@ export function limitProjector(
       )
       const seenIds = new Set<string>()
       for (const { accountId, rateLimits } of agy) {
-        seenIds.add(canonicalId(accountId))
+        const id = canonicalId(accountId)
+        seenIds.add(id)
         tuple.push(accountId, AGY_HOST_SELECTION.updatedAt(accountId), paused.has(accountId))
-        if (accountId !== selected && !paused.has(accountId)) {
+        if (id !== active && !paused.has(accountId)) {
           const blocked = Math.max(cooldown(accountId), spent(rateLimits))
           tuple.push(blocked > now)
           deadline(blocked)
