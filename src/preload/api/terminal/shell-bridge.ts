@@ -51,11 +51,14 @@ export const shellApi = {
   confirmUncHostAccess: (host: string): Promise<'allow-once' | 'always-allow' | 'cancel'> =>
     ipcRenderer.invoke('shell:confirmUncHostAccess', host),
 
-  pickAttachment: (): Promise<string | null> => ipcRenderer.invoke('shell:pickAttachment'),
+  pickAttachment: (args?: { defaultPath?: string }): Promise<string | null> =>
+    ipcRenderer.invoke('shell:pickAttachment', args),
 
-  pickAttachments: (): Promise<string[]> => ipcRenderer.invoke('shell:pickAttachments'),
+  pickAttachments: (args?: { defaultPath?: string }): Promise<string[]> =>
+    ipcRenderer.invoke('shell:pickAttachments', args),
 
-  pickImage: (): Promise<string | null> => ipcRenderer.invoke('shell:pickImage'),
+  pickImage: (args?: { defaultPath?: string }): Promise<string | null> =>
+    ipcRenderer.invoke('shell:pickImage', args),
 
   pickRepoIconImage: (): Promise<RepoIconPickResult> =>
     ipcRenderer.invoke('shell:pickRepoIconImage'),
