@@ -5,9 +5,9 @@ import {
   GitPullRequest,
   ListChecks,
   ShieldAlert,
-  Smartphone,
   type LucideIcon
 } from 'lucide-react'
+import { MobileEmulatorIcon } from '../../emulator-pane/mobile-emulator-icon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 
 // Why: simulator tabs reuse this chrome with a synthetic path an icon theme would map to its file icon.
@@ -27,6 +27,6 @@ export function getEditorFileTabModeIcon(
             : file.mode === 'markdown-preview'
               ? Eye
               : file.language === 'simulator'
-                ? Smartphone
+                ? MobileEmulatorIcon
                 : null
 }

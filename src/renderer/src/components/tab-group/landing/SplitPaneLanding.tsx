@@ -2,7 +2,8 @@ import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useRef, useState } from 'react'
-import { FilePlus, Globe, Smartphone, TerminalSquare, X } from 'lucide-react'
+import { FilePlus, Globe, TerminalSquare, X } from 'lucide-react'
+import { MobileEmulatorIcon } from '../../emulator-pane/mobile-emulator-icon'
 import type { LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -143,7 +144,7 @@ export function SplitPaneLanding({
     emulatorEnabled
       ? {
           id: 'emulator',
-          icon: Smartphone,
+          icon: MobileEmulatorIcon,
           label: t('components.tabGroup.splitPaneLanding.mobileEmulator', 'Mobile emulator'),
           shortcut: emulatorShortcut,
           onSelect: openEmulator

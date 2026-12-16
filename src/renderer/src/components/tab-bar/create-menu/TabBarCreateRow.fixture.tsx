@@ -9,11 +9,11 @@ import {
   PenTool,
   Presentation,
   Sheet,
-  Smartphone,
   TerminalSquare,
   Workflow,
   type LucideIcon
 } from 'lucide-react'
+import { MobileEmulatorIcon } from '../../emulator-pane/mobile-emulator-icon'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { cn } from '@/lib/class-names'
 import {
@@ -62,7 +62,7 @@ const BUILT_IN: TabBarCreateRowItem[] = [
   {
     id: 'mobile-emulator',
     label: 'New Mobile Emulator',
-    icon: <Smartphone className={ICON} />,
+    icon: <MobileEmulatorIcon className={ICON} />,
     actionId: 'tab.newSimulator',
     run: noop
   }

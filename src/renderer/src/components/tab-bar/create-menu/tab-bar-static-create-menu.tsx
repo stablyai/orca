@@ -1,5 +1,6 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, Globe, TerminalSquare } from 'lucide-react'
+import { MobileEmulatorIcon } from '../../emulator-pane/mobile-emulator-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -164,7 +165,7 @@ export function TabBarStaticCreateMenu({
             label: workspaceHasSimulatorTab
               ? t('auto.components.tab.bar.TabBar.b426bb2615', 'Go to Mobile Emulator')
               : t('auto.components.tab.bar.TabBar.fd2b42aaa3', 'New Mobile Emulator'),
-            icon: <Smartphone className={ICON_CLASS} />,
+            icon: <MobileEmulatorIcon className={ICON_CLASS} />,
             actionId: 'tab.newSimulator',
             run: onNewSimulatorTab
           }
@@ -176,7 +177,7 @@ export function TabBarStaticCreateMenu({
               // Why: the customizer is where people look for a missing icon, so it can turn the feature back on.
               id: CREATE_ROW_MOBILE_EMULATOR_ID,
               label: t('auto.components.tab.bar.TabBar.fd2b42aaa3', 'New Mobile Emulator'),
-              icon: <Smartphone className={ICON_CLASS} />,
+              icon: <MobileEmulatorIcon className={ICON_CLASS} />,
               actionId: 'tab.newSimulator',
               run: () => {},
               enable: () => useAppStore.getState().updateSettings({ mobileEmulatorEnabled: true })

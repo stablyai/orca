@@ -9,9 +9,9 @@ import {
   Loader2,
   MessageSquare,
   Search,
-  Smartphone,
   TerminalSquare
 } from 'lucide-react'
+import { MobileEmulatorIcon } from '../../emulator-pane/mobile-emulator-icon'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { cn } from '@/lib/class-names'
@@ -256,7 +256,7 @@ function getOpenTabIcon(option: Extract<ActiveOption, { kind: 'tab' }>['option']
     return <BrowserFavicon faviconUrl={option.faviconUrl} className="size-3.5" />
   }
   if (contentType === 'simulator') {
-    return <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
+    return <MobileEmulatorIcon className="size-3.5 shrink-0" />
   }
   if (contentType === 'editor') {
     return <FileText className="size-3.5 shrink-0" aria-hidden="true" />
@@ -293,7 +293,7 @@ function getActionPresentation(
       ) : option.option.kind === 'open-markdown' ? (
         <FileText className="size-3.5 shrink-0" aria-hidden="true" />
       ) : option.option.kind === 'new-simulator' || option.option.kind === 'go-to-simulator' ? (
-        <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
+        <MobileEmulatorIcon className="size-3.5 shrink-0" />
       ) : (
         <TerminalSquare className="size-3.5 shrink-0" aria-hidden="true" />
       )
