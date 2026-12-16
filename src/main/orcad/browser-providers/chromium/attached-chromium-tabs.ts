@@ -6,6 +6,7 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
+import { parseChromiumCdpEndpoint } from './external-chromium-agent-browser-environment'
 import {
   AgentBrowserCreatedTab,
   parseAgentBrowserTabs
@@ -25,13 +26,18 @@ const TargetList = lazyZodSchema(() =>
   z.object({ targetInfos: z.array(z.object({ type: z.string(), targetId: z.string() })) })
 )
 
+const BrowserVersion = lazyZodSchema(() => z.object({ webSocketDebuggerUrl: z.string() }))
+
 export class AttachedChromiumTabs {
   private readonly ownedTargetIds = new Set<string>()
   private awaitingFirstTarget = false
   // Keep the negotiated endpoint so shutdown does not depend on the driver daemon.
   private cdpUrl?: string
 
-  constructor(private readonly driver: Pick<ExternalChromiumBrowserSession, 'run'>) {}
+  constructor(
+    private readonly driver: Pick<ExternalChromiumBrowserSession, 'run'>,
+    private readonly cdpEndpoint: string
+  ) {}
 
   async start(signal?: AbortSignal): Promise<string> {
     this.awaitingFirstTarget = true
@@ -111,11 +117,12 @@ export class AttachedChromiumTabs {
   }
 
   private async closeTargets(targetIds: readonly string[], deadline: number): Promise<void> {
-    await runWithinDeadline(deadline, 'Chromium tab cleanup', async (timeoutMs, signal) => {
-      const cdpUrl = (this.cdpUrl ??= await readExternalChromiumBrowserCdpUrl(this.driver, {
-        timeoutMs,
+    await runWithinDeadline(deadline, 'Chromium tab cleanup', async (_timeoutMs, signal) => {
+      // Startup can record a target before the driver returns its negotiated endpoint.
+      const cdpUrl = (this.cdpUrl ??= await resolveConfiguredChromiumBrowserCdpUrl(
+        this.cdpEndpoint,
         signal
-      }))
+      ))
       // Handshakes can overlap; only target mutations need to hold the per-browser queue.
       await withExternalChromiumBrowserCdp(
         cdpUrl,
@@ -175,4 +182,52 @@ async function readPageTargets(send: CdpCommandSender): Promise<Set<string>> {
   return new Set(
     targetInfos.filter((target) => target.type === 'page').map((target) => target.targetId)
   )
+}
+
+async function resolveConfiguredChromiumBrowserCdpUrl(
+  cdpEndpoint: string,
+  signal?: AbortSignal
+): Promise<string> {
+  const endpoint = parseChromiumCdpEndpoint(cdpEndpoint)
+  const failure = new BrowserError(
+    'browser_error',
+    'Could not discover the browser DevTools connection.'
+  )
+  if (!endpoint) {
+    throw failure
+  }
+  if (endpoint.protocol === 'ws:' || endpoint.protocol === 'wss:') {
+    return cdpEndpoint
+  }
+  const socketProtocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
+  // Match the driver's handling of provider URLs presented with an HTTP scheme.
+  if (!endpoint.port && endpoint.pathname === '/') {
+    endpoint.protocol = socketProtocol
+    return endpoint.href
+  }
+  endpoint.port ||= '9222'
+  const discoveryUrl = new URL('/json/version', endpoint)
+  try {
+    const response = await fetch(discoveryUrl, { signal, redirect: 'error' })
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw failure
+    }
+    const { webSocketDebuggerUrl } = BrowserVersion.parse(await response.json())
+    const socket = parseChromiumCdpEndpoint(webSocketDebuggerUrl)
+    if (!socket || (socket.protocol !== 'ws:' && socket.protocol !== 'wss:')) {
+      throw failure
+    }
+    // Chrome behind a proxy can report an internal authority. Keep the configured host and TLS.
+    const query = new URLSearchParams(endpoint.search)
+    endpoint.protocol = socketProtocol
+    endpoint.pathname = socket.pathname
+    endpoint.search = socket.search
+    for (const [key, value] of query) {
+      endpoint.searchParams.append(key, value)
+    }
+    return endpoint.href
+  } catch {
+    throw failure
+  }
 }

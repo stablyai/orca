@@ -71,7 +71,8 @@ export class ExternalChromiumBrowserSession {
     private readonly launch: ExternalChromiumLaunch,
     private readonly statePath: string
   ) {
-    this.attachedTabs = 'cdpEndpoint' in launch ? new AttachedChromiumTabs(this) : null
+    this.attachedTabs =
+      'cdpEndpoint' in launch ? new AttachedChromiumTabs(this, launch.cdpEndpoint) : null
     this.identity = createHash('sha256')
       .update(`${statePath}:${'cdpEndpoint' in launch ? randomUUID() : launch.provider}`)
       .digest('hex')

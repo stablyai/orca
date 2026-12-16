@@ -1,5 +1,8 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import { describe, expect, it, vi } from 'vitest'
+import { WebSocketServer } from 'ws'
 import { AttachedChromiumTabs } from './attached-chromium-tabs'
 import {
   normalizeAttachedChromiumTabKeys,
@@ -7,10 +10,16 @@ import {
 } from './external-chromium-agent-browser-protocol'
 import { withExternalChromiumBrowserCdp } from './external-chromium-page-cdp'
 
-vi.mock(import('./external-chromium-page-cdp'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  withExternalChromiumBrowserCdp: vi.fn()
-}))
+const connectToBrowser = vi.hoisted(() => vi.fn<typeof withExternalChromiumBrowserCdp>())
+
+vi.mock(import('./external-chromium-page-cdp'), async (importOriginal) => {
+  const actual = await importOriginal()
+  connectToBrowser.mockImplementation(actual.withExternalChromiumBrowserCdp)
+  return {
+    ...actual,
+    withExternalChromiumBrowserCdp: vi.fn()
+  }
+})
 
 const endpoint = 'ws://127.0.0.1:9222/devtools/browser/example'
 const target = '6421AA6088F3B7019EED5291F6A02137'
@@ -63,7 +72,7 @@ describe('AttachedChromiumTabs', () => {
     expect(parseAgentBrowserTabs(after).map((tab) => tab.tabId)).toEqual([ownerTarget, target])
 
     const { send, pages } = mockBrowser([ownerTarget, target])
-    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() }, endpoint)
     expect(await tabs.start()).toBe(target)
     await tabs.closeAll(100)
     expect(send).toHaveBeenCalledWith('Target.closeTarget', { targetId: target })
@@ -74,7 +83,7 @@ describe('AttachedChromiumTabs', () => {
     const controller = new AbortController()
     const { pages } = mockBrowser([ownerTarget, target])
     const run = mockDriver([ownerPage, orcaPage]).mockRejectedValueOnce(new Error('aborted'))
-    const tabs = new AttachedChromiumTabs({ run })
+    const tabs = new AttachedChromiumTabs({ run }, endpoint)
     await expect(tabs.start(controller.signal)).rejects.toThrow('aborted')
     expect(run).toHaveBeenNthCalledWith(1, ['tab'], { signal: controller.signal })
     await tabs.closeAll(100)
@@ -83,7 +92,7 @@ describe('AttachedChromiumTabs', () => {
 
   it('creates a blank tab before closing the last owned target', async () => {
     const { send, pages } = mockBrowser([target])
-    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() }, endpoint)
     await tabs.start()
     await tabs.closeAll(100)
     expect(send.mock.calls).toEqual([
@@ -110,7 +119,7 @@ describe('AttachedChromiumTabs', () => {
       }
       return normalSend(method, params)
     })
-    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() }, endpoint)
     await tabs.start()
     await tabs.closeAll(1000)
     expect([...pages]).toEqual([ownerTarget])
@@ -119,7 +128,7 @@ describe('AttachedChromiumTabs', () => {
   it('uses the recorded endpoint if the driver crashes before cleanup', async () => {
     const { pages } = mockBrowser([target, ownerTarget])
     const run = mockDriver()
-    const tabs = new AttachedChromiumTabs({ run })
+    const tabs = new AttachedChromiumTabs({ run }, endpoint)
     await tabs.start()
     run.mockRejectedValue(new Error('Browser not launched'))
     await tabs.closeAll(1000)
@@ -127,11 +136,72 @@ describe('AttachedChromiumTabs', () => {
     expect(vi.mocked(withExternalChromiumBrowserCdp).mock.lastCall?.[0]).toBe(endpoint)
   })
 
+  it.each(['WebSocket', 'HTTP discovery'] as const)(
+    'uses configured %s to close a registered target when the driver cannot report its endpoint',
+    async (connection) => {
+      const { pages, send } = mockBrowser([target, ownerTarget])
+      vi.mocked(withExternalChromiumBrowserCdp).mockImplementationOnce(connectToBrowser)
+      const discoveredSocketUrl =
+        'ws://chrome.internal:9222/devtools/browser/fixture?profile=fixture'
+      const discoveryRequests: string[] = []
+      const socketRequests: string[] = []
+      const server = createServer((request, response) => {
+        discoveryRequests.push(request.url ?? '')
+        if (request.url !== '/json/version') {
+          response.writeHead(404).end()
+          return
+        }
+        response
+          .writeHead(200, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify({ webSocketDebuggerUrl: discoveredSocketUrl }))
+      })
+      const sockets = new WebSocketServer({ server })
+      sockets.on('connection', (socket, request) => {
+        socketRequests.push(request.url ?? '')
+        socket.on('message', (data) => {
+          const { id, method, params } = JSON.parse(data.toString())
+          void send(method, params).then((result) => socket.send(JSON.stringify({ id, result })))
+        })
+      })
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        throw new Error('Expected a listening TCP address')
+      }
+      const host = `127.0.0.1:${address.port}`
+      const socketPath = '/devtools/browser/fixture?profile=fixture&key=example'
+      const configuredEndpoint =
+        connection === 'WebSocket' ? `ws://${host}${socketPath}` : `http://${host}?key=example`
+      try {
+        const run = vi.fn(async (command: readonly string[]) => {
+          if (command[0] === 'get') {
+            throw new Error('Browser driver disconnected')
+          }
+          return { tabs: [ownerPage, orcaPage] }
+        })
+        const tabs = new AttachedChromiumTabs({ run }, configuredEndpoint)
+        await expect(tabs.start()).rejects.toThrow('Browser driver disconnected')
+        await tabs.closeAll(1000)
+        expect([...pages]).toEqual([ownerTarget])
+        expect(discoveryRequests).toEqual(connection === 'WebSocket' ? [] : ['/json/version'])
+        expect(socketRequests).toEqual([socketPath])
+        expect(run).toHaveBeenCalledTimes(2)
+      } finally {
+        for (const socket of sockets.clients) {
+          socket.terminate()
+        }
+        sockets.close()
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      }
+    }
+  )
+
   it('closes only the labeled target if driver setup fails after registration', async () => {
     const { pages } = mockBrowser([target, ownerTarget])
     const run = mockDriver()
     const read = run.getMockImplementation()!
-    const tabs = new AttachedChromiumTabs({ run })
+    const tabs = new AttachedChromiumTabs({ run }, endpoint)
     await tabs.start()
     let label: string | undefined
     run.mockImplementation(async (command) => {
@@ -163,10 +233,11 @@ describe('AttachedChromiumTabs', () => {
       }
       return normalSend(method, params)
     })
-    const first = new AttachedChromiumTabs({ run: mockDriver() })
-    const second = new AttachedChromiumTabs({
-      run: mockDriver([{ ...ownerPage, active: true }])
-    })
+    const first = new AttachedChromiumTabs({ run: mockDriver() }, endpoint)
+    const second = new AttachedChromiumTabs(
+      { run: mockDriver([{ ...ownerPage, active: true }]) },
+      endpoint
+    )
     await Promise.all([first.start(), second.start()])
 
     const firstClose = first.closeAll(1000)
@@ -197,10 +268,11 @@ describe('AttachedChromiumTabs', () => {
       }
       return normalSend(method, params)
     })
-    const first = new AttachedChromiumTabs({ run: mockDriver() })
-    const second = new AttachedChromiumTabs({
-      run: mockDriver([{ ...ownerPage, active: true }])
-    })
+    const first = new AttachedChromiumTabs({ run: mockDriver() }, endpoint)
+    const second = new AttachedChromiumTabs(
+      { run: mockDriver([{ ...ownerPage, active: true }]) },
+      endpoint
+    )
     await Promise.all([first.start(), second.start()])
     const firstClose = first.closeAll(1000)
     await firstStarted.promise
@@ -227,7 +299,7 @@ describe('AttachedChromiumTabs', () => {
     send.mockImplementation(async (method, params) =>
       method === 'Target.closeTarget' ? { success: true } : normalSend(method, params)
     )
-    const tabs = new AttachedChromiumTabs({ run: mockDriver() })
+    const tabs = new AttachedChromiumTabs({ run: mockDriver() }, endpoint)
     await tabs.start()
     await expect(tabs.closeAll(100)).rejects.toMatchObject({ code: 'browser_timeout' })
     send.mockImplementation(normalSend)
