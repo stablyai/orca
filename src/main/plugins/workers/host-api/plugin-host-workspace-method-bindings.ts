@@ -72,6 +72,11 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       await renderer(ctx.services).openFolderWorkspace(scope.folderWorkspaceId)
       return { opened: true as const }
     }
+    // A workspace this machine runs is shown by the window itself: the runtime's navigation would
+    // read as a local event and an active remote environment would drop it (#70898).
+    if (await renderer(ctx.services).openLocalWorkspace(workspaceId)) {
+      return { opened: true as const }
+    }
     await effect(ctx, 'worktree.activate', { worktree: workspaceSelector(workspaceId) })
     return { opened: true as const }
   }),
