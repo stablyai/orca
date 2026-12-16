@@ -28,11 +28,17 @@ function hostSessionOptions(sent: SentLaunch): Record<string, string> | undefine
     : undefined
 }
 
-function claudeLaunchCommand(sessionOptions: Record<string, string> | undefined): string {
+type LaunchSettings = Parameters<typeof resolveAgentStartupPlanInputs>[0]['settings']
+
+function launchCommand(
+  sessionOptions: Record<string, string> | undefined,
+  agent: 'claude' | 'codex' = 'claude',
+  settings: LaunchSettings = {}
+): string {
   const plan = buildAgentStartupPlan({
     ...resolveAgentStartupPlanInputs({
-      agent: 'claude',
-      settings: {},
+      agent,
+      settings,
       platform: 'darwin',
       isRemote: false,
       shell: undefined,
@@ -62,20 +68,18 @@ async function terminalLeg(options: Record<string, string>, agent = 'claude'): P
 describe('agent.launch from a paired client keeps every saved session option', () => {
   it('starts the same command as the desktop for Opus with Fast mode', async () => {
     const picked = { model: 'opus', fastMode: 'true' }
-    const desktop = claudeLaunchCommand(picked)
+    const desktop = launchCommand(picked)
     expect(desktop).toContain('fastMode')
 
     const sent = await terminalLeg(picked)
 
-    expect(claudeLaunchCommand(hostSessionOptions(sent))).toBe(desktop)
+    expect(launchCommand(hostSessionOptions(sent))).toBe(desktop)
     expect(sent.launchPreferences).toEqual({ model: 'opus' })
   })
 
   it('leaves a model-only launch as it was', async () => {
     const sent = await terminalLeg({ model: 'opus' })
-    expect(claudeLaunchCommand(hostSessionOptions(sent))).toBe(
-      claudeLaunchCommand({ model: 'opus' })
-    )
+    expect(launchCommand(hostSessionOptions(sent))).toBe(launchCommand({ model: 'opus' }))
     expect(sent.launchPreferences).toEqual({ model: 'opus' })
   })
 
@@ -93,6 +97,18 @@ describe('agent.launch from a paired client keeps every saved session option', (
     await expect(
       prepareOpenCodeModelStartupInputs({ inputs, prompt: '', cwd: '/repo' } as never)
     ).resolves.toEqual({ inputs })
+  })
+
+  it('keeps the permission the launch reads when both permission keys are saved', async () => {
+    // permissionMode is read before mode. Codex has no Accept edits flag, so the user's own
+    // permission (Ask here) applies, and leaving permissionMode out must not let mode turn it into
+    // Full access.
+    const ask = { agentPermissionDefault: 'ask' } as const
+    const sent = await terminalLeg({ permissionMode: 'accept-edits', mode: 'full-access' }, 'codex')
+
+    const userOwn = launchCommand({}, 'codex', ask)
+    expect(launchCommand({ mode: 'full-access' }, 'codex', ask)).not.toBe(userOwn)
+    expect(launchCommand(hostSessionOptions(sent), 'codex', ask)).toBe(userOwn)
   })
 
   it('gives a new workspace startup agent the same options', async () => {

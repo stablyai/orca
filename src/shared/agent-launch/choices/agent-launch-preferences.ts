@@ -65,18 +65,18 @@ export function toTerminalSessionOptionValues(
   agent: AgentType
 ) {
   const sessionOptions = toAgentSessionOptionValues(values)
+  if (!sessionOptions) {
+    return sessionOptions
+  }
   // Why: the launch plan refuses an option it cannot apply (OpenCode takes only a model), as the
-  // preferences already leave such a permission out.
-  return (
-    sessionOptions &&
-    Object.fromEntries(
-      Object.entries(sessionOptions).filter(([key, value]) => {
-        if (key !== 'permissionMode' && key !== 'mode') {
-          return true
-        }
-        const choice = readLaunchPermissionChoice({ [key]: value })
-        return !!choice && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, choice)
-      })
-    )
+  // preferences already leave such a permission out. Read the choice from both keys at once, as
+  // the launch does, so leaving out permissionMode never hands the choice to the mode alias.
+  const choice = readLaunchPermissionChoice(sessionOptions)
+  const key = sessionOptions.permissionMode === undefined ? 'mode' : 'permissionMode'
+  const rest = Object.fromEntries(
+    Object.entries(sessionOptions).filter(([name]) => name !== 'permissionMode' && name !== 'mode')
   )
+  return choice && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, choice)
+    ? { ...rest, [key]: choice }
+    : rest
 }
