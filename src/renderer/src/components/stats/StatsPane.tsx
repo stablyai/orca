@@ -277,7 +277,7 @@ function StatsPaneContent({
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
-            <UsageOverviewPane />
+            <UsageOverviewPane onViewPromptCache={() => setActiveUsageTab('promptCache')} />
           ) : activeUsageTab === 'promptCache' ? (
             <PromptCacheStatsSection view={view} />
           ) : activeUsageTab === 'claude' ? (
