@@ -11,10 +11,12 @@ import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { BEFORE_BRIEF_STAGES } from '../workers/usage/worker-dispatch-usage-summary'
 
 /** Start stages a federated attachment can fail in before any agent got its brief; a worktree kept
- *  from such a start holds only earlier sessions. */
+ *  from such a start holds only earlier sessions. A failed `dispatch_input` may have refused the
+ *  write before any of the brief went in, so it is not taken as delivered either. */
 const FEDERATED_BEFORE_BRIEF_STAGES = new Set([
   'worktree_create',
   'worktree_resolve',
+  'dispatch_input',
   ...BEFORE_BRIEF_STAGES
 ])
 
