@@ -113,13 +113,10 @@ function MobileNativeChatMessageImpl({
   )
   // Task rows replace their plain-text twins, which the host writes for readers without task blocks.
   const { backgroundTasks } = deriveNativeChatRowContent(message.blocks)
-  const drawnProse = isReasoning
-    ? []
-    : withoutSubagentGroupTwins(
-        backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
-      )
   const isSystem = message.role === 'system'
-  const [firstProse] = drawnProse
+  const ownProse = backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
+  const drawnProse = isReasoning || (isSystem && workRun) ? [] : withoutSubagentGroupTwins(ownProse)
+  const [firstProse] = ownProse
   const browserCompletion =
     isSystem &&
     firstProse?.type === 'text' &&
@@ -132,7 +129,7 @@ function MobileNativeChatMessageImpl({
           Chat.isTextBlock(block) && block.presentation === PULL_REQUEST_EVENT_PRESENTATION
       )
     : undefined
-  const showToolRun = tools.length > 0
+  const showToolRun = tools.length > 0 || workRun !== undefined
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
     : unansweredAsks.length > 0
@@ -321,7 +318,7 @@ function MobileNativeChatMessageImpl({
                   timestamp={message.timestamp}
                   fontScale={fontScale}
                 />
-              ) : isSystem ? (
+              ) : isSystem && !workRun ? (
                 <MobileNativeChatNoticeRow
                   blocks={drawnProse}
                   fontScale={fontScale}

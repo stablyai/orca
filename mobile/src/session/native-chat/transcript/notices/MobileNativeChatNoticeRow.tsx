@@ -3,10 +3,7 @@ import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
-import {
-  AGENT_ACCOUNT_NOT_MOVED_COPY,
-  AGENT_ACCOUNT_SWITCH_COPY
-} from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+import * as switchNotice from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -67,10 +64,12 @@ export function MobileNativeChatNoticeRow({
   blocks,
   fontScale,
   onLongPress,
+  disclosed = false,
   cardId,
   timestamp
 }: {
   blocks: readonly NativeChatBlock[]
+  disclosed?: boolean
   fontScale: number
   onLongPress?: () => void
   /** The row's message id, for a bot card's fold and answer. */
@@ -127,7 +126,6 @@ export function MobileNativeChatNoticeRow({
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const failureDetail = agentSessionFailureDetailText(failure)
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
     isAgentSessionSetupFailureKind(failure?.kind) &&
@@ -139,7 +137,7 @@ export function MobileNativeChatNoticeRow({
     rowId: cardId,
     names,
     lineText,
-    failureDetail,
+    failureDetail: agentSessionFailureDetailText(failure),
     t
   })
   const muted = resolved || signedIn
@@ -181,14 +179,16 @@ export function MobileNativeChatNoticeRow({
       const summary = nativeChatReviewNoticeSummary(look, names.agentName ?? look.agent, t)
       return (
         <View style={styles.onTextColumn}>
-          <MobileNativeChatNoticeDisclosure
-            summary={summary}
-            expanded={expanded}
-            fontScale={fontScale}
-            onPress={() => setExpanded((open) => !open)}
-            onLongPress={onLongPress}
-          />
-          {expanded ? diagnosticBody : null}
+          {disclosed ? null : (
+            <MobileNativeChatNoticeDisclosure
+              summary={summary}
+              expanded={expanded}
+              fontScale={fontScale}
+              onPress={() => setExpanded((open) => !open)}
+              onLongPress={onLongPress}
+            />
+          )}
+          {disclosed || expanded ? diagnosticBody : null}
         </View>
       )
     }
@@ -256,7 +256,7 @@ export function MobileNativeChatNoticeRow({
       return (
         <MobileNativeChatQuietNotice {...quiet}>
           {'reason' in look
-            ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
+            ? t('chat.notice.accountNotMoved', switchNotice.AGENT_ACCOUNT_NOT_MOVED_COPY, {
                 to: look.to,
                 reason:
                   look.reason === ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
@@ -266,7 +266,7 @@ export function MobileNativeChatNoticeRow({
                       )
                     : look.reason
               })
-            : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
+            : t('chat.notice.accountSwitch', switchNotice.AGENT_ACCOUNT_SWITCH_COPY, {
                 from: look.from,
                 to: look.to
               })}
