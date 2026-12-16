@@ -309,7 +309,9 @@ export async function stopIfKept(
 
 /** Only a failed turn notifies; a run that couldn't start, stalled or was cut off never does. */
 export function turnFailed(ended: BotTurnEnd | 'timed_out'): boolean {
-  return ended !== 'timed_out' && 'outcome' in ended && ended.outcome === 'failure'
+  return (
+    ended !== 'timed_out' && 'outcome' in ended && ended.outcome === 'failure' && !ended.interrupted
+  )
 }
 
 /** Stop has a bounded wait. The runners retain session ownership if the host still reports work. */

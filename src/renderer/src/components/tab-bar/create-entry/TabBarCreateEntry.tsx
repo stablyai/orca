@@ -1,25 +1,19 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
+import { recomputeOn } from '@/lib/recompute-on'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/class-names'
 import { useRuntimeFileListForWorktree } from '../../file-actions/quick-open/quick-open-file-list'
 import { createTabEntryAllowAbsolutePathsSelector } from './tab-create-entry-local-path'
 import { useTabCreateEntryOptions } from './use-tab-create-entry-options'
 import { isTabEntryAbsolutePathLike } from './tab-create-entry-path-validation'
 import {
-  agentResultSetupOption,
   matchingAgentLaunchOptions,
   tabAgentLaunchOptionDisabled
 } from './tab-agent-launch-options'
 import { findMatchingTabCreateMenuOptions } from '../create-menu/tab-create-menu-options'
 import { getActiveOptionId, type ActiveOption } from './tab-create-entry-active-option'
-import {
-  EntryActionRow,
-  useEntrySetupSubmenu,
-  EntryStatusRow,
-  RESULT_LISTBOX_ID,
-  resultOptionDomId
-} from './TabBarCreateEntryRow'
+import { useEntrySetupSubmenu, RESULT_LISTBOX_ID, resultOptionDomId } from './TabBarCreateEntryRow'
+import { TabBarCreateEntryResults } from './TabBarCreateEntryResults'
 import { placeHistoryRowsInEntryOptions } from './tab-create-entry-history-placement'
 import { useOmniboxBrowserHistory } from './use-omnibox-browser-history'
 import {
@@ -37,6 +31,11 @@ import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-w
 import { isQuickOpenQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
 import { parseForcedSearchQuery } from './tab-create-entry-forced-search'
 import { useNetworkSafeTabEntrySelection } from './tab-create-entry-network-selection'
+import { useTabCreateEntryDomainSubmit } from './use-tab-create-entry-domain-submit'
+import {
+  getHostClassificationReadiness,
+  useListedDomainParserReady
+} from './tab-create-entry-url-classification'
 import { focusTabEntryMenuItemAtEdge } from './tab-create-entry-keyboard-focus'
 import {
   getTabEntryChooseActionMessage,
@@ -152,6 +151,10 @@ function TabBarCreateEntrySession({
 
   const disabled = !onOpenEntry
   const hasQuery = query.trim().length > 0
+  const parserStatus = useListedDomainParserReady()
+  const domainReadiness = recomputeOn([parserStatus], () =>
+    !terminalQueryMode && hasQuery ? getHostClassificationReadiness(query.trim()) : 'ready'
+  )
   const activeOptions: ActiveOption[] = [
     ...tabResults.map((option) => ({
       kind: 'tab' as const,
@@ -167,15 +170,16 @@ function TabBarCreateEntrySession({
     })),
     ...placeHistoryRowsInEntryOptions(options, historyRows)
   ]
-  const { activeSelectedIndex, selectedActiveOption } = useNetworkSafeTabEntrySelection({
-    activeOptions,
-    fileIndexFailed: Boolean(fileList.loadError),
-    fileIndexReady: !fileList.loading && !fileList.loadError,
-    forcedSearch: forcedSearch.forced,
-    menuOpen,
-    pinnedOptionId,
-    query
-  })
+  const { activeSelectedIndex, selectedActiveOption, blockedOnlyByDomainParser } =
+    useNetworkSafeTabEntrySelection({
+      activeOptions,
+      fileIndexFailed: Boolean(fileList.loadError),
+      fileIndexReady: !fileList.loading && !fileList.loadError,
+      forcedSearch: forcedSearch.forced,
+      menuOpen,
+      pinnedOptionId,
+      query
+    })
   const statusOption = options.find(
     (option) => option.classification.kind === 'empty' || option.classification.kind === 'blocked'
   )
@@ -218,16 +222,28 @@ function TabBarCreateEntrySession({
         onDidOpenEntry?.()
         return
       }
+      // Retain Enter intent scoped to this menu, workspace, and unchanged query whenever parser readiness alone blocks the ranked action.
+      if (!option && blockedOnlyByDomainParser && !fileList.loading && !fileList.loadError) {
+        setError(null)
+        domainSubmit.queueDomainSubmit()
+        return
+      }
       if (activeOptions.length > 0) {
         setSelectionGuidance(getTabEntryChooseActionMessage())
         return
       }
       // Empty/loading status is transient guidance rather than an error; never bypass network ranking while loading.
-      if (statusOption?.classification.kind !== 'empty' && statusOption?.id !== 'loading') {
+      if (
+        statusOption?.classification.kind !== 'empty' &&
+        statusOption?.id !== 'loading' &&
+        statusOption?.id !== 'domain-loading' &&
+        statusOption?.id !== 'domain-lookup-failed'
+      ) {
         setError(statusMessage)
       }
       return
     }
+    domainSubmit.cancelDomainSubmit()
     if (selectedOption.kind === 'tab') {
       const outcome = activateOpenTabSearchResult(selectedOption.option)
       if (outcome.status === 'blocked') {
@@ -268,6 +284,23 @@ function TabBarCreateEntrySession({
     )
   }
 
+  const domainSubmit = useTabCreateEntryDomainSubmit({
+    menuOpen,
+    disabled,
+    pending,
+    query,
+    worktreeId,
+    domainReadiness,
+    fileListLoading: fileList.loading,
+    selectedActiveOption,
+    activeOptionsCount: activeOptions.length,
+    statusOption,
+    statusMessage,
+    onSubmitOption: submitOption,
+    onError: setError,
+    onSelectionGuidance: setSelectionGuidance
+  })
+
   const hasStatusRows = Boolean(
     error || switchError || selectionGuidance || (activeOptions.length > 0 && statusOption)
   )
@@ -294,6 +327,7 @@ function TabBarCreateEntrySession({
                   : activeOptions.length - 1
                 : (activeSelectedIndex + delta + activeOptions.length) % activeOptions.length
             setPinnedOptionId(getActiveOptionId(activeOptions[nextIndex]))
+            domainSubmit.cancelDomainSubmit()
             setSelectionGuidance(null)
             return
           }
@@ -319,12 +353,14 @@ function TabBarCreateEntrySession({
         <Input
           ref={inputRef}
           value={query}
+          onBlur={domainSubmit.cancelDomainSubmit}
           onChange={(event) => {
             const nextQuery = event.target.value
             // Publish query changes in the typing event instead of waiting for a post-commit effect.
             setQuery(nextQuery)
             onQueryChange?.(nextQuery)
             setPinnedOptionId(null)
+            domainSubmit.cancelDomainSubmit()
             setError(null)
             setSwitchError(null)
             setSelectionGuidance(null)
@@ -332,7 +368,7 @@ function TabBarCreateEntrySession({
           // Keep pending input focus with readOnly; disabling it breaks arrow/Escape navigation.
           disabled={disabled}
           readOnly={pending}
-          aria-busy={pending || undefined}
+          aria-busy={pending || domainSubmit.isWaitingForDomain || undefined}
           role="combobox"
           aria-expanded={!error && activeOptions.length > 0}
           aria-controls={!error && activeOptions.length > 0 ? RESULT_LISTBOX_ID : undefined}
@@ -349,55 +385,24 @@ function TabBarCreateEntrySession({
           className="h-9 rounded-none border-0 bg-transparent px-0 text-xs font-normal text-foreground shadow-none placeholder:font-normal placeholder:text-muted-foreground focus-visible:border-0 focus-visible:ring-0 aria-invalid:border-0 aria-invalid:ring-0 md:text-xs dark:bg-transparent"
         />
       </div>
-      {/* Keep a mounted live region above usable rows so stale-target failures announce without removing other choices. */}
-      <div role="status" className={hasStatusRows ? 'space-y-1 px-1' : undefined}>
-        {error ? (
-          <div id="tab-create-entry-error">
-            <EntryStatusRow message={error} />
-          </div>
-        ) : null}
-        {switchError ? <EntryStatusRow message={switchError} /> : null}
-        {selectionGuidance ? <EntryStatusRow message={selectionGuidance} /> : null}
-        {activeOptions.length > 0 && statusOption ? (
-          <EntryStatusRow loading={fileList.loading} message={statusMessage} />
-        ) : null}
-      </div>
-      {hasResultRows ? (
-        <div
-          className={cn('space-y-0.5 px-1', hasStatusRows && 'mt-1')}
-          id={RESULT_LISTBOX_ID}
-          role={activeOptions.length > 0 ? 'listbox' : undefined}
-        >
-          {activeOptions.length > 0 ? (
-            activeOptions.map((option, index) => (
-              <EntryActionRow
-                key={getActiveOptionId(option)}
-                id={resultOptionDomId(index)}
-                option={option}
-                selected={index === activeSelectedIndex}
-                setupOpen={setupSubmenu.openId === getActiveOptionId(option)}
-                onSetupOpenChange={(open) => setupSubmenu.change(getActiveOptionId(option), open)}
-                onHover={() => setupSubmenu.hover(getActiveOptionId(option))}
-                onUseAgent={
-                  option.kind === 'agent' && option.option.pickerEntry
-                    ? (draft) =>
-                        submitOption(agentResultSetupOption(option, draft, terminalPending))
-                    : undefined
-                }
-                terminalPending={terminalPending}
-                disabled={disabled || pending}
-                loading={pending && index === activeSelectedIndex}
-                onClick={() => {
-                  setSelectionGuidance(null)
-                  submitOption(option)
-                }}
-              />
-            ))
-          ) : (
-            <EntryStatusRow loading={fileList.loading} message={statusMessage} />
-          )}
-        </div>
-      ) : null}
+      <TabBarCreateEntryResults
+        error={error}
+        switchError={switchError}
+        selectionGuidance={selectionGuidance}
+        hasStatusRows={hasStatusRows}
+        hasResultRows={hasResultRows}
+        activeOptions={activeOptions}
+        activeSelectedIndex={activeSelectedIndex}
+        statusOption={statusOption}
+        statusMessage={statusMessage}
+        fileListLoading={fileList.loading}
+        setupSubmenu={setupSubmenu}
+        terminalPending={terminalPending}
+        disabled={disabled}
+        pending={pending}
+        onClearSelectionGuidance={() => setSelectionGuidance(null)}
+        onSubmitOption={submitOption}
+      />
     </form>
   )
 }

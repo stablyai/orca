@@ -1,7 +1,9 @@
+// @orca-isolated-worker: the reclaim case sets this desktop's host id, which the identity module keeps for the process.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ensureBrowserClientHostOnRuntimeContact,
-  ensureBrowserClientHostsForRestoredPages
+  ensureBrowserClientHostsForRestoredPages,
+  installBrowserClientHostReclaim
 } from './restored-client-hosted-browser-host-attach'
 import { buildRestoredRemoteBrowserPageHandles } from '@/store/slices/browser/hosts/browser-host-state'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -16,6 +18,7 @@ function stubPlacementProbe(): ReturnType<typeof vi.fn> {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('browser client host recovery', () => {
@@ -99,4 +102,126 @@ describe('browser client host recovery', () => {
     await ensureBrowserClientHostOnRuntimeContact(handles('env-1'), 'env-1')
     expect(prepare).toHaveBeenCalledTimes(1)
   })
+})
+
+// #70299: a host lost while the link stays up has no contact edge, so the reclaim owns the retry and its bounds.
+it('reclaims a lost host with backoff, and only while this desktop owes pages to a host in contact', async () => {
+  vi.useFakeTimers()
+  let dialable = false
+  let serverKeepsPages = false
+  let inContact = true
+  let hostedBy: string | null = null
+  let lose = (_event: { environmentId: string }): void => {}
+  const prepare = vi.fn(async () => {
+    if (!dialable) {
+      throw new Error('Could not connect to the remote Orca runtime.')
+    }
+    return serverKeepsPages
+      ? { kind: 'server' as const }
+      : { kind: 'client' as const, browserHostClientId: 'this-desktop' }
+  })
+  vi.stubGlobal('api', { browser: { readClientHostId: () => 'this-desktop' } })
+  vi.stubGlobal('window', {
+    api: {
+      runtimeEnvironments: {
+        prepareBrowserClientHostPlacement: prepare,
+        onBrowserClientHostLost: (callback: typeof lose) => {
+          lose = callback
+          return () => {}
+        }
+      }
+    }
+  })
+  const stop = installBrowserClientHostReclaim({
+    readState: () => ({
+      remoteBrowserPageHandlesByPageId: hostedBy
+        ? {
+            page: {
+              environmentId: 'env-1',
+              remotePageId: 'page',
+              placement: {
+                kind: 'client' as const,
+                browserHostClientId: hostedBy,
+                browserHostGeneration: 1,
+                pageHostGeneration: 1
+              }
+            }
+          }
+        : undefined
+    }),
+    isInContact: () => inContact
+  })
+  const lost = (): void => lose({ environmentId: 'env-1' })
+  const settled = async (calls: number): Promise<void> => {
+    expect(prepare).toHaveBeenCalledTimes(calls)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(prepare).toHaveBeenCalledTimes(calls)
+    expect(vi.getTimerCount()).toBe(0)
+  }
+
+  // A healthy host's own preparations leave nothing behind to wake up for.
+  dialable = true
+  await ensureBrowserClientHostOnRuntimeContact(
+    {
+      remoteBrowserPageHandlesByPageId: {
+        page: {
+          environmentId: 'env-1',
+          remotePageId: 'page',
+          placement: {
+            kind: 'client' as const,
+            browserHostClientId: 'this-desktop',
+            browserHostGeneration: 1,
+            pageHostGeneration: 1
+          }
+        }
+      }
+    },
+    'env-1'
+  )
+  expect(vi.getTimerCount()).toBe(0)
+  prepare.mockClear()
+  dialable = false
+
+  // No page, then another desktop's page: nothing of ours to recover, so nothing runs.
+  lost()
+  await settled(0)
+  hostedBy = 'other-desktop'
+  lost()
+  await settled(0)
+
+  // Our page, dials failing: at 0 s, then after 2, 4, 8, 16, 32, 60, 60 and 60 s more.
+  hostedBy = 'this-desktop'
+  lost()
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(prepare).toHaveBeenCalledTimes(9)
+
+  // The host drops out of contact: the retry ends, and its return is a contact edge.
+  inContact = false
+  await settled(9)
+
+  // The server keeps the pages (Settings › Browser): an answer, not a failure, so one ask and no wait.
+  inContact = true
+  dialable = true
+  serverKeepsPages = true
+  lost()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(vi.getTimerCount()).toBe(0)
+  await settled(10)
+
+  // The desktop may host again: one attempt hosts and the retry ends.
+  serverKeepsPages = false
+  lost()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(prepare).toHaveBeenCalledTimes(11)
+
+  // Lost again at once, many times over: it waits out the backoff instead of spinning.
+  for (let i = 0; i < 50; i += 1) {
+    lost()
+  }
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(prepare).toHaveBeenCalledTimes(11)
+  await vi.advanceTimersByTimeAsync(1_500)
+  await settled(12)
+
+  stop()
 })
