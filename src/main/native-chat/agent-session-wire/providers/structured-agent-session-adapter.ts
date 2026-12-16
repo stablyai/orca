@@ -152,6 +152,8 @@ export type StructuredAgentSessionAcquireInput = Pick<
   'identity' | 'fence' | 'spawnToken'
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
+    startedFor?: string | undefined
+    passiveRelayRebind?: boolean | undefined
     recordPhase?: AgentSessionCreatePhaseRecorder
     /** Persist process identity before handshake so mid-start crashes leave a recoverable owner; returned process must match. */
     onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
@@ -341,7 +343,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     input: StructuredAgentSessionConversationCopyInput
   ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
-  catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<void>
+  catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<'incomplete' | void>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
    *  through the live child holding that conversation, otherwise at rest. Best effort. */
   renameProviderSession?(input: {

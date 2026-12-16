@@ -1,3 +1,4 @@
+import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
 import {
   classifyMainLazyChunk,
   classifyPackedBackendLazyChunk,
@@ -13,6 +14,8 @@ export type MainChunkGraphSets = {
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
+  mainPluginCatalogStaticIds: Set<string>
+  agentSessionStartupRpcIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
   watchdogWorkerIds: Set<string>
@@ -57,9 +60,6 @@ export function classifyMainBuildModule(
   if (normalizedId.includes('/node_modules/yaml/')) {
     return `${UNPACKED_CHUNK_PREFIX}yaml`
   }
-  if (sets.lightweightWorkerIds.has(id) && sets.daemonIds.has(id)) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-daemon`
-  }
   if (
     sets.watchdogWorkerIds.has(id) &&
     (sets.daemonIds.has(id) ||
@@ -74,7 +74,8 @@ export function classifyMainBuildModule(
   }
   if (
     sets.lightweightWorkerIds.has(id) &&
-    (sets.cliIds.has(id) ||
+    (sets.daemonIds.has(id) ||
+      sets.cliIds.has(id) ||
       sets.unpackedWorkerIds.has(id) ||
       sets.sessionScannerIds.has(id) ||
       sets.zodFreeWorkerIds.has(id) ||
@@ -140,11 +141,22 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`
   }
   if (sets.cliIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}cli-startup`
-      : sets.packedWorkerIds.has(id) || sets.unpackedWorkerIds.has(id)
-        ? `${UNPACKED_CHUNK_PREFIX}cli-workers`
-        : `${UNPACKED_CHUNK_PREFIX}cli`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}cli-startup`
+    }
+    if (sets.packedWorkerIds.has(id) || sets.unpackedWorkerIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}cli-workers`
+    }
+    if (
+      sets.mainBackendReadyStaticIds.has(id) ||
+      sets.mainBootStaticIds.has(id) ||
+      sets.mainDeferredStartupStaticIds.has(id) ||
+      sets.mainPluginStartupStaticIds.has(id) ||
+      sets.mainPluginCatalogStaticIds.has(id)
+    ) {
+      return `${UNPACKED_CHUNK_PREFIX}cli-desktop`
+    }
+    return `${UNPACKED_CHUNK_PREFIX}cli`
   }
   if (sets.unpackedWorkerIds.has(id)) {
     return isMainStatic
@@ -188,8 +200,11 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    if (sets.agentSessionStartupRpcIds.has(id)) {
+      return PACKED_BACKEND_AGENT_SESSION_CHUNK
     }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
@@ -210,6 +225,9 @@ export function classifyMainBuildModule(
   }
   if (sets.mainPluginStartupStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`
+  }
+  if (sets.mainPluginCatalogStaticIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`
   }
   return classifyMainLazyChunk(id)
 }

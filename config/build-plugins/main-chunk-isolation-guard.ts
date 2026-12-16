@@ -12,7 +12,6 @@ import {
   MAIN_LAZY_DOMAIN_RULES,
   normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
-  PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX
 } from './main-chunk-entry-groups'
 
@@ -47,27 +46,24 @@ export function collectChunkClosure(
   return result
 }
 
+const DESKTOP_STARTUP_CHUNK_NAMES = new Set([
+  `${PACKED_LAZY_CHUNK_PREFIX}boot`,
+  `${PACKED_LAZY_CHUNK_PREFIX}deferred`,
+  'packed-backend',
+  'packed-backend-deferred'
+])
+
 const PLUGIN_EXCLUDED_CHUNK_NAMES = new Set([
+  ...DESKTOP_STARTUP_CHUNK_NAMES,
   'main-startup',
   `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
-  `${PACKED_LAZY_CHUNK_PREFIX}boot`,
-  `${PACKED_LAZY_CHUNK_PREFIX}deferred`,
   `${PACKED_LAZY_CHUNK_PREFIX}misc`,
   'packed-backend-bootstrap',
   'packed-backend-startup',
   'packed-backend-ready',
-  'packed-backend',
-  'packed-backend-deferred',
   `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`,
   'packed-backend-runtime'
-])
-
-const PLUGIN_CHUNK_NAMES = new Set([
-  `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`,
-  'packed-backend-plugin-startup',
-  `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
-  'packed-backend-lazy-plugins'
 ])
 
 const PLUGIN_STARTUP_CHUNK_NAMES = new Set([
@@ -75,21 +71,28 @@ const PLUGIN_STARTUP_CHUNK_NAMES = new Set([
   'packed-backend-plugin-startup'
 ])
 
-const PLUGIN_STARTUP_FORBIDDEN_CHUNKS = new Set([
-  ...MAIN_LAZY_DOMAIN_RULES.map((rule) => rule.chunk),
-  `${PACKED_LAZY_CHUNK_PREFIX}misc`,
-  ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
-  `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`
+const PLUGIN_CHUNK_NAMES = new Set([
+  ...PLUGIN_STARTUP_CHUNK_NAMES,
+  `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`,
+  `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
+  'packed-backend-lazy-plugins'
 ])
 
+const STARTUP_FORBIDDEN_CHUNKS = new Set([
+  'node-cli',
+  `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`,
+  `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`,
+  ...MAIN_LAZY_DOMAIN_RULES.map((rule) => rule.chunk),
+  `${PACKED_LAZY_CHUNK_PREFIX}misc`
+])
+
+const isStartupForbiddenChunk = (name: string): boolean =>
+  STARTUP_FORBIDDEN_CHUNKS.has(name) || name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX)
+
 const PRE_READY_FORBIDDEN_CHUNKS = new Set([
+  ...DESKTOP_STARTUP_CHUNK_NAMES,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
-  'packed-backend-ready',
-  `${PACKED_LAZY_CHUNK_PREFIX}boot`,
-  'packed-backend',
-  `${PACKED_LAZY_CHUNK_PREFIX}deferred`,
-  'packed-backend-deferred',
-  ...PLUGIN_STARTUP_FORBIDDEN_CHUNKS
+  'packed-backend-ready'
 ])
 
 function findForbiddenModuleInClosure(
@@ -176,7 +179,9 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   }
 
   const assertPreReadyIsolated = (chunk: OutputChunk, staticClosure: readonly OutputChunk[]) => {
-    const leakedPreReady = staticClosure.find((dep) => PRE_READY_FORBIDDEN_CHUNKS.has(dep.name))
+    const leakedPreReady = staticClosure.find(
+      (dep) => PRE_READY_FORBIDDEN_CHUNKS.has(dep.name) || isStartupForbiddenChunk(dep.name)
+    )
     if (leakedPreReady) {
       const path = findStaticChunkPath(chunk, leakedPreReady.fileName, byFileName)
       throw new Error(
@@ -229,16 +234,14 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  const assertPluginStartupIsolated = (
-    chunk: OutputChunk,
-    staticClosure: readonly OutputChunk[]
-  ) => {
-    const leakedDomain = staticClosure.find((dep) => PLUGIN_STARTUP_FORBIDDEN_CHUNKS.has(dep.name))
+  const assertStartupIsolated = (chunk: OutputChunk, staticClosure: readonly OutputChunk[]) => {
+    const leakedDomain = staticClosure.find((dep) => isStartupForbiddenChunk(dep.name))
     if (leakedDomain) {
       const path = findStaticChunkPath(chunk, leakedDomain.fileName, byFileName)
+      const phase = DESKTOP_STARTUP_CHUNK_NAMES.has(chunk.name) ? 'desktop' : 'plugin'
       throw new Error(
         `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy lazy chunk ` +
-          `"${leakedDomain.fileName}" via ${path.join(' -> ')}. Keep plugin startup isolated.`
+          `"${leakedDomain.fileName}" via ${path.join(' -> ')}. Keep ${phase} startup isolated.`
       )
     }
     const leakedCatalog = findForbiddenModuleInClosure(
@@ -275,7 +278,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       assertNoPluginLeak(chunk, closure)
     }
     if (PLUGIN_STARTUP_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
-      assertPluginStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+      assertStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
     }
     if (DESKTOP_BOOT_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
       assertNoPluginLeak(chunk, collectChunkClosure(chunk, byFileName, false))
@@ -292,7 +295,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
 
   for (const chunk of allMainChunks) {
     if (PLUGIN_STARTUP_CHUNK_NAMES.has(chunk.name)) {
-      assertPluginStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+      assertStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
       continue
     }
     if (!PLUGIN_EXCLUDED_CHUNK_NAMES.has(chunk.name)) {
@@ -300,6 +303,9 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
     const staticClosure = collectChunkClosure(chunk, byFileName, false)
     assertNoPluginLeak(chunk, staticClosure)
+    if (DESKTOP_STARTUP_CHUNK_NAMES.has(chunk.name)) {
+      assertStartupIsolated(chunk, staticClosure)
+    }
     if (chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`) {
       assertPreReadyIsolated(chunk, staticClosure)
     }

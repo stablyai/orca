@@ -1,6 +1,7 @@
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getDeleteOrcaChatsSearchEntry } from './behavior/delete-agent-history-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { DeleteAgentHistoryWithWorkspaceSetting } from './behavior/DeleteAgentHistoryWithWorkspaceSetting'
 
@@ -31,7 +32,7 @@ export const confirm = defineFixture({
   interact: async (frame) => {
     frame
       .querySelector<HTMLElement>(
-        '[role="switch"][aria-label="Delete Orca chats when a workspace is deleted"]'
+        `[role="switch"][aria-label="${CSS.escape(getDeleteOrcaChatsSearchEntry().title)}"]`
       )
       ?.click()
   }

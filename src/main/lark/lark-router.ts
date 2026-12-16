@@ -20,6 +20,7 @@ import {
   MAX_PAIRING_ATTEMPTS_PER_SENDER
 } from './lark-pairing-codes'
 import type { LarkBufferedLine, LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
+import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
   LarkCardActionResponse,
@@ -64,6 +65,7 @@ export class LarkRouter {
   private readonly now: () => number
   private readonly noticeCooldown = new Map<string, number>()
   private readonly teammateContext = new Map<string, LarkBufferedLine[]>()
+  private readonly topicQueues = new Map<string, Promise<void>>()
   private readonly pairingCodes: LarkPairingCodeBook
   readonly promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
     (card) => `${card.appId}:${card.openMessageId}`
@@ -96,6 +98,7 @@ export class LarkRouter {
     this.pairingCodes.clear(appId)
     deletePrefixedKeys(this.noticeCooldown, prefix)
     deletePrefixedKeys(this.teammateContext, prefix)
+    deletePrefixedKeys(this.topicQueues, prefix)
     this.promptCards.clear(prefix)
   }
 
@@ -125,6 +128,19 @@ export class LarkRouter {
     if (event.chatType !== 'group') {
       return
     }
+    const run = () => this.handleGroupMessage(app, bot, event, text, role)
+    await (event.threadId
+      ? runSerializedByKey(this.topicQueues, `${app.appId}:${event.threadId}`, run)
+      : run())
+  }
+
+  private async handleGroupMessage(
+    app: LarkAppCredential,
+    bot: Bot,
+    event: LarkInboundMessageEvent,
+    text: string | null,
+    role: 'owner' | 'member' | null
+  ): Promise<void> {
     const mentionedBot = Boolean(
       app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
     )
@@ -133,10 +149,9 @@ export class LarkRouter {
       rootMessageId: event.rootId
     })
     if (!thread) {
-      if (!mentionedBot) {
-        return
+      if (mentionedBot) {
+        await this.routeTopLevel(app, bot, event, text, role, true, mentionedBot)
       }
-      await this.routeTopLevel(app, bot, event, text, role, true)
       return
     }
     const ctxKey = `${app.appId}:${thread.threadId}`
@@ -174,6 +189,7 @@ export class LarkRouter {
         text: text ?? '',
         role,
         isGroup: true,
+        mentionedBot,
         existingThreadId: thread.threadId,
         existingRootMessageId: thread.rootMessageId,
         teammateContext
@@ -253,7 +269,8 @@ export class LarkRouter {
     event: LarkInboundMessageEvent,
     text: string | null,
     role: 'owner' | 'member' | null,
-    isGroup: boolean
+    isGroup: boolean,
+    mentionedBot = false
   ): Promise<void> {
     if (!role || bot.paused) {
       await this.maybeSendNotice(app, bot, role, event)
@@ -273,6 +290,7 @@ export class LarkRouter {
       text: text ?? '',
       role,
       isGroup,
+      ...(mentionedBot ? { mentionedBot } : {}),
       teammateContext: []
     })
   }

@@ -3,6 +3,7 @@
 # raced Windows node-gyp and removed @vscode/windows-process-tree’s binding.gyp mid-rebuild.
 packages:
   - native/windows-notifications
+  - native/windows-power
   - native/windows-registry
   - native/windows-security
   - src/packages/*
@@ -64,6 +65,7 @@ allowBuilds:
   node-pty: true
   ssh2: false
   '@orca/windows-notifications': false
+  '@orca/windows-power': false
   '@orca/windows-registry': false
   '@orca/windows-security': false
 
@@ -156,6 +158,7 @@ patchedDependencies:
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
   tar@8.0.2: config/patches/tar@8.0.2.patch
   marked@17.0.6: config/patches/marked@17.0.6.patch
+  micromark-core-commonmark@2.0.3: config/patches/micromark-core-commonmark@2.0.3.patch
 permissions:
   agent-browser:
     skills: false

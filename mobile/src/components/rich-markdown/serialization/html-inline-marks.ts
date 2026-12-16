@@ -14,6 +14,7 @@ import {
   imgMd,
   markTag,
   oneLine,
+  textAfterBareUrl,
   textContent,
   type InlineLineBreaks
 } from './html-inline-elements'
@@ -245,7 +246,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
       if (child.nodeType === Node.TEXT_NODE) {
         if (child.textContent) {
           flushCode()
-          text += child.textContent
+          text += textAfterBareUrl(child, parts)
         }
         continue
       }
