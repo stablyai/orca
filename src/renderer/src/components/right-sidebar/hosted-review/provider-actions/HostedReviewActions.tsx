@@ -298,7 +298,7 @@ export function PullRequestPrimaryActionRow(props: {
   return (
     <div className="mt-3 space-y-1.5">
       <TooltipProvider>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {aiButton}
           <ButtonGroup className="min-w-0 max-w-full">
             <ActionTooltip
