@@ -173,11 +173,8 @@ export async function readStructuredAgentSessionOptions(
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
-  const interactionMode = structuredAgentSessionInteractionMode(
-    context.deps.agents.definition(agent)?.restingOptions,
-    live,
-    saved
-  )
+  const rules = context.deps.agents.definition(agent)?.restingOptions
+  const interactionMode = structuredAgentSessionInteractionMode(rules, live, saved, sessionId)
   const current = {
     ...selected.current,
     ...options.current,

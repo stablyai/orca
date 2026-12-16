@@ -4,6 +4,7 @@ import type { AgentSessionTurnContext } from '../operations/structured-agent-ses
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import { notePickedSessionLaunchOption } from './structured-agent-session-launch-reset'
+import { clearPendingInteractionMode } from './structured-agent-session-interaction-mode-pending'
 
 /** Reserve under admission; provider work and its readback never hold that lane. */
 export async function confirmIdleStructuredAgentSessionOption(
@@ -110,6 +111,9 @@ export async function confirmIdleStructuredAgentSessionOption(
         try {
           await pending.written
           confirmed = pending.value
+          if (input.key === 'interactionMode') {
+            clearPendingInteractionMode(sessionId, pending.value)
+          }
         } catch (error) {
           if (!operation.signal.aborted) {
             ctx.logger.warn('confirming idle session metadata failed', {

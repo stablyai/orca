@@ -4,7 +4,12 @@ import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-se
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import type { AgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
+import {
+  clearPendingInteractionMode,
+  pendingInteractionMode
+} from './structured-agent-session-interaction-mode-pending'
 
 export type StructuredAgentSessionOptionProjection = {
   models: readonly AgentSessionModelOption[]
@@ -82,14 +87,22 @@ export function structuredAgentSessionCapabilityView(
 export function structuredAgentSessionInteractionMode(
   rules: { acceptsKey: (key: string) => boolean; interactionModeAdvertised?: true } | undefined,
   live: Pick<AgentSessionOptionsResult, 'current'> | null,
-  saved: Readonly<Record<string, string>>
-): 'default' | 'plan' | undefined {
+  saved: Readonly<Record<string, string>>,
+  sessionId: string
+): AgentSessionInteractionMode | undefined {
   if (rules?.acceptsKey('interactionMode') !== true) {
     return undefined
   }
   const liveMode = live?.current.interactionMode
   if (rules.interactionModeAdvertised === true && live !== null && liveMode === undefined) {
     return undefined
+  }
+  const pending = pendingInteractionMode(sessionId, saved.interactionMode)
+  if (pending !== undefined) {
+    if (liveMode === pending) {
+      clearPendingInteractionMode(sessionId, pending)
+    }
+    return pending
   }
   return liveMode ?? (saved.interactionMode === 'plan' ? 'plan' : 'default')
 }

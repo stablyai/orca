@@ -48,8 +48,10 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
   let live: StructuredAgentSessionLiveOptions | null = null
   let modelCatalog: Pick<AgentModelCatalogService, 'read' | 'captureRead'> | null = null
   const requests: ReturnType<typeof deferred<AgentSessionOptionsResult>>[] = []
+  const store = hostTestOptionsReadStore(() => record)
   const host = {
     record,
+    store,
     models: [row],
     get live(): StructuredAgentSessionLiveOptions | null {
       return live
@@ -105,7 +107,7 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
             definition: () => agent.definition,
             capabilities: () => agent.definition.capabilities
           },
-          store: hostTestOptionsReadStore(() => record),
+          store,
           modelCatalog: host.modelCatalog ?? {
             captureRead: hostTestCatalogReadOperation,
             read: async (params: { savedOnly?: boolean }) => {

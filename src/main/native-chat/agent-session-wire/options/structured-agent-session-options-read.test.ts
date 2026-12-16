@@ -34,6 +34,7 @@ import { openJournalDomainDatabase } from '../../agent-session-journal/database/
 import { runJournalTransaction } from '../../agent-session-journal/database/journal-database'
 import { writeJournalDomainCurrentItem } from '../../agent-session-journal/journal-domain-current-item'
 import { readJournalDomainItems } from '../../agent-session-journal/journal-sql-item-reads'
+import { markPendingInteractionMode } from './structured-agent-session-interaction-mode-pending'
 import { readStructuredAgentSessionOptions } from './structured-agent-session-options-read'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentJournalThreadGoal } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -193,6 +194,29 @@ it('projects Build/Plan only when a live OMP session advertises both mode choice
   // Both choices advertised: the session's current mode is reflected.
   omp.live = { models: [], current: { interactionMode: 'plan' }, steering: 'queue' }
   expect(await shown()).toEqual({ current: 'plan', descriptor: true })
+})
+
+it('keeps a pending Build/Plan pick until the live session applies it', async () => {
+  const omp = optionRefreshHost({
+    provider: 'omp',
+    options: {},
+    definition: acpStructuredAgentDefinition({
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      agent: 'omp',
+      dialect: OMP_ACP_DIALECT
+    })
+  })
+  omp.live = { models: [], current: { interactionMode: 'default' }, steering: 'queue' }
+  omp.record.options.interactionMode = 'plan'
+  markPendingInteractionMode('session-1', 'plan')
+  expect((await omp.read()).current.interactionMode).toBe('plan')
+
+  // The applied mode matches the pending pick and clears the marker.
+  omp.live = { models: [], current: { interactionMode: 'plan' }, steering: 'queue' }
+  expect((await omp.read()).current.interactionMode).toBe('plan')
+  // A later external mode change is visible once nothing is pending.
+  omp.live = { models: [], current: { interactionMode: 'default' }, steering: 'queue' }
+  expect((await omp.read()).current.interactionMode).toBe('default')
 })
 
 const AGY_FAMILY_CATALOG = parseAgyModelListing(

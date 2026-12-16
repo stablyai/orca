@@ -17,6 +17,7 @@ import type {
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { markPendingInteractionMode } from './structured-agent-session-interaction-mode-pending'
 import {
   type savedAgentSessionCatalogModels,
   structuredAgentSessionPickReply
@@ -148,6 +149,9 @@ export async function recordStructuredAgentSessionOptionIntent(
     options =
       (await deps.store.updateRecord(picked.sessionId, { kind: 'pick-option', args: picked }))
         .options ?? {}
+    if (input.key === 'interactionMode') {
+      markPendingInteractionMode(sessionId, input.value)
+    }
   }
   ctx.publish()
   return {
