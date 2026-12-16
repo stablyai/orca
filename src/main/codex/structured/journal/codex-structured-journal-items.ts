@@ -160,7 +160,7 @@ export class CodexJournalItems {
     // Coalescing can delay the first write until completion; preserve the item's start time.
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
     if (source === 'live' && translated.body.kind === 'tool-call' && item.type === 'mcpToolCall') {
-      translated.body.mcpApp ??= this.deps.mcpApps?.preview(event, turnId, item.id)
+      translated.body.mcpAppView ??= this.deps.mcpApps?.preview(event, turnId, item.id)
     }
     const admission = appendCodexTranslatedItem(
       this.deps.sink,
@@ -189,7 +189,7 @@ export class CodexJournalItems {
         const running = this.activeItems.get(itemKey)?.item === item
         if (body?.kind === 'tool-call' && (ended || running)) {
           const options = this.deps.attributionFor(event.threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options, prior)
+          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpAppView: mcpApp }, options, prior)
         }
       })
     }

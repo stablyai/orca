@@ -1,5 +1,6 @@
 // Share tool-action projection between chat and sidebar so status names exactly the tool block the transcript draws.
 
+import { journalMcpApp } from '../../../native-chat/mcp-apps/native-chat-mcp-app'
 import type {
   AgentJournalDiffItem,
   AgentJournalItemBody,
@@ -40,6 +41,7 @@ export function structuredAgentSessionToolCallBlock(
       callId: itemId
     }
   }
+  const app = journalMcpApp(action)
   return {
     type: 'tool-call',
     name: action.name,
@@ -52,7 +54,7 @@ export function structuredAgentSessionToolCallBlock(
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
     ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
-    ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {})
+    ...(app ? { mcpApp: nativeChatMcpAppRef(app, itemId) } : {})
   }
 }
 

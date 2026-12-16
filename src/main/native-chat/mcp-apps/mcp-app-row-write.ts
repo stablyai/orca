@@ -1,3 +1,4 @@
+import { journalMcpApp } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -20,7 +21,8 @@ export function writeMcpAppRow(
     const revise = sink.tryReviseResolvedItemAndPublish
     const resolution = { kind: 'literal-if-present' as const, identity, body }
     const admission = revise(bytes, resolution, options)
-    const revision = previous ?? (body.kind === 'tool-call' ? body.mcpApp?.revision : undefined)
+    const revision =
+      previous ?? (body.kind === 'tool-call' ? journalMcpApp(body)?.revision : undefined)
     if (!admission.accepted && admission.reason === 'backpressure' && revision && sink.written) {
       // A retry can outlive the turn. Only replace the matching terminal fallback.
       void sink

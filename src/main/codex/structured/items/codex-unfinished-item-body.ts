@@ -59,7 +59,7 @@ export function interruptedCodexItemBody(
   if (body.kind === 'tool-call') {
     const preview = active.appPreview?.current()
     if (preview) {
-      body.mcpApp = cancelledMcpApp(preview)
+      body.mcpAppView = cancelledMcpApp(preview)
     }
     return end.call
       ? endedRunningAgentJournalToolCall(body, end.call)
