@@ -36,7 +36,7 @@ import {
 } from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { useCodexEffortShortcuts } from './use-codex-effort-shortcuts'
+import { useReasoningEffortShortcuts } from './use-reasoning-effort-shortcuts'
 import {
   useNativeChatSessionOptionPicks,
   type PendingPick
@@ -363,11 +363,10 @@ function NativeChatSessionOptionPickersInner({
   // Consume requests even without a usable picker so composer remounts cannot reopen them.
   useEffect(() => pickerRequest?.consume(), [pickerRequest])
   const reportedModel = snapshot.find((descriptor) => descriptor.category === 'model')
-  const pickerRef = useCodexEffortShortcuts({
+  const pickerRef = useReasoningEffortShortcuts({
     snapshot,
     enabled:
       enableEffortShortcuts && Boolean(surface && reportedModel && !harnessSwitch?.pendingSwitch),
-    isWorking,
     setEffort: (descriptor, value) => {
       if (reportedModel && !readPending().has(reportedModel.id)) {
         return setOption(descriptor, value)

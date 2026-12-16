@@ -277,7 +277,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       id: 'model',
       content: (
         <NativeChatSessionOptionPickers
-          enableEffortShortcuts={agent === 'codex'}
+          enableEffortShortcuts={agent === 'codex' || agent === 'claude'}
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           isWorking={isWorking}

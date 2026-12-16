@@ -62,9 +62,11 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Increase reasoning effort',
     group: 'Chat',
     scope: 'chat',
-    searchKeywords: ['codex', 'effort', 'reasoning', 'increase'],
+    searchKeywords: ['codex', 'claude', 'effort', 'reasoning', 'increase'],
     defaultBindings: platformBindings([]),
-    runsInChatPrompt: true
+    runsInChatPrompt: true,
+    // Why: lets users match Claude Code's terminal Shift+Arrow effort keys; unbound by default, so typing is untouched.
+    allowShiftOnlyKeybindings: true
   },
   {
     id: 'chat.decreaseReasoningEffort',
@@ -72,9 +74,11 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Decrease reasoning effort',
     group: 'Chat',
     scope: 'chat',
-    searchKeywords: ['codex', 'effort', 'reasoning', 'decrease'],
+    searchKeywords: ['codex', 'claude', 'effort', 'reasoning', 'decrease'],
     defaultBindings: platformBindings([]),
-    runsInChatPrompt: true
+    runsInChatPrompt: true,
+    // Why: lets users match Claude Code's terminal Shift+Arrow effort keys; unbound by default, so typing is untouched.
+    allowShiftOnlyKeybindings: true
   },
   {
     id: 'terminal.toggleNativeChat',

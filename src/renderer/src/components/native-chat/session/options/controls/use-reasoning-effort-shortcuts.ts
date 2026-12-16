@@ -20,15 +20,13 @@ const INCREASE = 'chat.increaseReasoningEffort'
 const DECREASE = 'chat.decreaseReasoningEffort'
 const ACTIONS = [INCREASE, DECREASE] as const
 
-export function useCodexEffortShortcuts({
+export function useReasoningEffortShortcuts({
   snapshot,
   enabled,
-  isWorking,
   setEffort
 }: {
   snapshot: readonly SessionOptionDescriptor[]
   enabled: boolean
-  isWorking: boolean
   setEffort: (descriptor: SessionOptionDescriptor, value: string) => Promise<boolean>
 }): React.RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
@@ -51,7 +49,7 @@ export function useCodexEffortShortcuts({
       queue.current = null
     }
   }, [enabled, session, modelValue])
-  const readContext = useLatestHandler(() => ({ snapshot, enabled, session, isWorking, setEffort }))
+  const readContext = useLatestHandler(() => ({ snapshot, enabled, session, setEffort }))
   const drain = useLatestHandler(
     async (entry: NonNullable<typeof queue.current>, first: string) => {
       let sent = first
@@ -67,7 +65,8 @@ export function useCodexEffortShortcuts({
           context.session !== entry.session ||
           model?.kind.currentValue !== entry.model ||
           !effort.kind.choices.some((choice) => choice.value === sent) ||
-          (context.isWorking && effort.transport !== 'agent-session')
+          // Why: a catalog (PTY) write types the command and would clear unsent terminal input.
+          effort.transport !== 'agent-session'
         ) {
           queue.current = null
           return
@@ -94,7 +93,7 @@ export function useCodexEffortShortcuts({
       (!effort.settable && !queue.current) ||
       effort.action ||
       effort.kind.type !== 'select' ||
-      (isWorking && effort.transport !== 'agent-session')
+      effort.transport !== 'agent-session'
     ) {
       return false
     }
