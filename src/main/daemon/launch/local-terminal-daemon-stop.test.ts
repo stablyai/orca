@@ -45,16 +45,19 @@ it('keeps an unlisted process pending until its exit even when a replacement nee
   const target = JSON.stringify([false, PROTOCOL_VERSION, child.pid, 1, 'original'])
   const replacement = JSON.stringify([false, PROTOCOL_VERSION, process.pid, 2, 'replacement'])
   const exits: string[] = []
-  const reconcile = () =>
-    reconcileTerminalDaemonExits([target], [replacement], (_, owner) => {
+  const reconcile = (listed: string) =>
+    reconcileTerminalDaemonExits([target], [listed], (_, owner) => {
       exits.push(owner.launchNonce)
     })
   try {
-    await expect(reconcile()).rejects.toThrow('Could not confirm')
+    await reconcile(JSON.stringify([false, PROTOCOL_VERSION, child.pid, 1, 'original', 'boot:1']))
+    const restarted = JSON.stringify([false, PROTOCOL_VERSION, child.pid, 2, 'original', 'boot:1'])
+    await expect(reconcile(restarted)).rejects.toThrow('Could not confirm')
+    await expect(reconcile(replacement)).rejects.toThrow('Could not confirm')
     expect(exits).toEqual([])
     child.stdin.end()
     await exited
-    await reconcile()
+    await reconcile(replacement)
     expect(exits).toEqual(['original'])
   } finally {
     child.kill()

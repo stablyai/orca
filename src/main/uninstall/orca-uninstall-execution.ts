@@ -86,7 +86,10 @@ export async function runConfirmedTerminalStep(
   }
   if (plan.terminalDaemon.state === 'error') {
     const latest = await previewUninstall(host, plan)
-    if (latest.targets.some((target) => !approved.targets.includes(target))) {
+    if (
+      latest.plan.terminalDaemon?.state === 'needs-user' ||
+      latest.targets.some((target) => !approved.targets.includes(target))
+    ) {
       return { status: 'reconfirm', preview: latest }
     }
   }

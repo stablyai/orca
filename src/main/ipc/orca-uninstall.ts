@@ -202,7 +202,13 @@ export function registerOrcaUninstallHandlers(
         const only = Array.isArray(args.only)
           ? args.only.filter((id): id is string => typeof id === 'string')
           : undefined
-        const plan = await runOrcaUninstallStep(approved.plan, args.step, host, only)
+        let plan = await runOrcaUninstallStep(approved.plan, args.step, host, only)
+        if (
+          args.step === 'agent-hooks' &&
+          plan.agents.every((agent) => agent.state === 'removed')
+        ) {
+          plan = await runOrcaUninstallStep(plan, 'hook-scripts', host)
+        }
         return recordResult({ status: 'committed', preview: { ...approved, plan } })
       })
   )

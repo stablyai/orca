@@ -95,6 +95,15 @@ it('keeps the confirmed daemon retryable until shutdown succeeds and it is no lo
   expect(draining.preview.plan.terminalDaemon?.state).toBe('error')
   expect(draining.preview.targets).toEqual(['confirmed'])
 
+  const inconclusive = await runConfirmedTerminalStep(draining.preview, {
+    ...host,
+    listTerminalDaemonTargets: async () => {
+      throw new Error('Cannot verify the daemon')
+    }
+  })
+  expect(inconclusive.status).toBe('reconfirm')
+  expect(inconclusive.preview.plan.terminalDaemon?.state).toBe('needs-user')
+
   const replacement = await runConfirmedTerminalStep(draining.preview, {
     ...host,
     listTerminalDaemonTargets: async () => ['replacement']

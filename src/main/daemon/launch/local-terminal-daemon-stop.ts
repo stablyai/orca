@@ -208,18 +208,19 @@ export function isTerminalDaemonTargetListed(target: string, listed: readonly st
   if (listed.includes(target)) {
     return true
   }
-  const [relay, protocol, pid, , nonce, start] = requireDaemonTarget(JSON.parse(target))
+  const [relay, protocol, pid, startedAtMs, nonce, start, retiredSlot] = requireDaemonTarget(
+    JSON.parse(target)
+  )
   return listed.some((entry) => {
-    const [otherRelay, version, otherPid, , otherNonce, otherStart, slot] = requireDaemonTarget(
-      JSON.parse(entry)
-    )
+    const [otherRelay, version, otherPid, otherStartedAtMs, otherNonce, otherStart, slot] =
+      requireDaemonTarget(JSON.parse(entry))
     return (
-      !!slot &&
       relay === otherRelay &&
       protocol === version &&
       pid === otherPid &&
       nonce === otherNonce &&
-      (!start || start === otherStart)
+      (!!slot || (!retiredSlot && startedAtMs === otherStartedAtMs)) &&
+      (!start || !otherStart || start === otherStart)
     )
   })
 }
