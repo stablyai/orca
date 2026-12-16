@@ -31,7 +31,10 @@ vi.mock('./terminal-pane-account-storage', async (importOriginal) => {
   return { ...actual, appendBatch: vi.fn(actual.appendBatch) }
 })
 
+const realAppendBatch = vi.mocked(appendBatch).getMockImplementation()!
+
 afterEach(() => {
+  vi.mocked(appendBatch).mockImplementation(realAppendBatch)
   resetTerminalPaneAccountRegistryForTests()
   if (tempDir) {
     rmSync(tempDir, { recursive: true, force: true })
@@ -152,16 +155,15 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
 
   it('persists a forget after an append that committed its bytes but reported failure', async () => {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-pane-eio-'))
-    const real = vi.mocked(appendBatch).getMockImplementation()!
     // Fail the flush and its retry so the bind stays out of the cache.
     vi.mocked(appendBatch).mockImplementation(async (...args) => {
-      await real(...args)
+      await realAppendBatch(...args)
       throw Object.assign(new Error('close failed'), { code: 'EIO' })
     })
     const row = { provider: 'codex' as const, paneKey: 'a', incarnationId: 'one', accountId: null }
     recordTerminalPaneAccount('p', row)
     await flushTerminalPaneAccounts()
-    vi.mocked(appendBatch).mockImplementation(real)
+    vi.mocked(appendBatch).mockImplementation(realAppendBatch)
     forgetTerminalPaneAccount('p')
     await flushTerminalPaneAccounts()
     resetTerminalPaneAccountRegistryForTests()
