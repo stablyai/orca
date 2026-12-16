@@ -32,7 +32,7 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { useOpenChatBotSettings } from '../../use-open-chat-bot-settings'
 import {
   BOT_CONTEXT_NOTE_COPY,
   type BotContextChange
@@ -91,6 +91,7 @@ export function NativeChatNoticeRow({
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
+  const openBotSettings = useOpenChatBotSettings()
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />

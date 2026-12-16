@@ -3,15 +3,19 @@
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { appStoreActions } from '@/store/actions'
+import { useOpenChatBotSettings } from './use-open-chat-bot-settings'
 import type { BotImportDone } from '../../../../shared/bots/bot-import-cards'
 import { NativeChatCardAvatar, NativeChatCardFrame } from './NativeChatCardFrame'
 
 type Created = BotImportDone['created'][number]
 
 /** Soul and memory are edited on the bot's Settings page; automations on the Automations page. */
-function opener(entry: Created, botId: string): (() => void) | null {
+function opener(
+  entry: Created,
+  botId: string,
+  openBotSettings: ReturnType<typeof useOpenChatBotSettings>
+): (() => void) | null {
   switch (entry.kind) {
     case 'soul':
     case 'memory': {
@@ -19,7 +23,7 @@ function opener(entry: Created, botId: string): (() => void) | null {
       return () => openBotSettings(botId, place)
     }
     case 'automations':
-      return () => useAppStore.getState().openAutomationsPage()
+      return () => appStoreActions.openAutomationsPage()
     case 'abilities':
     case 'tools':
     case 'other':
@@ -29,6 +33,7 @@ function opener(entry: Created, botId: string): (() => void) | null {
 
 export function NativeChatImportDoneCard({ done }: { done: BotImportDone }): React.JSX.Element {
   const t = useTranslate()
+  const openBotSettings = useOpenChatBotSettings()
   return (
     <NativeChatCardFrame
       avatar={
@@ -45,7 +50,7 @@ export function NativeChatImportDoneCard({ done }: { done: BotImportDone }): Rea
       {done.created.length ? (
         <div className="mt-2 space-y-1">
           {done.created.map((entry) => {
-            const open = opener(entry, done.botId)
+            const open = opener(entry, done.botId, openBotSettings)
             return (
               <div
                 key={`${entry.kind}:${entry.what}`}

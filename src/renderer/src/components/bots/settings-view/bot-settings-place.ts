@@ -1,6 +1,7 @@
 // Where a bot's settings view stands in each of its two hosts: the bot's right panel and Settings › Bots.
 import { useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
+import type { BotRef } from '@/lib/bot-hosts'
 
 /** One drill-in of the view; the root has none. */
 export type BotSettingsPage =
@@ -22,6 +23,8 @@ export type BotSettingsHost = 'panel' | 'page'
 /** The bot the host shows; `page` null is the root. `memoryTab` opens Memory on its History. */
 export type BotSettingsPlace = {
   botId: string
+  hostId?: BotRef['hostId']
+  pendingHost?: boolean
   page: BotSettingsPage | null
   memoryTab?: 'history'
 }
@@ -40,14 +43,21 @@ export function setBotSettingsPlace(host: BotSettingsHost, place: BotSettingsPla
   listeners.forEach((listener) => listener())
 }
 
-export function readBotSettingsPlace(host: BotSettingsHost): BotSettingsPlace | null {
-  return places[host]
+export function readBotSettingsPlace(host: BotSettingsHost, bot?: BotRef): BotSettingsPlace | null {
+  const place = places[host]
+  if (
+    bot &&
+    place &&
+    (place.pendingHost || place.botId !== bot.id || (place.hostId && place.hostId !== bot.hostId))
+  ) {
+    return null
+  }
+  return place
 }
 
 /** The place `host` shows for this bot; null when it shows another bot or none. */
-export function useBotSettingsPlace(host: BotSettingsHost, botId: string): BotSettingsPlace | null {
-  const place = useSyncExternalStore(subscribe, () => places[host])
-  return place?.botId === botId ? place : null
+export function useBotSettingsPlace(host: BotSettingsHost, bot: BotRef): BotSettingsPlace | null {
+  return useSyncExternalStore(subscribe, () => readBotSettingsPlace(host, bot))
 }
 
 export function botSettingsPageTitle(page: BotSettingsPage): string {

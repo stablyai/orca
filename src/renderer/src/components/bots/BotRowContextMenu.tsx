@@ -215,7 +215,7 @@ export function BotRowMenuItems({
   }
   return (
     <>
-      <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
+      <ContextMenuItem onSelect={() => openBotSettings(bot)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>

@@ -74,15 +74,16 @@ function focusGearAfterClose(panel: HTMLElement | null): void {
  *  members' items, or the focused chat's workers. */
 export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
-  const bot = useBotForWorkspace(workspaceId)
-  const group = useBotGroupForWorkspace(bot ? null : workspaceId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(workspaceId, hostId)
+  const group = useBotGroupForWorkspace(bot ? null : workspaceId, hostId)
   if (group) {
-    return <BotGroupItemsPanel key={group.id} group={group} />
+    return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={bot.id} bot={bot} />
+  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
@@ -98,7 +99,7 @@ function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
-  const settings = useBotSettingsPlace('panel', bot.id)
+  const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
@@ -323,7 +324,9 @@ function BotActivityTab({
         <BotProjectContextChip
           bot={bot}
           readOnly={readOnly || offline}
-          onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
+          onOpenBotSettings={() =>
+            setBotSettingsPlace('panel', { botId: bot.id, hostId: bot.hostId, page: null })
+          }
         />
         <BotUpcomingSection
           bot={bot}

@@ -1,6 +1,8 @@
 // A shared agent's People tab as the owner and as a teammate see it: the same panel, the teammate's
 // with the people by name only and no way to ask or remove anyone.
+import { useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import {
@@ -55,7 +57,12 @@ const priyasCopy: Bot = stampBotHost(`runtime:${SHARED_HOST}`, {
 })
 
 function showPanelOf(bot: Bot, hostId: ExecutionHostId): void {
-  stubBots(hostId === 'local' ? [bot] : [])
+  // A local owner and a teammate on another computer can have the same bot and folder ids.
+  stubBots([ownersCopy], undefined, {
+    results: {
+      'orcaAccount.status': { state: 'signed-in', email: 'sam@globex.co', displayName: 'Sam Lee' }
+    }
+  })
   if (hostId !== 'local') {
     // The teammate's computer lists the agent from its host, as a shared agent's catalog does.
     setBotHostListing({
@@ -93,22 +100,36 @@ function showPanelOf(bot: Bot, hostId: ExecutionHostId): void {
   useAppStore.getState().setActiveWorktree(home, hostId)
 }
 
-const panel = (): React.JSX.Element => (
-  <ConfirmationDialogProvider>
-    <div className="flex h-[420px] flex-col bg-sidebar">
-      <BotPeoplePanel />
-    </div>
-  </ConfirmationDialogProvider>
-)
+function PeoplePanelFixture(): React.JSX.Element {
+  useEffect(() => {
+    const previous = window.api.sharedBotHosts
+    Reflect.set(window.api, 'sharedBotHosts', {
+      list: async () => ({ sharing: true, hosts: [], requests: [] }),
+      onChanged: () => () => {}
+    })
+    const dispose = installSharedBotHostCatalog()
+    return () => {
+      dispose()
+      Reflect.set(window.api, 'sharedBotHosts', previous)
+    }
+  }, [])
+  return (
+    <ConfirmationDialogProvider>
+      <div className="flex h-[420px] flex-col bg-sidebar">
+        <BotPeoplePanel />
+      </div>
+    </ConfirmationDialogProvider>
+  )
+}
 
 export const owner = defineFixture({
   width: 320,
   setup: () => showPanelOf(ownersCopy, 'local'),
-  render: panel
+  render: () => <PeoplePanelFixture />
 })
 
 export const teammate = defineFixture({
   width: 320,
   setup: () => showPanelOf(priyasCopy, `runtime:${SHARED_HOST}`),
-  render: panel
+  render: () => <PeoplePanelFixture />
 })

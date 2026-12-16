@@ -122,7 +122,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       return
     }
     case 'settings':
-      runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
+      runFromOwnerRouting(() => openBotSettings(bot, target.place))
       return
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))

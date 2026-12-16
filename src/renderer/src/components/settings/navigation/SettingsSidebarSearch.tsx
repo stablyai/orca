@@ -12,6 +12,7 @@ import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-te
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '../../repo/repo-icon'
+import { BotAvatar } from '../../bots/BotAvatar'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -137,9 +138,11 @@ export function SettingsSearchResultsList({
   }, [pending, searchQuery, selectedResultIndex])
   const titleMatchRanges = useMemo(
     () =>
-      searchResults.map((result) =>
-        getSettingsSearchTitleMatchRanges(result.entry.title, searchQuery)
-      ),
+      searchResults.map((result) => {
+        const title =
+          result.isPane && result.section.bot ? result.section.bot.name : result.entry.title
+        return getSettingsSearchTitleMatchRanges(title, searchQuery)
+      }),
     [searchResults, searchQuery]
   )
   return (
@@ -156,6 +159,8 @@ export function SettingsSearchResultsList({
           {searchResults.map((result, index) => {
             const isSelected = index === selectedResultIndex
             const repoSection = repoSectionById.get(result.section.id)
+            const bot = result.isPane ? result.section.bot : undefined
+            const botHostLabel = bot ? result.section.botHostLabel : undefined
             const suffix = projectSuffixes.get(result.section.id)
             const contextLabel = result.isPane
               ? repoSection || result.section.group === 'repositories'
@@ -191,24 +196,39 @@ export function SettingsSearchResultsList({
                     className="mt-0.5 size-4 shrink-0 text-worktree-sidebar-foreground/70"
                     iconClassName="size-3.5"
                   />
+                ) : bot ? (
+                  <BotAvatar bot={bot} className="mt-0.5 size-4 rounded-[4px] text-3xs" />
                 ) : (
                   <Icon className={cn('mt-0.5 size-4 shrink-0', !isSelected && 'opacity-80')} />
                 )}
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   <span className="block text-[13px] leading-[18px]">
                     <HighlightedText
-                      text={result.entry.title}
+                      text={bot?.name ?? result.entry.title}
                       matchRanges={titleMatchRanges[index]}
                       highlightClassName="font-semibold text-worktree-sidebar-foreground"
                     />
                   </span>
                   <span className="block text-xs leading-4 text-worktree-sidebar-foreground/65">
                     {suffix && result.isPane ? null : contextLabel}
+                    {botHostLabel ? (
+                      <>
+                        {' · '}
+                        <HighlightedText
+                          text={botHostLabel}
+                          matchRanges={getSettingsSearchTitleMatchRanges(botHostLabel, searchQuery)}
+                          highlightClassName="font-semibold text-worktree-sidebar-foreground"
+                        />
+                      </>
+                    ) : null}
                     {suffix ? <span className="block font-mono text-2xs">{suffix}</span> : null}
                   </span>
                 </span>
                 {isSelected && !pending ? (
-                  <span aria-hidden className="inline-flex self-center">
+                  <span
+                    aria-hidden
+                    className={cn('inline-flex self-center', bot && '@max-[14rem]:hidden')}
+                  >
                     <ShortcutKeyCombo keys={['↵']} size="compact" />
                   </span>
                 ) : null}

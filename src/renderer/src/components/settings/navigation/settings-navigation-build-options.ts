@@ -2,6 +2,7 @@ import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supporte
 import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OptInOnlyExperimentVisibility } from '../advanced/experimental-search'
 
 export type SettingsNavigationBuildOptions = {
@@ -45,5 +46,6 @@ export type SettingsNavigationBuildOptions = {
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]
+  botHostLabels?: ReadonlyMap<ExecutionHostId, string>
   projectGrouping?: ProjectGroupingModel
 }

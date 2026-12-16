@@ -24,6 +24,7 @@ import {
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotHostLabels } from '@/components/bots/use-bot-host-label'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
@@ -61,6 +62,9 @@ export function useSettingsNavigationMetadata(
   const repos = useUserManagedRepos()
   const botsEnabled = useBotsEnabled()
   const bots = useBots(botsEnabled)
+  const botHostLabels = useBotHostLabels(
+    enabled && bots.length > 1 ? bots.map((bot) => bot.hostId) : []
+  )
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStoreKey('settings')
   const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
@@ -166,6 +170,7 @@ export function useSettingsNavigationMetadata(
               showRemoteServerUpdates,
               repos,
               bots,
+              botHostLabels,
               projectGroups,
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
@@ -205,6 +210,7 @@ export function useSettingsNavigationMetadata(
       showRemoteServerUpdates,
       repos,
       bots,
+      botHostLabels,
       projectGroups,
       projectHostSetupProjection,
       groupingSettings,
