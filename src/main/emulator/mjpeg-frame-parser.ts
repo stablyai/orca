@@ -157,7 +157,7 @@ export class SimulatorFrameAccumulator {
           this.headerBytes = used
           break
         }
-        if (!match || Number(match[1]) > DEFAULT_MAX_PENDING_BYTES) {
+        if (!match) {
           // Older helpers and raw streams may not carry a part length.
           this.headerBytes = 0
           this.raw = true

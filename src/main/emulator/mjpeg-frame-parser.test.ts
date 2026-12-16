@@ -27,11 +27,14 @@ it('discards an oversized frame without promoting a nested image to a new frame'
   expect(stream.push(tail)).toEqual([next])
 })
 
-it('isolates a damaged JPEG from the next simulator part across a split header', () => {
+it('keeps simulator parts isolated after an oversized part and a split header', () => {
   const stream = new SimulatorFrameAccumulator()
   const header = (size: number) =>
     Buffer.from(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${size}\r\n\r\n`)
   const next = Buffer.from([0xff, 0xd8, 3, 4, 0xff, 0xd9])
+  const oversized = Buffer.alloc(2 * 1024 * 1024 + 1)
+  expect(stream.push(header(oversized.length))).toEqual([])
+  expect(stream.push(oversized)).toEqual([])
   const separator = Buffer.concat([Buffer.from('\r\n'), header(next.length)])
   const damaged = Buffer.from([0xff, 0xd8, 0xff, 0xfe, 0, separator.length + 6, 0xff, 0xd9])
   expect(
