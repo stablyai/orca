@@ -1,7 +1,9 @@
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { translate } from '@/i18n/i18n'
+import { basename, dirname } from '@/lib/path'
 import {
   isConfirmedFileNotFoundError,
   isFileTooLargeToReadError
@@ -22,11 +24,27 @@ function readExplorerFileContent(
   })
 }
 
+/** Whether the folder's listing marks the entry as a link; true when it cannot tell. */
+async function isListedAsLink(context: RuntimeFileOperationArgs, path: string): Promise<boolean> {
+  try {
+    const name = basename(path)
+    const entries = await readRuntimeDirectory(context, dirname(path))
+    return entries.find((entry) => entry.name === name)?.isSymlink ?? true
+  } catch {
+    return true
+  }
+}
+
 /** The text and mode an undo writes back; null when the text cannot be written back as the same entry. */
 export async function readDeleteUndoSnapshot(
   context: RuntimeFileOperationArgs,
-  file: { path: string; relativePath: string }
+  file: { path: string; relativePath: string; isSymlink?: boolean }
 ): Promise<DeleteUndoSnapshot | null> {
+  // A link reads as its target's text, so Undo would write a copy in its place. Search rows come
+  // from a list of paths and carry no link flag, so their folder's listing decides.
+  if (file.isSymlink ?? (await isListedAsLink(context, file.path))) {
+    return null
+  }
   try {
     const [read, mode] = await Promise.all([
       readExplorerFileContent(context, file),
