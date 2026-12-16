@@ -180,6 +180,8 @@ async function drain(): Promise<void> {
   const close = pending.find((request) => request.command.type === 'close')
   const database = db
   let retried = false
+  let knownRollback = false
+  let faultClose: JournalSqlRequest | undefined
   if (writes.length > 0 && database && batch && commands) {
     const context: JournalSqlWriteContext = {
       database,
@@ -204,7 +206,7 @@ async function drain(): Promise<void> {
     let { responses } = writeResult
     const { rolledBack } = writeResult
     // The file is already malformed. These writes rolled back; retrying them cannot commit.
-    const knownRollback = fault !== undefined && rolledBack
+    knownRollback = fault !== undefined && rolledBack
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt
     if (rolledBack && writes.length > 1 && !knownRollback) {
@@ -253,6 +255,18 @@ async function drain(): Promise<void> {
         })
         clock.forget(request.id)
       }
+      if (queue.peek()?.command.type === 'close') {
+        faultClose = queue.take()[0]
+        if (faultClose) {
+          clock.forget(faultClose.id)
+        }
+      }
+      // Done before the fatal stop. The owner otherwise rejects the outstanding
+      // close and falls back to killing the worker.
+      const shutdown = close ?? faultClose
+      if (shutdown) {
+        reply({ type: 'done', id: shutdown.id })
+      }
       reply({
         type: 'failed',
         fatal: true,
@@ -264,7 +278,8 @@ async function drain(): Promise<void> {
   for (const request of retried ? [] : pending) {
     clock.forget(request.id)
   }
-  if (close) {
+  const shuttingDown = close ?? faultClose
+  if (shuttingDown) {
     try {
       if (!readOnly && db && fault === undefined) {
         tryFoldJournalTextTails(db)
@@ -272,17 +287,24 @@ async function drain(): Promise<void> {
       await (checkpointClosing ?? checkpoint?.close())
       db?.close()
       db = undefined
-      reply({ type: 'done', id: close.id })
+      if (!knownRollback) {
+        reply({ type: 'done', id: shuttingDown.id })
+      }
       port.close()
     } catch (error) {
       closing = false
       checkpointClosing = undefined
-      reply({
-        type: 'failed',
-        id: close.id,
-        outcome: 'not-dispatched',
-        error: journalSqlFailure(error)
-      })
+      if (knownRollback) {
+        db?.close()
+        port.close()
+      } else {
+        reply({
+          type: 'failed',
+          id: shuttingDown.id,
+          outcome: 'not-dispatched',
+          error: journalSqlFailure(error)
+        })
+      }
     }
   }
   scheduleNextDrain()
