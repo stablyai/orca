@@ -39,7 +39,7 @@ export function workerIdentity(db: OrchestrationDb, dispatchId: string): WorkerI
     return {
       dispatchId,
       taskId: remote.task_id,
-      title: workerTaskTitle(db.getTask(remote.task_id)),
+      title: workerTaskTitle(db.getTask(remote.task_id)) ?? remote.task_title,
       agent: remote.agent,
       hostLabel: getRemoteRunLink(db, remote.conversation_id)?.server_name ?? null
     }

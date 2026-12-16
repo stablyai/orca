@@ -46,11 +46,20 @@ CREATE VIEW peer_run_dispatch_state AS
 SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS peer_run_id,
   json_object(
     'id', d.id, 'taskId', d.task_id, 'status', d.status, 'workerState', w.state,
-    'lastFailure', d.last_failure, 'agent', json_extract(w.start_options, '$.agent'),
+    'lastFailure', d.last_failure,
+    'agent', COALESCE(
+      NULLIF(json_extract(w.start_options, '$.launch.effective.agent'), ''),
+      NULLIF(json_extract(w.start_options, '$.launch.requested.agent'), ''),
+      NULLIF(json_extract(w.start_options, '$.agent'), '')
+    ),
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
     'followUpOf', d.follow_up_of_dispatch_id
   ) AS dispatch_json,
-  json_object('status', t.status, 'result', t.result) AS task_json
+  json_object(
+    'status', t.status,
+    'result', t.result,
+    'title', COALESCE(NULLIF(trim(t.task_title), ''), NULLIF(trim(t.display_name), ''))
+  ) AS task_json
 FROM dispatch_contexts d
 JOIN peer_runs pr ON pr.run_id = d.run_id
 JOIN tasks t ON t.id = d.task_id

@@ -35,7 +35,8 @@ vi.mock('./remote-forward-caller', () => ({
   remoteForwardKey: (_runtime: unknown, _ctx: unknown, _caller: unknown, requestId?: string) =>
     requestId ? { key: `forward_${requestId}`, requestId } : undefined
 }))
-vi.mock('./remote-owned-reads', () => ({
+vi.mock('./remote-owned-reads', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   remoteServerName: async () => 'server',
   remoteWorkerShow: async () => ({})
 }))

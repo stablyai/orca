@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../orchestration-db'
+import { readMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { importRemoteOwnedItem } from './remote-owned-import'
@@ -61,20 +62,26 @@ describe('the creator of a worker a paired server runs', () => {
   function startOnServer(
     taskId: string,
     worktree: string,
-    earlier: { followUpOf?: string; creatorDispatchId?: string } = {}
+    options: {
+      followUpOf?: string
+      creatorDispatchId?: string
+      taskTitle?: string
+      startOptions?: Record<string, unknown>
+    } = {}
   ): string {
-    server.createTask({ id: taskId, spec: 'work', runId: peerRunId })
+    server.createTask({ id: taskId, spec: 'work', runId: peerRunId, taskTitle: options.taskTitle })
     const id = createRootDispatch(server, taskId, `term_${taskId}`).id
     server.db
       .prepare(
         'UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ?, creator_dispatch_id = ? WHERE id = ?'
       )
-      .run(earlier.followUpOf ?? null, earlier.creatorDispatchId ?? null, id)
+      .run(options.followUpOf ?? null, options.creatorDispatchId ?? null, id)
     server.db
       .prepare(
-        "INSERT INTO worker_dispatches (dispatch_id, state, worktree_id) VALUES (?, 'starting', ?)"
+        `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, start_options)
+         VALUES (?, 'starting', ?, ?)`
       )
-      .run(id, worktree)
+      .run(id, worktree, JSON.stringify(options.startOptions ?? {}))
     server.db.prepare("UPDATE worker_dispatches SET state = 'ready' WHERE dispatch_id = ?").run(id)
     return id
   }
@@ -114,6 +121,58 @@ describe('the creator of a worker a paired server runs', () => {
     expect(stamp(first)).toEqual({ creator: CHAT, worktree: 'repo::/first' })
   })
 
+  it("snapshots a retained chat's effective agent and server-only follow-up title on its mail", () => {
+    const first = startOnServer(TASK, 'repo::/first')
+    const followUp = startOnServer('task_followup0001', 'repo::/first', {
+      followUpOf: first,
+      taskTitle: 'Review follow-up',
+      startOptions: {
+        agent: null,
+        launch: { requested: { agent: null }, effective: { agent: 'codex' } }
+      }
+    })
+    const sent = server.insertMessage({
+      from: 'term_task_followup0001',
+      to: `run:${peerRunId}`,
+      runId: peerRunId,
+      type: 'status',
+      subject: 'Review',
+      body: 'Ready',
+      senderDispatchId: followUp
+    })
+    importQueue()
+    expect(getRemoteDispatch(home, followUp)).toMatchObject({
+      agent: 'codex',
+      task_title: 'Review follow-up'
+    })
+    expect(readMessageSenderDispatch(home, sent.id)).toEqual({
+      dispatchId: followUp,
+      taskId: 'task_followup0001',
+      title: 'Review follow-up',
+      agent: 'codex',
+      hostLabel: 'Server'
+    })
+  })
+
+  it("inherits only a follow-up's agent when the older server omits its title", () => {
+    const first = startOnServer(TASK, 'repo::/first', { startOptions: { agent: ' codex ' } })
+    importQueue()
+    const followUp = startOnServer('task_followup0001', 'repo::/first', { followUpOf: first })
+    const helper = startOnServer('task_helper000001', 'repo::/helper', { creatorDispatchId: first })
+    server.db
+      .prepare(
+        `UPDATE federation_relay_items SET payload = json_remove(payload, '$.task.title')
+         WHERE dispatch_id = ? AND sequence > ? AND kind = 'worker_state'`
+      )
+      .run(link.conversation_id, imported)
+    importQueue()
+    expect(getRemoteDispatch(home, followUp)).toMatchObject({ agent: 'codex', task_title: null })
+    expect(getRemoteDispatch(home, helper)).toMatchObject({
+      agent: null,
+      creator_orca_session_id: CHAT
+    })
+  })
+
   it("a follow-up and a worker's helper take the chat of the Dispatch before them, in any order", () => {
     const first = startOnServer(TASK, 'repo::/first')
     importQueue()
@@ -141,7 +200,7 @@ describe('the creator of a worker a paired server runs', () => {
   })
 
   it("never takes another link's Dispatch as the earlier one, though its id matches", () => {
-    const first = startOnServer(TASK, 'repo::/first')
+    const first = startOnServer(TASK, 'repo::/first', { startOptions: { agent: 'codex' } })
     importQueue()
     const otherRun = home.createRun({
       objective: 'o2',
@@ -152,8 +211,11 @@ describe('the creator of a worker a paired server runs', () => {
     adoptRemoteAttempt(home, other, {
       taskId: 'task_elsewhere001',
       dispatchId: 'ctx_elsewhere0001',
-      earlierDispatchId: first
+      followUpOf: first
     })
-    expect(stamp('ctx_elsewhere0001').creator).toBeNull()
+    expect(getRemoteDispatch(home, 'ctx_elsewhere0001')).toMatchObject({
+      creator_orca_session_id: null,
+      agent: null
+    })
   })
 })

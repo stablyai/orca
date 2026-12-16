@@ -34,6 +34,19 @@ export const StartedOnServer = lazyZodSchema(() =>
   })
 )
 
+export const FollowUpStartedOnServer = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string().min(1),
+    taskId: z.string().min(1),
+    delivery: z.enum(['follow_up', 'reopened', 'started_fresh']),
+    followUpOf: z.string().min(1).optional(),
+    agent: z.string().nullable().optional(),
+    launch: z.unknown().optional(),
+    state: z.string().optional(),
+    stage: z.string().optional()
+  })
+)
+
 // Only a failed start's answer names the stage that failed; an unknown outcome waits for the queue.
 const FailedStart = lazyZodSchema(() =>
   z.object({

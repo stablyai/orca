@@ -1,4 +1,5 @@
 // The one place a paired server's Dispatch is recorded here, with who started it.
+import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { getRemoteDispatch, type RemoteDispatchRow } from './remote-dispatch-records'
@@ -9,13 +10,15 @@ import { writtenRow } from './written-row'
 const NO_ASKER = `remote_dispatches.creator_handle IS NULL
   AND remote_dispatches.creator_turn_source IS NULL AND remote_dispatches.asker_proven = 0`
 
-/** What names a server's Dispatch here. `earlierDispatchId`: the server's Dispatch it continues (a
- *  follow-up) or whose worker started it (a helper). */
 export type RemoteDispatchIdentity = {
   dispatchId: string
   taskId: string
   agent?: string | null
+  taskTitle?: string | null
   worktreeId?: string | null
+  /** The server's Dispatch this one continues (a follow-up): inherits creator and fallback agent. */
+  followUpOf?: string | null
+  /** The server's Dispatch that started it (a helper) or preceded it: inherits creator only. */
   earlierDispatchId?: string | null
 }
 
@@ -45,6 +48,11 @@ export function ensureRemoteDispatchRecord(
       `Dispatch ${identity.dispatchId} is recorded here for another server, Run or Task, so a paired server cannot change it.`
     )
   }
+  const agent = identity.agent?.trim() || null
+  const taskTitle = identity.taskTitle?.trim()
+    ? buildOrchestrationTaskDisplayMetadata({ spec: '', taskTitle: identity.taskTitle })
+        .taskTitle || null
+    : null
   db.db
     .prepare(
       `WITH creator AS (
@@ -58,19 +66,25 @@ export function ensureRemoteDispatchRecord(
          SELECT session, pane FROM creator WHERE session IS NOT NULL OR pane IS NOT NULL
          ORDER BY rank LIMIT 1
        ),
+       prior_agent AS (
+         SELECT NULLIF(trim(agent), '') AS agent FROM remote_dispatches
+         WHERE dispatch_id = ?9 AND conversation_id = ?2
+       ),
        asker AS (
          SELECT creator_handle AS handle, creator_turn_source AS turn
          FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2
        )
        INSERT INTO remote_dispatches (
-         dispatch_id, conversation_id, run_id, environment_id, task_id, agent,
+         dispatch_id, conversation_id, run_id, environment_id, task_id, agent, task_title,
          creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id
        )
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, (SELECT session FROM chosen), (SELECT pane FROM chosen),
+       SELECT ?1, ?2, ?3, ?4, ?5, COALESCE(?6, (SELECT agent FROM prior_agent)), ?10,
+         (SELECT session FROM chosen), (SELECT pane FROM chosen),
          (SELECT handle FROM asker), (SELECT turn FROM asker), ?7
        WHERE true
        ON CONFLICT(dispatch_id) DO UPDATE SET
-         agent = COALESCE(remote_dispatches.agent, excluded.agent),
+         agent = COALESCE(NULLIF(trim(remote_dispatches.agent), ''), excluded.agent),
+         task_title = COALESCE(NULLIF(trim(remote_dispatches.task_title), ''), excluded.task_title),
          worktree_id = COALESCE(remote_dispatches.worktree_id, excluded.worktree_id),
          creator_orca_session_id = CASE
            WHEN remote_dispatches.creator_orca_session_id IS NULL
@@ -91,9 +105,11 @@ export function ensureRemoteDispatchRecord(
       link.run_id,
       link.environment_id,
       identity.taskId,
-      identity.agent ?? null,
+      agent,
       identity.worktreeId ?? null,
-      identity.earlierDispatchId ?? null
+      identity.followUpOf ?? identity.earlierDispatchId ?? null,
+      identity.followUpOf ?? null,
+      taskTitle
     )
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }

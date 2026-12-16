@@ -19,6 +19,7 @@ export type RemoteDispatchRow = {
   worker_state: string | null
   last_failure: string | null
   agent: string | null
+  task_title: string | null
   last_report: string | null
   progress_note: string | null
   progress_updated_at: string | null
@@ -153,7 +154,7 @@ export function recordRemoteDispatchState(
       state.status,
       state.worker_state,
       state.last_failure,
-      state.agent,
+      state.agent?.trim() || null,
       terminal ? 1 : 0,
       dispatchId
     )

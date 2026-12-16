@@ -5,6 +5,8 @@ import {
 } from '../../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import type { FederatedDispatchRow } from '../db/orchestration-records'
+import { readMessageSenderDispatch } from '../db/messages/message-sender-dispatch'
 import { resolveOrchestrationParty } from './orchestration-party'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
 import { OrchestrationError } from '../orchestration-error'
@@ -31,6 +33,10 @@ export function locateOrchestrationParty(
   if (address.startsWith('dispatch:')) {
     return locateDispatchAssignee(address.slice('dispatch:'.length), deps)
   }
+  const remoteSender = locateRemoteMessageSender(address, deps.db, messageIds)
+  if (remoteSender) {
+    return remoteSender
+  }
   let party: ReturnType<typeof resolveOrchestrationParty>
   try {
     party = resolveOrchestrationParty(address, deps.db)
@@ -47,6 +53,35 @@ export function locateOrchestrationParty(
   return party.terminalHandle
     ? locateTerminal(party.terminalHandle, deps, messageIds)
     : { location: null, lost: 'terminal' }
+}
+
+function locateRemoteMessageSender(
+  address: string,
+  db: OrchestrationDb | null,
+  messageIds: readonly string[]
+): OrchestrationPartyLocationResult | null {
+  if (!db || messageIds.length === 0) {
+    return null
+  }
+  for (const messageId of messageIds) {
+    const message = db.getMessageById(messageId)
+    if (message?.from_handle !== address) {
+      continue
+    }
+    const dispatchId = readMessageSenderDispatch(db, messageId)?.dispatchId
+    if (!dispatchId) {
+      continue
+    }
+    const remote = getRemoteDispatch(db, dispatchId)
+    if (remote) {
+      return { location: null, pairedServer: remote.environment_id }
+    }
+    const federated = db.getFederatedDispatch(dispatchId)
+    if (federated) {
+      return locateFederatedDispatch(federated)
+    }
+  }
+  return null
 }
 
 /** Recover previous-run handles through the pane recorded on their sent mail. */
@@ -69,30 +104,26 @@ function locateTerminal(
   return { location: null, lost: 'terminal' }
 }
 
+/** Only an ordinary remote terminal opens directly. */
+function locateFederatedDispatch(
+  federated: FederatedDispatchRow
+): OrchestrationPartyLocationResult {
+  const handle = federated.remote_terminal_handle
+  if (!handle || isStructuredWorkerHandle(handle) || parseOrcaSessionAddress(handle)) {
+    return { location: null, pairedServer: federated.environment_id }
+  }
+  return { location: { kind: 'terminal', handle, environmentId: federated.environment_id } }
+}
+
 /** Resolve assignee pane, handle, remote attachment or placed worker; absence at a federated Run home never proves worker exit. */
 function locateDispatchAssignee(
   dispatchId: string,
   deps: PartyLocationDeps
 ): OrchestrationPartyLocationResult {
   const dispatch = deps.db?.getDispatchContextById(dispatchId)
-  // A worker started on a paired server runs there; only an ordinary remote terminal opens directly.
   const federated = dispatch ? deps.db?.getFederatedDispatch(dispatchId) : undefined
   if (federated) {
-    const remoteHandle = federated.remote_terminal_handle
-    if (
-      !remoteHandle ||
-      isStructuredWorkerHandle(remoteHandle) ||
-      parseOrcaSessionAddress(remoteHandle)
-    ) {
-      return { location: null, pairedServer: federated.environment_id }
-    }
-    return {
-      location: {
-        kind: 'terminal',
-        handle: remoteHandle,
-        environmentId: federated.environment_id
-      }
-    }
+    return locateFederatedDispatch(federated)
   }
   if (dispatch?.assignee_orca_session_id) {
     return locateSession(dispatch.assignee_orca_session_id, deps.records)

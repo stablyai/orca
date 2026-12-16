@@ -284,7 +284,7 @@ function observedTaskName(
 ): string | null {
   const taskId = observation.dispatch?.task_id ?? observation.remoteDispatch?.task_id
   const task = taskId ? db?.getTask(taskId) : null
-  return task?.display_name || task?.task_title || null
+  return task?.display_name || task?.task_title || observation.remoteDispatch?.task_title || null
 }
 
 export function liveSenderAgent(observation: SenderObservation): AgentType | null {

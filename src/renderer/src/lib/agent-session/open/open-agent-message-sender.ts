@@ -149,20 +149,17 @@ async function openSender(
     { target: host, retry }
   )
   if (result.kind === 'terminal') {
-    if (
-      agentMessageSenderReplacedOnHandle(
-        useAppStore.getState(),
-        sender,
-        executionHostIdForStructuredTarget(host),
-        result.handle
-      )
-    ) {
+    const targetHost = terminalEnvironmentId(host, result)
+    const hostId = targetHost ?? executionHostIdForStructuredTarget(host)
+    if (agentMessageSenderReplacedOnHandle(useAppStore.getState(), sender, hostId, result.handle)) {
       toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
       return
     }
-    await focusTerminal(result.handle, terminalEnvironmentId(host, result), {
+    const feedback: TerminalFocusFeedback = {
       lookupFailure: (failure) => showLookupFailure(failure, name)
-    })
+    }
+    const onServer = pairedServerTerminalFeedback(feedback, host, result, name)
+    await focusTerminal(result.handle, targetHost, onServer)
   }
 }
 
