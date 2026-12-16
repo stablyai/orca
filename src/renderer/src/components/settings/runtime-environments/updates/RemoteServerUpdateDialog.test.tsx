@@ -212,6 +212,48 @@ it('checks on the release track its opening was started with', async () => {
   expect(calls).toEqual([{ includePrerelease: true }, { includePrerelease: true }])
 })
 
+// A row held for terminals leaves Update all's count; Update all and the restart warning stay
+// while another row can still be batch updated, and hide once none can.
+it('keeps Update all and the restart warning while a held row sits beside an updatable one', () => {
+  const held: RemoteServerUpdateEntry = {
+    ...server,
+    updateAnyway: { incumbentVersion: '1.4.270' }
+  }
+  const other: RemoteServerUpdateEntry = {
+    ...server,
+    environmentId: 'env-2',
+    name: 'ci-runner',
+    liveTabCount: 0,
+    liveLeafCount: 0
+  }
+  useAppStore.setState({
+    remoteServerUpdates: new Map([
+      [held.environmentId, held],
+      [other.environmentId, other]
+    ]),
+    remoteServerUpdateDialogOpen: true,
+    refreshRemoteServerUpdates: () => new Promise<RemoteServerUpdateCheck | undefined>(() => {})
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  expect(screen.getByRole('button', { name: 'Update all (1)' })).toBeTruthy()
+  expect(screen.getByText(/Updating restarts these servers/)).toBeTruthy()
+
+  act(() =>
+    useAppStore.setState({
+      remoteServerUpdates: new Map([
+        [held.environmentId, held],
+        [other.environmentId, { ...other, phase: 'updated' }]
+      ])
+    })
+  )
+  expect(screen.queryByRole('button', { name: /Update all/ })).toBeNull()
+  expect(screen.queryByText(/Updating restarts these servers/)).toBeNull()
+})
+
 it('shows the one-time manual update tip only for old Linux orcad servers', () => {
   const manualEntry = (overrides: Partial<RemoteServerUpdateEntry>): RemoteServerUpdateEntry => ({
     ...server,

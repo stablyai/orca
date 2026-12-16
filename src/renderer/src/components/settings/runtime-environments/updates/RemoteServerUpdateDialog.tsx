@@ -171,15 +171,18 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const running = useAppStoreKey('remoteServerUpdatesRunning')
   const refresh = appStoreActions.refreshRemoteServerUpdates
   const start = appStoreActions.startRemoteServerUpdates
-  const eligible = entries.filter(isRemoteServerBatchUpdatable)
+  // Held rows stay in the warning's live counts but out of Update all; both hide once no row
+  // Update all would run remains.
+  const offered = entries.filter((entry) => entry.phase === 'available' || entry.phase === 'failed')
+  const eligible = offered.filter(isRemoteServerBatchUpdatable)
   const allCurrent =
     entries.length > 0 &&
     !checking &&
     !running &&
     entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated') &&
     !entries.some(isRemoteServerCurrentButOlderThanClient)
-  const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
-  const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
+  const liveTabCount = offered.reduce((total, entry) => total + entry.liveTabCount, 0)
+  const liveLeafCount = offered.reduce((total, entry) => total + entry.liveLeafCount, 0)
   const liveTabLabel =
     liveTabCount === 1
       ? t('auto.components.settings.RemoteServerUpdateDialog.liveTabOne', '1 live tab')
@@ -383,7 +386,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </p>
         ) : null}
 
-        {eligible.length > 1 ? (
+        {offered.length > 1 && eligible.length > 0 ? (
           <DialogFooter>
             <Button
               type="button"
