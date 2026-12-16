@@ -18,6 +18,14 @@ import {
 
 export type SchedulePanePrewarm = (tabId: string, manager: PrewarmManager) => () => void
 
+export function shouldPrewarmDomRenderer(pane: ManagedPaneInternal): boolean {
+  return (
+    !pane.gpuRenderingEnabled ||
+    pane.webglAttachFailedSinceRecovery ||
+    !shouldUseTerminalWebgl(pane)
+  )
+}
+
 function tryPrewarm(pane: ManagedPaneInternal, transferSlot?: () => boolean): boolean {
   if (
     pane.webglAddon ||
@@ -64,7 +72,7 @@ function prewarmHiddenPaneRendering(
       if (pane.webglAttachFailedSinceRecovery) {
         setWebglPaneSuspended(pane.terminal, true)
       }
-      if (!pane.gpuRenderingEnabled || !shouldUseTerminalWebgl(pane)) {
+      if (shouldPrewarmDomRenderer(pane)) {
         restoreDomRendererIfMissing(pane.terminal)
       } else if (pane.webglAttachmentDeferred) {
         const candidates = pane.id === activeId ? active : siblings
@@ -75,7 +83,15 @@ function prewarmHiddenPaneRendering(
   // Focus can evict a warm sibling. Give it one last turn if the slot stays free.
   const candidates = [...active, ...siblings, ...warmSiblings]
   reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focus, managers)
-  return pending || candidates.some(({ pane }) => isPaneAwaitingWebglAddon(pane))
+  // A synchronous attach failure can switch auto to DOM after focus evicts a sibling.
+  for (const { pane } of candidates) {
+    if (isPaneAwaitingWebglAddon(pane)) {
+      pending = true
+    } else if (!pane.webglAddon && shouldPrewarmDomRenderer(pane)) {
+      restoreDomRendererIfMissing(pane.terminal)
+    }
+  }
+  return pending
 }
 
 // Collect all group effects in this commit before spending the worktree's spare slots.

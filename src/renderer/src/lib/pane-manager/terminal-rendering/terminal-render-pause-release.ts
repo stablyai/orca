@@ -126,14 +126,11 @@ export function presentWhenSyncCloses(
     return true
   }
 
-  const checkAfterParse = (): void => {
+  const checkWatchdog = (): void => {
     if (disposed || finishIfSettled()) {
       return
     }
-    if (timer !== null) {
-      view.clearTimeout(timer)
-    }
-    timer = view.setTimeout(checkAfterParse, SYNC_PRESENT_WATCHDOG_CHECK_MS)
+    timer = view.setTimeout(checkWatchdog, SYNC_PRESENT_WATCHDOG_CHECK_MS)
   }
 
   // DEC reset requests a refresh before the parser can open and erase the next frame in the same write.
@@ -142,13 +139,13 @@ export function presentWhenSyncCloses(
     disposables.push(input.onRequestRefreshRows(finishIfSettled))
   }
   if (typeof observable.onWriteParsed === 'function') {
-    disposables.push(observable.onWriteParsed(checkAfterParse))
+    disposables.push(observable.onWriteParsed(finishIfSettled))
   }
   if (typeof observable.onRender === 'function') {
     disposables.push(observable.onRender(() => cleanup()))
   }
   pendingSyncPresents.set(terminal, cleanup)
-  checkAfterParse()
+  checkWatchdog()
 }
 
 // Terminals whose WebGL canvas was emptied while paused, mapped to the render listener that clears the mark.
