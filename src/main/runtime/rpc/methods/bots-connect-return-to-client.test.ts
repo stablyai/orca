@@ -134,3 +134,24 @@ it("keeps a newer trip's fallback when an aborted returnTo start finishes late",
     value: LINKED
   })
 })
+
+it('refuses Slack identity-linking calls when team sharing is off without touching Orca Cloud', async () => {
+  const before = process.env.ORCA_TEST_TEAM_SHARING
+  delete process.env.ORCA_TEST_TEAM_SHARING
+  try {
+    await expect(
+      call('bots.connect.start', { source: 'slack', switchAccount: false, returnTo: 'client' })
+    ).rejects.toThrow('Sharing with teammates is not on for this Orca account.')
+    await expect(call('bots.connect.cancel', { source: 'slack' })).rejects.toThrow(
+      'Sharing with teammates is not on for this Orca account.'
+    )
+    await expect(call('bots.connect.redeem', { source: 'slack', result: RESULT })).rejects.toThrow(
+      'Sharing with teammates is not on for this Orca account.'
+    )
+    expect(fake.requests).toEqual([])
+  } finally {
+    if (before !== undefined) {
+      process.env.ORCA_TEST_TEAM_SHARING = before
+    }
+  }
+})

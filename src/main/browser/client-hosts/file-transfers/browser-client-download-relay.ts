@@ -12,6 +12,7 @@ import {
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
 import type {
   BrowserClientDownloadRouteInput,
@@ -146,7 +147,7 @@ export class BrowserClientDownloadRelay {
       .request(BROWSER_CLIENT_FILE_CHANNEL_BEGIN_METHOD, {
         ...fileChannelAuthority(page),
         transferId,
-        filename: (input.filename || 'download').slice(0, 255),
+        filename: sliceAtCodeUnitLimit(input.filename || 'download', 255),
         documentUrl: (input.documentUrl ?? '').slice(0, 8192),
         ...(input.agentDownload ? { agentDownload: true } : {})
       })

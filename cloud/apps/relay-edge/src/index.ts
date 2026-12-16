@@ -9,12 +9,14 @@ import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { metric, requestPlace } from './metrics'
 import { admitPreAuth, notOnEdge } from './preauth'
 import { objectHealth } from './health'
+import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
 import { fromTokenSource, readIngress, type Ingress } from './ingress'
 import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
 import { handleUserIndexAdmin } from './admin-user-index'
 import { dialledHostname, directorConfig } from './director-config'
 import { handleDirector, type DirectorContext } from './director'
+import { frontDoorDirectorFeatures, frontDoorDirectorRoute, handleFrontDoorDirector } from './front-door-director'
 
 export { HostRelay, SpliceRelay, UserHosts }
 
@@ -135,6 +137,9 @@ export default {
     edgeConfig(env)
     const url = new URL(request.url)
     if (url.pathname === '/health') {
+      // The director's region probe hosts measure the distance to their region's objects.
+      const region = probeRegion(env, url.hostname)
+      if (region) { return regionProbeHealth(env, request, region) }
       return Response.json({ ok: true, connectionCapacityProtocol: 2 })
     }
     if (url.search) { return reject(400) }
@@ -155,6 +160,22 @@ export default {
     if (!ingress && request.headers.has(INGRESS_HEADER)) { metric(env, 'ingress_refused', 1, '', [], '', requestPlace(request)) }
     const director = directorFor(env, request, ingress)
     if (director) { return handleDirector(request, url.pathname, director) }
+    // Director calls through a trusted front door (dark unless FRONT_DOOR_DIRECTOR is set).
+    if (ingress && env.FRONT_DOOR_DIRECTOR && edgeConfig(env).backend === 'object') {
+      const features = frontDoorDirectorFeatures(env)
+      const route = frontDoorDirectorRoute(features, request.method, url.pathname)
+      if (route) {
+        return handleFrontDoorDirector(request, route, {
+          features,
+          origin: ingress.origin,
+          host: (relayHostId) => env.HOST_RELAY.get(env.HOST_RELAY.idFromName(relayHostId)),
+          verifyToken: (token) => verifyRelayJwt(env, token),
+          admit: (kind) => admitPreAuth(env, request, kind, ingress),
+          record: (label) => metric(env, 'front_door_director', 1, label, [], '', requestPlace(request, ingress)),
+          now: () => Date.now()
+        })
+      }
+    }
     // Spike-only: force the object to reset (simulates eviction / runtime restart).
     const abort = url.pathname.match(/^\/__spike\/abort\/([^/]+)$/)
     if (abort && env.SPIKE_ADMIN === '1') {

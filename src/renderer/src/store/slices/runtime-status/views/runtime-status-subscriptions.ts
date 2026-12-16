@@ -1,9 +1,20 @@
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { subscribeTeammateViewStatus } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import type { RuntimeHostConnectionState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { createPairedRuntimeParkingEnvironmentIdsSelector } from '@/components/terminal-pane/parking/retention/paired-runtime-parking-capabilities'
+import {
+  diffStatuses,
+  runtimeHostStatusEntry,
+  type RuntimeStatusChange,
+  type RuntimeStatuses
+} from './runtime-host-status-entry'
 
-export type RuntimeStatuses = ReadonlyMap<string, RuntimeEnvironmentStatus>
+export {
+  runtimeHostStatusEntry,
+  type RuntimeStatusChange,
+  type RuntimeStatuses
+} from './runtime-host-status-entry'
+
 type RuntimeStatusState = {
   runtimeStatusByEnvironmentId: RuntimeStatuses
 }
@@ -15,15 +26,11 @@ export type RuntimeStatusStore = {
   ) => () => void
 }
 type Listener = () => void
-export type RuntimeStatusChange = {
-  ids: ReadonlySet<string>
-  added: readonly string[]
-  deleted: ReadonlySet<string>
-}
 type ChangeListener = (change: RuntimeStatusChange) => void
 type ConnectionSubscription = {
   snapshot: RuntimeHostConnectionState
   listeners: Set<Listener>
+  stopView: () => void
 }
 
 export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
@@ -43,7 +50,7 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
 
   function getConnectionSnapshot(environmentId: string | null): RuntimeHostConnectionState {
     return runtimeHostConnectionStateForEntry(
-      environmentId === null ? undefined : readStatuses().get(environmentId)
+      environmentId === null ? undefined : runtimeHostStatusEntry(readStatuses(), environmentId)
     )
   }
 
@@ -101,7 +108,9 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
         if (statuses.get(environmentId) === previous?.get(environmentId)) {
           continue
         }
-        const snapshot = runtimeHostConnectionStateForEntry(statuses.get(environmentId))
+        const snapshot = runtimeHostConnectionStateForEntry(
+          runtimeHostStatusEntry(statuses, environmentId)
+        )
         if (snapshot === subscription.snapshot) {
           continue
         }
@@ -150,7 +159,24 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
     ensureSubscription()
     let subscription = connections.get(environmentId)
     if (!subscription) {
-      subscription = { snapshot: getConnectionSnapshot(environmentId), listeners: new Set() }
+      const next: ConnectionSubscription = {
+        snapshot: getConnectionSnapshot(environmentId),
+        listeners: new Set(),
+        stopView: () => {}
+      }
+      next.stopView = subscribeTeammateViewStatus(environmentId, () => {
+        const snapshot = getConnectionSnapshot(environmentId)
+        if (snapshot === next.snapshot) {
+          return
+        }
+        next.snapshot = snapshot
+        for (const notify of Array.from(next.listeners)) {
+          if (next.listeners.has(notify)) {
+            notify()
+          }
+        }
+      })
+      subscription = next
       connections.set(environmentId, subscription)
     }
     const registered = () => listener()
@@ -163,6 +189,7 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
       released = true
       subscription.listeners.delete(registered)
       if (subscription.listeners.size === 0) {
+        subscription.stopView()
         connections.delete(environmentId)
       }
       releaseIfUnused()
@@ -201,7 +228,13 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
     const registered = () => listener()
     listeners.add(registered)
     const owned = listeners
+    const stopView = subscribeTeammateViewStatus(environmentId, () => {
+      if (owned.has(registered)) {
+        registered()
+      }
+    })
     return () => {
+      stopView()
       owned.delete(registered)
       if (owned.size === 0 && entryListeners.get(environmentId) === owned) {
         entryListeners.delete(environmentId)
@@ -251,30 +284,6 @@ export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
 }
 
 export type RuntimeStatusSubscriptions = ReturnType<typeof createRuntimeStatusSubscriptions>
-
-function diffStatuses(
-  previous: RuntimeStatuses | undefined,
-  next: RuntimeStatuses
-): RuntimeStatusChange {
-  const ids = new Set<string>()
-  const added: string[] = []
-  const deleted = new Set<string>()
-  for (const [environmentId, entry] of next) {
-    if (!previous?.has(environmentId)) {
-      added.push(environmentId)
-      ids.add(environmentId)
-    } else if (previous.get(environmentId) !== entry) {
-      ids.add(environmentId)
-    }
-  }
-  for (const environmentId of previous?.keys() ?? []) {
-    if (!next.has(environmentId)) {
-      deleted.add(environmentId)
-      ids.add(environmentId)
-    }
-  }
-  return { ids, added, deleted }
-}
 
 // Keyed by getState: the store's hook and the api its slices receive are different objects sharing it.
 const subscriptionsByStore = new WeakMap<

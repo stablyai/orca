@@ -18,8 +18,8 @@ export class BotDispatchPlacement {
   // A worker's own session or pane, by the chat its first ancestor credits, and its depth.
   private readonly workerSessions = new Map<string, { chatId: string | null; depth: number }>()
   private readonly workerPanes = new Map<string, { chatId: string | null; depth: number }>()
-  private readonly creatorSessions: ReadonlySet<string>
-  private readonly creatorPanes: ReadonlySet<string>
+  private readonly creatorSessions: Set<string>
+  private readonly creatorPanes: Set<string>
 
   constructor(
     private readonly chatOfSession: (sessionId: string) => string | null,
@@ -40,16 +40,53 @@ export class BotDispatchPlacement {
     return this
   }
 
+  /** Adds newly created depth-0 creators and walks only their dispatches. Returns false if any
+   *  creator, placed dispatch, or discovered worker was already known (requires a full BFS walk). */
+  addCreators(db: OrchestrationDb, creators: Creators, added?: (id: string) => void): boolean {
+    for (const sessionId of creators.orcaSessionIds) {
+      if (this.creatorSessions.has(sessionId) || this.workerSessions.has(sessionId)) {
+        return false
+      }
+    }
+    for (const paneKey of creators.paneKeys) {
+      if (this.creatorPanes.has(paneKey) || this.workerPanes.has(paneKey)) {
+        return false
+      }
+    }
+    for (const sessionId of creators.orcaSessionIds) {
+      this.creatorSessions.add(sessionId)
+    }
+    for (const paneKey of creators.paneKeys) {
+      this.creatorPanes.add(paneKey)
+    }
+    if (creators.orcaSessionIds.length > 0 || creators.paneKeys.length > 0) {
+      return this.walkFrom(db, creators, 0, added, true)
+    }
+    return true
+  }
+
+  private collides(link: DispatchCreatorLink): boolean {
+    return (
+      this.found.has(link.id) ||
+      (!!link.assigneeOrcaSessionId && this.workerSessions.has(link.assigneeOrcaSessionId)) ||
+      (!!link.assigneePaneKey && this.workerPanes.has(link.assigneePaneKey))
+    )
+  }
+
   private walkFrom(
     db: OrchestrationDb,
     creators: Creators,
     fromDepth: number,
-    added?: (id: string) => void
-  ): void {
+    added?: (id: string) => void,
+    rejectCollisions = false
+  ): boolean {
     let frontier = creators
     for (let depth = fromDepth; depth < WORKER_CHAIN_MAX_DEPTH; depth += 1) {
       const next: Creators = { orcaSessionIds: [], paneKeys: [] }
       for (const link of db.listDispatchLinksCreatedByAny(frontier)) {
+        if (rejectCollisions && this.collides(link)) {
+          return false
+        }
         if (this.found.has(link.id)) {
           continue
         }
@@ -61,6 +98,7 @@ export class BotDispatchPlacement {
       }
       frontier = next
     }
+    return true
   }
 
   private place(link: DispatchCreatorLink, depth: number, chatId: string | null, next: Creators) {

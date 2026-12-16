@@ -729,8 +729,9 @@ it('does not purge metadata or emit removed when a live checkout occupies the or
     }
   )
 
-  await job.run(new AbortController().signal)
+  const result = await job.run(new AbortController().signal)
 
+  expect(result).toEqual({ replacementCheckoutAtPath: true })
   expect(existsSync(trashPath)).toBe(false)
   expect(existsSync(worktreePath)).toBe(true)
   expect(purged).toBe(false)
@@ -767,6 +768,7 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
       isMainWorktree: false,
       isBare: false
     }
+    const gateFinishArgs: boolean[] = []
     const outcome = await finishRuntimeLocalWorktreeRemoval(
       {
         repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
@@ -783,7 +785,11 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
         }
       },
       accepted,
-      { finish: async () => {} },
+      {
+        finish: async (removed: boolean) => {
+          gateFinishArgs.push(removed)
+        }
+      },
       undefined,
       () => assertCheckoutNotReplaced({ worktreePath, gitdir }),
       { expectedMarker: gitdir }
@@ -794,6 +800,8 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
     expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
     expect(purged).toBe(false)
     expect(outcome.notifyRemoved).toBe(false)
+    expect(outcome.result).toEqual({ replacementCheckoutAtPath: true })
+    expect(gateFinishArgs).toEqual([false])
   } finally {
     onTrashRecorded = undefined
   }
@@ -833,6 +841,7 @@ it('omits preservedBranch while keeping the branch in Git when a replacement che
       isMainWorktree: false,
       isBare: false
     }
+    const gateFinishArgs: boolean[] = []
     const outcome = await finishRuntimeLocalWorktreeRemoval(
       {
         repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
@@ -849,7 +858,11 @@ it('omits preservedBranch while keeping the branch in Git when a replacement che
         }
       },
       accepted,
-      { finish: async () => {} },
+      {
+        finish: async (removed: boolean) => {
+          gateFinishArgs.push(removed)
+        }
+      },
       undefined,
       () => assertCheckoutNotReplaced({ worktreePath, gitdir }),
       { expectedMarker: gitdir }
@@ -857,6 +870,8 @@ it('omits preservedBranch while keeping the branch in Git when a replacement che
 
     expect(purged).toBe(false)
     expect(outcome.notifyRemoved).toBe(false)
+    expect(outcome.result).toEqual({ replacementCheckoutAtPath: true })
+    expect(gateFinishArgs).toEqual([false])
     expect(outcome.result.preservedBranch).toBeUndefined()
     const retainedHead = (
       await execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/feature'], { cwd: repoPath })

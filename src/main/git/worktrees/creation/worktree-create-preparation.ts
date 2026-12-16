@@ -1,6 +1,5 @@
 import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { performPreparedWorktreeFinalization } from './worktree-preparation-finalization-work'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type {
@@ -93,20 +92,11 @@ export async function prepareWorktreeCreateCheckout(
         const workers = await checkoutWorkersArgs
         options.signal?.throwIfAborted()
         // Materialize with reset to defer user post-checkout hooks until submission.
-        await gitExecFileAsync(
-          [
-            ...workers,
-            ...windowsLongPathGitArgs(worktreePath),
-            'reset',
-            '--hard',
-            materializationBase
-          ],
-          {
-            ...gitExecOptions(worktreePath, options),
-            admissionClass: 'checkout',
-            timeout: resolveWorktreeAddTimeoutMs()
-          }
-        )
+        await gitExecFileAsync([...workers, 'reset', '--hard', materializationBase], {
+          ...gitExecOptions(worktreePath, options),
+          admissionClass: 'checkout',
+          timeout: resolveWorktreeAddTimeoutMs()
+        })
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
       })
     )

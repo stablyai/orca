@@ -40,7 +40,6 @@ export class JournalSqlBatch {
   constructor(
     private readonly db: Database.Database,
     private readonly checkpoint?: {
-      beforeWrite(urgent?: boolean): Promise<void>
       afterCommit(): void
     }
   ) {}
@@ -53,8 +52,7 @@ export class JournalSqlBatch {
   async run<Command, Value>(
     commands: readonly Command[],
     apply: (command: Command) => Value | Promise<Value>,
-    durability: 'normal' | 'full' | 'retirement' = 'normal',
-    urgent = false
+    durability: 'normal' | 'full' | 'retirement' = 'normal'
   ): Promise<JournalSqlBatchResult<Value>> {
     if (this.failure) {
       throw new JournalSqlBatchError('not-dispatched', this.failure)
@@ -74,7 +72,6 @@ export class JournalSqlBatch {
     let committing = false
     let failed: JournalSqlBatchError | undefined
     try {
-      await this.checkpoint?.beforeWrite(urgent)
       if (durability !== 'normal') {
         this.db.pragma('synchronous=FULL')
         if (durability === 'retirement') {

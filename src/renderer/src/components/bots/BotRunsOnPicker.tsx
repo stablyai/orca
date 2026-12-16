@@ -1,6 +1,7 @@
 // Where a new bot runs: Computer and Agent side by side, in New bot and Import from another app.
 import React, { useEffect, useId, useRef } from 'react'
 import { Label } from '@/components/ui/label'
+import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
@@ -14,10 +15,10 @@ import {
 } from './BotAgentLaunchPicker'
 import {
   botCreateHostBlockedHint,
-  useServerUpdatable,
   type BotCreateHostBlock,
   type BotCreateHostChoice
 } from './bot-create-hosts'
+import { useServerUpdatable } from './bot-create-server-accounts'
 import { BotComputerPicker } from './BotComputerPicker'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
@@ -48,7 +49,8 @@ export function BotRunsOnPicker({
   onManageHosts,
   showSubmitFeedback = false,
   chatDefault,
-  agentAsked
+  agentAsked,
+  disabled = false
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
   hostChoice: BotCreateHostChoice
@@ -69,6 +71,7 @@ export function BotRunsOnPicker({
   /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
    *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
   agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const computerErrorId = useId()
@@ -82,6 +85,9 @@ export function BotRunsOnPicker({
   const computerHint =
     computerError ??
     botCreateHostBlockedHint(host, canUpdate, t) ??
+    (hostChoice.defaultUnavailable
+      ? botCreateDefaultUnavailableHint(hostChoice.defaultUnavailable, t)
+      : null) ??
     (otherAccount
       ? t('bots.new.computerAccountHint', 'Where the bot runs, signed in to Orca as {{account}}.', {
           account: otherAccount
@@ -112,13 +118,14 @@ export function BotRunsOnPicker({
   const controls = (
     <>
       <div className="min-w-0 space-y-1">
-        <Label variant="settings">{t('bots.new.computer', 'Computer')}</Label>
+        <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
         <div ref={computerRef}>
           <BotComputerPicker
             hostChoice={hostChoice}
             onAddHost={onAddHost}
             onManageHosts={onManageHosts}
             errorId={computerError ? computerErrorId : undefined}
+            disabled={disabled}
           />
         </div>
         {computerHint ? (
@@ -165,6 +172,7 @@ export function BotRunsOnPicker({
           ) : (
             <BotAgentLaunchPicker
               key={host.hostId}
+              hostId={host.hostId}
               model={model}
               choices={choices.length ? choices : [chosen]}
               value={setup}

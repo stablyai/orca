@@ -25,6 +25,8 @@ export const STREAM_STALL_WITH_INPUT_WATCHDOG_MS = 2_000
 export class SessionProducerPause {
   private paused = false
   private streamBackpressured = false
+  /** Untimed handover pause owned by the transfer transaction (never auto-resumed by failsafe). */
+  private handoverPaused = false
   private failsafeTimer: ReturnType<typeof setTimeout> | null = null
   private streamStallTimer: ReturnType<typeof setTimeout> | null = null
   private inputStallTimer: ReturnType<typeof setTimeout> | null = null
@@ -49,7 +51,7 @@ export class SessionProducerPause {
       this.setStreamBackpressured(true)
       return true
     }
-    const wasPaused = this.paused || this.streamBackpressured
+    const wasPaused = this.paused || this.streamBackpressured || this.handoverPaused
     this.paused = true
     if (!wasPaused) {
       this.subprocess.pause?.()
@@ -60,15 +62,26 @@ export class SessionProducerPause {
     this.failsafeTimer = setTimeout(() => {
       this.failsafeTimer = null
       this.paused = false
-      if (!this.streamBackpressured) {
+      if (!this.streamBackpressured && !this.handoverPaused) {
         this.subprocess.resume?.()
       }
     }, PRODUCER_PAUSE_FAILSAFE_MS)
     return true
   }
 
+  setHandoverPaused(paused: boolean): void {
+    const wasPaused = this.paused || this.streamBackpressured || this.handoverPaused
+    this.handoverPaused = paused
+    const nowPaused = this.paused || this.streamBackpressured || this.handoverPaused
+    if (nowPaused && !wasPaused) {
+      this.subprocess.pause?.()
+    } else if (wasPaused && !nowPaused) {
+      this.subprocess.resume?.()
+    }
+  }
+
   setStreamBackpressured(paused: boolean): void {
-    const wasPaused = this.paused || this.streamBackpressured
+    const wasPaused = this.paused || this.streamBackpressured || this.handoverPaused
     const wasStreamBackpressured = this.streamBackpressured
     this.streamBackpressured = paused
     if (paused) {
@@ -79,7 +92,7 @@ export class SessionProducerPause {
     } else {
       this.clearStreamStallWatchdog()
     }
-    const nowPaused = this.paused || this.streamBackpressured
+    const nowPaused = this.paused || this.streamBackpressured || this.handoverPaused
     if (nowPaused && !wasPaused) {
       this.subprocess.pause?.()
     } else if (wasPaused && !nowPaused) {
@@ -98,7 +111,7 @@ export class SessionProducerPause {
     }
     const wasPaused = this.paused
     this.paused = false
-    if (wasPaused && !this.streamBackpressured) {
+    if (wasPaused && !this.streamBackpressured && !this.handoverPaused) {
       this.subprocess.resume?.()
     }
   }
@@ -113,7 +126,7 @@ export class SessionProducerPause {
     if (this.paused || this.streamBackpressured) {
       this.paused = false
       this.streamBackpressured = false
-      if (opts.resume) {
+      if (opts.resume && !this.handoverPaused) {
         this.subprocess.resume?.()
       }
     }

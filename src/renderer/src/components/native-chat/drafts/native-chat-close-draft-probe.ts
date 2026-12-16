@@ -25,7 +25,11 @@ export function probeNativeChatCloseDraft(
     const session = structuredAgentSessionIdOfDraftScope(scope)
     return session !== null ? session === sessionId : tabs.has(nativeChatDraftScopeTabId(scope))
   })
-  if (!load.read || scopes.some((scope) => refusedScopes.has(scope) || hasLocalChange(scope))) {
+  if (
+    !load.hydrated ||
+    load.gaveUp ||
+    scopes.some((scope) => refusedScopes.has(scope) || hasLocalChange(scope))
+  ) {
     return 'unavailable'
   }
   return scopes.some((scope) => {

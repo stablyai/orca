@@ -16,6 +16,11 @@ export type StructuredAgentSessionReadSnapshot = {
   current: boolean
 }
 
+export type StructuredAgentSessionLoadOlder = (bound?: {
+  fromSequence: number
+  generation: number
+}) => Promise<NativeChatOlderPageResult>
+
 export type StructuredAgentSessionReadOwner = {
   trackSend: (id: string) => {
     issue: () => void
@@ -30,11 +35,17 @@ export type StructuredAgentSessionReadOwner = {
   retain: () => () => void
   activate: (effects: StructuredAgentSessionReadEffects) => () => void
   resync?: () => void
+  /** Releases resources on LRU eviction without permanently blocking a concurrent render-phase reopen. */
+  evict?: () => void
   dispose: () => void
   getSnapshot: () => StructuredAgentSessionReadSnapshot
-  loadOlder: () => Promise<NativeChatOlderPageResult>
-  retainHistory: () => () => void
+  loadOlder: StructuredAgentSessionLoadOlder
+  retainHistory: () => (keepLoaded?: boolean) => void
   trimHistory: () => void
+  /** Whether a released owner kept scrolled-up history parked beyond the initial page. */
+  isParked?: () => boolean
+  /** Unparks a released owner and trims it back to the initial window. */
+  trimReleasedHistory?: () => void
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
   /** This reader's exact-command credit; openings are created only from it. */
@@ -58,4 +69,6 @@ export type StructuredAgentSessionReadEffects = {
 export type StructuredAgentSessionReplyTextInterest = {
   shown: () => boolean
   subscribe: (changed: () => void) => () => void
+  /** Calls `refresh` when a shown transcript view returns while the read is already active. */
+  subscribeRefresh?: (refresh: () => void) => () => void
 }

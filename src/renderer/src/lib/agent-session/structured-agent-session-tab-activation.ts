@@ -11,6 +11,10 @@ import {
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import {
+  structuredChatTabActivationParams,
+  type StructuredChatTabActivationOptions
+} from './structured-agent-session-host-navigation'
 
 export function findStructuredAgentSessionTab(
   unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>,
@@ -52,31 +56,35 @@ export function activateStructuredAgentSessionTab(args: {
   state.activateTab(tab.id, { worktreeId: args.worktreeId })
   state.setActiveTabType('agent-session', args.worktreeId)
   requestNativeChatComposerFocus(tab.id)
-  activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target)
+  void activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target, {
+    shownHere: true
+  }).catch(() => undefined)
   if (args.flashPane) {
     flashChatPaneRim(tab.id)
   }
   return true
 }
 
-/** The chat's host keeps this client's tab selection; every local activation must reach it. */
+/** The chat's host keeps this client's tab selection; every local activation must reach it.
+ *  `shownHere`: this window already activated the tab. */
 export function activateStructuredAgentSessionTabOnOwner(
   worktreeId: string,
   sessionId: string,
   target?: RuntimeClientTarget,
-  options?: { callerOnly?: boolean }
-): void {
+  options?: StructuredChatTabActivationOptions
+): Promise<void> {
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), worktreeId)
-  void callRuntimeRpc(
-    target ?? runtimeTargetForOwnerEnvironment(environmentId),
+  const owner = target ?? runtimeTargetForOwnerEnvironment(environmentId)
+  return callRuntimeRpc(
+    owner,
     'session.tabs.activate',
-    {
-      worktree: toRuntimeWorktreeSelector(worktreeId),
-      tabId: `agent-session:${sessionId}`,
-      // Why both: navigation scopes new hosts to this client; notifyClients:false protects old hosts.
-      ...(options?.callerOnly ? { notifyClients: false, navigation: 'caller' as const } : {})
-    }
-  )
+    structuredChatTabActivationParams(
+      toRuntimeWorktreeSelector(worktreeId),
+      sessionId,
+      owner,
+      options
+    )
+  ).then(() => undefined)
 }
 
 export function activateStructuredAgentSessionById(args: {

@@ -24,7 +24,7 @@ import {
   retireCapturedStructuredSessionSurface,
   type StructuredSessionSurface
 } from '../agent-session/lifecycle/structured-agent-session-close'
-import type { AgentSessionTabVisibilityOptions } from '../agent-session/records/agent-session-tab-table'
+import type { AgentSessionTabVisibilityOptions } from '../agent-session/records/agent-session-tab-visibility'
 import { createCanonicalOrcaSessionResolver } from '../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   clearedInto,
@@ -149,6 +149,10 @@ export function chatCloser(
     const ownership = chatCloseOwnership(runtime, host, root, record, botId)
     if (ownership !== 'bot_chat' && ownership !== 'worker') {
       return skip(ownership)
+    }
+    // A teammate's chat rests in their own list; in the host's list only the owner can have opened it.
+    if (runtime.chatTabPersonOf(id) !== 'owner') {
+      return skip('user_opened')
     }
     const background = ownership === 'bot_chat'
     if (!background && isReopenedChatTabId(paneId)) {

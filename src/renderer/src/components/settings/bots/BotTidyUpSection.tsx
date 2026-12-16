@@ -1,7 +1,6 @@
 import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { useState } from 'react'
 import { BotTidyUpReview, tidyUpRunMeta } from '@/components/bots/BotTidyUpReview'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { useBotTidyUp } from '@/components/bots/use-bot-tidy-up'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,31 +10,33 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { translate } from '@/i18n/i18n'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import {
   botTidyUp,
+  formatTidyUpTime,
   TIDY_UP_EVERY_CHOICES,
+  TIDY_UP_TIME_PATTERN,
   tidyUpChangeCount,
+  tidyUpTimeChoices,
   type BotTidyUp,
   type TidyUpEvery
 } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
-import { tidyUpLine } from '@/components/bots/bot-settings-row-states'
 import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 
 function isEvery(value: string): value is TidyUpEvery {
   return TIDY_UP_EVERY_CHOICES.some((choice) => choice === value)
 }
 
-const everyLabel = (every: TidyUpEvery): string =>
-  every === 'night'
-    ? translate('settings.bots.tidyUp.everyNight', 'Each night after 3 AM')
-    : translate('settings.bots.tidyUp.everyWeek', 'Once a week, after 3 AM')
+const formatTime = (at: string): string =>
+  formatTidyUpTime(at, (date, options) => uiDateTimeFormat(options).format(date))
 
-/** Settings › Bots › Memory upkeep: the nightly Tidy-up, its last run, and Tidy now. */
+/** Settings › Bots › Memory upkeep: the scheduled Tidy-up, its last run, and Tidy now. */
 export function BotTidyUpSection({
   bot,
   update
@@ -45,6 +46,7 @@ export function BotTidyUpSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const setting = botTidyUp(bot)
+  const supportsTime = useBotHostHas(bot.hostId, BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY)
   const { view, tidyNow, undo } = useBotTidyUp(bot)
   const [reviewing, setReviewing] = useState(false)
   // Only the changed field, so quick edits never undo each other.
@@ -54,12 +56,21 @@ export function BotTidyUpSection({
   if (!tidyUpSupported(bot.agent)) {
     return null
   }
+  const everyLabel = (every: TidyUpEvery): string =>
+    every === 'night'
+      ? t('settings.bots.tidyUp.everyDay', 'Every day')
+      : t('settings.bots.tidyUp.everySevenDays', 'Every 7 days')
+  const timeChoices = tidyUpTimeChoices(setting.at)
   const last = view?.last ?? null
   return (
     <section className="space-y-4">
       <SettingsSubsectionHeader
         title={t('settings.bots.tidyUp.title', 'Memory upkeep')}
-        description={tidyUpLine(setting, last?.at)}
+        description={
+          setting.on
+            ? t('settings.bots.tidyUp.subtitle', 'Tidies memory when there are new chats.')
+            : t('bots.settingsPage.off', 'Off')
+        }
         action={
           <Switch
             checked={setting.on}
@@ -78,43 +89,68 @@ export function BotTidyUpSection({
               )
             : t(
                 'settings.bots.tidyUp.onDescription',
-                'Merges repeats, marks facts that changed, files details into topic files and moves old lines to memory/archive.md. Changes memory files only; it can’t post or touch projects.'
+                'Merge duplicates, flag changes, organize topics and move old notes to memory/archive.md. Only memory files change.'
               )}
         </p>
       ) : null}
       {setting.on ? (
         <>
           <SettingsRow
-            label={t('settings.bots.tidyUp.every', 'How often')}
-            description={t(
-              'settings.bots.tidyUp.everyDescriptionAwake',
-              'If this computer is asleep then, it runs once it is awake. Only after nights with new chats. Each tidy-up uses your {{agent}} plan, like a short chat.',
-              { agent: botAgentLabel(bot.agent) }
-            )}
+            label={t('settings.bots.tidyUp.schedule', 'Schedule')}
+            description={t('settings.bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')}
             control={
-              <Select
-                value={setting.every}
-                onValueChange={(value) => {
-                  if (isEvery(value)) {
-                    change({ every: value })
-                  }
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="w-64 max-w-full"
-                  aria-label={t('settings.bots.tidyUp.every', 'How often')}
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Select
+                  value={setting.every}
+                  onValueChange={(value) => {
+                    if (isEvery(value)) {
+                      change({ every: value })
+                    }
+                  }}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TIDY_UP_EVERY_CHOICES.map((choice) => (
-                    <SelectItem key={choice} value={choice}>
-                      {everyLabel(choice)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                  <SelectTrigger
+                    size="sm"
+                    className="min-w-[138px] max-w-full"
+                    aria-label={t('settings.bots.tidyUp.repeat', 'Repeat')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="end">
+                    {TIDY_UP_EVERY_CHOICES.map((choice) => (
+                      <SelectItem key={choice} value={choice}>
+                        {everyLabel(choice)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <span className="text-muted-foreground">
+                  {t('settings.bots.tidyUp.after', 'after')}
+                </span>
+                <Select
+                  value={setting.at}
+                  disabled={!supportsTime}
+                  onValueChange={(value) => {
+                    if (TIDY_UP_TIME_PATTERN.test(value)) {
+                      change({ at: value })
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="min-w-[122px] max-w-full"
+                    aria-label={t('settings.bots.tidyUp.runAfter', 'Run after')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="end" className="max-h-[234px]">
+                    {timeChoices.map((time) => (
+                      <SelectItem key={time} value={time}>
+                        {formatTime(time)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             }
           />
           <SettingsRow
@@ -139,10 +175,7 @@ export function BotTidyUpSection({
                     </button>
                   </>
                 ) : (
-                  t(
-                    'settings.bots.tidyUp.never',
-                    'Not yet. The first comes after a night with new chats.'
-                  )
+                  t('settings.bots.tidyUp.neverAnyTime', 'Not yet. The first runs after new chats.')
                 )}
                 {view?.error && !view.turnedOff ? (
                   <>
@@ -150,8 +183,6 @@ export function BotTidyUpSection({
                     {botCodedText(view.error, view.failure, t)}
                   </>
                 ) : null}
-                <br />
-                {t('settings.bots.tidyUp.whileRunning', 'Orca must be running on this computer.')}
               </>
             }
             control={

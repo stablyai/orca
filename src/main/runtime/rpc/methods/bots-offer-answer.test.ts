@@ -28,7 +28,8 @@ const { host, sends, faults } = vi.hoisted(() => {
             throw faults.record
           }
           return { lease: { runtimeFence: 1 } }
-        }
+        },
+        listConversations: () => []
       }
     },
     send: async (_caller: unknown, input: Send) => {
@@ -116,5 +117,40 @@ describe('bots.offer.answer', () => {
     faults.send = new Error('host socket closed')
     await expect(answer()).rejects.toThrow('host socket closed')
     expect(sends).toHaveLength(1)
+  })
+
+  it('lets a teammate decline in a chat of the shared agent, and refuses any non-decline answer', async () => {
+    const teammate: RpcContext = {
+      caller: { kind: 'desktop' },
+      callerScope: { kind: 'bot-share', botId: 'b1', accountId: 'acct-mate', workspaceTier: true },
+      runtime
+    }
+    await expect(
+      BOT_OFFER_ANSWER_METHOD.handler(
+        { botId: 'b1', sessionId: 'chat-1', text: 'Dismiss' },
+        teammate
+      )
+    ).resolves.toEqual({ sent: true })
+    expect(sends).toHaveLength(1)
+    expect(sends[0]?.body.blocks).toEqual([{ type: 'text', text: 'Dismiss' }])
+
+    for (const text of ['Create bot', 'Accept', 'Import 1 item']) {
+      await expect(
+        BOT_OFFER_ANSWER_METHOD.handler({ botId: 'b1', sessionId: 'chat-1', text }, teammate)
+      ).rejects.toThrow('Only the owner can accept offer cards.')
+    }
+    await expect(
+      BOT_OFFER_ANSWER_METHOD.handler({ botId: 'b1', text: 'Dismiss' }, teammate)
+    ).rejects.toThrow('Missing chat session.')
+    expect(sends).toHaveLength(1)
+
+    // The owner can still send any card answer.
+    await expect(
+      BOT_OFFER_ANSWER_METHOD.handler(
+        { botId: 'b1', sessionId: 'chat-1', text: 'Import 1 item' },
+        { caller: { kind: 'desktop' }, runtime }
+      )
+    ).resolves.toEqual({ sent: true })
+    expect(sends).toHaveLength(2)
   })
 })

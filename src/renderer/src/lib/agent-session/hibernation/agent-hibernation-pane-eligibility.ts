@@ -53,7 +53,7 @@ function getPaneLivePtyId(
 }
 
 // Why: provider done hooks can fire mid-Dispatch; only runtime-confirmed settlement makes sleep safe.
-const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
+export const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
   orchestration
     ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
     : false
@@ -162,7 +162,7 @@ export function getEligiblePane(args: {
   }
 }
 
-function latestFinite(...values: (number | undefined)[]): number | null {
+export function latestFinite(...values: (number | undefined)[]): number | null {
   const finite = values.filter(
     (value): value is number => typeof value === 'number' && Number.isFinite(value)
   )

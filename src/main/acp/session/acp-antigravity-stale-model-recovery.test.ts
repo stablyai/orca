@@ -9,6 +9,7 @@ import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-ses
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { ANTIGRAVITY_LOST_MODELS_MESSAGE } from '../acp-dialects/antigravity-executor-error'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
@@ -47,6 +48,27 @@ function configFor(currentValue: string, models: readonly string[]) {
       options: models.map((value) => ({ value, name: value }))
     }
   ]
+}
+
+function answerWithNeon(agent: AcpScriptedAgent) {
+  const configOptions = configFor(NEON, [HYDROGEN, NEON])
+  agent.on('session/new', (frame) => agent.reply(frame, { sessionId: SESSION, configOptions }))
+  agent.on('session/resume', (frame) => agent.reply(frame, { configOptions }))
+  agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions }))
+}
+
+function notifyMissingPlanModel(agent: AcpScriptedAgent, messageId: string) {
+  agent.notify('session/update', {
+    sessionId: SESSION,
+    update: {
+      sessionUpdate: 'agent_message_chunk',
+      messageId,
+      content: {
+        type: 'text',
+        text: '\n⚠ failed to construct executor: plan model not specified; you must specify a valid model\n'
+      }
+    }
+  })
 }
 
 async function openAntigravityChat(configure: (agent: AcpScriptedAgent, index: number) => void) {
@@ -119,9 +141,9 @@ async function openAntigravityChat(configure: (agent: AcpScriptedAgent, index: n
     await vi.waitFor(() => expect(frames(), JSON.stringify(target.frames)).toHaveLength(index + 1))
     return frames()[index]!
   }
-  const send = (text: string, model: string) =>
+  const send = (text: string, model: string, effort?: string) =>
     rig.send(text, undefined, {
-      carried: { model },
+      carried: { model, ...(effort ? { effort } : {}) },
       fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
     })
   const finishTurn = async (target: AcpScriptedAgent, messageId: string) => {
@@ -267,5 +289,355 @@ describe('Antigravity degraded model list recovery', () => {
     expect(chat.children[0]!.exited).toBe(true)
     expect(chat.children[1]!.exited).toBe(false)
     expect(chat.agents[1]!.frames.some(({ method }) => method === PROMPT)).toBe(false)
+  })
+
+  it('recycles once when a degraded child refuses a colon-suffixed gateway variant', async () => {
+    const COLON_FAMILY = 'magpie/copilot/claude-opus-4-6'
+    const COLON_LOW = `${COLON_FAMILY}:low`
+    const COLON_HIGH = `${COLON_FAMILY}:high`
+    const chat = await openAntigravityChat((agent, index) => {
+      const degraded = index === 1
+      let current = degraded ? HYDROGEN : COLON_LOW
+      const models = [HYDROGEN, COLON_LOW, COLON_HIGH]
+      agent.on('session/new', (frame) =>
+        agent.reply(frame, { sessionId: SESSION, configOptions: configFor(current, models) })
+      )
+      agent.on('session/resume', (frame) =>
+        agent.reply(frame, { configOptions: configFor(current, models) })
+      )
+      agent.on('session/set_config_option', (frame) => {
+        const params = frame.params
+        const nextValue =
+          typeof params === 'object' &&
+          params &&
+          'value' in params &&
+          typeof params.value === 'string'
+            ? params.value
+            : undefined
+        if (degraded && (nextValue === COLON_LOW || nextValue === COLON_HIGH)) {
+          agent.fail(frame, -32602, 'Invalid params', { details: `Unknown model ID: ${nextValue}` })
+          return
+        }
+        if (nextValue) {
+          current = nextValue
+        }
+        agent.reply(frame, { configOptions: configFor(current, models) })
+      })
+    })
+
+    const initial = chat.send('Start on colon variant.', COLON_FAMILY, 'high')
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+    await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+
+    const followUp = chat.send('Continue on colon variant.', COLON_FAMILY, 'high')
+    expect(await followUp.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(await chat.rig.submission(followUp.id)).toMatchObject({
+        dispatchState: 'accepted',
+        options: { model: COLON_FAMILY, effort: 'high' }
+      })
+    })
+
+    expect(chat.agents).toHaveLength(3)
+    expect(chat.children[1]!.exited).toBe(true)
+    const freshAgent = chat.agents[2]!
+    await chat.finishTurn(freshAgent, followUp.id)
+    expect(freshAgent.frames).toContainEqual(
+      expect.objectContaining({
+        method: 'session/set_config_option',
+        params: expect.objectContaining({ configId: 'model', value: COLON_HIGH })
+      })
+    )
+  })
+
+  it('retires a wedged child when an unprompted reactive-wakeup turn settles a missing plan model notice', async () => {
+    const chat = await openAntigravityChat(answerWithNeon)
+
+    const initial = chat.send('Start bot.', NEON)
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      notifyMissingPlanModel(chat.agents[0]!, 'step-9')
+      vi.advanceTimersByTime(20_000)
+    } finally {
+      vi.useRealTimers()
+    }
+
+    await eventually(() => {
+      expect(chat.children[0]!.exited).toBe(true)
+    })
+
+    const next = chat.send('Continue after wakeup failure.', NEON)
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(await chat.rig.submission(next.id)).toMatchObject({
+        dispatchState: 'accepted'
+      })
+    })
+    expect(chat.agents).toHaveLength(2)
+    await chat.finishTurn(chat.agents[1]!, next.id)
+  })
+
+  it('retires the wedged child without writing a prompt if a send arrives before wakeup quiet expires', async () => {
+    const chat = await openAntigravityChat(answerWithNeon)
+
+    const initial = chat.send('Start bot.', NEON)
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+
+    notifyMissingPlanModel(chat.agents[0]!, 'step-10')
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.items.some(
+            (item) => item.body.kind === 'turn' && item.body.state === 'running'
+          )
+      ).toBe(true)
+    })
+
+    const promptsBefore = chat.agents[0]!.frames.filter(({ method }) => method === PROMPT).length
+    const interrupted = chat.send('Send while wakeup failure pending.', NEON)
+    expect(await interrupted.result).toMatchObject({ ok: true })
+
+    await eventually(() => {
+      expect(chat.children[0]!.exited).toBe(true)
+    })
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.queuedMessages?.some(
+            (card) => card.messageId === interrupted.id && card.state === 'returned'
+          )
+      ).toBe(true)
+    })
+    expect(chat.agents[0]!.frames.filter(({ method }) => method === PROMPT)).toHaveLength(
+      promptsBefore
+    )
+
+    // Retrying the returned message spawns a fresh child and delivers it cleanly.
+    expect(await chat.rig.sendNow(interrupted.id)).toMatchObject({ ok: true })
+    await eventually(() => {
+      expect(chat.agents).toHaveLength(2)
+    })
+    const prompt = await chat.request(chat.agents[1]!, PROMPT)
+    expect(prompt.params).toMatchObject({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Send while wakeup failure pending.' }]
+    })
+    chat.agents[1]!.reply(prompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.items.some(
+            (item) =>
+              item.body.kind === 'turn' &&
+              item.body.state === 'completed' &&
+              item.body.outcome === 'success' &&
+              item.body.userItemId !== agentJournalSubmissionKey(initial.id)
+          )
+      ).toBe(true)
+    })
+  })
+
+  it('refuses to prompt a resumed agy that lists no models, stops it without auto-retry, and delivers once on resend', async () => {
+    const modeOnlyConfig = [
+      {
+        id: 'mode',
+        name: 'Mode',
+        category: 'mode',
+        type: 'select' as const,
+        currentValue: 'default',
+        options: [
+          { value: 'default', name: 'Default' },
+          { value: 'accept-edits', name: 'Accept edits' },
+          { value: 'plan', name: 'Plan' }
+        ]
+      }
+    ]
+    const netCutModes = {
+      currentModeId: 'default',
+      availableModes: [
+        { id: 'default', name: 'Default' },
+        { id: 'accept-edits', name: 'Accept edits' },
+        { id: 'plan', name: 'Plan' }
+      ]
+    }
+    const netUpModels = {
+      currentModelId: `${HYDROGEN}-low`,
+      availableModels: [
+        { modelId: `${HYDROGEN}-low`, name: 'Gemini 4 Hydrogen (Low)' },
+        { modelId: `${NEON}-low`, name: 'Gemini 4 Neon (Low)' },
+        { modelId: `${NEON}-high`, name: 'Gemini 4 Neon (High)' }
+      ]
+    }
+    const netUpConfig = (model: string, effort: string) => [
+      {
+        id: 'model',
+        name: 'Model',
+        category: 'model',
+        type: 'select' as const,
+        currentValue: model,
+        options: [
+          { value: HYDROGEN, name: 'Gemini 4 Hydrogen' },
+          { value: NEON, name: 'Gemini 4 Neon' }
+        ]
+      },
+      {
+        id: 'thought_level',
+        name: 'Thinking Level',
+        category: 'thought_level',
+        type: 'select' as const,
+        currentValue: effort,
+        options: [
+          { value: 'low', name: 'Low' },
+          { value: 'high', name: 'High' }
+        ]
+      },
+      ...modeOnlyConfig
+    ]
+
+    const chat = await openAntigravityChat((agent, index) => {
+      if (index === 1) {
+        // Captured agy 1.5.30 network-cut session/resume shape: no models, mode-only configOptions.
+        agent.on('session/resume', (frame) =>
+          agent.reply(frame, {
+            sessionId: SESSION,
+            modes: netCutModes,
+            configOptions: modeOnlyConfig
+          })
+        )
+        agent.on('session/set_config_option', (frame) =>
+          agent.reply(frame, { configOptions: modeOnlyConfig })
+        )
+        return
+      }
+      const state = { model: HYDROGEN, effort: 'low' }
+      agent.on('session/new', (frame) =>
+        agent.reply(frame, {
+          sessionId: SESSION,
+          models: netUpModels,
+          modes: netCutModes,
+          configOptions: netUpConfig(state.model, state.effort)
+        })
+      )
+      agent.on('session/resume', (frame) =>
+        agent.reply(frame, {
+          sessionId: SESSION,
+          models: netUpModels,
+          modes: netCutModes,
+          configOptions: netUpConfig(state.model, state.effort)
+        })
+      )
+      agent.on('session/set_config_option', (frame) => {
+        const params = frame.params
+        if (typeof params === 'object' && params && 'configId' in params && 'value' in params) {
+          if (params.configId === 'model' && typeof params.value === 'string') {
+            state.model = params.value
+          }
+          if (params.configId === 'thought_level' && typeof params.value === 'string') {
+            state.effort = params.value
+          }
+        }
+        agent.reply(frame, { configOptions: netUpConfig(state.model, state.effort) })
+      })
+    })
+
+    const initial = chat.send('Start on Neon high.', NEON, 'high')
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+    await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+
+    const followUp = chat.send('Continue after restart.', NEON, 'high')
+    expect(await followUp.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(chat.children[1]?.exited).toBe(true)
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(history.ok).toBe(true)
+      if (!history.ok) {
+        return
+      }
+      expect(history.page.queuedMessages).toContainEqual(
+        expect.objectContaining({ messageId: followUp.id, state: 'returned' })
+      )
+      expect(history.page.items).toContainEqual(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            kind: 'status',
+            tone: 'error',
+            failure: {
+              kind: 'startFailed',
+              detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
+            }
+          })
+        })
+      )
+    })
+
+    // First resumed child never got a prompt or mode write, was stopped, and was not auto-retried.
+    expect(chat.agents).toHaveLength(2)
+    expect(chat.agents[1]!.frames.some(({ method }) => method === PROMPT)).toBe(false)
+    expect(
+      chat.agents[1]!.frames.some(({ method }) => method === 'session/set_config_option')
+    ).toBe(false)
+
+    // Sending again once models are listed restores model + effort and delivers the same message once.
+    expect(await chat.rig.sendNow(followUp.id)).toMatchObject({ ok: true })
+    await eventually(() => {
+      expect(chat.agents).toHaveLength(3)
+    })
+    const recovered = chat.agents[2]!
+    const prompt = await chat.request(recovered, PROMPT)
+    expect(prompt.params).toMatchObject({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Continue after restart.' }]
+    })
+    expect(recovered.frames).toContainEqual(
+      expect.objectContaining({
+        method: 'session/set_config_option',
+        params: expect.objectContaining({ configId: 'model', value: NEON })
+      })
+    )
+    expect(recovered.frames).toContainEqual(
+      expect.objectContaining({
+        method: 'session/set_config_option',
+        params: expect.objectContaining({ configId: 'thought_level', value: 'high' })
+      })
+    )
+    recovered.reply(prompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.items.some(
+            (item) =>
+              item.body.kind === 'turn' &&
+              item.body.state === 'completed' &&
+              item.body.outcome === 'success' &&
+              item.body.userItemId !== agentJournalSubmissionKey(initial.id)
+          )
+      ).toBe(true)
+    })
+    expect(recovered.frames.filter(({ method }) => method === PROMPT)).toHaveLength(1)
   })
 })

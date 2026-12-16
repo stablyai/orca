@@ -1,78 +1,19 @@
 import * as z from 'zod'
 import { translate } from '../i18n/mobile-i18n'
+import {
+  AccountIdSchema,
+  AccountProviderRateLimitsSchema,
+  ProviderRateLimitsSchema,
+  type RateLimitWindowSchema,
+  TimestampSchema
+} from './accounts-snapshot-usage-schema'
 
-const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-const AccountIdSchema = z.string().min(1)
-
-const RateLimitWindowSchema = z
-  .object({
-    usedPercent: z.number().finite().min(0).max(100),
-    // A window of unknown length arrives as 0; rejecting it would fail the whole snapshot.
-    windowMinutes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    resetsAt: TimestampSchema.nullable(),
-    resetDescription: z.string().nullable()
-  })
-  .passthrough()
-
-const RateLimitResetCreditSchema = z
-  .object({
-    status: z.string().min(1),
-    expiresAt: TimestampSchema.nullable(),
-    grantedAt: TimestampSchema.nullable()
-  })
-  .passthrough()
-
-const RateLimitResetCreditsSchema = z
-  .object({
-    availableCount: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    totalEarnedCount: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-    nextExpiresAt: TimestampSchema.nullable().optional(),
-    credits: z.array(RateLimitResetCreditSchema).optional()
-  })
-  .passthrough()
-
-// Names whose login a reading (or failed attempt) used; null id is System default. Malformed stamps name no one.
-const UsageReadingAccountSchema = z.object({
-  accountId: AccountIdSchema.nullable(),
-  runtime: z.enum(['host', 'wsl']),
-  wslDistro: z.string().min(1).nullable()
-})
-
-const ManagedUsageReadingAccountSchema = UsageReadingAccountSchema.extend({
-  accountId: AccountIdSchema
-})
-
-const UsageMetadataSchema = z
-  .object({
-    readingAccount: UsageReadingAccountSchema.optional().catch(undefined),
-    attemptedAccount: UsageReadingAccountSchema.optional().catch(undefined),
-    authFailureAccount: ManagedUsageReadingAccountSchema.optional().catch(undefined)
-  })
-  .passthrough()
-
-export const ProviderRateLimitsSchema = z
-  .object({
-    // Any provider the host polls, so a provider added on desktop decodes here too.
-    provider: z.string().min(1),
-    session: RateLimitWindowSchema.nullable(),
-    weekly: RateLimitWindowSchema.nullable(),
-    fableWeekly: RateLimitWindowSchema.nullable().optional(),
-    monthly: RateLimitWindowSchema.nullable().optional(),
-    buckets: z
-      .array(RateLimitWindowSchema.extend({ name: z.string().min(1) }).passthrough())
-      .optional(),
-    rateLimitResetCredits: RateLimitResetCreditsSchema.nullable().optional(),
-    updatedAt: TimestampSchema,
-    error: z.string().nullable(),
-    status: z.enum(['idle', 'fetching', 'ok', 'error', 'unavailable']),
-    usageMetadata: UsageMetadataSchema.optional().catch(undefined)
-  })
-  .passthrough()
-
-// The slots that carry accounts; their exact identity is checked against the slot below.
-const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
-  provider: z.enum(['claude', 'codex'])
-})
+export {
+  AccountIdSchema,
+  AccountProviderRateLimitsSchema,
+  ProviderRateLimitsSchema,
+  TimestampSchema
+}
 
 const InactiveAccountUsageSchema = z
   .object({
@@ -80,6 +21,17 @@ const InactiveAccountUsageSchema = z
     rateLimits: AccountProviderRateLimitsSchema.nullable(),
     updatedAt: TimestampSchema,
     isFetching: z.boolean()
+  })
+  .passthrough()
+
+const AntigravityAccountUsageSchema = z
+  .object({
+    accountId: AccountIdSchema,
+    email: z.string().nullable(),
+    displayName: z.string().optional(),
+    active: z.boolean(),
+    selected: z.boolean().optional(),
+    rateLimits: ProviderRateLimitsSchema.nullable()
   })
   .passthrough()
 
@@ -219,8 +171,10 @@ export const AccountsSnapshotSchema = z
         // Older compatible hosts omit runtime target fields and retain host-only selection semantics.
         claudeTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         codexTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
+        antigravityTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),
         inactiveClaudeAccounts: z.array(InactiveAccountUsageSchema),
-        inactiveCodexAccounts: z.array(InactiveAccountUsageSchema)
+        inactiveCodexAccounts: z.array(InactiveAccountUsageSchema),
+        antigravityAccounts: z.array(AntigravityAccountUsageSchema).optional().catch(undefined)
       })
       .passthrough()
   })
@@ -264,6 +218,7 @@ export type RateLimitWindow = z.infer<typeof RateLimitWindowSchema>
 export type ProviderRateLimits = z.infer<typeof ProviderRateLimitsSchema>
 export type AccountProviderRateLimits = z.infer<typeof AccountProviderRateLimitsSchema>
 export type InactiveAccountUsage = z.infer<typeof InactiveAccountUsageSchema>
+export type AntigravityAccountUsage = z.infer<typeof AntigravityAccountUsageSchema>
 export type RateLimitRuntimeTarget = z.infer<typeof RateLimitRuntimeTargetSchema>
 export type ClaudeAccountSummary = z.infer<typeof ClaudeAccountSummarySchema>
 export type CodexAccountSummary = z.infer<typeof CodexAccountSummarySchema>

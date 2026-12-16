@@ -49,11 +49,6 @@ it('names nobody once a restore wrote the login and could not read it back', asy
   expect(error.holder).toBeNull()
 })
 
-it('reads who holds the login where that read raises no dialog', async () => {
-  const { h, b } = await driftedToB()
-  expect(await h.service.readLoginHolder()).toBe(b)
-})
-
 it('records a launch on another home or credential store as foreign, never on the host login', () => {
   expect(agyLoginAfterFailure('a', new AgyForeignCredentialAuthority())).toEqual({ foreign: true })
   // Only a failed restore of the host's own login names who holds it.

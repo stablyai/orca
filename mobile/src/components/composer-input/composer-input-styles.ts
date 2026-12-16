@@ -11,8 +11,8 @@ export const COMPOSER_COMPACT_CONTROL_HIT_SLOP = (44 - COMPOSER_COMPACT_CONTROL_
 // Every input uses the composer's size, which also keeps the page above iOS's 16px focus-zoom floor.
 export const COMPOSER_TEXT_SIZE = 16
 export const COMPOSER_LINE_HEIGHT = 22
-const MESSAGE_PADDING_VERTICAL = 2
-const MESSAGE_PADDING_HORIZONTAL = 6
+export const MESSAGE_PADDING_VERTICAL = 2
+export const MESSAGE_PADDING_HORIZONTAL = 6
 export const MESSAGE_MIN_HEIGHT = 30
 /** The message text's height for this many lines, its own padding included. */
 export const linesHeight = (lines: number) =>
@@ -116,6 +116,7 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   },
   inlineText: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: (COMPOSER_CONTROL_SIZE - MESSAGE_MIN_HEIGHT) / 2
   },
   inlineActions: {
@@ -142,8 +143,25 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
-  actionSpacer: {
-    flex: 1
+  leadingActions: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  inlineLeadingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  trailingActionsEnd: {
+    marginLeft: 'auto'
   },
   controlButton: {
     ...roundControl,

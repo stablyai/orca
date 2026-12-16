@@ -6,6 +6,9 @@ import {
   followAgyLoginChanges
 } from '../../../../antigravity/agy-login-change-watch'
 
+// A menu reopened within this reuses the host's login watch instead of registering it again.
+const LOGIN_WATCH_LINGER_MS = 30_000
+
 /** Ends with its connection, an aborted request, or `accounts.antigravityLoginUnsubscribe` naming
  *  its request id, which a remote client sharing its control connection sends. */
 function bindLoginStream(
@@ -36,9 +39,11 @@ function bindLoginStream(
  *  agy wrote elsewhere (a terminal sign-in, a token refresh) without a Refresh. */
 export const ANTIGRAVITY_LOGIN_METHODS = [
   defineStreamingMethod({
-    // Only Settings' host account rows follow it, so chats never watch agy's login stores.
+    // Settings' host account rows follow it; usage-limited Antigravity chats on agy's own login
+    // also subscribe on the host while blocked.
     name: 'accounts.antigravityLoginSubscribe',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: null,
     handler: async (_, ctx, emit) => {
       const frame = ctx.requestId ? `:${ctx.requestId}` : ''
@@ -51,7 +56,10 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
       // Names this follow, so a client whose connection replays the subscription, or that reaches a
       // restarted host, sees a new follow rather than an old count.
       const followId = randomUUID()
-      const following = followAgyLoginChanges((loginRevision) => emit({ loginRevision, followId }))
+      const following = followAgyLoginChanges(
+        (loginRevision) => emit({ loginRevision, followId }),
+        LOGIN_WATCH_LINGER_MS
+      )
       dispose = following.release
       // The first frame comes once a change would be seen, so a read after it misses none.
       await following.ready
@@ -63,6 +71,7 @@ export const ANTIGRAVITY_LOGIN_METHODS = [
   defineMethod({
     name: 'accounts.antigravityLoginUnsubscribe',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: AntigravityLoginUnsubscribeParams,
     handler: async ({ subscriptionId }, ctx) => {
       ctx.runtime.releaseSubscriptionByRequest(ctx.connectionId, subscriptionId)

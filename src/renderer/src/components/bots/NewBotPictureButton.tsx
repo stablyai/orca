@@ -26,6 +26,7 @@ export function NewBotPictureButton({
   disabled = false,
   pencil = 'always',
   readOnly,
+  onLeaveForSettings,
   children
 }: {
   picture: NewBotPicture
@@ -40,6 +41,8 @@ export function NewBotPictureButton({
   pencil?: 'always' | 'hover'
   /** Shown in place of the button, e.g. the bot an update goes to, whose picture this dialog can't change. */
   readOnly?: React.ReactNode
+  /** Closes the host dialog (with unsaved-draft guard) before navigating to Settings › Accounts. */
+  onLeaveForSettings?: (afterClose: () => void) => void
   /** The name field, on the picture's row and centred on it. */
   children: React.ReactNode
 }): React.JSX.Element {
@@ -128,11 +131,11 @@ export function NewBotPictureButton({
             className="flex w-[min(20rem,var(--new-bot-picture-width),var(--radix-popover-content-available-width))] flex-col"
           >
             {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged. */}
-            {/* 12 px to what shows: the carousel adds 4 px above the picture, the caption 6 px below its text. */}
+            {/* 16 px above what shows (the carousel adds 4 px over the picture); 12 px under the action row. */}
             <div
               className={cn(
                 BOT_PICTURE_DROP_OUTLINE,
-                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-2 pb-1.5'
+                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3'
               )}
             >
               <BotPicturePicker
@@ -145,9 +148,17 @@ export function NewBotPictureButton({
                 outfit={picture.outfit}
                 onOutfitChange={picture.onOutfitChange}
                 descriptionDraft={picture.descriptionDraft}
-                uploadLink
                 intake={intake}
                 generate={generate}
+                onDone={() => setOpen(false)}
+                onOpenSignIn={(openSettings) => {
+                  setOpen(false)
+                  if (onLeaveForSettings) {
+                    onLeaveForSettings(openSettings)
+                  } else {
+                    openSettings()
+                  }
+                }}
               />
             </div>
           </PopoverContent>

@@ -26,8 +26,10 @@ import {
 import { registerLazyBrowserSessionProfileHandlers } from './lazy-browser-session-profile-ipc'
 import type { BrowserCertificateProceedResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { cancelBrowserWebAuthnAccountRequests } from '../../browser/webauthn/browser-webauthn-account-picker'
-import { recordActiveBrowserPage } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-model'
-import { announceRegisteredBrowserExtensionTab } from '../../browser/extensions/tabs-and-windows/browser-extension-tab-lifecycle'
+import {
+  announceRegisteredBrowserExtensionTabIfLoaded,
+  recordActiveBrowserPageIfLoaded
+} from '../../browser/extensions/browser-extension-runtime-hooks'
 import { isBrowserClientPageGuest } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { registerLazyBrowserExtensionIpcHandlers } from './lazy-browser-extension-ipc'
 import { registerBrowserPromptHandlers } from './browser-prompt-ipc'
@@ -35,6 +37,10 @@ import {
   registerBrowserPasswordsHandlers,
   type BrowserPasswordsSettingsSource
 } from './browser-passwords-ipc'
+import {
+  registerBrowserSignInImportHandlers,
+  type BrowserSignInImportSettingsSource
+} from './browser-sign-in-import-ipc'
 
 let agentBrowserBridgeRef: AgentBrowserBridge | null = null
 
@@ -51,7 +57,9 @@ export function setAgentBrowserBridgeRef(bridge: AgentBrowserBridge | null): voi
 }
 
 export function registerBrowserHandlers(
-  store: BrowserPasswordsSettingsSource & BrowserMemorySaverSettingsSource
+  store: BrowserPasswordsSettingsSource &
+    BrowserMemorySaverSettingsSource &
+    BrowserSignInImportSettingsSource
 ): void {
   resetLazyGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
@@ -104,7 +112,7 @@ export function registerBrowserHandlers(
       agentBrowserBridgeRef.onProcessSwap(args.browserPageId, args.webContentsId, previousWcId)
     }
     resolveTabRegistrationWaiters(args.browserPageId, args.worktreeId)
-    announceRegisteredBrowserExtensionTab(args.browserPageId, args.webContentsId)
+    announceRegisteredBrowserExtensionTabIfLoaded(args.browserPageId, args.webContentsId)
     return true
   }
 
@@ -260,7 +268,7 @@ export function registerBrowserHandlers(
       return false
     }
     // Why before the bridge check: extensions need the active tab even when no agent bridge exists.
-    recordActiveBrowserPage(args.browserPageId)
+    recordActiveBrowserPageIfLoaded(args.browserPageId)
     if (!agentBrowserBridgeRef) {
       return false
     }
@@ -287,4 +295,5 @@ export function registerBrowserHandlers(
 
   registerLazyBrowserExtensionIpcHandlers()
   registerBrowserPasswordsHandlers(store)
+  registerBrowserSignInImportHandlers(store)
 }

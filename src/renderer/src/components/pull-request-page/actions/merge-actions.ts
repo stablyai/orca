@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
@@ -87,9 +88,8 @@ export async function changePullRequestState(args: {
     args.applyStatePatch(previousState)
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
-      err instanceof Error
-        ? err.message
-        : args.nextState === 'closed'
+      readIpcErrorDetail(err) ??
+        (args.nextState === 'closed'
           ? translate(
               'auto.components.PullRequestPage.closePullRequestFailed',
               'Failed to close pull request'
@@ -97,7 +97,7 @@ export async function changePullRequestState(args: {
           : translate(
               'auto.components.PullRequestPage.reopenPullRequestFailed',
               'Failed to reopen pull request'
-            )
+            ))
     )
   } finally {
     args.setStatePending(false)
@@ -186,9 +186,8 @@ export async function mergePullRequest(args: {
     toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
+      readIpcErrorDetail(err) ??
+        translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
     )
   } finally {
     args.setMergePending(false)
@@ -262,11 +261,10 @@ export async function setPullRequestAutoMerge(args: {
     )
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : enabled
+      readIpcErrorDetail(err) ??
+        (enabled
           ? translate('auto.components.PullRequestPage.d31f4b508c', 'Failed to enable auto-merge')
-          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge')
+          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge'))
     )
   } finally {
     args.setMergePending(false)

@@ -1,7 +1,10 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { stripMarkdownExtension } from '../../markdown/documents/markdown-doc-links'
+import {
+  getMarkdownDocCompletionTarget,
+  stripMarkdownExtension
+} from '../../markdown/documents/markdown-doc-links'
 
 export type DocLinkMenuState = {
   query: string
@@ -25,7 +28,10 @@ export function runDocLinkCommand(
   menu: { from: number; to: number },
   document: MarkdownDocument
 ): void {
-  const target = stripMarkdownExtension(document.relativePath)
+  const target = getMarkdownDocCompletionTarget(
+    document,
+    stripMarkdownExtension(document.relativePath)
+  )
   editor
     .chain()
     .focus()

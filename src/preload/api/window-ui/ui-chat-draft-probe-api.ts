@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   ChatDraftProbeReply,
@@ -16,8 +17,7 @@ export const chatDraftProbeUiApi = {
   onProbeChatDraft: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, data: ChatDraftProbeRequest) =>
       callback(data)
-    ipcRenderer.on('ui:probeChatDraft', listener)
-    return () => ipcRenderer.removeListener('ui:probeChatDraft', listener)
+    return subscribeToIpc('ui:probeChatDraft', listener)
   },
   replyChatDraftProbe: (reply) => ipcRenderer.send('ui:chatDraftProbeReply', reply)
 } satisfies ChatDraftProbeUiApi

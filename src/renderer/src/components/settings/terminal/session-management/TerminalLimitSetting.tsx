@@ -9,7 +9,7 @@ import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { readTerminalLimit, saveTerminalLimit } from './terminal-limit-transport'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
@@ -24,8 +24,8 @@ import { getTerminalLimitSearchKeywords } from '../platform/terminal-advanced-pl
 
 export function TerminalLimitSetting({ scope }: { scope: SettingsHostScope }): React.JSX.Element {
   const environmentId = scope.target.kind === 'environment' ? scope.target.environmentId : null
-  const pairing = useAppStore((state) => {
-    const host = state.runtimeEnvironments.find((item) => item.id === environmentId)
+  const pairing = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
+    const host = runtimeEnvironments.find((item) => item.id === environmentId)
     return host?.pairingRevision ?? host?.createdAt ?? 0
   })
   // The connection generation advances with this host's status writes, so it is read with its entry.
@@ -176,6 +176,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
     >
       <SettingsRow
         alignTop
+        className="[&>div:first-child]:basis-48"
         label={label}
         labelId="terminal-running-limit-label"
         description={
@@ -245,10 +246,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
               placeholder={status === undefined && !failed ? '…' : '—'}
               value={draft ?? (status ? String(status.maxTerminals) : '')}
               onChange={(event) => {
-                const raw = event.target.value
-                setDraft(
-                  raw === '' ? '' : String(Math.max(1, Math.min(maximum, Math.trunc(Number(raw)))))
-                )
+                setDraft(event.target.value)
                 setFailed(false)
               }}
               onBlur={() => void commit()}

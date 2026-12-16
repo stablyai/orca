@@ -4,13 +4,19 @@ import type {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
+import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
+import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
@@ -80,7 +86,22 @@ export function openFolderWorkspace(
   if (!selectFolderWorkspaces(state)?.some((folder) => folder.id === folderWorkspaceId)) {
     return fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
-  state.setActiveFolderWorkspace(folderWorkspaceId)
+  // A bot's Home opens as the bot's page, whose Home chat is its surface, never a seeded terminal.
+  const bot = readBotsEnabled()
+    ? findBotByWorkspace(readBots(), folderWorkspaceKey(folderWorkspaceId))
+    : null
+  if (bot) {
+    return openBotHome(bot)
+      ? { requestId, ok: true }
+      : fail(requestId, 'action_failed', `Orca cannot open that agent's Home.`)
+  }
+  // Why: the sidebar's entry point, so the folder joins back/forward history like a click does.
+  const outcome = activateAndRevealFolderWorkspaceWithOutcome(folderWorkspaceId)
+  if ('refused' in outcome) {
+    return outcome.refused.reason === 'path-blocked'
+      ? fail(requestId, 'action_failed', `Orca cannot open that folder's path.`)
+      : fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
+  }
   return { requestId, ok: true }
 }
 

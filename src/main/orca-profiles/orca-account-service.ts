@@ -1,3 +1,8 @@
+import { agentCliPolicy } from '../../shared/updater/agent-cli-update-mode'
+import type {
+  AccountDeletionPreviewResult,
+  AccountDeletionStartResult
+} from '../../shared/orca-profiles/account-deletion'
 import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
@@ -15,6 +20,10 @@ import {
   selectCurrentOrcaProfileOrg,
   signOutCurrentOrcaProfile
 } from './cloud-auth/profile-cloud-service'
+import {
+  previewCurrentOrcaAccountDeletion,
+  startCurrentOrcaAccountDeletion
+} from './cloud-auth/account-deletion-service'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
 import { openOrcaCloudConsole } from './cloud-console/cloud-console-link'
 import type {
@@ -112,6 +121,8 @@ export class OrcaAccountService {
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
+    } else if (result.status === 'failed') {
+      console.warn('[orca-account] Sign-in failed:', result.error)
     }
     return result
   }
@@ -151,6 +162,14 @@ export class OrcaAccountService {
 
   openConsole(section: OrcaCloudConsoleSection): Promise<OrcaCloudConsoleOpenResult> {
     return openOrcaCloudConsole(this.userDataPath(), section, this.openBrowser)
+  }
+
+  accountDeletionPreview(): Promise<AccountDeletionPreviewResult> {
+    return previewCurrentOrcaAccountDeletion(this.userDataPath())
+  }
+
+  accountDeletionStart(email: string, expectedUserId: string): Promise<AccountDeletionStartResult> {
+    return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
   }
 
   async refreshAuth(options?: {
@@ -197,6 +216,7 @@ export class OrcaAccountService {
 
 function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAuthStatus): boolean {
   return (
+    agentCliPolicy(previous) !== agentCliPolicy(next) ||
     previous.cloud?.activeOrgId !== next.cloud?.activeOrgId ||
     previous.state !== next.state ||
     previous.managedGate?.blocked !== next.managedGate?.blocked ||

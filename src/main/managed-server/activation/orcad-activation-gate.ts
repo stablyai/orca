@@ -27,7 +27,7 @@ export type OrcadActivationExpectation = {
 }
 
 export function evaluateOrcadActivation(
-  readiness: ServeReadiness | null,
+  readiness: Pick<ServeReadiness, 'health' | 'boundEndpoint'> | null,
   expected: OrcadActivationExpectation
 ): OrcadActivationVerdict {
   if (!readiness) {

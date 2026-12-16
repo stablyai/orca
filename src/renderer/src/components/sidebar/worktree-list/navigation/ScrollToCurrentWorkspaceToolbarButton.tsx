@@ -26,12 +26,47 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   }
 }
 
-/** Shows what is in front in the sidebar, in Projects or in Bots; off, with its reason, when nothing lists it. */
-export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
+export type RevealCurrentControl = {
+  label: string
+  /** Why nothing can be revealed right now; null when the control works. */
+  reasonText: string | null
+  ariaLabel: string
+  tooltip: React.ReactNode
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
+}
+
+/** Label, off-state reason and action shared by the list footer button and its app rail twin. */
+export function useRevealCurrentControl(): RevealCurrentControl {
   const t = useTranslate()
   const reasonText = useReasonText(useSidebarRevealUnavailableReason())
   const label = t('sidebar.revealCurrent.label', 'Reveal current')
-  const unavailable = reasonText !== null
+  return {
+    label,
+    reasonText,
+    ariaLabel: reasonText === null ? label : `${label}. ${reasonText}`,
+    tooltip:
+      reasonText === null ? (
+        label
+      ) : (
+        <span className="flex flex-col">
+          <span>{label}</span>
+          <span className="opacity-75">{reasonText}</span>
+        </span>
+      ),
+    onClick: (event) => {
+      if (reasonText !== null) {
+        event.preventDefault()
+        return
+      }
+      requestScrollToCurrentWorkspaceReveal()
+    }
+  }
+}
+
+/** Shows what is in front in the sidebar, in Projects or in Bots; off, with its reason, when nothing lists it. */
+export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
+  const control = useRevealCurrentControl()
+  const unavailable = control.reasonText !== null
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -40,15 +75,9 @@ export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
           variant="ghost"
           size="icon-xs"
           type="button"
-          aria-label={unavailable ? `${label}. ${reasonText}` : label}
+          aria-label={control.ariaLabel}
           aria-disabled={unavailable || undefined}
-          onClick={(event) => {
-            if (unavailable) {
-              event.preventDefault()
-              return
-            }
-            requestScrollToCurrentWorkspaceReveal()
-          }}
+          onClick={control.onClick}
           className="text-muted-foreground"
           // Off reads as off: no pointer, a dimmed mark; Button's own classes stay its variant's.
           style={unavailable ? { cursor: 'default' } : undefined}
@@ -57,14 +86,7 @@ export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
-        {unavailable ? (
-          <span className="flex flex-col">
-            <span>{label}</span>
-            <span className="opacity-75">{reasonText}</span>
-          </span>
-        ) : (
-          label
-        )}
+        {control.tooltip}
       </TooltipContent>
     </Tooltip>
   )

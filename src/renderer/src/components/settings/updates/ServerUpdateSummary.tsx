@@ -1,7 +1,10 @@
 import type React from 'react'
 import { Fragment } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { getRemoteServerNewerThanClientVersion } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import {
+  getRemoteServerNewerThanClientVersion,
+  isRemoteServerCurrentButOlderThanClient
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { UPDATING_PHASES, getSessionsMayDropLabel } from './server-restart-copy'
 
@@ -15,7 +18,9 @@ function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): S
   const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')
   // A newer server needs nothing from its own updater; this app is the one behind.
   const newer = settled.filter((entry) => getRemoteServerNewerThanClientVersion(entry)).length
-  const current = settled.length - newer
+  // Behind this app although its own check found nothing: counted apart from "up to date".
+  const older = settled.filter(isRemoteServerCurrentButOlderThanClient).length
+  const current = settled.length - newer - older
   const manual = count('manual')
   const offline = count('offline')
   const parts: SummaryPart[] = [
@@ -32,6 +37,15 @@ function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): S
       text: t('settings.about.servers.readyCount', '{{value0}} ready', {
         value0: available
       })
+    },
+    {
+      id: 'older',
+      count: older,
+      text: t(
+        'auto.components.settings.GeneralRemoteServerUpdates.olderCount',
+        '{{value0}} older than this app',
+        { value0: older }
+      )
     },
     {
       id: 'current',

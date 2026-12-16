@@ -13,90 +13,34 @@ import {
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import { loadedBotGroupHomeFolderIds } from '../../bots/bot-group-runtime'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import {
+  knownHostInstallationId,
+  readExistingHostInstallationId
+} from '../../runtime/hosts/platform-probe/host-descriptor'
+import { readWorktreeBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
-  readBotOrchestrationSnapshot,
+  readBotOrchestrationSnapshotOffThread,
   type BotOrchestrationSnapshot
 } from './workspace-cleanup-bot-orchestration'
 import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   isPotentialBotSummary,
+  isWorktreeUnderBotHome,
   type BotAutomationIndex,
   type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
+import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
-
-/** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */
-export async function readBotItemsCleanupHolds(args: {
-  existingStore: (() => Promise<Pick<BotItemsRemote, 'activeCleanupHolds'> | null>) | undefined
-  dispatches: readonly string[]
-  prs: readonly string[]
-  automations: readonly string[]
-  worktreePaths?: readonly string[]
-  includeFiles?: boolean
-}): Promise<BotItemsCleanupHolds> {
-  if (!args.existingStore) {
-    return { status: 'absent' }
-  }
-  let store: Pick<BotItemsRemote, 'activeCleanupHolds'> | null
-  try {
-    store = await args.existingStore()
-  } catch (error) {
-    console.warn('[workspace-cleanup] Bot items store unreadable; holding candidates', error)
-    return { status: 'unverified' }
-  }
-  if (!store) {
-    return { status: 'absent' }
-  }
-  const hasWorktreePaths = (args.worktreePaths?.length ?? 0) > 0
-  if (
-    args.dispatches.length === 0 &&
-    args.prs.length === 0 &&
-    args.automations.length === 0 &&
-    !hasWorktreePaths &&
-    !args.includeFiles
-  ) {
-    return {
-      status: 'ok',
-      dispatches: new Set(),
-      prsLower: new Set(),
-      automations: new Set(),
-      heldWorktreePaths: new Set(),
-      filePaths: []
-    }
-  }
-  try {
-    const result = await store.activeCleanupHolds({
-      dispatches: args.dispatches,
-      prs: args.prs,
-      automations: args.automations,
-      ...(hasWorktreePaths ? { worktreePaths: args.worktreePaths } : {}),
-      ...(args.includeFiles ? { includeFiles: true } : {})
-    })
-    if (!result.verified) {
-      return { status: 'unverified' }
-    }
-    return {
-      status: 'ok',
-      dispatches: new Set(result.dispatches),
-      prsLower: new Set(result.prs.map((pr) => pr.toLowerCase())),
-      automations: new Set(result.automations),
-      heldWorktreePaths: new Set(result.heldWorktreePaths ?? []),
-      filePaths: result.files
-    }
-  } catch (error) {
-    console.warn('[workspace-cleanup] Bot items hold query failed; holding candidates', error)
-    return { status: 'unverified' }
-  }
-}
 
 export function resolveWorkspaceCleanupPolicyScope(args: {
   repos: ReadonlyMap<string, Repo>
@@ -131,22 +75,6 @@ export function resolveWorkspaceCleanupPolicyScope(args: {
   }
 }
 
-export function findBotBackfillTargetIds(args: {
-  summaries: readonly RuntimeWorktreePsSummary[]
-  policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
-  potentialBotIds: ReadonlySet<string>
-}): string[] {
-  return args.summaries
-    .filter(
-      (summary) =>
-        !summary.isMainWorktree &&
-        !summary.isPinned &&
-        args.potentialBotIds.has(summary.worktreeId) &&
-        args.policies.get(summary.repoId)?.rules.botWorkspaces.enabled
-    )
-    .map((summary) => summary.worktreeId)
-}
-
 export function applyBotWorkspaceEvidence(args: {
   summary: RuntimeWorktreePsSummary
   repo: Repo
@@ -170,12 +98,49 @@ export function applyBotWorkspaceEvidence(args: {
     botItemsHolds: botCtx.botItemsHolds,
     heldFileWorktreeIds: botCtx.heldFileWorktreeIds,
     isSharedFolderMember,
+    ownInstallationId: botCtx.ownInstallationId,
     now,
     readPrVerifiedAt: (targetRepo, branch, prNumber) =>
       readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
   })
+  const meta = readLocalWorktreeMeta(store, summary.worktreeId)
+  const orch =
+    botCtx.orchestrationSnapshot.status === 'ok'
+      ? botCtx.orchestrationSnapshot.byWorktreeId.get(summary.worktreeId)
+      : undefined
+  const provenance = meta?.automationProvenance
+  const items = botCtx.botItemsHolds
+  const hasBotItemHold =
+    items.status === 'ok' &&
+    (botCtx.heldFileWorktreeIds.has(summary.worktreeId) ||
+      (orch?.dispatchIds.some((id) => items.dispatches.has(id)) ?? false) ||
+      (provenance !== undefined && items.automations.has(provenance.automationId)) ||
+      collectWorktreePrItemRefs(
+        toWorktreeReviewView(summary.branch, meta),
+        repo,
+        botCtx.prCache
+      ).some((ref) => items.prsLower.has(ref.toLowerCase())))
+  const recurringBotTargets = botCtx.automationIndex.recurringBotTargetWorktreeIds
+  const hasHostBotState =
+    botCtx.botHomeKeys.size > 0 ||
+    items.status === 'unverified' ||
+    (recurringBotTargets?.size ?? 0) > 0
+  const botAssociated =
+    botEvidence.qualifiesForBotWorkspace ||
+    meta?.botOwner !== undefined ||
+    isWorktreeUnderBotHome(summary, store, botCtx.botHomeKeys) ||
+    orch?.botOwnedDispatch === true ||
+    orch?.hasBotDispatch === true ||
+    Boolean(
+      provenance && botCtx.automationIndex.automationsById.get(provenance.automationId)?.bot
+    ) ||
+    (recurringBotTargets?.has(summary.worktreeId) ?? false) ||
+    hasBotItemHold ||
+    ((botCtx.orchestrationSnapshot.status === 'unverified' || items.status === 'unverified') &&
+      hasHostBotState)
   return {
     ...hostInput,
+    ...(botAssociated ? { botAssociated: true } : {}),
     reasons: botEvidence.qualifiesForBotWorkspace
       ? [...new Set([...hostInput.reasons, 'bot-workspace' as const])]
       : hostInput.reasons,
@@ -191,6 +156,7 @@ export type BotCleanupPreGitContext = {
   automationIndex: BotAutomationIndex
   orchestrationSnapshot: BotOrchestrationSnapshot
   potentialBotIds: ReadonlySet<string>
+  ownInstallationId?: string
 }
 
 export type BotCleanupPostGitContext = BotCleanupPreGitContext & {
@@ -199,29 +165,40 @@ export type BotCleanupPostGitContext = BotCleanupPreGitContext & {
   heldFileWorktreeIds: ReadonlySet<string>
 }
 
-export function collectBotCleanupPreGitContext(args: {
+export async function collectBotCleanupPreGitContext(args: {
   store: RuntimeStore
   runtime: OrcaRuntimeService
   summaries: readonly RuntimeWorktreePsSummary[]
   anyRuleEnabled: boolean
   readAutomationIndex?: () => BotAutomationIndex
-}): BotCleanupPreGitContext {
+  signal?: AbortSignal
+}): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
-  const bots = store.getBots?.() ?? []
+  const readBots = () => [
+    ...(store.getBots?.() ?? []),
+    ...loadedBotGroupHomeFolderIds(runtime).map((folderWorkspaceId) => ({ folderWorkspaceId }))
+  ]
+  const orchestrationSnapshot = anyRuleEnabled
+    ? await readBotOrchestrationSnapshotOffThread({
+        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        worktreeIds: summaries.map((summary) => summary.worktreeId),
+        readBots,
+        signal: args.signal
+      })
+    : { status: 'absent' as const }
+  // Read after the await so a bot or automation created during the orchestration read is seen.
+  const bots = readBots()
   const botHomeKeys = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const automationIndex = args.readAutomationIndex
     ? args.readAutomationIndex()
     : buildBotAutomationIndex(store)
-  const orchestrationSnapshot = anyRuleEnabled
-    ? readBotOrchestrationSnapshot({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        worktreeIds: summaries.map((summary) => summary.worktreeId),
-        bots
-      })
-    : { status: 'absent' as const }
   const orchestrationByWorktreeId =
     orchestrationSnapshot.status === 'ok' ? orchestrationSnapshot.byWorktreeId : null
   const orchestrationUnverified = orchestrationSnapshot.status === 'unverified'
+  const ownInstallationId =
+    knownHostInstallationId(getCanonicalUserDataPath()) ??
+    (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
+    (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
   const potentialBotIds = new Set<string>()
   for (const summary of summaries) {
     if (
@@ -231,13 +208,14 @@ export function collectBotCleanupPreGitContext(args: {
         botHomeKeys,
         automationIndex,
         orchestrationByWorktreeId,
-        orchestrationUnverified
+        orchestrationUnverified,
+        ownInstallationId
       })
     ) {
       potentialBotIds.add(summary.worktreeId)
     }
   }
-  return { botHomeKeys, automationIndex, orchestrationSnapshot, potentialBotIds }
+  return { botHomeKeys, automationIndex, orchestrationSnapshot, potentialBotIds, ownInstallationId }
 }
 
 export async function collectBotCleanupPostGitContext(args: {
@@ -259,35 +237,13 @@ export async function collectBotCleanupPostGitContext(args: {
       heldFileWorktreeIds: new Set()
     }
   }
-  const orchestrationByWorktreeId =
-    preGit.orchestrationSnapshot.status === 'ok' ? preGit.orchestrationSnapshot.byWorktreeId : null
-  const dispatches = new Set<string>()
-  const prs = new Set<string>()
-  const automations = new Set<string>()
-  for (const summary of summaries) {
-    const repo = repos.get(summary.repoId)!
-    for (const id of orchestrationByWorktreeId?.get(summary.worktreeId)?.dispatchIds ?? []) {
-      dispatches.add(id)
-    }
-    const meta = store.getWorktreeMeta(summary.worktreeId)
-    if (meta?.automationProvenance) {
-      automations.add(meta.automationProvenance.automationId)
-    }
-    for (const prRef of collectWorktreePrItemRefs(
-      toWorktreeReviewView(summary.branch, meta),
-      repo,
-      prCache
-    )) {
-      prs.add(prRef)
-    }
-  }
-  const botItemsHost = runtime.botItems
-  const botItemsHolds = await readBotItemsCleanupHolds({
-    existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined,
-    dispatches: [...dispatches],
-    prs: [...prs],
-    automations: [...automations],
-    worktreePaths: summaries.map((summary) => summary.path)
+  const botItemsHolds = await readWorktreeBotItemsCleanupHolds({
+    store,
+    runtime,
+    prCache,
+    worktrees: summaries,
+    repos,
+    orchestrationSnapshot: preGit.orchestrationSnapshot
   })
   const heldFileWorktreeIds = new Set<string>()
   if (botItemsHolds.status === 'ok') {

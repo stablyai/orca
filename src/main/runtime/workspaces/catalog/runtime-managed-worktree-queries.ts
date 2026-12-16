@@ -10,10 +10,7 @@ import {
   runtimeHiddenRepos,
   withoutHiddenHosts
 } from './runtime-visible-catalog'
-import {
-  getLocalWorktreeCatalogVersion,
-  localWorktreeCatalogVersionAt
-} from '../../../workspaces/catalog/local-worktree-scan-generation'
+import { localWorktreeCatalogVersionAt } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeWorktreeListResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -42,7 +39,7 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
-import { listRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
+import { listDetectedRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import {
   getRetiredNameRegistryForRepo,
@@ -123,7 +120,11 @@ export class RuntimeManagedWorktreeQueries {
     return Promise.resolve(matches[0])
   }
 
-  async listDetected(repo: Repo, defaultsSupported = true): Promise<DetectedWorktreeListResult> {
+  async listDetected(
+    repo: Repo,
+    defaultsSupported = true,
+    acceptRepoCatalogKind = true
+  ): Promise<DetectedWorktreeListResult> {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -132,31 +133,14 @@ export class RuntimeManagedWorktreeQueries {
     const visibilityDefaults = this.visibilityDefaults(defaultsSupported)
     const visibilitySettings = { ...settings, worktreeVisibilityDefaults: visibilityDefaults }
     if (isFolderRepo(repo)) {
-      const worktrees = listRuntimeFolderWorkspaces(store, repo)
-      const listed = readRuntimeListingMetadata(store, repo)
-      const matcher = createWorktreeVisibilitySourceMatcher(
-        [repo.path, ...worktrees.map((worktree) => worktree.path)],
-        resolveCustomWorktreeVisibilitySources(repo, visibilityDefaults),
-        resolveConfiguredWorktreeBasePaths(repo)
+      return listDetectedRuntimeFolderWorkspaces(
+        store,
+        repo,
+        visibilityDefaults,
+        acceptRepoCatalogKind,
+        (worktree, matcher, meta) =>
+          this.toDetected(repo, worktree, matcher, defaultsSupported, visibilitySettings, meta)
       )
-      const detected = worktrees.map((worktree) =>
-        this.toDetected(
-          repo,
-          worktree,
-          matcher,
-          defaultsSupported,
-          visibilitySettings,
-          listed.ownedMeta(worktree.id) ?? null
-        )
-      )
-      return {
-        repoId: repo.id,
-        authoritative: true,
-        source: 'git',
-        catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-        workspaceMetadata: listed.workspaceMetadata,
-        worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected)
-      }
     }
     const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, this.deps.scanRepo)
     // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; the overtaking mutation's event requests a fresh listing.
@@ -203,6 +187,7 @@ export class RuntimeManagedWorktreeQueries {
     })
     return {
       repoId: repo.id,
+      repoKind: 'git',
       authoritative: scan.ok && !scan.superseded && scan.authorityCurrent(),
       source: scan.ok ? 'git' : 'metadata-fallback',
       workspaceMetadata: listed.workspaceMetadata,

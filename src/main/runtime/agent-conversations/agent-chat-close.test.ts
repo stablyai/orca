@@ -144,6 +144,16 @@ it('retires an old non-Worker bot tab while its conversation still accepts mail'
     expect(botChatTakingMailNow(runtime, bot, sessionId)?.sessionId).toBe(sessionId)
   }))
 
+it('keeps the host tab of a chat that belongs to a teammate', () =>
+  withSettledBotChat(async ({ rig, runtime, ctx, sessionId }) => {
+    vi.spyOn(runtime, 'chatTabPersonOf').mockReturnValue('no-one')
+    expect(await closeFinishedAgentChats(ctx, options)).toMatchObject({
+      closed: 0,
+      skippedByReason: { user_opened: 1 }
+    })
+    expect(rig.host.getSessionTabId(sessionId)).not.toBeNull()
+  }))
+
 it('keeps the tab when a selection lands while the journal write is pending', () =>
   withSettledBotChat(async ({ rig, ctx, runtime, sessionId }) => {
     let reads = 0

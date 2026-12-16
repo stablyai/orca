@@ -8,7 +8,7 @@ import { registerChatDraftProbeIpcBridge } from './native-chat-close-draft-probe
 
 afterEach(() => {
   records.clear()
-  load.read = false
+  load.hydrated = false
   vi.unstubAllGlobals()
 })
 
@@ -32,11 +32,11 @@ function connect() {
 
 it('answers each request with the verdict of its own draft store, under the request id', () => {
   const { ask, replies } = connect()
-  load.read = true
+  load.hydrated = true
   ask({ requestId: 'r1', sessionId: 's1', tabIds: ['t1'] })
   records.set('agent-session:s1', { text: 'unsent', images: [], savedAt: 1 })
   ask({ requestId: 'r2', sessionId: 's1', tabIds: ['t1'] })
-  load.read = false
+  load.hydrated = false
   ask({ requestId: 'r3', sessionId: 's1', tabIds: ['t1'] })
   expect(replies).toEqual([
     { requestId: 'r1', verdict: 'clean' },

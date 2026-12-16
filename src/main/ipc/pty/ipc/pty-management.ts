@@ -31,6 +31,7 @@ import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hel
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
+import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
 
 // Poll beyond the daemon's 5s SIGTERM-to-SIGKILL ladder to avoid false refusal reports.
 // A window, not an attempt count: a wedged generation fails each listing only after the request timeout.
@@ -92,8 +93,12 @@ function listedEveryGeneration(
   return adapters.length > 0 && unlistedVersions.size === 0 && !isHoldingForNewerProtocolDaemon()
 }
 
-async function collectSessions(adapters: DaemonPtyAdapter[]): Promise<DaemonSessionInfo[]> {
-  return (await listSessionsOfEveryAdapter(adapters)).sessions
+// The owner manages their own sessions; a teammate's own terminals are not theirs to list or kill.
+async function collectOwnerSessions(
+  adapters: DaemonPtyAdapter[]
+): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
+  const listed = await listSessionsOfEveryAdapter(adapters)
+  return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
 }
 
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
@@ -196,7 +201,7 @@ export function registerDaemonManagementHandlers(
   ipc.handle(
     'pty:management:listSessions',
     async (): Promise<{ sessions: DaemonSessionInfo[]; degraded: boolean }> => {
-      const sessions = await collectSessions(getDaemonAdapters())
+      const { sessions } = await collectOwnerSessions(getDaemonAdapters())
       return { sessions, degraded: isDaemonDegraded() }
     }
   )
@@ -212,7 +217,7 @@ export function registerDaemonManagementHandlers(
     }> => {
       const adapters = getDaemonAdapters()
       // Exclude panes respawned after the user requested killAll.
-      const { sessions: initial, unlistedVersions } = await listSessionsOfEveryAdapter(adapters)
+      const { sessions: initial, unlistedVersions } = await collectOwnerSessions(adapters)
       const initialIds = new Set(initial.map((s) => s.sessionId))
       const initialCount = initial.length
       const incomplete = listedEveryGeneration(adapters, unlistedVersions)
@@ -278,7 +283,7 @@ export function registerDaemonManagementHandlers(
         return { success: false }
       }
       const adapters = getDaemonAdapters()
-      const sessions = await collectSessions(adapters)
+      const { sessions } = await collectOwnerSessions(adapters)
       const match = sessions.find((s) => s.sessionId === args.sessionId)
       if (!match) {
         return { success: false }

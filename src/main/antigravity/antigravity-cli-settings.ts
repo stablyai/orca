@@ -1,10 +1,13 @@
-import { join, resolve } from 'node:path'
+import { join, resolve, win32 } from 'node:path'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
+import { isWindowsWslUncPath } from './antigravity-process-cwd'
 
 export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024
 
@@ -20,7 +23,7 @@ const ALLOWED_BOOLEAN_FLAGS = new Map<string, string>([
   ['disable_telemetry', '--disable-telemetry']
 ])
 
-export type AntigravityCliUserSettings = { toolPermission?: string }
+export type AntigravityCliUserSettings = { toolPermission?: string; model?: string }
 
 function expandHomePath(
   value: string,
@@ -67,15 +70,18 @@ export async function readAntigravityCliSettings(
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ''))
+    parsed = parseJsonWithoutByteOrderMark(text)
   } catch {
     return null
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return null
   }
-  const raw = 'toolPermission' in parsed ? parsed.toolPermission : undefined
-  return typeof raw === 'string' && raw.trim() ? { toolPermission: raw.trim() } : {}
+  const trimmed = (raw: unknown): string | undefined =>
+    typeof raw === 'string' && raw.trim() ? raw.trim() : undefined
+  const toolPermission = trimmed('toolPermission' in parsed ? parsed.toolPermission : undefined)
+  const model = trimmed('model' in parsed ? parsed.model : undefined)
+  return { ...(toolPermission ? { toolPermission } : {}), ...(model ? { model } : {}) }
 }
 
 /** Whether the user's host `antigravity-cli/settings.json` sets `toolPermission: "always-proceed"`. */
@@ -87,11 +93,36 @@ export async function antigravityOwnPermissionGrantsFullAccess(
   return settings?.toolPermission === 'always-proceed'
 }
 
+/** The model the user's host agy starts on (`model` in its `settings.json`, a model name or id);
+ *  `agy acp` leaves it unapplied (1.5.25). */
+export async function readAntigravityConfiguredModel(
+  env: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | undefined> {
+  return (await readAntigravityCliSettings(antigravityUserHome(env, platform)))?.model
+}
+
+function resolveLaunchPathValue(
+  value: string,
+  homePath: string | undefined,
+  platform: NodeJS.Platform,
+  workspaceCwd: string | undefined
+): string {
+  const expanded = expandHomePath(value, homePath, platform)
+  // agy.exe spawns in a local Windows cwd there, so relative and rooted (`/home/me/x`) values must
+  // still resolve inside the WSL workspace's distro.
+  if (workspaceCwd && isWindowsWslUncPath(workspaceCwd, platform)) {
+    return win32.resolve(stripWin32LongPathPrefix(workspaceCwd), expanded)
+  }
+  return expanded
+}
+
 /** Extracts safe `agy acp`-compatible flags from saved Arguments while dropping TUI-only, Orca-owned, and unknown flags. */
 export function resolveAntigravityUserLaunchArgs(
   tokens: readonly string[],
   homePath?: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  workspaceCwd?: string
 ): string[] {
   const forwarded: string[] = []
   for (let index = 0; index < tokens.length; index += 1) {
@@ -143,7 +174,7 @@ export function resolveAntigravityUserLaunchArgs(
         throw new StructuredAgentArgumentsError('Antigravity', allowedValue.option, 'missingValue')
       }
       const value = allowedValue.expandHome
-        ? expandHomePath(rawValue, homePath, platform)
+        ? resolveLaunchPathValue(rawValue, homePath, platform, workspaceCwd)
         : rawValue
       forwarded.push(allowedValue.option, value)
       continue

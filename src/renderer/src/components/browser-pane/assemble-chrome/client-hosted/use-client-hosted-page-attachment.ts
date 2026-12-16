@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { wakeBrowserClientPage } from '../../host-guest/client-pages/browser-client-page-renderer-installation'
-import { isBrowserClientPageFreed } from '../../host-guest/client-pages/browser-client-page-freed-pages'
+import {
+  isBrowserClientPageDiscardPending,
+  isBrowserClientPageFreed
+} from '../../host-guest/client-pages/browser-client-page-freed-pages'
 import { whenBrowserClientPageContainerShown } from '../../host-guest/client-pages/browser-client-page-paint-retention'
 import { consumeBrowserPageDeferredNavigation } from '../../navigate/browser-page-deferred-navigation'
 import type { BrowserGuestMetadata } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
@@ -44,7 +47,12 @@ export function useClientHostedPageAttachment(
 
   /** A missing page may be one Memory Saver freed: once the pane shows, main remakes it. */
   const wakeWhenShown = useCallback(
-    (container: HTMLElement, pageHostGeneration: number, code: string): (() => void) => {
+    (
+      container: HTMLElement,
+      pageHostGeneration: number,
+      code: string,
+      onUnavailable?: () => void
+    ): (() => void) => {
       stopWakeRef.current()
       const ownsRetry = retryRef.current === 'pending'
       const settleRetry = (): void => {
@@ -82,7 +90,11 @@ export function useClientHostedPageAttachment(
               updatePageStateRef.current(browserPageId, { loading: false })
             }
             settleRetry()
-            setAttachmentError(code)
+            if (onUnavailable) {
+              onUnavailable()
+            } else {
+              setAttachmentError(code)
+            }
           }
         )
       })
@@ -102,15 +114,17 @@ export function useClientHostedPageAttachment(
   // A guest Memory Saver freed is not a failure: it comes back when the pane is next shown.
   const recoverLostGuest = useCallback(
     (container: HTMLElement, pageHostGeneration: number): void => {
-      if (isBrowserClientPageFreed(browserPageId)) {
-        wakeWhenShown(
-          container,
-          pageHostGeneration,
-          'browser_client_page_renderer_visible_page_unavailable'
-        )
-      } else {
+      const freed = isBrowserClientPageFreed(browserPageId)
+      if (!freed && !isBrowserClientPageDiscardPending(browserPageId)) {
         retryGuestRecoveryRef.current()
+        return
       }
+      wakeWhenShown(
+        container,
+        pageHostGeneration,
+        'browser_client_page_renderer_visible_page_unavailable',
+        freed ? undefined : () => retryGuestRecoveryRef.current()
+      )
     },
     [browserPageId, wakeWhenShown]
   )

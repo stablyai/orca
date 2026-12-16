@@ -1,8 +1,9 @@
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { Dependencies } from './runtime-agent-sender-dependencies'
 import {
-  readAgentSenderDataVersion,
+  readAgentSenderExternalRevisions,
   readAgentSenderGenerationSnapshot,
+  readAgentSenderPrincipalsExternalVersion,
   readAgentSenderTriggerRevisions,
   type AgentSenderGeneration
 } from './runtime-agent-sender-history-triggers'
@@ -20,15 +21,16 @@ type ChatFastKey = {
   revision: number | null
 }
 
-/** Tracks trigger, external data_version, and identity revisions so unchanged refreshes skip pane walks and generation rebuilds. */
+/** Tracks trigger, logical external, and identity revisions so unchanged refreshes skip pane walks and generation rebuilds. */
 export class AgentSenderRefreshGate {
   private lastGeneration: AgentSenderGeneration | null = null
   private lastHistoryTriggerBump = -1
   private lastPrincipalsTriggerBump = -1
-  private lastExternalVersion = -1
+  private lastExternalHistory: string | null = null
+  private lastExternalPrincipals: string | null = null
   private principalsPreparedForDb: OrchestrationDb | null = null
   private principalsPreparedTriggerBump = -1
-  private principalsPreparedExternalVersion = -1
+  private principalsPreparedExternalVersion: string | null = null
   private terminalFastKey: TerminalFastKey | null = null
   private chatFastKey: ChatFastKey | null = null
 
@@ -36,10 +38,11 @@ export class AgentSenderRefreshGate {
     this.lastGeneration = null
     this.lastHistoryTriggerBump = -1
     this.lastPrincipalsTriggerBump = -1
-    this.lastExternalVersion = -1
+    this.lastExternalHistory = null
+    this.lastExternalPrincipals = null
     this.principalsPreparedForDb = null
     this.principalsPreparedTriggerBump = -1
-    this.principalsPreparedExternalVersion = -1
+    this.principalsPreparedExternalVersion = null
     this.terminalFastKey = null
   }
 
@@ -51,7 +54,7 @@ export class AgentSenderRefreshGate {
     this.terminalFastKey = null
     this.principalsPreparedForDb = null
     this.principalsPreparedTriggerBump = -1
-    this.principalsPreparedExternalVersion = -1
+    this.principalsPreparedExternalVersion = null
   }
 
   canReusePrincipals(
@@ -76,7 +79,7 @@ export class AgentSenderRefreshGate {
     return (
       triggers !== null &&
       triggers.principals === this.principalsPreparedTriggerBump &&
-      readAgentSenderDataVersion(db) === this.principalsPreparedExternalVersion
+      readAgentSenderPrincipalsExternalVersion(db) === this.principalsPreparedExternalVersion
     )
   }
 
@@ -88,15 +91,23 @@ export class AgentSenderRefreshGate {
     const records = deps.getSessionRecords()
     const inTransaction = db?.db.isTransaction ?? false
     const triggers = db && !install ? readAgentSenderTriggerRevisions(db) : null
+    const external =
+      db &&
+      !install &&
+      !inTransaction &&
+      this.lastGeneration !== null &&
+      triggers !== null &&
+      triggers.history === this.lastHistoryTriggerBump &&
+      triggers.principals === this.lastPrincipalsTriggerBump
+        ? readAgentSenderExternalRevisions(db)
+        : null
     const dbTriggersUnchanged =
       !install &&
       !inTransaction &&
       (db === null ||
-        (this.lastGeneration !== null &&
-          triggers !== null &&
-          triggers.history === this.lastHistoryTriggerBump &&
-          triggers.principals === this.lastPrincipalsTriggerBump &&
-          readAgentSenderDataVersion(db) === this.lastExternalVersion))
+        (external !== null &&
+          external.history === this.lastExternalHistory &&
+          external.principals === this.lastExternalPrincipals))
     const terminalFastHit =
       dbTriggersUnchanged &&
       this.terminalFastKey !== null &&
@@ -156,7 +167,8 @@ export class AgentSenderRefreshGate {
       this.lastGeneration = snapshot.generation
       this.lastHistoryTriggerBump = after?.history ?? -1
       this.lastPrincipalsTriggerBump = after?.principals ?? -1
-      this.lastExternalVersion = snapshot.external
+      this.lastExternalHistory = snapshot.externalHistory
+      this.lastExternalPrincipals = snapshot.externalPrincipals
     }
     return snapshot.generation
   }
@@ -165,14 +177,14 @@ export class AgentSenderRefreshGate {
     if (!db.db.isTransaction) {
       this.principalsPreparedForDb = db
       this.principalsPreparedTriggerBump = this.lastPrincipalsTriggerBump
-      this.principalsPreparedExternalVersion = this.lastExternalVersion
+      this.principalsPreparedExternalVersion = this.lastExternalPrincipals
     }
   }
 
   notePrincipalsUnchanged(db: OrchestrationDb): void {
     if (!db.db.isTransaction && this.principalsPreparedForDb === db) {
       this.principalsPreparedTriggerBump = this.lastPrincipalsTriggerBump
-      this.principalsPreparedExternalVersion = this.lastExternalVersion
+      this.principalsPreparedExternalVersion = this.lastExternalPrincipals
     }
   }
 

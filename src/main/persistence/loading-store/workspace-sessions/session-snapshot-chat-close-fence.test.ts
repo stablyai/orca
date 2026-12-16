@@ -35,3 +35,19 @@ it.each([
   expect(chatCloseFenceRevoked(held.fence)).toBe(true)
   held.release()
 })
+
+it('revokes a pending chat close for a pin command, not for a rename', async () => {
+  const s = await store()
+  const held = holdChatCloseFence()
+  await s.applyLayoutCommand({
+    type: 'renameTab',
+    workspace: 'w',
+    tabId: 'tab',
+    kind: 'custom',
+    title: 'x'
+  })
+  expect(chatCloseFenceRevoked(held.fence)).toBe(false)
+  await s.applyLayoutCommand({ type: 'setTabProps', workspace: 'w', tabId: 'tab', isPinned: true })
+  expect(chatCloseFenceRevoked(held.fence)).toBe(true)
+  held.release()
+})

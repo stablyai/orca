@@ -8,6 +8,7 @@ import {
   listAgentSessionConversations,
   type AgentSessionStoreState
 } from './agent-session-store-state'
+import type { AgentSessionTabVisibilityOptions } from './agent-session-tab-visibility'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
 /** Tab membership defines visibility; tab and session ids form a one-to-one mapping. */
@@ -153,15 +154,6 @@ export function backfillAgentSessionBackground(
   return added
 }
 
-export type AgentSessionTabVisibilityOptions = {
-  writerFence?: Int32Array
-  expected?: { tabId: string; workspaceId: string; updatedAt: number; runtimeFence: number }
-  check?: () => void
-  capture?: (tabId: string | null) => void
-  /** Hide the tab but keep the chat open (see `isSessionInBackground`). */
-  background?: boolean
-}
-
 /** Derive the complete legacy selection only at a real ownership/visibility boundary. */
 export function effectiveAgentSessionTabs(
   state: AgentSessionStoreState,
@@ -305,6 +297,11 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
     (this.transactions.state.sessionTabs?.isInBackground(id) ?? false) &&
     hasAgentSessionConversation(this.transactions.state, id)
 
+  /** Proven explicitly closed only once both the tab table and background backfill have settled. */
+  isSessionExplicitlyClosed = (id: string): boolean =>
+    this.transactions.state.sessionTabs?.backgroundBackfilled === true &&
+    !(this.isSessionTabVisible(id) || this.isSessionInBackground(id))
+
   /** TEMPORARY (delete after the next release): adds once the tabless chats `select` names that
    *  predate the background list. Returns the ids added. */
   backfillBackgroundSessions(
@@ -327,7 +324,7 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
     sessionId: string,
     visible: boolean,
     tabId?: string,
-    { check, capture, background, writerFence, expected }: AgentSessionTabVisibilityOptions = {}
+    options: AgentSessionTabVisibilityOptions = {}
   ): Promise<void> {
     return this.commitStoreCommand(
       {
@@ -336,14 +333,13 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
         visible,
         tabId,
         legacyTabIds: this.transactions.legacySessionTabIds,
-        ...(writerFence ? { writerFence } : {}),
-        ...(expected ? { expected } : {}),
-        ...(background ? { background: true } : {})
+        ...(options.writerFence ? { writerFence: options.writerFence } : {}),
+        ...(options.expected ? { expected: options.expected } : {}),
+        ...(options.background ? { background: true } : {}),
+        ...(visible ? { now: options.now ?? Date.now() } : {})
       },
-      check
-    ).then((tab) => {
-      capture?.(tab)
-    })
+      options.check
+    ).then((tab) => options.capture?.(tab))
   }
 
   /** Publish the complete tab index in one write; a partial index would drop remaining chats on restart. */

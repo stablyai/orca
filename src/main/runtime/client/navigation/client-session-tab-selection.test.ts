@@ -149,4 +149,17 @@ describe('closed chat tabs across clients', () => {
       new ClientSessionTabSelectionStore().shownTopLevelTabId(host.frame(), 'phone')
     )
   })
+
+  it('reopens a single client last closed tab cleanly', () => {
+    const host = hostWithSelections()
+    host.publishChat()
+    expect(host.shown('phone')).toEqual([CHAT_ID])
+
+    host.selections.forgetTabs(WORKTREE, [CHAT_ID])
+    expect(host.shown('phone')).toEqual([])
+
+    expect(
+      host.selections.reopen(host.frame(), 'phone', CHAT_ID).tabs.map((tab) => tab.id)
+    ).toEqual([CHAT_ID])
+  })
 })

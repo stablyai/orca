@@ -37,6 +37,7 @@ import {
   type StructuredQuestionItem
 } from '../../session/native-chat/input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPromptResponses } from '../../session/native-chat/input/prompts/use-mobile-structured-prompt-responses'
+import { mobileNativeChatApprovalSay } from '../../session/native-chat/input/prompts/mobile-native-chat-approval-say'
 import { commentOnBotItem, readBotItem } from './bot-item-operations'
 import { botItemOpenAsk } from './MobileBotItemAskCard'
 import { botItemWriteFailure } from './use-bot-item-moves'
@@ -100,7 +101,7 @@ export function resolveChatAsk(
     return null
   }
   if (isApproval(prompt)) {
-    const permission = projectStructuredPermission(prompt)
+    const permission = projectStructuredPermission(prompt, mobileNativeChatApprovalSay(t))
     // Plan, URL, and unknown newer-host subjects require the full approval card for informed consent.
     if (
       !permission ||
@@ -121,16 +122,14 @@ export function resolveChatAsk(
   if (!question) {
     return null
   }
-  const [only, ...more] = question.questions ?? []
-  const line = !question.questions
-    ? question.question
-    : only && more.length === 0
+  const [only, ...more] = question.questions
+  const line =
+    only && more.length === 0
       ? only.question
       : t('bots.needs.questions', '{{count}} questions', { count: question.questions.length })
   // A group of one, as Claude asks even a single question, answers as the card answers a group.
-  const picks: [label: string, token: string][] = !question.questions
-    ? question.options.map((label, index) => [label, question.optionTokens[index]!])
-    : only && more.length === 0 && !only.multiSelect
+  const picks: [label: string, token: string][] =
+    only && more.length === 0 && !only.multiSelect
       ? only.options.map(({ label }, index) => [
           label,
           encodeAgentSessionQuestionAnswers(

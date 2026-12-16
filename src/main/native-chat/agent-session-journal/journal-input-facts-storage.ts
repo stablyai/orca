@@ -1,4 +1,4 @@
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalInputPlaceStorage } from './journal-index-storage'
 import type { JournalKeyedMap, JournalKeyedSet } from './journal-keyed-storage'
@@ -26,7 +26,7 @@ export type JournalInputCardFacts = {
   /** Lowest and highest position any row has held, for append and send-now placement. */
   firstPosition: number
   lastPosition: number
-  floor: AgentJournalCursor | null
+  floor: JournalReopenFloor | null
 }
 
 export type JournalInputObservationFacts = {
