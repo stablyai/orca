@@ -13,10 +13,17 @@ import type {
 } from '../../antigravity/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
-import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
+import * as accountHost from '../../antigravity/native-account-host'
+import {
+  createAntigravityAccountUsageRecorder,
+  createAntigravityAccountUsageRecorderForService
+} from '../providers/antigravity/antigravity-account-usage'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { RateLimitService } from './rate-limit-service'
 
+vi.mock('../providers/antigravity/antigravity-inactive-account-usage', () => ({
+  sweepStaleInactiveAntigravityHomes: async () => {}
+}))
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
   fetchAntigravityRateLimits: vi.fn()
 }))
@@ -85,6 +92,49 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+it('attributes raw CLI quota to the direct host login without a saved account vault', async () => {
+  const login = parseAntigravityNativeCredential(
+    JSON.stringify({
+      auth_method: 'oauth-personal',
+      id_token_email: 'direct@example.com',
+      token: { access_token: 'synthetic' }
+    })
+  )
+  const service = new AntigravityAccountService(
+    {
+      read: async () => ({ selectedAccountId: null, accounts: [] }),
+      write: async () => {
+        throw new Error('unexpected vault write')
+      }
+    },
+    {
+      read: async () => login,
+      write: async () => {
+        throw new Error('unexpected login change')
+      }
+    }
+  )
+  const path = vi
+    .spyOn(accountHost, 'getAntigravityAccountVaultPath')
+    .mockReturnValue('/missing/vault')
+  const host = vi.spyOn(accountHost, 'getAntigravityAccountService').mockResolvedValue(service)
+  const rateLimits = new RateLimitService()
+  try {
+    rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(43))
+    const state = await rateLimits.refreshAntigravity()
+    expect(state.antigravity).toMatchObject({
+      status: 'ok',
+      weekly: { usedPercent: 43 },
+      usageMetadata: { account: { id: null, email: 'direct@example.com' } }
+    })
+  } finally {
+    rateLimits.stop()
+    host.mockRestore()
+    path.mockRestore()
+  }
 })
 
 it('attributes and caches Antigravity usage without prompting macOS Keychain, and isolates switches', async () => {

@@ -25,20 +25,24 @@ import {
 } from './account-switch-toasts'
 import {
   applySmartSwitchSessions,
-  createAccountSwitchPromptStore,
-  currentPtyIds,
-  pickedSwitchSessions,
-  type AccountSwitchPrompt,
-  type AccountSwitchPromptAnswer,
   type AccountSwitchPromptSessions,
   type AccountSwitchSessionCandidate
 } from './account-switch-prompt'
+import {
+  antigravityAccountSwitchPromptStore as promptStore,
+  answerAntigravityAccountSwitchPrompt,
+  getAntigravityAccountSwitchPrompt,
+  subscribeAntigravityAccountSwitchPrompt
+} from './antigravity-account-switch-prompt'
+
+export {
+  answerAntigravityAccountSwitchPrompt,
+  getAntigravityAccountSwitchPrompt,
+  subscribeAntigravityAccountSwitchPrompt
+}
 
 const HELD_TOAST_ID = 'antigravity-account-switch-held'
 let switchGeneration = 0
-const promptStore = createAccountSwitchPromptStore<AccountSwitchPrompt>()
-export const getAntigravityAccountSwitchPrompt = promptStore.get
-export const subscribeAntigravityAccountSwitchPrompt = promptStore.subscribe
 
 export function readAntigravityRunningSessionsPolicy(
   madeElsewhere?: true
@@ -50,26 +54,6 @@ export function readAntigravityRunningSessionsPolicy(
 
 function queueAntigravityRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'antigravity')
-}
-
-/** Answers the open dialog. "Don't ask again" only turns restarts on, as Claude's does. */
-export const answerAntigravityAccountSwitchPrompt: AccountSwitchPromptAnswer = (
-  answer,
-  options = {}
-) => {
-  const request = promptStore.get()
-  if (!request) {
-    return
-  }
-  promptStore.set(null)
-  if (answer === 'restart') {
-    queueAntigravityRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
-  }
-  if (options.dontAskAgain) {
-    void useAppStore
-      .getState()
-      .updateSettings({ antigravityAccountSwitchRunningSessions: 'restart' })
-  }
 }
 
 export function antigravityAccountLabel(
