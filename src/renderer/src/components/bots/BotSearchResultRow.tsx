@@ -203,7 +203,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           </span>
           {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">
-              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" focusable={false} />
             </span>
           ) : null}
         </span>

@@ -223,7 +223,7 @@ export function ManageSessionsSection(): React.JSX.Element {
       title={t('auto.components.settings.ManageSessionsSection.0e07cc838b', 'Manage sessions')}
       description={t(
         'auto.components.settings.ManageSessionsSection.7c4889a724',
-        'Recover from a frozen or misbehaving terminal by killing sessions or restarting the underlying daemon.'
+        'Stop sessions or restart the daemon to recover frozen terminals.'
       )}
     >
       <SearchableSetting

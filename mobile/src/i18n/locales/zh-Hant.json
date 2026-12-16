@@ -500,7 +500,9 @@
       "photosAccessDenied": "請在「設定」中允許 Orca 加入照片",
       "imageTooLarge": "影像過大",
       "previousImage": "上一張圖片",
-      "nextImage": "下一張圖片"
+      "nextImage": "下一張圖片",
+      "imageLoading": "正在載入圖片",
+      "imageLoadFailed": "無法載入圖片"
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",
@@ -516,7 +518,6 @@
       "durationSeconds": "{{seconds}} 秒",
       "edited": "編輯了",
       "editing": "正在編輯",
-      "exitCode": "結束碼 {{exitCode}}",
       "fetched": "取得了",
       "fetching": "正在取得",
       "listed": "列出了",
@@ -1646,7 +1647,8 @@
     },
     "agentSpinner": {
       "monitoring": "監控背景任務",
-      "unconfirmed": "無法確認"
+      "unconfirmed": "無法確認",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "監控背景任務",
@@ -2223,15 +2225,23 @@
         "commandDescription": "從最新回覆建立此聊天的分支"
       },
       "usage": {
-        "description": "顯示此聊天所用 Codex 帳戶的用量",
+        "description": "顯示此聊天的帳戶和用量",
         "sharedAccount": "目前共用的帳戶",
-        "failed": "無法載入 Codex 用量。請再試一次。",
+        "failed": "無法載入 {{provider}} 用量。",
         "codexVersion": "此版本的 Codex 不會回報用量。請更新 Codex。",
         "apiKeyAuth": "使用 API 金鑰時無法查看 Codex 用量。請使用 ChatGPT 帳戶登入 Codex 以查看用量。",
-        "title": "Codex 用量",
-        "loading": "正在載入 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在載入 {{provider}} 用量…",
         "account": "此聊天使用的帳戶",
-        "retry": "重試"
+        "retry": "再試一次",
+        "noQuota": "無法取得此帳戶的配額。",
+        "claudeAccount": "Claude 帳戶",
+        "googleAccount": "已儲存的 Google 帳戶",
+        "customAuth": "API 金鑰或自訂端點",
+        "geminiKey": "Gemini API 金鑰",
+        "signedOut": "未登入",
+        "unknown": "帳戶無法使用",
+        "payPerUse": "按用量付費"
       },
       "workerDock": {
         "coordinator": "等待協調者",
@@ -2292,6 +2302,15 @@
         "role": {
           "generalPurpose": "一般用途"
         }
+      },
+      "botContext": {
+        "soul": "已套用更新後的靈魂",
+        "memory": "記憶已在此聊天之外被編輯"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 項變更",
+        "changes_other": "{{count}} 項變更",
+        "tidiedMemory": "已整理記憶"
       }
     },
     "hostOfflineBanner": {
@@ -9264,7 +9283,10 @@
         "moved": "此連結已在其他地方更新。請重新開啟「分享機器人」檢視。",
         "unavailable": "Orca Cloud 暫不支援分享機器人。",
         "avatarRefused": "Orca Cloud 拒絕了此機器人的頭像。請換一張圖片後重試。",
-        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。"
+        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。",
+        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
+        "newerSchema": "請更新 Orca 以開啟這個分享的機器人。",
+        "packageInvalid": "無法開啟這個分享的機器人。請向分享者索取新連結。"
       },
       "reconnect": "請重新登入 Orca 以分享。",
       "flag": {

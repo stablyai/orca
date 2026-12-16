@@ -8,7 +8,7 @@ import { showBotFollowUpsChangeNotice } from './bot-follow-ups-change-notice'
 
 function Notice(): React.JSX.Element {
   useEffect(() => {
-    showBotFollowUpsChangeNotice()
+    showBotFollowUpsChangeNotice('preview')
     return () => {
       toast.dismiss()
     }

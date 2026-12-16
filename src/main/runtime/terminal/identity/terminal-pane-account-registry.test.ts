@@ -1,0 +1,132 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  flushTerminalPaneAccounts,
+  forgetTerminalPaneAccount,
+  peekTerminalPaneAccount,
+  recordTerminalPaneAccount,
+  resetTerminalPaneAccountRegistryForTests,
+  warmTerminalPaneAccounts
+} from './terminal-pane-account-registry'
+import { matchTerminalPaneAccount } from './terminal-pane-account-match'
+import {
+  isTerminalOutcomeHandled,
+  trackTerminalOutcome,
+  type TerminalOutcomeEntry
+} from '../recovery/terminal-outcome-tracking'
+
+let tempDir: string | null = null
+
+vi.mock('../../../codex/configuration/homes/codex-home-paths', () => ({
+  getOrcaUserDataPath: () => tempDir ?? tmpdir()
+}))
+
+afterEach(() => {
+  resetTerminalPaneAccountRegistryForTests()
+  if (tempDir) {
+    rmSync(tempDir, { recursive: true, force: true })
+    tempDir = null
+  }
+})
+
+describe('terminal pane account registry and replay dedupe (D5)', () => {
+  it('persists account identity across restart, preserves null vs unknown, and rejects reused PTY or foreign invocation', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-d5-pane-'))
+    recordTerminalPaneAccount('pty-1', {
+      provider: 'claude',
+      paneKey: 'pane-a',
+      incarnationId: 'inc-1',
+      launchTokenHash: 'hash-1',
+      accountId: null,
+      sessionId: 'sess-1'
+    })
+    recordTerminalPaneAccount('pty-2', {
+      provider: 'antigravity',
+      paneKey: 'pane-b',
+      incarnationId: 'inc-2',
+      accountId: 'acct-agy-a'
+    })
+
+    // Flush async persistence and simulate app restart by clearing in-memory cache and warming from disk.
+    await flushTerminalPaneAccounts()
+    resetTerminalPaneAccountRegistryForTests()
+    await warmTerminalPaneAccounts()
+
+    const record = peekTerminalPaneAccount('pty-1')
+    const identity = {
+      provider: 'claude' as const,
+      paneKey: 'pane-a',
+      incarnationId: 'inc-1',
+      launchTokenHash: 'hash-1',
+      sessionId: 'sess-1'
+    }
+    expect(matchTerminalPaneAccount(record, identity)).toEqual({ matched: true, accountId: null })
+    expect(
+      matchTerminalPaneAccount(peekTerminalPaneAccount('pty-2'), {
+        provider: 'antigravity',
+        paneKey: 'pane-b',
+        incarnationId: 'inc-2'
+      })
+    ).toEqual({ matched: true, accountId: 'acct-agy-a' })
+    expect(matchTerminalPaneAccount(record, { ...identity, provider: 'codex' })).toEqual({
+      matched: false,
+      hasRecord: false
+    })
+    for (const mismatch of [
+      { incarnationId: 'inc-reused' },
+      { launchTokenHash: 'hash-foreign' },
+      { sessionId: 'sess-foreign' }
+    ]) {
+      expect(matchTerminalPaneAccount(record, { ...identity, ...mismatch })).toEqual({
+        matched: false,
+        hasRecord: true
+      })
+    }
+
+    // Teardown clears persisted record.
+    forgetTerminalPaneAccount('pty-1')
+    await flushTerminalPaneAccounts()
+    resetTerminalPaneAccountRegistryForTests()
+    await warmTerminalPaneAccounts()
+    expect(peekTerminalPaneAccount('pty-1')).toBeNull()
+  })
+
+  it('dedupes replay/live overlap by original turnEndedAt and allows retry when pane was unhydrated', () => {
+    const outcomes = new Map<string, TerminalOutcomeEntry>()
+    const settled = new Set<string>()
+    const replayedRow = {
+      stateStartedAt: 2_000,
+      mainAgent: { stateStartedAt: 1_000 }
+    }
+    trackTerminalOutcome(
+      outcomes,
+      settled,
+      'pane-a',
+      replayedRow,
+      (entry) => {
+        entry.resolvedAccount = true
+        return Promise.resolve({ outcome: 'unmoved' })
+      },
+      true
+    )
+    // Live overlap with newer wrapper stateStartedAt but same original mainAgent.stateStartedAt is deduped.
+    expect(
+      isTerminalOutcomeHandled(outcomes.get('pane-a'), {
+        stateStartedAt: 2_500,
+        mainAgent: { stateStartedAt: 1_000 }
+      })
+    ).toBe(true)
+    // A newer turn is not deduped.
+    expect(
+      isTerminalOutcomeHandled(outcomes.get('pane-a'), {
+        stateStartedAt: 3_000,
+        mainAgent: { stateStartedAt: 3_000 }
+      })
+    ).toBe(false)
+    // When early startup returned before PTY hydration, marking unhydrated allows one post-hydration retry.
+    outcomes.get('pane-a')!.unhydrated = true
+    expect(isTerminalOutcomeHandled(outcomes.get('pane-a'), replayedRow)).toBe(false)
+  })
+})

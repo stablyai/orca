@@ -844,7 +844,9 @@
       "photosAccessDenied": "설정에서 Orca의 사진 추가를 허용하세요",
       "imageTooLarge": "이미지가 너무 큽니다",
       "previousImage": "이전 이미지",
-      "nextImage": "다음 이미지"
+      "nextImage": "다음 이미지",
+      "imageLoading": "이미지 불러오는 중",
+      "imageLoadFailed": "이미지를 불러올 수 없습니다"
     },
     "nativeChatProse": {
       "attachedImage": "첨부 이미지",
@@ -860,7 +862,6 @@
       "durationSeconds": "{{seconds}}초",
       "edited": "수정",
       "editing": "수정 중",
-      "exitCode": "종료 코드 {{exitCode}}",
       "fetched": "가져옴",
       "fetching": "가져오는 중",
       "listed": "목록 표시",
@@ -1646,7 +1647,8 @@
     },
     "agentSpinner": {
       "monitoring": "백그라운드 작업 모니터링 중",
-      "unconfirmed": "확인하지 못함"
+      "unconfirmed": "확인하지 못함",
+      "sleeping": "절전 중"
     },
     "agentStateDot": {
       "monitoring": "백그라운드 작업 모니터링 중",
@@ -2233,15 +2235,23 @@
         "commandDescription": "가장 최근 응답에서 이 채팅 분기"
       },
       "usage": {
-        "description": "이 채팅의 Codex 계정 사용량 표시",
+        "description": "이 채팅의 계정 및 사용량 보기",
         "sharedAccount": "현재 공유 계정",
-        "failed": "Codex 사용량을 불러오지 못했습니다. 다시 시도하세요.",
+        "failed": "{{provider}} 사용량을 불러올 수 없습니다.",
         "codexVersion": "이 Codex 버전은 사용량을 보고하지 않습니다. Codex를 업데이트하세요.",
         "apiKeyAuth": "API 키로는 Codex 사용량을 볼 수 없습니다. 사용량을 보려면 ChatGPT 계정으로 Codex에 로그인하세요.",
-        "title": "Codex 사용량",
-        "loading": "Codex 사용량을 불러오는 중…",
+        "title": "{{provider}} 사용량",
+        "loading": "{{provider}} 사용량 불러오는 중…",
         "account": "이 채팅이 사용하는 계정",
-        "retry": "다시 시도"
+        "retry": "다시 시도",
+        "noQuota": "이 계정의 할당량을 확인할 수 없습니다.",
+        "claudeAccount": "Claude 계정",
+        "googleAccount": "저장된 Google 계정",
+        "customAuth": "API 키 또는 사용자 지정 엔드포인트",
+        "geminiKey": "Gemini API 키",
+        "signedOut": "로그인하지 않음",
+        "unknown": "계정을 확인할 수 없음",
+        "payPerUse": "종량제"
       },
       "workerDock": {
         "coordinator": "코디네이터 대기 중",
@@ -2287,6 +2297,15 @@
         "role": {
           "generalPurpose": "범용"
         }
+      },
+      "botContext": {
+        "soul": "업데이트된 소울 적용됨",
+        "memory": "이 채팅 밖에서 편집된 메모리"
+      },
+      "tidyUp": {
+        "changes_one": "변경 {{count}}개",
+        "changes_other": "변경 {{count}}개",
+        "tidiedMemory": "메모리 정리됨"
       }
     },
     "hostOfflineBanner": {
@@ -9558,7 +9577,10 @@
         "moved": "이 링크가 다른 곳에서 업데이트되었습니다. 확인하려면 봇 공유를 다시 여세요.",
         "unavailable": "Orca Cloud는 아직 봇 공유를 지원하지 않습니다.",
         "avatarRefused": "Orca Cloud가 봇 사진을 거부했습니다. 다른 사진을 선택한 다음 다시 시도하세요.",
-        "tooLarge": "이 봇은 너무 커서 공유할 수 없습니다. 메모리나 스킬 일부를 제외한 다음 다시 시도하세요."
+        "tooLarge": "이 봇은 너무 커서 공유할 수 없습니다. 메모리나 스킬 일부를 제외한 다음 다시 시도하세요.",
+        "unreachable": "Orca Cloud에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도하세요.",
+        "newerSchema": "이 공유된 봇을 열려면 Orca를 업데이트하세요.",
+        "packageInvalid": "이 공유된 봇을 열 수 없습니다. 공유한 사람에게 새 링크를 요청하세요."
       },
       "reconnect": "공유하려면 Orca에 다시 로그인하세요.",
       "flag": {
@@ -9936,5 +9958,27 @@
     "claudeUnrenderableContent": "Claude가 Orca에서 아직 표시할 수 없는 콘텐츠를 보냈습니다",
     "commandNotStarted": "명령이 아직 시작되지 않았습니다.",
     "piDialogTooLarge": "Pi가 너무 크거나 열 수 있는 대화상자 제한을 초과하는 대화상자를 요청해 Orca가 취소했습니다."
+  },
+  "workspaceRepos": {
+    "defaults": "프로젝트 기본값",
+    "load": "저장소를 불러올 수 없습니다. 생성 시 프로젝트 기본값이 사용됩니다.",
+    "retry": "다시 시도",
+    "title": "저장소",
+    "baseLabel": "기준",
+    "base": "{{repo}}의 기준 브랜치",
+    "default": "기본 브랜치"
+  },
+  "taskReview": {
+    "repos": "저장소",
+    "conflict": "충돌",
+    "new": "추적되지 않음",
+    "both": "스테이징 + 미스테이징",
+    "staged": "스테이징됨",
+    "modified": "스테이징 안 됨",
+    "noDiff": "텍스트 미리보기 없음",
+    "retry": "다시 시도",
+    "summary": "저장소 {{repos}} · 변경 사항 {{files}}",
+    "unavailable": "사용 가능한 체크아웃 없음",
+    "clean": "변경 없음"
   }
 }

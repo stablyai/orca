@@ -1,3 +1,4 @@
+import { JournalSqlSessionCommits } from './journal-sql-session-commits'
 import type { Worker } from 'node:worker_threads'
 import type {
   JournalSqlRequest,
@@ -23,6 +24,8 @@ export { JournalIndeterminateWriteError } from './journal-sql-owner-worker'
 
 /** A lost acknowledgement never authorizes replay; close waits for the owned worker's observed exit. */
 export class JournalSqlOwner {
+  private readonly sessionCommits = new JournalSqlSessionCommits((command) => this.request(command))
+  onSessionCommit = this.sessionCommits.subscribe
   private readonly rollout: ownerWorker.JournalSqlRolloutState
   private deferredIndexesStarted = false
   private activeWorker: ownerWorker.JournalSqlWorkerHandle | undefined
@@ -132,18 +135,16 @@ export class JournalSqlOwner {
     return this.recordInstallation
   }
 
-  async write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
-    return ownerWorker.extractCommitResponse(await this.request({ type: 'write', command }))
+  write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
+    return this.sessionCommits.write(command)
   }
 
   async effects(effects: readonly JournalWriterEffect[]): Promise<JournalWriterEffectResult[]> {
     return ownerWorker.extractEffectsResponse(await this.request({ type: 'effects', effects }))
   }
 
-  async maintain(operation: JournalSqlMaintenance): Promise<JournalSqlMaintenanceResult> {
-    return ownerWorker.extractMaintenanceResponse(
-      await this.request({ type: 'maintenance', operation })
-    )
+  maintain(operation: JournalSqlMaintenance): Promise<JournalSqlMaintenanceResult> {
+    return this.sessionCommits.maintain(operation)
   }
 
   /** Lift a chat's writes already queued as bulk once it starts sending. */

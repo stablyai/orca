@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight } from 'lucide-react-native'
@@ -11,9 +11,13 @@ import {
   mcpToolIdentity,
   type NativeChatWebSearchResult
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-identity'
-import { nativeChatToolIconName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
+import {
+  nativeChatToolCategory,
+  nativeChatToolIconName
+} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatToolLineView } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-view'
+import { nativeChatPlainCommandInput } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
@@ -27,38 +31,47 @@ import { highlightMobileCode } from '../../../../files/session-documents/mobile-
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
-import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
+import {
+  MobileNativeChatStepOutputNotice,
+  MobileNativeChatSubagentStepDetail
+} from './MobileNativeChatSubagentStepDetail'
+import { useMobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
+import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
-import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import {
+  mobileNativeChatStepDescription,
+  mobileNativeChatSubagentReport,
+  mobileNativeChatTidyCommand,
+  mobileNativeChatStepDuration
+} from './mobile-native-chat-step-words'
 
-function toolDuration(durationMs: unknown, t: Translate): string | null {
-  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
-    return null
-  }
-  // Under a second is not worth a word on the row.
-  if (durationMs < 1000) {
-    return null
-  }
-  const totalSeconds = Math.floor(durationMs / 1000)
-  const seconds = totalSeconds % 60
-  const minutes = Math.floor(totalSeconds / 60)
-  if (totalSeconds < 60) {
-    return t('chat.nativeChatToolLine.durationSeconds', '{{seconds}}s', { seconds })
-  }
-  if (minutes < 60) {
-    return t('chat.nativeChatToolLine.durationMinutes', '{{minutes}}m {{seconds}}s', {
-      minutes,
-      seconds
-    })
-  }
-  return t('chat.nativeChatToolLine.durationHours', '{{hours}}h {{minutes}}m {{seconds}}s', {
-    hours: Math.floor(minutes / 60),
-    minutes: minutes % 60,
-    seconds
-  })
+function subagentPrompt(input: unknown): string | null {
+  const prompt =
+    typeof input === 'object' && input !== null && 'prompt' in input ? input.prompt : null
+  return typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
+}
+
+const CLIPPED_MARKER = /^…\s*\(\d[\d,.]*\s*\w*\)$/
+const ERROR_LINE = /\b(?:FAIL|ERR!?|Error|error|fatal|failed|cannot|No such file)\b|✗|×/
+
+/** A failed step's error, from the output the phone holds: its last line that names an error, else its
+ *  last line. A long output is only its head plus a "… (2143 bytes)" marker, whose last line is just
+ *  where the cut fell, so then only a line that names an error is shown. */
+function failureLine(output: string | undefined): string | null {
+  const all = (output ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  const clipped = all.some((line) => CLIPPED_MARKER.test(line))
+  const lines = all.filter((line) => !CLIPPED_MARKER.test(line))
+  return (
+    lines.findLast((line) => ERROR_LINE.test(line)) ?? (clipped ? null : (lines.at(-1) ?? null))
+  )
 }
 
 function SearchResults({
@@ -114,7 +127,7 @@ function DiffView({ lines, fontScale }: { lines: NativeChatDiffLine[]; fontScale
 }
 
 // Defer output diff/highlight work until its row opens.
-function ToolLineDetail({
+export function ToolLineDetail({
   call,
   body,
   fullCommand,
@@ -122,7 +135,8 @@ function ToolLineDetail({
   results,
   fontScale,
   disclosureKey,
-  memberId
+  memberId,
+  inSheet = false
 }: {
   call: NativeChatToolCallBlock | undefined
   body: NativeChatToolResultBlock | undefined
@@ -132,8 +146,11 @@ function ToolLineDetail({
   fontScale: number
   disclosureKey?: string
   memberId?: string
+  /** In the step's sheet it spans the sheet, not the transcript's text column. */
+  inSheet?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
+  const t = useMobileTranslation()
   const diff = call
     ? diffFromToolCall(call.name, call.input)
     : body
@@ -149,9 +166,14 @@ function ToolLineDetail({
   const type = toolType(fontScale).code
   const onLayout = useMobileNativeChatOpenedDetail()
   return (
-    <View style={styles.detail} onLayout={onLayout}>
+    <View style={[styles.detail, inSheet && styles.detailInSheet]} onLayout={onLayout}>
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
+      {inSheet && !diff && fullCommand ? (
+        <Text style={[styles.sheetSection, toolType(fontScale).meta]}>
+          {t('chat.toolSheet.command', 'Command')}
+        </Text>
+      ) : null}
       {!diff && fullCommand ? (
         <MobileNativeChatOwnedScrollView
           rootIdentity={`${memberId ?? call?.callId ?? 'detail'}:command`}
@@ -164,6 +186,11 @@ function ToolLineDetail({
             {command ? <MobileSyntaxSegments segments={command} /> : fullCommand}
           </Text>
         </MobileNativeChatOwnedScrollView>
+      ) : null}
+      {inSheet && body && !diff ? (
+        <Text style={[styles.sheetSection, toolType(fontScale).meta]}>
+          {t('chat.toolSheet.output', 'Output')}
+        </Text>
       ) : null}
       {body ? (
         <MobileNativeChatToolOutput
@@ -194,12 +221,17 @@ export function MobileNativeChatToolLine({
   const colors = useMobileColors()
   const onOpenFile = useMobileNativeChatOpenFile()
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const { call, label, body, resultPreview, failed, results, hasDetail } = useMemo(
     () => nativeChatToolLineView(block, result),
     [block, result]
   )
-  const commandDetail = label?.commandDetail ?? null
+  // The row says what the step was for, so its sheet always carries the command itself.
+  const commandDetail = label?.commandDetail ?? (label?.command ? label.target : null)
+  // Only a command written as one string is copied: an argv joined for show would lose its boundaries.
+  const plainCommand = call && label?.command ? nativeChatPlainCommandInput(call.input) : null
+  // As written: a trailing escaped space is part of the command.
+  const copyCommand = plainCommand?.trim() ? plainCommand : null
   const verb = label?.verb ? nativeChatToolRowVerbCopy(t)[label.verb] : null
   const commandAlone = label?.command === true && verb !== null && label.target.length > 0
   const mcp = call ? mcpToolIdentity(call.name, call.mcpIdentity) : null
@@ -208,77 +240,157 @@ export function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  const target = label ? label.target : resultPreview
+  // A shell step says what it was for; its command is in the details. Without a description, the
+  // command is cut to what it runs.
+  const description = call && label?.command ? mobileNativeChatStepDescription(call.input) : null
+  const target = description
+    ? description
+    : label
+      ? label.command
+        ? mobileNativeChatTidyCommand(label.target)
+        : label.target
+      : resultPreview
   const filePath = label?.filePath ?? null
+  // One target per row: the file opens from the step's sheet, or from the row when it has nothing else.
+  const openFile = filePath && onOpenFile ? () => onOpenFile(filePath) : undefined
   const type = toolType(fontScale)
+  // The right column's state and time use the caption size every row's value column uses.
+  const valueType = chatMetaType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
-  // Success is the norm, so only a failing exit code is shown.
-  const exitCode =
-    call && Number.isSafeInteger(call.exitCode) && call.exitCode !== 0 ? call.exitCode : undefined
-  const duration = call ? toolDuration(call.durationMs, t) : null
+  const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
+  // A subagent's step reads as its assignment and its whole answer, without the frame Claude hands back.
+  const spawnsAgent =
+    call !== undefined &&
+    nativeChatToolCategory(call.name, call.mcpIdentity, call.input) === 'subAgentActivity'
+  // Read whole once the sheet opens, so Copy output copies what the step printed, not its clipped head.
+  const sheetOutput = useMobileNativeChatFullToolOutput(body, sheetOpen)
+  const subagent =
+    call && spawnsAgent
+      ? {
+          prompt: subagentPrompt(call.input),
+          answer: sheetOutput.text ? mobileNativeChatSubagentReport(sheetOutput.text) : null
+        }
+      : null
+  // Once read whole, the sheet shows what Copy output copies, with no second read of its own.
+  const shownBody =
+    body && sheetOutput.whole && sheetOutput.text !== null
+      ? { ...body, output: sheetOutput.text, fullOutputItemId: undefined }
+      : body
+  const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
+  const status = failed
+    ? 'failed'
+    : lifecycle === 'running'
+      ? 'running'
+      : lifecycle === 'interrupted'
+        ? 'stopped'
+        : body || lifecycle === 'completed'
+          ? 'done'
+          : null
+  const failure = failed ? failureLine(body?.output) : null
 
   return (
     <View testID={memberId}>
       <View style={styles.line}>
         <Pressable
           style={({ pressed }) => [styles.line, styles.cardToggle, pressed && pressedStyle]}
-          onPress={() => hasDetail && setExpanded(!expanded)}
-          disabled={!hasDetail}
+          // A step's command and output open in a sheet: one scroll per gesture, none in the chat.
+          onPress={() => (hasDetail ? setSheetOpen(true) : openFile ? openFile() : undefined)}
+          disabled={!hasDetail && !openFile}
           accessibilityRole="button"
-          accessibilityState={hasDetail ? { expanded } : undefined}
+          accessibilityHint={
+            hasDetail ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details') : undefined
+          }
         >
           <View style={styles.iconSlot}>
             {call ? (
               <MobileNativeChatToolGlyph
-                name={nativeChatToolIconName(call.name, call.mcpIdentity, call.input)}
+                name={
+                  failed ? 'alert' : nativeChatToolIconName(call.name, call.mcpIdentity, call.input)
+                }
                 size={iconSize}
                 color={failed ? colors.statusRed : colors.textMuted}
               />
             ) : null}
           </View>
-          {commandAlone ? null : (
+          {commandAlone || description ? null : (
             <Text style={[styles.lineWord, type.row, !verb && styles.lineName]} numberOfLines={1}>
               {verb ?? name}
             </Text>
           )}
           {target ? (
             <Text
-              style={[styles.lineTarget, type.row, filePath && onOpenFile && styles.lineLink]}
+              style={[
+                styles.lineTarget,
+                type.row,
+                label?.command && !description && styles.lineCommand
+              ]}
               numberOfLines={1}
-              onPress={filePath && onOpenFile ? () => onOpenFile(filePath) : undefined}
-              suppressHighlighting={!(filePath && onOpenFile)}
-              accessibilityRole={filePath && onOpenFile ? 'link' : undefined}
             >
               {target}
             </Text>
           ) : null}
           {/* Held at the row's right edge, so the carets of a run line up in one column. */}
           <View style={styles.lineTrailing}>
-            {exitCode !== undefined ? (
-              <Text style={[styles.lineMeta, type.meta, styles.errorText]}>
-                {t('chat.nativeChatToolLine.exitCode', 'exit {{exitCode}}', { exitCode })}
+            {failed ? (
+              <Text style={[styles.lineMeta, valueType, styles.errorText]}>
+                {t('chat.eventRow.failedValue', 'failed')}
               </Text>
+            ) : duration ? (
+              <Text style={[styles.lineMeta, valueType]}>{duration}</Text>
             ) : null}
-            {duration ? <Text style={[styles.lineMeta, type.meta]}>{duration}</Text> : null}
             {hasDetail ? (
-              <View style={expanded ? styles.caretOpen : undefined}>
-                <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
-              </View>
+              <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
             ) : null}
           </View>
         </Pressable>
       </View>
-      {hasDetail && expanded ? (
-        <ToolLineDetail
-          memberId={memberId}
-          disclosureKey={disclosureKey}
-          call={call}
-          body={body}
-          fullCommand={commandDetail}
-          commandLanguage={label?.commandLanguage ?? null}
-          results={results}
-          fontScale={fontScale}
-        />
+      {failure ? (
+        <Text style={[styles.failureLine, type.code]} numberOfLines={1}>
+          {failure}
+        </Text>
+      ) : null}
+      {hasDetail ? (
+        <MobileNativeChatToolLineSheet
+          visible={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          title={description ?? [verb ?? name, target].filter(Boolean).join(' ')}
+          status={status}
+          duration={duration}
+          exitCode={call?.exitCode}
+          command={copyCommand}
+          output={subagent ? subagent.answer : sheetOutput.text}
+          outputLoading={sheetOutput.loading}
+          openFile={openFile}
+          copyOutputLabel={subagent ? t('chat.toolSheet.copyAnswer', 'Copy answer') : undefined}
+        >
+          {subagent ? (
+            <MobileNativeChatSubagentStepDetail
+              prompt={subagent.prompt}
+              answer={subagent.answer}
+              output={sheetOutput}
+              fontScale={fontScale}
+            />
+          ) : (
+            <>
+              <ToolLineDetail
+                memberId={memberId}
+                disclosureKey={disclosureKey}
+                call={call}
+                body={shownBody}
+                fullCommand={commandDetail}
+                commandLanguage={label?.commandLanguage ?? null}
+                results={results}
+                fontScale={fontScale}
+                inSheet
+              />
+              {/* The output box offers its own retry, so only the host's cut needs saying here. */}
+              <MobileNativeChatStepOutputNotice
+                output={{ ...sheetOutput, headOnly: false }}
+                fontScale={fontScale}
+              />
+            </>
+          )}
+        </MobileNativeChatToolLineSheet>
       ) : null}
     </View>
   )

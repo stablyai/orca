@@ -500,7 +500,9 @@
       "photosAccessDenied": "Ayarlar'da Orca'nın fotoğraf eklemesine izin verin",
       "imageTooLarge": "Bu görsel çok büyük",
       "previousImage": "Önceki görsel",
-      "nextImage": "Sonraki görsel"
+      "nextImage": "Sonraki görsel",
+      "imageLoading": "Görsel yükleniyor",
+      "imageLoadFailed": "Görsel yüklenemedi"
     },
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
@@ -516,7 +518,6 @@
       "durationSeconds": "{{seconds}} sn",
       "edited": "Düzenlendi",
       "editing": "Düzenleniyor",
-      "exitCode": "çıkış {{exitCode}}",
       "fetched": "Getirildi",
       "fetching": "Getiriliyor",
       "listed": "Listelendi",
@@ -1650,7 +1651,8 @@
     },
     "agentSpinner": {
       "monitoring": "Arka plan görevleri izleniyor",
-      "unconfirmed": "Doğrulanamadı"
+      "unconfirmed": "Doğrulanamadı",
+      "sleeping": "Uyku modunda"
     },
     "agentStateDot": {
       "monitoring": "Arka plan görevleri izleniyor",
@@ -2218,15 +2220,23 @@
         "commandDescription": "Sohbeti son yanıtından dallandır"
       },
       "usage": {
-        "description": "Bu sohbette kullanılan Codex hesabının kullanım bilgilerini göster",
+        "description": "Bu sohbetin hesabını ve kullanımını göster",
         "sharedAccount": "Geçerli ortak hesap",
-        "failed": "Codex kullanım bilgileri yüklenemedi. Yeniden deneyin.",
+        "failed": "{{provider}} kullanımı yüklenemedi.",
         "codexVersion": "Bu Codex sürümü kullanım bilgilerini bildirmiyor. Codex’i güncelleyin.",
         "apiKeyAuth": "API anahtarıyla Codex kullanım bilgileri görüntülenemez. Kullanım bilgilerini görmek için Codex’te bir ChatGPT hesabıyla oturum açın.",
-        "title": "Codex kullanımı",
-        "loading": "Codex kullanım bilgileri yükleniyor…",
+        "title": "{{provider}} kullanımı",
+        "loading": "{{provider}} kullanımı yükleniyor…",
         "account": "Bu sohbetin kullandığı hesap",
-        "retry": "Yeniden dene"
+        "retry": "Tekrar dene",
+        "noQuota": "Bu hesap için kota bilgisi mevcut değil.",
+        "claudeAccount": "Claude hesabı",
+        "googleAccount": "Kayıtlı Google hesabı",
+        "customAuth": "API anahtarı veya özel uç nokta",
+        "geminiKey": "Gemini API anahtarı",
+        "signedOut": "Oturum açılmadı",
+        "unknown": "Hesap kullanılamıyor",
+        "payPerUse": "Kullandıkça öde"
       },
       "workerDock": {
         "coordinator": "Koordinatör bekleniyor",
@@ -2272,6 +2282,15 @@
         "role": {
           "generalPurpose": "Genel amaçlı"
         }
+      },
+      "botContext": {
+        "soul": "Botun güncellenen kişilik tanımı uygulandı",
+        "memory": "Bellek bu sohbetin dışında düzenlendi"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} değişiklik",
+        "changes_other": "{{count}} değişiklik",
+        "tidiedMemory": "Bellek düzenlendi"
       }
     },
     "pullDownMenu": {
@@ -9410,7 +9429,10 @@
         "moved": "Bu bağlantı başka bir yerde güncellendi. Güncel hâlini görmek için “Botu paylaş”ı yeniden açın.",
         "unavailable": "Orca Cloud henüz bot paylaşımını desteklemiyor.",
         "avatarRefused": "Orca Cloud botun görselini kabul etmedi. Başka bir görsel seçip yeniden deneyin.",
-        "tooLarge": "Bu bot paylaşılamayacak kadar büyük. Bazı bellek dosyalarını veya becerileri paylaşım dışında bırakıp yeniden deneyin."
+        "tooLarge": "Bu bot paylaşılamayacak kadar büyük. Bazı bellek dosyalarını veya becerileri paylaşım dışında bırakıp yeniden deneyin.",
+        "unreachable": "Orca Cloud'a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "newerSchema": "Bu paylaşılan botu açmak için Orca'yı güncelleyin.",
+        "packageInvalid": "Bu paylaşılan bot açılamadı. Paylaşan kişiden yeni bir bağlantı isteyin."
       },
       "reconnect": "Paylaşmak için Orca’da yeniden oturum açın.",
       "flag": {
