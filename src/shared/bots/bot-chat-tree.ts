@@ -9,8 +9,8 @@ import { isBotGroupMemberSession } from './bot-group'
 export type BotChatOrigin = 'home' | ConnectorSource | 'automation' | 'side'
 
 /** Whether the chat's origin is a connector source (its icon and name come from CONNECTOR_SOURCE_*). */
-export function isConnectorChatOrigin(origin: BotChatOrigin): origin is ConnectorSource {
-  return origin in CONNECTOR_SOURCE_NAMES
+export function isConnectorChatOrigin(origin: string): origin is ConnectorSource {
+  return Object.hasOwn(CONNECTOR_SOURCE_NAMES, origin)
 }
 
 export type BotChatTreeWorker = {

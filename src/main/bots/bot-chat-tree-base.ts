@@ -240,7 +240,9 @@ export function buildBotChatBase(
     }
   }
   for (const link of inputs.links) {
-    const origin: BotChatOrigin = link.source in CONNECTOR_SOURCE_NAMES ? link.source : 'side'
+    const origin: BotChatOrigin = Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source)
+      ? link.source
+      : 'side'
     originBySessionId.set(rootOf(link.sessionId), {
       origin,
       ...(link.place ? { label: link.place } : {}),

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
+import { isConnectorChatOrigin, type BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
 import { botChatPlace } from '../../shared/bots/bot-chat-tree-view'
 import type {
@@ -10,7 +10,7 @@ import type {
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { buildBotChatBase } from '../bots/bot-chat-tree-base'
 import { makeTestBot } from '../bots/bot.test-fixture'
-import { findLarkPersonName, LarkChatNameCache } from '../lark/lark-identity-lookup'
+import { createLarkPlaceNamer, findLarkPersonName } from '../lark/lark-identity-lookup'
 import { LarkStateStore } from '../lark/lark-state-store'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -101,21 +101,24 @@ describe('connector conversation place naming', () => {
     ).toBeNull()
   })
 
-  it('names iMessage chats from the contact/handle and never exposes the internal generation id', () => {
+  it('shows no place name for iMessage (icon only) and ignores prototype keys in isConnectorChatOrigin', () => {
     expect(
       conversationPlaceLabel(
         'imessage',
         { kind: 'direct_message', id: 'imessage:gen-uuid-1' },
         { userId: 'gen-uuid-1', name: 'alex@example.com' }
       )
-    ).toBe('alex@example.com')
+    ).toBeNull()
     expect(
       conversationPlaceLabel(
         'imessage',
-        { kind: 'direct_message', id: 'imessage:gen-uuid-1' },
+        { kind: 'direct_message', id: 'alex@example.com' },
         { userId: 'gen-uuid-1' }
       )
     ).toBeNull()
+    expect(isConnectorChatOrigin('imessage')).toBe(true)
+    expect(isConnectorChatOrigin('toString')).toBe(false)
+    expect(isConnectorChatOrigin('constructor')).toBe(false)
   })
 
   it('names Discord channels directly or through the cached cloud resolver, and falls back to null when unresolved', async () => {
@@ -133,11 +136,20 @@ describe('connector conversation place naming', () => {
       )
     ).toBe('Devon Park')
 
-    const resolver = vi.fn(async (_botId: string, source: string, _role: string, id: string) => ({
-      ref: `${source}:g1:${id}`,
-      label: id === '123456789012345678' ? '#backend-ci' : id
-    }))
-    const cachedCloud = createCachedCloudPlaceNamer(() => resolver)
+    let clock = 1_000
+    const resolver = vi.fn(async (_botId: string, source: string, _role: string, id: string) => {
+      if (id === '888888888888888888') {
+        throw new Error('cloud unavailable')
+      }
+      return {
+        ref: `${source}:g1:${id}`,
+        label: id === '123456789012345678' ? '#backend-ci' : id
+      }
+    })
+    const cachedCloud = createCachedCloudPlaceNamer(
+      () => resolver,
+      () => clock
+    )
     const discordKey: ConversationKey = {
       source: 'discord',
       externalId: 'g1:123456789012345678:t1'
@@ -171,7 +183,7 @@ describe('connector conversation place naming', () => {
     ).toBe('#backend-ci')
     expect(resolver).toHaveBeenCalledTimes(1)
 
-    // Raw snowflake returned by cloud is treated as no name.
+    // Raw snowflake returned by cloud is treated as no name and cached briefly (5 min).
     expect(
       await nameConversationPlace(
         discordKey,
@@ -180,37 +192,43 @@ describe('connector conversation place naming', () => {
         cachedCloud
       )
     ).toBeNull()
+    // Failing cloud lookup is cached for 5 min so inbound messages do not hammer the API, then retried.
+    expect(
+      await nameConversationPlace(
+        discordKey,
+        { kind: 'channel', id: '888888888888888888' },
+        BOT_ID,
+        cachedCloud
+      )
+    ).toBeNull()
+    const callsAfterFail = resolver.mock.calls.length
+    clock += 60_000
+    expect(
+      await nameConversationPlace(
+        discordKey,
+        { kind: 'channel', id: '888888888888888888' },
+        BOT_ID,
+        cachedCloud
+      )
+    ).toBeNull()
+    expect(resolver).toHaveBeenCalledTimes(callsAfterFail)
+    clock += 5 * 60_000
+    expect(
+      await nameConversationPlace(
+        discordKey,
+        { kind: 'channel', id: '888888888888888888' },
+        BOT_ID,
+        cachedCloud
+      )
+    ).toBeNull()
+    expect(resolver).toHaveBeenCalledTimes(callsAfterFail + 1)
   })
 
-  it('names Feishu/Lark groups via cached REST lookup and DMs from existing owner/member/seen data', async () => {
-    const cache = new LarkChatNameCache()
+  it('names Feishu/Lark groups via cached REST lookup (with 5-min negative caching) and DMs from existing owner/member/seen data', async () => {
+    let clock = 1_000
     const getChat = vi.fn(async (chatId: string) =>
       chatId === 'oc_group_1' ? { chatId, name: 'Platform Infra' } : null
     )
-    const [g1, g2] = await Promise.all([
-      cache.resolve('cli_app', 'oc_group_1', () => ({ getChat }), 1_000),
-      cache.resolve('cli_app', 'oc_group_1', () => ({ getChat }), 1_000)
-    ])
-    expect(g1).toBe('Platform Infra')
-    expect(g2).toBe('Platform Infra')
-    expect(getChat).toHaveBeenCalledTimes(1)
-    expect(await cache.resolve('cli_app', 'oc_group_1', () => ({ getChat }), 2_000)).toBe(
-      'Platform Infra'
-    )
-    expect(getChat).toHaveBeenCalledTimes(1)
-    expect(await cache.resolve('cli_app', 'oc_missing', () => ({ getChat }), 2_000)).toBeNull()
-
-    // Failing REST call returns null and is not cached so a later retry works.
-    const flaky = vi
-      .fn<() => Promise<{ chatId: string; name: string } | null>>()
-      .mockRejectedValueOnce(new Error('network'))
-      .mockResolvedValueOnce({ chatId: 'oc_retry', name: 'Mobile Release' })
-    expect(await cache.resolve('cli_app', 'oc_retry', () => ({ getChat: flaky }), 3_000)).toBeNull()
-    expect(await cache.resolve('cli_app', 'oc_retry', () => ({ getChat: flaky }), 3_100)).toBe(
-      'Mobile Release'
-    )
-
-    // Feishu DM: resolves ownerName, bot member name, or seen person; never returns open_id or generic fallback.
     const stateStore = new LarkStateStore(':memory:')
     stateStore.recordSeenPerson('cli_app', 'ou_seen', 'Mei Lin', 1_000)
     const bot = makeTestBot({
@@ -227,6 +245,57 @@ describe('connector conversation place naming', () => {
       ownerName: 'Lin Wei',
       updatedAt: '2026-01-01T00:00:00.000Z'
     }
+    const namer = createLarkPlaceNamer(
+      new Map([['cli_app', app]]),
+      new Map([['cli_app', { getChat }]]),
+      stateStore,
+      { getBots: () => [bot], now: () => clock }
+    )
+
+    const [g1, g2] = await Promise.all([
+      namer.resolve('cli_app:omt_1', { kind: 'channel', id: 'oc_group_1' }),
+      namer.resolve('cli_app:omt_1', { kind: 'channel', id: 'oc_group_1' })
+    ])
+    expect(g1).toBe('Platform Infra')
+    expect(g2).toBe('Platform Infra')
+    expect(getChat).toHaveBeenCalledTimes(1)
+    clock = 2_000
+    expect(await namer.resolve('cli_app:omt_1', { kind: 'channel', id: 'oc_group_1' })).toBe(
+      'Platform Infra'
+    )
+    expect(getChat).toHaveBeenCalledTimes(1)
+    expect(await namer.resolve('cli_app:omt_2', { kind: 'channel', id: 'oc_missing' })).toBeNull()
+
+    // Failing REST call is cached for 5 min so retries wait until the negative TTL expires.
+    const flaky = vi
+      .fn<() => Promise<{ chatId: string; name: string } | null>>()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ chatId: 'oc_retry', name: 'Mobile Release' })
+    const retryNamer = createLarkPlaceNamer(
+      new Map([['cli_app', app]]),
+      new Map([['cli_app', { getChat: flaky }]]),
+      stateStore,
+      { getBots: () => [bot], now: () => clock }
+    )
+    clock = 3_000
+    expect(
+      await retryNamer.resolve('cli_app:omt_3', { kind: 'channel', id: 'oc_retry' })
+    ).toBeNull()
+    clock = 60_000
+    expect(
+      await retryNamer.resolve('cli_app:omt_3', { kind: 'channel', id: 'oc_retry' })
+    ).toBeNull()
+    expect(flaky).toHaveBeenCalledTimes(1)
+    clock = 3_000 + 5 * 60_000
+    expect(await retryNamer.resolve('cli_app:omt_3', { kind: 'channel', id: 'oc_retry' })).toBe(
+      'Mobile Release'
+    )
+    expect(flaky).toHaveBeenCalledTimes(2)
+
+    // Feishu DM: resolves ownerName, bot member name, or seen person; never returns open_id or generic fallback.
+    expect(
+      await namer.resolve('cli_app:omt_dm', { kind: 'direct_message', id: 'oc_dm' }, 'ou_owner')
+    ).toBe('Lin Wei')
     expect(findLarkPersonName('cli_app', 'ou_owner', { app, bots: [bot], stateStore })).toBe(
       'Lin Wei'
     )

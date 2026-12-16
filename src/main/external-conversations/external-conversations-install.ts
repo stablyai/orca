@@ -82,7 +82,7 @@ export function installExternalConversations(
     telegramHost?: {
       repliesFilled(): void
     } | null
-    larkHost?: { repliesFilled(): void; resolvePlaceName?: LarkPlaceNameResolver } | null
+    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -213,7 +213,7 @@ function connectorReplyOutbox(
   runtime: {
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void; resolvePlaceName?: LarkPlaceNameResolver } | null
+    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal

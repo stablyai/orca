@@ -1,13 +1,12 @@
 // Local actor display-name resolution (no extra Lark scopes) and owner-pairing completion.
 import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { PlaceNameCache } from '../external-conversations/external-conversation-place'
 import type { LarkAppCredential } from './lark-credential-store'
-import type { LarkAppRuntimeState, LarkOwnerPairedMetadata } from './lark-host-service-types'
+import type { LarkOwnerPairedMetadata } from './lark-host-service-types'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
-import type { LarkWsManager } from './lark-ws-manager'
 
 /** Finds a person's display name from local metadata/member/seen data; null if unknown (never a raw open_id). */
 export function findLarkPersonName(
@@ -53,137 +52,53 @@ export function resolveLarkActorName(
   )
 }
 
-const LARK_CHAT_NAME_TTL_MS = 10 * 60_000
-const LARK_CHAT_NAME_CACHE_MAX = 500
-
-/** Caches group chat names from the Lark REST client with in-flight deduplication; errors are not cached. */
-export class LarkChatNameCache {
-  private readonly entries = new Map<string, { name: string; at: number }>()
-  private readonly inFlight = new Map<string, Promise<string | null>>()
-
-  resolve(
-    appId: string,
-    chatId: string,
-    getClient: () => Pick<LarkRestClient, 'getChat'> | null,
-    now = Date.now()
-  ): Promise<string | null> {
-    const key = `${appId}:${chatId}`
-    const cached = this.entries.get(key)
-    if (cached && now - cached.at < LARK_CHAT_NAME_TTL_MS) {
-      return Promise.resolve(cached.name)
-    }
-    const existing = this.inFlight.get(key)
-    if (existing) {
-      return existing
-    }
-    const client = getClient()
-    if (!client) {
-      return Promise.resolve(null)
-    }
-    const pending = client
-      .getChat(chatId)
-      .then((chat) => {
-        const name = chat?.name.trim()
-        if (!name || name === chatId) {
-          return null
-        }
-        this.entries.delete(key)
-        this.entries.set(key, { name, at: now })
-        while (this.entries.size > LARK_CHAT_NAME_CACHE_MAX) {
-          const oldest = this.entries.keys().next().value
-          if (oldest === undefined) {
-            break
+/** Resolves Feishu/Lark conversation place names (groups via shared TTL cache, DMs from local metadata). */
+export function createLarkPlaceNamer(
+  appsCache: ReadonlyMap<string, LarkAppCredential>,
+  clients: ReadonlyMap<string, Pick<LarkRestClient, 'getChat'>>,
+  stateStore: LarkStateStore,
+  deps: { getBots: () => readonly Bot[]; now?: () => number }
+) {
+  const cache = new PlaceNameCache()
+  return {
+    resolve: (
+      externalId: string,
+      place: ConnectorAsker['place'],
+      senderOpenId?: string
+    ): Promise<string | null> => {
+      const appId = parseLarkConversationExternalId(externalId)?.appId
+      if (!appId) {
+        return Promise.resolve(null)
+      }
+      if (place.kind === 'direct_message') {
+        return Promise.resolve(
+          senderOpenId
+            ? findLarkPersonName(appId, senderOpenId, {
+                app: appsCache.get(appId),
+                bots: deps.getBots(),
+                stateStore
+              })
+            : null
+        )
+      }
+      return cache.resolve(
+        `${appId}:${place.id}`,
+        () => {
+          const client = clients.get(appId)
+          if (!client) {
+            return null
           }
-          this.entries.delete(oldest)
-        }
-        return name
-      })
-      .catch(() => null)
-      .finally(() => {
-        if (this.inFlight.get(key) === pending) {
-          this.inFlight.delete(key)
-        }
-      })
-    this.inFlight.set(key, pending)
-    return pending
-  }
-
-  clearApp(appId: string): void {
-    const prefix = `${appId}:`
-    for (const key of this.entries.keys()) {
-      if (key.startsWith(prefix)) {
-        this.entries.delete(key)
-      }
-    }
-    for (const key of this.inFlight.keys()) {
-      if (key.startsWith(prefix)) {
-        this.inFlight.delete(key)
-      }
-    }
-  }
-
-  clear(): void {
-    this.entries.clear()
-    this.inFlight.clear()
-  }
-}
-
-/** Resolves a Feishu/Lark conversation's place name (group via cached REST, DM via local metadata). */
-export function resolveLarkPlaceName(
-  externalId: string,
-  place: ConnectorAsker['place'],
-  senderOpenId: string | undefined,
-  ctx: {
-    appsCache: ReadonlyMap<string, LarkAppCredential>
-    clients: ReadonlyMap<string, Pick<LarkRestClient, 'getChat'>>
-    getBots: () => readonly Bot[]
-    stateStore: LarkStateStore
-    chatNames: LarkChatNameCache
-    now?: () => number
-  }
-): Promise<string | null> {
-  const appId = parseLarkConversationExternalId(externalId)?.appId
-  if (!appId) {
-    return Promise.resolve(null)
-  }
-  if (place.kind === 'direct_message') {
-    return Promise.resolve(
-      senderOpenId
-        ? findLarkPersonName(appId, senderOpenId, {
-            app: ctx.appsCache.get(appId),
-            bots: ctx.getBots(),
-            stateStore: ctx.stateStore
+          return client.getChat(place.id).then((chat) => {
+            const name = chat?.name.trim()
+            return name && name !== place.id ? name : null
           })
-        : null
-    )
+        },
+        deps.now?.()
+      )
+    },
+    clearApp: (appId: string): void => cache.clearPrefix(`${appId}:`),
+    clear: (): void => cache.clear()
   }
-  return ctx.chatNames.resolve(appId, place.id, () => ctx.clients.get(appId) ?? null, ctx.now?.())
-}
-
-export function buildLarkAppRuntimeStates(
-  stored: readonly LarkAppCredential[],
-  ctx: {
-    stateStore: LarkStateStore
-    wsManager: LarkWsManager
-    clients: ReadonlyMap<string, LarkRestClient>
-    router: LarkRouter
-  }
-): LarkAppRuntimeState[] {
-  return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
-    const last = ctx.stateStore.getLastInboundMessageAt(meta.appId)
-    const wsState = ctx.wsManager.getConnectionState(meta.appId)
-    const wsFailureReason =
-      wsState === 'failed' ? ctx.wsManager.getFailureReason(meta.appId) : undefined
-    return {
-      ...meta,
-      wsState,
-      ...(wsFailureReason ? { wsFailureReason } : {}),
-      wsHistory: ctx.wsManager.getConnectionHistory(meta.appId),
-      apiErrors: ctx.clients.get(meta.appId)?.lastErrors() ?? [],
-      ...(!meta.ownerOpenId ? { pairingCode: ctx.router.ensurePairingCode(meta.appId) } : {}),
-      ...(last !== undefined ? { lastInboundMessageAt: last } : {})
-    }
-  })
 }
 
 export async function completeLarkOwnerPairing(

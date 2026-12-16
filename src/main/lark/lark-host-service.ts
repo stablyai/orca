@@ -5,13 +5,10 @@ import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import {
-  buildLarkAppRuntimeStates,
   completeLarkOwnerPairing,
-  LarkChatNameCache,
-  resolveLarkActorName,
-  resolveLarkPlaceName
+  createLarkPlaceNamer,
+  resolveLarkActorName
 } from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
@@ -35,6 +32,7 @@ export class LarkHostService {
   readonly wsManager: LarkWsManager
   readonly router: LarkRouter
   readonly bridge: LarkBridge
+  readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
   private readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
   private readonly appsCache = new Map<string, LarkAppCredential>()
@@ -42,7 +40,6 @@ export class LarkHostService {
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
   private readonly approvalRecheckAt = new Map<string, number>()
-  private readonly chatNames = new LarkChatNameCache()
   private stateLoaded = false
   private started = false
   private closed = false
@@ -55,6 +52,7 @@ export class LarkHostService {
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
+    this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -238,14 +236,6 @@ export class LarkHostService {
     return this.deps.domainOverride
   }
   getRestClient = (appId: string): LarkRestClient | null => this.clients.get(appId) ?? null
-  resolvePlaceName = (id: string, place: ConnectorAsker['place'], openId?: string) =>
-    resolveLarkPlaceName(id, place, openId, {
-      ...this.deps,
-      appsCache: this.appsCache,
-      clients: this.clients,
-      stateStore: this.stateStore,
-      chatNames: this.chatNames
-    })
 
   async updateAppMetadata(
     appId: string,
@@ -267,11 +257,20 @@ export class LarkHostService {
     const stored = botId
       ? await this.credentialStore.getAppsForBot(botId)
       : await this.credentialStore.listApps()
-    return buildLarkAppRuntimeStates(stored, {
-      stateStore: this.stateStore,
-      wsManager: this.wsManager,
-      clients: this.clients,
-      router: this.router
+    return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
+      const last = this.stateStore.getLastInboundMessageAt(meta.appId)
+      const wsState = this.wsManager.getConnectionState(meta.appId)
+      const wsFailureReason =
+        wsState === 'failed' ? this.wsManager.getFailureReason(meta.appId) : undefined
+      return {
+        ...meta,
+        wsState,
+        ...(wsFailureReason ? { wsFailureReason } : {}),
+        wsHistory: this.wsManager.getConnectionHistory(meta.appId),
+        apiErrors: this.clients.get(meta.appId)?.lastErrors() ?? [],
+        ...(!meta.ownerOpenId ? { pairingCode: this.router.ensurePairingCode(meta.appId) } : {}),
+        ...(last !== undefined ? { lastInboundMessageAt: last } : {})
+      }
     })
   }
 
@@ -287,7 +286,7 @@ export class LarkHostService {
     this.wsManager.disconnectApp(appId)
     this.appsCache.delete(appId)
     this.clients.delete(appId)
-    this.chatNames.clearApp(appId)
+    this.placeNames.clearApp(appId)
     this.router.clearAppMemory(appId)
     this.bridge.clearApp(appId)
   }
@@ -316,6 +315,6 @@ export class LarkHostService {
     this.bridge.stopWatching()
     this.appsCache.clear()
     this.clients.clear()
-    this.chatNames.clear()
+    this.placeNames.clear()
   }
 }

@@ -184,7 +184,6 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
       const asker = {
         userId: generation,
-        name: sender,
         role: 'owner' as const,
         text,
         place: { kind: 'direct_message' as const, id: account },
