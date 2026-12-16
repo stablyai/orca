@@ -1,4 +1,5 @@
 // npm's age settings refuse versions newer than they allow, so an npm update can fail on a new release.
+// Read once npm has refused a release for its date, so the setting named is the one that did it.
 
 import { runProcess } from '@orca/process-host'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -7,7 +8,7 @@ import { englishTranslate } from '../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { resolveWindowsCommand } from '../windows/windows-command-paths'
 
-// Read only after a failed update, so a slow npm delays its failure view by at most this.
+// Read only after npm refused a release for its date, so a slow npm delays that failure view by at most this.
 const NPM_CONFIG_READ_MS = 5_000
 
 type NpmAgeGate = { days: number | null; date: string | null }
@@ -57,8 +58,8 @@ export async function readNpmAgeGate(
 }
 
 /**
- * Names the npm age setting that may have refused the update's release, in this host's UI language as
- * the failure view's other notes are; empty when none is set.
+ * Names the npm age setting that refused the update's release and what lifts it, in this host's UI
+ * language as the failure view's other notes are; empty when npm names none.
  */
 export function npmAgeGateNote(agent: AgentCliUpdateAgent, gate: NpmAgeGate | null): string {
   if (!gate) {
@@ -69,19 +70,19 @@ export function npmAgeGateNote(agent: AgentCliUpdateAgent, gate: NpmAgeGate | nu
   if (gate.days !== null && gate.date !== null) {
     return translate(
       'agentCliUpdate.npmMinReleaseAgeAndBefore',
-      'Your npm config sets min-release-age={{days}} and before={{date}}, which block versions published in the last {{days}} days or after that date, depending on which one npm applies; the latest {{agent}} release may be too new.',
+      'Your npm config sets min-release-age={{days}} and before={{date}}. npm applies one of them, and the latest {{agent}} release is newer than it allows. Update again once it is old enough, or change those settings.',
       values
     )
   }
   return gate.days !== null
     ? translate(
         'agentCliUpdate.npmMinReleaseAge',
-        'Your npm config sets min-release-age={{days}}, which blocks versions published in the last {{days}} days; the latest {{agent}} release may be too new.',
+        'Your npm config sets min-release-age={{days}}, the number of days a version must be out before npm installs it, and the latest {{agent}} release is newer than that. Update again once it is old enough, or change that setting.',
         values
       )
     : translate(
         'agentCliUpdate.npmBefore',
-        'Your npm config sets before={{date}}, which blocks versions published after that date; the latest {{agent}} release may be too new.',
+        'Your npm config sets before={{date}}, so npm only installs versions published before that date, and the latest {{agent}} release is newer. Change that setting to update.',
         values
       )
 }
