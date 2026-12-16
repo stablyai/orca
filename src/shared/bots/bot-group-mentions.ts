@@ -45,6 +45,14 @@ const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const blank = (span: string) => ' '.repeat(span.length)
 
+// One reused list per `@`: a longer name resets it, a tie appends.
+function putCandidate(list: string[] | undefined, id: string, reset: boolean): string[] {
+  const candidates = list ?? []
+  candidates.length = reset ? 0 : candidates.length
+  candidates.push(id)
+  return candidates
+}
+
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
 export function botGroupMentions(
@@ -67,8 +75,7 @@ export function botGroupMentions(
     let longestSpelled = 0
     let strongLength = -1
     let gluedLength = -1
-    let strong: string[] | undefined
-    let glued: string[] | undefined
+    let strong: string[] | undefined, glued: string[] | undefined
     for (const bot of members) {
       const { length } = bot.name
       if (rest.slice(1, 1 + length).toLocaleLowerCase() !== bot.name.toLocaleLowerCase()) {
@@ -76,15 +83,12 @@ export function botGroupMentions(
       }
       longestSpelled = Math.max(longestSpelled, length)
       const after = rest.slice(1 + length)
-      if (nameEnd.test(after)) {
-        if (length > strongLength) {
-          strongLength = length
-          strong = [bot.id]
-        } else if (length === strongLength) {
-          strong?.push(bot.id)
-        }
+      // A shorter separated name falls through but is shorter than `longestSpelled` too.
+      if (nameEnd.test(after) && length >= strongLength) {
+        strong = putCandidate(strong, bot.id, length > strongLength)
+        strongLength = length
       } else if (length >= longestSpelled && GLUED_END.test(after)) {
-        glued = length > gluedLength ? [bot.id] : glued?.concat(bot.id)
+        glued = putCandidate(glued, bot.id, length > gluedLength)
         gluedLength = length
       }
     }

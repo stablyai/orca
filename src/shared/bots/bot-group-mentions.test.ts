@@ -125,6 +125,7 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     [['Sage'], '@Sage，看一下', ['Sage'], ['Sage']],
     [['Sage'], '@Sage。', ['Sage'], ['Sage']],
     [['Sage', 'Sage봇'], '@Sage봇에게', ['Sage봇'], ['Sage봇']],
+    [['Sage', 'sage'], '@Sage에게', 'groupMentionAmbiguous', []],
     [['리뷰어'], '@리뷰어님', ['리뷰어'], ['리뷰어']],
     [['小助手'], '@小助手你好', ['小助手'], ['小助手']],
     [['Sage', 'Bob'], '@everyone에게', ['Bob', 'Sage'], []],
