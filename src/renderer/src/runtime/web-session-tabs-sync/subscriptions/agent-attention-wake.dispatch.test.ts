@@ -1,6 +1,6 @@
 // One Stop on a remote pane is one banner while the window is minimized, through the real hook-lane
-// notifier: a done the window saw live is not re-announced by the wake's inventory, and a host
-// restating the announced end without its agent on the woken stream is no second alert (#70636).
+// notifier: a done the window saw live is not re-announced by the wake's inventory, and the host's
+// restatement adding the reply and verdict on the woken stream refreshes that one banner (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -48,7 +48,7 @@ vi.mock('../inventory/load-initial', () => ({ loadInitialWebSessionTabs: () => {
 type Dispatched = {
   paneKey?: string
   terminalTitle?: string
-  agentStatusSnapshot?: { state: string }
+  agentStatusSnapshot?: { state: string; agentType?: string; lastAssistantMessage?: string }
   onDispatchResult?: (result: unknown) => void
 }
 const dispatch = vi.hoisted(() =>
@@ -189,13 +189,6 @@ function doneAt(at: number) {
   } as const
 }
 
-function withoutAgent(
-  tab: RuntimeMobileSessionTerminalClientTab
-): RuntimeMobileSessionTerminalClientTab {
-  const { agentType: _agent, ...agentStatus } = tab.agentStatus!
-  return { ...tab, agentStatus }
-}
-
 const titles = (): (string | undefined)[] =>
   dispatch.mock.calls.map(([, event]) => event.terminalTitle)
 
@@ -242,24 +235,38 @@ describe('one Stop is one banner while the window is minimized', () => {
     dispose()
   })
 
-  it.each([
-    ['inside', 100],
-    ['after', 2_000]
-  ])(
-    'a woken stream restating the end without its agent %s the quiet window is no second alert',
-    async (_when, delayMs) => {
-      const dispose = await workingThenHidden()
-      await vi.advanceTimersByTimeAsync(500)
-      await hostRaisesAttention()
-      const woken = mirrorStreams()[1]!
-      inventory(woken, 2, surface(DONE))
-      await vi.advanceTimersByTimeAsync(delayMs)
-      liveUpdate(woken, 3, withoutAgent(surface({ ...DONE, updatedAt: TURN_END + 500 })))
-      await vi.advanceTimersByTimeAsync(30_000)
-      expect(titles()).toEqual(['claude'])
-      dispose()
+  it("the host's restatement adding the reply and a failed verdict refreshes the one banner", async () => {
+    const dispose = await workingThenHidden()
+    await vi.advanceTimersByTimeAsync(500)
+    await hostRaisesAttention()
+    const woken = mirrorStreams()[1]!
+    const { lastAssistantMessage: _text, ...bareDone } = DONE
+    inventory(woken, 2, surface(bareDone))
+    await vi.advanceTimersByTimeAsync(100)
+    const mainAgent = {
+      state: 'done' as const,
+      outcome: 'failure' as const,
+      stateStartedAt: TURN_END
     }
-  )
+    liveUpdate(
+      woken,
+      3,
+      surface({
+        ...bareDone,
+        updatedAt: TURN_END + 500,
+        lastAssistantMessage: 'The build failed.',
+        mainAgent
+      })
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(titles()).toEqual(['claude'])
+    expect(dispatch.mock.calls[0]![1].agentStatusSnapshot).toMatchObject({
+      agentType: 'claude',
+      lastAssistantMessage: 'The build failed.',
+      mainAgent
+    })
+    dispose()
+  })
 
   it('a woken stream still announces a turn that ends while it is held', async () => {
     const dispose = await workingThenHidden()

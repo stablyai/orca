@@ -163,13 +163,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             ]
           },
           recovered,
-          event.type !== 'updated' || replayed
-            ? false
-            : // Why: a woken stream's changes announce only edges unlike the prior row; a host
-              // restatement of an announced end (one missing its agent, say) is no second alert.
-              args.wakeHiddenSinceMs !== undefined
-              ? { wakeHiddenSinceMs: args.wakeHiddenSinceMs }
-              : true
+          event.type === 'updated' && !replayed
         )
         coordinator.recordSnapshot(environmentId, recovered, receivedFrame, runtimeId)
       } else {
