@@ -190,11 +190,12 @@ export class XcodeDeviceInteraction {
       }
       throw new EmulatorError('emulator_error', `Xcode ${name} failed: ${text}`)
     }
-    if (response.structuredContent && typeof response.structuredContent === 'object') {
-      return response.structuredContent as Record<string, unknown>
+    if (isRecord(response.structuredContent)) {
+      return response.structuredContent
     }
     try {
-      return JSON.parse(text) as Record<string, unknown>
+      const parsed: unknown = JSON.parse(text)
+      return isRecord(parsed) ? parsed : { message: text }
     } catch {
       return { message: text }
     }
@@ -241,6 +242,10 @@ async function openMcpBridge(): Promise<Client> {
   const client = new Client({ name: 'orca', version: '1.0.0' })
   await client.connect(transport)
   return client
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function stringField(result: Record<string, unknown>, field: string): string {
