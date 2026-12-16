@@ -1,3 +1,5 @@
+import { readCodexStateDbBackfillPendingStateOffMain } from '../../codex/history/index/codex-state-db-off-main'
+import { resolveCodexHostProxyPlan } from '../../rate-limits/providers/codex/codex-rpc-proxy-env'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
@@ -28,10 +30,40 @@ export async function readKeyringAuthKind(
     return existing
   }
   const signal = AbortSignal.timeout(ACCOUNT_TIMEOUT_MS)
-  const probe = withCodexHomeProcessLock(key, async (): Promise<AuthKind> => {
+  const probe = probeAccount(home, key, networkProxySettings, signal)
+  const result = waitForPromiseWithSignal(probe, signal).catch(() => undefined)
+  pending.set(key, result)
+  try {
+    return await result
+  } finally {
+    pending.delete(key)
+  }
+}
+
+async function probeAccount(
+  home: string,
+  key: string,
+  networkProxySettings: NetworkProxySettings | undefined,
+  signal: AbortSignal
+): Promise<AuthKind> {
+  const plan = await resolveCodexHostProxyPlan(
+    { ...process.env, CODEX_HOME: home },
+    networkProxySettings,
+    signal
+  )
+  const route = plan.attempts[0]
+  if (!route || signal.aborted) {
+    return undefined
+  }
+  return withCodexHomeProcessLock(key, async (): Promise<AuthKind> => {
+    signal.throwIfAborted()
+    // A short-lived app-server must not claim the session index rebuild.
+    if ((await readCodexStateDbBackfillPendingStateOffMain(home)) === 'pending') {
+      return undefined
+    }
     signal.throwIfAborted()
     const reply = await runCodexAppServerProbe(
-      { codexHomePath: home, networkProxySettings, signal, rpcTimeoutMs: ACCOUNT_TIMEOUT_MS },
+      { codexHomePath: home, envOverride: route.env, signal, rpcTimeoutMs: ACCOUNT_TIMEOUT_MS },
       (ctx) =>
         runCodexAppServerRequest({
           ...ctx,
@@ -54,11 +86,4 @@ export async function readKeyringAuthKind(
         return undefined
     }
   })
-  const result = waitForPromiseWithSignal(probe, signal).catch(() => undefined)
-  pending.set(key, result)
-  try {
-    return await result
-  } finally {
-    pending.delete(key)
-  }
 }
