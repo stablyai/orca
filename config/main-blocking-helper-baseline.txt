@@ -840,8 +840,9 @@
 2 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
 14 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
-20 src/main/orcad/instance-lock/orcad-instance-lock.ts
+23 src/main/orcad/instance-lock/orcad-instance-lock.ts # one-shot orcad start: lock acquisition is synchronous by design; +3 for the ended-PID-namespace reclaim (WSL distro restarted by wsl --terminate)
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
+2 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start: /proc namespace scan and WSL check, only for a same-boot lock from another PID namespace
 2 src/main/orcad/instance-lock/orcad-lock-holder-locality.ts
 7 src/main/orcad/instance-lock/orcad-process-start-time.ts
 12 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
