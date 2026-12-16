@@ -171,7 +171,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       (context.staged
         ? resolveStagedWebRuntimeBrowserTabGroupId(context.staged, args.worktreeId)
         : undefined) ??
-      context.stagedGroupId ??
+      (args.split ? context.stagedGroupId : undefined) ??
       resolveWebRuntimeBrowserClientTargetGroupId(args)
     try {
       await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {

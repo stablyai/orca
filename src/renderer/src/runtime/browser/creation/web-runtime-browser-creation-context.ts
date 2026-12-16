@@ -93,7 +93,7 @@ export type WebRuntimeBrowserCreationContext = {
   createdPageId: string | null
   createAttempted: boolean
   staged: StagedWebRuntimeBrowserTab | null
-  /** Group created or used when staging the placeholder; kept if staging is later rehomed. */
+  /** Split group created when staging a split placeholder; kept if staging is later rehomed. */
   stagedGroupId?: string
   /** Ends the placeholder's drawn hold; runs once the create settled, whatever its outcome. */
   releaseDrawn?: () => void
@@ -178,7 +178,7 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
     clientHosted: context.expectsClientHosting,
     frameDrawn: context.frameDrawn
   })
-  context.stagedGroupId = context.staged?.groupId
+  context.stagedGroupId = args.split ? context.staged?.groupId : undefined
   const placementGroupId =
     args.clientTargetGroupId ?? (args.split ? context.staged?.groupId : undefined)
   if (placementGroupId) {

@@ -190,10 +190,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
             canBrowse ||
             hasHeadlessCommands ||
             canHostClientPages) &&
+          // Sidecar/external browser engines strip groupSplit; advertise only where every tabCreate path honors it.
           (capability !== BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY ||
             canBrowse ||
-            hasHeadlessCommands ||
-            canHostClientPages) &&
+            (canHostClientPages && !hasHeadlessCommands)) &&
           (capability !== BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY ||
             supportsFloatingWorkspaceBrowser) &&
           // Nested-runtime E2E exercises legacy transport without maintaining an old binary.

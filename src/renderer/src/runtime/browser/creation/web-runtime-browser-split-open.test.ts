@@ -263,4 +263,151 @@ describe('paired web link split open', () => {
       match: null
     })
   })
+
+  it('applies the stagedGroupId fallback only to split creates on session-mirror hosts', async () => {
+    const OTHER_GROUP_ID = 'group-other'
+    const seedTwoPaneMirrorHost = () => {
+      seedWorkspace(
+        [BROWSER_HEADLESS_RUNTIME_CAPABILITY, BROWSER_SCREENCAST_RUNTIME_CAPABILITY],
+        false
+      )
+      const state = useAppStore.getState()
+      useAppStore.setState({
+        groupsByWorktree: {
+          [WT]: [
+            ...(state.groupsByWorktree[WT] ?? []),
+            {
+              id: OTHER_GROUP_ID,
+              worktreeId: WT,
+              activeTabId: 'tab-other',
+              tabOrder: ['tab-other'],
+              recentTabIds: ['tab-other']
+            }
+          ]
+        },
+        layoutByWorktree: {
+          [WT]: {
+            type: 'split',
+            direction: 'horizontal',
+            ratio: 0.5,
+            first: { type: 'leaf', groupId: SOURCE_GROUP_ID },
+            second: { type: 'leaf', groupId: OTHER_GROUP_ID }
+          }
+        },
+        unifiedTabsByWorktree: {
+          [WT]: [
+            ...(state.unifiedTabsByWorktree[WT] ?? []),
+            {
+              id: 'tab-other',
+              entityId: 'chat-2',
+              groupId: OTHER_GROUP_ID,
+              worktreeId: WT,
+              executionHostId: HOST_ID,
+              contentType: 'terminal',
+              label: 'Other Pane',
+              customLabel: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 2
+            }
+          ]
+        }
+      })
+    }
+    const mirrorHostMintedPageInOtherGroup = (remotePageId: string) => {
+      const created = useAppStore.getState().createBrowserTab(WT, 'https://example.test/mirrored', {
+        activate: false,
+        browserPageId: remotePageId,
+        browserRuntimeEnvironmentId: ENV,
+        executionHostId: HOST_ID,
+        targetGroupId: OTHER_GROUP_ID
+      })
+      const localPageId = useAppStore.getState().browserPagesByWorkspace[created.id]?.[0]?.id
+      if (!localPageId) {
+        throw new Error('expected mirrored local page')
+      }
+      useAppStore.getState().setRemoteBrowserPageHandle(localPageId, {
+        environmentId: ENV,
+        remotePageId
+      })
+      return { workspaceId: created.id, localPageId }
+    }
+
+    // Plain create without targetGroupId: rehoming discards staging, and any mirrored pane counts.
+    seedTwoPaneMirrorHost()
+    callRuntimeEnv.mockImplementation(async (req: { method?: string }) => {
+      if (req.method === 'browser.tabCreate') {
+        mirrorHostMintedPageInOtherGroup('host-minted-plain')
+        return { ok: true, result: { browserPageId: 'host-minted-plain' } }
+      }
+      if (req.method === 'session.tabs.list') {
+        return { ok: false, error: { code: 'timeout', message: 'refresh failed' } }
+      }
+      return { ok: true, result: { closed: true } }
+    })
+    await expect(
+      createWebRuntimeSessionBrowserTabOnHost(
+        {
+          worktreeId: WT,
+          environmentId: ENV,
+          url: 'https://example.test/plain',
+          placementPreference: 'server'
+        },
+        ENV
+      )
+    ).resolves.toBe(true)
+    expect(callRuntimeEnv.mock.calls.some(([req]) => req?.method === 'browser.tabClose')).toBe(
+      false
+    )
+
+    // Split create: rehoming discards staging, yet the staged split group remains the expected group.
+    callRuntimeEnv.mockClear()
+    seedTwoPaneMirrorHost()
+    let mirroredSplit: { workspaceId: string; localPageId: string } | null = null
+    let closed = false
+    callRuntimeEnv.mockImplementation(async (req: { method?: string }) => {
+      if (req.method === 'browser.tabCreate') {
+        mirroredSplit = mirrorHostMintedPageInOtherGroup('host-minted-split')
+        return { ok: true, result: { browserPageId: 'host-minted-split' } }
+      }
+      if (req.method === 'browser.tabClose') {
+        closed = true
+        if (mirroredSplit) {
+          useAppStore.getState().removeRemoteBrowserPageHandle(mirroredSplit.localPageId)
+          useAppStore.getState().closeBrowserTab(mirroredSplit.workspaceId, { reason: 'cleanup' })
+        }
+        return { ok: true, result: { closed: true } }
+      }
+      if (req.method === 'session.tabs.list') {
+        return closed
+          ? {
+              ok: true,
+              result: {
+                worktree: WT,
+                publicationEpoch: 'epoch-1',
+                snapshotVersion: 2,
+                activeGroupId: null,
+                activeTabId: null,
+                activeTabType: null,
+                tabs: []
+              }
+            }
+          : { ok: false, error: { code: 'timeout', message: 'refresh failed' } }
+      }
+      return { ok: true, result: {} }
+    })
+    await expect(
+      createWebRuntimeSessionBrowserTabOnHost(
+        {
+          worktreeId: WT,
+          environmentId: ENV,
+          url: 'https://example.test/split',
+          placementPreference: 'server',
+          split: { sourceGroupId: SOURCE_GROUP_ID, splitDirection: 'right', activate: false }
+        },
+        ENV
+      )
+    ).resolves.toBe(false)
+    expect(callRuntimeEnv.mock.calls.some(([req]) => req?.method === 'browser.tabClose')).toBe(true)
+  })
 })
