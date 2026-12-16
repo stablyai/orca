@@ -9,6 +9,7 @@ import {
 import { codexApprovalItem } from '../../../../codex/structured/prompts/codex-structured-prompt-items'
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
+  CODEX_FILE_CHANGE_APPROVAL_METHOD,
   CODEX_MCP_ELICITATION_METHOD,
   CodexPromptRegistry
 } from '../../../../codex/structured/prompts/codex-prompt-registry'
@@ -152,6 +153,18 @@ describe('worker approval session relay', () => {
     })
     expect(openPayload(fallback).allowForSession).toBeUndefined()
     expect(workerApprovalOption(fallback.options, 'allowForSession')).toBeNull()
+
+    // File-change approvals with grantRoot put the granted directory in description, which relay omits.
+    const withGrantRoot = codexApprovalItem({
+      method: CODEX_FILE_CHANGE_APPROVAL_METHOD,
+      params: {
+        grantRoot: '/repo',
+        availableDecisions: ['accept', 'acceptForSession', 'decline']
+      },
+      detail: 'edit README.md'
+    })
+    expect(openPayload(withGrantRoot).allowForSession).toBeUndefined()
+    expect(workerApprovalOption(withGrantRoot.options, 'allowForSession')).toBeNull()
   })
 
   it('omits allowForSession when no v1 allow/deny action exists', () => {

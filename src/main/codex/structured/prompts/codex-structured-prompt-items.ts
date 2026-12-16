@@ -83,7 +83,10 @@ function boundPromptOptionText(value: string): string {
 }
 
 /** Older providers omit availableDecisions; fall back to all supported decisions. */
-export function codexApprovalOptions(params: unknown): AgentJournalPromptOption[] {
+export function codexApprovalOptions(
+  params: unknown,
+  allowSessionRelay = true
+): AgentJournalPromptOption[] {
   const available = readParams(params).availableDecisions
   const offered = Array.isArray(available)
     ? available.filter((decision): decision is CodexApprovalDecision =>
@@ -91,7 +94,9 @@ export function codexApprovalOptions(params: unknown): AgentJournalPromptOption[
       )
     : []
   const decisions = offered.length > 0 ? offered : CODEX_APPROVAL_DECISIONS
-  return decisions.map((decision) => codexApprovalOption(decision, offered.length > 0))
+  return decisions.map((decision) =>
+    codexApprovalOption(decision, allowSessionRelay && offered.length > 0)
+  )
 }
 
 export function codexApprovalItem(input: {
@@ -115,7 +120,8 @@ export function codexApprovalItem(input: {
       detail: boundNullablePromptText(
         codexFileChangeApprovalDetail(params.changes) ?? input.detail
       ),
-      options: codexApprovalOptions(input.params),
+      // Relayed worker approval cards do not carry description, so do not relay session-wide grantRoot writes.
+      options: codexApprovalOptions(input.params, !grantRoot),
       resolution: { ...PENDING }
     }
   }
