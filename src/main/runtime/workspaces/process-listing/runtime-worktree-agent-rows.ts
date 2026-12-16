@@ -189,7 +189,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
     // As the window clears: only a settled turn, hidden until a newer turn passes the cutoff.
     if (marks && row.state === 'done') {
       row.clearable = true
-      if (!isAgentTurnUnread(turn, marks.activityClearedAtByPaneKey[row.paneKey])) {
+      // Only an actual Clear hides it: nothing new to read is not a Clear.
+      const clearedAt = marks.activityClearedAtByPaneKey[row.paneKey]
+      if (clearedAt !== undefined && !isAgentTurnUnread(turn, clearedAt)) {
         row.cleared = true
       }
     }

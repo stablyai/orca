@@ -190,7 +190,11 @@ describe('worktree.ps rows with no desktop window', () => {
   })
 
   it('keeps a session-boundary idle at the turn it displaced, so a fresh session is not unread', () => {
-    expect(windowlessRow('done', {}, { attentionTurnAt: 0 }).unread).toBe(false)
+    expect(windowlessRow('done', {}, { attentionTurnAt: 0 })).toMatchObject({
+      unread: false,
+      clearable: true,
+      cleared: undefined
+    })
     expect(windowlessRow('done', { read: 500 }, { attentionTurnAt: 700 }).unread).toBe(true)
     expect(windowlessRow('done', { cleared: 800 }, { attentionTurnAt: 700 }).cleared).toBe(true)
   })
