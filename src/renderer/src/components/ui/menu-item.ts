@@ -75,6 +75,10 @@ export const menuIndicatorItemVariants = cva(
 export const MENU_ITEM_INDICATOR_CLASS =
   'pointer-events-none absolute left-2.5 flex size-3.5 items-center justify-center'
 
+/** A check column reserved at the row's end, so trailing text keeps one right edge. */
+export const MENU_TRAILING_INDICATOR_CLASS =
+  'order-last flex size-3.5 shrink-0 items-center justify-center text-muted-foreground'
+
 export const menuSubTriggerVariants = cva([ROW_BASE, 'data-[inset]:pl-8', ROW_ICON], {
   variants: {
     // Density precedes variant so the chip and launch rows' own padding wins the merge.

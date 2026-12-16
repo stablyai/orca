@@ -47,7 +47,7 @@ export function formatUiRelativeTimeFromDate(
   return formatUiRelativeTime(date.getTime() - Date.now(), intlLocale)
 }
 
-type NarrowTimeUnit = 'second' | 'minute' | 'hour' | 'day'
+type NarrowTimeUnit = 'second' | 'minute' | 'hour' | 'day' | 'year'
 
 let narrowRelativeCache: { locale: string; formatter: Intl.RelativeTimeFormat } | null = null
 const narrowDurationCache = new Map<string, Intl.NumberFormat>()

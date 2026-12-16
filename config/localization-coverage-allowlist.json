@@ -468,5 +468,13 @@
     "dynamic": false,
     "count": 1,
     "reason": "Shape of a Telegram bot token, not prose."
+  },
+  {
+    "filePath": "src/renderer/src/components/right-sidebar/source-control/panel/source-control-header-fixture-layout.tsx",
+    "reason": "Dev-only component fixture helper; never in a production build."
+  },
+  {
+    "filePath": "src/renderer/src/components/right-sidebar/source-control/panel/source-control-header-fixture-panel.tsx",
+    "reason": "Dev-only component fixture helper; never in a production build."
   }
 ]
