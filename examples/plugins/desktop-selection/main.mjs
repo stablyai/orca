@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto'
 
+const draftLifetimeMs = 30_000
+
 export default function activate(orca) {
   const pending = new Map()
 
   function discard(id) {
     clearTimeout(pending.get(id)?.timer)
     pending.delete(id)
+  }
+
+  function liveDraft(id) {
+    const draft = pending.get(id)
+    if (draft && Date.now() >= draft.expiresAt) {
+      discard(id)
+      return
+    }
+    return draft
   }
 
   function isDraft(panel) {
@@ -17,7 +28,11 @@ export default function activate(orca) {
       return null
     }
     let available = null
-    for (const [id, draft] of pending) {
+    for (const id of pending.keys()) {
+      const draft = liveDraft(id)
+      if (!draft) {
+        continue
+      }
       if (draft.recipient === panel.id) {
         return { id, targeted: true }
       }
@@ -29,7 +44,7 @@ export default function activate(orca) {
   })
 
   orca.panels.handle('draft.read', ({ id }, { panel, signal }) => {
-    const draft = pending.get(id)
+    const draft = liveDraft(id)
     if (!draft || !isDraft(panel) || signal.aborted) {
       return null
     }
@@ -64,7 +79,7 @@ export default function activate(orca) {
       return 'Use Desktop… to recover a failed preview.'
     }
     for (const id of [...pending.keys()].toReversed()) {
-      const instanceId = pending.get(id)?.recipient
+      const instanceId = liveDraft(id)?.recipient
       if (!instanceId) {
         continue
       }
@@ -72,7 +87,7 @@ export default function activate(orca) {
       if (!failed) {
         continue
       }
-      const current = () => !signal.aborted && pending.get(id)?.recipient === instanceId
+      const current = () => !signal.aborted && liveDraft(id)?.recipient === instanceId
       if (!current()) {
         return
       }
@@ -96,16 +111,27 @@ export default function activate(orca) {
     if (!support.pick) {
       return 'Open Selection draft in the sidebar to type a report.'
     }
-    const selection = await orca.host.call('desktop.pick', { activation }, { signal })
+    let selection = await orca.host.call('desktop.pick', { activation }, { signal })
     if (selection.kind === 'cancelled' || signal.aborted) {
       return
     }
-    const recipient = support.floatingPanel ? await openPreview(activation, signal) : undefined
-    if (signal.aborted) {
-      return
-    }
     const id = randomUUID()
-    pending.set(id, { selection, recipient, timer: setTimeout(() => discard(id), 30_000) })
-    orca.panels.post('draft.available', null, { panel: recipient })
+    const expiresAt = Date.now() + draftLifetimeMs
+    const timer = setTimeout(() => {
+      selection = undefined
+      pending.delete(id)
+    }, draftLifetimeMs)
+    try {
+      const recipient = support.floatingPanel ? await openPreview(activation, signal) : undefined
+      if (!selection || signal.aborted || Date.now() >= expiresAt) {
+        return
+      }
+      pending.set(id, { selection, recipient, expiresAt, timer })
+      orca.panels.post('draft.available', null, { panel: recipient })
+    } finally {
+      if (!pending.has(id)) {
+        clearTimeout(timer)
+      }
+    }
   })
 }
