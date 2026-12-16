@@ -49,6 +49,11 @@ export class PtyStartupReplyDelivery {
     return this.expectedEchoes.length > 0
   }
 
+  /** A BEL immediately after a reply can be readline echoing into a sequence left open before that write. */
+  hasReplyWrittenAt(rawStartSeq: number): boolean {
+    return this.expectedEchoes.some((expected) => expected.earliestRawSeq === rawStartSeq)
+  }
+
   /** Write and arm echo shapes now; false means the write threw, so the return value reflects completed synchronous work. */
   answer(reply: string, source: PtyReplySource = 'relayed'): boolean {
     if (this.closed) {

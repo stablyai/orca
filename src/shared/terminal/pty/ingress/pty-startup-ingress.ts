@@ -39,7 +39,7 @@ export class PtyStartupIngress {
   private readonly torn = new PtyIngressTornHolds(
     (kind) => this.enqueue({ kind }),
     (span) => this.emit(span, false),
-    () => !this.askerWait.waiting && this.colorQueries.insideOsc
+    () => !this.askerWait.waiting && this.colorQueries.canFinishTitleOrColorQuery
   )
   private rawHighWater = 0
   private deadlineTimer: ReturnType<typeof setTimeout> | null = null
@@ -203,7 +203,7 @@ export class PtyStartupIngress {
           if (match.offset > 0) {
             this.processQuerySpan(slicePtyIngressSourceSpan(input, 0, match.offset))
           }
-          if (!this.torn.holdEchoUnlessQuery(tail, this.scope)) {
+          if (!this.torn.holdEchoUnlessQuery(tail, this.scope, this.delivery)) {
             this.processQuerySpan(tail)
           }
           return

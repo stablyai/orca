@@ -1,5 +1,6 @@
 import { PtyIngressHeldSpan } from './pty-ingress-held-span'
 import { parsePtyStartupQuery, type PtyStartupQueryScope } from './pty-startup-query'
+import type { PtyStartupReplyDelivery } from './pty-startup-reply-delivery'
 import {
   combinePtyIngressSourceSpans,
   slicePtyIngressSourceSpan,
@@ -20,13 +21,17 @@ export class PtyIngressTornHolds {
   constructor(
     onExpire: (kind: 'release-query' | 'release-echo') => void,
     private readonly emitRaw: (span: PtyIngressSourceSpan) => void,
-    private readonly canFinishOsc: () => boolean
+    private readonly canFinishTitleOrColorQuery: () => boolean
   ) {
     this.query = new PtyIngressHeldSpan(ECHO_CONTINUATION_HOLD_MS, () => onExpire('release-query'))
     this.echo = new PtyIngressHeldSpan(ECHO_CONTINUATION_HOLD_MS, () => onExpire('release-echo'))
   }
 
-  holdEchoUnlessQuery(tail: PtyIngressSourceSpan, scope: PtyStartupQueryScope): boolean {
+  holdEchoUnlessQuery(
+    tail: PtyIngressSourceSpan,
+    scope: PtyStartupQueryScope,
+    delivery: PtyStartupReplyDelivery
+  ): boolean {
     // A BEL-led readline echo can also complete a real query (#12112).
     if (this.query.span) {
       const resolved = combinePtyIngressSourceSpans(this.query.span, tail)
@@ -36,7 +41,11 @@ export class PtyIngressTornHolds {
       this.releaseQuery()
     }
     this.echo.hold(tail)
-    if (tail.data === '\x07' && this.canFinishOsc()) {
+    if (
+      tail.data === '\x07' &&
+      this.canFinishTitleOrColorQuery() &&
+      !delivery.hasReplyWrittenAt(tail.rawStartSeq)
+    ) {
       // Keep the BEL in the matcher so a split readline echo still disappears.
       this.emitRaw(tail)
       this.forwardedBelStart = tail.rawStartSeq
