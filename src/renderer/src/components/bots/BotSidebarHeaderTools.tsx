@@ -13,7 +13,7 @@ export function BotSidebarHeaderTools({
   onToggleSearch,
   showSearch = true
 }: {
-  entries: readonly HostedEntry[]
+  entries: readonly (HostedEntry & { id: string })[]
   searchOpen: boolean
   searchButtonRef: React.Ref<HTMLButtonElement>
   onToggleSearch: () => void
