@@ -50,10 +50,11 @@ process.stdin.on('data', async chunk => {
       const rules = savedRules()
       rules[sessionId] = {
         concise: systemPrompt.includes('Owner prefers concise answers.'),
+        detailed: systemPrompt.includes('Owner prefers detailed answers.'),
         example: systemPrompt.includes('Include one concrete example.')
       }
       fs.writeFileSync(rulesFile, JSON.stringify(rules))
-      record({ method: 'session/new-readback', cwd: process.cwd(), receivedOwnerRules: systemPrompt.includes('Owner prefers concise answers.') && systemPrompt.includes('Include one concrete example.') })
+      record({ method: 'session/new-readback', cwd: process.cwd(), receivedOwnerRules: systemPrompt.includes('Owner prefers detailed answers.') && systemPrompt.includes('Include one concrete example.') })
       emit({ jsonrpc: '2.0', id, result: {
         sessionId,
         configOptions: [
@@ -65,7 +66,7 @@ process.stdin.on('data', async chunk => {
     } else if (method === 'session/prompt') {
       const text = JSON.stringify(params)
       const review = text.includes('Review the owner-authored chat messages below')
-      record({ method: 'session/prompt-classification', sessionId: params.sessionId, knownSessions: Object.keys(savedRules()), review, ownerPreferenceSeen: text.includes('I prefer concise answers.'), examplePreferenceSeen: text.includes('Always include one concrete example.') })
+      record({ method: 'session/prompt-classification', sessionId: params.sessionId, knownSessions: Object.keys(savedRules()), review, ownerPreferenceSeen: text.includes('I prefer concise answers.'), correctionPreferenceSeen: /use detailed answers instead of concise ones/i.test(text), examplePreferenceSeen: /always include one concrete example/i.test(text) })
       const reviewGate = process.env.ORCA_E2E_FAKE_ACP_GATE
       if (review && reviewGate && fs.existsSync(reviewGate)) {
         record({ method: 'review-held' })
@@ -76,16 +77,23 @@ process.stdin.on('data', async chunk => {
         })
       }
       const concise = text.includes('I prefer concise answers.')
-      const example = text.includes('Always include one concrete example.')
+      const correction = text.includes('use detailed answers instead of concise ones')
+      const example = /always include one concrete example/i.test(text)
       const response = review
-        ? JSON.stringify({ guidance: [
-            ...(concise ? ['Owner prefers concise answers.'] : []),
-            ...(example ? ['Include one concrete example.'] : [])
-          ] })
+        ? JSON.stringify(correction
+          ? {
+              guidance: ['Include one concrete example.'],
+              replacements: [{ from: 'Owner prefers concise answers.', to: 'Owner prefers detailed answers.' }]
+            }
+          : { guidance: [...(concise ? ['Owner prefers concise answers.'] : []), ...(example ? ['Include one concrete example.'] : [])] })
         : (() => {
             const rules = savedRules()[params.sessionId] ?? {}
-            return rules.concise && rules.example
-              ? 'I will keep replies concise and include one concrete example.'
+            return rules.detailed && rules.example
+              ? 'I will use detailed answers and include one concrete example.'
+              : rules.detailed
+                ? 'I will use detailed answers.'
+                : rules.concise && rules.example
+                  ? 'I will keep replies concise and include one concrete example.'
               : rules.concise
                 ? 'I will keep replies concise.'
                 : 'Synthetic provider received the owner message.'
@@ -330,7 +338,9 @@ test('native × close reviews owner side chats once per new input, then loads gu
     focus: true
   })
   await expect(orcaPage.getByRole('button', { name: /^Close tab / }).last()).toBeVisible()
-  await composer.fill('Always include one concrete example.')
+  await composer.fill(
+    'Correction: please use detailed answers instead of concise ones. Also always include one concrete example.'
+  )
   await composer.press('Enter')
   await expect(
     orcaPage.getByText('Synthetic provider received the owner message.', { exact: true })
@@ -340,7 +350,8 @@ test('native × close reviews owner side chats once per new input, then loads gu
     .poll(() => readFileSync(soulPath, 'utf8'))
     .toContain('- Include one concrete example.')
   const soulAfterSecondClose = readFileSync(soulPath, 'utf8')
-  expect(soulAfterSecondClose).toContain('- Owner prefers concise answers.')
+  expect(soulAfterSecondClose).toContain('- Owner prefers detailed answers.')
+  expect(soulAfterSecondClose).not.toContain('- Owner prefers concise answers.')
   await runtimeCall(orcaPage, 'agentSession.close', { sessionId: sourceSessionId })
   await expect.poll(() => readFileSync(soulPath, 'utf8')).toBe(soulAfterSecondClose)
 
@@ -360,7 +371,7 @@ test('native × close reviews owner side chats once per new input, then loads gu
   await composer.fill('How should you reply?')
   await composer.press('Enter')
   await expect(
-    orcaPage.getByText('I will keep replies concise and include one concrete example.', {
+    orcaPage.getByText('I will use detailed answers and include one concrete example.', {
       exact: true
     })
   ).toBeVisible({
@@ -386,6 +397,7 @@ test('native × close reviews owner side chats once per new input, then loads gu
       (entry) =>
         entry.method === 'session/prompt-classification' &&
         entry.review === true &&
+        entry.correctionPreferenceSeen === true &&
         entry.examplePreferenceSeen === true
     )
   ).toBe(true)

@@ -1,4 +1,5 @@
 // What a bot's looks found, and what the owner did with it. Pure: the store persists it.
+import type { BotCloseReviewState } from './bot-close-review-state'
 import type { BotTidyUpState } from './bot-memory-tidy-up'
 import { randomUUID } from 'node:crypto'
 import { containsSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
@@ -57,10 +58,7 @@ export type BotLookState = BackgroundRuns & {
   /** When the owner last saw Up next; suggestions made after it count as new. */
   seenAt?: number
   tidyUp?: BotTidyUpState
-  closeReviews?: ({ sourceSessionId: string; sessionId: string; startedAt: number } & {
-    inputVersion?: string
-    settled?: boolean
-  })[]
+  closeReviews?: BotCloseReviewState[]
 }
 
 /** `key` is the suggestion's key (see `suggestionKey`); absent in a record from before links keyed it. */

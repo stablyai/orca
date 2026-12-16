@@ -82,6 +82,7 @@ const BotLookSchema = lazyZodSchema(() =>
           sessionId: z.string(),
           startedAt: z.number(),
           inputVersion: z.string().max(64).optional(),
+          status: z.enum(['pending', 'completed', 'failed']).optional(),
           settled: z.boolean().optional()
         })
       )
@@ -173,18 +174,22 @@ export class BotLookAroundStore {
   ): boolean {
     return this.update(botId, (state) => {
       const reviews = state.closeReviews ?? []
-      const existing = reviews.find((review) => review.sourceSessionId === sourceSessionId)
+      const existing = reviews.filter((review) => review.sourceSessionId === sourceSessionId)
+      const status = (review: (typeof reviews)[number]) =>
+        review.status ?? (review.settled === true ? 'completed' : 'pending')
       if (
-        existing?.inputVersion === inputVersion ||
-        (existing && existing.inputVersion !== undefined && existing.settled !== true)
+        existing.some(
+          (review) => review.inputVersion === inputVersion && status(review) === 'completed'
+        )
       ) {
         return { state, result: false }
       }
-      const retained = reviews.filter((review) => review.sourceSessionId !== sourceSessionId)
-      if (!existing && retained.length >= MAX_CLOSE_REVIEW_RESERVATIONS) {
-        const oldestSettled = retained.findIndex(
-          (review) => review.settled === true || review.inputVersion === undefined
-        )
+      if (existing.some((review) => status(review) === 'pending')) {
+        return { state, result: false }
+      }
+      const retained = [...reviews]
+      if (retained.length >= MAX_CLOSE_REVIEW_RESERVATIONS) {
+        const oldestSettled = retained.findIndex((review) => status(review) !== 'pending')
         if (oldestSettled === -1) {
           return { state, result: false }
         }
@@ -195,7 +200,7 @@ export class BotLookAroundStore {
           ...state,
           closeReviews: [
             ...retained,
-            { sourceSessionId, sessionId, startedAt, inputVersion, settled: false }
+            { sourceSessionId, sessionId, startedAt, inputVersion, status: 'pending' }
           ]
         },
         result: true
@@ -203,18 +208,19 @@ export class BotLookAroundStore {
     })
   }
 
-  settleCloseReview(botId: string, sourceSessionId: string, inputVersion: string): void {
+  finishCloseReview(botId: string, sessionId: string, status: 'completed' | 'failed'): void {
     this.update(botId, (state) => {
       const reviews = state.closeReviews ?? []
-      const index = reviews.findIndex(
-        (review) =>
-          review.sourceSessionId === sourceSessionId && review.inputVersion === inputVersion
-      )
-      if (index === -1 || reviews[index]?.settled === true) {
+      const index = reviews.findIndex((review) => review.sessionId === sessionId)
+      if (
+        index === -1 ||
+        (reviews[index]?.status ?? (reviews[index]?.settled ? 'completed' : 'pending')) !==
+          'pending'
+      ) {
         return { state, result: undefined }
       }
       const next = [...reviews]
-      next[index] = { ...next[index]!, settled: true }
+      next[index] = { ...next[index]!, status, settled: status === 'completed' }
       return { state: { ...state, closeReviews: next }, result: undefined }
     })
   }
