@@ -70,7 +70,8 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
     hasVisibleOutput: message.blocks.some(
       (block) =>
         isNativeChatAskCall(block) ||
-        (block.type === 'tool-call' && block.mcpApp !== undefined) ||
+        (block.type === 'tool-call' && (block.mcpApp !== undefined || block.state === 'failed')) ||
+        (block.type === 'tool-result' && block.isError === true) ||
         block.type === 'background-task' ||
         block.type === 'subagent-group' ||
         (message.role === 'system' &&
@@ -205,7 +206,7 @@ export function nativeChatQuietTurns(
     if (facts.hasTools) {
       usedTools.add(key)
     }
-    if (facts.hasVisibleOutput) {
+    if (facts.hasVisibleOutput || message.orcaNotice === 'bot-created') {
       notSilentToolOnly.add(key)
     }
     if (facts.reply === 'marker') {

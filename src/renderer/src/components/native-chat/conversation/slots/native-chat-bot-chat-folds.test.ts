@@ -688,6 +688,57 @@ it('folds a bot-chat wait turn that ran only tools with no text, while keeping v
   })
   expect(shape(sysErrorSlots)).toEqual(['fold:m1,m2', 'w-err', 'sys-err'])
 
+  // Failed tool calls or error tool results keep a marker-less turn out even with a success verdict.
+  const failedCall: NativeChatMessage = {
+    ...row('t-call-fail', 'assistant', ''),
+    blocks: [
+      {
+        type: 'tool-call',
+        name: 'Bash',
+        input: { command: 'exit 1' },
+        callId: 'c-fail',
+        state: 'failed'
+      }
+    ]
+  }
+  const failedCallSlots = buildNativeChatTranscriptSlots({
+    ...slotInput([mail('m1'), mail('m2'), waitOver('w-tf', 'r-tf'), failedCall]),
+    turnKeys: ['m1', 'm2', 'w-tf', 'w-tf'],
+    turnStatuses: { active: null, completedByTurn: { 'w-tf': SUCCEEDED } }
+  })
+  expect(shape(failedCallSlots)).toEqual(['fold:m1,m2', 'w-tf'])
+  expect(failedCallSlots[1]?.kind === 'message' && failedCallSlots[1].status).toEqual(SUCCEEDED)
+
+  const errorResultCall: NativeChatMessage = {
+    ...row('t-res-err', 'assistant', ''),
+    blocks: [
+      {
+        type: 'tool-call',
+        name: 'Bash',
+        input: { command: 'exit 1' },
+        callId: 'c-res',
+        state: 'completed'
+      },
+      { type: 'tool-result', callId: 'c-res', output: 'boom', isError: true }
+    ]
+  }
+  const errorResultSlots = buildNativeChatTranscriptSlots({
+    ...slotInput([mail('m1'), mail('m2'), waitOver('w-re', 'r-re'), errorResultCall]),
+    turnKeys: ['m1', 'm2', 'w-re', 'w-re'],
+    turnStatuses: { active: null, completedByTurn: { 'w-re': SUCCEEDED } }
+  })
+  expect(shape(errorResultSlots)).toEqual(['fold:m1,m2', 'w-re'])
+  expect(errorResultSlots[1]?.kind === 'message' && errorResultSlots[1].status).toEqual(SUCCEEDED)
+
+  // A brand-new chat's first turn that only ran tools keeps its turn bar (matching nativeChatBotIntroTurn).
+  const kickoff = row('intro', 'user', '', { orcaNotice: 'bot-created' })
+  const kickoffSlots = buildNativeChatTranscriptSlots({
+    ...slotInput([kickoff, toolOnly('t-import')]),
+    turnKeys: ['intro', 'intro'],
+    turnStatuses: { active: null, completedByTurn: { intro: SUCCEEDED } }
+  })
+  expect(kickoffSlots[0]?.kind === 'message' && kickoffSlots[0].status).toEqual(SUCCEEDED)
+
   const prSlots = buildNativeChatTranscriptSlots({
     ...slotInput([
       mail('m1'),

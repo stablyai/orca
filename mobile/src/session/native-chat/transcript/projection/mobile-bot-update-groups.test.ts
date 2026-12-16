@@ -192,6 +192,47 @@ describe('mobileBotUpdateGroups', () => {
       0
     )
 
+    // Failed tool call and brand-new kickoff turn stay non-quiet even in bot chat.
+    const failedTool: NativeChatMessage = {
+      ...toolOnly,
+      id: 't-err',
+      blocks: [
+        {
+          type: 'tool-call',
+          name: 'Bash',
+          input: { command: 'exit 1' },
+          callId: 't-err',
+          state: 'failed'
+        }
+      ]
+    }
+    expect(
+      mobileNativeChatQuietTurns(
+        [waitOver('w-rec', 'r-rec'), failedTool],
+        ['w-rec', 'w-rec'],
+        completed,
+        new Map(),
+        true
+      ).turns.size
+    ).toBe(0)
+    const kickoff: NativeChatMessage = {
+      id: 'intro',
+      role: 'user',
+      source: 'transcript',
+      timestamp: 1,
+      blocks: [{ type: 'text', text: '' }],
+      orcaNotice: 'bot-created'
+    }
+    expect(
+      mobileNativeChatQuietTurns(
+        [kickoff, toolOnly],
+        ['intro', 'intro'],
+        { intro: completed['w-rec'] },
+        new Map(),
+        true
+      ).turns.size
+    ).toBe(0)
+
     // Bot chat treats tool-only success as quiet, merges the earlier start failure, and folds the recovered run.
     const quiet = mobileNativeChatQuietTurns(raw, turnKeys, completed, new Map(), true)
     expect([...quiet.turns]).toEqual(['w-rec'])
