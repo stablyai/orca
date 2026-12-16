@@ -241,7 +241,9 @@
         "terminalControlledHint": "터미널 인터페이스 설정을 따릅니다.",
         "terminalControlledTooltip": "터미널 모양에 맞추는 중입니다. 변경하려면 터미널 모양에 맞추기를 끄세요.",
         "fontKeywordTypeface": "서체",
-        "fontKeywordTypography": "타이포그래피"
+        "fontKeywordTypography": "타이포그래피",
+        "briefActivity": "방해 요소 줄이기",
+        "briefActivityDescription": "에이전트가 작업하는 동안 짧은 상태 메시지를 표시합니다. 질문과 승인 요청은 계속 표시됩니다."
       },
       "editorTheme": {
         "light": "밝은 편집기 테마",
@@ -35477,6 +35479,20 @@
       "hostStopped": "{{host}}이(가) 중지되었습니다. 이 포워딩을 사용하려면 {{machine}}에서 시작하세요.",
       "hostAsleep": "{{host}}이(가) 절전 상태입니다. 깨우면 이 포워딩이 다시 작동합니다. 깨우려면 해당 호스트에서 터미널을 여세요.",
       "hostNeedsUpdate": "이 포워딩이 작동하려면 {{machine}}에서 {{host}}을(를) 업데이트해야 합니다."
+    }
+  },
+  "chat": {
+    "briefActivity": {
+      "step": "작업 단계를 진행하는 중…",
+      "review": "결과를 확인하는 중…",
+      "plan": "계획을 업데이트하는 중…",
+      "reply": "답변을 준비하는 중…",
+      "search": "웹을 검색하는 중…",
+      "edit": "파일을 편집하는 중…",
+      "coordinate": "다른 에이전트에게 확인하는 중…",
+      "think": "요청을 검토하는 중…",
+      "read": "파일을 읽는 중…",
+      "find": "파일을 검색하는 중…"
     }
   }
 }

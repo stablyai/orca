@@ -241,7 +241,9 @@
         "sharper": "更清晰",
         "terminalControlledHint": "由终端界面设置",
         "terminalControlledTooltip": "正在匹配终端外观，要更改此项，请关闭“匹配终端外观”",
-        "resetKeyword": "重置"
+        "resetKeyword": "重置",
+        "briefActivity": "减少干扰",
+        "briefActivityDescription": "智能体工作时仅显示一行简短状态。问题和审批请求仍会显示。"
       },
       "editorTheme": {
         "light": "浅色编辑器主题",
@@ -35477,6 +35479,20 @@
       "hostStopped": "{{host}} 已停止。请在 {{machine}} 上启动它以使用这些转发。",
       "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
+    }
+  },
+  "chat": {
+    "briefActivity": {
+      "step": "正在执行步骤…",
+      "review": "正在检查结果…",
+      "plan": "正在更新计划…",
+      "reply": "正在准备回复…",
+      "search": "正在搜索网页…",
+      "edit": "正在编辑文件…",
+      "coordinate": "正在咨询其他智能体…",
+      "think": "正在思考请求…",
+      "read": "正在读取文件…",
+      "find": "正在搜索文件…"
     }
   }
 }

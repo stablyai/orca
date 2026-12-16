@@ -1288,7 +1288,9 @@
         "softer": "更柔和",
         "sharper": "更清晰",
         "terminalControlledHint": "由終端機介面設定。",
-        "terminalControlledTooltip": "目前與終端機介面一致。若要變更此項，請關閉「與終端機介面一致」。"
+        "terminalControlledTooltip": "目前與終端機介面一致。若要變更此項，請關閉「與終端機介面一致」。",
+        "briefActivity": "減少干擾",
+        "briefActivityDescription": "代理程式工作時只顯示一行簡短狀態。問題和核准請求仍會顯示。"
       },
       "editorTheme": {
         "light": "淺色編輯器主題",
@@ -35477,6 +35479,20 @@
       "hostStopped": "{{host}} 已停止。請在 {{machine}} 上啟動它以使用這些轉送。",
       "hostAsleep": "{{host}} 已休眠。喚醒後，這些轉送將恢復正常：在其上開啟終端機即可喚醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，這些轉送才能正常運作。"
+    }
+  },
+  "chat": {
+    "briefActivity": {
+      "step": "正在執行步驟…",
+      "review": "正在檢查結果…",
+      "plan": "正在更新計畫…",
+      "reply": "正在準備回覆…",
+      "search": "正在搜尋網頁…",
+      "edit": "正在編輯檔案…",
+      "coordinate": "正在詢問其他代理程式…",
+      "think": "正在思考請求…",
+      "read": "正在讀取檔案…",
+      "find": "正在搜尋檔案…"
     }
   }
 }

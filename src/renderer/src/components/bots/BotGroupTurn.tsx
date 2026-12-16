@@ -1,3 +1,4 @@
+import { useBotGroupActivity } from './use-bot-group-activity'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
@@ -228,7 +229,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   })
   useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : scope.messages, replyBot)
   const subagentOpen = scope.agentId !== null
-  const scopeMessages = scope.messages
+  const activity = useBotGroupActivity(scope, turn.operationId, working, projection.receipts)
+  const scopeMessages = activity.messages
   const subagentHeads = scope.heads
   const expandedKeys = useMemo(
     () => (expanded ? new Set([turn.operationId]) : new Set<string>()),
@@ -346,7 +348,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           <NativeChatWorkingStatus
             bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
             {...status}
-            pendingLabel={pendingLabel}
+            pendingLabel={pendingLabel ?? activity.label}
             workedSeconds={
               membershipEnded || waiting || rejection || savedEnded ? 0 : status.workedSeconds
             }

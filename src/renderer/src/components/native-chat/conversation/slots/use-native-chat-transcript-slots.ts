@@ -55,6 +55,7 @@ export function useNativeChatTranscriptSlots({
     tailRow: 'awaiting-input' | 'activity' | null
     thinking: boolean
     stopping?: boolean
+    brief?: boolean
     activityText?: string | null
     retry?: AgentSessionTurnRetryActivity | null
     waitingFor?: string | null
@@ -165,15 +166,15 @@ export function useNativeChatTranscriptSlots({
     timedRows
   } = input
   const {
-    tailRow,
     thinking,
     stopping = false,
     activityText,
+    brief,
     retry = null,
     waitingFor,
     delivering
   } = line
-  const draws = tailRow === 'activity'
+  const draws = line.tailRow === 'activity'
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
@@ -193,7 +194,9 @@ export function useNativeChatTranscriptSlots({
   )
   // Only depend on live messages when the activity line actually discloses live reasoning, so prose streaming frames keep liveLine referentially stable.
   const liveReasoningMessages =
-    draws && thinking && !stopping && retry === null && liveTurnHasRows ? messages : NO_ROWS
+    draws && thinking && !brief && !stopping && retry === null && liveTurnHasRows
+      ? messages
+      : NO_ROWS
   const liveLine = useMemo(
     () =>
       nativeChatLiveLine({
@@ -240,7 +243,7 @@ export function useNativeChatTranscriptSlots({
       turnKeys,
       liveTurnKey,
       receipts,
-      turnStatuses,
+      turnStatuses: brief && turnStatuses.active ? { ...turnStatuses, active: null } : turnStatuses,
       turnDiffs,
       openedPullRequests,
       expandedTurnKeys,
@@ -261,6 +264,7 @@ export function useNativeChatTranscriptSlots({
       timedRows: botChat ? timedRows : undefined
     }),
     [
+      brief,
       botAnswers,
       botChat,
       unfoldedForFind,

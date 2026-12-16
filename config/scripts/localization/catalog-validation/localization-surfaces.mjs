@@ -80,6 +80,14 @@ export const LOCALIZATION_SURFACES = {
         'agent-session-usage-account-label.ts'
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'row-content',
+        'native-chat-brief-activity.ts'
+      ),
       REPORTED_SKILL_COPY,
       path.join(
         'src',
@@ -146,6 +154,14 @@ export const LOCALIZATION_SURFACES = {
         'agent-session-usage-account-label.ts'
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'row-content',
+        'native-chat-brief-activity.ts'
+      ),
       REPORTED_SKILL_COPY,
       path.join(
         'src',

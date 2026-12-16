@@ -22,6 +22,7 @@ export type NativeChatTextSettings = {
   size: number
   font: NativeChatFont
   lineSpacing: NativeChatLineSpacing
+  briefActivity?: boolean
 }
 
 export const NATIVE_CHAT_TEXT_SIZE_MIN = 11
@@ -81,6 +82,9 @@ function parseSettings(raw: string | null): StoredSettings | null {
     settings: {
       size: typeof size === 'number' ? clampNativeChatTextSize(size) : fallback.size,
       font: font ?? fallback.font,
+      ...('briefActivity' in parsed && parsed.briefActivity === true
+        ? { briefActivity: true }
+        : {}),
       lineSpacing:
         lineSpacing === 'compact' || lineSpacing === 'default' || lineSpacing === 'relaxed'
           ? lineSpacing
@@ -111,6 +115,7 @@ function adopt(settings: NativeChatTextSettings | null): void {
     snapshot.stored === stored &&
     held.size === next.size &&
     held.font === next.font &&
+    held.briefActivity === next.briefActivity &&
     held.lineSpacing === next.lineSpacing
   ) {
     return
@@ -171,11 +176,13 @@ const hydration = reloadNativeChatTextSettings().then(() => {
 
 function serialize(settings: NativeChatTextSettings, font: NativeChatFont | null): string {
   const { size, lineSpacing } = settings
-  return JSON.stringify(
-    font === null
-      ? { size, lineSpacing, v: SETTINGS_VERSION }
-      : { size, font, lineSpacing, v: SETTINGS_VERSION }
-  )
+  return JSON.stringify({
+    size,
+    ...(font === null ? {} : { font }),
+    lineSpacing,
+    ...(settings.briefActivity ? { briefActivity: true } : {}),
+    v: SETTINGS_VERSION
+  })
 }
 
 function persist(

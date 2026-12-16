@@ -1633,6 +1633,18 @@
       "approveActionTitle": "Approuver cette action ?",
       "allowToolCallTitle": "Autoriser cet appel d’outil ?"
     },
+    "briefActivity": {
+      "step": "Étape en cours…",
+      "review": "Vérification des résultats…",
+      "plan": "Mise à jour du plan…",
+      "reply": "Préparation de la réponse…",
+      "search": "Recherche sur le Web…",
+      "edit": "Modification des fichiers…",
+      "coordinate": "Consultation d’un autre agent…",
+      "think": "Réflexion en cours…",
+      "read": "Lecture des fichiers…",
+      "find": "Recherche dans les fichiers…"
+    },
     "harnessSwitch": {
       "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
       "queuedMessageSwitchesTo": "Le message en file d’attente fait passer le chat à {{agent}}",
@@ -5022,7 +5034,10 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Par défaut",
       "spacingRelaxed": "Aéré",
-      "reset": "Réinitialiser les paramètres du texte"
+      "layout": "Mise en page",
+      "resetAppearance": "Réinitialiser l’apparence du chat",
+      "briefActivity": "Moins de distractions",
+      "briefActivityDescription": "Affiche un bref état pendant que l’agent travaille. Les questions et demandes d’approbation restent visibles."
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Impossible de charger les paramètres de réception. Rouvrez cet écran pour réessayer.",

@@ -1288,7 +1288,9 @@
         "sharper": "Schärfer",
         "terminalControlledHint": "Durch die Terminal-Oberfläche festgelegt.",
         "terminalControlledTooltip": "An die Terminal-Oberfläche angepasst. Zum Ändern „An Terminal-Oberfläche anpassen“ deaktivieren.",
-        "resetKeyword": "zurücksetzen"
+        "resetKeyword": "zurücksetzen",
+        "briefActivity": "Weniger Ablenkungen",
+        "briefActivityDescription": "Zeigt einen kurzen Status, während der Agent arbeitet. Fragen und Genehmigungsanfragen bleiben sichtbar."
       },
       "editorTheme": {
         "light": "Helles Editor-Design",
@@ -35474,6 +35476,20 @@
       "hostStopped": "{{host}} ist gestoppt. Starte den Host auf {{machine}}, um diese Weiterleitungen zu nutzen.",
       "hostAsleep": "{{host}} befindet sich im Ruhezustand. Diese Weiterleitungen funktionieren wieder, sobald er aufgeweckt wird: Öffne ein Terminal darauf, um ihn aufzuwecken.",
       "hostNeedsUpdate": "{{host}} benötigt ein Update auf {{machine}}, bevor diese Weiterleitungen funktionieren."
+    }
+  },
+  "chat": {
+    "briefActivity": {
+      "step": "Arbeitsschritt läuft…",
+      "review": "Ergebnisse werden geprüft…",
+      "plan": "Plan wird aktualisiert…",
+      "reply": "Antwort wird vorbereitet…",
+      "search": "Web wird durchsucht…",
+      "edit": "Dateien werden bearbeitet…",
+      "coordinate": "Rücksprache mit einem anderen Agenten…",
+      "think": "Anfrage wird durchdacht…",
+      "read": "Dateien werden gelesen…",
+      "find": "Dateien werden durchsucht…"
     }
   }
 }

@@ -1,3 +1,4 @@
+import { useMobileBotGroupBriefActivity } from './use-mobile-bot-group-brief-activity'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -8,7 +9,6 @@ import { MobileNativeChatItemSourceContext } from '../session/native-chat/transc
 import { useMobileNativeChatMessageDetail } from '../session/native-chat/transcript/projection/use-mobile-native-chat-message-detail'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { Reply, Square } from 'lucide-react-native'
-import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
@@ -218,10 +218,7 @@ export function MobileBotGroupTurn({
     [items]
   )
   const fullContent = useMobileNativeChatMessageDetail(rawMessages, source)
-  const messages = useMemo(
-    () => foldMobileNativeChatMessages(fullContent.messages, turn.agent),
-    [fullContent.messages, turn.agent]
-  )
+  const { messages, label } = useMobileBotGroupBriefActivity(fullContent.messages, turn, working)
   const visuals = useMobileNativeChatVisualRenderer(source)
   const itemSource = useMemo(
     () => ({ ...source, messageDetail: fullContent.detail }),
@@ -308,7 +305,7 @@ export function MobileBotGroupTurn({
             {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
             <View style={styles.turn}>
               <MobileNativeChatTurnStatus
-                pendingLabel={header.pendingLabel}
+                pendingLabel={header.pendingLabel ?? label}
                 startedAt={clock?.startedAt ?? null}
                 workedSeconds={header.workedSeconds}
                 verdict={header.verdict}

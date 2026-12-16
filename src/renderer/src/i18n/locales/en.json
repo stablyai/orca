@@ -1302,7 +1302,9 @@
         "softer": "Softer",
         "sharper": "Sharper",
         "terminalControlledHint": "Set by terminal interface.",
-        "terminalControlledTooltip": "Matching your terminal interface. Turn off Match terminal interface to change this."
+        "terminalControlledTooltip": "Matching your terminal interface. Turn off Match terminal interface to change this.",
+        "briefActivity": "Fewer distractions",
+        "briefActivityDescription": "Show one short status while the agent works. Questions and approvals still appear."
       },
       "editorTheme": {
         "light": "Light editor theme",
@@ -35521,6 +35523,20 @@
       "hostStopped": "{{host}} is stopped. Start it on {{machine}} to use these forwards.",
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
+    }
+  },
+  "chat": {
+    "briefActivity": {
+      "step": "Working on a step…",
+      "review": "Reviewing the results…",
+      "plan": "Updating the plan…",
+      "reply": "Preparing a reply…",
+      "search": "Searching the web…",
+      "edit": "Editing files…",
+      "coordinate": "Checking with another agent…",
+      "think": "Thinking it through…",
+      "read": "Reading files…",
+      "find": "Searching files…"
     }
   }
 }
