@@ -22,6 +22,7 @@ import {
   noteWindowsWebglContextLoss
 } from './terminal-webgl-auto-policy'
 import { presentPaneViewport } from './pane-viewport-present'
+import { clearDomPrewarmOwnership } from './pane-webgl-prewarm'
 import {
   clearPaneWebglContextLossForRetry,
   rebuildAttachedWebgl,
@@ -120,7 +121,7 @@ export function finishHiddenPanePrewarm(manager: PrewarmManager, keepLeased: boo
     pane.webglAttachmentDeferred = true
     setWebglPaneSuspended(pane.terminal, true)
     if (!pane.webglAddon) {
-      disposeWebgl(pane, { detachDomRenderer: true })
+      disposeWebgl(pane, { detachDomRenderer: clearDomPrewarmOwnership(pane) })
     }
   })
   if (!keepLeased) {
@@ -211,6 +212,9 @@ export function preparePanesForVisibleLayout(
 ): void {
   releaseHiddenWebglRetention(retentionOwner)
   forEachPane((pane) => {
+    if (!pane.webglAddon) {
+      clearDomPrewarmOwnership(pane)
+    }
     setWebglPaneSuspended(pane.terminal, false)
   })
 }
