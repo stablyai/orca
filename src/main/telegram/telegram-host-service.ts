@@ -105,10 +105,16 @@ export class TelegramHostService {
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            await this.clients
+            const sent = await this.clients
               .get(cred.telegramBotId)
               ?.sendMessage(d)
-              .catch(() => undefined)
+              .then(
+                () => true,
+                () => false
+              )
+            if (!sent) {
+              d.unsent?.()
+            }
           }
         } catch (error) {
           const msg = redactTelegramTokenFromText(
@@ -161,6 +167,7 @@ export class TelegramHostService {
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
     }
+    void this.stateStore.flush().catch(() => undefined)
   }
 
   disableGroupPrivacy(telegramBotId: string): void {

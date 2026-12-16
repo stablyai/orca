@@ -72,16 +72,17 @@ describe('a relayed Agent Session History call', () => {
 })
 
 describe('a stream a paired client reopens on its own the moment its host stops', () => {
-  it.each(['agentSession.subscribeStatus', 'agentSession.subscribeTurnCompletions'])(
-    'never wakes an idle-stopped host for %s, tagged or not',
-    async (method) => {
-      const { environmentId, gate, wakeIdleStopped } = idleStoppedHost()
-      await expect(
-        gate.requireRunningWithoutStart(environmentId, phoneWakeFor(method))
-      ).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
-      expect(wakeIdleStopped).not.toHaveBeenCalled()
-    }
-  )
+  it.each([
+    'agentSession.subscribeStatus',
+    'agentSession.subscribeAvailability',
+    'agentSession.subscribeTurnCompletions'
+  ])('never wakes an idle-stopped host for %s, tagged or not', async (method) => {
+    const { environmentId, gate, wakeIdleStopped } = idleStoppedHost()
+    await expect(
+      gate.requireRunningWithoutStart(environmentId, phoneWakeFor(method))
+    ).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
+    expect(wakeIdleStopped).not.toHaveBeenCalled()
+  })
 
   it('refuses without probing the distro, even with a bridge that still answers', async () => {
     const environmentId = `wsl-idle-bg-${++next}`

@@ -13,6 +13,8 @@ import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
+import { rateLimitShowsRoom } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import type { RateLimitWindow } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -20,6 +22,7 @@ import { memoizeStringResult } from '../../../shared/collections/string-result-c
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+import { accountCooldownStands } from '../../../shared/settings/account-fallback-cooldowns'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
@@ -43,6 +46,7 @@ export type AccountCandidateSettings = Partial<
     | 'providerAccountOrder'
     | 'pausedAccounts'
     | 'managedAccountDisplayNames'
+    | 'accountFallbackCooldowns'
   >
 >
 
@@ -61,7 +65,7 @@ export function hostCooldownAccountKey(
     : accountId
 }
 
-function latestAccountReading(
+export function latestAccountReading(
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   accountId: string | null
 ) {
@@ -72,14 +76,71 @@ function latestAccountReading(
   )
 }
 
+type AccountReading = ReturnType<typeof latestAccountReading>
+type AccountAuthentication = { lastAuthenticatedAt: number }
+
+export const isFableModel = (model: string | undefined): boolean =>
+  /^(?:claude-)?fable(?:-|$)/i.test(model ?? '')
+
 const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
   chats.some((entry) =>
-    /^(?:claude-)?fable(?:-|$)/i.test(
-      entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
-    )
+    isFableModel(entry.record?.options?.model ?? ('model' in entry ? entry.model : undefined))
   )
     ? 'fableWeekly'
     : undefined
+
+/** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
+ *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
+export function spentUntilKnownReset(
+  latest: AccountReading,
+  account: AccountAuthentication,
+  modelWindow: 'fableWeekly' | undefined,
+  now: number
+): number | undefined {
+  if (!latest || latest.status !== 'ok' || latest.updatedAt < account.lastAuthenticatedAt) {
+    return undefined
+  }
+  const resetAt = Math.max(
+    knownSpentReset(latest.session),
+    knownSpentReset(latest.weekly),
+    knownSpentReset(latest.monthly),
+    knownSpentReset(modelWindow && latest[modelWindow])
+  )
+  return resetAt > now ? resetAt : undefined
+}
+
+function knownSpentReset(window: RateLimitWindow | null | undefined): number {
+  return window &&
+    window.usedPercent >= 100 &&
+    typeof window.resetsAt === 'number' &&
+    Number.isFinite(window.resetsAt)
+    ? window.resetsAt
+    : Number.NEGATIVE_INFINITY
+}
+
+// A confirmed sign-out holds until the account signs in again; a renewable access token does not.
+export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
+  const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
+  return signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
+}
+
+export function classifyAccountUsage(
+  latest: AccountReading,
+  account: AccountAuthentication,
+  modelWindow: 'fableWeekly' | undefined,
+  now: number
+): 'spent' | 'unknown' | 'room' {
+  const fresh = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
+  const spentUntil = fresh
+    ? subscriptionSpentUntil(fresh, modelWindow, now)
+    : spentUntilKnownReset(latest, account, modelWindow, now)
+  if (spentUntil !== undefined) {
+    return 'spent'
+  }
+  // A model chat's own window with room counts too.
+  const modelRoom = modelWindow !== undefined && (fresh?.[modelWindow]?.usedPercent ?? 100) < 100
+  return fresh?.status === 'ok' && (rateLimitShowsRoom(fresh) || modelRoom) ? 'room' : 'unknown'
+}
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
@@ -90,8 +151,9 @@ export type NextHostAccountResolution =
     }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
- *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
- *  one vetoes until the account signs in again. */
+ *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
+ *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
+ *  the account signs in again. */
 export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
@@ -100,6 +162,7 @@ export async function resolveNextHostAccount(input: {
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
+  skipHistoryCheck?: boolean
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -134,6 +197,44 @@ export async function resolveNextHostAccount(input: {
   const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
     skipped.push({ id: account.id, reason })
     flags[reason] = true
+  }
+
+  type Login = { home: string; covered: boolean; checkLogin?: () => Promise<boolean> }
+  // Unknown usage waits until every account known to have room has been tried.
+  const unknown: {
+    account: (typeof candidates)[number]
+    login: Login
+    latest: AccountReading
+  }[] = []
+  const admit = async (
+    account: (typeof candidates)[number],
+    login: Login,
+    latest: AccountReading
+  ): Promise<NextHostAccountResolution | undefined> => {
+    if (usageRejectsLogin(latest, account) || (await login.checkLogin?.()) !== true) {
+      skip(account, 'notSignedIn')
+      return undefined
+    }
+    if (!input.skipHistoryCheck) {
+      history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
+      if (history === 'blocked') {
+        return { reason: 'history-cannot-move' }
+      }
+      const canOpen =
+        history === 'reachable' ||
+        (typeof history === 'object' &&
+          history.projects === (await resolveHome(join(login.home, 'projects'))))
+      if (!canOpen) {
+        skip(account, 'historyBlocked')
+        return undefined
+      }
+    }
+    return {
+      candidate: {
+        id: account.id,
+        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
+      }
+    }
   }
 
   for (const account of candidates) {
@@ -175,40 +276,37 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
-      skip(account, 'coolingDown')
-      continue
-    }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+    if (
+      accountCooldownStands(
+        cooldowns?.[candidateKey],
+        settings.accountFallbackCooldowns?.[provider]?.[candidateKey],
+        latest,
+        now
+      )
+    ) {
       skip(account, 'coolingDown')
       continue
     }
-    // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
-    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
-    const authRejected = signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
-    if (authRejected || (await login.checkLogin?.()) !== true) {
-      skip(account, 'notSignedIn')
+    const usage = classifyAccountUsage(latest, account, modelWindow, now)
+    if (usage === 'spent') {
+      skip(account, 'coolingDown')
       continue
     }
-    history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
-    if (history === 'blocked') {
-      return { reason: 'history-cannot-move' }
-    }
-    const canOpen =
-      history === 'reachable' ||
-      (typeof history === 'object' &&
-        history.projects === (await resolveHome(join(login.home, 'projects'))))
-    if (!canOpen) {
-      skip(account, 'historyBlocked')
+    if (usage === 'unknown') {
+      unknown.push({ account, login, latest })
       continue
     }
-    return {
-      candidate: {
-        id: account.id,
-        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
-      }
+    const picked = await admit(account, login, latest)
+    if (picked) {
+      return picked
+    }
+  }
+  for (const { account, login, latest } of unknown) {
+    input.assertCurrent?.()
+    const picked = await admit(account, login, latest)
+    if (picked) {
+      return picked
     }
   }
   return {

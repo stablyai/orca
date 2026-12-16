@@ -2,7 +2,10 @@ import type { AppState } from '../../../store/types'
 import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-projection'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
-import type { Keyed } from '../../../store/record-transitions/keyed-record-transitions'
+import type {
+  Keyed,
+  KeyedSnapshot
+} from '../../../store/record-transitions/keyed-record-transitions'
 import type { SessionRelevantField } from './workspace-session'
 import {
   ACTIVE_FILE_ID_KEYED_FIELD,
@@ -10,21 +13,27 @@ import {
   ACTIVE_TAB_TYPE_KEYED_FIELD,
   DIRECT_WORKTREE_KEYED_FIELDS,
   GLOBAL_KEYED_SESSION_FIELDS,
+  TAB_GROUPS_KEYED_FIELD,
   TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
 import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
 
-// Title changes only: the rest of a tab feeds other saved fields (layouts, reconnect, groups).
+// Structural changes can affect other saved fields (layouts, reconnect, groups).
 const TERMINAL_TAB_TITLE_KEYS: ReadonlySet<string> = new Set([
   'title',
   'defaultTitle',
   'generatedTitle'
 ])
-const UNIFIED_TAB_LABEL_KEYS: ReadonlySet<string> = new Set(['label', 'generatedLabel'])
+const UNIFIED_TAB_METADATA_KEYS: ReadonlySet<string> = new Set([
+  'label',
+  'generatedLabel',
+  'lastFocusedAt'
+])
+const SEAM_GROUP_SELECTION_FIELDS = ['activeTabId', 'recentTabIds'] as const
+const GROUP_SELECTION_KEYS: ReadonlySet<string> = new Set(SEAM_GROUP_SELECTION_FIELDS)
 
 type TabBuckets = Readonly<Record<string, readonly { id: string }[]>>
 
-export type TitleChangeScope = Set<string>
 export type SessionFieldChangeScope = Set<string> | 'global'
 
 function onlyKeysChanged(
@@ -53,17 +62,16 @@ function onlyKeysChanged(
   })
 }
 
-export function changedTitleBuckets(
-  tabs: 'terminal' | 'unified',
-  previous: TabBuckets | null,
-  next: TabBuckets,
-  previousSource: Keyed | null,
-  nextSource: Keyed
-): TitleChangeScope | 'whole' {
+function changedMetadataBuckets(
+  allowed: ReadonlySet<string>,
+  previous: KeyedSnapshot | null,
+  next: KeyedSnapshot,
+  previousSource: Keyed | null = previous,
+  nextSource: Keyed = next
+): Set<string> | 'whole' {
   if (!previous || !previousSource) {
     return 'whole'
   }
-  const allowed = tabs === 'terminal' ? TERMINAL_TAB_TITLE_KEYS : UNIFIED_TAB_LABEL_KEYS
   const changes = readRecordChanges(nextSource, previousSource)
   if (changes?.kind !== 'addressed' || changes.added.length > 0 || changes.deleted.size > 0) {
     return 'whole'
@@ -75,7 +83,11 @@ export function changedTitleBuckets(
     if (before === after) {
       continue
     }
-    if (!before || !after || !onlyKeysChanged(before, after, allowed)) {
+    if (
+      !Array.isArray(before) ||
+      !Array.isArray(after) ||
+      !onlyKeysChanged(before, after, allowed)
+    ) {
       return 'whole'
     }
     worktreeIds.add(worktreeId)
@@ -135,7 +147,7 @@ export function mergePendingSessionFieldScope(
   }
 }
 
-function isKeyedRecord(value: unknown): value is Keyed {
+function isKeyedRecord(value: unknown): value is KeyedSnapshot {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -175,8 +187,8 @@ export function resolveSessionFieldChangeScope(args: {
     return 'whole'
   }
   if (args.field === TERMINAL_TITLE_SCOPE) {
-    return changedTitleBuckets(
-      'terminal',
+    return changedMetadataBuckets(
+      TERMINAL_TAB_TITLE_KEYS,
       args.prevTerminalTabs,
       args.terminalTabs,
       args.prevTabsSource,
@@ -184,13 +196,20 @@ export function resolveSessionFieldChangeScope(args: {
     )
   }
   if (args.field === UNIFIED_TITLE_SCOPE) {
-    return changedTitleBuckets(
-      'unified',
+    return changedMetadataBuckets(
+      UNIFIED_TAB_METADATA_KEYS,
       args.prevUnifiedTabs,
       args.unifiedTabs,
       args.prevUnifiedTabsSource,
       args.unifiedTabsSource
     )
+  }
+  if (args.field === TAB_GROUPS_KEYED_FIELD) {
+    const before = args.prevFields?.[args.field]
+    const after = args.nextFields?.[args.field]
+    return isKeyedRecord(before) && isKeyedRecord(after)
+      ? changedMetadataBuckets(GROUP_SELECTION_KEYS, before, after)
+      : 'whole'
   }
   if (GLOBAL_KEYED_SESSION_FIELDS.has(args.field)) {
     return args.prevFields ? 'global' : 'whole'

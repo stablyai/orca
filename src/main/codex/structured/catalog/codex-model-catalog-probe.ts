@@ -163,7 +163,10 @@ export function createCodexModelCatalogProbe(
               ? listing.models
               : applyCodexConfiguredLaunchDefaults(listing.models, {
                   model: listing.configured?.model ?? null,
-                  effort: listing.configured?.effort ?? null
+                  effort: listing.configured?.effort ?? null,
+                  ...(listing.configured?.serviceTier
+                    ? { serviceTier: listing.configured.serviceTier }
+                    : {})
                 }),
             complete: listing.complete !== false,
             ...(listing.canPersistVerification === false ? { canPersistVerification: false } : {}),

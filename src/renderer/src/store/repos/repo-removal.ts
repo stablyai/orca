@@ -176,7 +176,11 @@ export function createRepoRemovalActions(
           }
         }
 
-        get().clearOrcaHookTrustForRepo(projectId)
+        get().clearOrcaHookTrustForRepo(
+          projectId,
+          removeLocallyOnly || vmServerDestroyed || hostGone ? undefined : ownerHostId,
+          { silent: true }
+        )
         const repoPath = get().repos.find((repo) =>
           repoMatchesHostIdentity(repo, projectId, ownerHostId)
         )?.path

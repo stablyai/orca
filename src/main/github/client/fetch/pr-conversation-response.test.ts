@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { threadDiffLines } from '../../../../shared/github/comments/pr-comment-diff-hunk'
 import { getPRInlineCommentPlacement } from '../../../../shared/github/comments/pr-inline-comment-placement'
 import { mapPRConversationSources, type PRReviewThread } from './pr-conversation-response'
 
@@ -54,3 +55,42 @@ describe('review thread inline placement', () => {
     }
   )
 })
+
+it('keeps old-file line numbers separate from new-file previews for a comment on a deletion', async () => {
+  const thread = reviewThread({
+    diffSide: 'LEFT',
+    startDiffSide: 'LEFT',
+    startLine: 10,
+    originalStartLine: 10,
+    rootHunk: { nodes: [{ diffHunk: '@@ -10,4 +10,3 @@\n-old\n+new\n same\n-removed' }] }
+  })
+  const {
+    reviewComments: [root]
+  } = await mapPRConversationSources({ reviewThreads: { nodes: [thread] } })
+  expect(root.diffHunk).toBeUndefined()
+  expect(root.originalDiffHunk).toBe('-old\n+new\n same\n-removed')
+  expect(
+    threadDiffLines(root.originalDiffHunk ?? '', 12, root.startLine, root.side).map(
+      (row) => row.number
+    )
+  ).toEqual([10, null, 11, 12])
+})
+
+it.each([
+  [12, '-removed'],
+  [11, undefined]
+] satisfies [number, string | undefined][])(
+  'accepts only a repeated start for a one-line deletion without an original range (start %i)',
+  async (startLine, expected) => {
+    const thread = reviewThread({
+      diffSide: 'LEFT',
+      startDiffSide: null,
+      startLine,
+      rootHunk: { nodes: [{ diffHunk: '@@ -12 +11,0 @@\n-removed' }] }
+    })
+    const {
+      reviewComments: [root]
+    } = await mapPRConversationSources({ reviewThreads: { nodes: [thread] } })
+    expect(root.originalDiffHunk).toBe(expected)
+  }
+)

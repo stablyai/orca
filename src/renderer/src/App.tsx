@@ -8,9 +8,9 @@ import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-pro
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
-import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
+import BotFollowUpsChangeDialog from './components/bots/BotFollowUpsChangeDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
@@ -53,8 +53,18 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
-import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
+import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { LazyBackgroundService } from './app-shell/LazyBackgroundService'
+
+const AppShellDeferredServices = lazy(() => import('./app-shell/AppShellDeferredServices'))
+// Headless toast driver: its skill-freshness reads need not ship in the boot graph.
+const SkillFreshnessNudge = lazy(() =>
+  import('./components/skills/freshness/SkillFreshnessNudge').then((module) => ({
+    default: module.SkillFreshnessNudge
+  }))
+)
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
@@ -150,9 +160,12 @@ function App(): React.JSX.Element {
       style={layoutStyle}
     >
       <PersistedUIWriter />
+      <LazyBackgroundService boundaryId="app.background.shell-deferred-services">
+        <AppShellDeferredServices />
+      </LazyBackgroundService>
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <ManagedSignInGate />
+          <ManagedSignInGateHost />
         ) : (
           <>
             <ConfirmationDialogProvider>
@@ -192,9 +205,12 @@ function App(): React.JSX.Element {
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>
-          <SkillFreshnessNudge />
+          <LazyBackgroundService boundaryId="app.background.skill-freshness-nudge">
+            <SkillFreshnessNudge />
+          </LazyBackgroundService>
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
+          <BotFollowUpsChangeDialog />
           <AccountSwitchDialog agent="claude" />
           <AccountSwitchDialog agent="antigravity" />
           <PinnedTabCloseDialog />

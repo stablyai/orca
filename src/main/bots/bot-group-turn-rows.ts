@@ -8,6 +8,7 @@ import {
 } from '../../shared/bots/bot-group'
 import { botGroupTurnEndFields } from '../../shared/bots/bot-group-turn-end'
 import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
+import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { botChatReads } from './bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -68,6 +69,11 @@ export async function readBotGroupTurnRows(
   if (!isBotGroupMemberSession(turn.sessionId)) {
     return []
   }
-  const items = await botChatReads(groups.runtime).turnItems(turn.sessionId, [turn], signal)
-  return items.get(operationId) ?? []
+  const items = await botChatReads(groups.runtime).turnItems(
+    turn.sessionId,
+    [turn],
+    signal,
+    botGroupRoomTakesOver(groups, message)
+  )
+  return items.get(operationId)?.items ?? []
 }

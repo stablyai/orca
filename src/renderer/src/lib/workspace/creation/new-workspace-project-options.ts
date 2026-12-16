@@ -2,11 +2,14 @@ import { projectHostSetupProjectionFromRepos } from '../../../../../shared/proje
 import type { ProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../../shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import {
-  getExecutionHostLabel,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -19,6 +22,7 @@ import {
   getDuplicateProjectDetailsById,
   type ProjectSetupDirectory
 } from './new-workspace-duplicate-project-details'
+import { getCheckoutDetail, getSetupHostLabel } from './new-workspace-checkout-host-label'
 
 export const NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX = 'project-group:'
 const NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX = 'project-checkout:'
@@ -108,7 +112,9 @@ export function buildNewWorkspaceProjectOptions(
 ): NewWorkspaceProjectOption[] {
   const { eligibleRepos } = input
   const { projects, projectHostSetups } = getProjectModel(input)
-  const eligibleRepoById = new Map(eligibleRepos.map((repo) => [repo.id, repo]))
+  const eligibleRepoByOwner = new Map(
+    eligibleRepos.map((repo) => [getRepoHostIdentity(repo), repo])
+  )
   const hostLabelById = new Map((input.hosts ?? []).map((host) => [host.id, host.label]))
   const liveHostIds = input.hosts ? new Set(input.hosts.map((host) => host.id)) : null
   const groupingIndex = buildProjectGroupingIndex({
@@ -122,7 +128,9 @@ export function buildNewWorkspaceProjectOptions(
   const checkoutSetups: ProjectHostSetup[] = []
 
   for (const setup of projectHostSetups) {
-    const eligibleRepo = eligibleRepoById.get(setup.repoId)
+    const eligibleRepo = eligibleRepoByOwner.get(
+      getRepoHostIdentityForParts(setup.repoId, setup.hostId)
+    )
     if (
       setup.setupState !== 'ready' ||
       !eligibleRepo ||
@@ -173,7 +181,9 @@ export function buildNewWorkspaceProjectOptions(
   const projectById = new Map(projects.map((project) => [project.id, project]))
   const checkoutOptions = checkoutSetups.flatMap((setup) => {
     const project = projectById.get(setup.projectId)
-    const checkoutRepo = eligibleRepoById.get(setup.repoId)
+    const checkoutRepo = eligibleRepoByOwner.get(
+      getRepoHostIdentityForParts(setup.repoId, setup.hostId)
+    )
     return project
       ? [
           {
@@ -198,24 +208,6 @@ export function buildNewWorkspaceProjectOptions(
     }),
     ...checkoutOptions
   ].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.detail.localeCompare(b.detail))
-}
-
-// Why: a remote host's checkouts can share a name and path with this Mac's, so name the host.
-function getCheckoutDetail(
-  setup: Pick<ProjectHostSetup, 'hostId' | 'path'>,
-  hostLabelById: ReadonlyMap<ExecutionHostId, string>
-): string {
-  if (setup.hostId === LOCAL_EXECUTION_HOST_ID) {
-    return setup.path
-  }
-  return `${getSetupHostLabel(setup.hostId, hostLabelById)} · ${setup.path}`
-}
-
-function getSetupHostLabel(
-  hostId: ExecutionHostId,
-  hostLabelById: ReadonlyMap<ExecutionHostId, string>
-): string {
-  return hostLabelById.get(hostId)?.trim() || getExecutionHostLabel(hostId)
 }
 
 // Setup ids can repeat across hosts, so a checkout is keyed by both.
