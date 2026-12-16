@@ -23,6 +23,10 @@ type AgentCliUpdateDefinition = {
   updatesOutsideLauncher?: true
   /** It runs the newest copy its updater writes to a user-owned cache, so a read-only install doesn't block it. */
   updatesPackageCache?: true
+  /** Its majors are separate products, so one isn't replaced by another unasked. */
+  staysOnMajor?: true
+  /** Its installer replaces an older product, which a package manager goes on offering. */
+  installerReplacesOlder?: true
   /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
   silentDownload?: true
   latest: (
@@ -155,6 +159,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: selfUpdate('update')
   },
   opencode: {
+    staysOnMajor: true,
     latest: (installed) => npm(opencodePackage(installed)),
     plan: (installed, realPath) =>
       packageManagerPlan(voltaInstallCommand(opencodePackage(installed), realPath)) ?? {
@@ -179,6 +184,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: selfUpdate('update')
   },
   kimi: {
+    installerReplacesOlder: true,
     latest: () => npm('@moonshot-ai/kimi-code'),
     plan: (installed, realPath) =>
       packageManagerPlan(homebrewUpgradeCommand('kimi-code', realPath)) ??
