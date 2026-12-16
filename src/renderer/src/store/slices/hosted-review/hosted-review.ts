@@ -1,4 +1,5 @@
 import { createHostedReviewCreation } from './hosted-review-creation'
+import { negotiatedBitbucketDraftEligibility } from '../../../../../shared/source-control/hosted-review/bitbucket-draft-negotiation'
 import type { StateCreator } from 'zustand'
 import type {
   CreateHostedReviewResult,
@@ -86,7 +87,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           ...runtimeArgs
         },
         { timeoutMs: 30_000 }
-      )
+      ).then(negotiatedBitbucketDraftEligibility)
     }
     return withCreationEligibilityTimeout(
       window.api.hostedReview.getCreationEligibility({
@@ -94,7 +95,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         repoId: repo?.id ?? args.repoId,
         connectionId: repo?.connectionId ?? null
       })
-    )
+    ).then(negotiatedBitbucketDraftEligibility)
   },
 
   ...createHostedReviewCreation(get),

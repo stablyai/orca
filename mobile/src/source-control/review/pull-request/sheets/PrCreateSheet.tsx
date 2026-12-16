@@ -42,6 +42,7 @@ import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
 import { PrBasePicker } from './PrBasePicker'
 import { PrCreateDraftRow, PrCreateDraftWarning } from './PrCreateDraftField'
+import { PrCreateReviewMessage, type PrCreateReviewMessageState } from './PrCreateReviewMessage'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { groupFieldStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
@@ -108,7 +109,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const draftUnavailable = fields?.draft === true && !supportsDraft
   const [pickingBase, setPickingBase] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [message, setMessage] = useState<PrCreateReviewMessageState | null>(null)
   const [commitFailure, setCommitFailure] = useState<MobileCommitFailureRecovery | null>(null)
   const commitFailureAction = useMobileCommitFailureRecovery({
     client,
@@ -270,7 +271,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
             )
           })
         }
-        setMessage({ text: outcome.error, error: true })
+        setMessage({ text: outcome.error, error: true, inspectUrl: outcome.inspectUrl })
         return
       }
       triggerSuccess()
@@ -410,7 +411,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
           {commitFailure ? (
             <MobileCommitFailurePanel failure={commitFailure} action={commitFailureAction} />
           ) : message ? (
-            <Text style={message.error ? sheetStyles.error : sheetStyles.note}>{message.text}</Text>
+            <PrCreateReviewMessage message={message} />
           ) : null}
         </View>
       )}

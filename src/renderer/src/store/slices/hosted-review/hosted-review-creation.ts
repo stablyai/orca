@@ -68,11 +68,19 @@ async function callHostedReviewCreation<T>(
     }
   }
   const proof = draftProof ?? baseProof
-  return callRuntimeRpc<T>(target, method, params, {
-    timeoutMs,
-    expectedEnvironmentPairingRevision: proof?.pairingRevision,
-    expectedEnvironmentRuntimeId: proof?.runtimeId
-  })
+  return callRuntimeRpc<T>(
+    target,
+    method,
+    {
+      ...params,
+      ...(needsDraftSupport ? { bitbucketDraftOptIn: true } : {})
+    },
+    {
+      timeoutMs,
+      expectedEnvironmentPairingRevision: proof?.pairingRevision,
+      expectedEnvironmentRuntimeId: proof?.runtimeId
+    }
+  )
 }
 
 export function createHostedReviewCreation(

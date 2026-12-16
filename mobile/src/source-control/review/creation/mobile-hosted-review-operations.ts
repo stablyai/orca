@@ -103,7 +103,8 @@ export async function sendMobileHostedReviewCreate(
     ) {
       throw new Error(updateMessage)
     }
-    return await hostedReviewCreateRun.request(client, params, {
+    const request = { ...params, ...(needsDraftSupport ? { bitbucketDraftOptIn: true } : {}) }
+    return await hostedReviewCreateRun.request(client, request, {
       ...options,
       timeoutMs: 60_000,
       envelope: { expectedRuntimeSource: { sourceId, runtimeId: status.runtimeId } }

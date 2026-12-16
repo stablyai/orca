@@ -42,6 +42,7 @@ import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/h
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
+import { normalizeLegacyBitbucketDraftRequest } from '../../../../shared/source-control/hosted-review/bitbucket-draft-negotiation'
 import {
   isBitbucketDraftCreation,
   relayedBitbucketDraftCreationError
@@ -133,7 +134,11 @@ export async function callRelayedWslHost<TResult = unknown>(
   call: RelayedCall
 ): Promise<RuntimeRpcResponse<TResult>> {
   const { method } = call
-  if (method === 'hostedReview.create' && isBitbucketDraftCreation(call.params)) {
+  const params =
+    method === 'hostedReview.create'
+      ? normalizeLegacyBitbucketDraftRequest(call.params)
+      : call.params
+  if (method === 'hostedReview.create' && isBitbucketDraftCreation(params)) {
     return {
       id: method,
       ok: false,
@@ -203,7 +208,7 @@ export async function callRelayedWslHost<TResult = unknown>(
   try {
     response = await connection.request<TResult>(
       method,
-      call.params,
+      params,
       budgets.timeoutMs,
       {
         executionHost: relayedWslExecutionHost(target),

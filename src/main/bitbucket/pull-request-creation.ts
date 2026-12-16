@@ -21,7 +21,7 @@ import { mapBitbucketPullRequest, type RawBitbucketPullRequest } from './pull-re
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
-import { recoverMatchingBitbucketDraft } from './draft-pull-request-recovery'
+import { reconcileBitbucketDraftCreation } from './draft-pull-request-recovery'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
@@ -217,21 +217,20 @@ export async function createBitbucketPullRequest(
       },
       CREATE_REQUEST_TIMEOUT_MS
     )
-    const created = mapBitbucketPullRequest(raw, 'neutral')
+    const created = raw && mapBitbucketPullRequest(raw, 'neutral')
     if (created) {
       return confirmedCreationResult(created, input.draft === true)
+    }
+    if (input.draft) {
+      return await reconcileBitbucketDraftCreation(config, repo, head, base, raw, () =>
+        findExistingPullRequest(repoPath, head, connectionId, options)
+      )
     }
     const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
       () => null
     )
-    const recovered =
-      input.draft && found
-        ? await recoverMatchingBitbucketDraft(config, repo, found.number, head, base).catch(
-            () => null
-          )
-        : found
-    return recovered
-      ? confirmedCreationResult(recovered, input.draft === true)
+    return found
+      ? confirmedCreationResult(found, false)
       : {
           ok: false,
           code: 'unknown_completion',
@@ -240,6 +239,11 @@ export async function createBitbucketPullRequest(
         }
   } catch (error) {
     const classified = classifyCreateError(error)
+    if (!classified.ok && input.draft && classified.code === 'unknown_completion') {
+      return reconcileBitbucketDraftCreation(config, repo, head, base, undefined, () =>
+        findExistingPullRequest(repoPath, head, connectionId, options)
+      )
+    }
     if (
       !classified.ok &&
       (classified.code === 'already_exists' || classified.code === 'unknown_completion')
@@ -248,16 +252,6 @@ export async function createBitbucketPullRequest(
         () => null
       )
       if (existing) {
-        if (input.draft && classified.code === 'unknown_completion') {
-          const recovered = await recoverMatchingBitbucketDraft(
-            config,
-            repo,
-            existing.number,
-            head,
-            base
-          ).catch(() => null)
-          return recovered ? confirmedCreationResult(recovered, true) : classified
-        }
         if (input.draft && existing.state !== 'draft') {
           return confirmedCreationResult(existing, true)
         }
@@ -266,7 +260,11 @@ export async function createBitbucketPullRequest(
           code: 'already_exists',
           error: 'A pull request already exists for this branch.',
           reason: 'existing_review',
-          existingReview: { number: existing.number, url: existing.url }
+          existingReview: {
+            number: existing.number,
+            url: existing.url,
+            ...(input.draft ? { state: existing.state } : {})
+          }
         }
       }
     }

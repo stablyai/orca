@@ -13,13 +13,16 @@ export function isBitbucketDraftCreation(input: unknown): boolean {
 }
 
 export function rejectUnconfirmedBitbucketDraftResult<
-  T extends { ok: boolean; existingReview?: { url: string } }
+  T extends { ok: boolean; code?: string; existingReview?: { url: string; state?: string } }
 >(
   input: unknown,
   result: T,
   t: CopyTranslate = englishTranslate
 ): T | Extract<CreateHostedReviewResult, { ok: false }> {
   if (isBitbucketDraftCreation(input) && !result.ok && result.existingReview?.url) {
+    if (result.code === 'already_exists' && result.existingReview.state === 'draft') {
+      return result
+    }
     return {
       ok: false,
       code: 'validation',

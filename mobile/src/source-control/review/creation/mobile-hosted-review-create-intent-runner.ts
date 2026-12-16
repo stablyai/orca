@@ -35,6 +35,7 @@ export type MobileHostedReviewCreateIntentRunOutcome =
   | {
       ok: false
       error: string
+      inspectUrl?: string
       committed?: boolean
       status?: MobileGitStatusResult | null
       commitMessage?: string
@@ -86,6 +87,7 @@ export async function runMobileHostedReviewCreateIntent(
     return {
       ok: false,
       error: created.error,
+      inspectUrl: created.inspectUrl,
       committed: prepared.committed,
       status: prepared.status
     }

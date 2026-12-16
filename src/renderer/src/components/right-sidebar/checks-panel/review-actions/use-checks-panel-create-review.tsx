@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { notifyHostedReviewCandidate } from '../../hosted-review/provider-actions/notify-hosted-review-candidate'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import {
@@ -204,6 +205,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
           }
           return
         }
+        notifyHostedReviewCandidate(result, activeWorktreeId)
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(

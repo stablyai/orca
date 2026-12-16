@@ -168,7 +168,7 @@ export function buildMobileHostedReviewCreateParams(
 
 export type MobileHostedReviewCreateOutcome =
   | { ok: true; url: string; number?: number; existing?: boolean; linkError?: string }
-  | { ok: false; error: string }
+  | { ok: false; error: string; inspectUrl?: string }
 
 // The form intentionally uses one actionable fallback for all push failures.
 async function pushMobileBranchBeforeCreate(
@@ -290,6 +290,7 @@ export async function createMobileHostedReview(
     }
     return {
       ok: false,
+      ...(result.candidateReview?.url ? { inspectUrl: result.candidateReview.url } : {}),
       error:
         formatMobileHostedReviewCreateError(result, pushed, input.provider) ||
         translate('sourceControl.hostedReviewService.createFailed', 'Failed to create pull request')

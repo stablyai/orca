@@ -117,6 +117,7 @@ export function hostedReviewForBranchOutcome(
 export type HostedReviewSummary = {
   number?: number
   url: string
+  state?: HostedReviewState
 }
 
 export type CreateHostedReviewInput = {
@@ -184,6 +185,7 @@ export type CreateHostedReviewResult =
       /** The base branch named by the `base_not_on_remote` reason. */
       base?: string
       existingReview?: HostedReviewSummary
+      candidateReview?: HostedReviewSummary
     }
 
 export type CreateStackedHostedReviewResult =
@@ -248,6 +250,7 @@ export type HostedReviewCreationEligibility = {
   stackedCreationSupported?: boolean
   /** Absent on older hosts that ignore Bitbucket draft requests. */
   bitbucketDraftCreationSupported?: boolean
+  bitbucketDraftOptInSupported?: boolean
 }
 
 export type HostedReviewCreationEligibilityArgs = {

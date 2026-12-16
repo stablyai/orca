@@ -41,6 +41,7 @@ import {
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { createPrIntentDraftSupportNotice } from './create-pr-intent-draft-support-notice'
+import { notifyHostedReviewCandidate } from '../../hosted-review/provider-actions/notify-hosted-review-candidate'
 
 /** Resolve unattended review fields without a composer; reveal only while the run owns the foreground worktree. */
 export function useSourceControlCreatePrIntentReview({
@@ -253,6 +254,7 @@ export function useSourceControlCreatePrIntentReview({
               return true
             }
 
+            notifyHostedReviewCandidate(result, token.worktreeId)
             if (result.existingReview?.number && result.existingReview.url) {
               const openChecks = createPrIntentIsForeground()
               await handlePullRequestCreated(

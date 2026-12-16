@@ -202,7 +202,9 @@ export function useCreatePullRequestFieldGeneration({
         if (!currentSeed || currentSeed.requestId !== requestId) {
           return { result: null }
         }
-        const shownFields = applyGeneratedFields(result.fields, currentSeed.fieldRevisions)
+        const fields = { ...result.fields }
+        fields.draft = allowGeneratedDraft ? fields.draft : draft
+        const shownFields = applyGeneratedFields(fields, currentSeed.fieldRevisions)
         useAppStore.getState().recordFeatureInteraction('ai-pr-generation')
         setGenerateError(null)
         return { result: shownFields }
