@@ -142,12 +142,8 @@ export function createPluginWorkerRuntime(
       const handler = parsed.success ? commandHandlers.get(parsed.data.commandId) : undefined
       if (!parsed.success || !handler) {
         const commandId = parsed.success ? parsed.data.commandId : '(invalid)'
-        send(
-          pluginFailure(
-            request.id,
-            pluginError('unknown_method', `no handler registered for command ${commandId}`)
-          )
-        )
+        const message = `no handler registered for command ${commandId}`
+        send(pluginFailure(request.id, pluginError('unknown_method', message)))
         return
       }
       try {

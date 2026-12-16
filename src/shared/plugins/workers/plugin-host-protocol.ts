@@ -33,12 +33,12 @@ export const WORKER_EVENTS = {
 /** host → worker requests; the worker answers each with a `res`. */
 export const WORKER_METHODS = {
   invokeCommand: 'command.invoke',
+  settingOptions: 'settings.options',
   deliverEvent: 'event.deliver',
   /** A panel's `plugin.request`, answered by the handler from `orca.panels.handle`. */
   panelRequest: 'panel.request',
   /** One hook, answered with a decision (plugin-worker-hooks.ts). */
-  runHook: 'hook.run',
-  settingOptions: 'settings.options'
+  runHook: 'hook.run'
 } as const
 
 export const pluginWorkerInitSchema = lazyZodSchema(() =>

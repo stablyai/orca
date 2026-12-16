@@ -1,34 +1,17 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { safePluginDisplayText } from '../../../shared/plugins/manifest/plugin-display-text'
+import { pluginSettingOptionsSchema } from '../../../shared/plugins/workers/plugin-setting-options-protocol'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
   PLUGIN_SETTING_LIMIT,
-  PLUGIN_SETTING_ENUM_LIMIT,
   pluginSettingValueIssue,
   type PluginSettingContribution
 } from '../../../shared/plugins/contributions/plugin-settings-contribution'
 import type { PluginService } from '../plugin-service'
 
-const optionsSchema = lazyZodSchema(() => {
-  const label = safePluginDisplayText(z.string().trim().min(1).max(120))
-  return z.strictObject({
-    choices: z
-      .array(z.strictObject({ value: z.string().min(1).max(256), label }))
-      .min(1)
-      .max(PLUGIN_SETTING_ENUM_LIMIT),
-    scopes: z
-      .array(z.strictObject({ id: z.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/), label }))
-      .max(PLUGIN_SETTING_LIMIT)
-      .optional()
-  })
-})
-
 export function expandPluginSetting(
   field: PluginSettingContribution,
   raw: unknown
 ): PluginSettingContribution[] {
-  const parsed = optionsSchema.safeParse(raw)
+  const parsed = pluginSettingOptionsSchema.safeParse(raw)
   if (!parsed.success) {
     return [field]
   }

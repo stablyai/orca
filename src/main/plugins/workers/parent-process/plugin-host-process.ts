@@ -234,23 +234,32 @@ export async function startPluginWorker(
     tag
   }
 
-  const call = (
-    method: string,
-    payload: unknown,
-    timeout: number,
-    label: string,
-    signal?: AbortSignal
-  ) => sendPluginWorkerRequest(requests, method, payload, timeout, label, signal)
+  const call = sendPluginWorkerRequest.bind(null, requests)
   return {
     commands,
     invokeCommand: (commandId, args) =>
       call(WORKER_METHODS.invokeCommand, { commandId, args }, invokeTimeoutMs, commandId),
-    requestFromPanel: ({ name, input, panel, timeoutMs, signal }) =>
-      call(WORKER_METHODS.panelRequest, { name, input, panel }, timeoutMs, name, signal),
-    runHook: (event, payload, timeoutMs) =>
-      call(WORKER_METHODS.runHook, { event, payload }, timeoutMs, `hook ${event}`),
     settingOptions: (key, timeoutMs) =>
-      call(WORKER_METHODS.settingOptions, key, timeoutMs, 'settings.options'),
+      call(WORKER_METHODS.settingOptions, key, timeoutMs, WORKER_METHODS.settingOptions),
+    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.panelRequest,
+        { name, input, panel },
+        timeoutMs,
+        name,
+        signal
+      )
+    },
+    runHook(event, payload, timeoutMs) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.runHook,
+        { event, payload },
+        timeoutMs,
+        `hook ${event}`
+      )
+    },
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

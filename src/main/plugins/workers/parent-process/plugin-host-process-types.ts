@@ -35,11 +35,11 @@ export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
+  settingOptions?(key: string, timeoutMs: number): Promise<unknown>
   deliverEvent(event: PluginEventName, payload: unknown): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>
   /** One hook's handlers; resolves with the worker's raw decision, which the host validates. */
-  settingOptions?(key: string, timeoutMs: number): Promise<unknown>
   runHook(event: PluginHookName, payload: unknown, timeoutMs: number): Promise<unknown>
   /** Fire-and-forget: the worker's `storage`/`settings` `onDidChange` listeners. */
   notifyDataChanged(change: PluginDataChanged): void

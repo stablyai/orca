@@ -2,6 +2,7 @@
 import type { PluginEventName } from '../manifest/plugin-manifest'
 import { PLUGIN_V1_EVENT_ALIASES } from '../contributions/plugin-event-contribution'
 import { isPluginHookName, type PluginHookName } from '../contributions/plugin-hook-contribution'
+import type { PluginSettingOptions } from './plugin-setting-options-protocol'
 import type { PluginHookHandler } from './plugin-worker-hooks'
 import { PLUGIN_HOST_API_MINOR, pluginHostMethodsFor } from './plugin-host-api'
 import { PLUGIN_HOST_API_MAJOR } from './plugin-host-api-major'
@@ -12,11 +13,6 @@ import {
   type PluginWorkerPanelPost
 } from './plugin-panel-bridge-protocol'
 
-export type PluginSettingOptions = {
-  choices: { value: string; label: string }[]
-  scopes?: { id: string; label: string }[]
-}
-type SettingOptionsHandler = (signal: AbortSignal) => Promise<PluginSettingOptions>
 export type PluginDisposable = { dispose(): void }
 
 export type PluginPanelRequestHandler = (
@@ -29,6 +25,8 @@ type HostCall = (
   params?: unknown,
   options?: { signal?: AbortSignal }
 ) => Promise<unknown>
+export type { PluginSettingOptions }
+type SettingOptionsHandler = (signal: AbortSignal) => Promise<PluginSettingOptions>
 type DataListener = (change: { key: string }) => void
 
 /** API surface handed to a plugin's `activate(orca)` export (host API 1). */
@@ -107,21 +105,21 @@ const DEV_WORKER_METHOD_NAMES: ReadonlySet<string> = new Set(pluginHostMethodsFo
 
 /** The tables the runtime dispatches from; this module only fills them. */
 export type PluginWorkerApiTables = {
-  settingOptions: Map<string, SettingOptionsHandler>
   commands: Map<string, (args: unknown, context: { signal: AbortSignal }) => unknown>
   events: Map<string, Set<(payload: unknown) => void | Promise<void>>>
   hooks: Map<PluginHookName, Set<PluginHookHandler>>
   panelRequests: Map<string, PluginPanelRequestHandler>
+  settingOptions: Map<string, SettingOptionsHandler>
   dataListeners: Record<PluginDataChanged['area'], Set<DataListener>>
 }
 
 export function createPluginWorkerApiTables(): PluginWorkerApiTables {
   return {
-    settingOptions: new Map(),
     commands: new Map(),
     events: new Map(),
     hooks: new Map(),
     panelRequests: new Map(),
+    settingOptions: new Map(),
     dataListeners: { storage: new Set(), settings: new Set() }
   }
 }
