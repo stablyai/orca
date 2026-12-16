@@ -21,7 +21,8 @@ import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 import {
   cjkFriendlyEmphasisPrevChar,
-  maskCjkBesidePunctuatedAsterisks
+  maskCjkBesidePunctuatedAsterisks,
+  unmaskCjkAfterOpener
 } from './rich-markdown-cjk-emphasis'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
@@ -82,7 +83,11 @@ class RichMarkdownTokenizer extends Tokenizer {
   }
 
   emStrong(src: string, maskedSrc: string, prevChar = ''): Tokens.Em | Tokens.Strong | undefined {
-    return super.emStrong(src, maskedSrc, cjkFriendlyEmphasisPrevChar(src, prevChar))
+    return super.emStrong(
+      src,
+      unmaskCjkAfterOpener(src, maskedSrc),
+      cjkFriendlyEmphasisPrevChar(src, maskedSrc, prevChar)
+    )
   }
 
   // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
