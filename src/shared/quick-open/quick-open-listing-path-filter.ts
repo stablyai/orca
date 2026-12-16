@@ -32,7 +32,7 @@ export function quickOpenListingPathFilter(
           foldsUnicodeSpellings: process.platform === 'darwin'
         })
   return (path) =>
+    (!isCandidate || isCandidate(path)) &&
     shouldIncludeQuickOpenPath(path) &&
-    !shouldExcludeQuickOpenRelPath(path, excluded) &&
-    (!isCandidate || isCandidate(path))
+    !shouldExcludeQuickOpenRelPath(path, excluded)
 }
