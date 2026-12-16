@@ -18,9 +18,10 @@ export async function removeScriptedAcpRunFolders(): Promise<void> {
   await Promise.all(folders.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 }
 
-/** Acquires and opens an ACP chat on a scripted agent, as a memory upkeep run or a chat. */
+/** Acquires and opens an ACP chat on a scripted agent, as a background run or a chat. */
 export async function acquireScriptedAcpRun(input: {
   toolFree: boolean
+  readOnly?: 'look-around'
   spec?: AcpLaunchSpec
   permissionMode?: 'full-access'
 }) {
@@ -44,6 +45,7 @@ export async function acquireScriptedAcpRun(input: {
       envToDelete: [],
       fullAccess: false,
       resume: null,
+      ...(input.readOnly ? { readOnly: input.readOnly } : {}),
       ...(input.toolFree ? { toolFree: { cwd: runFolder } } : {})
     }),
     dataDirectory,

@@ -26,7 +26,7 @@ import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolu
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
-import { acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
+import { acpToolFreeRun, stopAtLookAroundForbiddenWork, stopAtToolWork } from './acp-tool-free-run'
 import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
@@ -119,6 +119,7 @@ export async function acquireAcpStructuredSession(input: {
     ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
   })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
+  stopAtLookAroundForbiddenWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw

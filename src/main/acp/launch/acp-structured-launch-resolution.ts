@@ -2,11 +2,12 @@ import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
+import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
+import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
-import type { McpServer } from '../generated/acp-protocol.generated'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
-import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
 import {
   overlayEnvironmentVariables,
@@ -20,17 +21,11 @@ import {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 // Launch from durable record values for the working directory, pinned account and resume session.
 
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
-import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
-import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
 import * as skillRoots from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
@@ -38,78 +33,21 @@ import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release
 import {
   acpInstructionsWithVisuals,
   acpVisualsLaunch,
-  canLoadAcpVisuals,
-  type AcpVisualsLaunchFields
+  canLoadAcpVisuals
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
+import { withOpenCodeLookAroundPolicy } from '../../opencode/opencode-look-around-policy'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export { acpProcessEnvironment } from './acp-launch-invocation'
 
-export type AcpStructuredLaunch = StructuredAgentCommand &
-  AcpVisualsLaunchFields &
-  contract.AcpSessionStoreLaunchFields & {
-    spec: contract.AcpLaunchSpec
-    antigravityChatAuth?: AntigravityChatAuthConfig
-    args: string[]
-    cwd: string
-    /** Sealed for spawns; recovery reads use the unsealed agent environment. */
-    env: Record<string, string>
-    envToDelete: string[]
-    fullAccess: boolean
-    /** False for read-only/tool-free launches that must not inherit host user overrides. */
-    allowUserOverrides?: boolean
-    /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
-    toolFree?: { cwd: string }
-    /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */
-    mcpServers?: McpServer[]
-    /** Names of Orca-delivered servers in `mcpServers` (excluding `spec.ownMcpServers`). */
-    orcaMcpServerNames?: readonly string[]
-    /** Whether this launch runs in a bot home (tracks Antigravity MCP scope even when empty). */
-    botScopedMcp?: true
-    /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
-    hostMcpConfigAbsent?: true
-    /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
-    appBoundGrants?: true
-    /** `mcpServerSetKey` of the servers Orca delivered, not the agent's own (its config's). */
-    toolsKey?: string
-    /** The saved model the launch line carries. */
-    launchModel?: string
-    /** The chat's saved model and effort picks, carried for replacement restoration. */
-    intendedOptions?: { model?: string; effort?: string }
-    /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
-    kept?: contract.AcpKeptLaunch
-    /** Set by the account's preparation (`prepareAcpLaunch`). */
-    preparedAccount?: contract.AcpPreparedAccount
-    /** The launched program's version, when its check or managed release names it. */
-    version?: string
-    /** The home this launch runs on (moved home before first turn, else the record's home). */
-    accountHome?: AgentSessionAccountHome
-    /** The home this launch moved the chat to, which the chat keeps from now on. */
-    launchedAccountHome?: AgentSessionAccountHome
-    resume: {
-      sessionId: string
-      key: string
-      cursor?: string
-      /** True when the head provider handle was adopted from external history (`origin === 'adopted'`). */
-      adopted?: true
-      /** True when the chat journal durably recorded this provider session as poisoned. */
-      poisoned?: boolean
-      /** A chat-created session with no exchanged turn may never have been saved. */
-      mayBeUnsaved: () => Promise<boolean>
-      /** The writer decides which lost conversations still need warning rows. */
-      lossKeys: readonly { key: string; reason: string }[]
-    } | null
-  }
-
-export type AcpStructuredLaunchPartDeps = {
-  savedSession: SavedProviderTurnReads
-  resolveCommand?: typeof resolveCliCommand
-  resolveLaunchArgs?: () => Promise<string[]> | string[]
-  homePath?: string
-  inheritedEnv?: NodeJS.ProcessEnv
-  probeVersion?: AgentCliVersionReader
-  dataDirectory: string
-} & Pick<skillRoots.AcpLaunchVisualsDeps, 'logger'>
+import type {
+  AcpStructuredLaunch,
+  AcpStructuredLaunchPartDeps
+} from './acp-structured-launch-types'
+export type {
+  AcpStructuredLaunch,
+  AcpStructuredLaunchPartDeps
+} from './acp-structured-launch-types'
 
 export type {
   AcpLaunchInvocation,
@@ -239,6 +177,22 @@ export function acpStructuredLaunchPart(
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
+    const openCodeLook =
+      basis.readOnly === 'look-around' &&
+      (effectiveSpec.agent === 'opencode' || effectiveSpec.agent === 'opencode2')
+    const policy = openCodeLook
+      ? withOpenCodeLookAroundPolicy(afterSkill.env.OPENCODE_CONFIG_CONTENT, launchedVersion)
+      : undefined
+    if (openCodeLook && policy === null) {
+      throw new Error(
+        'OpenCode could not apply the Look around read-only policy, so the look did not start'
+      )
+    }
+    const withReadOnlyPolicy = policy
+      ? overlayLaunchEnvironment(afterSkill, process.platform, {
+          OPENCODE_CONFIG_CONTENT: policy
+        })
+      : afterSkill
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
       cwd,
       env,
@@ -255,7 +209,11 @@ export function acpStructuredLaunchPart(
       {
         sessionId: identity.sessionId,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
-        env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
+        env: skillRoots.childEnvironmentView(
+          withReadOnlyPolicy.env,
+          inherited,
+          withReadOnlyPolicy.envToDelete
+        ),
         cwd,
         version: probedVersion
       },
@@ -264,7 +222,11 @@ export function acpStructuredLaunchPart(
     const instructions = delivered.launch
     const visualsLoaded =
       skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
-    const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
+    const launched = overlayLaunchEnvironment(
+      withReadOnlyPolicy,
+      process.platform,
+      instructions?.env
+    )
     const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
       spec,
       deps.dataDirectory,
@@ -293,6 +255,7 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
+        readOnly: basis.readOnly,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
         ...(mcpServers.length > 0 ? { mcpServers } : {}),

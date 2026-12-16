@@ -16,7 +16,6 @@ import {
 } from '../../shared/bots/bot-tidy-up'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
-import { lookAroundSupported } from '../../shared/bots/bot-look-around'
 import { journalRowReplyText } from '../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
 import type { NativeChatTurnJournal } from '../../shared/native-chat/transcript/turns/native-chat-turn-membership'
@@ -156,7 +155,7 @@ export function tidyUpOwed(
   )
 }
 
-/** Until every agent could tidy, only Look around's agents could; a bot on another agent that never
+/** Before the Tidy-up rollout, only Claude Code and Codex could tidy; a bot on another agent that never
  *  set Tidy-up is offered it now, so its first run waits for the next night instead of catching up
  *  at once. Null when it needs no stamp. */
 export function tidyUpOfferedNow(
@@ -165,7 +164,10 @@ export function tidyUpOfferedNow(
   now: number
 ): BotTidyUpState | null {
   const offered =
-    lookAroundSupported(bot.agent) || bot.tidyUp !== undefined || state.offeredAt !== undefined
+    bot.agent === 'claude' ||
+    bot.agent === 'codex' ||
+    bot.tidyUp !== undefined ||
+    state.offeredAt !== undefined
   return offered || state.runs.length > 0 ? null : { ...state, offeredAt: now }
 }
 
