@@ -61,6 +61,10 @@ export async function fitReattachedPaneToGrid(
   ctx: ReattachPayloadContext
 ): Promise<void> {
   const paintedSnapshotDimensions = resolvePaintedSnapshotDimensions(ctx)
+  const attachedPtyGrid = resolvePositiveTerminalDimensions(
+    ctx.connectResult?.snapshotCols,
+    ctx.connectResult?.snapshotRows
+  )
   // Release multi-hundred-KB snapshot/replay buffers once painted so nothing downstream can pin them.
   ctx.connectResult = null
   ctx.prefetchedParkModelSnapshot = null
@@ -78,7 +82,8 @@ export async function fitReattachedPaneToGrid(
     return
   }
   const gridPush = session.createReattachGridPush(ctx.attemptGeneration, reattachPtyId, {
-    paintedSnapshotDimensions
+    paintedSnapshotDimensions,
+    attachedPtyGrid
   })
   const continuation = createDeferredReattachContinuation(
     session,

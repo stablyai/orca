@@ -11,6 +11,7 @@ import {
 } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
+import { bindPtyShrinkRevertRepaint } from './pty-shrink-revert'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function installPtyResizeForward(session: ConnectPanePtySession): void {
@@ -40,8 +41,12 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows)) {
       return
     }
-    session.transport.resize(cols, rows, { claim: true })
+    if (session.transport.resize(cols, rows, { claim: true })) {
+      session.notePtyGridForwarded(cols, rows)
+    }
   }
+
+  bindPtyShrinkRevertRepaint(session)
 
   session.onHeldPtyResizeFlush = (event: Event): void => {
     // SAFETY: The resize-hold event producer supplies this custom-event detail.
@@ -90,9 +95,13 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
   session.createReattachGridPush = (
     attemptGeneration: number,
     reattachPtyId: string,
-    options?: { paintedSnapshotDimensions?: { cols: number; rows: number } | null }
+    options?: {
+      paintedSnapshotDimensions?: { cols: number; rows: number } | null
+      attachedPtyGrid?: { cols: number; rows: number } | null
+    }
   ): { shouldContinue: () => boolean; continuation: () => void } => {
     const paintedSnapshotDimensions = options?.paintedSnapshotDimensions ?? null
+    const attachedPtyGrid = options?.attachedPtyGrid ?? null
     const isCurrent = (): boolean =>
       !session.disposed &&
       attemptGeneration === session.transportStreamGeneration &&
@@ -114,9 +123,17 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
           paintedSnapshotDimensions !== null &&
           paintedSnapshotDimensions.cols === reattachCols &&
           paintedSnapshotDimensions.rows === reattachRows
+        if (attachedPtyGrid) {
+          // The attached PTY's grid is the baseline a shrink made by this push must return to.
+          session.seedPtyGridWatch(reattachPtyId, attachedPtyGrid)
+        }
         if (!snapshotMatchesReattachGrid) {
-          if (reattachCols > 0 && reattachRows > 0) {
+          if (
+            reattachCols > 0 &&
+            reattachRows > 0 &&
             session.transport.resize(reattachCols, reattachRows)
+          ) {
+            session.notePtyGridForwarded(reattachCols, reattachRows)
           }
           if (!isRemoteRuntimePtyId(reattachPtyId)) {
             window.api.pty.signal(reattachPtyId, 'SIGWINCH')
