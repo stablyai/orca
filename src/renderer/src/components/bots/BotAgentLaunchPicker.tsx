@@ -345,7 +345,9 @@ function BotAgentLaunchPickerInner({
   )
   const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
-    !chatDefault && !inherit ? botAgentSetupOnDefaults(value, withPermission) : undefined
+    !chatDefault && !inherit && choices.includes(value.agent)
+      ? botAgentSetupOnDefaults(value, withPermission)
+      : undefined
   const chatDefaultLabel = t('bots.new.chatDefault', 'Chat default')
   const chatDefaultChosen = Boolean(chatDefault?.chosen)
   const chatDefaultChoice = chatDefault

@@ -147,6 +147,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
+      botSwitchCommit: (id) =>
+        context
+          .requireStore()
+          .getBots?.()
+          .find((bot) => bot.id === id)?.providerSwitchCommit,
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,

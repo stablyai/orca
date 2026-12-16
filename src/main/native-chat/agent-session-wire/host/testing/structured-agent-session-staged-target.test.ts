@@ -1,3 +1,4 @@
+import { beginBotSwitch, openBotSwitchJournal } from '../../../../bots/bot-switch-journal'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -91,7 +92,8 @@ async function createIdleRig(overrides: Parameters<typeof createQueuedMessageTes
 async function stageTarget(
   current: QueuedMessageTestRig,
   targetSelection: StructuredAgentSessionTargetSelection | null,
-  acceptCurrent?: () => boolean
+  acceptCurrent?: () => boolean,
+  switchOwner?: string
 ) {
   const clientOperationId = hostTestOperationId()
   const fence = current.store.getConversation(SESSION)!.currentFence
@@ -105,7 +107,8 @@ async function stageTarget(
       expectedRuntimeFence: fence
     },
     targetSelection,
-    acceptCurrent
+    acceptCurrent,
+    switchOwner
   })
 }
 
@@ -150,6 +153,48 @@ describe('staged target selection for non-composer wakes', () => {
     expect((await stageTarget(current, null, () => false)).ok).toBe(false)
     expect(current.store.getConversation(SESSION)?.stagedTargetSelection?.agent).toBe('codex')
   })
+
+  it('blocks sends and competing picks until the bot switch is committed', async () => {
+    const current = await createIdleRig()
+    await openBotSwitchJournal(current.store, current.root, () => undefined)
+    const batch = await beginBotSwitch(current.store, 'bot', [
+      { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+    ])
+    expect(batch).toBeTruthy()
+    expect((await stageTarget(current, AGY_PICK, undefined, batch!.id)).ok).toBe(true)
+    expect((await stageTarget(current, null)).ok).toBe(false)
+    expect((await current.send('during switch').result).ok).toBe(false)
+    expect((await current.send('group wake', undefined, { internal: true }).result).ok).toBe(false)
+    await batch!.finish(false)
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+    expect((await current.send('after rollback').result).ok).toBe(true)
+  })
+
+  it.each([true, false])(
+    'recovers a persisted pick after restart with Home committed=%s',
+    async (committed) => {
+      const current = await createIdleRig({ probeOwner: async () => ({ outcome: 'pid-absent' }) })
+      const previous = { agent: 'codex', permissionMode: 'ask' }
+      expect((await stageTarget(current, previous)).ok).toBe(true)
+      await openBotSwitchJournal(current.store, current.root, () => undefined)
+      const batch = await beginBotSwitch(current.store, 'bot', [
+        { session: SESSION, provider: 'claude', before: previous, planned: AGY_PICK }
+      ])
+      expect(batch).toBeTruthy()
+      expect((await stageTarget(current, AGY_PICK, undefined, batch!.id)).ok).toBe(true)
+      await current.crashRestartHostFromDisk()
+      await openBotSwitchJournal(current.store, current.root, () =>
+        committed ? batch!.id : undefined
+      )
+      expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(
+        committed ? AGY_PICK : previous
+      )
+      await openBotSwitchJournal(current.store, current.root, () => undefined)
+      expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(
+        committed ? AGY_PICK : previous
+      )
+    }
+  )
 
   it('1. switches to staged antigravity on non-composer wake, clears staged target, writes one divider, and carries handoff', async () => {
     const current = await createRig()

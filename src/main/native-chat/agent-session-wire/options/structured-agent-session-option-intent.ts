@@ -1,3 +1,4 @@
+import { botSwitchPending } from '../../../bots/bot-switch-journal'
 import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
@@ -73,6 +74,16 @@ export async function recordStructuredAgentSessionOptionIntent(
   reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
 ): Promise<TurnOutcome<AgentSessionOptionResult>> {
   const { sessionId, fence } = ctx
+  if (botSwitchPending(deps.store, sessionId)) {
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'Wait for the bot provider switch to finish before changing options.'
+      )
+    }
+  }
   const record = deps.store.getRecord(sessionId)
   if (
     record?.providerSwitchedAtFence !== undefined &&

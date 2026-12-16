@@ -86,7 +86,7 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  { followedMode, onlyIfSameHomeRoot, expectedSetup, ...pointer }: BotHomeSave,
+  { followedMode, onlyIfSameHomeRoot, expectedSetup, switchCommit, ...pointer }: BotHomeSave,
   agentUpdate?: BotHomeAgentUpdate
 ): Promise<{ previous: Bot; next: Bot }> {
   const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
@@ -126,6 +126,7 @@ export async function saveBotHomeChange(
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
     ...placed,
+    ...(switchCommit ? { providerSwitchCommit: switchCommit } : {}),
     homePermissionFollowed: homesFollowed(
       placed,
       placed.permissionMode || previousHome === pointer.sessionId
@@ -167,6 +168,7 @@ export class StaleBotSetupError extends Error {}
 /** A Home pointer to save, with the entry a Default bot's new Home starts with. */
 export type BotHomeSave = BotHomePointer & {
   followedMode?: BotHomeFollowEntry
+  switchCommit?: string
   expectedSetup?: Pick<Bot, 'agent' | 'launch'>
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }

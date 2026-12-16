@@ -1,3 +1,5 @@
+import { botSwitchPending } from '../../../bots/bot-switch-journal'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -99,6 +101,16 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
+  if (botSwitchPending(context.deps.store, ctx.sessionId)) {
+    return {
+      ok: false as const,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'pickUnavailable' },
+        'Provider switch in progress. Retry this message after it completes.'
+      )
+    }
+  }
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
   if (

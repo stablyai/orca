@@ -1,3 +1,4 @@
+import { BotSchema } from '../../shared/bots/bot-record-schemas'
 import { StaleBotSetupError } from './bot-controller-store'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -484,6 +485,27 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
     } finally {
       await rig.dispose()
     }
+  })
+
+  it('persists the recovery marker with the Home setup even if only group members changed', async () => {
+    const initial = makeTestBot({
+      id: 'bot-1',
+      agent: 'codex',
+      chatAgent: 'codex',
+      chatSessionId: 'owner-home',
+      folderWorkspaceId: 'home-bot-1'
+    })
+    const env = await createBotHarness(initial)
+    const switchCommit = '866d2778-2d7b-42a2-8996-16eb1c4494df'
+    const before = env.flushes()
+    await env.bots.setHome(
+      initial.id,
+      'owner',
+      { sessionId: 'owner-home', agent: 'codex', switchCommit, expectedSetup: initial },
+      { agent: 'codex', launch: null }
+    )
+    expect(env.flushes()).toBeGreaterThan(before)
+    expect(BotSchema.parse(env.bot()).providerSwitchCommit).toBe(switchCommit)
   })
 
   it('keeps a queued launch edit when a switch still expects the previous setup', async () => {

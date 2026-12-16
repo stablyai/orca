@@ -1,5 +1,5 @@
+import { beginBotSwitch } from '../../../bots/bot-switch-journal'
 import { StaleBotSetupError } from '../../../bots/bot-controller-store'
-import type { StructuredAgentSessionTargetSelection as Selection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { targets } from './bot-chat-target-list'
 import { BotLaunchSchema } from '../../../../shared/bots/bot-launch'
@@ -81,36 +81,36 @@ async function switchBot(ctx: RpcContext, change: Change) {
   if (!store) {
     return result('stale')
   }
-  const done: { before: Row; after: Row; selection: Selection | null }[] = []
-  let retainedOptions = 0
-  async function rollback(status: string) {
-    for (const { before, after, selection } of done.toReversed()) {
-      try {
-        const r = await stageOne(
-          ctx,
-          {
-            sessionId: after.id,
-            revision: after.revision,
-            agent: before.current.agent
-          },
-          selection
-        )
-        if (r.status !== 'applied') {
-          status = 'unknown'
-        }
-      } catch {
-        status = 'unknown'
-      }
-    }
-    return result(status)
+  const entries = rows.map((row) => {
+    const before = store.getRecord(row.id)?.stagedTargetSelection ?? null
+    const planned =
+      row.current.agent === agent
+        ? before
+        : row.active === agent
+          ? null
+          : {
+              agent,
+              ...(model || effort
+                ? { options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) } }
+                : {})
+            }
+    return { session: row.id, provider: row.active, before, planned }
+  })
+  const host = requireStructuredSessionHost(ctx, sessionId)
+  const batch = await beginBotSwitch(host.deps.store, bot.id, entries)
+  if (!batch) {
+    return result('busy')
   }
+  const owner = batch.id
+  let committed = false
+  const done: { before: Row; after: Row }[] = []
+  let retainedOptions = 0
   try {
     for (const row of rows) {
       const record = store.getRecord(row.id)
       if (!record) {
-        return await rollback('stale')
+        return result('stale')
       }
-      const selection = record.stagedTargetSelection ?? null
       if (row.current.agent === agent) {
         if ((model && model !== row.current.model) || (effort && effort !== row.current.effort)) {
           retainedOptions++
@@ -124,16 +124,20 @@ async function switchBot(ctx: RpcContext, change: Change) {
       ) {
         retainedOptions++
       }
-      const r = await stageOne(ctx, {
-        agent,
-        ...(row.active === agent ? {} : { model, effort }),
-        sessionId: row.id,
-        revision: row.revision
-      })
+      const r = await stageOne(
+        ctx,
+        {
+          agent,
+          ...(row.active === agent ? {} : { model, effort }),
+          sessionId: row.id,
+          revision: row.revision
+        },
+        owner
+      )
       if (!('after' in r) || !r.after) {
-        return await rollback(r.status)
+        return result(r.status)
       }
-      done.push({ before: row, after: r.after, selection })
+      done.push({ before: row, after: r.after })
     }
     const latest = targets(ctx).filter((c) => c.bot === bot.id)
     if (
@@ -148,11 +152,11 @@ async function switchBot(ctx: RpcContext, change: Change) {
           )
       )
     ) {
-      return await rollback('stale')
+      return result('stale')
     }
     const choice = latest.find((c) => c.id === home.id)?.current
     if (!choice || choice.agent !== agent) {
-      return await rollback('stale')
+      return result('stale')
     }
     const nextModel = model ?? choice.model
     const nextEffort = effort ?? choice.effort
@@ -161,7 +165,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
         ? { model: nextModel, options: nextEffort ? { effort: nextEffort } : undefined }
         : null
     if (launch && !BotLaunchSchema.safeParse(launch).success) {
-      return await rollback('unsupported')
+      return result('unsupported')
     }
     const saved = await ctx.runtime.bots.setHome(
       bot.id,
@@ -170,22 +174,29 @@ async function switchBot(ctx: RpcContext, change: Change) {
         sessionId: bot.chatSessionId,
         agent,
         onlyIfSameHomeRoot: (id) => id,
+        switchCommit: owner,
         expectedSetup: { agent: bot.agent, launch: bot.launch }
       },
       { agent, launch }
     )
-    if (saved.agent !== agent || saved.chatSessionId !== bot.chatSessionId) {
-      return await rollback('stale')
+    committed = saved.providerSwitchCommit === owner
+    if (!committed || saved.agent !== agent || saved.chatSessionId !== bot.chatSessionId) {
+      return result('stale')
     }
     const after = targets(ctx).find((c) => c.id === home.id)
     return after && after.defaults.agent === agent
       ? { ...result('applied'), after, retainedOptions }
       : result('unknown')
   } catch (error) {
-    return rollback(error instanceof StaleBotSetupError ? 'stale' : 'unknown')
+    committed = ctx.runtime.bots
+      .list()
+      .some((b) => b.id === bot.id && b.providerSwitchCommit === owner)
+    return result(error instanceof StaleBotSetupError ? 'stale' : 'unknown')
+  } finally {
+    await batch.finish(committed)
   }
 }
-async function stageOne(ctx: RpcContext, change: Change, restore?: Selection | null) {
+async function stageOne(ctx: RpcContext, change: Change, switchOwner?: string) {
   const { sessionId, revision, agent, model, effort } = change
   const read = () => targets(ctx, sessionId)[0]
   const before = read()
@@ -196,18 +207,14 @@ async function stageOne(ctx: RpcContext, change: Change, restore?: Selection | n
   if (before.state !== 'idle') {
     return outcome('busy')
   }
-  if (restore === undefined && before.current.agent === agent && before.active === agent) {
+  if (before.current.agent === agent && before.active === agent) {
     return outcome('unsupported')
   }
   const host = requireStructuredSessionHost(ctx, sessionId)
   requireStructuredAgentAudience(ctx, agent)
   const options = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
   const targetSelection =
-    restore !== undefined
-      ? restore
-      : agent === before.active
-        ? null
-        : { agent, ...(model || effort ? { options } : {}) }
+    agent === before.active ? null : { agent, ...(model || effort ? { options } : {}) }
   const accepted = targetSelection
     ? filterSupportedSwitchOptions(host.deps.agents, agent, options)
     : readAgentSessionRecordStore()?.getRecord(sessionId)?.options
@@ -229,6 +236,7 @@ async function stageOne(ctx: RpcContext, change: Change, restore?: Selection | n
   })
   const result = await host.mutations.setTargetSelection(structuredCallerFor(ctx), {
     ...params,
+    switchOwner,
     acceptCurrent: () => read()?.revision === revision
   })
   if (!result.ok) {

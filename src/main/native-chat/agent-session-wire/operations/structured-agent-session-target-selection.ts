@@ -1,3 +1,4 @@
+import { botSwitchPending } from '../../../bots/bot-switch-journal'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
@@ -112,6 +113,7 @@ export async function setStructuredAgentSessionTargetSelection(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: {
+    switchOwner?: string
     acceptCurrent?: () => boolean
     envelope: AgentSessionMutationEnvelope
     targetSelection: StructuredAgentSessionTargetSelection | null
@@ -151,7 +153,10 @@ export async function setStructuredAgentSessionTargetSelection(
             )
           }
         }
-        if (params.acceptCurrent && !params.acceptCurrent()) {
+        if (
+          botSwitchPending(context.deps.store, ctx.sessionId, params.switchOwner) ||
+          (params.acceptCurrent && !params.acceptCurrent())
+        ) {
           return {
             ok: false as const,
             refusal: refuse(
