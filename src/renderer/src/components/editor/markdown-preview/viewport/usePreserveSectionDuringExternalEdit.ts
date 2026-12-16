@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  readMarkdownDomPosition,
+  type MarkdownDomReadingPosition
+} from './markdown-preview-dom-reading-position'
 
 // Defer external preview text updates during selection so React cannot detach the browser’s active anchor/focus nodes mid-drag.
 export function usePreserveSectionDuringExternalEdit(
   content: string,
-  bodyRef: React.RefObject<HTMLDivElement | null>
-): string {
+  bodyRef: React.RefObject<HTMLDivElement | null>,
+  rootRef: React.RefObject<HTMLDivElement | null>
+) {
+  const readingPositionRef = useRef<MarkdownDomReadingPosition | null>(null)
   const [renderedContent, setRenderedContent] = useState(content)
   const pendingContentRef = useRef(content)
   pendingContentRef.current = content
@@ -15,6 +21,15 @@ export function usePreserveSectionDuringExternalEdit(
       return
     }
     const body = bodyRef.current
+    const updateContent = (next: string): void => {
+      readingPositionRef.current = readMarkdownDomPosition(
+        rootRef.current,
+        bodyRef.current,
+        renderedContent,
+        next
+      )
+      setRenderedContent(next)
+    }
     const hasSelectionInsideBody = (): boolean => {
       if (!body) {
         return false
@@ -32,7 +47,7 @@ export function usePreserveSectionDuringExternalEdit(
     }
     if (!hasSelectionInsideBody()) {
       deferredUntilRef.current = null
-      setRenderedContent(content)
+      updateContent(content)
       return
     }
     // Bound deferral so an abandoned selection cannot freeze a preview while disk keeps changing.
@@ -43,13 +58,13 @@ export function usePreserveSectionDuringExternalEdit(
     const waitForSelectionRelease = (): void => {
       if (performance.now() >= deadline || !hasSelectionInsideBody()) {
         deferredUntilRef.current = null
-        setRenderedContent(pendingContentRef.current)
+        updateContent(pendingContentRef.current)
         return
       }
       frameId = window.requestAnimationFrame(waitForSelectionRelease)
     }
     frameId = window.requestAnimationFrame(waitForSelectionRelease)
     return () => window.cancelAnimationFrame(frameId)
-  }, [bodyRef, content, renderedContent])
-  return renderedContent
+  }, [bodyRef, rootRef, content, renderedContent])
+  return { renderedContent, readingPositionRef }
 }
