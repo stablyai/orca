@@ -13,6 +13,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import '../../../../shared/orca-profiles/profile-state-storage-paths'
 import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
+import { profileStateWalFailureText } from '../startup/profile-state-startup-failure'
 import {
   verifyEmptyProfileStateSchema,
   verifyProfileStateSchema
@@ -194,22 +195,23 @@ export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
   )
 }
 
+export class ProfileStateWalSharedMemoryError extends ProfileStateDatabaseOpenError {
+  readonly directory: string
+
+  constructor(databaseFile: string, cause: unknown) {
+    const directory = dirname(databaseFile)
+    super('wal-shm-unsupported', profileStateWalFailureText(directory), cause)
+    this.directory = directory
+  }
+}
+
 function toProfileStateOpenError(
   dbPath: string,
   fallbackMessage: string,
   error: unknown
 ): ProfileStateDatabaseOpenError {
   if (isSqliteWalShmUnsupportedError(error)) {
-    return new ProfileStateDatabaseOpenError(
-      'wal-shm-unsupported',
-      [
-        `Orca could not use SQLite WAL shared memory in ${dirname(dbPath)}.`,
-        'This can happen on NFS, SMB, SSHFS or other FUSE mounts and does not imply database corruption.',
-        'Use a private, writable directory on a persistent local disk. An empty directory starts a new profile.',
-        'Set ORCA_USER_DATA_PATH for the Orca CLI or ORCA_USER_DATA when starting orcad directly.'
-      ].join('\n'),
-      error
-    )
+    return new ProfileStateWalSharedMemoryError(dbPath, error)
   }
   return new ProfileStateDatabaseOpenError('unreadable', fallbackMessage, error)
 }
