@@ -45,6 +45,13 @@ function chatProviderSessionIds(
     : []
 }
 
+/** When the chat was created, from its record on this host. */
+export function chatCreatedAt(chatSessionId: string | null | undefined): number | null {
+  return chatSessionId
+    ? (readAgentSessionRecordStore()?.getRecord(chatSessionId)?.createdAt ?? null)
+    : null
+}
+
 /** The agent a chat runs, from its record on this host. */
 export function chatProvider(chatSessionId: string | null | undefined): string | null {
   return chatSessionId
@@ -158,6 +165,14 @@ function grokWindowUsage(input: AgentWindowUsageInput): AutomationRunUsage {
     )
   }
   const sum = sumChatResponseUsage(ids, input.startedAt, windowEnd(input, input.completedAt))
+  if (!sum.complete) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'grok',
+      'no_matching_session',
+      'Orca kept too many Grok responses to hold all of this window.'
+    )
+  }
   if (sum.responses === 0) {
     return unavailableAgentUsage(
       Date.now(),

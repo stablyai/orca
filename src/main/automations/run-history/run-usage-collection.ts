@@ -14,6 +14,7 @@ import { AutomationRunNotFoundError } from '../../persistence/scheduling-automat
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   agentUsageProvider,
+  chatCreatedAt,
   collectAgentWindowUsage,
   unavailableAgentUsage
 } from '../../usage/agent-window/agent-window-usage'
@@ -64,16 +65,33 @@ export async function collectAutomationRunUsage({
     )
   }
   const { agent, providerSessionId } = resolveRunUsageSource(run, automation)
+  const provider = agentUsageProvider(agent)
   if (automation.executionTargetType === 'ssh') {
     return unavailableAgentUsage(
       collectedAt,
-      agentUsageProvider(agent),
+      provider,
       'remote_usage_unavailable',
       'Remote automation usage is not available from local usage logs.'
     )
   }
+  const chatSessionId = run.sessionKind === 'chat' ? run.chatSessionId : null
+  // Grok and agy are read over a time window of the chat; in a chat that had turns before the run,
+  // a turn queued ahead of the run's would fall inside it.
+  const chatCreated = chatCreatedAt(chatSessionId)
+  if (
+    (provider === 'grok' || provider === 'antigravity') &&
+    chatCreated !== null &&
+    chatCreated < run.createdAt
+  ) {
+    return unavailableAgentUsage(
+      collectedAt,
+      provider,
+      'ambiguous_session',
+      "This run shared its chat with earlier turns, so its own tokens can't be told apart."
+    )
+  }
   const needsClaudeTurn =
-    agentUsageProvider(agent) === 'claude' &&
+    provider === 'claude' &&
     run.sessionKind === 'chat' &&
     (automation.reuseSession || automation.bot?.runsIn === 'chat')
   const usage = await collectAgentWindowUsage(
@@ -85,13 +103,13 @@ export async function collectAutomationRunUsage({
       startedAt: run.startedAt,
       completedAt: collectedAt,
       ...(needsClaudeTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {}),
-      chatSessionId: run.sessionKind === 'chat' ? run.chatSessionId : null
+      chatSessionId
     },
     { claudeUsage, codexUsage }
   )
-  // A chat run's session is matched only when it began within the run. A terminal run may have been
-  // sent to an agent already running there, and a reused chat's Claude turn may continue its
-  // session, so the summary infers those from earlier runs.
+  // A chat run had its provider session to itself: it began within the run, or in a chat made for it.
+  // A terminal run may have been sent to an agent already running there, and a reused chat's Claude
+  // turn may continue its session, so the summary infers those from earlier runs.
   return usage.status === 'known' && run.sessionKind === 'chat' && !needsClaudeTurn
     ? { ...usage, continuedSession: false }
     : usage

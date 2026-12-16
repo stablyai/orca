@@ -3,7 +3,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   antigravityTranscriptPath,
@@ -84,11 +84,13 @@ export async function readAntigravityWindowUsage(
     return null
   }
   for (const dir of brainDirs) {
-    const transcript = await readFile(antigravityTranscriptPath(dir, conversationId), 'utf8').catch(
-      () => null
-    )
-    if (transcript !== null) {
-      return sumAntigravityTranscriptUsage(transcript, from, to)
+    const compact = antigravityTranscriptPath(dir, conversationId)
+    // One file per conversation: the full transcript repeats the compact one's steps.
+    for (const path of [compact, join(dirname(compact), 'transcript_full.jsonl')]) {
+      const transcript = await readFile(path, 'utf8').catch(() => null)
+      if (transcript !== null) {
+        return sumAntigravityTranscriptUsage(transcript, from, to)
+      }
     }
   }
   return null
