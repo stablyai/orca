@@ -1,7 +1,54 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import {
+  type BigIntStats,
+  constants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { copyFile, link, lstat, mkdir, readFile, unlink } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+
+function profileMarker(file: string): string {
+  return join(dirname(file), '.orca-resource-copies', `${basename(file)}.copy`)
+}
+
+// Publish a second name for the completed copy. The marker and target then share an
+// inode from the instant the target exists, even if Orca is killed during sync.
+export async function publishProfileCopy(source: string, file: string): Promise<void> {
+  const marker = profileMarker(file)
+  await mkdir(dirname(marker), { recursive: true })
+  await copyFile(source, marker, constants.COPYFILE_EXCL)
+  await link(marker, file)
+}
+
+export async function removeProfileMarker(file: string): Promise<void> {
+  await unlink(profileMarker(file)).catch((error) => {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  })
+}
+
+function sameFile(a: BigIntStats, b: BigIntStats): boolean {
+  return a.isFile() && b.isFile() && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev
+}
+
+export async function isMirroredProfile(file: string): Promise<boolean> {
+  const marker = await lstat(profileMarker(file), { bigint: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
+        throw error
+      }
+      return null
+    }
+  )
+  return marker !== null && sameFile(marker, await lstat(file, { bigint: true }))
+}
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {

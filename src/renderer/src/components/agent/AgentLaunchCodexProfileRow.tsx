@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -22,6 +23,13 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
   // A project without a worktree yet still names its runtime, such as WSL, through its repo.
   const repoId = entry.draftTarget?.repoId
   const offered = entry.agent === 'codex' && entry.surfaces.includes('terminal')
+  const accountId = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+      settings?.activeCodexManagedAccountId ??
+      null
+  )
   useEffect(() => {
     setProfiles([])
     const host = offered ? parseRoutableExecutionHostId(executionHostId) : null
@@ -52,7 +60,7 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
     return () => {
       current = false
     }
-  }, [offered, executionHostId, worktreeId, repoId])
+  }, [offered, executionHostId, worktreeId, repoId, accountId])
   return profiles
 }
 

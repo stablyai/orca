@@ -21,7 +21,10 @@ import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
 } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
-import { assertCodexProfileFile } from '../../../codex/configuration/homes/codex-managed-home-profiles'
+import {
+  assertCodexProfileFile,
+  copiedCodexProfileSource
+} from '../../../codex/configuration/homes/codex-managed-home-profiles'
 import { getLocalOrcaCodexHomeEnvKeysToDelete } from './codex-home'
 
 /** Codex runs a missing `--profile` on its default provider, so a launch naming one must find it.
@@ -62,17 +65,16 @@ export async function assertCodexProfileFileForLaunch(args: {
       checks.set(join(home, codexProfileFileName(profile)), profile)
     }
   }
-  const files: string[] = []
+  const recheck: Record<string, string> = {}
+  let index = 0
   for (const [file, profile] of checks) {
-    files.push(file)
-    // A profile Orca linked into a managed home counts only while its source exists.
     await assertCodexProfileFile(profile, file)
+    const source = await copiedCodexProfileSource(file)
+    recheck[`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_${index}`] = file
+    recheck[`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_${index}`] = source ?? ''
+    index++
   }
-  // Setup can run for hours before the agent line, so the wrapper checks again just before it.
-  // Codex refuses a second `--profile`, so a launch it accepts names one file at most.
-  return files.length === 1 && args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-    ? { [SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV]: files[0] }
-    : undefined
+  return index && args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] ? recheck : undefined
 }
 
 /** The home an inline `CODEX_HOME=` gives Codex, or null when this host cannot know it. */
@@ -121,14 +123,22 @@ export async function codexProfileLaunchEnv(
   selectedCodexHomePath: string | null,
   env: Record<string, string> | undefined
 ): Promise<Record<string, string> | undefined> {
-  // shortcut: a WSL Codex reads its distro's home, which this host does not check yet.
-  if (
-    args.launchAgent !== 'codex' ||
-    args.preAdopted ||
-    args.attachOnlyView === true ||
-    !args.agentRunsOnThisHost ||
-    args.codexSelectionTarget.runtime === 'wsl'
-  ) {
+  if (args.launchAgent !== 'codex' || args.preAdopted || args.attachOnlyView) {
+    return env
+  }
+  if (!args.agentRunsOnThisHost || args.codexSelectionTarget.runtime === 'wsl') {
+    const command = resolveSetupAgentSequenceLaunchCommand(env ?? {}, launchCommand)
+    if (
+      command &&
+      codexCommandArgs(command, 'posix').some(
+        (codex) => codexProfilesInArgs(codex.args, codex.expanded).length > 0
+      )
+    ) {
+      const host = args.agentRunsOnThisHost ? 'WSL' : 'SSH'
+      throw new Error(
+        `Orca cannot verify the Codex profile on this ${host} host. A missing profile could use the default provider. Start without a profile or run Codex directly on that host.`
+      )
+    }
     return env
   }
   // The same shell choice the spawn quotes its launch line for (spawn-options-assembly.ts).
