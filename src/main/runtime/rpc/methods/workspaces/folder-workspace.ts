@@ -13,6 +13,7 @@ import {
   FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
+import { folderWorkspaceCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
 export const FOLDER_WORKSPACE_METHODS = [
   defineMethod({
@@ -40,12 +41,19 @@ export const FOLDER_WORKSPACE_METHODS = [
     params: FolderWorkspaceCreate,
     handler: async (params, context) => {
       const viewerSupported = terminalImageViewerSupported(context)
-      return context.runtime.createFolderWorkspace({
-        ...params,
-        signal: context.signal,
-        creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
-        ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})
-      })
+      const { clientMutationId: _id, clientMutationReplayOnly: _replay, ...createParams } = params
+      return context.runtime.dedupeFolderWorkspaceCreate(
+        folderWorkspaceCreateDedupeOptions(params, context.pairedDeviceId),
+        () =>
+          context.runtime.createFolderWorkspace({
+            ...createParams,
+            signal: context.signal,
+            creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
+            ...(viewerSupported !== undefined
+              ? { terminalImageViewerSupported: viewerSupported }
+              : {})
+          })
+      )
     }
   }),
   defineMethod({

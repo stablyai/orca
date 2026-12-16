@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { RuntimeClient } from '../runtime/client'
+import { RuntimeClientError } from '../runtime/connection/types'
+import {
+  createFolderWorkspaceIdempotently,
+  readFolderWorkspaceCreateRetryRequestFlag
+} from './folder-workspace-create-idempotency'
+
+const REQUEST_ID = '44444444-4444-4444-8444-444444444444'
+
+function client(): RuntimeClient {
+  const value = new RuntimeClient('/mock/orca', undefined, null)
+  vi.spyOn(value, 'call')
+  return value
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('folder workspace create timeout recovery', () => {
+  it('returns a replay-only command with the request identity after an ambiguous timeout', async () => {
+    const runtime = client()
+    vi.mocked(runtime.call).mockRejectedValue(
+      new RuntimeClientError('runtime_timeout', 'Timed out waiting for the runtime.')
+    )
+    const args = {
+      client: runtime,
+      params: { projectGroupId: 'group-1', name: 'task-42' },
+      rawArgs: ['folder-workspace', 'create', '--project-group', 'group-1', '--json']
+    }
+
+    let requestId: string | undefined
+    try {
+      await createFolderWorkspaceIdempotently(args)
+    } catch (error) {
+      expect(error).toBeInstanceOf(RuntimeClientError)
+      if (error instanceof RuntimeClientError) {
+        const errorData = error.data as Record<string, unknown>
+        requestId = errorData.requestId as string
+        expect(errorData).toMatchObject({
+          folderWorkspaceCreateOutcome: 'unknown',
+          retrySafe: true,
+          recovery: { disposition: 'outcome_unknown', replayOnly: true }
+        })
+        expect(errorData.recovery).toMatchObject({
+          retryCommand: expect.arrayContaining(['--retry-request', requestId])
+        })
+      }
+    }
+    expect(requestId).toEqual(expect.any(String))
+    expect(vi.mocked(runtime.call).mock.calls[0]?.[1]).toMatchObject({
+      projectGroupId: 'group-1',
+      name: 'task-42',
+      clientMutationId: requestId
+    })
+
+    vi.mocked(runtime.call).mockResolvedValue({
+      id: 'request-2',
+      ok: true,
+      _meta: { runtimeId: 'mock-host' },
+      result: { folderWorkspace: { id: 'folder-1' } }
+    })
+    const retryFlags = new Map<string, string | boolean>([['retry-request', requestId!]])
+    const replay = await createFolderWorkspaceIdempotently({
+      ...args,
+      retryRequestId: readFolderWorkspaceCreateRetryRequestFlag(retryFlags)
+    })
+    const retryCall = vi.mocked(runtime.call).mock.calls[1]
+    expect(retryCall?.[1]).toMatchObject({
+      projectGroupId: 'group-1',
+      name: 'task-42',
+      clientMutationId: requestId,
+      clientMutationReplayOnly: true
+    })
+    const selection = retryCall?.[2]?.requestSelection
+    expect(
+      selection?.paramsForStatus?.({
+        capabilities: [FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY]
+      })
+    ).toEqual(retryCall?.[1])
+    selection?.onDispatch?.()
+    expect(replay.result.folderWorkspace.id).toBe('folder-1')
+  })
+
+  it('refuses a retry before sending when the host lacks replay-only support', async () => {
+    const runtime = client()
+    vi.mocked(runtime.call).mockImplementation(async (_method, _params, options) => {
+      options?.requestSelection?.paramsForStatus({ capabilities: [] })
+      throw new Error('request should not dispatch')
+    })
+    const retryRequestId = REQUEST_ID
+    await expect(
+      createFolderWorkspaceIdempotently({
+        client: runtime,
+        params: { projectGroupId: 'group-1' },
+        retryRequestId
+      })
+    ).rejects.toThrow('cannot enforce replay-only folder workspace create retries')
+    expect(runtime.call).toHaveBeenCalledTimes(1)
+  })
+})
