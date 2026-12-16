@@ -4,6 +4,7 @@ import type {
   ClaudeRateLimitAccountsState,
   ClaudeSystemDefaultSignInIssue
 } from '../../../shared/agent-accounts/managed-account-types'
+import { systemLoginEmail } from '../../../shared/agent-accounts/managed-account-display-names'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { claudeManagedSettingsFile } from '../../claude/configuration/claude-managed-settings-file'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
@@ -18,7 +19,7 @@ import {
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { readUserClaudeConfigDir } from '../profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
-import { claudeStateFileAsync } from '../sign-in/claude-account-folder'
+import { cachedClaudeFolderLogin, claudeStateFileAsync } from '../sign-in/claude-account-folder'
 
 const CACHE_LIMIT = 16
 const parsedCredentialsCache = new Map<
@@ -232,6 +233,43 @@ export async function readClaudeSystemDefaultSignInIssue(
     return 'expired'
   }
   return undefined
+}
+
+/** Empty rosters skip the synchronous lookup. Use only the completed listing read. */
+export function systemLoginForListing(configDir: string | undefined): {
+  observe: (file: string, shell: NodeJS.ProcessEnv) => void
+  describe: (
+    state: ClaudeRateLimitAccountsState,
+    currentDir: string | undefined
+  ) => ClaudeRateLimitAccountsState
+} {
+  let observedFile: string | undefined
+  return {
+    observe(file, shell) {
+      for (const env of [process.env, shell]) {
+        if (
+          AUTH_ENV_KEYS.some((key) => readEnvValue(env, key)?.trim()) ||
+          readEnvValue(env, 'CLAUDE_SECURESTORAGE_CONFIG_DIR') !== undefined
+        ) {
+          return
+        }
+      }
+      observedFile = file
+    },
+    describe(state, currentDir) {
+      if (
+        !observedFile ||
+        currentDir !== configDir ||
+        state.accounts.length ||
+        state.systemDefaultNeedsSignIn
+      ) {
+        return state
+      }
+      // A concurrent lookup may have observed a newer login or its removal.
+      const email = systemLoginEmail(cachedClaudeFolderLogin(observedFile)?.email)
+      return email ? { ...state, systemDefaultEmail: email } : state
+    }
+  }
 }
 
 /** Attach `systemDefaultNeedsSignIn` when System default is the active host Claude lane. */

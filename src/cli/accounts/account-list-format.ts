@@ -1,12 +1,20 @@
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { ManagedDataAccountsState } from '../../shared/agent-accounts/managed-account-types'
+import type {
+  ClaudeRateLimitAccountsState,
+  CodexRateLimitAccountsState,
+  ManagedDataAccountsState
+} from '../../shared/agent-accounts/managed-account-types'
 import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
-  getOptionalEmailAccountInlineLabel
+  getOptionalEmailAccountInlineLabel,
+  systemLoginEmail
 } from '../../shared/agent-accounts/managed-account-display-names'
 
 type AccountsBlock = {
+  systemDefault?: CodexRateLimitAccountsState['systemDefault']
+  systemDefaultEmail?: string
+  systemDefaultNeedsSignIn?: ClaudeRateLimitAccountsState['systemDefaultNeedsSignIn']
   accounts: readonly {
     id: string
     email: string
@@ -37,7 +45,13 @@ export function formatDataAccounts(label: string, state: ManagedDataAccountsStat
 
 export function formatAccountsBlock(label: string, block: AccountsBlock): string {
   const hostAccountId = block.activeAccountIdsByRuntime?.host ?? block.activeAccountId
-  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}`
+  const codex = block.systemDefault
+  const email = systemLoginEmail(
+    label === 'Claude'
+      ? !block.systemDefaultNeedsSignIn && block.systemDefaultEmail
+      : codex?.hasAuth && codex.authKind === 'oauth' && codex.email
+  )
+  const system = `  system  System default${email ? `  ${email}` : ''}${hostAccountId === null ? ' (active)' : ''}`
   if (block.accounts.length === 0) {
     return `No managed ${label} accounts.\n${system}`
   }

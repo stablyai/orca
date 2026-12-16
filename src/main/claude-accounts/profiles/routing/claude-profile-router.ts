@@ -54,6 +54,8 @@ import {
 } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 
+type ObserveLogin = (file: string, env: NodeJS.ProcessEnv) => void
+
 export type ClaudeProfileRouterSettings = Pick<
   GlobalSettings,
   | 'claudeManagedAccounts'
@@ -123,9 +125,11 @@ export class ClaudeProfileRouter {
     return readClaudeFolderLogin(claudeStateFile(this.userConfigDir(), this.userHome), maxAgeMs)
   }
 
-  async systemDefaultLoginAsync(): Promise<ClaudeFolderLogin | null> {
+  async systemDefaultLoginAsync(observe?: ObserveLogin): Promise<ClaudeFolderLogin | null> {
     const stateFile = await claudeStateFileAsync(this.userConfigDir(), this.userHome)
-    return readClaudeFolderLoginAsync(stateFile)
+    const login = await readClaudeFolderLoginAsync(stateFile)
+    observe?.(stateFile, this.env)
+    return login
   }
 
   /** Reuse a matching System default login until a legacy account signs in separately. */
