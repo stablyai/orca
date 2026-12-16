@@ -5,7 +5,7 @@ import type {
   PredictiveEchoStyle,
   TerminalGridSnapshot
 } from '../../../../../../shared/terminal/predictive-echo/contracts'
-import { isLineEnd } from '../../../../../../shared/terminal/predictive-echo/command-start'
+import { unseenLineEnd } from '../../../../../../shared/terminal/predictive-echo/command-start'
 import { PredictiveEchoEngine } from '../../../../../../shared/terminal/predictive-echo/engine'
 import {
   XTERM_COMPOSITION_SESSION_START_EVENT,
@@ -56,8 +56,8 @@ export function installPanePredictiveEcho(
   let armedDeadlineAt: number | null = null
   let forwardedInputDepth = 0
   let unsubscribeSettings: (() => void) | null = null
-  /** Input the engine never saw left text on the command line before the engine was created. */
-  let missedInput = false
+  /** Input the engine never saw, until an engine takes it: where it ended the command line, or null. */
+  let unseenInput: ReturnType<typeof unseenLineEnd> | undefined
 
   const readHostParams = () => ({
     executionHostId: session.transport.getExecutionHostId?.() ?? session.executionHostId,
@@ -115,7 +115,8 @@ export function installPanePredictiveEcho(
   const reset = (): void => {
     clearExpiryTimer()
     if (engine) {
-      const next = engine.reset()
+      const next = engine.reset(unseenInput)
+      unseenInput = undefined
       overlay?.render(next)
     }
     overlay?.hide()
@@ -124,9 +125,9 @@ export function installPanePredictiveEcho(
 
   // Why: input the engine does not see (a key while prediction is off or paused, a paste or another
   // write that bypassed key input) may leave text on the command line, so its start is unknown until
-  // an Enter or Ctrl+C the engine sees. Unseen input that ends in Enter or Ctrl+C ends the line.
+  // the next Enter or Ctrl+C. Such input that ends in Enter or Ctrl+C ends the line like a seen one.
   const onBoundaryInput = (data = ''): void => {
-    missedInput = engine === null && !isLineEnd(data.slice(-1))
+    unseenInput = unseenLineEnd(data, session.pane.terminal.buffer.active)
     reset()
   }
 
@@ -137,10 +138,9 @@ export function installPanePredictiveEcho(
       return engine
     }
     engine = new PredictiveEchoEngine({ mode, style })
-    if (missedInput) {
-      // Why: reset() makes it learn the command start only after its first Enter or Ctrl+C.
-      engine.reset()
-      missedInput = false
+    if (unseenInput !== undefined) {
+      // Why: input it never saw before it existed decides where it learns the command start.
+      reset()
     }
     if (foregroundProgram !== undefined) {
       engine.setForegroundProgram(foregroundProgram)

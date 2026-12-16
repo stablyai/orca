@@ -28,6 +28,7 @@ vi.mock('./remote-echo-settings-sync', () => ({
 
 // bash at an 80x24 prompt: it echoes a typed key as itself and Backspace as `\b\x1b[K`.
 const PROMPT = 'user@host:~/project$ '
+const SUB_PROMPT = 'user@host:~/project/sub$ '
 const BACKSPACE = '\x7f'
 
 type Pane = {
@@ -178,5 +179,39 @@ describe('predictive echo after input it did not see', () => {
     await type(pane, BACKSPACE)
     await type(pane, BACKSPACE)
     expect(drawnRow(pane)).toBe(`${PROMPT.trimEnd()} @21`)
+  })
+
+  it('learns the command start after an Enter it did not see, and keeps it through a resize', async () => {
+    const pane = await openPane()
+    pane.controller.setMode('always')
+    await typeEchoed(pane, 'true')
+    await type(pane, '\r', `\r\n${PROMPT}`)
+    pane.controller.setMode('off')
+    await typeEchoed(pane, 'cd sub')
+    await type(pane, '\r', `\r\n${SUB_PROMPT}`)
+    pane.controller.setMode('always')
+    await typeEchoed(pane, 'ls')
+    pane.controller.onResize()
+    await type(pane, 'x', 'x')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    // Before: the engine kept the first prompt's start, so the fourth Backspace moved into this
+    // prompt. The resize must not learn the start again from where `cd sub` ended.
+    expect(drawnRow(pane)).toBe(`${SUB_PROMPT.trimEnd()} @25`)
+  })
+
+  it('does not learn the command start from a key typed before the echo of an Enter it did not see', async () => {
+    const pane = await openPane()
+    await typeEchoed(pane, 'ls')
+    await type(pane, '\r')
+    pane.controller.setMode('always')
+    // Typed before the Enter's echo, so the shell draws it after the next prompt.
+    await type(pane, 'l', `\r\nnotes.txt\r\n${PROMPT}l`)
+    await type(pane, 's', 's')
+    await type(pane, BACKSPACE)
+    // Before: the engine took `ls` on the old line as part of the prompt and held this Backspace.
+    expect(drawnRow(pane)).toBe(`${PROMPT}l @22`)
   })
 })

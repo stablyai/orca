@@ -2,10 +2,16 @@ import type { TerminalGridSnapshot } from './contracts'
 import { hasValidGridCoords, type ActiveRowState } from './grid-anchor'
 import { captureRowBaseline, type PredictionOp, type RowBaseline } from './row-ops'
 
-type CursorCell = { readonly row: number; readonly col: number }
+export type CursorCell = { readonly row: number; readonly col: number }
 
-export const isLineEnd = (data: string): boolean =>
-  data === '\r' || data === '\n' || data === '\x03'
+const isLineEnd = (data: string): boolean => data === '\r' || data === '\n' || data === '\x03'
+
+/** Where input the engine did not see left the cursor, if that input ended the command line. */
+export const unseenLineEnd = (
+  data: string,
+  grid: Pick<TerminalGridSnapshot, 'baseY' | 'cursorX' | 'cursorY'>
+): CursorCell | null =>
+  isLineEnd(data.slice(-1)) ? { row: grid.baseY + grid.cursorY, col: grid.cursorX } : null
 
 /**
  * Where the shell's command line starts, learned at the first key of a command line: the cursor
@@ -17,7 +23,7 @@ export class CommandStart {
   private start: { readonly col: number; readonly prompt: readonly string[] } | null = null
   /**
    * Set until the first key of a command line: 'pane' before the pane's first key, else the cursor
-   * at the Enter or Ctrl+C that ended the last command line.
+   * at the Enter or Ctrl+C, seen or not, that ended the last command line.
    */
   private lineEnd: CursorCell | 'pane' | null = 'pane'
   /** While earlier predictions wait for their echo after a key was refused at the start. */
@@ -67,9 +73,13 @@ export class CommandStart {
     return lineChanged
   }
 
-  /** A write that bypassed key input (paste, file drop, quick command) may have typed on this line. */
-  disarm(): void {
-    this.lineEnd = null
+  /**
+   * Input that bypassed key input (a paste, file drop or quick command, or a key while prediction
+   * was off) may have typed on this line. If it ended in Enter or Ctrl+C, it ended the line instead,
+   * with the cursor at `lineEnd`.
+   */
+  noteUnseenInput(lineEnd: CursorCell | null): void {
+    this.lineEnd = lineEnd
   }
 
   private stopColumn(line: RowBaseline): number {
