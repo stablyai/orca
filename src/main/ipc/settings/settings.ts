@@ -64,11 +64,10 @@ export function registerSettingsHandlers(
     }
     return withEffectiveSharedCodexServersSetting(store.getSettings())
   }
-  const readSettings = async (): Promise<GlobalSettings> => {
+  ipcMain.handle('settings:get', async () => {
     await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
     return readSettledSettings()
-  }
-  ipcMain.handle('settings:get', readSettings)
+  })
 
   ipcMain.handle(
     'settings:set-perf-notice-off',
@@ -104,7 +103,9 @@ export function registerSettingsHandlers(
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = await readSettings()
+    event.returnValue = withEffectiveSharedCodexServersSetting(
+      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    )
   })
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
