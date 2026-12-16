@@ -89,12 +89,12 @@ function splitLineWorktreeList(output: string): string[][] {
     .map((block) => block.trim().split(/\r?\n/))
 }
 
-function splitNulWorktreeList(output: string): string[][] {
+function* splitNulWorktreeList(output: string): Generator<string[]> {
   if (!output.includes('\0')) {
-    return splitLineWorktreeList(output)
+    yield* splitLineWorktreeList(output)
+    return
   }
 
-  const blocks: string[][] = []
   let currentBlock: string[] = []
 
   for (const field of iterateNulDelimitedFields(output)) {
@@ -103,14 +103,12 @@ function splitNulWorktreeList(output: string): string[][] {
       continue
     }
     if (currentBlock.length > 0) {
-      blocks.push(currentBlock)
+      yield currentBlock
       currentBlock = []
     }
   }
 
   if (currentBlock.length > 0) {
-    blocks.push(currentBlock)
+    yield currentBlock
   }
-
-  return blocks
 }
