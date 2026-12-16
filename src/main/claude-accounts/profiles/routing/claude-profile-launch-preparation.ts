@@ -15,7 +15,7 @@ import { isClaudeProfileHomeDirectory } from '../claude-profile-homes'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
+import { claudeProfileMissing, claudeProfileSetupFailed } from './claude-profile-launch-errors'
 
 async function isPreparedClaudeProfile(profile: ClaudeProfileDescriptor): Promise<boolean> {
   if (!(await isClaudeProfileHomeDirectory(profile.home))) {
@@ -32,7 +32,8 @@ export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
   setup: Promise<ClaudeProfileSetupReport>,
   check: Promise<string>,
-  waitMs: number | null = 5_000
+  waitMs: number | null = 5_000,
+  removed: () => boolean = () => false
 ): Promise<void> {
   const refresh = setup.catch((error: unknown) => {
     console.warn('[claude-profile] Account refresh failed:', error)
@@ -48,24 +49,34 @@ export async function prepareClaudeProfileForLaunch(
     if (report?.outcome !== 'prepared') {
       throw claudeProfileSetupFailed()
     }
-    return
-  }
-  if (status !== 'timeout' && waitMs !== null) {
+  } else if (status !== 'timeout' && waitMs !== null) {
     await withTimeout(refresh, waitMs, null)
+  }
+  // A removal that began meanwhile deletes the folder once setup ends: don't launch on it.
+  if (removed()) {
+    throw claudeProfileMissing()
   }
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
 function createAccountRemovalLock() {
   const removals = new Map<string, Promise<void>>()
+  const started = new Map<string, number>()
+  const removalCount = (accountId: string): number => started.get(accountId) ?? 0
   return {
     wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
+    /** Whether a removal of `accountId` was running when this was asked, or has started since. */
+    removedSince(accountId: string): () => boolean {
+      const [running, before] = [removals.has(accountId), removalCount(accountId)]
+      return () => running || removalCount(accountId) !== before
+    },
     async remove(
       dataRoot: string,
       accountId: string,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
+      started.set(accountId, removalCount(accountId) + 1)
       const previous = removals.get(accountId)
       const run = (async () => {
         await previous?.catch(() => {})
@@ -107,11 +118,21 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
+  /** Whether a removal of `accountId` was running when this was asked, or has started since. */
+  removedSince(accountId: string): () => boolean {
+    return this.removalLock.removedSince(accountId)
+  }
+
   /** `waitMs`: how long a prepared profile's refresh may hold the launch; null requires it. */
-  prepareLaunch(profile: ClaudeProfileDescriptor, waitMs?: number | null): Promise<void> {
+  async prepareLaunch(profile: ClaudeProfileDescriptor, waitMs?: number | null): Promise<void> {
+    const removed = this.removedSince(profile.accountId)
+    // Setting up after a removal began would recreate the folder; one that begins later waits.
+    if (removed()) {
+      throw claudeProfileMissing()
+    }
     const setup = this.setUp(profile)
     const check = this.router.checkAddress(profile.accountId)
-    return prepareClaudeProfileForLaunch(profile, setup, check, waitMs)
+    await prepareClaudeProfileForLaunch(profile, setup, check, waitMs, removed)
   }
 
   removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
