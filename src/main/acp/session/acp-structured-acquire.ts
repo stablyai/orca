@@ -1,7 +1,7 @@
 // Publish and track the child before handshaking so startup cancellation can reach it.
 
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
+import { acpLaunchAccountProof } from './start/acp-launch-account-proof'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
@@ -123,11 +123,17 @@ export async function acquireAcpStructuredSession(input: {
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
+      let steeringChanged = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
-        routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        steeringChanged = routeAcpSessionEvent(
+          { lane: slot.lane, options },
+          event,
+          now(),
+          slot.reattaching
+        )
         if (event.kind === 'known') {
           const isReplay =
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
@@ -155,7 +161,12 @@ export async function acquireAcpStructuredSession(input: {
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
+        reportAcpReadySessionUpdate(
+          session,
+          event.notification.update,
+          deps.onEvent,
+          steeringChanged
+        )
       }
     })
   )
@@ -286,24 +297,7 @@ export async function acquireAcpStructuredSession(input: {
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
-  const launchHome = spec.account.recordsLaunchHome ? spawnedLaunch.accountHome : undefined
-  const movedHome = spawnedLaunch.launchedAccountHome
-  const moved = movedHome ? { movedAccountHome: movedHome } : {}
-  const launchAccount: AgentSessionAcquisition['launchAccount'] = connection.kept
-    ? { kind: 'kept' }
-    : launchHome && !isLegacyAgentSessionAccountHome(launchHome)
-      ? {
-          kind: 'fresh',
-          route: launchHome.locator.kind === 'managed' ? 'managed' : 'system',
-          accountHome: launchHome,
-          ...(launchHome.locator.kind === 'managed'
-            ? { accountId: launchHome.locator.managedProfileId }
-            : {}),
-          ...moved
-        }
-      : launchHome
-        ? { kind: 'fresh', route: 'unknown', accountHome: launchHome, ...moved }
-        : { kind: 'untracked', ...moved }
+  const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
   return {
     acquisition: { process, acquisitionGeneration: generation, launchAccount },
     session: child

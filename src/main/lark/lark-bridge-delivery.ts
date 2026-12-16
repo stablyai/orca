@@ -1,5 +1,6 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { localConnectorContextItem } from '../external-conversations/local-connector-admission'
 import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
@@ -53,12 +54,7 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
     role: routed.role,
     text: routed.text,
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
-    context: routed.teammateContext.map((line) => ({
-      kind: 'no_access' as const,
-      userId: line.userId,
-      ...(line.name ? { name: line.name } : {}),
-      text: line.text
-    }))
+    context: routed.teammateContext.map((line) => localConnectorContextItem(line, null))
   }
 }
 
@@ -255,18 +251,23 @@ export async function replyLarkNote(
     .catch(() => undefined)
 }
 
-/** Best effort: a notice that cannot be posted is dropped. */
+/** Best effort: a notice that cannot be posted is dropped; true when it was posted. */
 export async function replyLarkText(
   client: LarkRestClient | null | undefined,
   messageId: string,
   text: string
-): Promise<void> {
-  await client
-    ?.replyMessage({
-      messageId,
-      msgType: 'text',
-      content: JSON.stringify({ text }),
-      replyInThread: false
-    })
-    .catch(() => undefined)
+): Promise<boolean> {
+  return (
+    (await client
+      ?.replyMessage({
+        messageId,
+        msgType: 'text',
+        content: JSON.stringify({ text }),
+        replyInThread: false
+      })
+      .then(
+        () => true,
+        () => false
+      )) ?? false
+  )
 }

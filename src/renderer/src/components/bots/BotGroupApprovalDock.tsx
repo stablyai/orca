@@ -44,27 +44,23 @@ export function BotGroupApprovalDock({
       }
     >
       {waiting.length > 1 ? (
-        <div className="mx-auto w-full max-w-3xl shrink-0 px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
-          <div className="pointer-events-auto inline-flex rounded-md bg-chat-canvas">
-            <Select value={member.botId} onValueChange={setSelected}>
-              <SelectTrigger className="h-8 w-fit">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {waiting.map((member) => (
-                  <SelectItem key={member.botId} value={member.botId}>
-                    {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
+          <Select value={member.botId} onValueChange={setSelected}>
+            <SelectTrigger className="h-8 w-fit">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {waiting.map((member) => (
+                <SelectItem key={member.botId} value={member.botId}>
+                  {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       ) : (
-        <div className="mx-auto w-full max-w-3xl shrink-0 px-[max(calc(var(--spacing)*4),var(--native-chat-scrollbar-track-reserve,0px))]">
-          <div className="pointer-events-auto inline-block rounded-sm bg-chat-canvas px-1 text-xs text-chat-foreground-faint">
-            {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
-          </div>
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-4 text-xs text-chat-foreground-faint">
+          {memberName(member.botId)} {t('bots.groups.needsYou', '· Needs you')}
         </div>
       )}
       <Request key={member.sessionId} session={session} />

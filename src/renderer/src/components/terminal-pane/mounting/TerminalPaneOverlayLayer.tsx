@@ -1,8 +1,9 @@
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
+import { createWorktreePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
@@ -18,6 +19,7 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { reportTerminalOverlayParkedVerdict } from '../../terminal/workspace-mounting/mounted-worktree-lru-eviction'
 import { appStoreActions } from '@/store/actions'
 
 type TerminalOverlayAssignment = {
@@ -67,7 +69,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
-  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
+  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStoreFields(
+    ['tabsByWorktree', 'unifiedTabsByWorktree', 'groupsByWorktree', 'activeGroupIdByWorktree'],
     useShallow((state) => {
       const terminalTabs = state.tabsByWorktree[worktreeId]
       if (!terminalTabs?.length) {
@@ -150,6 +153,45 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     parkedEquivalentMountTabIds
   })
 
+  useLayoutEffect(
+    () => reportTerminalOverlayParkedVerdict(worktreeId, parkedTerminalTabIds),
+    [worktreeId, parkedTerminalTabIds]
+  )
+
+  // Keep the same lease across title updates, including while a sibling hydrates scrollback.
+  const prewarmTabIds = useShallow((tabs: readonly TerminalTab[]) => {
+    if (!hiddenTerminalPrewarm || isWorktreeActive) {
+      return null
+    }
+    const ids = new Set<string>()
+    for (const { id } of tabs) {
+      if (
+        assignments.get(id)?.isActiveInGroup &&
+        shouldMountBackgroundWorktreeTab(backgroundMountTabIds, id) &&
+        !parkedTerminalTabIds.has(id) &&
+        !findActivityTerminalPortal(activityTerminalPortals, { worktreeId, tabId: id })
+      ) {
+        ids.add(id)
+      }
+    }
+    return ids
+  })(terminalTabs)
+
+  const prewarm = useMemo(() => {
+    if (!prewarmTabIds || !hiddenTerminalPrewarm) {
+      return null
+    }
+    if (hiddenTerminalPrewarm === 'layout') {
+      return 'layout'
+    }
+    const focus =
+      activeTerminalTabId && prewarmTabIds.has(activeTerminalTabId) ? activeTerminalTabId : null
+    return createWorktreePanePrewarm(focus, {
+      targetTabIds: prewarmTabIds,
+      onFocusedReady: hiddenTerminalPrewarm.onFocusedReady
+    })
+  }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds])
+
   if (!worktreePath) {
     return null
   }
@@ -194,7 +236,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isWorktreeActive={isWorktreeActive}
             isVisible={isVisible}
             isActive={isActive}
-            hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
+            hiddenPrewarm={prewarmTabIds?.has(terminalTab.id) ? prewarm : null}
             unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}

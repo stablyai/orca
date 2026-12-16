@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AgentSessionAccountUsage } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import type { CodexRateLimitResetOutcome } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -50,23 +51,27 @@ function resetOutcomeNotice(outcome: CodexRateLimitResetOutcome): string {
 }
 
 export function NativeChatAccountUsageCard({
+  provider,
   result,
   notice,
   target,
   onRetry
 }: {
+  provider: string
   result: AgentSessionAccountUsage | null
   notice: string | null
   target: RuntimeClientTarget
   onRetry: (notice?: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const message =
     result === null
       ? null
       : result.status === 'failed'
-        ? t('components.native-chat.usage.failed', 'Codex usage couldn’t be loaded. Try again.')
+        ? t('components.native-chat.usage.failed', "{{provider}} usage couldn't be loaded.", {
+            provider: getProviderDisplayName(provider)
+          })
         : result.status === 'unsupported'
           ? result.reason === 'codexVersion'
             ? t(
@@ -78,6 +83,11 @@ export function NativeChatAccountUsageCard({
                 'Codex usage isn’t available with an API key. Sign in to Codex with a ChatGPT account to view usage.'
               )
           : null
+  const retry = (
+    <Button variant="outline" size="xs" onClick={() => onRetry(notice)}>
+      {t('components.native-chat.usage.retry', 'Try again')}
+    </Button>
+  )
   const accountHeading = (
     <div className="mb-2 text-xs text-muted-foreground">
       {t('components.native-chat.usage.account', 'Account used by this chat')}
@@ -88,26 +98,45 @@ export function NativeChatAccountUsageCard({
       {result === null ? (
         <>
           {accountHeading}
-          <LoadingUsageCard />
+          <LoadingUsageCard provider={provider} />
         </>
       ) : result.status === 'ok' ? (
         <>
           {accountHeading}
           <ProviderIdentityCard
             p={result.rateLimits}
-            accountLabel={agentSessionUsageAccountLabel(result.account, t)}
+            accountLabel={agentSessionUsageAccountLabel(
+              result.account,
+              t,
+              result.rateLimits.provider
+            )}
             usagePercentageDisplay={display}
-            footer={<ChatUsageReset result={result} target={target} onRefresh={onRetry} />}
+            statusContent={
+              result.rateLimits.status === 'unavailable' &&
+              !result.rateLimits.error &&
+              !result.rateLimits.usageMetadata?.chatBilledMethod ? (
+                <div className="text-muted-foreground">
+                  {t(
+                    'components.native-chat.usage.noQuota',
+                    "Quota isn't available for this account."
+                  )}
+                </div>
+              ) : undefined
+            }
+            footer={
+              <>
+                {result.rateLimits.provider === 'codex' ? (
+                  <ChatUsageReset result={result} target={target} onRefresh={onRetry} />
+                ) : null}
+                {result.rateLimits.status === 'error' ? retry : null}
+              </>
+            }
           />
         </>
       ) : (
         <div className="flex items-center gap-2">
           {message}
-          {result?.status === 'failed' ? (
-            <Button variant="outline" size="xs" onClick={() => onRetry(notice)}>
-              {t('components.native-chat.usage.retry', 'Retry')}
-            </Button>
-          ) : null}
+          {result.status === 'failed' ? retry : null}
         </div>
       )}
       {/* A reset's outcome outlives the refresh it triggered, whether that refresh succeeds or not. */}
@@ -117,19 +146,21 @@ export function NativeChatAccountUsageCard({
 }
 
 /** The loaded card's layout with one usage window, so loading shows roughly the loaded size. */
-function LoadingUsageCard(): React.JSX.Element {
+function LoadingUsageCard({ provider }: { provider: string }): React.JSX.Element {
   const t = useTranslate()
   const line = 'block rounded bg-foreground/10'
   return (
     <div className="w-full space-y-2 text-xs" aria-busy="true">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-sm font-medium">
-          <ProviderIcon provider="codex" />
-          {getProviderDisplayName('codex')}
+          <ProviderIcon provider={provider} />
+          {getProviderDisplayName(provider)}
         </div>
         <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
           <Loader2 className="size-3 animate-spin" />
-          {t('components.native-chat.usage.loading', 'Loading Codex usage…')}
+          {t('components.native-chat.usage.loading', 'Loading {{provider}} usage…', {
+            provider: getProviderDisplayName(provider)
+          })}
         </span>
       </div>
       <Card size="sm">
@@ -169,7 +200,10 @@ function ChatUsageReset({
     idempotencyKey: string
     expectedScope: NonNullable<UsageResult['reset']>['expectedScope']
   } | null>('usage-reset-credit-attempt', null)
-  const skipConfirm = useAppStore((s) => s.settings?.skipCodexRateLimitResetConfirm === true)
+  const skipConfirm = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skipCodexRateLimitResetConfirm === true
+  )
   const credits = result.rateLimits.rateLimitResetCredits
   const count = result.reset?.available ?? credits?.availableCount
   if (!busy && (!count || count <= 0)) {
@@ -241,14 +275,14 @@ function ChatUsageReset({
             'Codex limits couldn’t be reset. Try again.'
           )}
           <Button variant="outline" size="xs" onClick={() => void redeem()} disabled={busy}>
-            {t('components.native-chat.usage.retry', 'Retry')}
+            {t('common.retry', 'Retry')}
           </Button>
         </div>
       ) : null}
       <CodexResetConfirmation
         open={confirm}
         onOpenChange={setConfirm}
-        accountLabel={agentSessionUsageAccountLabel(result.account, t)}
+        accountLabel={agentSessionUsageAccountLabel(result.account, t, result.rateLimits.provider)}
         skipFutureResetConfirm={skip}
         onSkipChange={setSkip}
         isRedeemingReset={busy}

@@ -43,6 +43,8 @@ export type RestoredPaneStartPorts = {
   failed?: (pane: RestoredPane, error: unknown) => void
   /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
   startEnded?: (pane: RestoredPane) => void
+  /** The pane already has a live terminal or is no longer held: clear any stale start status. */
+  clearStatus?: (pane: RestoredPane) => void
   /** Starts the pane in place, resuming its recorded agent; resolves to the terminal bound to it. */
   start: (
     pane: RestoredPane,
@@ -83,15 +85,18 @@ export class PaneStarter {
     const bound = this.ports.boundPtyId(pane)
     if (bound === null) {
       this.started.delete(key)
+      this.ports.clearStatus?.(pane)
       return Promise.resolve(null)
     }
     if (this.isOwnLive(pane, bound)) {
       this.started.delete(key)
+      this.ports.clearStatus?.(pane)
       return Promise.resolve({ id: bound })
     }
     const started = this.started.get(key)
     // Why: until the started terminal's binding is written, the stored layout still names the old one.
     if (started && this.ports.isLive(started.id)) {
+      this.ports.clearStatus?.(pane)
       return Promise.resolve(started)
     }
     // A window tab's command that ended on its own stays ended: only a layout command's ruling runs it again.
@@ -115,6 +120,7 @@ export class PaneStarter {
       .catch((error: unknown) => {
         const winner = this.ports.boundPtyId(pane)
         if (this.isOwnLive(pane, winner)) {
+          this.ports.clearStatus?.(pane)
           return { id: winner }
         }
         if (winner === null) {
@@ -126,6 +132,7 @@ export class PaneStarter {
       })
       .finally(() => {
         if (this.inFlight.get(key) === start) {
+          this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
         }
       })
@@ -173,8 +180,8 @@ export class PaneStarter {
         }
       )
       .finally(() => {
-        this.ports.startEnded?.(pane)
         if (this.inFlight.get(key) === start) {
+          this.ports.startEnded?.(pane)
           this.inFlight.delete(key)
         }
       })
