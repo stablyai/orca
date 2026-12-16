@@ -205,6 +205,7 @@ it('reclaims a lost host with backoff, and only while this desktop owes pages to
   serverKeepsPages = true
   lost()
   await vi.advanceTimersByTimeAsync(0)
+  expect(vi.getTimerCount()).toBe(0)
   await settled(10)
 
   // The desktop may host again: one attempt hosts and the retry ends.
