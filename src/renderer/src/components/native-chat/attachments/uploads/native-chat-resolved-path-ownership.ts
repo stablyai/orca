@@ -16,7 +16,6 @@ export type NativeChatResolvedPathOperation = {
 }
 
 export type NativeChatResolvedPathOptions = NativeChatAttachmentFocusOptions & {
-  insertion?: AttachmentInsertion
   operation?: NativeChatResolvedPathOperation
   /** Revalidates the destination without granting workspace-file provenance. */
   destinationIsCurrent?: () => boolean

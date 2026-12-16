@@ -18,6 +18,8 @@ export type AttachmentInsertion = {
   point: AttachmentPoint
   active: () => boolean
   dispose: () => void
+  focusIfUnchanged: () => void
+  besideText: (insert: () => void) => void
   reserve: () => AttachmentInsertion
   insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
   image: (id: string) => boolean

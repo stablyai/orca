@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
+import { TextSelection } from '@tiptap/pm/state'
 import { Slice } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
@@ -55,21 +56,40 @@ export function createNativeChatPromptInput({
       }
     }
 
+  function inlinePosition(position: number): number {
+    const at = editor.state.doc.resolve(position)
+    return at.parent.inlineContent ? position : TextSelection.near(at).from
+  }
+
   function capture(position: number, order?: number, index?: number): AttachmentInsertion {
     const entry = textPositions.capture(position, order, index)
     const { point } = entry
+    const focused = document.activeElement
     let next = 0
     const active = () => entry.active() && !isNativeChatComposerEditorDisposed(editor)
     const insertion: AttachmentInsertion = {
       ...entry,
       active,
+      focusIfUnchanged() {
+        if (active() && document.activeElement === focused && !editor.isFocused) {
+          focusMountedNativeChatEditor(editor)
+        }
+      },
+      besideText(insert) {
+        insertion.point.besideText = true
+        try {
+          insert()
+        } finally {
+          insertion.point.besideText = false
+        }
+      },
       reserve: () => (active() ? capture(point.position, point.order, next++) : insertion),
       image(id) {
         if (!active()) {
           return false
         }
         const { doc, tr } = editor.state
-        const at = point.position
+        const at = inlinePosition(point.position)
         const text = imageReferenceInsertion(
           doc.textBetween(Math.max(0, at - 1), at, ' ', 'x'),
           doc.textBetween(at, Math.min(doc.content.size, at + 1), ' ', 'x'),
@@ -88,7 +108,7 @@ export function createNativeChatPromptInput({
         const points = placements.map((p) => p.point)
         // Insert right to left so every point still addresses the original document.
         for (let i = paths.length - 1; i >= 0; i--) {
-          tr.insert((points[i] ?? point).position, [
+          tr.insert(inlinePosition((points[i] ?? point).position), [
             editor.schema.nodeFromJSON(fileReferenceContent(paths[i])),
             editor.schema.text(' ')
           ])

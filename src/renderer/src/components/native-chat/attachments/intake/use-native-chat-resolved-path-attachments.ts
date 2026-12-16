@@ -21,7 +21,8 @@ type ResolvedAttachmentPath = {
 
 type ResolvedAttachmentBatch = {
   paths: ResolvedAttachmentPath[]
-} & Pick<NativeChatResolvedPathOptions, 'insertion' | 'operation'>
+  insertion?: AttachmentInsertion
+} & Pick<NativeChatResolvedPathOptions, 'operation'>
 
 function cancelBatch({ operation, insertion }: ResolvedAttachmentBatch): void {
   operation?.cancel()

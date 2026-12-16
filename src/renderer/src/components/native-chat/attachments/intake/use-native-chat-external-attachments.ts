@@ -240,7 +240,8 @@ export function useNativeChatExternalAttachments({
       options?: NativeChatAttachmentFocusOptions
     ) => {
       const intake = captureIntake(destinationIsCurrent, options)
-      const insertion = intake.chips.captureInsertion?.()
+      const { chips, serverOwned } = intake
+      const insertion = chips.captureInsertion?.()
       const attach = async (paths: string[]): Promise<void> => {
         if (paths.length === 0 || intake.abandoned()) {
           return
@@ -255,8 +256,10 @@ export function useNativeChatExternalAttachments({
           setNotice(notice)
           return
         }
-        const { chips, serverOwned } = intake
         const reserved = reserveNativeChatAttachmentChips(chips, paths, serverOwned, insertion)
+        if (reserved.length && options?.focus !== false) {
+          insertion?.focusIfUnchanged()
+        }
         insertion?.dispose()
         await intake.run(reserved)
       }

@@ -3,7 +3,12 @@ import type { Transaction } from '@tiptap/pm/state'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
 
 export const attachmentOrder = 'nativeChatAttachmentOrder'
-export type AttachmentPoint = { position: number; order: number; index: number }
+export type AttachmentPoint = {
+  position: number
+  order: number
+  index: number
+  besideText?: boolean
+}
 type Picker = { position: number; changed: (offset: number | null) => void }
 
 export function createPromptTextPositionTracking() {
@@ -39,7 +44,7 @@ export function createPromptTextPositionTracking() {
             const at = insertions?.[i]
             const follows =
               at && (at.order < entry.order || (at.order === entry.order && at.index < entry.index))
-            entry.position = map.mapResult(entry.position, follows ? 1 : -1).pos
+            entry.position = map.mapResult(entry.position, follows || entry.besideText ? 1 : -1).pos
           }
         }
       }

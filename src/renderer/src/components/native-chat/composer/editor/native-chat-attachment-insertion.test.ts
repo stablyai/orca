@@ -53,4 +53,10 @@ it('keeps concurrent attachments ordered through typing and deletion without red
   expect(input.value).toBe('!a@/b.mov yzcd')
   editor.commands.undo()
   expect(input.value).toBe('!ayzcd')
+  const cleared = input.captureInsertion!()!
+  input.value = ''
+  editor.commands.insertContent('next')
+  cleared.insert(['/c.mov'])
+  cleared.dispose()
+  expect(input.value).toBe('@/c.mov next')
 })

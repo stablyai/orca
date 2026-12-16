@@ -239,7 +239,6 @@ export function useNativeChatComposerPaste({
       return
     }
     setNotice(null)
-    const insertText = insertCapturedText
     const attachFiles = captureExternalPaths?.()
     const gesture = attachFiles?.insertion
     const owner = resolveAttachmentOwner()
@@ -267,7 +266,8 @@ export function useNativeChatComposerPaste({
         return
       }
       // Text belongs to the editor even when the attachment host is unavailable.
-      insertText(read?.text ?? '')
+      const besideText = gesture?.besideText ?? ((insert: () => void) => insert())
+      besideText(() => insertCapturedText(read?.text ?? ''))
       if (!ownerAcceptsClipboardImage(owner)) {
         if (read?.hasImage && canPaste()) {
           setNotice(
