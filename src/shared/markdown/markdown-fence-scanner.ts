@@ -97,9 +97,11 @@ export function forEachMarkdownLine(
   content: string,
   visit: (lineStart: number, lineEnd: number, nextLineStart: number) => void
 ): void {
+  const hasCR=content.includes('\r')
   let lineStart = 0
   for (;;) {
-    const lineEnd = findMarkdownLineEnd(content, lineStart)
+    const next=hasCR ? findMarkdownLineEnd(content,lineStart) : content.indexOf('\n',lineStart)
+    const lineEnd=next<0 ? content.length : next
     const nextLineStart = skipMarkdownLineBreak(content, lineEnd)
     visit(lineStart, lineEnd, nextLineStart)
     if (lineEnd >= content.length) {
