@@ -5,26 +5,32 @@ import { useTranslate } from '@/i18n/use-translate'
 type ChecksPanelBranchActionButtonsProps = {
   canPublishBranch: boolean
   reviewShowSyncBranch: boolean
+  reviewShowPullBranch: boolean
   reviewShowForcePushBranch: boolean
   isPublishingBranch: boolean
   isSyncingBranch: boolean
+  isPullingBranch: boolean
   isForcePushingBranch: boolean
   isRemoteOperationActive: boolean
   onPublish: () => Promise<void>
   onSync: () => Promise<void>
+  onPull: () => Promise<void>
   onForcePush: () => Promise<void>
 }
 
 export function ChecksPanelBranchActionButtons({
   canPublishBranch,
   reviewShowSyncBranch,
+  reviewShowPullBranch,
   reviewShowForcePushBranch,
   isPublishingBranch,
   isSyncingBranch,
+  isPullingBranch,
   isForcePushingBranch,
   isRemoteOperationActive,
   onPublish,
   onSync,
+  onPull,
   onForcePush
 }: ChecksPanelBranchActionButtonsProps): React.JSX.Element {
   const t = useTranslate()
@@ -52,10 +58,22 @@ export function ChecksPanelBranchActionButtons({
             : t('auto.components.right.sidebar.ChecksPanel.sync.branch', 'Sync Branch')}
         </Button>
       )}
+      {reviewShowPullBranch && (
+        <Button
+          size="xs"
+          disabled={isPullingBranch || isForcePushingBranch || isRemoteOperationActive}
+          onClick={() => void onPull()}
+        >
+          {isPullingBranch
+            ? t('checksPanel.pull.pending', 'Pulling…')
+            : t('auto.components.right.sidebar.source.control.primary.action.d64292a938', 'Pull')}
+        </Button>
+      )}
       {reviewShowForcePushBranch && (
         <Button
           size="xs"
-          disabled={isForcePushingBranch || isRemoteOperationActive}
+          variant={reviewShowPullBranch ? 'outline' : undefined}
+          disabled={isForcePushingBranch || isPullingBranch || isRemoteOperationActive}
           onClick={() => void onForcePush()}
         >
           {isForcePushingBranch

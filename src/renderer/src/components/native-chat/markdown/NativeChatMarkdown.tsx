@@ -25,7 +25,8 @@ import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
   useNativeChatFileLinkExists,
-  useNativeChatFileLinkWindowsHost
+  useNativeChatFileLinkWindowsHost,
+  useNativeChatFileLinkRootName
 } from '../links/actions/use-native-chat-file-link-existence'
 import {
   NativeChatMarkdownImageLinkContext,
@@ -36,7 +37,10 @@ import {
   CommentMarkdownCarouselImageContext,
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
-import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
+import {
+  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
+  remarkNativeChatFileDestinations
+} from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -70,6 +74,7 @@ type NativeChatMarkdownProps = Omit<
   ComponentProps<typeof CommentMarkdown>,
   | 'fileLinkExists'
   | 'fileLinkWindowsHost'
+  | 'fileLinkRootName'
   | 'onLinkClick'
   | 'allowFileUriLinks'
   | 'singleTildeStrikethrough'
@@ -129,6 +134,7 @@ function withFileDestinations(
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
+      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
@@ -271,7 +277,12 @@ function createNativeChatImageExtension(
               <a href={props.href}>{children}</a>
             )
           return documentVariant ? (
-            <NativeChatLinkPeek href={props.href}>{anchor}</NativeChatLinkPeek>
+            <NativeChatLinkPeek
+              href={props.href}
+              imageShown={renderImages && 'data-native-chat-image-previewed' in props}
+            >
+              {anchor}
+            </NativeChatLinkPeek>
           ) : (
             anchor
           )
@@ -355,6 +366,7 @@ export function NativeChatMarkdown({
     streaming
   )
   const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
+  const fileLinkRootName = useNativeChatFileLinkRootName()
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
   const contentGrowing = growing || streaming
   const codeBlockContext = useMemo(
@@ -386,6 +398,7 @@ export function NativeChatMarkdown({
           extension={extension}
           fileLinkExists={fileLinkExists}
           fileLinkWindowsHost={fileLinkWindowsHost}
+          fileLinkRootName={fileLinkRootName}
           fadeFrom={fadeFrom}
           renderMermaid={!streaming}
           keepMermaidSourceWhilePending

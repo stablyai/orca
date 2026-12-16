@@ -23,13 +23,14 @@ const KEYCHAIN_LOCK_CHECK_JXA = [
 
 export async function readMacOSKeychainLock(
   keychainPath?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  run: typeof runProcess = runProcess
 ): Promise<'unlocked' | 'locked' | 'unknown' | 'timeout'> {
   if (process.platform !== 'darwin') {
     return 'unknown'
   }
   try {
-    const result = await runProcess({
+    const result = await run({
       program: '/usr/bin/osascript',
       args: [
         '-l',

@@ -8,7 +8,6 @@ import {
   findCoveringLocalWatchRoot,
   observeLocalWatcherEvents
 } from '../../../ipc/filesystem/watchers/local-watcher-event-observers'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { usesHostGitForWslLinkedWorktree } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
@@ -166,7 +165,6 @@ async function readTargetedStatus(
       wslDistro: options.wslDistro,
       admissionTier: options.admissionTier,
       preferWslDirectGit: true,
-      env: gitOptionalLocksDisabledEnv(),
       signal: options.signal,
       onStdout: (chunk) => parser.update(chunk, 0)
     })

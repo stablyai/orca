@@ -4,6 +4,7 @@ import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-s
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
   usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
@@ -14,8 +15,6 @@ import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
-/** Default readiness IPC budget; callers may allow longer. */
-export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
 const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
 const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
 const STARTUP_STDERR_MAX_BYTES = 8192
@@ -71,10 +70,26 @@ export async function launchDaemonChild(
       )
     }
   }
-  return launchDaemonChildInEitherScope(
-    { ...options, appImage: undefined, extractedGeneration: undefined },
-    scopeSupported
-  )
+  let directOptions = { ...options, appImage: undefined, extractedGeneration: undefined }
+  for (;;) {
+    try {
+      return await launchDaemonChildInEitherScope(directOptions, scopeSupported)
+    } catch (error) {
+      if (
+        directOptions.disableDesktopBunAot ||
+        !usesBunAotForDaemonChild(directOptions) ||
+        error instanceof DaemonEndpointUnavailableError ||
+        error instanceof DaemonStartupCleanupError
+      ) {
+        throw error
+      }
+      console.warn(
+        '[daemon] Bun AOT daemon launch failed; falling back to standard runtime:',
+        error instanceof Error ? error.message : String(error)
+      )
+      directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
+    }
+  }
 }
 
 /** Scope setup can fail after its capability probe; retry unscoped unless another daemon owns the endpoint. */
@@ -226,7 +241,7 @@ async function launchDaemonChildAttempt(
 
     timer = setTimeout(() => {
       void fail(new Error('Daemon startup timed out'))
-    }, options.startupTimeoutMs ?? DAEMON_CHILD_STARTUP_TIMEOUT_MS)
+    }, resolveDaemonStartupTimeoutMs(options.startupTimeoutMs))
 
     child.on('message', onReadyMessage)
     child.on('error', onStartupError)
