@@ -55,6 +55,12 @@ export function watchBrowserWindowReadiness(
       readyWindow = null
     }
   }
+  const onCrash = (): void => {
+    reset()
+    if (!isMain) {
+      entry.waiters.forEach((resolve) => resolve(false))
+    }
+  }
   let cleaned = false
   const cleanup = (): void => {
     if (cleaned) {
@@ -71,7 +77,7 @@ export function watchBrowserWindowReadiness(
     }
     if (!contents.isDestroyed?.()) {
       contents.off?.('did-navigate', reset)
-      contents.off?.('render-process-gone', reset)
+      contents.off?.('render-process-gone', onCrash)
       contents.off?.('destroyed', cleanup)
       contents.ipc.removeListener?.(TAB_REQUESTS_READY_CHANNEL, onReady)
     }
@@ -79,17 +85,12 @@ export function watchBrowserWindowReadiness(
   entry.cleanup = cleanup
   contents.ipc.on(TAB_REQUESTS_READY_CHANNEL, onReady)
   contents.on('did-navigate', reset)
-  contents.on('render-process-gone', reset)
+  contents.on('render-process-gone', onCrash)
   window.once?.('closed', cleanup)
   contents.once?.('destroyed', cleanup)
 }
 
-/**
- * Follows whether Orca's main window can take browser tab requests. Extensions open tabs from
- * the moment they load, and agent commands wake hidden tabs right after a reload, before the
- * renderer listens or has restored its tabs; a request sent then is dropped and times out. Each
- * renderer document says it is ready once, so a reload resets this.
- */
+/** Follows whether Orca's main window can take browser tab requests (reset on reload/crash). */
 export function watchBrowserMainWindowReadiness(window: BrowserWindow): void {
   watchBrowserWindowReadiness(window, { isMain: true })
 }
@@ -100,14 +101,11 @@ export function isBrowserWindowReady(windowId: number): boolean {
   return Boolean(entry?.ready && !entry.window.isDestroyed?.())
 }
 
-/** True once `windowId` accepts tab requests; false immediately if unwatched/closed or after `timeoutMs`. */
+/** True once `windowId` accepts tab requests (or if unwatched); false if closed or timed out. */
 export function whenBrowserWindowReady(windowId: number, timeoutMs: number): Promise<boolean> {
   const entry = watchedById.get(windowId)
-  if (!entry || entry.window.isDestroyed?.()) {
-    return Promise.resolve(false)
-  }
-  if (entry.ready) {
-    return Promise.resolve(true)
+  if (!entry || entry.ready || entry.window.isDestroyed?.()) {
+    return Promise.resolve(!entry || (entry.ready && !entry.window.isDestroyed?.()))
   }
   return new Promise((resolve) => {
     const done = (ready: boolean): void => {

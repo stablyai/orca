@@ -1,7 +1,4 @@
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { remoteCliBrowserScopeController } from '../../desktop-browser-bridge/remote-cli-browser-scope'
@@ -16,7 +13,6 @@ export type BrowserTargetWindowHost = Pick<
 >
 
 const NO_WINDOW = 'No renderer window available'
-const NOT_READY = 'No renderer window became ready in time'
 const MAX_TRANSFER_HOPS = 3
 
 function resolveWindow(host: BrowserTargetWindowHost, target: BrowserOwnerWindowTarget) {
@@ -27,9 +23,13 @@ function resolveWindow(host: BrowserTargetWindowHost, target: BrowserOwnerWindow
   if (windowKey === null || !desktop.windowIdOfKey) {
     return { windowId: host.getAuthoritativeWindowId(), waitMain: true }
   }
+  const isMain = windowKey === MAIN_WINDOW_KEY
   const windowId = desktop.windowIdOfKey(windowKey)
-  if (windowId !== null && desktop.hasLiveRenderer(windowId)) {
-    return { windowId, waitMain: windowKey === MAIN_WINDOW_KEY }
+  if (
+    windowId !== null &&
+    (isMain ? desktop.hasWindow(windowId) : desktop.hasLiveRenderer(windowId))
+  ) {
+    return { windowId, waitMain: isMain }
   }
   throw new Error(NO_WINDOW)
 }
@@ -66,19 +66,16 @@ export async function resolveReadyBrowserTargetWindowId(
   for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
     const remaining = Math.max(0, deadline - Date.now())
     if (remaining === 0) {
-      throw new Error(NOT_READY)
+      return windowId
     }
-    const ready = await desktop.whenBrowserTabsReady(windowId, remaining)
+    await desktop.whenBrowserTabsReady(windowId, remaining)
     const nextId = resolveWindow(host, target).windowId
-    if (nextId === windowId) {
-      if (ready) {
-        return nextId
-      }
-      throw new Error(NOT_READY)
+    if (nextId === windowId || desktop.isBrowserTabsReady?.(nextId)) {
+      return nextId
     }
     windowId = nextId
   }
-  throw new Error(NOT_READY)
+  return windowId
 }
 
 /** Window-routed browser renderer notifications and view wakeups for a command target host. */
@@ -88,14 +85,9 @@ export function createBrowserTargetWindowMessenger(
   waitForMainWindowReady: () => Promise<unknown>,
   readinessTimeoutMs: number
 ) {
-  const send = (
-    channel: string,
-    payload: unknown,
-    worktreeId: string | undefined,
-    pageId: string
-  ) => {
+  const send = (channel: string, payload: unknown, worktreeId: string | undefined, id: string) => {
     try {
-      const target = { worktreeId: worktreeId ?? worktreeIdOfPage(pageId), browserPageId: pageId }
+      const target = { worktreeId: worktreeId ?? worktreeIdOfPage(id), browserPageId: id }
       getRuntimeDesktopSurface().sendToWindow(
         resolveWindow(host, target).windowId,
         channel,
@@ -104,30 +96,23 @@ export function createBrowserTargetWindowMessenger(
     } catch {}
   }
   return {
-    activateView: async ({
-      worktreeId,
-      browserPageId,
-      hostId
-    }: {
-      worktreeId?: string
-      browserPageId?: string
-      hostId?: ExecutionHostId
-    }): Promise<void> => {
+    activateView: async ({ worktreeId, browserPageId, hostId }: BrowserOwnerWindowTarget) => {
+      const target = {
+        worktreeId: worktreeId ?? (browserPageId ? worktreeIdOfPage(browserPageId) : undefined),
+        hostId,
+        browserPageId
+      }
       const windowId = await resolveReadyBrowserTargetWindowId(
         host,
-        {
-          worktreeId: worktreeId ?? (browserPageId ? worktreeIdOfPage(browserPageId) : undefined),
-          hostId,
-          browserPageId
-        },
+        target,
         readinessTimeoutMs,
         waitForMainWindowReady
       )
-      const ok = getRuntimeDesktopSurface().sendToWindow(windowId, 'browser:activateView', {
+      const payload = {
         ...(worktreeId ? { worktreeId } : {}),
         ...(browserPageId ? { browserPageId } : {})
-      })
-      if (!ok) {
+      }
+      if (!getRuntimeDesktopSurface().sendToWindow(windowId, 'browser:activateView', payload)) {
         throw new Error(NO_WINDOW)
       }
     },

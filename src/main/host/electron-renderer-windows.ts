@@ -71,7 +71,9 @@ export const electronRendererWindows: Pick<
   rendererIdOfWindow: (windowId) => liveRenderer(windowId)?.id ?? null,
   windowIdOfKey: (windowKey) => {
     const entry = appWindowByKey(windowKey)
-    return entry && !isAppWindowRendererCrashed(entry) ? entry.window.id : null
+    return entry && (entry.kind === 'main' || !isAppWindowRendererCrashed(entry))
+      ? entry.window.id
+      : null
   },
   isBrowserTabsReady: (windowId) => isBrowserWindowReady(windowId),
   whenBrowserTabsReady: (windowId, timeoutMs) => whenBrowserWindowReady(windowId, timeoutMs)

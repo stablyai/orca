@@ -131,10 +131,6 @@ export class WindowGroupOwnership {
     return this.state.applied.has(ws) || this.state.appliedGroups.has(ws)
   }
 
-  readWorkspaceLayout(ws: WorkspaceIdentity): WorkspaceLayout | undefined {
-    return this.read(ws)
-  }
-
   nonMainWorkspaceKeySets(): readonly Iterable<WorkspaceIdentity>[] {
     return [this.state.applied.keys(), this.state.appliedGroups.keys()]
   }

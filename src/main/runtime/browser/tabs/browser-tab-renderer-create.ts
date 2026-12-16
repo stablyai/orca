@@ -2,7 +2,6 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { BrowserOwnerWindowTarget } from '../commands/browser-command-contracts'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
 import {
@@ -21,21 +20,6 @@ type BrowserTabCreatePlace = {
   ownerPageId?: string
 }
 
-function browserTabCreateOwnerTarget(
-  worktreeId: string | undefined,
-  split: { direction: BrowserTabSplitDirection; fromTabId?: string } | undefined,
-  clientHostedSourcePageId: string | undefined,
-  place: BrowserTabCreatePlace | undefined
-): BrowserOwnerWindowTarget {
-  const browserPageId = clientHostedSourcePageId ?? place?.browserTabId ?? place?.ownerPageId
-  return {
-    worktreeId,
-    hostId: place?.hostId,
-    browserPageId,
-    tabId: browserPageId ? undefined : (place?.afterTabId ?? split?.fromTabId)
-  }
-}
-
 export async function createBrowserTabInRenderer(
   host: BrowserTargetWindowHost,
   url: string,
@@ -44,18 +28,21 @@ export async function createBrowserTabInRenderer(
   sessionPartition: string | undefined,
   activate?: boolean,
   requestedPageId?: string,
-  /** Used only when `worktreeId` is unset and no workspace is active in the renderer. */
   fallbackWorktreeId?: string,
   split?: { direction: BrowserTabSplitDirection; fromTabId?: string },
-  /** Opens a paired server's This-device tab beside this client-hosted page instead of locally. */
   clientHostedSourcePageId?: string,
-  /** Layout owner: the tab the page joins, the tab a new tab follows, or routing hints. */
   place?: BrowserTabCreatePlace
 ): Promise<{ browserPageId: string }> {
   const desktop = getRuntimeDesktopSurface()
+  const ownerPageId = clientHostedSourcePageId ?? place?.browserTabId ?? place?.ownerPageId
   const windowId = await resolveReadyBrowserTargetWindowId(
     host,
-    browserTabCreateOwnerTarget(worktreeId, split, clientHostedSourcePageId, place),
+    {
+      worktreeId,
+      hostId: place?.hostId,
+      browserPageId: ownerPageId,
+      tabId: ownerPageId ? undefined : (place?.afterTabId ?? split?.fromTabId)
+    },
     TAB_CREATE_TIMEOUT_MS
   )
   const withCaller = captureActiveRpcCall()

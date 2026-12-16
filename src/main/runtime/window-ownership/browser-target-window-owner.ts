@@ -7,10 +7,16 @@ import {
   workspaceIdentityOf,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { personWorkspacePartition } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import {
+  personWorkspacePartition,
+  type WorkspaceSessionPartitionId
+} from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
@@ -30,6 +36,11 @@ export type BrowserTargetWindowOwnerRuntime = {
     readWorkspace(ws: WorkspaceIdentity): WorkspaceLayout | undefined
     readonly partitions?: { readonly activePureEnvs: ReadonlySet<string> }
   }
+  readonly workspaceLayoutReads?: {
+    readPartition(hostId: WorkspaceSessionPartitionId): {
+      readonly layout: { readonly workspaces: Record<string, WorkspaceLayout | undefined> }
+    } | null
+  }
   resolveWorkspaceIdentity(worktreeId: string, hostHint?: ExecutionHostId | null): WorkspaceIdentity
   findWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null
   findWorkspaceForTab(tabId: string): WorkspaceIdentity | null
@@ -41,10 +52,7 @@ const nonMainIndexByOwnership = new WeakMap<
   { index: Map<string, WorkspaceIdentity[]> | null }
 >()
 
-function nonMainClaimsForWorktree(
-  ownership: OwnershipRef,
-  worktreeId: string
-): readonly WorkspaceIdentity[] {
+function nonMainClaimsForWorktree(ownership: OwnershipRef, worktreeId: string) {
   let cache = nonMainIndexByOwnership.get(ownership)
   if (!cache) {
     const entry: { index: Map<string, WorkspaceIdentity[]> | null } = { index: null }
@@ -70,22 +78,33 @@ function nonMainClaimsForWorktree(
 
 function isKnownStoreWorkspace(
   store: BrowserTargetWindowOwnerStore | null | undefined,
-  worktreeId: string
-): boolean {
-  if (isFloatingWorkspaceId(worktreeId) || personWorkspacePartition(worktreeId)) {
+  wt: string
+) {
+  if (isFloatingWorkspaceId(wt) || personWorkspacePartition(wt)) {
     return true
   }
-  if (!store) {
-    return false
-  }
-  const scope = parseWorkspaceKey(worktreeId)
+  const scope = store ? parseWorkspaceKey(wt) : null
   return Boolean(
-    scope?.type === 'folder'
+    store &&
+    (scope?.type === 'folder'
       ? store.getFolderWorkspace?.(scope.folderWorkspaceId)
       : store.getRepo?.(
-          getRepoIdFromWorktreeId(scope?.type === 'worktree' ? scope.worktreeId : worktreeId)
-        )
+          getRepoIdFromWorktreeId(scope?.type === 'worktree' ? scope.worktreeId : wt)
+        ))
   )
+}
+
+function readHostLayout(runtime: BrowserTargetWindowOwnerRuntime, ws: WorkspaceIdentity) {
+  const remote = runtime.remoteServerLayouts?.readWorkspace(ws)
+  if (remote) {
+    return remote
+  }
+  const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws)
+  const wt = getWorktreeIdFromHostIdentity(ws)
+  return hostId
+    ? runtime.workspaceLayoutReads?.readPartition(personWorkspacePartition(wt) ?? hostId)?.layout
+        .workspaces[wt]
+    : undefined
 }
 
 function matchTwinWorkspace(
@@ -96,19 +115,18 @@ function matchTwinWorkspace(
   match: (layout: WorkspaceLayout) => boolean
 ): WorkspaceIdentity | null {
   const remote = runtime.remoteServerLayouts
-  const { groups } = runtime.windowOwnership
-  const pureEnvs = groups.hasNonMainClaim(direct) ? remote?.partitions?.activePureEnvs : undefined
-  const candidates = pureEnvs?.size
-    ? [
-        ...nonMainForWt,
-        ...Array.from(pureEnvs, (envId) =>
-          workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
-        )
-      ]
-    : nonMainForWt
-  for (const ws of candidates) {
-    const layout =
-      ws !== direct ? (remote?.readWorkspace(ws) ?? groups.readWorkspaceLayout(ws)) : undefined
+  for (const ws of nonMainForWt) {
+    const layout = ws !== direct ? readHostLayout(runtime, ws) : undefined
+    if (layout && match(layout)) {
+      return ws
+    }
+  }
+  if (!runtime.windowOwnership.groups.hasNonMainClaim(direct)) {
+    return null
+  }
+  for (const envId of remote?.partitions?.activePureEnvs ?? []) {
+    const ws = workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
+    const layout = ws !== direct ? remote?.readWorkspace(ws) : undefined
     if (layout && match(layout)) {
       return ws
     }

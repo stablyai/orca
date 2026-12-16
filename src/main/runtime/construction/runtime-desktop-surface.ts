@@ -58,7 +58,7 @@ export type RuntimeDesktopSurface = {
   windowIdOfKey?(windowKey: string): number | null
   /** True when `windowId`'s renderer is already accepting browser tab IPC requests. */
   isBrowserTabsReady?(windowId: number): boolean
-  /** Resolves once `windowId`'s renderer accepts browser tab IPC requests (or false if unwatched/closed/timed out). */
+  /** Resolves once `windowId`'s renderer accepts browser tab IPC requests (or false if closed or timed out). */
   whenBrowserTabsReady?(windowId: number, timeoutMs: number): Promise<boolean>
   /** The window's renderer id, which browser page retention records as a page's creator. */
   rendererIdOfWindow?(windowId: number): number | null
