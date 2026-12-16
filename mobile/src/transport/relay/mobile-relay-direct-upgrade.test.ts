@@ -8,7 +8,10 @@ import { MobileRelayDirectUpgradeController } from './mobile-relay-direct-upgrad
 import { upgradeDirectMobileRelay } from './mobile-relay-direct-upgrade'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
-vi.mock('expo-crypto', () => ({ getRandomBytes: (n: number) => new Uint8Array(n).fill(7) }))
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (n: number) => new Uint8Array(n).fill(7),
+  getRandomValues: <T extends Uint8Array>(array: T): T => array.fill(7)
+}))
 vi.mock('../../host-credentials/pairing-keychain', () => ({}))
 vi.mock('../../host-catalog/host-store', () => ({
   RelayRoutingHostRemovedError: class RelayRoutingHostRemovedError extends Error {},

@@ -125,7 +125,7 @@ export async function requestAutomationDispatch(
     })
   }
   const returnDurable = async (current: AutomationRun) => {
-    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     return current
   }
 

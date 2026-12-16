@@ -76,8 +76,16 @@ export async function deliverPluginEventToWorker(
 
 /** Delivers only to plugins whose manifest subscribes and whose grant covers the event's domain. */
 export function deliverPluginEvent(
-  options: { event: PluginEventName; payload: unknown } & PluginEventDeliveryContext
+  options: {
+    event: PluginEventName
+    payload: unknown
+    window?: string | null
+  } & PluginEventDeliveryContext
 ): void {
+  // Why: a window key scopes the event to that window's panels; workers hear only main's.
+  if (typeof options.window === 'string') {
+    return
+  }
   // Why: payloads are bounded projections, so a malformed one never reaches a plugin.
   const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[options.event].safeParse(options.payload)
   if (!projected.success) {

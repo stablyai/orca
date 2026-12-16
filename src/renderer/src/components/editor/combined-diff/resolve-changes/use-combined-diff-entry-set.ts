@@ -5,12 +5,15 @@ import type { GitStatusEntry } from '../../../../../../shared/git/status/git-sta
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffFileTreeMode } from './combined-diff-section-identity'
 import {
+  appendMissingUncommittedEntries,
   getCombinedBranchEntries,
   getCombinedUncommittedEntries,
   resolveCombinedUncommittedSnapshotEntries,
   shouldAutoReloadCombinedDiffFromGitStatus
 } from './combined-diff-entries'
 import { getRetainedResolvedSnapshotEntries } from './combined-diff-git-status-signature'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import type { CombinedDiffViewSeed } from '../remember-view/combined-diff-view-seed'
 
 // Stable empty arrays prevent selector invalidation on unchanged reads.
 export const EMPTY_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
@@ -37,12 +40,17 @@ export function useCombinedDiffEntrySet({
   file,
   gitStatusEntries,
   liveBranchEntries,
-  sectionsRef
+  sectionsRef,
+  viewSeed,
+  viewSeedConsumed
 }: {
   file: OpenFile
   gitStatusEntries: GitStatusEntry[]
   liveBranchEntries: GitBranchChangeEntry[]
   sectionsRef: React.RefObject<DiffSection[]>
+  viewSeed: CombinedDiffViewSeed
+  /** Set once restore has built this viewer's sections; from then on drafts come from them. */
+  viewSeedConsumed: boolean
 }): CombinedDiffEntrySet {
   const isBranchMode = file.diffSource === 'combined-branch'
   const isCommitMode = file.diffSource === 'combined-commit'
@@ -58,17 +66,24 @@ export function useCombinedDiffEntrySet({
     () => file.uncommittedEntriesSnapshot?.filter((e) => e.conflictStatus !== 'unresolved'),
     [file.uncommittedEntriesSnapshot]
   )
-  const uncommittedEntries = React.useMemo(() => {
-    if (!snapshotEntries) {
-      return getCombinedUncommittedEntries(gitStatusEntries, file.combinedAreaFilter)
-    }
-    // Consult current load state only when Git status changes; row loads must not rebuild the snapshot list.
-    return resolveCombinedUncommittedSnapshotEntries(
+  // Consult current load state only when Git status changes; row loads must not rebuild the snapshot list.
+  const uncommittedEntries = React.useMemo(
+    () =>
+      resolveUncommittedEntries(sectionsRef.current, {
+        areaFilter: file.combinedAreaFilter,
+        gitStatusEntries,
+        seedUnsavedEntries: viewSeedConsumed ? null : viewSeed.unsavedEntries,
+        snapshotEntries
+      }),
+    [
       snapshotEntries,
       gitStatusEntries,
-      getRetainedResolvedSnapshotEntries(sectionsRef.current)
-    )
-  }, [snapshotEntries, gitStatusEntries, file.combinedAreaFilter, sectionsRef])
+      file.combinedAreaFilter,
+      sectionsRef,
+      viewSeed,
+      viewSeedConsumed
+    ]
+  )
   const branchEntries = React.useMemo<GitBranchChangeEntry[]>(() => {
     return getCombinedBranchEntries(file.branchEntriesSnapshot, liveBranchEntries)
   }, [file.branchEntriesSnapshot, liveBranchEntries])
@@ -163,4 +178,32 @@ export function useCombinedDiffEntrySet({
     treeMode,
     uncommittedEntries
   }
+}
+
+// Why: staging a file must not swap its unsaved edits for the staged diff; a reopened tab
+// resolves its rows before its remembered sections are back, so the seed lists them until then.
+function resolveUncommittedEntries(
+  liveSections: readonly DiffSection[],
+  {
+    areaFilter,
+    gitStatusEntries,
+    seedUnsavedEntries,
+    snapshotEntries
+  }: {
+    areaFilter: OpenFile['combinedAreaFilter']
+    gitStatusEntries: GitStatusEntry[]
+    seedUnsavedEntries: GitStatusEntry[] | null
+    snapshotEntries: GitStatusEntry[] | undefined
+  }
+): GitStatusEntry[] {
+  const unsavedEntries =
+    seedUnsavedEntries ?? getRetainedResolvedSnapshotEntries(liveSections.filter(hasUnsavedEdit))
+  const resolved = snapshotEntries
+    ? resolveCombinedUncommittedSnapshotEntries(
+        snapshotEntries,
+        unsavedEntries.length > 0 ? [...gitStatusEntries, ...unsavedEntries] : gitStatusEntries,
+        getRetainedResolvedSnapshotEntries(liveSections)
+      )
+    : getCombinedUncommittedEntries(gitStatusEntries, areaFilter)
+  return appendMissingUncommittedEntries(resolved, unsavedEntries)
 }

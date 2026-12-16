@@ -34,7 +34,7 @@ import type {
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { stripAntigravityOrcaContextPrefix } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
-import { unwrapAntigravityTaskNoticeEcho } from '../../../../shared/agent-session/view/messages/antigravity-task-notice-unwrap'
+import { unwrapAntigravityAssistantEchoText } from '../../../../shared/agent-session/view/messages/antigravity-task-notice-echo-display-text'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
@@ -164,7 +164,7 @@ function consumeAntigravityRecordLine(accumulator: SessionAccumulator, line: str
   }
 
   if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content) {
-    const cleaned = unwrapAntigravityTaskNoticeEcho(content)
+    const cleaned = unwrapAntigravityAssistantEchoText(content)
     const text = cleaned === undefined ? content : cleaned
     if (text) {
       accumulator.messageCount++
