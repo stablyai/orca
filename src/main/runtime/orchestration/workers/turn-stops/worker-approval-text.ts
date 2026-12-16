@@ -1,7 +1,18 @@
 /** What a coordinator is told about a worker's permission prompt: who may answer, and how it closed. */
-import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type {
+  WorkerApprovalDecision,
+  WorkerApprovalPayload
+} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
+
+export function describeApprovalAction(action: WorkerApprovalDecision): string {
+  return action === 'allow'
+    ? 'Allow'
+    : action === 'allowForSession'
+      ? 'Allow for this session'
+      : 'Deny'
+}
 
 /** A helper's prompt is held from the worker's terminal: Claude shows it there only after Orca lets go. */
 export function describeHelperHold(chatCoordinator: boolean | undefined): string {
@@ -13,18 +24,18 @@ export function describeCoordinatorAnswer(
   { approvalId, allowedActions, personOnly, worker, fromHelper }: WorkerApprovalPayload,
   { dispatchId, chatCoordinator }: { dispatchId: string; chatCoordinator?: boolean }
 ): string[] {
-  const shown = allowedActions.map((action) => (action === 'allow' ? 'Allow' : 'Deny')).join('/')
+  const shown = allowedActions.map(describeApprovalAction).join('/')
   const where = worker.handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
     ? ` in the worker's chat`
     : ` in the worker's terminal`
-  const approve = allowedActions.includes('allow') && !personOnly
+  const approveOnce = allowedActions.includes('allow') && !personOnly
+  const approveForSession = allowedActions.includes('allowForSession') && !personOnly
+  const approve = approveOnce || approveForSession
   const deny = allowedActions.includes('deny')
+  const approveCommand = `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'\``
   const commands = [
-    ...(approve
-      ? [
-          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'\``
-        ]
-      : []),
+    ...(approveOnce ? [approveCommand] : []),
+    ...(approveForSession ? [`${approveCommand} --for-session (allow for this session)`] : []),
     ...(deny
       ? [
           `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\``
@@ -58,8 +69,8 @@ const CLOSED_BY: Record<NonNullable<WorkerApprovalPayload['outcome']>['by'], str
 
 export function describeApprovalClosed(approval: WorkerApprovalPayload): string {
   const { outcome, approvalId, worker } = approval
-  const decision =
-    outcome?.decision === 'allow' ? 'Allowed' : outcome?.decision === 'deny' ? 'Denied' : 'Closed'
+  const allowed = outcome?.decision === 'allow' || outcome?.decision === 'allowForSession'
+  const decision = allowed ? 'Allowed' : outcome?.decision === 'deny' ? 'Denied' : 'Closed'
   const title = replaceWrappedDispatchCapabilities(approval.summary.title).value
   const reason = outcome?.reason ? replaceWrappedDispatchCapabilities(outcome.reason).value : null
   return [
@@ -70,7 +81,7 @@ export function describeApprovalClosed(approval: WorkerApprovalPayload): string 
           ...(outcome?.reasonDelivered
             ? []
             : [
-                outcome?.decision === 'allow'
+                allowed
                   ? "The agent's answer could not carry the reason, so it is only offered to the worker as mail while the dispatch runs."
                   : "The agent's answer could not carry the reason, so it was sent to the worker as mail."
               ])

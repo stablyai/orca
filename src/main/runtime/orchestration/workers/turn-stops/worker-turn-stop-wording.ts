@@ -3,7 +3,7 @@ import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-s
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { modelUnavailableCliWarningLines, stopWarningLines } from './chat-worker-error-words'
-import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
+import * as approvalText from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 
@@ -289,7 +289,7 @@ function describeNextStep(
   if (stop.approval) {
     const { summary, approvalId, allowedActions } = stop.approval
     const where = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ? 'chat' : 'terminal'
-    const shown = allowedActions.map((action) => (action === 'allow' ? 'Allow' : 'Deny')).join('/')
+    const shown = allowedActions.map(approvalText.describeApprovalAction).join('/')
     const given = [
       ...(summary.detail ? [replaceWrappedDispatchCapabilities(summary.detail).value] : []),
       ...(summary.reason
@@ -299,14 +299,14 @@ function describeNextStep(
     if (coordinatorApprovals) {
       return [
         ...given,
-        ...describeCoordinatorAnswer(stop.approval, { dispatchId, chatCoordinator })
+        ...approvalText.describeCoordinatorAnswer(stop.approval, { dispatchId, chatCoordinator })
       ]
     }
     return [
       ...given,
       `${
         stop.approval.fromHelper
-          ? describeHelperHold(chatCoordinator)
+          ? approvalText.describeHelperHold(chatCoordinator)
           : chatCoordinator
             ? `The user has been shown ${shown} in your chat in Orca.`
             : where === 'chat'

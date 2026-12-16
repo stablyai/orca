@@ -36,7 +36,7 @@ export function workerApprovalRecord(approval: WorkerApprovalPayload): WorkerApp
   const outcome = approval.outcome
   const decision = outcome?.decision ?? null
   const by = outcome?.by
-  const allowed = decision === 'allow'
+  const allowed = decision === 'allow' || decision === 'allowForSession'
   const answered = (yes: WorkerApprovalRecordSentence, no: WorkerApprovalRecordSentence) =>
     ({ tone: allowed ? 'allowed' : 'denied', sentence: allowed ? yes : no }) as const
   const base = {

@@ -103,9 +103,10 @@ export async function answerChatWorkerApproval(input: {
   }
   // A prompt answered meanwhile is not open, whoever may answer it.
   const open = prompt.body.resolution.state === 'pending'
+  const allows = decision === 'allow' || decision === 'allowForSession'
   if (
     open &&
-    decision === 'allow' &&
+    allows &&
     (chatApprovalRedactedAcrossLines(prompt.body) || (input.byAgent && prompt.body.personOnly))
   ) {
     return { ok: false, code: 'approval_requires_person', message: personOnlyMessage(approvalId) }
@@ -118,7 +119,9 @@ export async function answerChatWorkerApproval(input: {
       message:
         decision === 'deny'
           ? `Approval ${approvalId} offers no way to refuse just this request, so Orca will not pick one. A person must answer it on the worker.`
-          : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`
+          : decision === 'allowForSession'
+            ? `Approval ${approvalId} offers no way to allow it for this session. A person must answer it on the worker.`
+            : `Approval ${approvalId} offers no way to allow just this request. A person must answer it on the worker.`
     }
   }
   // The worker's chat names who answered: the coordinator, or a person in its chat.

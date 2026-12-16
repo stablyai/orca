@@ -57,6 +57,9 @@ function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
   return async ({ flags, client, cwd, json }) => {
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     const reason = getRequiredStringFlag(flags, 'reason')
+    const resolvedDecision =
+      decision === 'allow' && flags.has('for-session') ? 'allowForSession' : decision
+    const allows = resolvedDecision !== 'deny'
     const result = await callOrchestrationMutation<WorkerApprovalAnswerView>(
       client,
       flags,
@@ -64,7 +67,7 @@ function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
       {
         dispatch: getRequiredStringFlag(flags, 'dispatch'),
         prompt: getRequiredStringFlag(flags, 'prompt'),
-        decision,
+        decision: resolvedDecision,
         reason,
         from
       }
@@ -72,10 +75,10 @@ function approvalAnswerHandler(decision: 'allow' | 'deny'): CommandHandler {
     printOrchestrationResult(result, json, {
       fields: (value) => ({
         approvalId: value.approvalId,
-        [decision === 'allow' ? 'allowed' : 'denied']: value.option,
+        [allows ? 'allowed' : 'denied']: value.option,
         reason: value.reasonMessageId
-          ? `${decision === 'allow' ? 'queued for' : 'sent to'} the worker as message ${value.reasonMessageId}`
-          : decision === 'allow'
+          ? `${allows ? 'queued for' : 'sent to'} the worker as message ${value.reasonMessageId}`
+          : allows
             ? 'not sent to the worker'
             : undefined
       })

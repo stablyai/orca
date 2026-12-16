@@ -5,7 +5,8 @@ import { workerApprovalAccess } from './worker-approval-access'
 
 const PERSON_CLIENT = ['orchestration.person-approvals.v1']
 
-const allow = (
+const answer = (
+  decision: 'allow' | 'allowForSession' | 'deny',
   caller: RpcCallerIdentity,
   clientCapabilities: readonly string[] = PERSON_CLIENT,
   orchestrationCaller?: RpcContext['orchestrationCaller'],
@@ -13,7 +14,7 @@ const allow = (
   reason?: string
 ) =>
   workerApprovalAccess({
-    params: { dispatch: 'ctx_1', prompt: 'apr_1', decision: 'allow', reason },
+    params: { dispatch: 'ctx_1', prompt: 'apr_1', decision, reason },
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rule reads only these fields.
     ctx: {
       caller,
@@ -24,6 +25,14 @@ const allow = (
     } as unknown as RpcContext,
     caller: undefined
   })
+
+const allow = (
+  caller: RpcCallerIdentity,
+  clientCapabilities: readonly string[] = PERSON_CLIENT,
+  orchestrationCaller?: RpcContext['orchestrationCaller'],
+  clientKind: RpcContext['clientKind'] = 'runtime',
+  reason?: string
+) => answer('allow', caller, clientCapabilities, orchestrationCaller, clientKind, reason)
 
 describe('worker approval access', () => {
   it('lets a person on a paired window or phone allow a worker prompt', () => {
@@ -38,10 +47,13 @@ describe('worker approval access', () => {
     })
   })
 
-  it("refuses an agent's allow that arrives over a pairing", () => {
+  it('refuses an agent allow that arrives over a pairing', () => {
     expect(() => allow({ kind: 'paired-device', deviceId: 'laptop-1', agent: true })).toThrow(
       /Only a person can allow apr_1/
     )
+    expect(() =>
+      answer('allowForSession', { kind: 'paired-device', deviceId: 'laptop-1', agent: true })
+    ).toThrow(/Only a person can allow apr_1/)
     // An orca CLI from before the agent flag declares nothing.
     expect(() => allow({ kind: 'paired-device', deviceId: 'laptop-1' }, [])).toThrow(
       /Only a person can allow apr_1/

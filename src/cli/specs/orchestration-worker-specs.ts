@@ -109,13 +109,21 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     summary:
       "Allow a worker's permission prompt with a reason, when the user lets coordinators approve",
     usage:
-      'orca orchestration approve --dispatch <dispatch_id> --prompt <approval_id> --reason <text> [--from <handle>] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'prompt', 'reason', 'from', 'retry-request'],
+      'orca orchestration approve --dispatch <dispatch_id> --prompt <approval_id> --reason <text> [--for-session] [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'dispatch',
+      'prompt',
+      'reason',
+      'for-session',
+      'from',
+      'retry-request'
+    ],
     identityFlagRoles: { from: 'caller' },
     notes: [
       "Refused unless the user turned on Let coordinators approve worker permission prompts in Orca's settings on the machine running the worker; the escalation shows this command only then.",
       "The user still sees Allow and Deny; the first answer wins. A prompt the worker's agent lets only a person approve is refused and stays with the user.",
-      "Orca picks the prompt's own allow-once option, never a standing rule."
+      "Orca picks the prompt's own allow-once option, never a standing rule. With --for-session it picks the prompt's own allow-for-session option instead, and refuses when the prompt offers none."
     ]
   },
   {

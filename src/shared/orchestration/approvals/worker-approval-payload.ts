@@ -11,8 +11,16 @@ export const ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX = `${ORCHESTRATION_APPR
 
 /** A worker's permission prompt as its escalation and closing message carry it; the coordinator's
  *  card is drawn from this alone. Versioned: a reader skips a version it does not know. */
-export const WorkerApprovalDecisionSchema = lazyZodSchema(() => z.enum(['allow', 'deny']))
+export const WorkerApprovalDecisionSchema = lazyZodSchema(() =>
+  z.enum(['allow', 'allowForSession', 'deny'])
+)
 export type WorkerApprovalDecision = z.infer<typeof WorkerApprovalDecisionSchema>
+
+/** Option ids whose `allow_always` intent allows this session only, never a standing rule. */
+export const SESSION_ALLOW_OPTION_IDS: ReadonlySet<string> = new Set([
+  'allowForSession',
+  'acceptForSession'
+])
 
 /** Who settled it: a person (in Orca), the coordinator agent, someone in the worker's own chat or
  *  terminal, the agent's own timeout, or no one Orca can name. `terminal-only`: closed for Orca while

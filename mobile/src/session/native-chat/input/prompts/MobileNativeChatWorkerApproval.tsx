@@ -110,7 +110,12 @@ function useWorkerApprovalCard(
           options: allowedActions.map((decision) =>
             decision === 'allow'
               ? { label: t('chat.workerApproval.allow', 'Allow'), send: decision }
-              : { label: t('chat.workerApproval.deny', 'Deny'), send: decision, declines: true }
+              : decision === 'allowForSession'
+                ? {
+                    label: t('chat.workerApproval.allowForSession', 'Allow for this session'),
+                    send: decision
+                  }
+                : { label: t('chat.workerApproval.deny', 'Deny'), send: decision, declines: true }
           )
         }}
         note={

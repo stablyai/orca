@@ -8,7 +8,10 @@ import {
   readChatWorkerPrompt
 } from '../../../../orchestration/workers/approvals/chat-worker-approval-prompt'
 import { workerApprovalPayload } from '../../../../orchestration/workers/approvals/worker-approval'
-import { closedApproval } from '../../../../../../shared/orchestration/approvals/worker-approval-payload'
+import {
+  closedApproval,
+  type WorkerApprovalDecision
+} from '../../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { closeReportedApproval } from '../../../../orchestration/workers/approvals/worker-approval-report'
 import {
   reportWorkerApprovalClosed,
@@ -28,7 +31,7 @@ import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/te
 export type WorkerApprovalAnswerReceipt = {
   approvalId: string
   dispatchId: string
-  decision: 'allow' | 'deny'
+  decision: WorkerApprovalDecision
   /** The worker's own label for the option Orca picked. */
   option: string
   /** The agent's answer could not carry the reason, so Orca queued it on the original dispatch. */
@@ -135,7 +138,13 @@ export async function answerWorkerApproval(
       approvalId: params.prompt,
       dispatchId: dispatch.id,
       decision: params.decision,
-      option: answered.optionLabel ?? (params.decision === 'allow' ? 'Allow' : 'Deny'),
+      option:
+        answered.optionLabel ??
+        (params.decision === 'deny'
+          ? 'Deny'
+          : params.decision === 'allowForSession'
+            ? 'Allow for this session'
+            : 'Allow'),
       reasonMessageId: reasonMessage?.id ?? null
     }
   }
@@ -219,7 +228,7 @@ function mailApprovalReason(
     return null
   }
   const db = runtime.getOrchestrationDb()
-  const allowed = params.decision === 'allow'
+  const allowed = params.decision !== 'deny'
   // Answering the prompt may let the worker report before the answer returns.
   if (allowed && db.getDispatchContextById(dispatch.id)?.status !== 'dispatched') {
     return null

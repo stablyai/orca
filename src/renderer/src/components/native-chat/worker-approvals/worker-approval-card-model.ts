@@ -24,14 +24,16 @@ export function workerApprovalCard(approval: WorkerApprovalPayload, t: Translate
       label:
         decision === 'allow'
           ? t('components.native-chat.approval.allow', 'Allow')
-          : t('components.native-chat.approval.deny', 'Deny'),
+          : decision === 'allowForSession'
+            ? t('components.native-chat.approval.allowForSession', 'Allow for this session')
+            : t('components.native-chat.approval.deny', 'Deny'),
       send: decision
     }))
   }
 }
 
 export function isWorkerApprovalDecision(value: string): value is WorkerApprovalDecision {
-  return value === 'allow' || value === 'deny'
+  return value === 'allow' || value === 'allowForSession' || value === 'deny'
 }
 
 const RECORD_SENTENCES: Record<WorkerApprovalRecordSentence, (t: Translate) => string> = {

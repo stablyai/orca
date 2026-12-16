@@ -4995,6 +4995,7 @@
       "allowFor": "Allow {{tool}} for {{worker}}?",
       "title": "{{worker}} · {{title}}",
       "allow": "Allow",
+      "allowForSession": "Allow for this session",
       "deny": "Deny",
       "waiting": "{{count}} workers waiting · oldest first",
       "countdown": "Claude denies it on its own in {{time}} if nobody answers.",

@@ -170,11 +170,13 @@ export function WorkerApprovalAnswers({
     const label =
       decision === 'allow'
         ? t('chat.workerApproval.allow', 'Allow')
-        : t('chat.workerApproval.deny', 'Deny')
+        : decision === 'allowForSession'
+          ? t('chat.workerApproval.allowForSession', 'Allow for this session')
+          : t('chat.workerApproval.deny', 'Deny')
     return {
       key: `${entry.approval.approvalId}:${decision}`,
       label,
-      quiet: decision !== 'allow',
+      quiet: decision === 'deny',
       onPress: () =>
         answer(sent(t, label), () => approvals.answer(entry, decision), {
           workerApproval: {
