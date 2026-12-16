@@ -29,6 +29,7 @@ import {
 } from './local-workspace-port-scan-state'
 
 const MAX_PORTS = 200
+const MAX_CATALOG_ATTEMPTS = 3
 
 export type WorkspacePortProbeSource =
   | readonly WorkspacePortProbe[]
@@ -140,8 +141,10 @@ export async function scanWorkspacePorts(
     let scannedWorktreeIds: ReadonlySet<string> | undefined
     let normalizedWorktrees: readonly { worktree: WorkspacePortProbe; normalizedPath: string }[]
     if (probeCache && !options.requireMetadata) {
-      // A catalog edit can race either the listener read or alias resolution. Reuse the OS scan.
+      // Limit retries on one OS scan. A stale catalog skips reconciliation below.
+      let attempts = 0
       do {
+        attempts += 1
         probeCache = probeCache.latest()
         const resolved = await resolveCachedWorkspacePortProbes(probeCache)
         complete = resolved.complete
@@ -174,7 +177,7 @@ export async function scanWorkspacePorts(
             )
           }
         }
-      } while (!probeCache.isCurrent())
+      } while (!probeCache.isCurrent() && attempts < MAX_CATALOG_ATTEMPTS)
     } else {
       const resolved = await resolveWorkspacePortProbes(worktrees, options.requireMetadata)
       complete = resolved.complete

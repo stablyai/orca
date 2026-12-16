@@ -79,7 +79,7 @@ function makeUnavailableScan(reason: string): WorkspacePortScanResult {
 export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }): null {
   const settings = useAppStoreKey('settings')
   const repos = useAppStoreKey('repos')
-  const removedRuntimeEnvironmentIds = useAppStoreKey('removedRuntimeEnvironmentIds')
+  const removedIds = useAppStoreKey('removedRuntimeEnvironmentIds')
   const sharedHosts = useSharedBotHosts()
   const relayedHosts = useSyncExternalStore(
     subscribeRelayedWslHosts,
@@ -106,19 +106,11 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const scanTargets = useMemo(
     () =>
       workspacePortScanTargets(
-        { repos, settings, removedRuntimeEnvironmentIds, sharedHosts, relayedHosts },
+        { repos, settings, removedRuntimeEnvironmentIds: removedIds, sharedHosts, relayedHosts },
         workspaceHosts,
         activeHost
       ),
-    [
-      repos,
-      settings,
-      removedRuntimeEnvironmentIds,
-      workspaceHosts,
-      activeHost,
-      sharedHosts,
-      relayedHosts
-    ]
+    [repos, settings, removedIds, workspaceHosts, activeHost, sharedHosts, relayedHosts]
   )
   const scanTargetsSignature = useMemo(
     () => scanTargets.map(workspacePortScanKeyForTarget).sort().join('\n'),
@@ -131,7 +123,14 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     }
     setWorkspacePortScanTargets(enabled ? scanTargets : [])
   }, [enabled, hasWorkspaces, scanTargets])
-  useLayoutEffect(() => () => setWorkspacePortScanTargets([]), [])
+  useLayoutEffect(() => {
+    return () => {
+      setWorkspacePortScanTargets([])
+      wasEnabledRef.current = false
+      previousTargetKeys.current = new Set()
+      previousWorkspaceHosts.current = new Set()
+    }
+  }, [])
 
   const refresh = useCallback(
     (options: WorkspacePortScannerRefreshOptions = {}) => {
@@ -323,7 +322,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     // A skipped scan has no cached rows. Keep hidden additions pending until the next visible run.
     const previousKeys = wasDisabled
       ? new Set<string>()
-      : previousTargetKeys.current.intersection(targetKeys)
+      : new Set([...previousTargetKeys.current].filter((key) => targetKeys.has(key)))
     previousTargetKeys.current = previousKeys
     const targetsToRefresh = targets.filter(
       (target) => !previousKeys.has(workspacePortScanKeyForTarget(target))
@@ -359,7 +358,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       previousWorkspaceHosts.current = new Set()
     } else if (!isWindowVisible()) {
       // Keep hidden activations pending until reveal, including a close and reopen.
-      previousWorkspaceHosts.current = previous.intersection(workspaceHosts)
+      previousWorkspaceHosts.current = new Set([...previous].filter((id) => workspaceHosts.has(id)))
     } else if (previous !== workspaceHosts) {
       refreshChanges([])
     }
