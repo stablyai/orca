@@ -1,5 +1,6 @@
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import {
+  COHERE_TRANSCRIBE_2_LANGUAGES,
   DICTATION_LANGUAGES,
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES,
@@ -195,6 +196,34 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     licence: 'OpenMDW-1.1',
     sampleRate: 16000,
     streaming: true
+  },
+  {
+    id: 'cohere-transcribe-2.0',
+    label: 'Cohere Transcribe 2',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
+    id: 'cohere-transcribe-2.0-nano',
+    label: 'Cohere Transcribe 2 Nano',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0-nano'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0-nano'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false
   },
   {
     id: 'openai-gpt-transcribe',
