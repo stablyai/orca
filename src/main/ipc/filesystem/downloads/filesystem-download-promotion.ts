@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
+import { link, lstat, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { serializedParentDirectoryKey } from '../../../filesystem/destination-serialized-local-rename'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
@@ -41,31 +40,55 @@ export async function inspectDownloadDestination(
 
 export async function assertDestinationStillUnclaimed(destinationPath: string): Promise<void> {
   try {
-    await stat(destinationPath)
+    await lstat(destinationPath)
   } catch (error) {
     if (isENOENT(error)) {
       return
     }
     throw error
   }
-  throw new Error('Destination file appeared before download completed')
+  throw destinationClaimed()
 }
 
-const manualSaveQueues = new Map<string, Promise<void>>()
+function destinationClaimed(): Error {
+  return new Error('Destination file appeared before download completed')
+}
 
-// Serialize only the final claim and replacement. Staging stays independent even for the same name.
+const pendingManualSaves = new Set<string>()
+
+async function manualSaveKey(tempPath: string, destinationPath: string): Promise<string> {
+  // Use the generated sibling to check case sensitivity without creating another file.
+  const stagedName = basename(tempPath)
+  const uppercase = stagedName.toUpperCase()
+  const alternate = uppercase === stagedName ? stagedName.toLowerCase() : uppercase
+  const [parent, caseSensitive] = await Promise.all([
+    serializedParentDirectoryKey(destinationPath).catch(() => dirname(destinationPath)),
+    alternate !== stagedName &&
+      lstat(join(dirname(tempPath), alternate)).then(() => false, isENOENT)
+  ])
+  const name = basename(destinationPath)
+  const comparable = process.platform === 'darwin' ? name.normalize('NFC') : name
+  return join(parent, caseSensitive ? comparable : comparable.toLowerCase())
+}
+
 export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
   destinationExisted: boolean
 ): Promise<void> {
-  const normalized = normalizeRuntimePathForLocalPlatform(destinationPath, process.platform)
-  const key = process.platform === 'darwin' ? normalized.toLowerCase() : normalized
-  const backup = await runKeyedSerializedOperation(manualSaveQueues, key, () =>
-    finishManualSave(tempPath, destinationPath, destinationExisted)
-  )
-  if (backup !== null) {
-    await cleanupLocalTransferPath(backup)
+  const key = await manualSaveKey(tempPath, destinationPath)
+  if (pendingManualSaves.has(key)) {
+    throw new Error('Another download is saving to this destination')
+  }
+  pendingManualSaves.add(key)
+  let cleanupPath: string | null
+  try {
+    cleanupPath = await finishManualSave(tempPath, destinationPath, destinationExisted)
+  } finally {
+    pendingManualSaves.delete(key)
+  }
+  if (cleanupPath) {
+    await cleanupLocalTransferPath(cleanupPath)
   }
 }
 
@@ -75,16 +98,28 @@ async function finishManualSave(
   destinationExisted: boolean
 ): Promise<string | null> {
   if (!destinationExisted) {
+    try {
+      await link(tempPath, destinationPath)
+      return tempPath
+    } catch (error) {
+      if (errnoCodeOrUnknown(error) === 'EEXIST') {
+        throw destinationClaimed()
+      }
+    }
+    // A sibling rename keeps the file whole on volumes that refuse hard links.
     await assertDestinationStillUnclaimed(destinationPath)
     await rename(tempPath, destinationPath)
     return null
   }
 
+  await inspectDownloadDestination(destinationPath)
   const backupPath = createSiblingTransferPath(destinationPath, 'backup')
   let backupCreated = false
   try {
     await rename(destinationPath, backupPath)
     backupCreated = true
+    // A directory may have taken the selected file's place after the last lookup.
+    await inspectDownloadDestination(backupPath)
     await rename(tempPath, destinationPath)
     return backupPath
   } catch (error) {

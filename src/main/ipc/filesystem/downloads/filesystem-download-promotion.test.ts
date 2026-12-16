@@ -163,6 +163,20 @@ it('preserves both payloads when manual saves compete for the same new destinati
   expect(await fs.readFile(firstWon ? second : first, 'utf8')).toBe(firstWon ? 'second' : 'first')
 })
 
+it('keeps a folder that took the selected file’s place during a download', async () => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'manual-download-'))
+  dirs.push(dir)
+  const destination = path.join(dir, 'report')
+  const staged = path.join(dir, 'report.part')
+  const existing = path.join(destination, 'notes')
+  await fs.writeFile(staged, 'download')
+  await fs.mkdir(destination)
+  await fs.writeFile(existing, 'keep')
+
+  await expect(promoteDownloadedFile(staged, destination, true)).rejects.toThrow()
+  expect(await fs.readFile(existing, 'utf8')).toBe('keep')
+})
+
 describe('moving a download into Downloads on a volume without hard links', () => {
   it.each<[string, Trouble, string]>([
     ['write fails', { write: true }, WRITE_ERROR],
