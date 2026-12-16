@@ -280,7 +280,7 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Shows an agent in Orca's window, by its Orca session ID, as `orca agent open --focus` does: a chat gets its tab back and selected, a terminal agent's pane comes forward. Desktop app only, and this window only. Panels and editors need a click or key press in the frame. Opening never starts, wakes or messages an agent and leaves a pending question or approval as it is. A chat on another host, a terminal agent with no open terminal and an unknown ID are refused with `action_failed`. Since host API 1.11. */
+    /** Shows an agent in Orca's window, by its Orca session ID, as `orca agent open --focus` does: a chat gets its tab back and selected, a terminal agent's pane comes forward. Desktop app only. Orca can bring forward the local window that owns the agent's tab. Panels and editors need a click or key press in the frame. Opening never starts, wakes or messages an agent and leaves a pending question or approval as it is. A chat on another host, a terminal agent with no open terminal and an unknown ID are refused with `action_failed`. Since host API 1.11. */
     "agent.open": {
       params: { orcaSessionId: string }
       result: { orcaSessionId: string; kind: "chat" | "terminal"; focused: boolean }

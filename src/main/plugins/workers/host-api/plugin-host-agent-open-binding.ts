@@ -20,7 +20,8 @@ export const PLUGIN_AGENT_OPEN_HANDLERS = {
   'agent.open': bind(PLUGIN_HOST_API['agent.open'], async ({ orcaSessionId }, ctx) => {
     // Showing an agent means Orca's window; headless serve has none.
     renderer(ctx.services)
-    // `focus` moves this window only: the runtime never moves it for a paired phone or another client.
+    // `focus` can bring forward the local window that owns the agent's tab: the runtime never moves a
+    // window for a paired phone or another client.
     return agentOpenAnswer.parse(
       await effect(ctx, 'agent.open', { id: orcaSessionId, focus: true })
     )
