@@ -31,8 +31,8 @@ export type GitBlobReadResult = {
   utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
-  /** A later LFS fetch can make the preview available without changing the index or HEAD. */
-  unresolvedLfs?: true
+  /** Fetching or pruning an object changes the preview without changing the index or HEAD. */
+  usesLfsStorage?: true
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
 }
@@ -186,11 +186,16 @@ async function readGitBlob(
   ) {
     const image = await readCachedLfsImage(worktreePath, pointer, options)
     if (image) {
-      return { content: image.toString('base64'), isBinary: true, exists: true }
+      return {
+        content: image.toString('base64'),
+        isBinary: true,
+        exists: true,
+        usesLfsStorage: true
+      }
     }
     return {
       ...(await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)),
-      unresolvedLfs: true
+      usesLfsStorage: true
     }
   }
   if (!(await hasDriver)) {

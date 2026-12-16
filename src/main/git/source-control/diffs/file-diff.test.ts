@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -68,6 +68,8 @@ it('previews a cached LFS image only once the object matches the pointer digest'
     originalContent: 'iVBORw0KGgoAAA==',
     originalIsBinary: true
   })
+  await unlink(join(folder, oid))
+  expect((await getDiff(dir, 'image.png', false)).originalContent).toBe(pointer)
 })
 
 it.skipIf(process.platform === 'win32')(

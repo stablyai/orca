@@ -327,7 +327,7 @@ const UNSPELLABLE_WORKING_TREE_READ: GitBlobReadResult = {
 }
 
 function canReuseBlob(blob: GitBlobReadResult): boolean {
-  return !blob.failed && !blob.unresolvedLfs
+  return !blob.failed && !blob.usesLfsStorage
 }
 
 function notReusable(result: GitDiffResult): LoadedDiff {
