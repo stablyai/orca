@@ -111,9 +111,9 @@ export function stringifyJsonWithinByteLimit(
   let bytes = 0
   let root = true
   const emittedProperties = new WeakMap<object, number>()
-  const containerDepths = new WeakMap<object, number>()
   const indent = normalizedJsonIndent(space)
   const indentBytes = Buffer.byteLength(indent, 'utf8')
+  const containerDepths=indentBytes ? new WeakMap<object,number>() : null
   const addBytes = (count: number): void => {
     bytes += count
     if (bytes > maxBytes) {
@@ -133,8 +133,8 @@ export function stringifyJsonWithinByteLimit(
 
       if (!isRoot) {
         const emitted = emittedProperties.get(this) ?? 0
-        const parentDepth = containerDepths.get(this) ?? 0
-        if (indentBytes > 0) {
+        if (containerDepths) {
+          const parentDepth=containerDepths.get(this) ?? 0
           if (emitted === 0) {
             addBytes(2 + indentBytes * (parentDepth * 2 + 1))
           } else {
@@ -157,8 +157,10 @@ export function stringifyJsonWithinByteLimit(
       } else if (normalized !== null && typeof normalized === 'object') {
         addBytes(2)
         emittedProperties.set(normalized, 0)
+        if(containerDepths){
         const parentDepth = isRoot ? -1 : (containerDepths.get(this) ?? 0)
         containerDepths.set(normalized, parentDepth + 1)
+        }
       }
       return normalized
     },
