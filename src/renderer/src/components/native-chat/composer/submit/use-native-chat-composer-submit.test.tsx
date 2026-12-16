@@ -14,7 +14,7 @@ afterEach(() => {
   clearNativeChatComposerDraftsForTests()
 })
 
-it('holds an immediate send until the Plan switch settles and the user retries', async () => {
+it('reports a send blocked by a Plan switch and waits for an explicit retry', async () => {
   const draft = 'review the release'
   const snapshot = structuredAgentSessionOptionSnapshot({
     ...createStructuredAgentSessionOptionState('codex', null),
@@ -22,6 +22,15 @@ it('holds an immediate send until the Plan switch settles and the user retries',
   })
   const switching = Promise.withResolvers<void>()
   const sendStructured = vi.fn(async () => true)
+  const { result: error } = renderHook(() =>
+    useNativeChatComposerError({
+      working: false,
+      prompt: false,
+      background: false,
+      sending: false,
+      retry: false
+    })
+  )
   const structuredTransport: NativeChatStructuredComposerTransport = {
     sessionId: 'plan-switch',
     runtime: 'local',
@@ -29,7 +38,7 @@ it('holds an immediate send until the Plan switch settles and the user retries',
     capturePresentation: () => () => true,
     send: vi.fn(),
     dispatchCommand: vi.fn(),
-    onError: vi.fn(),
+    onError: error.current.reportComposerError,
     optionSnapshot: snapshot,
     optionsSurface: {
       getSnapshot: () => snapshot,
@@ -64,6 +73,7 @@ it('holds an immediate send until the Plan switch settles and the user retries',
   expect(result.current.planMode?.sendHeld).toBe(true)
 
   await act(async () => switching.resolve())
+  expect(error.current.composerError).not.toBeNull()
   expect(sendStructured).not.toHaveBeenCalled()
 
   act(() => result.current.send())

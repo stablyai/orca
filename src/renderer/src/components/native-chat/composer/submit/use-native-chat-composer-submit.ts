@@ -3,6 +3,8 @@ import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useNativeChatViewState } from '../../pane/ownership/native-chat-view-memory'
+import { agentSessionWriteNotDoneParts } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
@@ -82,8 +84,7 @@ export function useNativeChatComposerSubmit(args: {
   orcaCommand: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
-  const held = args.held === true
-  const heldReason = args.heldReason
+  const { held = false, heldReason } = args
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
     args
   const reportedMentionHold = useRef(false)
@@ -94,12 +95,8 @@ export function useNativeChatComposerSubmit(args: {
     }
   }, [held, structuredTransport])
   const threadGoal = structuredTransport?.threadGoal
-  const {
-    control: planMode,
-    pending: modePending,
-    setMode,
-    holdSendForMode
-  } = useNativeChatPlanMode(structuredTransport)
+  const plan = useNativeChatPlanMode(structuredTransport)
+  const { control: planMode, pending: modePending, setMode, holdSendForMode } = plan
   // Goal entry is part of the draft: it survives the chat view being released.
   const [entered, setEntered] = useNativeChatViewState(`goal-entry:${draftScopeKey}`, false)
   const active = entered && structuredTransport !== undefined
@@ -228,8 +225,13 @@ export function useNativeChatComposerSubmit(args: {
 
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
+      if (holdSendForMode()) {
+        const parts = agentSessionWriteNotDoneParts('composer-send')
+        structuredTransport?.onError(agentSessionWriteNoticeText(parts))
+        return
+      }
       // Before goal mode too: a navigation command must never become an objective.
-      if (holdSendForMode() || orcaCommands?.consume(draft)) {
+      if (orcaCommands?.consume(draft)) {
         return
       }
       if (held) {
