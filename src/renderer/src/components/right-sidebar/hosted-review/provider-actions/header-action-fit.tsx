@@ -22,7 +22,10 @@ function actionRoom(row: HTMLElement): number | null {
   const children = [...row.children].filter((el) => el instanceof HTMLElement)
   const fixed = children
     .filter((el) => el !== link && !el.hasAttribute('data-fit-action'))
-    .reduce((sum, el) => sum + el.offsetWidth, 0)
+    .reduce((sum, el) => {
+      const style = getComputedStyle(el)
+      return sum + el.offsetWidth + px(style.marginLeft) + px(style.marginRight)
+    }, 0)
   const linkStyle = getComputedStyle(link)
   const linkGap = px(linkStyle.columnGap)
   // The state icon is an SVG, which has no offsetWidth.
@@ -74,7 +77,13 @@ export function useHeaderActionFit() {
     if (number) {
       observer.observe(number)
     }
-    return () => observer.disconnect()
+    // The action, back button or repo name can appear without the row resizing.
+    const mutations = new MutationObserver(measure)
+    mutations.observe(row, { childList: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      mutations.disconnect()
+    }
   }, [])
   return { rowRef, probeRef, fit }
 }
@@ -87,24 +96,26 @@ export function HeaderActionProbe(p: {
   short: string
 }) {
   return (
+    // Clipped to nothing, so the probe never widens what scrolls around the header.
     <div
-      ref={p.probeRef}
       aria-hidden
       inert
-      className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-start"
+      className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden"
     >
-      {FITS.map((f) => (
-        <FitContext.Provider key={f} value={f}>
-          <Button
-            type="button"
-            variant="default"
-            size={f === 3 ? 'icon-toolbar' : 'toolbar'}
-            tabIndex={-1}
-          >
-            <FitLabel icon={p.icon} label={p.label} short={p.short} />
-          </Button>
-        </FitContext.Provider>
-      ))}
+      <div ref={p.probeRef} className="flex w-max items-start">
+        {FITS.map((f) => (
+          <FitContext.Provider key={f} value={f}>
+            <Button
+              type="button"
+              variant="default"
+              size={f === 3 ? 'icon-toolbar' : 'toolbar'}
+              tabIndex={-1}
+            >
+              <FitLabel icon={p.icon} label={p.label} short={p.short} />
+            </Button>
+          </FitContext.Provider>
+        ))}
+      </div>
     </div>
   )
 }
