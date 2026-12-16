@@ -231,12 +231,13 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
           // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
           // has no tab here; it opens the way Session History opens one.
-          void import('@/lib/agent-session/open/activate-ai-vault-structured-session').then(
-            ({ activateAiVaultStructuredSession }) =>
+          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+            .then(({ activateAiVaultStructuredSession }) =>
               activateAiVaultStructuredSession({
                 structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
               })
-          )
+            )
+            .catch(() => {})
           return
         }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {

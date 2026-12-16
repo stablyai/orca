@@ -79,23 +79,47 @@ it('drops queued and late events once disposed, even if the import resolves afte
   expect(load).toHaveBeenCalledTimes(1)
 })
 
-it('retries a failed import on the next event and still delivers the earlier events first', async () => {
+it('drops the failed batch after chunk retries, then a later event loads afresh', async () => {
+  vi.useFakeTimers()
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  const seen: string[] = []
+  let failuresLeft = 3
+  const load = vi.fn(async (): Promise<Handlers> => {
+    if (failuresLeft > 0) {
+      failuresLeft -= 1
+      throw new Error('chunk failed')
+    }
+    return { record: (entry) => seen.push(entry) }
+  })
+  const bridge = createLazyEventBridge(load)
+  const onEvent = bridge.bind((handlers, value: string) => handlers.record(value))
+
+  onEvent('stale')
+  await vi.advanceTimersByTimeAsync(1_000)
+  // The shared chunk recovery retried before giving up on this batch.
+  expect(load).toHaveBeenCalledTimes(3)
+
+  onEvent('fresh')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(load).toHaveBeenCalledTimes(4)
+  expect(seen).toEqual(['fresh'])
+  vi.useRealTimers()
+})
+
+it('runs a consumed one-shot even when the bridge is disposed before the import resolves', async () => {
   const { load, loads } = deferredLoads()
   const bridge = createLazyEventBridge(load)
   const seen: string[] = []
   const onEvent = bridge.bind((handlers, value: string) => handlers.record(value))
 
-  onEvent('one')
-  loads[0]!.reject(new Error('chunk failed'))
+  onEvent('queued')
+  bridge.dispose()
+  bridge.runConsumed((handlers) => handlers.record('consumed'))
+  loads[0]!.resolve({ record: (entry) => seen.push(entry) })
   await flush()
-  expect(seen).toEqual([])
 
-  onEvent('two')
-  expect(load).toHaveBeenCalledTimes(2)
-  loads[1]!.resolve({ record: (entry) => seen.push(entry) })
-  await flush()
-  expect(seen).toEqual(['one', 'two'])
+  expect(seen).toEqual(['consumed'])
+  expect(load).toHaveBeenCalledTimes(1)
 })
 
 it('keeps draining after one queued handler throws', async () => {
