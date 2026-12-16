@@ -1,7 +1,10 @@
+import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
+import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { DaemonRelayServer } from '../server/daemon-relay-server'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -11,6 +14,29 @@ import {
   listLocalTerminalDaemonTargets,
   stopLocalTerminalDaemons
 } from './local-terminal-daemon-stop'
+
+it('reconciles the approved primary only after its PID exits even when both files are gone', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-stop-'))
+  const child = spawn(process.execPath, ['-e', ''], { windowsHide: true })
+  try {
+    const pid = child.pid!
+    const approved = JSON.stringify([false, PROTOCOL_VERSION, pid, 1_700_000_000_000, 'draining'])
+    const exits: unknown[] = []
+    await stopLocalTerminalDaemons(root, [approved], (protocol, identity) => {
+      exits.push({ protocol, identity, status: inspectProcessLiveness(pid).status })
+    })
+    expect(exits).toEqual([
+      {
+        protocol: PROTOCOL_VERSION,
+        identity: { pid, startedAtMs: 1_700_000_000_000, launchNonce: 'draining' },
+        status: 'exited'
+      }
+    ])
+  } finally {
+    child.kill()
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 it('uninstall refuses an unapproved relay and a replacement behind the approved PID record', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-stop-'))

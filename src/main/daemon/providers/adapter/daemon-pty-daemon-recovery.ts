@@ -85,16 +85,12 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     if (this.writeRecoveryPromise || this.writeRecoveryAttempted) {
       return
     }
-    if (
-      this.respawnAdoptionClosed ||
-      !this.respawnFn ||
-      host.isHostShuttingDown() ||
-      host.isHostUninstallFenced()
-    ) {
+    if (this.respawnAdoptionClosed || !this.respawnFn || host.isHostShuttingDown()) {
       return
     }
-    // Successful restart clears the old sessions. Rollback must recover them without another write.
-    const pending = settledDaemonRestart() ?? host.pendingHostQuitVeto()
+    // Recheck surviving sessions and all fences after each reversible operation settles.
+    const pending =
+      settledDaemonRestart() ?? host.pendingHostQuitVeto() ?? host.pendingHostUninstallValidation()
     if (pending) {
       this.writeRecoveryPromise = pending.then(() => {
         this.writeRecoveryPromise = null
@@ -102,6 +98,9 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
           this.recoverAfterEndpointLoss()
         }
       })
+      return
+    }
+    if (host.isHostUninstallFenced()) {
       return
     }
     this.writeRecoveryAttempted = true

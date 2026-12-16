@@ -8,6 +8,7 @@ import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import type { PtyWriteUnavailableEvent } from '../../../providers/pty/events'
+import { acquireHostUninstallValidationFence } from '../../../startup/quit/host-shutdown-state'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 
 function idleSubprocess(): SubprocessHandle {
@@ -102,6 +103,35 @@ describe('daemon endpoint loss', () => {
     expect(adapter.getActiveSessionIds()).toEqual(['survivor'])
     expect((await adapter.spawn({ ...survivor, attachOnly: true })).isReattach).toBe(true)
     expect(adapter.write(survivor.sessionId, 'echo ok\r')).toBe(true)
+  })
+
+  it('recovers a dropped stream once after uninstall validation rolls back without more input', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-reconfirm-'))
+    const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
+    server = new DaemonServer({
+      ...endpoint,
+      spawnSubprocess: idleSubprocess,
+      hostTerminalLedgerDir: join(dir, 'terminals')
+    })
+    await server.start()
+    adapter = new DaemonPtyAdapter({ ...endpoint, respawn: async () => {} })
+    const events: string[] = []
+    adapter.onWriteUnavailable(({ id }) => events.push(id))
+    await adapter.spawn({ sessionId: 'survivor', cols: 80, rows: 24 })
+    const release = acquireHostUninstallValidationFence()
+    const releaseNested = acquireHostUninstallValidationFence()
+    try {
+      dropControlSockets(server)
+      await expect.poll(() => adapter?.getDaemonIdentity()).toBeNull()
+      releaseNested()
+      await Promise.resolve()
+      expect(events).toEqual([])
+    } finally {
+      releaseNested()
+      release()
+    }
+    await expect.poll(() => adapter?.getDaemonIdentity()).not.toBeNull()
+    expect(events).toEqual(['survivor'])
   })
 
   // STA-23829: a daemon kept from an older Orca (no respawn) must still re-attach its panes after a drop.

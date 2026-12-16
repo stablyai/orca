@@ -157,6 +157,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
       // Desktop and serve share one per-machine restore budget (D1 Q1).
       spawnAdmission: resolveTerminalSpawnAdmissionMode(),
+      manualRestart: options.manualRestart,
       shouldInstall: options.shouldInstall,
       shouldKillOnAbort: options.shouldKillOnAbort,
       onCommitted: lazy ? options.onCommitted : undefined
@@ -231,7 +232,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
             try {
               await runDaemonPtyProviderStartup({
                 ...ctx,
-                lazy: deferStartup,
+                lazy: deferStartup || ctx.manualRestart,
                 shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions()
               })
             } catch (error) {

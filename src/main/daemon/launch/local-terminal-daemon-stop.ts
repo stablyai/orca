@@ -1,6 +1,5 @@
-import { readFile } from 'node:fs/promises'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { getDaemonPidPath } from './daemon-spawner'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { macDaemonJobLabel } from '../executable-host/macos/macos-daemon-job-label'
@@ -47,32 +46,53 @@ export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<b
 
 export class UnverifiedTerminalDaemonError extends Error {}
 
+type DaemonTarget = [
+  relay: boolean,
+  protocol: number,
+  pid: number,
+  startedAtMs: number,
+  launchNonce: string
+]
+
+function requireDaemonTarget(value: unknown): DaemonTarget {
+  if (Array.isArray(value) && value.length === 5) {
+    const [relay, protocol, pid, startedAtMs, launchNonce]: unknown[] = value
+    if (
+      typeof relay === 'boolean' &&
+      typeof protocol === 'number' &&
+      Number.isSafeInteger(protocol) &&
+      protocol > 0 &&
+      typeof pid === 'number' &&
+      Number.isSafeInteger(pid) &&
+      pid > 0 &&
+      typeof startedAtMs === 'number' &&
+      Number.isFinite(startedAtMs) &&
+      typeof launchNonce === 'string' &&
+      launchNonce.length > 0
+    ) {
+      return [relay, protocol, pid, startedAtMs, launchNonce]
+    }
+  }
+  throw new UnverifiedTerminalDaemonError('Missing terminal daemon identity.')
+}
+
 /** Pin confirmation to the observed generations, including replacements on the same socket. */
-async function readLocalTerminalDaemons(userDataPath: string) {
+export async function listLocalTerminalDaemonTargets(userDataPath: string): Promise<string[]> {
   const live = await liveDaemonProtocols(userDataPath)
   return Promise.all(
     live.map(async ({ dir, protocol, relay }) => {
-      const record = await readFile(getDaemonPidPath(dir, protocol), 'utf8')
-        .then(parseDaemonPidFile)
-        .catch(() => null)
-      if (
-        !record ||
-        !Number.isSafeInteger(record.pid) ||
-        record.pid <= 0 ||
-        record.startedAtMs === null ||
-        !record.launchNonce
-      ) {
-        throw new UnverifiedTerminalDaemonError('Missing terminal daemon identity.')
-      }
-      const { pid, startedAtMs, launchNonce } = record
-      const target = JSON.stringify([relay, protocol, pid, startedAtMs, launchNonce])
-      return { dir, protocol, relay, target, identity: { pid, startedAtMs, launchNonce } }
+      const record = await readDaemonPidRecordAsync(getDaemonPidPath(dir, protocol))
+      return JSON.stringify(
+        requireDaemonTarget([
+          relay,
+          protocol,
+          record?.pid,
+          record?.startedAtMs,
+          record?.launchNonce
+        ])
+      )
     })
   )
-}
-
-export async function listLocalTerminalDaemonTargets(userDataPath: string): Promise<string[]> {
-  return (await readLocalTerminalDaemons(userDataPath)).map(({ target }) => target)
 }
 
 // The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is left.
@@ -100,15 +120,23 @@ export async function stopLocalTerminalDaemons(
   approvedTargets: readonly string[],
   onPrimaryShutdown?: (protocol: number, identity: DaemonEndpointIdentity) => void
 ): Promise<void> {
-  const live = await readLocalTerminalDaemons(userDataPath)
-  if (live.some(({ target }) => !approvedTargets.includes(target))) {
+  const live = await listLocalTerminalDaemonTargets(userDataPath)
+  if (live.some((target) => !approvedTargets.includes(target))) {
     throw new Error('A different terminal daemon started. Review the uninstall plan again.')
   }
-  for (const { dir, protocol, relay, identity } of live) {
+  // A timed-out daemon can unlink both files while it is still disposing its PTYs.
+  const approved = approvedTargets.map((target) => requireDaemonTarget(JSON.parse(target)))
+  const [primary, relayDir] = profileRuntimeDirs(userDataPath)
+  for (const [relay, protocol, pid, startedAtMs, launchNonce] of approved) {
+    const dir = relay ? relayDir : primary
+    const identity = { pid, startedAtMs, launchNonce }
     const { cleaned } = await cleanupDaemonForProtocol(dir, protocol, identity, {
       waitForProcessExit: true
     })
-    if (cleaned && !relay) {
+    if (!cleaned) {
+      throw new Error('Could not confirm that the terminal background process stopped.')
+    }
+    if (!relay) {
       onPrimaryShutdown?.(protocol, identity)
     }
   }

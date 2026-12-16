@@ -100,14 +100,14 @@ export async function cleanupDaemonForProtocol(
       : null
 
   if (!reusableClient) {
-    if (idleOnly) {
+    if (idleOnly || (options?.waitForProcessExit && expectedOwnerPid !== undefined)) {
       const probe = await probeSocketConnect(socketPath)
       if (endpointIsProvenDead(probe)) {
         const processExited = await waitForDaemonEndpointAndProcessDead(
           socketPath,
           pidPath,
           observedPid,
-          IDLE_ERROR_EXIT_WAIT_MS
+          idleOnly ? IDLE_ERROR_EXIT_WAIT_MS : DAEMON_SELF_SHUTDOWN_WAIT_MS
         )
         return { cleaned: processExited, killedCount: 0 }
       }

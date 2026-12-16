@@ -24,7 +24,6 @@ import type { RestartDaemonResult } from './daemon-restart-state'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { hasPendingElevatedTerminalRestart } from '../../../windows/windows-terminal-restart-request'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import { getCurrentDaemonAdapter } from './daemon-provider-routing'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && providerRelayChannelBound(client)) {
@@ -99,6 +98,9 @@ export async function restartDeferredOrRetryableDaemon(
     throw new Error('Daemon restart canceled during shutdown')
   }
   const provider = await startDeferredDaemonForManualRestart()
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
   if (!provider) {
     throw new Error('Failed to start terminal daemon')
   }
@@ -111,9 +113,6 @@ export async function restartDeferredOrRetryableDaemon(
   if (provider instanceof DegradedDaemonPtyProvider) {
     throw new Error('The terminal daemon is still in degraded mode')
   }
-  await getCurrentDaemonAdapter(provider).assertRestartHealth(requireFreshDaemonLaunch(handle))
-  if (isRestartCanceled()) {
-    throw new Error('Daemon restart canceled during shutdown')
-  }
+  requireFreshDaemonLaunch(handle)
   return { killedCount }
 }

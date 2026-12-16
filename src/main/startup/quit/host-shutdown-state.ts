@@ -5,7 +5,7 @@ let hostQuitPending: PromiseWithResolvers<void> | null = null
 // Permanent terminal admission latch once uninstall cleanup is confirmed and committed.
 let hostUninstallFenced = false
 // Temporary refcounted fence held while uninstall revalidates live targets before commit.
-let hostUninstallValidationFences = 0
+let hostUninstallValidation: (PromiseWithResolvers<void> & { count: number }) | null = null
 let launchController = new AbortController()
 const launches = new Set<Promise<unknown>>()
 
@@ -68,7 +68,11 @@ export function markHostUninstallFenced(): void {
 }
 
 export function isHostUninstallFenced(): boolean {
-  return hostUninstallFenced || hostUninstallValidationFences > 0
+  return hostUninstallFenced || hostUninstallValidation !== null
+}
+
+export function pendingHostUninstallValidation(): Promise<void> | undefined {
+  return hostUninstallValidation?.promise
 }
 
 export function assertProviderSpawnAllowed(): void {
@@ -78,7 +82,8 @@ export function assertProviderSpawnAllowed(): void {
 }
 
 export function acquireHostUninstallValidationFence(): () => void {
-  hostUninstallValidationFences += 1
+  const validation = (hostUninstallValidation ??= { ...Promise.withResolvers<void>(), count: 0 })
+  validation.count += 1
   launchController.abort(new Error('Daemon startup canceled during uninstall'))
   let released = false
   return () => {
@@ -86,9 +91,13 @@ export function acquireHostUninstallValidationFence(): () => void {
       return
     }
     released = true
-    hostUninstallValidationFences -= 1
-    if (!isHostUninstallFenced()) {
-      launchController = new AbortController()
+    validation.count -= 1
+    if (validation.count === 0) {
+      hostUninstallValidation = null
+      if (!hostUninstallFenced) {
+        launchController = new AbortController()
+      }
+      validation.resolve()
     }
   }
 }

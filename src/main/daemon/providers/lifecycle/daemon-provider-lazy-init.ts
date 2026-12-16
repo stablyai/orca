@@ -6,6 +6,7 @@ import {
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../../startup/pty-startup/first-window-startup-services'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import type { DaemonProvider } from './daemon-provider-routing'
+import { settledDaemonRestart } from './daemon-restart-state'
 import {
   beginFullDaemonSpawnersShutdown,
   clearAbandonedDaemonSpawners,
@@ -21,6 +22,7 @@ export { getFullDaemonShutdownSeq, registerActiveStartupSpawner, rememberAbandon
 
 export type DeferredDaemonInitContext = {
   signal: AbortSignal
+  manualRestart: boolean
   shouldInstall: () => boolean
   shouldKillOnAbort: () => boolean
   /** Ends the launch timeout as soon as the provider commits, before post-install reconciliation runs. */
@@ -31,7 +33,7 @@ export type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
 export type DeferredDaemonInitResult =
   | { outcome: 'ready'; provider: DaemonProvider }
   | { outcome: 'canceled'; provider: null }
-  | { outcome: 'failed'; provider: null }
+  | { outcome: 'failed'; provider: null; error?: unknown }
   | { outcome: 'unavailable'; provider: null }
 
 type ActiveAttempt = {
@@ -49,7 +51,6 @@ const MANUAL_RETRY_DRAIN_WAIT_MS = 10_000
 
 let deferredInitializer: DeferredDaemonProviderInitializer | null = null
 let deferredOnTimeout: ((error: Error) => void) | null = null
-let manualRetryInitializer: DeferredDaemonProviderInitializer | null = null
 let inFlightInit: ActiveAttempt | null = null
 const drainingAttempts = new Set<ActiveAttempt>()
 let lifecycleEpoch = 0
@@ -71,14 +72,12 @@ export function registerDeferredDaemonProviderInitializer(
   }
   deferredInitializer = initializer
   deferredOnTimeout = options.onTimeout ?? null
-  manualRetryInitializer = initializer
   initFailed = false
 }
 
 export function clearDeferredDaemonProviderInitializer(): void {
   deferredInitializer = null
   deferredOnTimeout = null
-  manualRetryInitializer = null
   initFailed = false
   clearAbandonedDaemonSpawners()
 }
@@ -101,7 +100,7 @@ export const isDeferredDaemonIdleAndEligible = (hasInstalledProvider: boolean): 
 export const canStartDeferredDaemonForManualRestart = (hasInstalledProvider: boolean): boolean =>
   !hasInstalledProvider &&
   !isHostStoppingOrShuttingDown() &&
-  (deferredInitializer !== null || manualRetryInitializer !== null || inFlightInit !== null)
+  (deferredInitializer !== null || inFlightInit !== null)
 
 export const getInFlightDaemonProviderInit = (): Promise<void> | undefined =>
   inFlightInit?.voidPromise
@@ -133,7 +132,8 @@ export const ensureDeferredDaemonProviderInitializedWithOutcome = (
 
 function startOrJoinDeferredInit(
   getInstalledProvider: () => DaemonProvider | null,
-  deadlineMs: number
+  deadlineMs: number,
+  manualRestart = false
 ): Promise<DeferredDaemonInitResult> {
   const existing = getInstalledProvider()
   if (existing) {
@@ -145,23 +145,28 @@ function startOrJoinDeferredInit(
   if (inFlightInit) {
     return inFlightInit.publicPromise
   }
-  if (isDeferredAdmissionFenced()) {
+  // During restart preparation a racing shell or relay must not start an unchecked candidate.
+  const restart = manualRestart ? undefined : settledDaemonRestart()
+  if (restart || isDeferredAdmissionFenced()) {
     const waitEpoch = lifecycleEpoch
     const remainingMs = Math.max(0, deadlineMs - performance.now())
     if (remainingMs === 0) {
       return Promise.resolve({ outcome: 'failed', provider: null })
     }
-    return waitForDeferredAdmissionFence(remainingMs).then(() => {
+    const wait = restart
+      ? withTimeout(restart, remainingMs, undefined)
+      : waitForDeferredAdmissionFence(remainingMs)
+    return wait.then(() => {
       if (isHostStoppingOrShuttingDown() || waitEpoch !== lifecycleEpoch) {
         return { outcome: 'canceled' as const, provider: null }
       }
-      if (performance.now() >= deadlineMs && isDeferredAdmissionFenced()) {
+      if (performance.now() >= deadlineMs && (restart || isDeferredAdmissionFenced())) {
         return { outcome: 'failed' as const, provider: null }
       }
-      return startOrJoinDeferredInit(getInstalledProvider, deadlineMs)
+      return startOrJoinDeferredInit(getInstalledProvider, deadlineMs, manualRestart)
     })
   }
-  if (!deferredInitializer) {
+  if (!deferredInitializer || initFailed) {
     return Promise.resolve({ outcome: initFailed ? 'failed' : 'unavailable', provider: null })
   }
   const initializer = deferredInitializer
@@ -191,7 +196,6 @@ function startOrJoinDeferredInit(
     }
     if (result.outcome === 'failed' && epoch === lifecycleEpoch) {
       initFailed = true
-      deferredInitializer = null
     }
     settlePublic(result)
   }
@@ -207,7 +211,7 @@ function startOrJoinDeferredInit(
       return
     }
     const error = new Error('daemon PTY provider lazy startup timed out')
-    finishPublic({ outcome: 'failed', provider: null })
+    finishPublic({ outcome: 'failed', provider: null, error })
     abort.abort(error)
     onTimeout?.(error)
   }, remainingMs)
@@ -219,6 +223,7 @@ function startOrJoinDeferredInit(
     try {
       await initializer({
         signal: abort.signal,
+        manualRestart,
         shouldInstall: () => {
           if (isHostStoppingOrShuttingDown()) {
             rejectedForQuit = true
@@ -244,14 +249,12 @@ function startOrJoinDeferredInit(
             ? { outcome: 'ready', provider: installed }
             : { outcome: 'failed', provider: null }
       )
-    } catch {
-      finishPublic({
-        outcome:
-          rejectedForQuit || epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown()
-            ? 'canceled'
-            : 'failed',
-        provider: null
-      })
+    } catch (error) {
+      finishPublic(
+        rejectedForQuit || epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown()
+          ? { outcome: 'canceled', provider: null }
+          : { outcome: 'failed', provider: null, error }
+      )
     } finally {
       drainingAttempts.delete(attempt)
     }
@@ -277,13 +280,16 @@ export async function startDeferredDaemonProviderForManualRestart(
   if (existing) {
     return existing
   }
-  const initializer = deferredInitializer ?? manualRetryInitializer
-  if (!initializer || isHostStoppingOrShuttingDown()) {
+  if (!deferredInitializer || isHostStoppingOrShuttingDown()) {
     return null
   }
-  deferredInitializer = initializer
   initFailed = false
-  return ensureDeferredDaemonProviderInitialized(getInstalledProvider)
+  const deadline = performance.now() + LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS
+  const result = await startOrJoinDeferredInit(getInstalledProvider, deadline, true)
+  if (result.outcome === 'failed' && result.error) {
+    throw result.error
+  }
+  return result.provider
 }
 
 /** Aborts in-flight lazy init, upgrades draining attempts & tracked spawners on shutdown-kill, and wakes waiters. */
@@ -293,7 +299,6 @@ export async function cancelDeferredDaemonProviderInit(
   lifecycleEpoch += 1
   deferredInitializer = null
   deferredOnTimeout = null
-  manualRetryInitializer = null
   const isKill = reason === 'shutdown-kill'
   const spawnersShutdown = isKill ? beginFullDaemonSpawnersShutdown() : Promise.resolve()
   const toDrain = [...drainingAttempts]

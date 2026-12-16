@@ -53,6 +53,8 @@ import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight } from './daemon-restart-state'
+import { requireFreshDaemonLaunch } from './daemon-provider-deferred-restart'
+import { hasPendingElevatedTerminalRestart } from '../../../windows/windows-terminal-restart-request'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
 import {
@@ -71,6 +73,7 @@ function logDaemonMilestone(event: string, details: Record<string, unknown> = {}
 }
 
 export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
+  manualRestart?: boolean
   shouldInstall?: () => boolean
   shouldKillOnAbort?: () => boolean
   onCommitted?: () => void
@@ -118,8 +121,8 @@ export async function initDaemonPtyProvider(
     void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
       recheckPinnedDaemonVersions(runtimeDir)
     )
-    const launchMode = newSpawner.getHandle()?.mode
-    const quarantine = newSpawner.getHandle()?.quarantine
+    const handle = newSpawner.getHandle()
+    const quarantine = handle?.quarantine
     logDaemonMilestone('daemon-current-ready')
     if (isInstallCanceled()) {
       return
@@ -175,8 +178,11 @@ export async function initDaemonPtyProvider(
     }
     const onLegacyRetainedForChats = (adapter: DaemonPtyAdapter) =>
       adoptRetainedRelay(runtimeDir, retained, adapter)
+    // An elevated restart must adopt the incumbent for teardown without routing new shells to it.
+    const replacingIncumbent =
+      options.manualRestart && handle?.adopted && hasPendingElevatedTerminalRestart()
     routedAdapter =
-      launchMode === 'degraded-new-pty-fallback'
+      handle?.mode === 'degraded-new-pty-fallback' || replacingIncumbent
         ? new DegradedDaemonPtyProvider({
             current: newAdapter,
             legacy: legacyAdapters,
@@ -204,6 +210,19 @@ export async function initDaemonPtyProvider(
     await connectRetainedRelays(runtimeDir, retained)
     if (isInstallCanceled()) {
       return
+    }
+    if (options.manualRestart && !(routedAdapter instanceof DegradedDaemonPtyProvider)) {
+      // A healthy incumbent can keep serving its sessions, but cannot satisfy a fresh restart.
+      const nonce = handle?.adopted
+        ? newAdapter.getDaemonIdentity()?.launchNonce
+        : requireFreshDaemonLaunch(handle)
+      if (!nonce) {
+        throw new Error('Could not verify the terminal daemon identity')
+      }
+      await newAdapter.assertRestartHealth(nonce)
+      if (isInstallCanceled()) {
+        return
+      }
     }
     installDaemonProvider(newSpawner, routedAdapter, retained)
     committed = true
