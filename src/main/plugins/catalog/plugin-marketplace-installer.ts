@@ -12,11 +12,7 @@ import type {
 } from './plugin-marketplace-service'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
-import {
-  marketplaceInstallMoved,
-  marketplaceInstallOf,
-  type MarketplaceInstall
-} from './plugin-marketplace-install-origin'
+import { marketplaceInstallMoved, marketplaceInstallOf } from './plugin-marketplace-install-origin'
 import type {
   PluginLockEntry,
   PluginLockfile
@@ -61,7 +57,8 @@ export class PluginMarketplaceInstaller {
 
   async preview(
     marketplaceSourceId: string,
-    pluginKey: string
+    pluginKey: string,
+    stillAllowed?: () => boolean
   ): Promise<PluginMarketplaceInstallPreview> {
     const listing = await this.requireListing(marketplaceSourceId, pluginKey)
     const incompatible = this.releaseCompatibilityError(listing)
@@ -79,6 +76,9 @@ export class PluginMarketplaceInstaller {
         import('../installation/plugin-install-staging'),
         import('./plugin-marketplace-preview-images')
       ])
+      if (stillAllowed?.() === false) {
+        throw new Error('This plugin preview is no longer allowed.')
+      }
       const resolvedCommit = await checkoutPluginGitSource({
         url: listing.source.url,
         // Why: a pinned release names its commit; the listed ref is only what the author calls it.
@@ -193,10 +193,10 @@ export class PluginMarketplaceInstaller {
         },
         ...(listing.release ? { release: listing.release } : {}),
         blockedPluginReason: (key) => {
-          if (
-            options.stillAllowed?.() === false ||
-            !this.marketplace.allowsSource(sourceState.source)
-          ) {
+          if (options.stillAllowed?.() === false) {
+            return 'This plugin installation is no longer allowed.'
+          }
+          if (!this.marketplace.allowsSource(sourceState.source)) {
             return 'The team plugin policy changed during installation.'
           }
           return this.blockedPluginReason(key)
@@ -243,22 +243,19 @@ export class PluginMarketplaceInstaller {
     return readPluginLockfile(getUserPluginsDir(this.userDataPath))
   }
 
-  private async readLockEntry(pluginKey: string): Promise<PluginLockEntry | null> {
-    return (await this.readInstallLockfile()).plugins[pluginKey] ?? null
-  }
-
-  /** The catalog an installed plugin came from, or null when it was not a marketplace install. */
-  private async readMarketplaceInstall(
+  private async readLockEntry(
     pluginKey: string,
     lock?: PluginLockfile
-  ): Promise<MarketplaceInstall | null> {
-    return marketplaceInstallOf(
-      lock ? (lock.plugins[pluginKey] ?? null) : await this.readLockEntry(pluginKey)
-    )
+  ): Promise<PluginLockEntry | null> {
+    const current = lock ?? (await this.readInstallLockfile())
+    return current.plugins[pluginKey] ?? null
   }
 
-  async previewInstalledUpdate(pluginKey: string): Promise<PluginMarketplaceInstallPreview> {
-    const installed = await this.readMarketplaceInstall(pluginKey)
+  async previewInstalledUpdate(
+    pluginKey: string,
+    stillAllowed?: () => boolean
+  ): Promise<PluginMarketplaceInstallPreview> {
+    const installed = marketplaceInstallOf(await this.readLockEntry(pluginKey))
     if (!installed) {
       throw new Error(`plugin ${pluginKey} was not installed from a marketplace`)
     }
@@ -267,7 +264,7 @@ export class PluginMarketplaceInstaller {
     if (!source) {
       throw new Error(installedCatalogMissingError(pluginKey, installed.marketplace, sources))
     }
-    return this.preview(source.id, pluginKey)
+    return this.preview(source.id, pluginKey, stillAllowed)
   }
 
   /** The own-catalog listing an installed plugin would update from, read from caches only. */
@@ -278,7 +275,7 @@ export class PluginMarketplaceInstaller {
     listing: PluginMarketplaceListing
     officialCatalog: boolean
   } | null> {
-    const from = (await this.readMarketplaceInstall(pluginKey, lock))?.marketplace
+    const from = marketplaceInstallOf(await this.readLockEntry(pluginKey, lock))?.marketplace
     const source = from && installedCatalogSource(from, await this.marketplace.listSources())
     const listing = source ? await this.marketplace.findPlugin(source.id, pluginKey) : null
     return listing ? { listing, officialCatalog: source?.official === true } : null

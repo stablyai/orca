@@ -56,6 +56,8 @@ function createUpdater(
     isDev: false
   }
   const release = { version: listed, commit: 'c'.repeat(40), contentHash: 'b'.repeat(64) }
+  const plugins = [plugin]
+  const changes: Record<string, string>[] = []
   const installs: (() => boolean)[] = []
   const installRelease = async (_preview: unknown, options: { stillAllowed: () => boolean }) => {
     installs.push(options.stillAllowed)
@@ -88,12 +90,13 @@ function createUpdater(
       options: {
         userDataPath,
         isPluginSystemEnabled: () => true,
-        getPluginConsents: () => ({ [KEY]: plugin.consentFingerprint }),
+        getPluginConsents: () =>
+          Object.fromEntries(plugins.map((item) => [item.pluginKey, item.consentFingerprint])),
         getDisabledPlugins: () => [],
         getPluginKillListEntry: () => null
       },
-      getDiscovered: () => [plugin],
-      findValidPlugin: () => plugin,
+      getDiscovered: () => plugins,
+      findValidPlugin: (key) => plugins.find((item) => item.pluginKey === key) ?? null,
       refresh: async () => undefined
     },
     installer,
@@ -102,9 +105,9 @@ function createUpdater(
     refreshCatalogs: async () => undefined,
     refreshKillList,
     approve: async () => undefined,
-    onChanged: () => undefined
+    onChanged: (_state, updated) => changes.push(updated)
   })
-  return { updater, installs }
+  return { updater, installs, installer, plugins, changes }
 }
 
 async function runPass(userDataPath: string, listed: string) {
@@ -137,6 +140,26 @@ describe('PluginAutoUpdater', () => {
     } finally {
       updater.dispose()
     }
+  })
+
+  it('keeps completed updates once and discards partial review decisions on cancellation', async () => {
+    const { updater, plugins, installer, changes } = createUpdater(await tempRoot(), '1.1.0')
+    plugins.push(
+      { ...plugins[0], pluginKey: 'samples.moved' },
+      { ...plugins[0], pluginKey: 'samples.pending' }
+    )
+    const preview = installer.previewInstalledUpdate
+    installer.previewInstalledUpdate = async (key) => {
+      const result = await preview(key)
+      if (key === 'samples.pending') {
+        updater.syncPeriodicRun(false)
+      }
+      return key === 'samples.moved' ? { ...result, repositoryMoved: true } : result
+    }
+    await updater.run()
+    expect(changes).toEqual([{ 'samples.demo': '1.1.0' }])
+    expect(updater.getState()).toEqual({ updated: { 'samples.demo': '1.1.0' }, needsReview: {} })
+    expect(updater.getHeldForReview()).toEqual({})
   })
 
   it('skips only the release the user rolled back from', async () => {

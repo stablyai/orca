@@ -118,12 +118,13 @@ export class LazyPluginAutoUpdater {
               },
               refreshCatalogs: () => marketplace.refreshAll(),
               refreshKillList: () => core.pluginKillListService?.refresh() ?? Promise.resolve(),
-              approve: (pluginKey, reviewedFingerprint) =>
+              approve: (pluginKey, reviewedFingerprint, autoUpdateStillAllowed) =>
                 applyPluginConsent({
                   store,
                   pluginService,
                   pluginKey,
                   reviewedFingerprint,
+                  autoUpdateStillAllowed,
                   decision: 'approve'
                 }),
               onChanged: (autoUpdate, updatedNow) => {

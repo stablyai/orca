@@ -487,36 +487,50 @@ describe('lazy main-process plugin startup invariants', () => {
     core.stopLazyPluginWatchers?.()
   })
 
-  it('rolls back joined cold enables when a team ban arrives during listing', async () => {
-    const core = createTestCore()
-    const store = createTestStore()
-    const listing = Promise.withResolvers<void>()
-    const resume = Promise.withResolvers<void>()
-    bindOnStartup(createStubPluginService({ initialize: async () => {}, refresh: async () => {} }))
-    await setupMainProcessPlugins(core, store)
-    const enable = () =>
-      handleSetPluginSystemEnabledRpc({
-        enabled: true,
-        requireServiceReady: requirePluginServiceReady,
-        listPlugins: async () => {
-          listing.resolve()
-          await resume.promise
-          return []
-        }
-      })
-    const first = enable()
-    await listing.promise
-    const joined = enable()
-    mocks.activeTeamCapabilities.current = {
-      flags: { [ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins]: false }
+  it.each(['cold listing', 'warm refresh', 'warm listing'])(
+    'rolls back joined enables when a team ban arrives during %s',
+    async (stage) => {
+      const core = createTestCore()
+      const store = createTestStore()
+      const pending = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      const pause = async () => {
+        pending.resolve()
+        await resume.promise
+      }
+      bindOnStartup(
+        createStubPluginService({
+          initialize: async () => {},
+          refresh: stage === 'warm refresh' ? pause : async () => {}
+        })
+      )
+      await setupMainProcessPlugins(core, store)
+      if (stage !== 'cold listing') {
+        await ensurePluginRuntimeForRpc()
+      }
+      const enable = () =>
+        handleSetPluginSystemEnabledRpc({
+          enabled: true,
+          requireServiceReady: requirePluginServiceReady,
+          listPlugins: async () => {
+            await pause()
+            return []
+          }
+        })
+      const first = enable()
+      await pending.promise
+      const joined = enable()
+      mocks.activeTeamCapabilities.current = {
+        flags: { [ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins]: false }
+      }
+      resume.resolve()
+      await expect(first).rejects.toThrow(/team policy/i)
+      await expect(joined).rejects.toThrow(/team policy/i)
+      mocks.activeTeamCapabilities.current = null
+      expect(store.getSettings().pluginSystemEnabled).toBe(false)
+      core.stopLazyPluginWatchers?.()
     }
-    resume.resolve()
-    await expect(first).rejects.toThrow(/team policy/i)
-    await expect(joined).rejects.toThrow(/team policy/i)
-    mocks.activeTeamCapabilities.current = null
-    expect(store.getSettings().pluginSystemEnabled).toBe(false)
-    core.stopLazyPluginWatchers?.()
-  })
+  )
 
   it.each(['cold', 'warm'])(
     'shares a %s enable through discovery and listing despite a later policy failure',

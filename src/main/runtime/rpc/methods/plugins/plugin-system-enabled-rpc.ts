@@ -75,7 +75,7 @@ function refreshAfterSettingsChange(
   return nextRefresh && nextRefresh !== previousRefresh ? nextRefresh : service.refresh()
 }
 
-async function rollbackColdEnableIfOwner(
+async function rollbackEnableIfOwner(
   toggle: PluginSystemToggleForRpc,
   tracker: { isCurrent: () => boolean },
   priorEnabled: boolean,
@@ -131,7 +131,8 @@ export async function handleSetPluginSystemEnabledRpc(input: {
   const existingService = getPluginServiceForRpc()
   const joiningColdEnable = enabled && wasEnabled && toggle.isColdEnablePending?.()
   const priorEnabled = toggle.getColdEnablePriorEnabled?.() ?? wasEnabled
-  const previousRefresh = joiningColdEnable ? null : (existingService?.getLatestRefresh?.() ?? null)
+  const warmService = joiningColdEnable ? null : existingService
+  const previousRefresh = warmService?.getLatestRefresh?.() ?? null
   if (wasEnabled !== enabled) {
     fallbackToggleRevision += 1
     toggle.setEnabled(enabled)
@@ -140,18 +141,18 @@ export async function handleSetPluginSystemEnabledRpc(input: {
 
   const settle = async (): Promise<ToggleResult> => {
     let initialRefresh: Promise<void> | null = null
-    if (existingService && !joiningColdEnable) {
-      await refreshAfterSettingsChange(existingService, previousRefresh)
-      tracker.assertCurrent(enabled)
-    } else {
-      if (!enabled) {
-        const idle = await listIdlePluginsForRpc()
-        if (idle !== null) {
-          tracker.assertCurrent(false)
-          return { enabled, plugins: idle }
-        }
+    let coldStartPending = !warmService
+    if (coldStartPending && !enabled) {
+      const idle = await listIdlePluginsForRpc()
+      if (idle !== null) {
+        tracker.assertCurrent(false)
+        return { enabled, plugins: idle }
       }
-      try {
+    }
+    try {
+      if (warmService) {
+        initialRefresh = refreshAfterSettingsChange(warmService, previousRefresh)
+      } else {
         const service =
           existingService ?? (await input.requireServiceReady({ activatedAtRuntime: enabled }))
         // Later policy scans do not own this enable's rollback.
@@ -159,28 +160,25 @@ export async function handleSetPluginSystemEnabledRpc(input: {
           service.initialize?.() ??
           service.getLatestRefresh?.() ??
           service.whenReady().then(() => service.refresh())
-        await initialRefresh
-        tracker.assertCurrent(enabled)
-      } catch (error) {
-        if (enabled) {
-          await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled, initialRefresh)
-        } else {
-          const idle = await listIdlePluginsForRpc()
-          if (idle !== null) {
-            tracker.assertCurrent(false)
-            return { enabled, plugins: idle }
-          }
-        }
-        throw error
       }
+      await initialRefresh
+      tracker.assertCurrent(enabled)
+      coldStartPending = false
+      const plugins = await input.listPlugins()
+      tracker.assertCurrent(enabled)
+      return { enabled, plugins }
+    } catch (error) {
+      if (enabled && (coldStartPending || isPluginSystemBlockedByTeamPolicy())) {
+        await rollbackEnableIfOwner(toggle, tracker, priorEnabled, initialRefresh)
+      } else if (!enabled && coldStartPending) {
+        const idle = await listIdlePluginsForRpc()
+        if (idle !== null) {
+          tracker.assertCurrent(false)
+          return { enabled, plugins: idle }
+        }
+      }
+      throw error
     }
-    const plugins = await input.listPlugins()
-    if (enabled && initialRefresh && isPluginSystemBlockedByTeamPolicy()) {
-      await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled, initialRefresh)
-      throw new Error(POLICY_BLOCKED_ERROR)
-    }
-    tracker.assertCurrent(enabled)
-    return { enabled, plugins }
   }
 
   const operation = {

@@ -17,6 +17,7 @@ export async function applyPluginConsent(input: {
   pluginKey: PluginConsentRequest['pluginKey']
   reviewedFingerprint: PluginConsentRequest['reviewedFingerprint']
   decision: PluginConsentRequest['decision']
+  autoUpdateStillAllowed?: () => boolean
   teamRequirementStillApplies?: () => boolean
 }): Promise<void> {
   const { store, pluginService, pluginKey } = input
@@ -33,6 +34,9 @@ export async function applyPluginConsent(input: {
     // prove every declarative byte is still reviewable before enabling it.
     await verifyDeclarativePluginContent(plugin)
   }
+  if (input.autoUpdateStillAllowed?.() === false) {
+    throw new Error('automatic updates were turned off')
+  }
   if (input.teamRequirementStillApplies?.() === false) {
     return
   }
@@ -41,7 +45,7 @@ export async function applyPluginConsent(input: {
   const consents = normalizePluginConsents(settings.pluginConsents)
   if (input.decision === 'approve') {
     consents[pluginKey] = plugin.consentFingerprint
-    if (!input.teamRequirementStillApplies) {
+    if (!input.teamRequirementStillApplies && !input.autoUpdateStillAllowed) {
       disabled.delete(pluginKey)
     }
   } else {

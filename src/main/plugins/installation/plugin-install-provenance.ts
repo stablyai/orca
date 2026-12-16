@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readdir, rm } from 'node:fs/promises'
+import { mkdir, readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   PLUGIN_CONTENT_HASH_PATTERN,
@@ -34,6 +34,24 @@ export async function writePluginInstallProvenance(
     JSON.stringify({ version: 1, entry: parsedEntry }, null, 2),
     { mode: 0o600 }
   )
+}
+
+/** An unpublished hash directory would be offered as a rollback. */
+export async function discardUnpublishedPluginVersion(
+  pluginDir: string,
+  contentHash: string,
+  createdPluginDir: boolean
+): Promise<void> {
+  const provenance = provenancePath(pluginDir, contentHash)
+  if ((await readPluginCurrentPointer(pluginDir)) === contentHash) {
+    return
+  }
+  await rm(join(pluginDir, contentHash), { recursive: true, force: true })
+  await rm(provenance, { force: true })
+  if (createdPluginDir) {
+    await rmdir(join(pluginDir, PROVENANCE_DIRECTORY)).catch(() => undefined)
+    await rmdir(pluginDir).catch(() => undefined)
+  }
 }
 
 export async function readPluginInstallProvenance(

@@ -113,7 +113,7 @@ export async function installRequiredTeamPlugins(
       // Catalog v2 already pins the commit. The installer still checks the tree and release.
       const preview = listing.release
         ? { ...listing, resolvedCommit: listing.release.commit }
-        : await installer.preview(listing.marketplaceSourceId, pluginKey)
+        : await installer.preview(listing.marketplaceSourceId, pluginKey, allowed)
       if (!allowed()) {
         continue
       }

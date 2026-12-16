@@ -19,11 +19,15 @@ import {
   writePluginInstallProvenance
 } from './plugin-install-provenance'
 
+export class PluginInstallBlockedError extends Error {}
+
 /** Publish recoverable executable/provenance identity; retain one predecessor for rollback. */
 export async function publishPluginInstall(input: {
   pluginsDir: string
   pluginDir: string
   entry: PluginLockEntry
+  blockedPluginReason?: (pluginKey: string) => string | null
+  beforePublish?: () => Promise<void>
 }): Promise<void> {
   const previousContentHash = await readPluginCurrentPointer(input.pluginDir)
   const currentLock = await readPluginLockfile(input.pluginsDir)
@@ -43,20 +47,26 @@ export async function publishPluginInstall(input: {
       : null
   // Same-byte reinstalls preserve immutable provenance; interrupted source changes must not appear published.
   const publishedEntry = existingProvenance ?? legacyCurrentEntry ?? input.entry
-  const policyError = pluginInstallPolicyError(publishedEntry)
-  if (policyError) {
-    throw new Error(policyError)
+  const assertAllowed = (): void => {
+    const error =
+      pluginInstallPolicyError(publishedEntry) ??
+      input.blockedPluginReason?.(publishedEntry.pluginKey)
+    if (error) {
+      throw new PluginInstallBlockedError(error)
+    }
   }
+  assertAllowed()
   const nextLock = upsertPluginLock(currentLock, publishedEntry)
   // Provenance repairs crashes between pointer and global-index publication.
   if (!existingProvenance) {
     await writePluginInstallProvenance(input.pluginDir, publishedEntry)
   }
-  const currentPolicyError = pluginInstallPolicyError(publishedEntry)
-  if (currentPolicyError) {
-    throw new Error(currentPolicyError)
+  if (input.beforePublish) {
+    assertAllowed()
+    await input.beforePublish()
   }
-  await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash)
+  // Recheck after preparing the pointer, including any Windows rename backoff.
+  await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash, assertAllowed)
   try {
     await writePluginLockfile(input.pluginsDir, nextLock)
   } catch (publicationError) {

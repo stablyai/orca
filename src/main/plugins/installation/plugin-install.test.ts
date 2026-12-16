@@ -11,6 +11,7 @@ import {
 import { PluginService } from '../plugin-service'
 import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
+import { readPluginRollbackVersion } from './plugin-rollback-candidate'
 import { installStagedPluginTree } from './plugin-install-staging'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
@@ -168,6 +169,40 @@ describe('installPluginFromLocalPath', () => {
       ])
     }
   )
+
+  it('keeps the previous version if authorization lapses at publication', async () => {
+    const stagingDir = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    await writePluginSource(stagingDir)
+    const first = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath: stagingDir,
+      hostVersion: '1.4.0'
+    })
+    if (!first.ok) {
+      throw new Error(first.error)
+    }
+    await writeFile(join(stagingDir, 'panel.html'), '<h1>Updated</h1>')
+    let allowed = true
+    const result = await installStagedPluginTree({
+      pluginsDir,
+      stagingDir,
+      hostVersion: '1.4.0',
+      source: { kind: 'local-path', path: stagingDir },
+      identity: { pluginKey: 'samples.demo' },
+      resolvedCommit: null,
+      blockedPluginReason: () => (allowed ? null : 'revoked'),
+      beforePublish: async () => {
+        allowed = false
+      }
+    })
+    expect(result).toEqual({ ok: false, error: 'revoked' })
+    expect(await readPluginCurrentPointer(join(pluginsDir, 'samples.demo'))).toBe(first.contentHash)
+    expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo'].contentHash).toBe(
+      first.contentHash
+    )
+    expect(await readPluginRollbackVersion(join(pluginsDir, 'samples.demo'))).toBeNull()
+  })
 
   it('restores the previous current pointer when lockfile publication fails', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')

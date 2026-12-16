@@ -49,9 +49,12 @@ async function readPluginHashFile(pluginDir: string, filename: string): Promise<
 
 export async function writePluginCurrentPointer(
   pluginDir: string,
-  contentHash: string
+  contentHash: string,
+  beforeRename?: () => void
 ): Promise<void> {
-  await writePluginFileAtomically(join(pluginDir, PLUGIN_CURRENT_POINTER_FILENAME), contentHash)
+  await writePluginFileAtomically(join(pluginDir, PLUGIN_CURRENT_POINTER_FILENAME), contentHash, {
+    beforeRename
+  })
 }
 
 export async function restorePluginCurrentPointer(

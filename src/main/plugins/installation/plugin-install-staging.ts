@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, realpath, rm } from 'node:fs/promises'
+import { mkdir, realpath, rm, rmdir } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import {
   PLUGIN_MANIFEST_FILENAME,
@@ -24,7 +24,8 @@ import type {
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
-import { publishPluginInstall } from './plugin-install-publication'
+import { PluginInstallBlockedError, publishPluginInstall } from './plugin-install-publication'
+import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
@@ -164,26 +165,21 @@ export async function installStagedPluginTree(input: {
   if (!sourceInspection.ok) {
     return sourceInspection
   }
-  const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
+  const { pluginsDir, blockedPluginReason, beforePublish } = input
+  const { pluginKey, contentHash } = sourceInspection
+  const trustError = pluginInstallTrustError(pluginKey, input.source)
   if (trustError) {
     return { ok: false, error: trustError }
   }
   // Why: marketplace installs check this before checkout; a direct source learns its key only here.
   if (input.source.kind === 'git' || input.source.kind === 'local-path') {
-    const installed = (await readPluginLockfile(input.pluginsDir)).plugins[
-      sourceInspection.pluginKey
-    ]
-    const takeoverError = pluginCatalogTakeoverError(
-      sourceInspection.pluginKey,
-      installed?.source,
-      null,
-      []
-    )
+    const installed = (await readPluginLockfile(pluginsDir)).plugins[pluginKey]
+    const takeoverError = pluginCatalogTakeoverError(pluginKey, installed?.source, null, [])
     if (takeoverError) {
       return { ok: false, error: takeoverError }
     }
   }
-  const blockedReason = input.blockedPluginReason?.(sourceInspection.pluginKey)
+  const blockedReason = blockedPluginReason?.(pluginKey)
   if (blockedReason) {
     return { ok: false, error: `plugin is blocked by Orca's safety list: ${blockedReason}` }
   }
@@ -192,21 +188,22 @@ export async function installStagedPluginTree(input: {
     return { ok: false, error: manifestError }
   }
   let manifest = sourceInspection.manifest
-  const pluginKey = sourceInspection.pluginKey
-  const pluginDir = join(input.pluginsDir, pluginKey)
-  const versionDir = join(pluginDir, sourceInspection.contentHash)
+  const pluginDir = join(pluginsDir, pluginKey)
+  const versionDir = join(pluginDir, contentHash)
   if (existsSync(versionDir) && input.repairCorruptedVersion) {
     const existingHash = await hashPluginTree(versionDir)
-    if (!existingHash.ok || existingHash.hash !== sourceInspection.contentHash) {
+    if (!existingHash.ok || existingHash.hash !== contentHash) {
       // Release-index-verified bundled bytes can repair damaged immutable installs.
       await rm(versionDir, { recursive: true, force: true })
     }
   }
+  let createdPluginDir = false
+  let copiedVersion = false
   if (!existsSync(versionDir)) {
     const stagedVersionDir = `${versionDir}.staging`
     try {
       await rm(stagedVersionDir, { recursive: true, force: true })
-      await mkdir(pluginDir, { recursive: true })
+      createdPluginDir = (await mkdir(pluginDir, { recursive: true })) !== undefined
       // Rehash the copy before publication because the source may change during copying.
       // Why: verbatimSymlinks copies a linked root as a link (EPERM on Windows, symlinked install on POSIX).
       const stagingRoot = await realpath(input.stagingDir).catch(() => resolve(input.stagingDir))
@@ -220,7 +217,7 @@ export async function installStagedPluginTree(input: {
         }
       })
       const copiedHash = await hashPluginTree(stagedVersionDir)
-      if (!copiedHash.ok || copiedHash.hash !== sourceInspection.contentHash) {
+      if (!copiedHash.ok || copiedHash.hash !== contentHash) {
         return {
           ok: false,
           error: copiedHash.ok
@@ -240,16 +237,25 @@ export async function installStagedPluginTree(input: {
       if (!copiedArtifacts.ok) {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
-      await renameWithWindowsRetry(stagedVersionDir, versionDir)
+      await renameWithWindowsRetry(stagedVersionDir, versionDir, () => {
+        const blocked = blockedPluginReason?.(pluginKey)
+        if (blocked) {
+          throw new PluginInstallBlockedError(blocked)
+        }
+      })
+      copiedVersion = true
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     } finally {
       await rm(stagedVersionDir, { recursive: true, force: true })
+      if (createdPluginDir && !copiedVersion) {
+        await rmdir(pluginDir).catch(() => undefined)
+      }
     }
   } else {
     // Reverify existing hash directories before repointing; partial/tampered installs must not revive.
     const existingHash = await hashPluginTree(versionDir)
-    if (!existingHash.ok || existingHash.hash !== sourceInspection.contentHash) {
+    if (!existingHash.ok || existingHash.hash !== contentHash) {
       return {
         ok: false,
         error: existingHash.ok
@@ -273,7 +279,7 @@ export async function installStagedPluginTree(input: {
       }
     }
   }
-  const consentFingerprint = fingerprintPluginConsent(manifest, sourceInspection.contentHash)
+  const consentFingerprint = fingerprintPluginConsent(manifest, contentHash)
   const entry: PluginLockEntry = {
     pluginKey,
     version: manifest.version,
@@ -284,24 +290,26 @@ export async function installStagedPluginTree(input: {
       ? { authorRepository: input.release.repository }
       : {}),
     resolvedCommit: input.resolvedCommit,
-    contentHash: sourceInspection.contentHash,
+    contentHash,
     consentFingerprint,
     // Why kept on update: install order decides which plugin replaces a built-in action.
     installedAt:
-      (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
-        ?.installedAt ?? Date.now()
+      (await readPluginLockfile(pluginsDir).catch(() => null))?.plugins[pluginKey]?.installedAt ??
+      Date.now()
   }
   try {
-    await input.beforePublish?.()
-    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
+    await publishPluginInstall({ pluginsDir, pluginDir, entry, blockedPluginReason, beforePublish })
   } catch (error) {
+    if (copiedVersion && error instanceof PluginInstallBlockedError) {
+      await discardUnpublishedPluginVersion(pluginDir, contentHash, createdPluginDir)
+    }
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
   return {
     ok: true,
     pluginKey,
     version: manifest.version,
-    contentHash: sourceInspection.contentHash,
+    contentHash,
     consentFingerprint,
     resolvedCommit: input.resolvedCommit
   }
