@@ -63,6 +63,7 @@ export async function completeLarkOwnerPairing(
       ...(probe && probe.status !== 'auth_error'
         ? {
             groupMsgStatus: probe.groupMsgStatus,
+            ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           }

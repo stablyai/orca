@@ -30,7 +30,10 @@ vi.mock('expo-secure-store', () => ({
   setItemAsync: vi.fn(async () => {}),
   deleteItemAsync: vi.fn(async () => {})
 }))
-vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) => new Uint8Array(length),
+  getRandomValues: <T extends Uint8Array>(array: T): T => array.fill(0)
+}))
 vi.mock('../host-credentials/host-device-token-store', () => ({
   readHostDeviceToken: vi.fn((id: string) => tokenReads.get(id)?.promise ?? Promise.resolve(null)),
   writeHostDeviceToken: vi.fn(async () => {})

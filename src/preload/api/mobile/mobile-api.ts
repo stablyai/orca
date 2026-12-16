@@ -80,6 +80,7 @@ export type MobileApi = {
       lastSeenAt: number
       usesLegacyEncryption?: boolean
       olderPairingMethod?: true
+      keyFingerprint?: string
     }[]
   }>
   revokeDevice: (args: {

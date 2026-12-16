@@ -68,6 +68,7 @@ export function relayedManagedProcess(
       signal: child.signalCode,
       processless: false,
       ...(child.outcomeLost ? { outcomeLost: true as const } : {}),
+      ...(child.exited?.ownerLost ? { ownerLost: true as const } : {}),
       ...(relayStop ? { relayStop } : {})
     }
     exited.resolve()

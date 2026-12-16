@@ -20,7 +20,14 @@ const RECOVERY_CONCURRENCY = 2
 
 export type UnopenedRootRecoveryDeps = {
   openDeps: StructuredAgentSessionConversationOpenDeps
-  store: StructuredAgentSessionHostDeps['store']
+  store: Pick<
+    StructuredAgentSessionHostDeps['store'],
+    | 'getConversation'
+    | 'isSessionTabVisible'
+    | 'isSessionInBackground'
+    | 'listVisibleSessionIds'
+    | 'listBackgroundSessionIds'
+  >
   sessions: ReadonlyMap<string, unknown>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   reconcileLeases: () => Promise<boolean>
@@ -109,16 +116,15 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         const opened = await openStructuredAgentSessionConversationJournal(deps.openDeps, view, {
           skipStaleOnIncomplete: true
         })
-        try {
-          if (opened.incomplete) {
-            return
-          }
+        if (!opened.incomplete) {
           settledRoots.set(sessionId, rootKey)
-        } finally {
-          await opened.session.journal.close()
         }
-        if (!disposed) {
-          deps.onRecovered(sessionId)
+        try {
+          await opened.session.journal.close()
+        } finally {
+          if (!opened.incomplete && !disposed) {
+            deps.onRecovered(sessionId)
+          }
         }
       })
     } catch (error) {
@@ -187,7 +193,9 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         pendingIds.add(id)
       }
     }
-    running ??= drain()
+    if (rerunAll || pendingIds.size > 0) {
+      running ??= drain()
+    }
   }
 
   return {

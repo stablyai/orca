@@ -8,10 +8,7 @@ import {
   readAgentJournalTurn
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import {
-  nativeChatUsageLimitOfRow,
-  type NativeChatUsageLimitCut
-} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** Automatic continues a chain may spend before Orca leaves the chat to the person. */
 export const USAGE_LIMIT_CONTINUE_CHAIN_LIMIT = 5
@@ -38,6 +35,19 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
   return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`
 }
 
+export type HostUsageLimitOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
+
+export type HostUsageLimitFailedContinue = {
+  at: number
+  fence?: number
+  /** Defaults to `'signed-out'` when omitted. */
+  cause?: HostUsageLimitOnwardCause
+  /** Latest failure's quota reset time when `cause === 'quota'` reported one. */
+  resetsAt?: number
+  /** Latest failed continuation turn id when the onward failure ended a turn. */
+  turnItemId?: string
+}
+
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
@@ -45,8 +55,10 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount
-  /** Set when a host-tagged continue for this cut failed with notSignedIn on a switched-to account. */
-  signedOut?: { at: number; fence?: number }
+  /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
+  switchOnly?: true
+  /** Set when a host-tagged continue for this cut failed on a switched-to account. */
+  signedOut?: HostUsageLimitFailedContinue
 }
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
@@ -128,6 +140,11 @@ export async function readMigratedSavedUsageLimitCut(
   return bounded ? { kind: 'bounded' } : { kind: 'read', cut }
 }
 
+export const attemptIdentity = (cut: HostUsageLimitCut & SwitchReset) =>
+  cut.signedOut
+    ? JSON.stringify([switchFreeIdentity(cut), cut.signedOut.at, cut.signedOut.fence])
+    : switchFreeIdentity(cut)
+
 /** Completes a running root turn as a usage-limit failure if its usage-limit status row already committed. */
 export async function repairRunningUsageLimitTurn(
   journal: AgentSessionJournal,
@@ -138,15 +155,7 @@ export async function repairRunningUsageLimitTurn(
   if (!running || turn?.state !== 'running') {
     return false
   }
-  const tail = await journal.history({ direction: 'tail', limit: 32 })
-  const status = tail.result.ok
-    ? tail.result.page.items.find(
-        (row) =>
-          row.turnScope?.kind === 'turn' &&
-          row.turnScope.turnItemId === running.item.itemId &&
-          nativeChatUsageLimitOfRow(row) !== null
-      )
-    : undefined
+  const status = await journal.reads.terminalUsageLimitStatus(running.item.itemId)
   if (!status) {
     return false
   }

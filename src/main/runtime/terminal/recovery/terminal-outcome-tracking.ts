@@ -1,3 +1,13 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type {
+  AutomaticSwitchTerminalAdapter,
+  AutomaticSwitchTerminalPane
+} from '../../../providers/accounts/automatic-switch-adapter'
+import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from '../../session-lifecycle/projection/automatic-pane-move'
+import {
+  isTerminalPaneAccountsWarm,
+  warmTerminalPaneAccounts
+} from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 
@@ -19,9 +29,9 @@ export const terminalRowTurnEndedAt = (row: {
 
 export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
-  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } }
+  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
 ): boolean => {
-  if (!entry || entry.unhydrated) {
+  if (!entry || !row || entry.unhydrated) {
     return false
   }
   const same =
@@ -55,13 +65,21 @@ export function markTerminalOutcomeResolvedAccount(
 export function markTerminalOutcomeUnhydrated(
   outcomeByPane: OutcomeByPane,
   paneKey: string,
-  stateStartedAt: number,
-  isRestored?: boolean
+  stateStartedAt: number
 ): void {
   const entry = outcomeByPane.get(paneKey)
-  if (isRestored && entry?.stateStartedAt === stateStartedAt) {
+  if (entry?.stateStartedAt === stateStartedAt) {
     entry.unhydrated = true
   }
+}
+
+export function awaitTerminalOutcome(
+  entry: TerminalOutcomeEntry | undefined,
+  stateStartedAt: number
+): Promise<TerminalLimitSwitchOutcome> | null {
+  return entry && (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
+    ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
+    : null
 }
 
 export function settleTerminalOutcomeKey(
@@ -115,4 +133,22 @@ export function trackTerminalOutcome(
         }
       })
   )
+}
+
+export function findTerminalLimitPane(
+  terminal: AutomaticSwitchTerminalAdapter,
+  paneKey: string,
+  isRestored: boolean
+): AutomaticSwitchTerminalPane | null | Promise<AutomaticSwitchTerminalPane | null> {
+  const find = () => {
+    const paneForKey = terminal.paneForKey
+    return paneForKey
+      ? paneForKey.call(terminal, paneKey)
+      : withTimeout(terminal.panes(), TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, []).then(
+          (panes) => panes.find((pane) => pane.paneKey === paneKey) ?? null
+        )
+  }
+  return isRestored && !isTerminalPaneAccountsWarm()
+    ? warmTerminalPaneAccounts().then(find)
+    : find()
 }

@@ -1,6 +1,3 @@
-import { nextAutomaticAccountSwitchState } from '../../../../shared/settings/host-owned-settings'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import {
   forgetTerminalPaneAccount,
   peekTerminalPaneAccount,
@@ -76,35 +73,6 @@ export const isLocalLivePty = <
 >(
   pty: T | undefined
 ): pty is T => Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
-
-export function noteClaudeOffHostCooldown(
-  store:
-    | {
-        getSettings(): Partial<Pick<GlobalSettings, 'accountCooldowns'>>
-        updateSettings?(patch: Pick<GlobalSettings, 'accountCooldowns'>): void
-      }
-    | undefined,
-  accountId: string | null,
-  resetAt: number,
-  now: number
-): void {
-  if (!store?.updateSettings) {
-    return
-  }
-  const settings = store.getSettings()
-  const key = hostCooldownAccountKey('claude', accountId)
-  if ((settings.accountCooldowns?.claude?.[key] ?? 0) < resetAt) {
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      settings,
-      'claude',
-      key,
-      resetAt,
-      [],
-      now
-    )
-    store.updateSettings({ accountCooldowns })
-  }
-}
 
 export function createPersistedPaneAccountOps<T extends { incarnationId?: string | null }>(
   ptysById: ReadonlyMap<string, T>,

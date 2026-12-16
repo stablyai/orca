@@ -1,3 +1,4 @@
+import { offHostLimitRecorder } from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -7,7 +8,7 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
+import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
@@ -17,7 +18,6 @@ import {
 import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
 import {
   isLocalLivePty,
-  noteClaudeOffHostCooldown,
   type PersistedPaneAccountOps
 } from '../../terminal/identity/terminal-pane-account-match'
 import type {
@@ -126,8 +126,7 @@ export function createClaudeAutomaticTerminalAdapter(
     agents: ['claude'],
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
-    noteOffHostLimit: (accountId, resetAt, now) =>
-      noteClaudeOffHostCooldown(rt.store(), accountId, resetAt, now),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude'),
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
@@ -215,10 +214,14 @@ export function createAntigravityAutomaticTerminalAdapter(
     resumes: true,
     limit: detectAntigravityTerminalUsageLimit,
     hostAccount: () => AGY_HOST_SELECTION.current(),
-    isAccountSpent: (accountId, cooldowns, now) =>
-      accountId !== null &&
-      (['all', 'gemini', '3p'] as const).some(
-        (g) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'antigravity'),
+    isAccountSpent: (accountId, cooldowns, now, group) =>
+      !!accountId &&
+      isAgyAccountCoolingDown(
+        cooldowns,
+        accountId,
+        group === 'gemini' || group === '3p' ? group : 'all',
+        now
       ),
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
