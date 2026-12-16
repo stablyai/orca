@@ -40,7 +40,7 @@ export async function scanWorkspacePorts(
     !urlWatcher.hasTrackedPtys?.() &&
     !urlWatcher.getTrackedWorktreeIds?.().size
   ) {
-    return { platform: process.platform, scannedAt: Date.now(), ports: [] }
+    return { platform: process.platform, scannedAt: Date.now(), ports: [], skipped: true }
   }
 
   const cooldown = getWorkspacePortScanCooldown()

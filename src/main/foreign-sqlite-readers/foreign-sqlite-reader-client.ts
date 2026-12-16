@@ -1,5 +1,6 @@
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { codexStateAbsent } from './foreign-sqlite-presence'
 import {
   ForeignSqliteReaderLane,
   type ForeignSqliteReaderLaneSettings
@@ -73,19 +74,8 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   browserSiteCookieSource: 20_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
-const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
-  cursorProfile: 30_000,
-  // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
-  openCodeBinderSessions: 30_000,
-  openCodePromptFailure: 30_000,
-  openCodeGoCredential: 30_000,
-  codexStateThreadInfo: 30_000,
-  codexThreadGoalStatus: 30_000,
-  codexStateDbBackfill: 30_000,
-  codexStateDbIndexedThreads: 30_000,
-  browserHistory: 30_000,
-  browserSiteCookieSource: 30_000
-}
+const DEFAULT_IDLE_TEARDOWN_MS = 30_000
+
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
@@ -112,7 +102,7 @@ export class ForeignSqliteReaderClient {
       workerFactory: options.workerFactory,
       log: options.log ?? ((message: string) => console.warn(message)),
       timeoutMs: options.timeoutMs ?? READ_TIMEOUT_MS[kind],
-      idleTeardownMs: options.idleTeardownMs?.[kind] ?? DEFAULT_IDLE_TEARDOWN_MS[kind]
+      idleTeardownMs: options.idleTeardownMs?.[kind] ?? DEFAULT_IDLE_TEARDOWN_MS
     })
     this.cursorProfile = new ForeignSqliteReaderLane(
       'cursorProfile',
@@ -265,7 +255,13 @@ export class ForeignSqliteReaderClient {
       ? this.codexStateDbBackfillWsl
       : this.codexStateDbBackfillHost
     return lane
-      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }))
+      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }), {
+        isAbsent: () => codexStateAbsent(request),
+        missing: {
+          status: { kind: 'missing' },
+          pending: request.countSessions ? 'not-pending' : null
+        }
+      })
       .then((result) => (result.ok ? result.value : null))
   }
 
@@ -281,7 +277,10 @@ export class ForeignSqliteReaderClient {
       ? this.codexStateDbIndexedThreadsWsl
       : this.codexStateDbIndexedThreadsHost
     return lane
-      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request }))
+      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request }), {
+        isAbsent: () => codexStateAbsent(request),
+        missing: { kind: 'missing' }
+      })
       .then((result) => (result.ok ? result.value : null))
   }
 

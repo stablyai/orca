@@ -8,6 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getUnavailableWorkspacePortHosts,
   type WorkspacePortHostRef
@@ -30,7 +31,8 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
     (workspacePortScan) => workspacePortScan?.result ?? null
   )
   const refreshing = useAppStoreKey('workspacePortScanRefreshing')
-  const [open, setOpen] = useState(false)
+  const [popover, setPopover] = useState<{ target: RuntimeClientTarget | null } | null>(null)
+  const open = popover !== null
   const hasOpened = useLatchedOpen(open)
   const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
     hasOpened ? activeWorktreeId : null
@@ -39,7 +41,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [externalOpen, setExternalOpen] = useState(false)
-  const { pending: openScanPending, scan: scanOnOpen } = useQuietPortScan()
+  const openScanPending = useQuietPortScan(popover?.target ?? null)
 
   const workspaceGroups = useMemo(() => getWorkspacePortGroups(scan), [scan])
   const externalPorts = useMemo(() => getExternalWorkspacePorts(scan), [scan])
@@ -81,8 +83,8 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const noticeReplacesList = Boolean(scan?.unavailableReason) && totalCount === 0
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
-      setOpen(nextOpen)
       if (!nextOpen) {
+        setPopover(null)
         return
       }
       recordFeatureInteraction('ports')
@@ -90,13 +92,9 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
       const runtimeTarget = runtimeRpcTargetForAuthorityKey(
         getExecutionHostIdForWorktree(state, state.activeWorktreeId)
       )
-      if (!runtimeTarget) {
-        return
-      }
-      // Refresh on open to close the quiet 30-second poll window without flashing icons.
-      scanOnOpen(runtimeTarget)
+      setPopover({ target: runtimeTarget })
     },
-    [recordFeatureInteraction, scanOnOpen]
+    [recordFeatureInteraction]
   )
 
   return (

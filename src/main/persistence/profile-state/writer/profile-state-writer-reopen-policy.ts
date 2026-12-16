@@ -11,6 +11,7 @@ export class ProfileStateWriterReopenPolicy {
   private failure: { error: unknown; failures: number; retryAtMs: number } | undefined
   private bypassOnce = false
   private interrupted: unknown
+  private delayed = false
 
   constructor(
     private readonly now: () => number = Date.now,
@@ -58,15 +59,21 @@ export class ProfileStateWriterReopenPolicy {
   }
 
   recordSuccess(): void {
-    this.clearDelay()
+    this.failure = undefined
+    this.reportDelay(false)
     this.interrupted = undefined
     // A bypass granted during a backoff must not carry over to a later, unrelated one.
     this.bypassOnce = false
   }
 
+  recordSlowStart(): void {
+    this.reportDelay(true)
+  }
+
   recordFailure(error: unknown, firstStart = false): { retryInMs: number } | null {
-    if (isRevisionConflict(error) || (firstStart && !isRetryableStartFailure(error))) {
-      this.clearDelay()
+    if (isTerminalOpenFailure(error) || (firstStart && !isRetryableStartFailure(error))) {
+      this.failure = undefined
+      this.reportDelay(false)
       return null
     }
     const failures = (this.failure?.failures ?? 0) + 1
@@ -74,9 +81,7 @@ export class ProfileStateWriterReopenPolicy {
     const retryInMs =
       failures === 1 ? 0 : Math.min(1_000 * 2 ** (failures - 2), MAX_REOPEN_BACKOFF_MS)
     this.failure = { error, failures, retryAtMs: this.now() + retryInMs }
-    if (failures === 1) {
-      this.reportDelay(true)
-    }
+    this.reportDelay(true)
     console.warn(
       `[persistence] Could not start the profile writer. Retrying in ${retryInMs} ms.`,
       error
@@ -84,14 +89,11 @@ export class ProfileStateWriterReopenPolicy {
     return { retryInMs }
   }
 
-  private clearDelay(): void {
-    if (this.failure) {
-      this.failure = undefined
-      this.reportDelay(false)
-    }
-  }
-
   private reportDelay(delayed: boolean): void {
+    if (this.delayed === delayed) {
+      return
+    }
+    this.delayed = delayed
     try {
       this.onSaveDelayChanged?.(delayed)
     } catch (error) {
@@ -121,11 +123,11 @@ export function reportTerminalReopenFailure(
   }
 }
 
-function isRevisionConflict(error: unknown): boolean {
+function isTerminalOpenFailure(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    error.code === 'profile-state-revision-conflict'
+    (error.code === 'profile-state-revision-conflict' || error.code === 'wal-shm-unsupported')
   )
 }

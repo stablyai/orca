@@ -275,7 +275,9 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   ): ProfileStateWriteWorkerClient {
     return createProfileStateWriter(
       initialization,
-      this.options,
+      reportInitializationFailure
+        ? this.options
+        : { ...this.options, onSlowInitialization: () => this.reopenPolicy.recordSlowStart() },
       reportInitializationFailure,
       (writer, error) => this.handleIndeterminateWriterFailure(writer, error)
     )

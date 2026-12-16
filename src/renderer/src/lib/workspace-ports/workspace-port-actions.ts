@@ -4,7 +4,10 @@ import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { runWorkspacePortScanForTarget } from './workspace-port-scan-client'
+import {
+  runWorkspacePortScanForTarget,
+  type WorkspacePortScanMode
+} from './workspace-port-scan-client'
 import { browserUrlForPort } from './workspace-port-urls'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { canOpenWorkspaceBrowserTabOnRuntime } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
@@ -271,20 +274,16 @@ const inFlightWorkspacePortScans = new Map<string, Promise<WorkspacePortScanResu
 export async function scanWorkspacePortsForTarget(
   target: RuntimeClientTarget,
   repoId?: string,
-  options?: { background?: boolean }
+  mode: WorkspacePortScanMode = 'manual'
 ): Promise<WorkspacePortScanResult> {
-  const key = JSON.stringify([
-    workspacePortRuntimeTargetKey(target),
-    repoId ?? null,
-    options?.background === true
-  ])
+  const key = JSON.stringify([workspacePortRuntimeTargetKey(target), repoId ?? null, mode])
   const existing = inFlightWorkspacePortScans.get(key)
   if (existing) {
     return existing
   }
 
   // Coalesce same-tick surface refreshes to avoid duplicate lsof/netstat/RPC work.
-  const promise = runWorkspacePortScanForTarget(target, repoId, options).finally(() => {
+  const promise = runWorkspacePortScanForTarget(target, repoId, mode).finally(() => {
     if (inFlightWorkspacePortScans.get(key) === promise) {
       inFlightWorkspacePortScans.delete(key)
     }

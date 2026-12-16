@@ -12,7 +12,6 @@ import type {
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import {
   codexGoalsAbsent,
-  codexStateAbsent,
   isMissingPath,
   sqliteCompanionsAbsent,
   sqliteDatabaseAbsent
@@ -169,24 +168,18 @@ export async function readCodexThreadGoalStatusFromWorker(
 }
 
 /** Never falls back to a main-thread read: a worker that does not answer resolves null. */
-export async function readCodexStateDbBackfillFromWorker(
+export function readCodexStateDbBackfillFromWorker(
   request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
   generation: number
 ): Promise<CodexStateDbBackfillRead | null> {
-  if (await codexStateAbsent(request)) {
-    return { status: { kind: 'missing' }, pending: request.countSessions ? 'not-pending' : null }
-  }
   return sharedClient.readCodexStateDbBackfill(request, generation)
 }
 
-export async function readCodexStateDbIndexedThreadsFromWorker(request: {
+export function readCodexStateDbIndexedThreadsFromWorker(request: {
   codexHomePath: string
   sqliteHomeEnv: string | null
   threadIds: readonly string[]
 }): Promise<CodexStateDbIndexedThreadsResult | null> {
-  if (await codexStateAbsent(request)) {
-    return { kind: 'missing' }
-  }
   return sharedClient.readCodexStateDbIndexedThreads(request)
 }
 

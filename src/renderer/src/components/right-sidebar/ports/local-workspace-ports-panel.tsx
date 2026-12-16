@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -151,24 +151,7 @@ export function LocalWorkspacePortsPanel({
 
   // Scope WorkspacePortScanner's shared 30s results instead of starting another poll loop.
   const displayScan = isVisible && scanKey ? (scansByKey[scanKey] ?? null) : null
-  const hasDisplayScan = displayScan !== null
-  const firstScanRequestedKeyRef = useRef<string | null>(null)
-  const { pending: firstScanPending, scan: scanFirstView } = useQuietPortScan()
-
-  // Background scans publish silently, so opening the panel before any result scans once in view.
-  useEffect(() => {
-    if (
-      !isVisible ||
-      !runtimeTarget ||
-      !scanKey ||
-      hasDisplayScan ||
-      firstScanRequestedKeyRef.current === scanKey
-    ) {
-      return
-    }
-    firstScanRequestedKeyRef.current = scanKey
-    scanFirstView(runtimeTarget)
-  }, [isVisible, runtimeTarget, scanKey, hasDisplayScan, scanFirstView])
+  const firstScanPending = useQuietPortScan(isVisible ? runtimeTarget : null)
 
   const toggleSection = useCallback((sectionId: string) => {
     setCollapsedSections((current) => ({ ...current, [sectionId]: !current[sectionId] }))

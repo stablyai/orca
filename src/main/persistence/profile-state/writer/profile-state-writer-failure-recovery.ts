@@ -1,11 +1,11 @@
 import type { ProfileStateWriterInitialization } from './profile-state-writer-protocol'
 import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
-import type { ProfileStateWorkerAuthorityOptions } from '../profile-state-worker-authority'
+import type { ProfileStateWriterConnectionOptions } from './profile-state-writer-request'
 
 export function createProfileStateWriter(
   initialization: ProfileStateWriterInitialization,
-  options: ProfileStateWorkerAuthorityOptions,
+  options: ProfileStateWriterConnectionOptions,
   reportInitializationFailure: boolean,
   onIndeterminateFailure: (writer: ProfileStateWriteWorkerClient, error: Error) => void
 ): ProfileStateWriteWorkerClient {

@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { selectWorkspacePortHosts } from '@/lib/workspace-ports/workspace-port-hosts'
+import { isPortScanVisible } from '@/lib/workspace-ports/use-quiet-port-scan'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   mergeWorkspacePortScans,
@@ -122,9 +123,14 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           const key = workspacePortScanKeyForTarget(target)
           try {
             // A local activation must not join a pre-activation empty poll. Never wake idle WSL hosts.
-            const result = await scanWorkspacePortsForTarget(target, undefined, {
-              background: target.kind !== 'local' || !options.activation
-            })
+            const visible = isPortScanVisible(key)
+            const mode =
+              target.kind === 'local' && (options.activation || visible)
+                ? 'manual'
+                : visible
+                  ? 'visible'
+                  : 'poll'
+            const result = await scanWorkspacePortsForTarget(target, undefined, mode)
             return { key, result }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
@@ -148,7 +154,9 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           const publishedScans = useAppStore.getState().workspacePortScansByKey
           // A targeted refresh can finish while an older poll is still waiting for another host.
           const reconciled = reconcileTransientPortScanFailures(
-            results.filter(({ key }) => lastRefreshByKeyRef.current.get(key) === batch),
+            results.filter(
+              ({ key, result }) => !result.skipped && lastRefreshByKeyRef.current.get(key) === batch
+            ),
             publishedScans,
             portScanDebounceRef.current,
             WORKSPACE_PORT_SCAN_FAILURE_THRESHOLD,
@@ -302,10 +310,8 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     }
 
     const unsubscribe = window.api.workspacePorts.onAdvertisedUrlChanged((event) => {
-      if ('kind' in event) {
-        if (isWindowVisible() && hasWorkspaces) {
-          void refresh({ force: true, activation: true, targets: [LOCAL_TARGET] })
-        }
+      const activation = 'kind' in event
+      if (!hasWorkspaces || (activation && burstRefresh)) {
         return
       }
       eventSequence += 1
@@ -315,9 +321,9 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
         burstRefresh = null
         return
       }
-      // Keep the leading scan through the quiet window so sequential events share it too.
+      // Binding the first PTY replays its buffered banners. They share one leading scan.
       if (burstRefresh == null) {
-        burstRefresh = refresh({ force: true, targets: [LOCAL_TARGET] })
+        burstRefresh = refresh({ force: true, activation: true, targets: [LOCAL_TARGET] })
       }
       void burstRefresh.finally(() => {
         if (disposed || sequence !== eventSequence) {
@@ -331,7 +337,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
         retryTimer = setTimeout(() => {
           retryTimer = null
           burstRefresh = null
-          if (disposed || sequence !== eventSequence || !isWindowVisible()) {
+          if (activation || disposed || sequence !== eventSequence || !isWindowVisible()) {
             return
           }
           void refresh({ force: true, targets: [LOCAL_TARGET] })

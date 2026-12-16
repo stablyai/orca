@@ -1,3 +1,4 @@
+import { aborted } from 'node:util'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import type {
@@ -8,6 +9,8 @@ import type {
 
 const MAX_CONSECUTIVE_DEATHS = 2
 const MAX_QUEUED_READS = 8
+
+type PresenceCheck<T> = { isAbsent: () => Promise<boolean>; missing: T }
 
 export type ForeignSqliteReaderLaneSettings = {
   workerFactory: WorkerThreadFactory
@@ -57,13 +60,14 @@ export class ForeignSqliteReaderLane<T> {
 
   readWithStatus(
     key: string,
-    buildRequest: (id: number) => ForeignSqliteReaderRequest
+    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    presence?: PresenceCheck<T>
   ): Promise<{ ok: boolean; value: T }> {
     const pending = this.inFlight.get(key)
     if (pending) {
       return pending
     }
-    const read = this.dispatch(buildRequest).finally(() => {
+    const read = this.dispatch(buildRequest, presence).finally(() => {
       this.inFlight.delete(key)
     })
     this.inFlight.set(key, read)
@@ -76,13 +80,22 @@ export class ForeignSqliteReaderLane<T> {
   }
 
   private async dispatch(
-    buildRequest: (id: number) => ForeignSqliteReaderRequest
+    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    presence?: PresenceCheck<T>
   ): Promise<{ ok: boolean; value: T }> {
     const { kind, settings } = this
-    const deadline = settings.deadlineIncludesQueue ? new AbortController() : undefined
+    const deadline = presence || settings.deadlineIncludesQueue ? new AbortController() : undefined
     const timer = deadline ? setTimeout(() => deadline.abort(), settings.timeoutMs) : undefined
     timer?.unref()
     try {
+      // A mounted directory can stall before dispatch. Share one budget with queueing and SQLite.
+      if (presence && deadline) {
+        const absent = await Promise.race([presence.isAbsent(), aborted(deadline.signal, deadline)])
+        deadline.signal.throwIfAborted()
+        if (absent) {
+          return { ok: true, value: presence.missing }
+        }
+      }
       const response = await this.queue.dispatch(buildRequest, settings.timeoutMs, deadline?.signal)
       if (!response.ok) {
         settings.log(`Foreign SQLite reader ${kind} failed: ${response.error}`)
