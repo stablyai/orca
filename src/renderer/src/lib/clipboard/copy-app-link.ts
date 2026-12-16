@@ -13,6 +13,7 @@ export function copyOnlyAppLinkLabel(t: Translate = translate): string {
 export function copyAppLink(href: string): Promise<boolean> {
   return copyClipboardText({
     text: href,
+    writeText: (text) => window.api.ui.writeTerminalClipboardText(text),
     successMessage: translate(
       'auto.components.terminal.pane.TerminalLinkActionPopover.copiedLink',
       'Copied link'

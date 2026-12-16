@@ -73,13 +73,21 @@ export function handleOscLink(
     return handled
   }
 
-  if (isCopyOnlyAppLink(rawText) && isTerminalLinkActionActivation(event)) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only the MouseEvent fields TerminalLinkEvent picks.
+  const mouseEvent = event as MouseEvent
+  if (isCopyOnlyAppLink(rawText)) {
+    const context = deps.linkActionContext
+    if (
+      !isTerminalLinkActionActivation(event) ||
+      !context?.pointerGesture.canRequestAction(mouseEvent) ||
+      !context.claimPtyMouse()
+    ) {
+      return false
+    }
     void copyAppLink(rawText)
     return finish(true)
   }
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only the MouseEvent fields TerminalLinkEvent picks.
-  const mouseEvent = event as MouseEvent
   const cwd = deps.startupCwd || deps.worktreePath
   // Why: stripped before classifying, so a bare `/E:/` drive root stays a non-link.
   const linkText = toWindowsHostDrivePath(rawText, cwd, deps.worktreePath)
