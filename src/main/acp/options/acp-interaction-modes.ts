@@ -19,10 +19,11 @@ function orcaInteractionMode(dialect: ModeDialect, native: string): string | nul
   if (native === modes?.plan) {
     return 'plan'
   }
-  // An unmapped mode spelled like Orca's own would read back as Build or Plan; one too long to
-  // save or send is never offered.
+  // An unmapped mode spelled like Orca's own would read back as Build or Plan; one empty or too
+  // long to save or send is never offered.
   return dialect.listsAgentModes &&
     !isAgentSessionInteractionMode(native) &&
+    native !== '' &&
     native.length <= AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH
     ? native
     : null
