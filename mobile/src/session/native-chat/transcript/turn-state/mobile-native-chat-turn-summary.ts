@@ -4,15 +4,21 @@ import {
   isSubagentGroupBlock,
   isToolCallBlock,
   type NativeChatBlock,
-  type NativeChatMessage
+  type NativeChatMessage,
+  type NativeChatToolCallBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   nativeChatToolRunClauses,
   type NativeChatToolRunClause
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import { withoutCompanionDiffs } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
-import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import {
+  companionDiffCallId,
+  withoutCompanionDiffs
+} from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
+import { buildEditSummaries } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import { pairToolBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
+import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import {
   normalizeBackgroundTaskState,
   withoutBackgroundTaskRows
@@ -23,7 +29,10 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isStoppedBeforeStartBlock } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import type { NativeChatToolCategory } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
+import {
+  nativeChatToolCategory,
+  type NativeChatToolCategory
+} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export type MobileNativeChatTurnSummary = {
@@ -88,39 +97,154 @@ export function mobileNativeChatReportsFinishedWork(
   )
 }
 
+const EMPTY_TURN_SUMMARIES: ReadonlyMap<string, MobileNativeChatTurnSummary> = new Map()
+const toolBlocksByRow = new WeakMap<readonly NativeChatBlock[], readonly NativeChatBlock[]>()
+const summaryByLastRow = new WeakMap<
+  NativeChatMessage,
+  { rows: readonly NativeChatMessage[]; summary: MobileNativeChatTurnSummary }
+>()
+
+function rowToolBlocks(blocks: readonly NativeChatBlock[]): readonly NativeChatBlock[] {
+  const cached = toolBlocksByRow.get(blocks)
+  if (cached !== undefined) {
+    return cached
+  }
+  const tools = blocks.filter((block) => block.type === 'tool-call' || block.type === 'tool-result')
+  toolBlocksByRow.set(blocks, tools)
+  return tools
+}
+
+export function sameMobileNativeChatTurnSummary(
+  a: MobileNativeChatTurnSummary | undefined,
+  b: MobileNativeChatTurnSummary | undefined
+): boolean {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.failed === b.failed &&
+      a.clauses.length === b.clauses.length &&
+      a.clauses.every(
+        (clause, index) =>
+          clause.category === b.clauses[index]!.category && clause.count === b.clauses[index]!.count
+      ))
+  )
+}
+
+function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChatTurnSummary {
+  const blocks: NativeChatBlock[] = []
+  const toolCalls: NativeChatToolCallBlock[] = []
+  for (const row of turnRows) {
+    for (const block of rowToolBlocks(row.blocks)) {
+      blocks.push(block)
+      if (isToolCallBlock(block)) {
+        toolCalls.push(block)
+      }
+    }
+  }
+  const unlandedCalls = new Set<NativeChatToolCallBlock>()
+  for (const pair of pairToolBlocks(blocks)) {
+    if (!pair.call) {
+      continue
+    }
+    const lifecycle = agentJournalToolCallLifecycle(pair.call)
+    if (
+      lifecycle === 'failed' ||
+      lifecycle === 'interrupted' ||
+      lifecycle === 'running' ||
+      (lifecycle !== 'completed' && pair.result === undefined) ||
+      pair.result?.isError === true
+    ) {
+      unlandedCalls.add(pair.call)
+    }
+  }
+  const unlandedCallIds = new Set<string>()
+  for (const call of unlandedCalls) {
+    if (call.callId !== undefined) {
+      unlandedCallIds.add(call.callId)
+    }
+  }
+  const visibleCalls = withoutCompanionDiffs(toolCalls)
+  const clauses = nativeChatToolRunClauses(visibleCalls)
+  // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
+  const editedPaths = new Set<string>()
+  for (const [call, edit] of buildEditSummaries(blocks)) {
+    if (nativeChatToolCategory(call.name, call.mcpIdentity, call.input) !== 'fileChange') {
+      continue
+    }
+    const owner = companionDiffCallId(call)
+    if (owner !== null && unlandedCallIds.has(owner)) {
+      continue
+    }
+    for (const file of edit.files) {
+      editedPaths.add(file.path)
+    }
+  }
+  let succeededFileChanges = 0
+  for (const call of visibleCalls) {
+    if (
+      !unlandedCalls.has(call) &&
+      nativeChatToolCategory(call.name, call.mcpIdentity, call.input) === 'fileChange'
+    ) {
+      succeededFileChanges += 1
+    }
+  }
+  const editCount = editedPaths.size > 0 ? editedPaths.size : succeededFileChanges
+  const edits: NativeChatToolRunClause[] =
+    editCount > 0 ? [{ category: 'fileChange', count: editCount }] : []
+  return {
+    clauses: [...edits, ...clauses.filter((clause) => clause.category !== 'fileChange')],
+    failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount
+  }
+}
+
 export function mobileNativeChatTurnSummaries(
   rows: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
+  turnKeys: readonly (string | undefined)[],
+  settledTurnKeys?: ReadonlySet<string>
 ): ReadonlyMap<string, MobileNativeChatTurnSummary> {
-  const blocksByTurn = new Map<string, NativeChatBlock[]>()
-  rows.forEach((row, index) => {
+  if (settledTurnKeys !== undefined && settledTurnKeys.size === 0) {
+    return EMPTY_TURN_SUMMARIES
+  }
+  const rowsByTurn = new Map<string, NativeChatMessage[]>()
+  for (let index = 0; index < rows.length; index += 1) {
     const turnKey = turnKeys[index]
-    if (turnKey === undefined || row.role !== 'assistant') {
-      return
+    const row = rows[index]!
+    if (
+      turnKey === undefined ||
+      row.role !== 'assistant' ||
+      (settledTurnKeys !== undefined && !settledTurnKeys.has(turnKey))
+    ) {
+      continue
     }
-    const tools = row.blocks.filter(
-      (block) => block.type === 'tool-call' || block.type === 'tool-result'
-    )
-    if (tools.length > 0) {
-      blocksByTurn.set(turnKey, [...(blocksByTurn.get(turnKey) ?? []), ...tools])
+    if (rowToolBlocks(row.blocks).length === 0) {
+      continue
     }
-  })
+    let turnRows = rowsByTurn.get(turnKey)
+    if (!turnRows) {
+      turnRows = []
+      rowsByTurn.set(turnKey, turnRows)
+    }
+    turnRows.push(row)
+  }
+  if (rowsByTurn.size === 0) {
+    return EMPTY_TURN_SUMMARIES
+  }
   const summaries = new Map<string, MobileNativeChatTurnSummary>()
-  for (const [turnKey, blocks] of blocksByTurn) {
-    const clauses = nativeChatToolRunClauses(withoutCompanionDiffs(blocks.filter(isToolCallBlock)))
-    // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
-    const editedPaths = new Set(
-      [...buildEditCards(blocks).editCards.values()].flatMap((card) =>
-        card.files.map((file) => file.path)
-      )
-    )
-    const edits = clauses
-      .filter((clause) => clause.category === 'fileChange')
-      .map((clause) => (editedPaths.size > 0 ? { ...clause, count: editedPaths.size } : clause))
-    summaries.set(turnKey, {
-      clauses: [...edits, ...clauses.filter((clause) => clause.category !== 'fileChange')],
-      failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount
-    })
+  for (const [turnKey, turnRows] of rowsByTurn) {
+    const lastRow = turnRows.at(-1)!
+    const cached = summaryByLastRow.get(lastRow)
+    if (
+      cached &&
+      cached.rows.length === turnRows.length &&
+      cached.rows.every((row, index) => row === turnRows[index])
+    ) {
+      summaries.set(turnKey, cached.summary)
+      continue
+    }
+    const summary = summarizeTurn(turnRows)
+    summaryByLastRow.set(lastRow, { rows: turnRows, summary })
+    summaries.set(turnKey, summary)
   }
   return summaries
 }
