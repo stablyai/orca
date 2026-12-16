@@ -1,7 +1,18 @@
 // In main-owned layouts, phone row closes use main's pane/tab close with or without a window.
+import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose } from './refuse-unattributed-mobile-session-tab-close'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeSessionTabCloseReason } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionBrowserTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionTabsSnapshot,
+  RuntimeSessionTabCloseReason
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { tryCloseRuntimeBrowserEngineTab } from '../../browser/installation/runtime-browser-commands-factory'
+import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   closeInMainLayout,
@@ -10,8 +21,11 @@ import {
 import type { ExplicitCloseStop } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
 import { retireHeadlessMobileSessionEditorTab } from '../../session-tabs/restoration/headless-editor-tabs'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
+import { closePersistedHeadlessBrowserTab } from './headless-browser-tab-close'
 
 export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose {
+  declare browserTabClose: RuntimeEdgeCommandSurface['browserTabClose']
+
   protected abstract stopExplicitlyClosedTabPtys(
     ptyIds: readonly string[],
     addressedPtyId: string
@@ -71,6 +85,76 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
       (await this.closeEditorRowInMainLayout(worktreeId, tab, force)) ??
       retireHeadlessMobileSessionEditorTab(this, worktreeId, tab, force)
     )
+  }
+
+  /** Closes a persisted headless browser tab when no browser backend is available (#70846). */
+  protected async closeHeadlessBrowserRow(
+    worktreeId: string,
+    tabId: string,
+    force: boolean | undefined
+  ): Promise<boolean> {
+    return closePersistedHeadlessBrowserTab(
+      {
+        getWorkspaceSessionForWorktree: (id) => this.getWorkspaceSessionForWorktree(id),
+        ownsWorkspaceInMainLayout: (id) =>
+          startedMainTerminalSurfaces(this)?.ownsWorkspace(id) === true,
+        closeTabsInMainLayout: (workspace, id, forceClose) =>
+          this.applyLayoutCommand({
+            type: 'closeTabs',
+            workspace,
+            tabIds: [id],
+            ...(forceClose ? { force: true } : { refusePinned: true })
+          }),
+        closeSavedBrowserPage: (id, pageId) => this.serveBrowserTabs.closed(id, pageId),
+        closesSettled: () => this.serveBrowserTabs.closesSettled()
+      },
+      worktreeId,
+      tabId,
+      force
+    )
+  }
+
+  /** Client-hosted, offscreen, headless-persisted and renderer browser pages each own their retirement path. */
+  protected async closeMobileBrowserTab(
+    worktreeId: string,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    tab: RuntimeMobileSessionBrowserTab,
+    force: boolean | undefined
+  ): Promise<void> {
+    const pageId = tab.browserPageId
+    const clientPage = pageId ? getRuntimeBrowserPageRegistry(this).getPage(pageId) : undefined
+    if (clientPage) {
+      await this.browserTabClose({
+        worktree: `id:${toWireWorkspaceId(clientPage.workspaceId)}`,
+        page: clientPage.browserPageId
+      })
+      return
+    }
+    if (await tryCloseRuntimeBrowserEngineTab(this, worktreeId, pageId)) {
+      return
+    }
+    if (pageId && browserPopupPageWebContentsId(pageId) !== null) {
+      if (this.agentBrowserBridge?.getRegisteredTabs(worktreeId).has(pageId)) {
+        await this.agentBrowserBridge.closePopupPage?.(pageId).catch(() => {})
+      }
+      this.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId)
+      return
+    }
+    if (this.isOffscreenMobileSessionBrowserTab(snapshot, tab)) {
+      await this.offscreenBrowserBackend!.closeTab(pageId!).catch(() => {})
+      this.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId!)
+      return
+    }
+    if (!windowOwns(worktreeId) || !this.notifier?.closeSessionTab) {
+      const retired = pageId ? this.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId) : false
+      if (retired) {
+        await this.serveBrowserTabs.closesSettled()
+      } else if (!(await this.closeHeadlessBrowserRow(worktreeId, tab.id, force))) {
+        throw new Error('runtime_unavailable')
+      }
+      return
+    }
+    await this.notifier.closeSessionTab(tab.id, worktreeId)
   }
 
   private async closeEditorRowInMainLayout(

@@ -16,6 +16,8 @@ import {
 } from './browser-workspace-tab-close-plan'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
+import { sendToServerMain } from '../../workspace-layout/commands/layout-apply-send'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 
 /** All user close paths share runtime ownership policy here; divergent strip/menu/bulk handling once skipped pageless mirrors and left the X inert. */
 export function closeBrowserWorkspaceTabOnHosts({
@@ -101,6 +103,23 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
     outcomes.length > 0 &&
     outcomes.every((entry) => entry.outcome === 'unknown-tab')
   ) {
+    // When the remote browser backend is unavailable, session.tabs may omit persisted browser tabs while server layout frames still hold them (#70846).
+    for (const { environmentId } of outcomes) {
+      if (!environmentId) {
+        continue
+      }
+      const serverTabId = serverLayoutApplyRoute(environmentId, args.worktreeId)?.serverTabId(
+        args.visibleTabId
+      )
+      if (serverTabId) {
+        sendToServerMain(
+          environmentId,
+          args.worktreeId,
+          { type: 'closeTabs', tabIds: [serverTabId] },
+          () => {}
+        )
+      }
+    }
     tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)
   }
 }

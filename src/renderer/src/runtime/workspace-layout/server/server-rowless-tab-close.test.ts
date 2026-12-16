@@ -49,7 +49,15 @@ const cleanups: (() => void)[] = []
 
 const HELD_FILE = '/home/me/project/a.ts'
 
-function serveLayout(env: string, tabs: PublishedTab[]): void {
+function serveLayout(
+  env: string,
+  tabs: PublishedTab[],
+  browserTabs: {
+    id: string
+    pageIds?: string[]
+    clientHost?: { browserHostClientId: string; desktopOnly?: true; savedAt: number }
+  }[] = []
+): void {
   cleanups.push(
     provideServerLayoutApplyRoutes(env, (worktreeId) =>
       worktreeId === WS
@@ -63,7 +71,12 @@ function serveLayout(env: string, tabs: PublishedTab[]): void {
               groups: [{ id: 'g-1', tabIds: tabs.map((tab) => tab.id) }],
               tabs,
               editorFiles: [{ filePath: HELD_FILE, relativePath: 'a.ts', language: 'typescript' }],
-              browserTabs: []
+              browserTabs: browserTabs.map((tab) => ({
+                id: tab.id,
+                createdAt: 1,
+                ...(tab.pageIds ? { pageIds: tab.pageIds } : {}),
+                ...(tab.clientHost ? { clientHost: tab.clientHost } : {})
+              }))
             })
           }
         : null
@@ -135,6 +148,43 @@ describe.each(WSL_ENVS)('closing a rowless server tab on %s', (env) => {
     expect(serverLayoutApplyFor(env, WS, close(unstaged))).toBeNull()
     expect(serverLayoutApplyFor(env, WS, close('editor-1'))).toBeNull()
     expect(serverLayoutApplyFor(env, WS, close(commitDiffId(env)))).toBeNull()
+  })
+
+  it('routes a server-held desktopOnly browser tab close to the server layout even without local pages (#70846)', () => {
+    const desktopOnlyTab: PublishedTab = {
+      id: 'tab-desktop-only',
+      kind: 'browser',
+      entityId: 'browser-desktop-only',
+      executionHostId: 'local',
+      createdAt: 1,
+      customTitle: null,
+      color: null
+    }
+    const serverBrowserTab: PublishedTab = {
+      id: 'tab-server-browser',
+      kind: 'browser',
+      entityId: 'browser-server',
+      executionHostId: 'local',
+      createdAt: 1,
+      customTitle: null,
+      color: null
+    }
+    serveLayout(
+      env,
+      [desktopOnlyTab, serverBrowserTab],
+      [
+        {
+          id: 'browser-desktop-only',
+          pageIds: ['page-old'],
+          clientHost: { browserHostClientId: 'old-host', desktopOnly: true, savedAt: 1 }
+        },
+        { id: 'browser-server', pageIds: ['page-server'] }
+      ]
+    )
+    expect(serverLayoutApplyFor(env, WS, close('tab-desktop-only'))?.command).toEqual(
+      close('tab-desktop-only')
+    )
+    expect(serverLayoutApplyFor(env, WS, close('tab-server-browser'))).toBeNull()
   })
 
   it('does not also ask session.tabs to close it, whose tab_not_found redraws the tab', async () => {
