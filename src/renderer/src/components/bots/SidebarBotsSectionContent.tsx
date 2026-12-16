@@ -39,7 +39,7 @@ import {
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
-import { readSidebarWorkspaceOwner } from '../sidebar/sidebar-reveal-target-state'
+import * as pending from '../sidebar/worktree-list/navigation/pending-reveal-inputs'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
@@ -177,16 +177,13 @@ export function SidebarBotsSectionContent({
     setNewMenuOpen(false)
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
+  pending.useDropInactiveBotsReveal()
   // Remember the line at fold time, even if its row hasn't mounted yet.
   const toggleAll = (): void => {
-    const state = useAppStore.getState()
-    const id = collapseAll?.allCollapsed ? null : selectSidebarCycleOrigin(state)
-    const target = id ? readSidebarWorkspaceOwner(id, state.activeWorkspaceExecutionHostId) : null
-    if (target?.section === 'bots' && target.worker) {
-      const home = savedEntries.find((e) => e.id === target.entryKey)?.home
-      if (home) {
-        const line = target.worker.ancestors[0] ?? target.worker
-        observeBotActiveLine(group.getLineageGroupKey(folderWorkspaceKey(home.id)), line.id, true)
+    if (!collapseAll?.allCollapsed) {
+      pending.cancelBotsReveal()
+      for (const { homeId, lineId } of pending.readActiveBotWorkerLines(savedEntries)) {
+        observeBotActiveLine(group.getLineageGroupKey(folderWorkspaceKey(homeId)), lineId, true)
       }
     }
     collapseAll?.toggle()
@@ -238,6 +235,9 @@ export function SidebarBotsSectionContent({
     return watchPendingSidebarRename(getRow, () => setPendingRenameKey(null))
   }, [pendingRenameKey, reveal.request, cancelRename])
   const toggleBots = (): void => {
+    if (!collapsed) {
+      pending.cancelBotsReveal()
+    }
     if (!search.endForFold()) {
       appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
     }

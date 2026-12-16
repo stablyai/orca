@@ -88,6 +88,24 @@ export function useBotSidebarSearch({
   }, [invalidate])
   useEffect(() => () => void invalidate(), [invalidate])
 
+  // A clicked header can blur back to body before the lazy result mounts.
+  useLayoutEffect(() => {
+    if (!open && !focusRequest) {
+      return
+    }
+    const cancelOutside = ({ target }: Event): void => {
+      if (target instanceof Node && !regionRef.current?.contains(target)) {
+        endSession()
+      }
+    }
+    document.addEventListener('pointerdown', cancelOutside, true)
+    document.addEventListener('focusin', cancelOutside, true)
+    return () => {
+      document.removeEventListener('pointerdown', cancelOutside, true)
+      document.removeEventListener('focusin', cancelOutside, true)
+    }
+  }, [open, focusRequest, endSession])
+
   const hasEntries = savedEntries.length > 0
   const hasBots = useMemo(() => savedEntries.some((entry) => entry.kind === 'bot'), [savedEntries])
   const [hadEntries, setHadEntries] = useState(hasEntries)
