@@ -95,6 +95,7 @@ export function NewWorkspaceComposerFooter({
           </button>
         ) : null}
         <Button
+          data-existing-pr-open={existingPr?.opening ? 'true' : undefined}
           onClick={() => void onCreate()}
           disabled={createDisabled}
           size="sm"

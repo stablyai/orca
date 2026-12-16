@@ -110,6 +110,7 @@ export function ComposerExistingPrChoice({
                 disabled={!opening || candidates.length === 0}
               >
                 <SelectTrigger
+                  data-existing-pr-picker
                   className="w-full"
                   aria-label={t('workspace.existingPr.choose', 'Choose existing workspace')}
                 >

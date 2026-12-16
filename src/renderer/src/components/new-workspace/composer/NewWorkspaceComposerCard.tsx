@@ -253,11 +253,13 @@ export default function NewWorkspaceComposerCard(
     []
   )
   const handleNamePlainEnter = React.useCallback((): void => {
-    const agentTrigger = composerRef?.current?.querySelector<HTMLElement>(
-      '[data-agent-launch-picker-trigger="true"]'
+    const target = composerRef?.current?.querySelector<HTMLElement>(
+      props.existingPr?.opening
+        ? '[data-existing-pr-picker]:not(:disabled), [data-existing-pr-open="true"]:not(:disabled)'
+        : '[data-agent-launch-picker-trigger="true"]'
     )
-    agentTrigger?.focus()
-  }, [composerRef])
+    target?.focus()
+  }, [composerRef, props.existingPr?.opening])
 
   useContextualTour(
     'workspace-creation',
