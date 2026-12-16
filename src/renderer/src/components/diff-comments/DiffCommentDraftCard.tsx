@@ -144,15 +144,15 @@ export function DiffCommentDraftCard({
       if (target instanceof Element && target.closest(`.${FAILED_DRAFT_TOAST_ACTION_CLASS}`)) {
         return
       }
-      // Keep a non-empty draft alive when the user clicks another line's add button.
-      if (/\S/u.test(bodyRef.current)) {
+      // Pending image markers aren't part of the draft body yet.
+      if (imagePending.pendingRef.current || /\S/u.test(bodyRef.current)) {
         return
       }
       onCancel()
     }
     document.addEventListener('mousedown', onDocumentMouseDown)
     return () => document.removeEventListener('mousedown', onDocumentMouseDown)
-  }, [onCancel])
+  }, [imagePending.pendingRef, onCancel])
 
   const handleSubmit = async (): Promise<void> => {
     if (submitting || imagePending.pendingRef.current) {

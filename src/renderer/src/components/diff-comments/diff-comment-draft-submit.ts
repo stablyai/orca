@@ -210,10 +210,7 @@ export function notifyDisplacedFailedDiffCommentSubmit(args: {
       duration: 12_000,
       onDismiss: release,
       onAutoClose: release,
-      classNames: {
-        actionButton: FAILED_DRAFT_TOAST_ACTION_CLASS,
-        cancelButton: FAILED_DRAFT_TOAST_ACTION_CLASS
-      },
+      className: FAILED_DRAFT_TOAST_ACTION_CLASS,
       action: {
         label: translate('auto.components.diff.comments.restoreDraft', 'Restore'),
         onClick: (event) => {
