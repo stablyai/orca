@@ -47,7 +47,7 @@ export async function observeSessionFile(
         path,
         mtimeMs: fileStat.mtimeMs,
         sizeBytes: fileStat.size,
-        ...(revision === undefined ? {} : { revision }),
+        ...(revision === undefined ? {} : { contentRevision: revision }),
         sidecar,
         dev: fileStat.dev,
         ino: fileStat.ino,

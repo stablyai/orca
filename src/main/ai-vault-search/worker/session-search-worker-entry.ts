@@ -203,7 +203,7 @@ async function execute({
       discardWrite(c.handle)
       break
     case 'state':
-      store.setFileState(c.path, c.state, c.mtime, c.retryStamp)
+      store.setFileState(c.path, c.state, c.mtime, c.contentRevision)
       path = c.path
       break
     case 'remove':

@@ -206,7 +206,7 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
       candidate.file.path,
       'failed',
       candidate.file.mtimeMs,
-      candidate.agent === 'kimi' ? candidate.file.revision : undefined
+      candidate.file.contentRevision
     )
   }
 }

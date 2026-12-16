@@ -45,7 +45,7 @@ export type SearchWorkerCommand =
       path: string
       state: SessionSearchFileState
       mtime?: number
-      retryStamp?: number
+      contentRevision?: number
     }
   | { op: 'remove'; path: string }
   | { op: 'updateCwds'; updates: [string, string][] }

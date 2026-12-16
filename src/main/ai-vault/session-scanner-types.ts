@@ -97,8 +97,10 @@ export type FileWithMtime = {
   modifiedAt: string
   // Discovery’s transcript byte length avoids restats; synthetic database rows omit it.
   sizeBytes?: number
-  // A database row or multi-file transcript can change without altering the manifest stat.
+  // Synthetic change stamp for database-backed rows whose mutations can preserve mtimeMs.
   revision?: number
+  // A separate transcript can change independently of its manifest and byte offsets.
+  contentRevision?: number
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
   dev?: number
@@ -116,7 +118,7 @@ export type UnlimitedOverflowSink = {
 export function fileVersionStamp(
   file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>
 ): number | undefined {
-  return file.revision ?? file.sizeBytes
+  return file.sizeBytes ?? file.revision
 }
 
 export type SessionFileCandidate = {

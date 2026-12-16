@@ -7,6 +7,17 @@ import {
 } from '../transcripts/session-transcript-record-budget'
 import type { PersistedSessionParseCacheEntry } from './session-parse-cache-store'
 
+// Keep dependency metadata in the existing sidecar JSON. Older readers see no sidecar for revision-only rows.
+export function serializeSessionDependencies(
+  entry: PersistedSessionParseCacheEntry
+): string | null {
+  const { sidecar, contentRevision } = entry
+  if (contentRevision !== undefined) {
+    return JSON.stringify({ sidecar, contentRevision })
+  }
+  return sidecar === undefined ? null : JSON.stringify(sidecar)
+}
+
 export function parsePersistedSessionParseCacheRow(
   item: unknown
 ): [string, PersistedSessionParseCacheEntry] | null {
@@ -27,6 +38,7 @@ export function parsePersistedSessionParseCacheRow(
     return null
   }
   const sidecar = parsePersistedSidecar(entry.sidecar)
+  const contentRevision = isRecord(entry.sidecar) ? entry.sidecar.contentRevision : undefined
   const skippedRecords: SkippedTranscriptRecord[] = []
   if (entry.skippedRecords !== undefined) {
     if (!Array.isArray(entry.skippedRecords)) {
@@ -55,6 +67,9 @@ export function parsePersistedSessionParseCacheRow(
     {
       mtimeMs,
       sizeBytes,
+      ...(typeof contentRevision === 'number' && Number.isSafeInteger(contentRevision)
+        ? { contentRevision }
+        : {}),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only ever compared for equality with process.platform, so an unknown value is a miss, not a misuse.
       platform: platform as NodeJS.Platform,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: written only from AiVaultSession values by this build or one with the same schema version; a semantics change bumps the version and drops the rows.

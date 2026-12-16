@@ -197,7 +197,12 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
       } catch (error) {
         this.onError(error)
         if (!this.closed) {
-          this.store?.setFileState(path, 'failed', candidate.file.mtimeMs)
+          this.store?.setFileState(
+            path,
+            'failed',
+            candidate.file.mtimeMs,
+            candidate.file.contentRevision
+          )
         }
       } finally {
         const remaining = (this.deferredCommitCounts.get(path) ?? 1) - 1
@@ -229,9 +234,9 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     path: string,
     state: SessionSearchFileState,
     atMtimeMs?: number,
-    retryStamp?: number
+    contentRevision?: number
   ): void {
-    this.store?.setFileState(path, state, atMtimeMs, retryStamp)
+    this.store?.setFileState(path, state, atMtimeMs, contentRevision)
   }
 
   stateCounts(): SessionSearchStateCounts {

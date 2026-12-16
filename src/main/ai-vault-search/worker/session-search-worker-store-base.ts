@@ -146,10 +146,10 @@ export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
     path: string,
     state: SessionSearchFileState,
     mtime?: number,
-    retryStamp?: number
+    contentRevision?: number
   ): void {
     if (this.acceptingReads) {
-      void this.send({ op: 'state', path, state, mtime, retryStamp })
+      void this.send({ op: 'state', path, state, mtime, contentRevision })
     }
   }
   removeFile(path: string): void {

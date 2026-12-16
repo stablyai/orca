@@ -9,7 +9,7 @@ export function readSessionSearchSnapshotRows(
   return db
     .prepare(
       `SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
-    f.mtime_ms, f.size_bytes, f.state, f.fail_count, f.failed_mtime_ms, f.byte_offset, f.prefix_hash,
+    f.mtime_ms, f.size_bytes, f.content_revision, f.state, f.fail_count, f.failed_mtime_ms, f.byte_offset, f.prefix_hash,
     f.session_row_id, s.agent, s.content_hash, s.content_hash_count, (s.id IS NOT NULL AND s.cwd IS NULL) AS cwd_missing
     FROM files f LEFT JOIN sessions s ON s.id=f.session_row_id
     ${path === undefined ? '' : 'WHERE f.path = ?'}`
@@ -23,6 +23,9 @@ export function readSessionSearchSnapshotRows(
           : null,
       mtimeMs: Number(row.mtime_ms),
       sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
+      ...(typeof row.content_revision === 'number'
+        ? { contentRevision: row.content_revision }
+        : {}),
       state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
       failCount: Number(row.fail_count),
       failedMtimeMs: row.failed_mtime_ms === null ? null : Number(row.failed_mtime_ms),

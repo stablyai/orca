@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { writeJsonlFile } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
+import { scanAiVaultSessions } from '../../ai-vault/session-scanner'
 import { openSessionSearchIndexerHarness } from './session-search-indexer-test-fixture'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { SessionSearchEngine } from '../query/session-search-engine'
@@ -16,6 +17,7 @@ test('Kimi wire changes refresh search without losing indexed turns during a rea
   })
   const detach = registerSessionSearchIndexConsumer(store)
   const root = join(harness.root, 'sessions')
+  const roots = { ...harness.roots, kimiSessionsDir: root }
   const session = join(root, 'wd_fixture', 'session_example')
   const wire = join(session, 'agents', 'primary', 'wire.jsonl')
   const writeTurn = (content: string) =>
@@ -28,7 +30,7 @@ test('Kimi wire changes refresh search without losing indexed turns during a rea
   const pass = () =>
     runSessionSearchPass({
       store,
-      roots: { ...harness.roots, kimiSessionsDir: root },
+      roots,
       full: true,
       recentPerAgent: 100,
       listings: new SessionSearchDirectoryListings()
@@ -50,11 +52,15 @@ test('Kimi wire changes refresh search without losing indexed turns during a rea
 
     // A directory in place of the wire refuses reads even under a privileged test account.
     await rm(wire)
+    await pass()
+    expect(hits('initialprompt')).toBe(1)
     await mkdir(wire)
     for (let i = 0; i < 4; i++) {
       await pass()
     }
     expect(hits('initialprompt')).toBe(1)
+
+    expect((await scanAiVaultSessions(roots)).sessions[0]?.messageCount).toBe(1)
 
     await rm(wire, { recursive: true })
     await writeTurn('restoredprompt')

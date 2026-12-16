@@ -6,7 +6,6 @@ import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../../transcripts/session-transcript-record-budget'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
@@ -93,13 +92,10 @@ export async function kimiSessionRevision(
     if (error instanceof WslTranscriptFsError) {
       throw error
     }
-    // A local denial still allows a metadata-only listing. Keep it distinct from a missing wire.
-    if (!isMissingTranscriptPathError(error)) {
-      hash.update('unreadable')
-    }
+    // Absence or denial cannot supersede a committed wire while the manifest is unchanged.
+    return undefined
   }
-  // Keep the safe-integer stamp outside the byte-size range of older manifest-only rows.
-  return MAX_SESSION_TRANSCRIPT_RECORD_BYTES + 1 + hash.digest().readUIntBE(0, 6)
+  return hash.digest().readUIntBE(0, 6)
 }
 
 /** The session folder a wire transcript belongs to: `<session dir>/agents/<agent>/wire.jsonl`. */

@@ -35,7 +35,16 @@ export function sessionSearchReadDecision(
     // A parse resume point can outlive the search row, and the index declines an append it holds no cursor for.
     return resumableStateFactoryFor(candidate) ? 'whole' : 'any'
   }
-  if (heldOut(row, file.mtimeMs, candidate.agent === 'kimi' ? file.revision : undefined)) {
+  if (file.contentRevision !== undefined && file.contentRevision !== row.contentRevision) {
+    return 'any'
+  }
+  // A refused wire can leave the previously committed manifest current.
+  const failed = row.state === 'failed' || (file.contentRevision !== undefined && row.failCount > 0)
+  if (
+    failed &&
+    row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
+    row.failedMtimeMs === file.mtimeMs
+  ) {
     return 'skip'
   }
   if (row.state === 'due') {
@@ -50,10 +59,7 @@ export function sessionSearchReadDecision(
   if (typeof size === 'number' && cursor.byteOffset !== null && cursor.byteOffset > size) {
     return 'whole'
   }
-  if (row.state === 'failed') {
-    return 'any'
-  }
-  return statMatches(row, file) ? 'skip' : 'any'
+  return !failed && statMatches(row, file) ? 'skip' : 'any'
 }
 
 /** A skipped alias with a current row is the copy the index keeps, so outranked aliases are never read. */
@@ -63,15 +69,6 @@ export function isCurrentSessionSearchAlias(args: SessionSearchReadDecisionArgs)
     (cutoffMs === null || candidate.file.mtimeMs >= cutoffMs) &&
     row?.state === 'current' &&
     cursor !== null
-  )
-}
-
-/** Multi-file read failures can carry a dependency revision in the retry stamp. */
-function heldOut(row: SessionSearchFileRow, mtimeMs: number, revision?: number): boolean {
-  return (
-    row.state === 'failed' &&
-    row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
-    (row.failedMtimeMs === mtimeMs || (revision !== undefined && row.failedMtimeMs === revision))
   )
 }
 

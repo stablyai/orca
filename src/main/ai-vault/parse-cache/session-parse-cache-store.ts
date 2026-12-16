@@ -4,7 +4,7 @@ import type {
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ResumableSessionParseState } from '../session-scanner-types'
-import type { SessionSidecarObservation } from './session-sidecar-stat'
+import { sidecarUnchanged, type SessionSidecarObservation } from './session-sidecar-stat'
 import type { TranscriptMessageChannel } from '../transcripts/session-transcript-channel'
 import type { SkippedTranscriptRecord } from '../transcripts/session-transcript-record-budget'
 
@@ -47,6 +47,7 @@ export type SessionParseResumePoint = {
 }
 
 export type SessionParseCacheEntry = {
+  contentRevision?: number
   mtimeMs: number
   sizeBytes: number | null
   platform: NodeJS.Platform
@@ -284,6 +285,7 @@ export function storeSessionParseCacheEntry(path: string, entry: SessionParseCac
     previous === undefined ||
     previous.mtimeMs !== entry.mtimeMs ||
     previous.sizeBytes !== entry.sizeBytes ||
+    previous.contentRevision !== entry.contentRevision ||
     previous.platform !== entry.platform ||
     previous.session !== entry.session ||
     previous.skippedRecords !== entry.skippedRecords ||
@@ -293,6 +295,7 @@ export function storeSessionParseCacheEntry(path: string, entry: SessionParseCac
     coldTier?.stored(path, {
       mtimeMs: entry.mtimeMs,
       sizeBytes: entry.sizeBytes,
+      contentRevision: entry.contentRevision,
       platform: entry.platform,
       session: entry.session,
       skippedRecords: entry.skippedRecords,
@@ -350,12 +353,5 @@ function sameSidecar(
   left: SessionSidecarObservation | undefined,
   right: SessionSidecarObservation | undefined
 ): boolean {
-  return (
-    left === right ||
-    (typeof left === 'object' &&
-      typeof right === 'object' &&
-      left.path === right.path &&
-      left.mtimeMs === right.mtimeMs &&
-      left.sizeBytes === right.sizeBytes)
-  )
+  return left === right || (typeof left === 'object' && sidecarUnchanged(left, right))
 }
