@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
+import { splitWorktreeId } from '../../shared/worktree/id'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
@@ -59,9 +59,7 @@ function buildStoreWorkspacePortProbes(
     ) {
       continue
     }
-    const worktreePath = isFolderRepo(repo)
-      ? (splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? parsed.worktreePath)
-      : parsed.worktreePath
+    const worktreePath = isFolderRepo(repo) ? meta.taskFolderRoot || repo.path : parsed.worktreePath
     probes.push({
       id: worktreeId,
       hostId: meta.hostId,

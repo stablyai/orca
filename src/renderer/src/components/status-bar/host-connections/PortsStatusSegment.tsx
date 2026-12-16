@@ -36,6 +36,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   )
   const refreshing = useAppStoreKey('workspacePortScanRefreshing')
   const [open, setOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
   const scansByKey = useAppStoreKey('workspacePortScansByKey')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
@@ -50,7 +51,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   )
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [externalOpen, setExternalOpen] = useState(false)
-  const openScanPending = useQuietPortScan(open ? 'all' : null)
+  const openScanPending = useQuietPortScan(open ? 'all' : tooltipOpen ? 'tooltip' : null)
 
   const multiHost = Object.keys(scansByKey).length > 1
   const workspaceGroups = useMemo(() => getWorkspacePortGroups(scansByKey), [scansByKey])
@@ -120,7 +121,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <Tooltip>
+      <Tooltip onOpenChange={setTooltipOpen}>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button

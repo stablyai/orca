@@ -23,7 +23,7 @@ export function isPortScanVisible(key: string): boolean {
   return visibleScans.has(key) || visibleScans.has(WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY)
 }
 
-type ScanScope = RuntimeClientTarget | 'all'
+type ScanScope = RuntimeClientTarget | 'all' | 'tooltip'
 
 async function refreshOnOpen(scope: ScanScope, signal: AbortSignal): Promise<void> {
   const publisher = {
@@ -31,13 +31,19 @@ async function refreshOnOpen(scope: ScanScope, signal: AbortSignal): Promise<voi
     replaceWorkspacePortScans: appStoreActions.replaceWorkspacePortScans,
     getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
   }
-  if (scope !== 'all') {
+  if (typeof scope !== 'string') {
     return refreshWorkspacePortScanForTarget({ ...publisher, runtimeTarget: scope })
   }
   const state = useAppStore.getState()
-  const activeHost = getExecutionHostIdForWorktree(state, state.activeWorktreeId)
+  const activeHost =
+    scope === 'all' ? getExecutionHostIdForWorktree(state, state.activeWorktreeId) : null
+  // Skipped polls retain external listeners but never workspace rows.
+  const targets = getWorkspacePortScanTargets().filter((target) => {
+    const scan = state.workspacePortScansByKey[workspacePortScanKeyForTarget(target)]
+    return scope !== 'tooltip' || !scan?.ports.some((port) => port.kind === 'workspace')
+  })
   await Promise.all(
-    getWorkspacePortScanTargets().map((runtimeTarget) =>
+    targets.map((runtimeTarget) =>
       refreshWorkspacePortScanForTarget({
         ...publisher,
         runtimeTarget,
@@ -56,7 +62,9 @@ export function useQuietPortScan(scope: ScanScope | null): boolean {
       return
     }
     const key =
-      scope === 'all' ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY : workspacePortScanKeyForTarget(scope)
+      typeof scope === 'string'
+        ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY
+        : workspacePortScanKeyForTarget(scope)
     visibleScans.set(key, (visibleScans.get(key) ?? 0) + 1)
     const controller = new AbortController()
     setPending(true)

@@ -25,26 +25,18 @@ export class WorkspacePortProbeSnapshot {
   private indexGeneration = -1
   private aliasesComplete: boolean
   private aliasesCompleteGeneration: number
-  readonly revision: number
-  readonly cacheKey: string
-  readonly probes: readonly WorkspacePortProbe[]
-  readonly normalized: readonly NormalizedWorkspacePortProbe[]
   readonly worktreeIds: ReadonlySet<string>
   readonly uniquePaths: readonly string[]
   readonly aliases: ReadonlyMap<string, string | null>
 
   constructor(
     private readonly owner: StorePortProbeCache,
-    revision: number,
-    cacheKey: string,
-    probes: readonly WorkspacePortProbe[],
-    normalized: readonly NormalizedWorkspacePortProbe[],
+    readonly revision: number,
+    readonly cacheKey: string,
+    readonly probes: readonly WorkspacePortProbe[],
+    readonly normalized: readonly NormalizedWorkspacePortProbe[],
     readonly repoId?: string
   ) {
-    this.revision = revision
-    this.cacheKey = cacheKey
-    this.probes = probes
-    this.normalized = normalized
     this.aliases = owner.aliases
     const worktreeIds = new Set<string>()
     const uniquePaths: string[] = []
@@ -64,6 +56,10 @@ export class WorkspacePortProbeSnapshot {
 
   isCurrent(): boolean {
     return this.revision === this.owner.revision
+  }
+
+  latest(): WorkspacePortProbeSnapshot {
+    return this.isCurrent() ? this : this.owner.getSnapshot(this.repoId)
   }
 
   hasPath(workspacePath: string): boolean {
@@ -140,6 +136,12 @@ class StorePortProbeCache {
   private readonly effectiveAliasPaths = new Set<string>()
   private aliasesRefreshedAt = 0
 
+  constructor(
+    private readonly store: PortProbeStore,
+    private readonly buildProbes: ProbeBuilder,
+    private readonly normalizeProbes: ProbeNormalizer
+  ) {}
+
   bumpRevision(): void {
     this.revision += 1
     this.builtRevision = 0
@@ -204,20 +206,15 @@ class StorePortProbeCache {
     this.effectiveAliasGeneration += this.effectiveAliasPaths.delete(workspacePath) ? 1 : 0
   }
 
-  getSnapshot(
-    store: PortProbeStore,
-    repoId: string | undefined,
-    buildProbes: ProbeBuilder,
-    normalizeProbes: ProbeNormalizer
-  ): WorkspacePortProbeSnapshot {
+  getSnapshot(repoId?: string): WorkspacePortProbeSnapshot {
     if (this.builtRevision !== this.revision || !this.fullSnapshot) {
-      const probes = buildProbes(store)
+      const probes = this.buildProbes(this.store)
       const full = new WorkspacePortProbeSnapshot(
         this,
         this.revision,
         `${this.revision}:all`,
         probes,
-        normalizeProbes(probes)
+        this.normalizeProbes(probes)
       )
       let removedAny = 0
       let removedEff = 0
@@ -261,13 +258,17 @@ class StorePortProbeCache {
 
 const storeCaches = new WeakMap<PortProbeStore, StorePortProbeCache>()
 
-function getOrCreateStoreCache(store: PortProbeStore): StorePortProbeCache | null {
+function getOrCreateStoreCache(
+  store: PortProbeStore,
+  buildProbes: ProbeBuilder,
+  normalizeProbes: ProbeNormalizer
+): StorePortProbeCache | null {
   if (typeof store.onStateWritten !== 'function') {
     return null
   }
   let cache = storeCaches.get(store)
   if (!cache) {
-    const created = new StorePortProbeCache()
+    const created = new StorePortProbeCache(store, buildProbes, normalizeProbes)
     cache = created
     storeCaches.set(store, created)
     const hasMetaWrite = typeof store.onWorktreeMetaWritten === 'function'
@@ -287,6 +288,7 @@ function getOrCreateStoreCache(store: PortProbeStore): StorePortProbeCache | nul
     store.onWorktreeMetaWritten?.(({ previous, next }) => {
       if (
         previous?.displayName !== next.displayName ||
+        previous?.taskFolderRoot !== next.taskFolderRoot ||
         previous?.hostId !== next.hostId ||
         previous?.instanceId !== next.instanceId
       ) {
@@ -303,11 +305,11 @@ export function getCachedStoreWorkspacePortProbeSnapshot(
   buildProbes: ProbeBuilder,
   normalizeProbes: ProbeNormalizer
 ): WorkspacePortProbeSnapshot {
-  const cache = getOrCreateStoreCache(store)
+  const cache = getOrCreateStoreCache(store, buildProbes, normalizeProbes)
   if (cache) {
-    return cache.getSnapshot(store, repoId, buildProbes, normalizeProbes)
+    return cache.getSnapshot(repoId)
   }
-  const oneShot = new StorePortProbeCache()
+  const oneShot = new StorePortProbeCache(store, buildProbes, normalizeProbes)
   const probes = buildProbes(store, repoId)
   const rows = probes
     .map((w) => `${w.id}\0${w.repoId}\0${w.hostId}\0${w.instanceId}\0${w.displayName}\0${w.path}`)

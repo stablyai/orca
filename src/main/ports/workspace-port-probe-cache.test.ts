@@ -10,6 +10,10 @@ import {
   makeRepo,
   testState
 } from '../persistence/persistence-test-harness'
+import {
+  getRuntimeFolderWorkspaceInstanceId,
+  mergeRuntimeFolderWorkspace
+} from '../runtime/workspaces/catalog/runtime-folder-workspace'
 import { advertisedUrlWatcher, AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { scanWorkspacePortsOnExecutionHost } from './workspace-port-execution-host'
 import * as portAttribution from './local-workspace-port-attribution'
@@ -433,6 +437,27 @@ describe('workspace-port-probe-cache', () => {
     return { store, target, request, listener }
   }
 
+  it('allows RPC Stop only while the stored folder still owns the runtime task root', async () => {
+    const store = createStore()
+    const repo = makeRepo({ kind: 'folder', path: join(workDir, 'project') })
+    store.addRepo(repo)
+    const id = getRuntimeFolderWorkspaceInstanceId(repo, '11111111-1111-4111-8111-111111111111')
+    const target = hostWorktreeTarget({ id, hostId: 'local' })
+    const root = join(workDir, 'task')
+    mkdirSync(root)
+    const meta = store.setWorktreeMeta(target, { taskFolderRoot: root })
+    const runtime = mergeRuntimeFolderWorkspace(repo, id, meta)
+    const request = { pid: 42, port: 5173 }
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [{ ...request, host: '127.0.0.1', cwd: root }]
+    })
+    expect(await killWorkspacePort(store, request, () => [runtime])).toEqual({ ok: true })
+    store.setWorktreeMeta(target, { taskFolderRoot: join(workDir, 'moved') })
+    expect((await killWorkspacePort(store, request, () => [runtime])).ok).toBe(false)
+  })
+
   it.each(['target', 'other'])(
     'scopes a removal during Stop to the %s workspace',
     async (which) => {
@@ -491,6 +516,32 @@ describe('workspace-port-probe-cache', () => {
     store.setWorktreeMeta(hostWorktreeTarget({ id: `paired::${workDir}`, hostId: 'local' }), {})
     store.setWorktreeMeta(hostWorktreeTarget({ id: `local::${workDir}`, hostId: 'runtime:pc' }), {})
     expect(getStoreWorkspacePortProbes(store)).toEqual([])
+  })
+
+  it.each(['rename', 'remove'])('validates HTTPS across a concurrent sibling %s', async (edit) => {
+    const { store, target, listener } = localListener()
+    const other = hostWorktreeTarget({ id: `repo::${join(workDir, 'other')}`, hostId: 'local' })
+    store.setWorktreeMeta(other, { displayName: 'Other' })
+    const watcher = new AdvertisedUrlWatcher()
+    watcher.bindPty('app', target.id)
+    watcher.ingest('app', 'ready on https://app.local:5173\n')
+    const probeCache = getCachedStoreWorkspacePortProbes(store)
+    const delayed = Promise.withResolvers<PlatformListeningPortScan>()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockReturnValueOnce(delayed.promise)
+    const scan = scanWorkspacePorts(probeCache.probes, watcher, { probeCache })
+    if (edit === 'remove') {
+      store.removeWorktreeMeta(other)
+      watcher.forgetWorktree(other.id)
+    } else {
+      store.setWorktreeMeta(other, { displayName: 'Renamed' })
+    }
+    delayed.resolve({ metadataAvailable: true, ports: [listener] })
+    expect((await scan).ports[0]).toMatchObject({
+      protocol: 'https',
+      advertisedUrl: 'https://app.local:5173',
+      owner: { worktreeId: target.id }
+    })
+    expect(watcher.lookup(target.id, 5173)?.validatedListenerPid).toBe(42)
   })
 
   it('keeps HTTPS for a late scan without letting it overwrite a newer listener snapshot', async () => {

@@ -128,54 +128,84 @@ export async function scanWorkspacePorts(
       return result
     }
 
-    const catalogCurrent = (): boolean => !options.probeCache || options.probeCache.isCurrent()
+    let probeCache = options.probeCache
     const { ports: rawPorts, metadataAvailable } = result
     let attributedPorts: ReturnType<typeof attributePortsToWorkspaces>
     let complete: boolean
     let scannedWorktreeIds: ReadonlySet<string> | undefined
     let normalizedWorktrees: readonly { worktree: WorkspacePortProbe; normalizedPath: string }[]
-    if (options.probeCache && !options.requireMetadata) {
-      const resolved = await resolveCachedWorkspacePortProbes(options.probeCache)
-      complete = resolved.complete
-      scannedWorktreeIds = resolved.worktreeIds
-      normalizedWorktrees = options.probeCache.normalized
-      attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees, resolved.getIndex)
-      if (
-        metadataAvailable &&
-        complete &&
-        rawPorts.length > 0 &&
-        urlWatcher.getTrackedWorktreeIds &&
-        catalogCurrent()
-      ) {
-        const refreshed = await refreshMissingTrackedWorktreeAliases(
-          options.probeCache,
-          [...urlWatcher.getTrackedWorktreeIds()].filter(scan.isCurrent),
-          attributedPorts,
-          resolved.freshlyResolvedPaths
+    if (probeCache && !options.requireMetadata) {
+      // A catalog edit can race either the listener read or alias resolution. Reuse the OS scan.
+      do {
+        probeCache = probeCache.latest()
+        const resolved = await resolveCachedWorkspacePortProbes(probeCache)
+        complete = resolved.complete
+        scannedWorktreeIds = resolved.worktreeIds
+        normalizedWorktrees = probeCache.normalized
+        attributedPorts = attributePortsToWorkspaces(
+          rawPorts,
+          normalizedWorktrees,
+          resolved.getIndex
         )
-        if (!refreshed.complete) {
-          complete = false
-        }
-        if (refreshed.aliasChanged) {
-          attributedPorts = attributePortsToWorkspaces(
-            rawPorts,
-            normalizedWorktrees,
-            resolved.getIndex
+        if (
+          metadataAvailable &&
+          complete &&
+          rawPorts.length > 0 &&
+          urlWatcher.getTrackedWorktreeIds &&
+          probeCache.isCurrent()
+        ) {
+          const refreshed = await refreshMissingTrackedWorktreeAliases(
+            probeCache,
+            [...urlWatcher.getTrackedWorktreeIds()].filter(scan.isCurrent),
+            attributedPorts,
+            resolved.freshlyResolvedPaths
           )
+          complete = refreshed.complete
+          if (refreshed.aliasChanged) {
+            attributedPorts = attributePortsToWorkspaces(
+              rawPorts,
+              normalizedWorktrees,
+              resolved.getIndex
+            )
+          }
         }
-      }
+      } while (!probeCache.isCurrent())
     } else {
       const resolved = await resolveWorkspacePortProbes(worktrees, options.requireMetadata)
       complete = resolved.complete
       normalizedWorktrees = resolved.probes
       attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
     }
+    // The observation predates any new or replaced workspace in the refreshed catalog.
+    const revalidated = probeCache !== options.probeCache
+    if (revalidated && probeCache) {
+      const unchanged = new Set<string>()
+      for (const current of probeCache.probes) {
+        const previous = options.probeCache?.getWorktree(current.id)
+        if (
+          previous?.path === current.path &&
+          previous.hostId === current.hostId &&
+          previous.instanceId === current.instanceId
+        ) {
+          unchanged.add(current.id)
+        }
+      }
+      scannedWorktreeIds = unchanged
+    }
+    const isCurrent = (id: string): boolean =>
+      scan.isCurrent(id) && (!revalidated || scannedWorktreeIds?.has(id) === true)
+    const catalogCurrent = (): boolean => !probeCache || probeCache.isCurrent()
     // Only complete observations can prove listener loss. Partial scans may still validate live URLs.
     if (catalogCurrent() && metadataAvailable && !complete) {
-      scan.apply(attributedPorts.flatMap(({ owner }) => (owner ? [owner.worktreeId] : [])))
+      scan.apply(
+        attributedPorts.flatMap(({ owner }) =>
+          owner && isCurrent(owner.worktreeId) ? [owner.worktreeId] : []
+        )
+      )
     }
     if (catalogCurrent() && metadataAvailable && complete) {
-      const fullScan = !options.requireMetadata && !options.repoId && !options.probeCache?.repoId
+      const fullScan =
+        !revalidated && !options.requireMetadata && !options.repoId && !probeCache?.repoId
       scan.apply(fullScan ? 'all' : (scannedWorktreeIds ?? worktrees.map(({ id }) => id)))
       reconcileAdvertisedUrls(
         attributedPorts,
@@ -183,7 +213,7 @@ export async function scanWorkspacePorts(
         urlWatcher,
         scannedWorktreeIds,
         fullScan,
-        scan.isCurrent
+        isCurrent
       )
     }
     const ports = attributedPorts
@@ -195,7 +225,7 @@ export async function scanWorkspacePorts(
         return enrichPort(
           port,
           urlWatcher,
-          !scan.isCurrent(id) || !metadataAvailable || !catalogCurrent()
+          !isCurrent(id) || !metadataAvailable || !catalogCurrent()
         )
       })
       .sort(compareWorkspacePorts)
