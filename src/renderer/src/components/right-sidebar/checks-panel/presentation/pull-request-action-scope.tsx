@@ -34,7 +34,9 @@ export function PullRequestHeaderWithActions({
   hasPendingChecks,
   onBack,
   hideLinkActions,
-  hideDeleteWorkspace
+  hideDeleteWorkspace,
+  author,
+  authorAvatarUrl
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   actions: HostedReviewActionModel
@@ -44,6 +46,8 @@ export function PullRequestHeaderWithActions({
   onBack?: () => void
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
+  author?: string | null
+  authorAvatarUrl?: string | null
 }) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
@@ -65,7 +69,9 @@ export function PullRequestHeaderWithActions({
         hideLinkActions,
         inlineActions,
         overflowAction,
-        actionError
+        actionError,
+        author,
+        authorAvatarUrl
       }}
     />
   )
