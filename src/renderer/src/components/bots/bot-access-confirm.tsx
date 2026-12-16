@@ -15,7 +15,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useHostBots } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../shared/bot-types'
+import { botMemberSource, type Bot } from '../../../../shared/bot-types'
 import { botAccessGrantFacts, type BotAccessGrant } from '../../../../shared/bots/bot-access-grant'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import {
@@ -28,7 +28,7 @@ import { useBotAccessPlace } from './use-bot-access-place'
 
 /** The grant, and the bot and connector whose reach the confirm lists. */
 export type BotAccessConfirm = BotAccessGrant & {
-  details: { bot: Bot; connector: BotAccessConnector }
+  details: { bot: Bot; connector: BotAccessConnector; workspaceId?: string }
 }
 
 // Fixed palette values, not theme tokens: the security surface keeps plugin themes from restyling them.
@@ -138,10 +138,24 @@ function connectorRow(
   }
 }
 
+function hasExistingIndividualApprovers(grant: BotAccessConfirm, bot: Bot): boolean {
+  const { connector, workspaceId } = grant.details
+  const addingIds = new Set(grant.people.map((person) => person.id))
+  return bot.members.some(
+    (member) =>
+      botMemberSource(member) === connector &&
+      (workspaceId === undefined || member.workspaceId === workspaceId) &&
+      member.kind !== 'group' &&
+      member.kind !== 'role' &&
+      !addingIds.has(member.id)
+  )
+}
+
 function rowWords(
   t: Translate,
   grant: BotAccessConfirm,
-  row: BotAccessConfirmRow
+  row: BotAccessConfirmRow,
+  existingIndividualApprovers: boolean
 ): { text: string; Icon: React.ElementType; warn?: true } {
   switch (row.kind) {
     case 'computer':
@@ -171,6 +185,15 @@ function rowWords(
                 person: firstName
               })
             : t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany),
+          Icon: ShieldAlert
+        }
+      }
+      if (existingIndividualApprovers) {
+        return {
+          text: t(
+            'bots.access.confirmApproveOnlyInvited',
+            BOT_ACCESS_COPY.confirmApproveOnlyInvited
+          ),
           Icon: ShieldAlert
         }
       }
@@ -205,7 +228,10 @@ function rowWords(
 /** One warning line, which describes the dialog, then what they reach, one line each. */
 function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   const t = useTranslate()
-  const place = useBotAccessPlace(grant.details.bot.hostId)
+  const asked = grant.details.bot
+  const bot = useHostBots(asked.hostId).find((candidate) => candidate.id === asked.id) ?? asked
+  const existingIndividualApprovers = hasExistingIndividualApprovers(grant, bot)
+  const place = useBotAccessPlace(asked.hostId)
   const { tone, rows } = useAccessConfirm(grant)
   const roles = grant.people.filter((p) => p.role).map((p) => p.name)
   const groups = grant.people.filter((p) => p.group).map((p) => p.name)
@@ -240,7 +266,7 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
       </DialogDescription>
       <ul className="mt-2.5 flex flex-col gap-2 text-sm leading-5">
         {rows.map((row) => {
-          const { text, Icon, warn } = rowWords(t, grant, row)
+          const { text, Icon, warn } = rowWords(t, grant, row, existingIndividualApprovers)
           return (
             <li key={row.kind} className="flex min-w-0 items-center gap-2.5">
               <Icon

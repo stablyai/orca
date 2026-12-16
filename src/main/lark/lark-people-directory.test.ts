@@ -74,4 +74,49 @@ describe('listLarkCandidatePeople', () => {
       store.close()
     }
   })
+
+  it('does not cache a load with failed member requests and retries on the next query', async () => {
+    let shouldFail = true
+    let listChatsCalls = 0
+    const { host, store } = makeHost({
+      listChats: async () => {
+        listChatsCalls += 1
+        return {
+          items: [
+            { chatId: 'oc_ok', name: 'Product Eng' },
+            { chatId: 'oc_flaky', name: 'Release Ops' }
+          ],
+          hasMore: false
+        }
+      },
+      listChatMembers: async (chatId) => {
+        if (chatId === 'oc_flaky' && shouldFail) {
+          throw new Error('temporary 503')
+        }
+        return chatId === 'oc_flaky'
+          ? { items: [{ openId: 'ou_nora', name: 'Nora Reyes' }], hasMore: false }
+          : { items: [{ openId: 'ou_daniel', name: 'Daniel Cho' }], hasMore: false }
+      }
+    })
+    try {
+      const first = await listLarkCandidatePeople(host, APP_ID, '', 1_000)
+      expect(first.groups).toHaveLength(2)
+      expect(first.people).toEqual([{ openId: 'ou_daniel', name: 'Daniel Cho' }])
+      expect(first.complete).toBe(false)
+      expect(listChatsCalls).toBe(1)
+
+      shouldFail = false
+      const retried = await listLarkCandidatePeople(host, APP_ID, 'nora', 2_000)
+      expect(retried.people).toEqual([{ openId: 'ou_nora', name: 'Nora Reyes' }])
+      expect(retried.complete).toBe(true)
+      expect(listChatsCalls).toBe(2)
+
+      // Once all member requests succeed, the result is cached within the TTL window.
+      const cached = await listLarkCandidatePeople(host, APP_ID, 'daniel', 3_000)
+      expect(cached.people).toEqual([{ openId: 'ou_daniel', name: 'Daniel Cho' }])
+      expect(listChatsCalls).toBe(2)
+    } finally {
+      store.close()
+    }
+  })
 })

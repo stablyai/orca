@@ -11,9 +11,11 @@ import { useConfirmBotAccess, type BotAccessConfirm } from './bot-access-confirm
 import { BotWhoCanAskInsetList } from './BotWhoCanAskInsetList'
 import { BotWhoCanAskList, type BotWhoCanAskService } from './BotWhoCanAskList'
 
+let hostBots: Bot[] = []
+
 vi.mock('@/lib/bot-catalog', () => ({
   updateBot: vi.fn().mockResolvedValue(undefined),
-  useHostBots: () => [BOT]
+  useHostBots: () => hostBots
 }))
 
 vi.mock('./BotAccessReach', async (importOriginal) => {
@@ -71,7 +73,10 @@ function ConfirmTrigger({ grant }: { grant: BotAccessConfirm }): React.JSX.Eleme
   )
 }
 
+hostBots = [BOT]
+
 afterEach(() => {
+  hostBots = [BOT]
   cleanup()
 })
 
@@ -139,6 +144,60 @@ describe('bot access confirm dialog (Variant C) and shared inset list', () => {
     expect(dialog.textContent).toContain(
       'Everyone in Release Ops can ask by @mentioning Scout in that group, not in DMs.'
     )
+  })
+
+  it('accounts for existing individually invited approvers on the same connector workspace', async () => {
+    const botWithDerek: Bot = {
+      ...BOT,
+      members: [
+        { id: 'ou_derek', name: 'Derek Lin', source: 'lark', workspaceId: 'cli_app1' },
+        {
+          id: 'oc_existing',
+          name: 'Product Eng',
+          kind: 'group',
+          source: 'lark',
+          workspaceId: 'cli_app1'
+        }
+      ]
+    }
+    hostBots = [botWithDerek]
+
+    const groupOnlyDialog = await openConfirm({
+      botName: 'Scout',
+      details: { bot: botWithDerek, connector: 'lark', workspaceId: 'cli_app1' },
+      people: [{ id: 'oc_release', name: 'Release Ops', group: true }],
+      connector: 'Feishu',
+      workspace: 'Northstar Labs'
+    })
+    expect(groupOnlyDialog.textContent).toContain(
+      'Only you and invited people can approve its prompts'
+    )
+    expect(groupOnlyDialog.textContent).not.toContain('Only you can approve its prompts')
+    cleanup()
+
+    const mixedDialog = await openConfirm({
+      botName: 'Scout',
+      details: { bot: botWithDerek, connector: 'lark', workspaceId: 'cli_app1' },
+      people: [
+        { id: 'ou_nora', name: 'Nora Reyes' },
+        { id: 'oc_release', name: 'Release Ops', group: true }
+      ],
+      connector: 'Feishu',
+      workspace: 'Northstar Labs'
+    })
+    expect(mixedDialog.textContent).toContain('Only you and invited people can approve its prompts')
+    expect(mixedDialog.textContent).not.toContain('Only you and Nora can approve its prompts')
+    cleanup()
+
+    // Members on other workspaces, other connectors, or group-only entries do not count as approvers here.
+    const otherWorkspaceDialog = await openConfirm({
+      botName: 'Scout',
+      details: { bot: botWithDerek, connector: 'lark', workspaceId: 'cli_app2' },
+      people: [{ id: 'oc_release', name: 'Release Ops', group: true }],
+      connector: 'Feishu',
+      workspace: 'Northstar Labs'
+    })
+    expect(otherWorkspaceDialog.textContent).toContain('Only you can approve its prompts')
   })
 
   it('renders Discord role confirm with Variant C scope note and owner-only approval', async () => {

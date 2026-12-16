@@ -18,6 +18,10 @@ type CachedDirectory = {
   complete: boolean
 }
 
+type LoadedDirectory = CachedDirectory & {
+  hadMemberFailure: boolean
+}
+
 const directoryByApp = new Map<string, { at: number; directory: Promise<CachedDirectory> }>()
 
 export function invalidateLarkDirectory(appId: string): void {
@@ -26,7 +30,7 @@ export function invalidateLarkDirectory(appId: string): void {
 
 async function loadDirectory(
   client: Pick<LarkRestClient, 'listChats' | 'listChatMembers'>
-): Promise<CachedDirectory> {
+): Promise<LoadedDirectory> {
   const byMemberId = new Map<string, string>()
   const byChatId = new Map<string, ConnectorLarkGroup>()
   let pageToken: string | undefined
@@ -44,9 +48,11 @@ async function loadDirectory(
   }
   const groups = [...byChatId.values()]
   let complete = !hasMore && groups.length <= MAX_MEMBER_CHATS
+  let hadMemberFailure = false
   for (const chat of groups.slice(0, MAX_MEMBER_CHATS)) {
     const members = await client.listChatMembers(chat.chatId, { pageSize: 100 }).catch(() => {
       complete = false
+      hadMemberFailure = true
       return null
     })
     if (!members) {
@@ -59,7 +65,7 @@ async function loadDirectory(
       byMemberId.set(member.openId, member.name)
     }
   }
-  return { members: byMemberId, groups, complete }
+  return { members: byMemberId, groups, complete, hadMemberFailure }
 }
 
 function cachedDirectory(
@@ -71,11 +77,21 @@ function cachedDirectory(
   if (cached && now - cached.at < DIRECTORY_TTL_MS) {
     return cached.directory
   }
-  // A failed listing is not kept: locally seen people still answer, and the next query retries.
-  const directory = loadDirectory(client).catch(() => {
-    directoryByApp.delete(appId)
-    return { members: new Map<string, string>(), groups: [], complete: false }
-  })
+  // A failed listing or failed member fetch is not kept: partial/seen results still answer, and the next query retries.
+  const directory = loadDirectory(client).then(
+    ({ hadMemberFailure, ...loaded }) => {
+      if (hadMemberFailure && directoryByApp.get(appId)?.directory === directory) {
+        directoryByApp.delete(appId)
+      }
+      return loaded
+    },
+    () => {
+      if (directoryByApp.get(appId)?.directory === directory) {
+        directoryByApp.delete(appId)
+      }
+      return { members: new Map<string, string>(), groups: [], complete: false }
+    }
+  )
   directoryByApp.set(appId, { at: now, directory })
   return directory
 }
