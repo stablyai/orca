@@ -33,6 +33,7 @@ type Props = {
   unresolvedCommentCount: number
   onReviewersChanged: () => void
   fixChecksAction?: PullRequestPrimaryAiAction | null
+  statusRow?: React.ReactNode
 }
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const BRANCH_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded text-left font-mono text-[11.5px] text-foreground/90 hover:text-foreground ${FOCUS}`
@@ -283,6 +284,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           )}
         </div>
       )}
+      {p.statusRow}
       {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
       <ReviewersPropertyRow {...p} />
     </div>

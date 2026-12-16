@@ -27,7 +27,7 @@ export function useReadyHostedReviewAction({
   isGitLab: boolean
   shortLabel: string
   reviewLabel: string
-  onRefreshReview: () => Promise<void>
+  onRefreshReview: () => Promise<boolean | void>
   setActionError: (message: string | null) => void
 }): {
   readying: boolean

@@ -29,63 +29,10 @@ import { PullRequestDescriptionSection } from './pull-request-description-sectio
 import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
 import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
-import {
-  useHostedReviewActionModel,
-  type PullRequestPrimaryAiAction
-} from '../../hosted-review/provider-actions/HostedReviewActions'
-import { usePullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
-
-function PullRequestHeaderWithActions({
-  model,
-  titleInputRef,
-  aiBlocker,
-  hasPendingChecks,
-  onBack,
-  hideLinkActions,
-  hideDeleteWorkspace
-}: {
-  model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
-  titleInputRef: React.RefObject<HTMLInputElement | null>
-  aiBlocker: PullRequestPrimaryAiAction | null
-  hasPendingChecks: boolean
-  onBack?: () => void
-  hideLinkActions?: boolean
-  hideDeleteWorkspace?: boolean
-}) {
-  const review = model.activeReview!
-  const worktree = model.activeWorktree!
-  const actions = useHostedReviewActionModel({
-    review,
-    githubPR: model.pr,
-    repo: model.repo!,
-    worktree,
-    onRefreshReview: model.refreshHostedReviewAfterMutation
-  })
-  const { inlineActions, overflowAction, actionError } = usePullRequestHeaderActions({
-    review,
-    worktree,
-    actions,
-    aiBlocker,
-    hasPendingChecks,
-    hideDeleteWorkspace
-  })
-  return (
-    <PullRequestSidebarHeader
-      {...{
-        review,
-        model,
-        titleInputRef,
-        onBack,
-        hideLinkActions,
-        inlineActions,
-        overflowAction,
-        actionError
-      }}
-      isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
-      onCloseReview={() => void actions.handleCloseReview()}
-    />
-  )
-}
+import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
+import { useHostedReviewAccess } from '../review-data/use-hosted-review-access'
+import { PullRequestStatusRow } from './pull-request-status-row'
+import { PullRequestActionScope, PullRequestHeaderWithActions } from './pull-request-action-scope'
 
 export function ChecksPanelActiveContent({
   model,
@@ -163,6 +110,7 @@ export function ChecksPanelActiveContent({
     reloadDetails,
     setBody
   } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible)
+  const access = useHostedReviewAccess(repo, activeReview, pr?.prRepo, isPanelVisible)
   const detailStates = derivePullRequestSidebarDetailsState({
     isGitHub: Boolean(githubPr && repo),
     details,
@@ -228,19 +176,12 @@ export function ChecksPanelActiveContent({
           }
       )
     : { primary: null, secondaryFix: null }
-  return (
-    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
-      {refreshError && (
-        <div
-          role="alert"
-          className="border-b border-border/50 bg-destructive/10 px-4 py-2 text-xs text-destructive"
-        >
-          {refreshError}
-        </div>
-      )}
-      {activeWorktree && repo ? (
+  const renderTop = (actions: HostedReviewActionModel | null) => (
+    <>
+      {actions ? (
         <PullRequestHeaderWithActions
-          {...{ model, aiBlocker, hasPendingChecks, onBack, hideLinkActions, hideDeleteWorkspace }}
+          {...{ model, actions, aiBlocker, hasPendingChecks, onBack, hideLinkActions }}
+          hideDeleteWorkspace={hideDeleteWorkspace}
           titleInputRef={model.titleInputRef}
         />
       ) : (
@@ -272,7 +213,35 @@ export function ChecksPanelActiveContent({
         unresolvedCommentCount={unresolvedCommentGroups.length}
         onReviewersChanged={reloadDetails}
         fixChecksAction={secondaryFix}
+        statusRow={
+          <PullRequestStatusRow
+            review={activeReview}
+            actions={actions}
+            access={access.access}
+            accessError={access.error}
+            onRetryAccess={access.reload}
+          />
+        }
       />
+    </>
+  )
+  return (
+    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+      {refreshError && (
+        <div
+          role="alert"
+          className="border-b border-border/50 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+        >
+          {refreshError}
+        </div>
+      )}
+      {activeWorktree && repo ? (
+        <PullRequestActionScope key={`actions:${stableReviewKey}`} model={model}>
+          {renderTop}
+        </PullRequestActionScope>
+      ) : (
+        renderTop(null)
+      )}
       <PullRequestDescriptionSection
         key={`desc:${stableReviewKey}`}
         repo={repo}

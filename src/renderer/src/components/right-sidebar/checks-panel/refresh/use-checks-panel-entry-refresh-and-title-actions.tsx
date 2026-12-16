@@ -207,9 +207,15 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     prevChecksRef
   ])
 
-  const refreshHostedReviewAfterMutation = useCallback(async () => {
+  // Resolves false when the post-write card read failed, so a caller can retry the read alone.
+  const refreshHostedReviewAfterMutation = useCallback(async (): Promise<boolean> => {
     if (!repo || !branch) {
-      return
+      return false
+    }
+    let read = true
+    const failedRead = () => {
+      read = false
+      return null
     }
     // The read must start after the write rather than join an older poll; its failure is not the write's.
     // Details read the panel's live model, so a write that settles after a repo/link switch must not reuse its MR number.
@@ -229,7 +235,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         linkedBitbucketPR,
         linkedAzureDevOpsPR,
         linkedGiteaPR
-      }).catch(() => null)
+      }).catch(failedRead)
       const refreshedGitLabReview =
         refreshedReview?.provider === 'gitlab' ? refreshedReview : activeGitLabReview
       if (refreshedGitLabReview) {
@@ -242,7 +248,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           isRequestCurrent
         })
       }
-      return
+      return read
     }
     const refreshedPR = await fetchPRForBranch(repo.path, branch, {
       force: true,
@@ -266,7 +272,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
       linkedGiteaPR
-    }).catch(() => null)
+    }).catch(failedRead)
+    return read
   }, [
     activeGitLabReview,
     activeReview?.provider,

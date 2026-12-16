@@ -62,7 +62,7 @@ export function useHostedReviewActionModel({
   githubPR?: PRInfo | null
   repo: Repo
   worktree: Worktree
-  onRefreshReview: () => Promise<void>
+  onRefreshReview: () => Promise<boolean | void>
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()

@@ -1,12 +1,5 @@
 import React from 'react'
-import {
-  Check,
-  ChevronDown,
-  CircleDot,
-  GitMerge,
-  GitPullRequestArrow,
-  LoaderCircle
-} from 'lucide-react'
+import { Check, ChevronDown, GitMerge, GitPullRequestArrow, LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -55,7 +48,8 @@ export function usePullRequestHeaderActions(props: {
   const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
   const t = useTranslate()
   const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
-  const menuDisabled = actions.merging || actions.stateUpdating !== null
+  const menuDisabled =
+    actions.merging || actions.stateUpdating !== null || actions.statusPending !== null
   const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
   const { isGitLab, readying, stateUpdating, actionError } = actions
   if (review.state !== 'open') {
@@ -72,14 +66,8 @@ export function usePullRequestHeaderActions(props: {
         actionError
       }
     }
+    // Close, reopen and draft live in the Status row, so the overflow menu doesn't repeat them.
     if (review.state === 'closed') {
-      const reopenLabel =
-        stateUpdating === 'open'
-          ? t('auto.components.right.sidebar.HostedReviewActions.6645ac7dd1', 'Reopening...')
-          : t('auto.components.right.sidebar.HostedReviewActions.3ce211ece6', 'Reopen {{value0}}', {
-              value0: actions.shortLabel
-            })
-      const ReopenIcon = stateUpdating === 'open' ? LoaderCircle : CircleDot
       return {
         inlineActions: hideDeleteWorkspace ? null : (
           <MergedReviewActions
@@ -88,12 +76,7 @@ export function usePullRequestHeaderActions(props: {
             onDeleteWorktree={actions.handleDeleteWorktree}
           />
         ),
-        overflowAction: {
-          label: reopenLabel,
-          disabled: stateUpdating !== null,
-          icon: <ReopenIcon className={cn(stateUpdating === 'open' && 'animate-spin')} />,
-          onSelect: () => void actions.handleReopenReview()
-        },
+        overflowAction: null,
         actionError
       }
     }
@@ -104,7 +87,7 @@ export function usePullRequestHeaderActions(props: {
       const readyLabel = readying
         ? t('auto.components.right.sidebar.HostedReviewActions.markingReady', 'Marking ready...')
         : t('pullRequestSidebar.readyForReview', 'Ready for review')
-      const readyDis = readying || stateUpdating !== null
+      const readyDis = readying || stateUpdating !== null || actions.statusPending !== null
       const ReadyIcon = readying ? LoaderCircle : isGitLab ? GitMerge : GitPullRequestArrow
       const readyBtn = (
         <Button
@@ -118,18 +101,7 @@ export function usePullRequestHeaderActions(props: {
           {readyLabel}
         </Button>
       )
-      return {
-        inlineActions: aiButton ?? readyBtn,
-        overflowAction: aiButton
-          ? {
-              label: readyLabel,
-              disabled: readyDis,
-              icon: <ReadyIcon className={cn(readying && 'animate-spin')} />,
-              onSelect: () => void actions.handleMarkReadyForReview()
-            }
-          : null,
-        actionError
-      }
+      return { inlineActions: aiButton ?? readyBtn, overflowAction: null, actionError }
     }
     return { inlineActions: null, overflowAction: null, actionError }
   }

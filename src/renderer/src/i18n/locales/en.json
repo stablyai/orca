@@ -35548,6 +35548,14 @@
     "submitComment": "Submit comment",
     "resolvedBy": "Resolved · {{author}}",
     "botTag": "bot",
-    "writeReply": "Write a reply…"
+    "writeReply": "Write a reply…",
+    "statusLabel": "Status",
+    "statusDraft": "Draft",
+    "statusClosed": "Closed",
+    "statusMerged": "Merged",
+    "closeReview": "Close {{review}}",
+    "reopenReview": "Reopen {{review}}",
+    "statusChangeFailed": "Couldn't change status",
+    "statusRefreshFailed": "Couldn't refresh status"
   }
 }
