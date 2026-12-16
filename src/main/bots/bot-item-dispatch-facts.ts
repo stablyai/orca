@@ -19,11 +19,11 @@ export function dispatchItemUid(db: OrchestrationDb, dispatchId: string): string
   return ref?.startsWith(ORIGIN_PREFIX) ? ref.slice(ORIGIN_PREFIX.length) : null
 }
 
-/** A Dispatch and the ones it follows up, newest first. */
-export function lineageAncestors(db: OrchestrationDb, dispatchId: string): string[] {
+/** A Dispatch and the ones it follows up, newest first; `limit` caps a walk that only needs a few. */
+export function lineageAncestors(db: OrchestrationDb, dispatchId: string, limit = 100): string[] {
   const seen: string[] = []
   let id: string | null = dispatchId
-  while (id && !seen.includes(id) && seen.length < 100) {
+  while (id && !seen.includes(id) && seen.length < limit) {
     seen.push(id)
     id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
   }

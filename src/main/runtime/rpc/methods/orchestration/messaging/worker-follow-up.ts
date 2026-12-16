@@ -86,13 +86,14 @@ export function splitForItem<P extends { item?: string; files?: string[] }>(
   return { forItem, params: { ...params, item: undefined } }
 }
 
-/** `send --to dispatch: --item`: only a finished worker's follow-up takes work for an item; a working
- *  worker's report would answer for both. Refused before anything is sent. */
+/** `send --to dispatch: --item` to a finished worker starts its follow-up for the item (a working worker
+ *  takes the mail as usual). A worker on another computer, or one another send just gave work, is
+ *  refused before anything is sent. */
 export function assertFollowUpForItem(forItem: string | undefined, followsUp: boolean): void {
   if (forItem !== undefined && !followsUp) {
     throw new OrchestrationError(
       'invalid_argument',
-      "--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start one with `orchestration worker-start --item <n>`. Nothing was sent.",
+      "--item can't go to a worker on another computer, or to one another send just gave work. Wait for its report, or start one with `orchestration worker-start --item <n>`. Nothing was sent.",
       { effectsApplied: false }
     )
   }

@@ -79,8 +79,16 @@ export function sentSessionRequestRouting(
   })
   return {
     capture,
-    planFollowUp: (id: string) =>
-      !capture && preliminary?.id === id ? preliminary.result : plan(id)
+    // The reachability check already planned this worker. Reuse that for the send's first look only:
+    // `--item` looks again after its lookup, and the worker may have settled.
+    planFollowUp: (id: string) => {
+      if (!capture && preliminary?.id === id) {
+        const result = preliminary.result
+        preliminary = undefined
+        return result
+      }
+      return plan(id)
+    }
   }
 }
 
