@@ -1,3 +1,4 @@
+import { MobileNativeChatImageRowContext } from '../message-actions/mobile-native-chat-row-overlays'
 import {
   sameNativeChatTurnDiff,
   type NativeChatTurnDiff
@@ -86,7 +87,9 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
         testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}
       >
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
-          <MobileNativeChatMessage {...props} />
+          <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
+            <MobileNativeChatMessage {...props} />
+          </MobileNativeChatImageRowContext.Provider>
         </MobileNativeChatQuietTurnContext.Provider>
       </View>
       {turnDiff ? <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} /> : null}
