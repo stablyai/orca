@@ -24,14 +24,35 @@ function rememberTurnEnd(sessionId: string, endedAt: number): void {
 }
 
 /** The turn's window starts just after the chat's previous turn ended, so no response counts twice;
- *  the live meters start empty, so never before they did. */
-async function turnStart(runtime: OrcaRuntimeService, sessionId: string): Promise<number> {
-  const remembered =
-    lastTurnEndedAt.get(sessionId) ??
+ *  the live meters start empty, so never before they did. A chat not in memory reads its rows. */
+async function turnStart(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  remembered: number | undefined
+): Promise<number> {
+  const previous =
+    remembered ??
     (await orchestrationReader()
       .read(runtime.getOrchestrationDb(), 'botTurnLastEndedAt', { sessionId })
       .catch(() => null))
-  return Math.max(CHAT_RESPONSE_LEDGER_STARTED_AT, (remembered ?? -Infinity) + 1)
+  return Math.max(CHAT_RESPONSE_LEDGER_STARTED_AT, (previous ?? -Infinity) + 1)
+}
+
+const WRITE_RETRY_MS = 5_000
+
+/** A write that fails (a busy database) is tried once more, so the turn is not lost. */
+function writeTurn(runtime: OrcaRuntimeService, turn: Parameters<typeof writeBotTurnUsage>[1]) {
+  try {
+    writeBotTurnUsage(runtime.getOrchestrationDb(), turn)
+  } catch {
+    setTimeout(() => {
+      try {
+        writeBotTurnUsage(runtime.getOrchestrationDb(), turn)
+      } catch (error) {
+        console.warn('[bots] could not record a bot turn usage', error)
+      }
+    }, WRITE_RETRY_MS).unref?.()
+  }
 }
 
 /** A bot automation's run in a chat made for it counts as the run's, not the bot chat's, so never
@@ -64,12 +85,10 @@ export async function recordBotTurnUsage(
     return
   }
   const endedAt = Date.now()
-  const known = lastTurnEndedAt.get(sessionId)
+  // Read before this turn's end replaces it, then set before awaiting, so the next turn starts here.
+  const remembered = lastTurnEndedAt.get(sessionId)
   rememberTurnEnd(sessionId, endedAt)
-  const from =
-    known === undefined
-      ? await turnStart(runtime, sessionId)
-      : Math.max(CHAT_RESPONSE_LEDGER_STARTED_AT, known + 1)
+  const from = await turnStart(runtime, sessionId, remembered)
   if (runOwnsChat(runtime, record, from)) {
     return
   }
@@ -77,7 +96,7 @@ export async function recordBotTurnUsage(
   // The provider session this turn ran on was known before the turn, so its prompt may be cached;
   // a session the provider made fresh in this turn (a new chat, or a replacement) is a first turn.
   const session = record.providerHandleChain.at(-1)
-  writeBotTurnUsage(runtime.getOrchestrationDb(), {
+  writeTurn(runtime, {
     sessionId,
     turnId,
     botId: bot.id,
