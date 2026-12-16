@@ -1,3 +1,4 @@
+import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -107,7 +108,8 @@ export class CodexAccountIdentity {
 
   // Resolve the system default live from ~/.codex rather than stored managed-account identity.
   async resolveSystemDefault(
-    usesProviderAuth: boolean
+    usesProviderAuth: boolean,
+    networkProxySettings?: NetworkProxySettings
   ): Promise<CodexSystemDefaultIdentity | undefined> {
     let contents: string
     try {
@@ -117,7 +119,7 @@ export class CodexAccountIdentity {
       if (code === 'ENOENT' || code === 'ENOTDIR') {
         if (!usesProviderAuth && !this.hasEnvApiKey()) {
           const { readKeyringAuthKind } = await import('./codex-keyring-account')
-          const kind = await readKeyringAuthKind(join(homedir(), '.codex'))
+          const kind = await readKeyringAuthKind(join(homedir(), '.codex'), networkProxySettings)
           return kind === undefined ? undefined : this.systemDefaultIdentity(kind !== 'none', kind)
         }
         return this.systemDefaultIdentity(false, 'api-key')

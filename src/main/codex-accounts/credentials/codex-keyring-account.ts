@@ -1,3 +1,4 @@
+import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
 import { classifyCodexAccountRead } from '../../codex/structured/catalog/codex-models-cache-freshness'
@@ -13,7 +14,10 @@ type AuthKind = CodexSystemDefaultIdentity['authKind'] | undefined
 const ACCOUNT_TIMEOUT_MS = 5000
 const pending = new Map<string, Promise<AuthKind>>()
 
-export async function readKeyringAuthKind(home: string): Promise<AuthKind> {
+export async function readKeyringAuthKind(
+  home: string,
+  networkProxySettings?: NetworkProxySettings
+): Promise<AuthKind> {
   const usesKeyring = await systemDefaultUsesKeyring(home)
   if (!usesKeyring) {
     return usesKeyring === undefined ? undefined : 'none'
@@ -27,7 +31,7 @@ export async function readKeyringAuthKind(home: string): Promise<AuthKind> {
   const probe = withCodexHomeProcessLock(key, async (): Promise<AuthKind> => {
     signal.throwIfAborted()
     const reply = await runCodexAppServerProbe(
-      { codexHomePath: home, signal, rpcTimeoutMs: ACCOUNT_TIMEOUT_MS },
+      { codexHomePath: home, networkProxySettings, signal, rpcTimeoutMs: ACCOUNT_TIMEOUT_MS },
       (ctx) =>
         runCodexAppServerRequest({
           ...ctx,

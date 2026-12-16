@@ -56,12 +56,7 @@ export class CodexAccountSelection {
   async list(): Promise<CodexRateLimitAccountsState> {
     this.normalizeActiveSelection()
     this.adoptManagedHomeIdentities()
-    const roster = await this.snapshot()
-    // Fail the refresh so clients retain their roster. Post-mutation snapshots must still report success.
-    if (roster.activeAccountId === null && !roster.systemDefault) {
-      throw new Error('Could not verify the system Codex login')
-    }
-    return roster
+    return this.snapshot()
   }
 
   async snapshot(): Promise<CodexRateLimitAccountsState> {
