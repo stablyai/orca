@@ -10,7 +10,7 @@ import { getKeybindingDefinition } from '../../../../shared/keybindings/definiti
 import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { useAppStore } from '../../store/index'
 import { translate } from '@/i18n/i18n'
-import { localizedKeybindingTitle } from '@/components/settings/shortcuts/keybinding-title-copy'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const STORAGE_PREFIX = 'orca.terminalShortcutCapturedNotice.'
 const NOTICE_DURATION_MS = 20_000
@@ -63,6 +63,20 @@ export function showTerminalShortcutCaptureNotification({
     getEffectiveKeybindingsForAction(actionId, platform, keybindings),
     platform
   )
+  // Shortcut titles load with the first notice; a once-per-action toast never reloads the app.
+  void loadChunkWithRetry(() => import('@/components/settings/shortcuts/keybinding-title-copy'), {
+    reloadKey: 'keybinding-title-copy',
+    canRecover: () => false
+  })
+    .then(({ localizedKeybindingTitle }) =>
+      showNotice(`${localizedKeybindingTitle(definition)} (${bindingLabel})`)
+    )
+    .catch((error: unknown) => {
+      console.error('Failed to show the terminal shortcut notice:', error)
+    })
+}
+
+function showNotice(description: string): void {
   // Keep this longer-lived toast compact while showing shortcut and edit path.
   toast.message(
     translate(
@@ -70,7 +84,7 @@ export function showTerminalShortcutCaptureNotification({
       'Terminal shortcut handled'
     ),
     {
-      description: `${localizedKeybindingTitle(definition)} (${bindingLabel})`,
+      description,
       // Allow reading time for one-time shortcut rebinding without making the toast persistent.
       duration: NOTICE_DURATION_MS,
       dismissible: true,

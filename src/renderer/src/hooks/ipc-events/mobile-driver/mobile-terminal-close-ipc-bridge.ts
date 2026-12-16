@@ -6,8 +6,7 @@ import { createRuntimeFilePositionQueue } from './runtime-file-position'
 import { applyClosedTerminalLeafNotice } from '@/components/terminal-pane/layout/close/closed-terminal-leaf-notice'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
-import { createProjectMovePauseFollower } from '@/components/sidebar/workspace-actions/sleep/project-move-pause-follower'
+import { createLazyEventBridge } from '../lazy-event-bridge'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
@@ -219,19 +218,40 @@ export function registerMobileAndTerminalCloseIpcBridge(
   }
 
   // A sleep main runs, from this window or a phone: the window hides the workspace and its panes.
-  if (window.api.ui.onProjectMovePause && window.api.ui.respondProjectMovePause) {
-    const movePause = createProjectMovePauseFollower(window.api.ui.respondProjectMovePause)
+  // Followers load on the first sleep; pause requests and sleep notices share one ordered queue.
+  const pausesProjectMoves = Boolean(
+    window.api.ui.onProjectMovePause && window.api.ui.respondProjectMovePause
+  )
+  const sleep = createLazyEventBridge(async () => {
+    const respond = window.api.ui.respondProjectMovePause
+    if (pausesProjectMoves && respond) {
+      const { createProjectMovePauseFollower } =
+        await import('@/components/sidebar/workspace-actions/sleep/project-move-pause-follower')
+      return createProjectMovePauseFollower(respond)
+    }
+    const { followWorkspaceSleep } =
+      await import('@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower')
+    return { request: null, follow: followWorkspaceSleep }
+  }, 'workspace-sleep-follower')
+  if (pausesProjectMoves && window.api.ui.onProjectMovePause) {
     unsubs.push(
-      window.api.ui.onProjectMovePause((request) => {
-        void movePause.request(request).catch((error: unknown) => {
-          console.warn('[project-move-pause] renderer reply failed', error)
+      window.api.ui.onProjectMovePause(
+        sleep.bind((movePause, request) => {
+          void movePause.request?.(request).catch((error: unknown) => {
+            console.warn('[project-move-pause] renderer reply failed', error)
+          })
         })
-      })
+      )
     )
-    unsubs.push(window.api.ui.onWorkspaceSleep(movePause.follow))
-  } else {
-    unsubs.push(window.api.ui.onWorkspaceSleep(followWorkspaceSleep))
   }
+  unsubs.push(
+    window.api.ui.onWorkspaceSleep(
+      sleep.bind((follower, notice) => {
+        void follower.follow(notice)
+      })
+    ),
+    sleep.dispose
+  )
 
   unsubs.push(
     window.api.ui.onResumeSleepingAgents(
