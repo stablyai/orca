@@ -126,6 +126,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     slashCommand: '/login',
     installCommand: 'npm install -g @tencent-ai/codebuddy-code'
   },
+  {
+    agent: 'areal',
+    loginCommand: ['areal', 'web'],
+    installCommand: 'brew install areal-project/tap/areal'
+  },
   // `dsh web` opens the local Models & credentials UI; users can also set DEEPSEEK_API_KEY.
   {
     agent: 'dsh',
