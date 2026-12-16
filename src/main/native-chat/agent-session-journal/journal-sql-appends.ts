@@ -45,7 +45,7 @@ import type {
   JournalAutomaticSelection
 } from './journal-automatic-submission'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
-import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
+import type { JournalMailDecision } from './journal-writer-host-facts'
 import type { AgentSessionRewindRecord } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { JournalRewindCut } from './journal-domain-rewind-cut'
 import type { AgentSessionQueueBatch } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -187,7 +187,7 @@ export abstract class SqlJournalAppends {
   claimAutomaticSubmission(
     input: { clientMessageId: string; fence: number },
     capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
-    owed: (source: AgentMessageSource) => QueuedMessageOwed,
+    owed: (source: AgentMessageSource) => JournalMailDecision,
     receipt?: JournalOperationReceipt,
     admit?: JournalAutomaticAdmit,
     owedWork?: () => Promise<boolean>

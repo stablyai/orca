@@ -1,14 +1,22 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  orchestrationMailNotice,
+  type AgentMessageSource
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
-type OwedDeps = Pick<StructuredAgentSessionHostDeps, 'queuedAgentMessageOwed'>
+export type QueuedMailDeps = {
+  /** Read-only custody for an agent's queued mail; absent: always owed. */
+  queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
+  /** Only an automatic delivery may defer a routine report for a person's answer. */
+  queueHomeReport?: (sessionId: string, from: AgentMessageSource) => boolean
+}
 
 /** A mail card asks whether it is still owed when it is handed over; anything else always is, and
  *  never waits on the mail's records to be read. */
 export function queuedMessageOwed(
-  deps: OwedDeps,
+  deps: Pick<QueuedMailDeps, 'queuedAgentMessageOwed'>,
   sessionId: string,
   body: AgentJournalMessageItem
 ): (() => QueuedMessageOwed) | undefined {

@@ -36,6 +36,7 @@ export type QueuedMessageDrainDeps = {
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
+  queueHomeReport?: StructuredAgentSessionHostDeps['queueHomeReport']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
   isProviderSwitchReleased?: () => boolean
@@ -133,7 +134,12 @@ export class StructuredAgentSessionQueuedMessageDrain {
         }
         return selection
       },
-      (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
+      (source) => {
+        const owed = this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
+        return owed === 'owed' && this.deps.queueHomeReport?.(sessionId, source)
+          ? 'owed-after-person'
+          : owed
+      },
       this.deps.submissionReceipt?.(sessionId),
       admit,
       async () => {

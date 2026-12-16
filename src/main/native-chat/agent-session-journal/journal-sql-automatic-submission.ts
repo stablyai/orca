@@ -6,16 +6,15 @@ import type {
   JournalAutomaticSelection,
   JournalAutomaticSubmissionResult
 } from './journal-automatic-submission'
-import { journalMailSenderKey } from './journal-writer-host-facts'
+import { journalMailSenderKey, type JournalMailDecision } from './journal-writer-host-facts'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { SqlJournalAppends } from './journal-sql-appends'
-import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
 
 /** The host's answers a claim asks within its lane: each sender's mail custody, and its card guard. */
 export type JournalAutomaticAnswers = {
-  custody?: (source: AgentMessageSource) => QueuedMessageOwed
+  custody?: (source: AgentMessageSource) => JournalMailDecision
   admission?: JournalAutomaticAdmit
   /** Whether the chat owes work, asked only once a card picked for another agent comes next. */
   owedWork?: () => Promise<boolean>
@@ -26,7 +25,7 @@ export async function claimJournalAutomaticSubmission(
   journal: Pick<SqlJournalAppends, 'write'>,
   input: { clientMessageId: string; fence: number },
   capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
-  owed: (source: AgentMessageSource) => QueuedMessageOwed,
+  owed: (source: AgentMessageSource) => JournalMailDecision,
   receipt?: JournalOperationReceipt,
   admit?: JournalAutomaticAdmit,
   owedWork?: () => Promise<boolean>

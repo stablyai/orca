@@ -105,6 +105,8 @@ export function wireStructuredAgentSessionQueuedMessages(
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
+    queueHomeReport: (sessionId, from) =>
+      context().deps.queueHomeReport?.(sessionId, from) ?? false,
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
