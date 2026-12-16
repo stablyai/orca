@@ -16,7 +16,7 @@ import {
   localCodexGoneRunPath,
   physicalLocalCodexGoneRunPath,
   resolveLocalCodexGoneRunPath,
-  UnsupportedCodexGoneRunPath
+  isUnsupportedCodexGoneRunPath
 } from '../../codex/structured/threads/codex-gone-run-rollout'
 import SyncDatabase from '../../sqlite/sync-database'
 import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
@@ -50,7 +50,7 @@ export async function readCodexGoneRunRollout(
   try {
     const home = await physicalLocalCodexGoneRunPath(localHome)
     const config = await readConfig(home)
-    const configured = readCodexConfiguredSqliteHome(config)
+    const configured = readCodexConfiguredSqliteHome(config, { strict: true })
     const env = input.sqliteHomeEnv?.trim()
     if (!configured && (hasCodexSqliteHomeConfig(config) || (env && !localCodexGoneRunPath(env)))) {
       return { status: 'unsupported' }
@@ -70,7 +70,7 @@ export async function readCodexGoneRunRollout(
       return { status: 'absent' }
     }
     if (
-      error instanceof UnsupportedCodexGoneRunPath ||
+      isUnsupportedCodexGoneRunPath(error) ||
       error instanceof NodeFileNotRegularError ||
       isSqliteCorruption(error)
     ) {
@@ -93,7 +93,12 @@ function readIndexedRollout(dbPath: string, threadId: string): CodexGoneRunRollo
     ) {
       return { status: 'unsupported' }
     }
-    const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ? LIMIT 1').get(threadId)
+    const sql = 'SELECT rollout_path FROM threads WHERE id = ? LIMIT 1'
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('')
+    if (plan.length !== 1 || !/^SEARCH threads USING .+ \(id=\?\)$/.test(String(plan[0].detail))) {
+      return { status: 'unsupported' }
+    }
+    const row = db.prepare(sql).get(threadId)
     if (!row) {
       return { status: 'absent' }
     }

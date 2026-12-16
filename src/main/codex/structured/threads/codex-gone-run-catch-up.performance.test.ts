@@ -7,7 +7,6 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { ForeignSqliteReaderClient } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-client'
 import { handleForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-dispatch'
-import type { ForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import * as foreignReads from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { journalDomainDatabasePath } from '../../../native-chat/agent-session-journal/database/journal-host-database'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
@@ -31,19 +30,18 @@ import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-i
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
 import { CodexStructuredSessionAdapter } from '../session-lifecycle/codex-structured-session-adapter'
 
-const tails = vi.hoisted(() => {
-  const paths: string[] = []
-  return { paths, bytes: 0 }
-})
-
 vi.mock('node:fs', { spy: true })
+const tails = vi.hoisted((): { paths: string[]; bytes: number } => ({ paths: [], bytes: 0 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof files>()
   return {
     ...actual,
+    lstat: vi.fn(actual.lstat),
+    opendir: vi.fn(actual.opendir),
+    readdir: vi.fn(actual.readdir),
     async open(...args: Parameters<typeof files.open>) {
-      const handle = await actual.open(...args)
       const [path] = args
+      const handle = await actual.open(...args)
       if (typeof path === 'string' && path.endsWith('.jsonl')) {
         tails.paths.push(path)
         handle.read = new Proxy(handle.read, {
@@ -54,10 +52,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         })
       }
       return handle
-    },
-    lstat: vi.fn(actual.lstat),
-    opendir: vi.fn(actual.opendir),
-    readdir: vi.fn(actual.readdir)
+    }
   }
 })
 
@@ -67,28 +62,20 @@ const failedAt = NOW + 5_000
 const resetsAt = NOW + 60_000
 const bytesPerTail = 262_144
 
+const event = (at: number, payload: object) =>
+  JSON.stringify({ type: 'event_msg', timestamp: new Date(at).toISOString(), payload })
+
 function rollout(turnId: string): string {
   return [
     'x'.repeat(bytesPerTail),
-    JSON.stringify({
-      type: 'event_msg',
-      timestamp: new Date(NOW).toISOString(),
-      payload: {
-        type: 'token_count',
-        rate_limits: {
-          limit_id: 'codex',
-          primary: { used_percent: 100, resets_at: resetsAt / 1000 }
-        }
-      }
+    event(NOW, {
+      type: 'token_count',
+      rate_limits: { limit_id: 'codex', primary: { used_percent: 100, resets_at: resetsAt / 1000 } }
     }),
-    JSON.stringify({
-      type: 'event_msg',
-      timestamp: new Date(failedAt).toISOString(),
-      payload: {
-        type: 'task_complete',
-        turn_id: turnId,
-        error: { codex_error_info: 'usage_limit_exceeded', message: 'Quota hit' }
-      }
+    event(failedAt, {
+      type: 'task_complete',
+      turn_id: turnId,
+      error: { codex_error_info: 'usage_limit_exceeded', message: 'Quota hit' }
     })
   ].join('\n')
 }
@@ -135,19 +122,15 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
   const journalDatabase = await openTestAgentSessionDatabase(state)
   const { logger } = recordingStructuredAgentSessionLogger()
   const views = new Map<string, ReturnType<typeof agentSessionConversationView>>()
-  const oldHome = { variable: 'CODEX_HOME' as const, path: launched }
-  const launchAccount = { fence: 1, accountHome: oldHome, route: 'unknown' as const }
+  const launchAccount = {
+    fence: 1,
+    accountHome: { variable: 'CODEX_HOME', path: launched },
+    route: 'unknown'
+  } as const
   const seed = async (n: number, kind: 'normal' | 'idle' | 'helper' | 'command' | 'invalid') => {
-    const base = record({
-      chain: [
-        codexProviderHandleLink({
-          threadId: kind === 'invalid' ? 'invalid' : id(n),
-          fence: 1,
-          resumed: false,
-          observedAt: NOW
-        })
-      ]
-    })
+    const threadId = kind === 'invalid' ? 'invalid' : id(n)
+    const link = codexProviderHandleLink({ threadId, fence: 1, resumed: false, observedAt: NOW })
+    const base = record({ chain: [link] })
     const sessionId = `chat-${n}`
     const saved = {
       ...base,
@@ -181,25 +164,22 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
       view,
       { acquisition: true }
     )
+    const appendTurn = (turnId: string, helper = false) =>
+      session.journal.appendItem(
+        { provider: 'orca', clientMessageId: turnId },
+        { kind: 'turn', turnId, state: 'running', startedAt: NOW + Number(helper) },
+        {
+          fence: 1,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+          ...(helper ? { agentId: 'helper' } : {})
+        }
+      )
     try {
       if (kind !== 'idle' && kind !== 'helper') {
-        await session.journal.appendItem(
-          { provider: 'orca', clientMessageId: 'root' },
-          {
-            kind: 'turn',
-            turnId: kind === 'command' ? 'compact:command' : `turn-${n}`,
-            state: 'running',
-            startedAt: NOW
-          },
-          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-        )
+        await appendTurn(kind === 'command' ? 'compact:command' : `turn-${n}`)
       }
       if (n === 5_001 || kind === 'helper') {
-        await session.journal.appendItem(
-          { provider: 'orca', clientMessageId: 'helper' },
-          { kind: 'turn', turnId: 'helper', state: 'running', startedAt: NOW + 1 },
-          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE, agentId: 'helper' }
-        )
+        await appendTurn('helper', true)
       }
     } finally {
       await session.journal.close()
@@ -240,31 +220,23 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
     sessions: new Map(),
     serialize: (_id, work) => work(),
     reconcileLeases: async () => true,
-    onRecovered: (sessionId) => {
-      recovered.push(sessionId)
-    },
+    onRecovered: (sessionId) => void recovered.push(sessionId),
     logger
   })
-  const requests: Extract<ForeignSqliteReaderRequest, { kind: 'codexGoneRunRollout' }>[] = []
-  const worker = inProcessWorker<ForeignSqliteReaderRequest>((request) => {
-    if (request.kind === 'codexGoneRunRollout') {
-      requests.push(request)
-    }
-    return handleForeignSqliteReaderRequest(request)
-  })
+  const worker = inProcessWorker(handleForeignSqliteReaderRequest)
   const client = new ForeignSqliteReaderClient({ workerFactory: worker.factory })
   const listings = [
-    vi.spyOn(fs, 'readdir'),
-    vi.spyOn(fs, 'readdirSync'),
-    vi.spyOn(fs, 'opendir'),
-    vi.spyOn(fs, 'opendirSync'),
-    vi.spyOn(files, 'readdir'),
-    vi.spyOn(files, 'opendir')
+    vi.mocked(fs.readdir),
+    vi.mocked(fs.readdirSync),
+    vi.mocked(fs.opendir),
+    vi.mocked(fs.opendirSync),
+    vi.mocked(files.readdir),
+    vi.mocked(files.opendir)
   ]
   const scanner = vi.spyOn(discovery, 'resolveSessionFilePath')
   const seek = vi.spyOn(SyncDatabase.prototype, 'prepare')
-  const entries = vi.spyOn(files, 'lstat')
-  using _read = vi
+  const entries = vi.mocked(files.lstat)
+  using read = vi
     .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
     .mockImplementation((codexHomePath, _env, threadId) =>
       client.readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv: null, threadId })
@@ -279,10 +251,7 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
   vi.useFakeTimers({ toFake: ['Date'] })
   try {
     await recovery.recoverNow(roots)
-    expect(listingCount()).toBe(0)
-    expect(scanner).not.toHaveBeenCalled()
-    expect(requests).toHaveLength(40)
-    expect(seeks()).toBe(40)
+    expect([listingCount(), read.mock.calls.length, seeks()]).toEqual([0, 40, 40])
     expect(tails.bytes).toBe(10 * bytesPerTail)
     expect(tails.paths.toSorted()).toEqual(
       roots.map((_, i) => join(system, 'sessions', suffix(5_001 + i)))
@@ -299,14 +268,12 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
 
     const physicalProbes = entries.mock.calls.length
     await recovery.recoverNow(roots)
-    expect(requests).toHaveLength(40)
+    expect(read.mock.calls).toHaveLength(40)
     expect(entries.mock.calls).toHaveLength(physicalProbes)
     expect(recovered.toSorted()).toEqual(roots)
 
     await recovery.recoverNow([miss, ...skipped])
-    expect(requests).toHaveLength(44)
-    expect(seeks()).toBe(44)
-    expect(listingCount()).toBe(0)
+    expect([listingCount(), read.mock.calls.length, seeks()]).toEqual([0, 44, 44])
     expect(scanner).not.toHaveBeenCalled()
     expect(tails.paths).toHaveLength(10)
     expect(tails.bytes).toBe(10 * bytesPerTail)

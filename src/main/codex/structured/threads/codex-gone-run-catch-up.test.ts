@@ -61,7 +61,9 @@ const rollout = `${token}\n${end('root')}`
 
 let temp: string
 let home: string
-const closeJournals: (() => Promise<void>)[] = []
+let closeJournal: (() => Promise<void>) | undefined
+const lookup = (sqliteHomeEnv: string | null = null, id = threadId) =>
+  readCodexGoneRunRollout({ codexHomePath: home, sqliteHomeEnv, threadId: id })
 beforeEach(() => {
   temp = mkdtempSync(join(tmpdir(), 'orca-codex-gone-'))
   home = join(temp, 'provider')
@@ -78,9 +80,8 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
-  for (const close of closeJournals.splice(0)) {
-    await close()
-  }
+  await closeJournal?.()
+  closeJournal = undefined
   await closeTestAgentSessionDatabase(join(temp, 'journal'))
   rmSync(temp, { recursive: true, force: true })
 })
@@ -91,37 +92,37 @@ function writeRollout(suffix: string, text = rollout, sessions = join(home, 'ses
   writeFileSync(path, text)
 }
 
-function createDb(directory: string, path: string | null, pk = true): SyncDatabase {
+function createDb(directory: string, path: string | null, key = 'PRIMARY KEY(id)') {
   mkdirSync(directory, { recursive: true })
   const db = new SyncDatabase(join(directory, 'state_5.sqlite'))
-  db.exec(`CREATE TABLE threads (id TEXT ${pk ? 'PRIMARY KEY' : ''}, rollout_path TEXT)`)
+  db.exec(`CREATE TABLE threads (id TEXT, rollout_path TEXT${key ? `, ${key}` : ''})`)
   db.prepare('INSERT INTO threads VALUES (?, ?)').run(threadId, path)
   return db
 }
+
+const makeLink = (codexRolloutSuffix?: string) =>
+  codexProviderHandleLink({
+    threadId,
+    fence: 1,
+    resumed: false,
+    observedAt: NOW,
+    codexRolloutSuffix
+  })
 
 async function runningRoot(suffix?: string) {
   const journalDatabase = await openTestAgentSessionDatabase(join(temp, 'journal'))
   const { logger } = recordingStructuredAgentSessionLogger()
   const view = agentSessionConversationView({
-    ...record({
-      chain: [
-        codexProviderHandleLink({
-          threadId,
-          fence: 1,
-          resumed: false,
-          observedAt: NOW,
-          ...(suffix === undefined ? {} : { codexRolloutSuffix: suffix })
-        })
-      ]
-    }),
+    ...record({ chain: [makeLink(suffix)] }),
     accountHome: { variable: 'CODEX_HOME', path: home }
   })
-  const {
-    session: { journal }
-  } = await openStructuredAgentSessionConversationJournal({ journalDatabase, logger }, view, {
-    acquisition: true
-  })
-  closeJournals.push(() => journal.close())
+  const { session } = await openStructuredAgentSessionConversationJournal(
+    { journalDatabase, logger },
+    view,
+    { acquisition: true }
+  )
+  const { journal } = session
+  closeJournal = () => journal.close()
   const turn = await journal.appendItem(
     { provider: 'orca', clientMessageId: 'root' },
     { kind: 'turn', turnId: 'root', state: 'running', startedAt: NOW },
@@ -137,13 +138,8 @@ it('matches the saved turn end and epoch, with timestamp fallback limited to ind
   expect(findMatchedUsageLimitEnd(`partial\n${rollout}`, 'root', NOW, false)).toEqual(failure)
   expect(findMatchedUsageLimitEnd(token, 'root', NOW)).toBeNull()
   expect(findMatchedUsageLimitEnd(rollout, 'different', NOW)).toBeNull()
-  expect(
-    findMatchedUsageLimitEnd(
-      `${rollout}\n${row({ type: 'task_started' }, failedAt + 1)}`,
-      'root',
-      NOW
-    )
-  ).toBeNull()
+  const newerStart = row({ type: 'task_started' }, failedAt + 1)
+  expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root', NOW)).toBeNull()
   expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', NOW)).toEqual(failure)
   expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', NOW, false)).toBeNull()
   expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', 0)).toBeNull()
@@ -151,23 +147,13 @@ it('matches the saved turn end and epoch, with timestamp fallback limited to ind
 
 it('keeps only a validated relative suffix through provider link storage', () => {
   const extended = `\\\\?\\C:\\foreign\\sessions\\${replacement.replaceAll('/', '\\')}`
-  const suffix = extractCodexDatedPlainRolloutSuffix(extended, threadId.toUpperCase())
-  expect(suffix).toBe(replacement)
-  const link = codexProviderHandleLink({
-    threadId,
-    fence: 1,
-    resumed: false,
-    observedAt: NOW,
-    codexRolloutSuffix: suffix!
-  })
+  expect(extractCodexDatedPlainRolloutSuffix(extended, threadId.toUpperCase())).toBe(replacement)
+  const link = makeLink(replacement)
   const stored = encodePersistedAgentSessionProviderHandleChain([link])
-  expect(
-    decodePersistedAgentSessionProviderHandleChain(JSON.parse(JSON.stringify(stored)))
-  ).toEqual([link])
-  expect(
-    decodePersistedAgentSessionProviderHandleChain([{ ...stored[0], codexRolloutSuffix: 99 }])?.[0]
-      ?.handle.nativeId
-  ).toBe(threadId)
+  const decode = decodePersistedAgentSessionProviderHandleChain
+  expect(decode(JSON.parse(JSON.stringify(stored)))).toEqual([link])
+  const invalid = [{ ...stored[0], codexRolloutSuffix: 99 }]
+  expect(decode(invalid)?.[0]?.handle.nativeId).toBe(threadId)
   for (const path of [
     `//wsl.localhost/Ubuntu/sessions/${hint}`,
     `\\\\server\\share\\sessions/${hint}`,
@@ -181,55 +167,52 @@ it('keeps only a validated relative suffix through provider link storage', () =>
     `/sessions/${hint}/more`,
     `/sessions/${hint}:`,
     `/sessions/${hint}\0`,
-    `/${'z'.repeat(4096)}/sessions/${hint}`
+    `/${'z'.repeat(4096)}/sessions/${hint}`,
+    `/sessions/2023/11/14/rollout-${'é'.repeat(110)}-${threadId}.jsonl`
   ]) {
     expect(extractCodexDatedPlainRolloutSuffix(path, threadId)).toBeUndefined()
   }
 })
 
 it('uses relative sqlite_home ahead of env and rejects invalid homes, schemas and rows', async () => {
-  createDb(join(temp, 'shared'), `/previous/sessions/${replacement}`).close()
+  const shared = join(temp, 'shared')
+  createDb(shared, `/previous/sessions/${replacement}`).close()
   const config = join(home, 'config.toml')
-  const lookup = (sqliteHomeEnv: string | null = null) =>
-    readCodexGoneRunRollout({ codexHomePath: home, sqliteHomeEnv, threadId })
-  writeFileSync(config, 'sqlite_home = "../shared"\n')
-  await expect(lookup('relative-env')).resolves.toEqual({ status: 'found', suffix: replacement })
-  writeFileSync(config, 'sqlite_home = false\n')
-  await expect(lookup(join(temp, 'shared'))).resolves.toEqual({ status: 'unsupported' })
+  const found = { status: 'found', suffix: replacement }
+  writeFileSync(config, 'sqlite_home = "../shared" # local store')
+  expect(await lookup('relative-env')).toEqual(found)
+  for (const value of ['false', '"../shared" trailing_junk']) {
+    writeFileSync(config, `sqlite_home = ${value}`)
+    expect((await lookup(shared)).status).toBe('unsupported')
+  }
   writeFileSync(config, Buffer.alloc(4 * 1024 * 1024 + 1))
-  await expect(lookup(join(temp, 'shared'))).resolves.toEqual({ status: 'unavailable' })
+  expect((await lookup(shared)).status).toBe('unavailable')
   rmSync(config)
-  await expect(lookup('relative-env')).resolves.toEqual({ status: 'unsupported' })
-  await expect(lookup(join(temp, 'shared'))).resolves.toEqual({
-    status: 'found',
-    suffix: replacement
-  })
-  await expect(lookup()).resolves.toEqual({ status: 'absent' })
-  createDb(join(temp, 'bad-schema'), `/sessions/${hint}`, false).close()
-  createDb(join(temp, 'null'), null).close()
-  await expect(lookup(join(temp, 'bad-schema'))).resolves.toEqual({ status: 'unsupported' })
-  await expect(lookup(join(temp, 'null'))).resolves.toEqual({ status: 'unsupported' })
-  await expect(
-    readCodexGoneRunRollout({
-      codexHomePath: home,
-      sqliteHomeEnv: join(temp, 'shared'),
-      threadId: replacementId
-    })
-  ).resolves.toEqual({ status: 'absent' })
+  expect((await lookup('relative-env')).status).toBe('unsupported')
+  expect(await lookup(shared)).toEqual(found)
+  expect((await lookup()).status).toBe('absent')
+  for (const [key, path] of [
+    ['', `/sessions/${hint}`],
+    ['PRIMARY KEY(id)', null],
+    ['PRIMARY KEY(id COLLATE NOCASE)', `/sessions/${hint}`]
+  ] as const) {
+    const invalid = join(temp, key || 'no-pk')
+    createDb(invalid, path, key).close()
+    expect((await lookup(invalid)).status).toBe('unsupported')
+  }
+  expect((await lookup(shared, replacementId)).status).toBe('absent')
 })
 
 it.skipIf(process.platform === 'win32')(
   'rejects a FIFO config and a chained nonlocal symlink',
   async () => {
     const config = join(home, 'config.toml')
-    const lookup = () =>
-      readCodexGoneRunRollout({ codexHomePath: home, sqliteHomeEnv: null, threadId })
     execFileSync('mkfifo', [config])
-    await expect(lookup()).resolves.toEqual({ status: 'unsupported' })
+    expect((await lookup()).status).toBe('unsupported')
     rmSync(config)
     symlinkSync('//wsl.localhost/Ubuntu/config.toml', join(home, 'indirect'))
     symlinkSync('indirect', config)
-    await expect(lookup()).resolves.toEqual({ status: 'unsupported' })
+    expect((await lookup()).status).toBe('unsupported')
   }
 )
 
@@ -315,11 +298,8 @@ it('keeps a coalesced worker request alive when one caller cancels', async (test
     await release.promise
     return { id: request.id, ok: true, value: { status: 'found', suffix: replacement } }
   })
-  const worker = inProcessWorker(read)
-  const client = new ForeignSqliteReaderClient({ workerFactory: worker.factory })
-  test.onTestFinished(async () => {
-    client.dispose()
-  })
+  const client = new ForeignSqliteReaderClient({ workerFactory: inProcessWorker(read).factory })
+  test.onTestFinished(() => client.dispose())
   vi.mocked(foreignReads.readCodexGoneRunRolloutFromWorker).mockImplementation(
     (codexHomePath, sqliteHomeEnv, threadId) =>
       client.readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv, threadId })
@@ -338,26 +318,23 @@ it('keeps a coalesced worker request alive when one caller cancels', async (test
 
 it('maps a queued deadline and a crashed worker to unavailable', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const worker = inProcessWorker<ForeignSqliteReaderRequest>((request) => ({
-    id: request.id,
+  const worker = inProcessWorker<ForeignSqliteReaderRequest>(({ id }) => ({
+    id,
     ok: true,
     value: { status: 'absent' }
   }))
   worker.controls.hangsOn = () => true
-  const client = new ForeignSqliteReaderClient({
-    workerFactory: worker.factory,
-    log: () => {}
-  })
+  const client = new ForeignSqliteReaderClient({ workerFactory: worker.factory, log: () => {} })
   try {
     const query = { codexHomePath: home, sqliteHomeEnv: null, threadId }
     const blocked = client.readCodexGoneRunRollout(query)
     const queued = client.readCodexGoneRunRollout({ ...query, threadId: replacementId })
     await vi.advanceTimersByTimeAsync(2_000)
-    await expect(blocked).resolves.toEqual({ status: 'unavailable' })
-    await expect(queued).resolves.toEqual({ status: 'unavailable' })
+    const unavailable = { status: 'unavailable' }
+    expect(await Promise.all([blocked, queued])).toEqual([unavailable, unavailable])
     worker.controls.hangsOn = () => false
     worker.controls.crashesOn = () => true
-    await expect(client.readCodexGoneRunRollout(query)).resolves.toEqual({ status: 'unavailable' })
+    await expect(client.readCodexGoneRunRollout(query)).resolves.toEqual(unavailable)
   } finally {
     client.dispose()
   }
@@ -366,18 +343,11 @@ it('maps a queued deadline and a crashed worker to unavailable', async () => {
 it('closes a file that opens after the caller aborts without settling the turn', async () => {
   const { input, journal } = await runningRoot(hint)
   writeRollout(hint)
-  const handle = await process
-    .getBuiltinModule('node:fs/promises')
-    .open(join(home, 'sessions', hint))
+  const handle = await files.open(join(home, 'sessions', hint))
   const started = Promise.withResolvers<void>()
   const late = Promise.withResolvers<typeof handle>()
-  const closed = Promise.withResolvers<void>()
-  const close = handle.close.bind(handle)
-  using _handle = vi.spyOn(handle, 'close').mockImplementation(async () => {
-    await close()
-    closed.resolve()
-  })
-  using _open = vi.spyOn(files, 'open').mockImplementationOnce(async () => {
+  using close = vi.spyOn(handle, 'close')
+  vi.mocked(files.open).mockImplementationOnce(() => {
     started.resolve()
     return late.promise
   })
@@ -388,10 +358,30 @@ it('closes a file that opens after the caller aborts without settling the turn',
     controller.abort()
     await expect(recovery).resolves.toBe('incomplete')
     late.resolve(handle)
-    await closed.promise
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
     expect(await journal.reads.usageLimitCut()).toBeNull()
   } finally {
     late.resolve(handle)
-    await close()
+    await handle.close()
   }
+})
+
+it.skipIf(process.platform === 'win32')(
+  'stops before lower homes on a dangling rollout link',
+  async () => {
+    const { input, journal } = await runningRoot(hint)
+    writeRollout(hint, rollout, join(temp, 'managed', 'sessions'))
+    const candidate = join(home, 'sessions', hint)
+    mkdirSync(dirname(candidate), { recursive: true })
+    symlinkSync(join(temp, 'missing'), candidate)
+    await catchUpCodexGoneRun(input)
+    expect(await journal.reads.usageLimitCut()).toBeNull()
+  }
+)
+
+it.each(['ENAMETOOLONG', 'EINVAL'])('settles a permanent invalid path error (%s)', async (code) => {
+  const { input } = await runningRoot(hint)
+  writeRollout(hint)
+  vi.mocked(files.open).mockRejectedValueOnce(Object.assign(new Error('invalid path'), { code }))
+  await expect(catchUpCodexGoneRun(input)).resolves.toBeUndefined()
 })

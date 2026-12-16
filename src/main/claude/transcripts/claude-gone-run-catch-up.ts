@@ -71,7 +71,7 @@ export async function catchUpClaudeGoneRun(
       })
       return 'incomplete'
     }
-    const runningItem = (await journal.reads.runningTurn())?.item
+    const runningItem = input.runningItem ?? (await journal.reads.runningTurn({ root: true }))?.item
     const running = readAgentJournalTurn(runningItem?.body)
     const read: { end?: ClaudeTranscriptTurnEnd } = {}
     const caughtUp = await catchUpClaudeTranscript({

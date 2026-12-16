@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { lstat, open, readlink, realpath, stat } from 'node:fs/promises'
 import { join, parse, relative, sep } from 'node:path'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 const MAX_TAIL_BYTES = 256 * 1024
@@ -37,7 +38,10 @@ export function extractCodexDatedPlainRolloutSuffix(
     return
   }
   const match = DATED_ROLLOUT.exec(withoutDrive)
-  return match?.[2].toLowerCase() === expectedThreadId.toLowerCase() ? match[1] : undefined
+  return match?.[2].toLowerCase() === expectedThreadId.toLowerCase() &&
+    Buffer.byteLength(match[1].slice(match[1].lastIndexOf('/') + 1)) <= 255
+    ? match[1]
+    : undefined
 }
 
 export function localCodexGoneRunPath(path: unknown): string | undefined {
@@ -54,7 +58,14 @@ export function localCodexGoneRunPath(path: unknown): string | undefined {
   return local.startsWith('/') && !local.includes(':') ? local : undefined
 }
 
-export class UnsupportedCodexGoneRunPath extends Error {}
+class UnsupportedCodexGoneRunPath extends Error {}
+
+export function isUnsupportedCodexGoneRunPath(error: unknown): boolean {
+  return (
+    error instanceof UnsupportedCodexGoneRunPath ||
+    /^(ENAMETOOLONG|EINVAL)$/.test(errnoCodeOrUnknown(error))
+  )
+}
 
 export function resolveLocalCodexGoneRunPath(base: string, path: string): string {
   const absolute = localCodexGoneRunPath(path)
@@ -88,7 +99,14 @@ export async function physicalLocalCodexGoneRunPath(
     if ((await lstat(next)).isSymbolicLink()) {
       throwIfSignalAborted(signal)
       const target = resolveLocalCodexGoneRunPath(current, await readlink(next))
-      current = await physicalLocalCodexGoneRunPath(target, signal, depth + 1)
+      current = await physicalLocalCodexGoneRunPath(target, signal, depth + 1).catch(
+        (error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            throw new UnsupportedCodexGoneRunPath()
+          }
+          throw error
+        }
+      )
     } else {
       current = next
     }

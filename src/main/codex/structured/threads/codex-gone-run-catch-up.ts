@@ -36,7 +36,7 @@ import {
   extractCodexDatedPlainRolloutSuffix,
   localCodexGoneRunPath,
   readCodexGoneRunRolloutTail,
-  UnsupportedCodexGoneRunPath
+  isUnsupportedCodexGoneRunPath
 } from './codex-gone-run-rollout'
 import {
   getSystemCodexHomePath,
@@ -141,9 +141,7 @@ export async function catchUpCodexGoneRun(
       return
     }
   } catch (error) {
-    return error instanceof UnsupportedCodexGoneRunPath && !signal.aborted
-      ? undefined
-      : 'incomplete'
+    return isUnsupportedCodexGoneRunPath(error) && !signal.aborted ? undefined : 'incomplete'
   } finally {
     clearTimeout(timer)
     release?.()
