@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import { getDaemonPidPath } from './daemon-spawner'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { macDaemonJobLabel } from '../executable-host/macos/macos-daemon-job-label'
 import { releaseMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
@@ -22,15 +25,37 @@ function profileRuntimeDirs(userDataPath: string): [string, string] {
   return [runtimeDir, relayRuntimeDirFor(runtimeDir)]
 }
 
-/** True unless every daemon generation of this profile is proven gone; an unreadable one counts as live. */
-export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<boolean> {
-  for (const dir of profileRuntimeDirs(userDataPath)) {
-    const live = await listLiveDaemonProtocols(dir, KNOWN_PROTOCOLS)
-    if (live === null || live.length > 0) {
-      return true
+async function liveDaemonProtocols(userDataPath: string) {
+  const live: { dir: string; protocol: number; relay: boolean }[] = []
+  const [primary, relay] = profileRuntimeDirs(userDataPath)
+  for (const dir of [primary, relay]) {
+    const protocols = await listLiveDaemonProtocols(dir, KNOWN_PROTOCOLS)
+    if (protocols === null) {
+      throw new Error('Could not verify which terminal daemons are running.')
+    }
+    for (const protocol of protocols) {
+      live.push({ dir, protocol, relay: dir === relay })
     }
   }
-  return false
+  return live
+}
+
+export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<boolean> {
+  return (await liveDaemonProtocols(userDataPath)).length > 0
+}
+
+/** Pin confirmation to the observed generations, including replacements on the same socket. */
+export async function listLocalTerminalDaemonTargets(userDataPath: string): Promise<string[]> {
+  const live = await liveDaemonProtocols(userDataPath)
+  return Promise.all(
+    live.map(async ({ dir, protocol, relay }) => {
+      const record = parseDaemonPidFile(await readFile(getDaemonPidPath(dir, protocol), 'utf8'))
+      if (!record || !Number.isSafeInteger(record.pid) || record.pid <= 0) {
+        throw new Error('Could not verify the running terminal daemon.')
+      }
+      return JSON.stringify([relay, protocol, record.pid, record.startedAtMs, record.launchNonce])
+    })
+  )
 }
 
 // The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is left.

@@ -1,6 +1,5 @@
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import { markLocalPtyReplacedByRestart } from '../../../providers/local-pty/local-pty-provider-state'
-import { cancelAllPendingLocalPtySpawns } from '../../../providers/local-pty/local-pty-spawn-state'
+import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
@@ -28,11 +27,16 @@ export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): voi
 }
 
 /** Stops only the current protocol relay generation while preserving older kept relay clients. */
-export async function cleanupCurrentProtocolRelayDaemon(runtimeDir: string): Promise<number> {
+export async function cleanupCurrentProtocolRelayDaemon(
+  runtimeDir: string,
+  isCanceled: () => boolean
+): Promise<number> {
   const relayClient = releaseCurrentLazyRelayClient()
   const relayCleanup = await cleanupDaemonForProtocol(
     relayRuntimeDirFor(runtimeDir),
-    PROTOCOL_VERSION
+    PROTOCOL_VERSION,
+    undefined,
+    { isCanceled }
   ).catch((error: unknown) => {
     console.warn(
       `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
@@ -43,32 +47,6 @@ export async function cleanupCurrentProtocolRelayDaemon(runtimeDir: string): Pro
     endProviderRelaysOfStoppedHost(relayClient)
   }
   return relayCleanup?.killedRelayCount ?? 0
-}
-
-async function drainLocalFallbackTerminals(): Promise<number> {
-  cancelAllPendingLocalPtySpawns()
-  const local = getLocalPtyProvider()
-  if (!(local instanceof LocalPtyProvider)) {
-    return 0
-  }
-  const processes = await local.listProcesses()
-  if (processes.length === 0) {
-    return 0
-  }
-  // Mark each exact live incarnation as replaced before shutdown so panes arm restart replacement instead of closing.
-  for (const proc of processes) {
-    markLocalPtyReplacedByRestart(proc.id)
-  }
-  const results = await Promise.allSettled(
-    processes.map((proc) => local.shutdown(proc.id, { immediate: true }))
-  )
-  const failed = results.filter((result) => result.status === 'rejected')
-  if (failed.length > 0) {
-    console.warn(
-      `[daemon] ${failed.length} local fallback PTY session(s) failed to shut down during daemon restart; continuing restart`
-    )
-  }
-  return processes.length
 }
 
 export async function restartDeferredOrRetryableDaemon(
@@ -82,7 +60,11 @@ export async function restartDeferredOrRetryableDaemon(
     throw new Error('Daemon restart canceled during shutdown')
   }
   const runtimeDir = getDaemonRuntimeDirPath()
-  const fallbackKilledCount = await drainLocalFallbackTerminals()
+  const local = getLocalPtyProvider()
+  const fallbackKilledCount =
+    local instanceof LocalPtyProvider
+      ? await shutdownDegradedFallbackSessions(new Map(), local, isRestartCanceled)
+      : 0
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
@@ -91,7 +73,10 @@ export async function restartDeferredOrRetryableDaemon(
       `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
     )
   })
-  const killedRelayCount = await cleanupCurrentProtocolRelayDaemon(runtimeDir)
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
+  const killedRelayCount = await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled)
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }

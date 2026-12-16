@@ -3,7 +3,7 @@ import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import type { DaemonSpawner } from '../../launch/daemon-spawner'
 
-const DEFERRED_EMPTY_PROOF_TIMEOUT_MS = 3_000
+export const DEFERRED_EMPTY_PROOF_TIMEOUT_MS = 3_000
 
 const activeStartupSpawners = new Set<DaemonSpawner>()
 const abandonedSpawners = new Set<DaemonSpawner>()
@@ -106,15 +106,25 @@ export async function runDeferredEmptyProof<T>(
     isStableIdle: () => boolean
     getInFlight: () => Promise<void> | undefined
   },
-  underFence: () => Promise<T>
+  underFence: () => Promise<T>,
+  timeoutMs = DEFERRED_EMPTY_PROOF_TIMEOUT_MS
 ): Promise<{ empty: true; value: T } | { empty: false }> {
+  const deadlineMs = performance.now() + timeoutMs
+  const remainingMs = (): number => Math.max(0, deadlineMs - performance.now())
   if (check.hasInstalledProvider()) {
     return { empty: false }
   }
   const inFlight = check.getInFlight()
   if (inFlight) {
-    await inFlight
-    if (check.hasInstalledProvider()) {
+    const joined = await withTimeout(
+      inFlight.then(
+        () => true,
+        () => true
+      ),
+      remainingMs(),
+      false
+    )
+    if (!joined || check.hasInstalledProvider()) {
       return { empty: false }
     }
   }
@@ -123,9 +133,13 @@ export async function runDeferredEmptyProof<T>(
     if (!check.isStableIdle() || check.hasInProcessSessions()) {
       return { empty: false }
     }
+    const probeBudgetMs = remainingMs()
+    if (probeBudgetMs <= 0) {
+      return { empty: false }
+    }
     const hasExternalDaemon = await withTimeout(
       hasLiveOrUnprovenDaemonInDir(getDaemonRuntimeDirPath()).catch(() => true),
-      DEFERRED_EMPTY_PROOF_TIMEOUT_MS,
+      probeBudgetMs,
       true
     )
     if (hasExternalDaemon || !check.isStableIdle() || check.hasInProcessSessions()) {

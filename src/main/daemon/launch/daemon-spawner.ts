@@ -49,7 +49,8 @@ export type DaemonLauncher = (
   socketPath: string,
   tokenPath: string,
   pidPath?: string,
-  launchNonce?: string
+  launchNonce?: string,
+  signal?: AbortSignal
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonSpawnerOptions = {
@@ -83,7 +84,7 @@ export class DaemonSpawner {
     this.pidPath = getDaemonPidPath(this.runtimeDir)
   }
 
-  async ensureRunning(): Promise<DaemonConnectionInfo> {
+  async ensureRunning(signal?: AbortSignal): Promise<DaemonConnectionInfo> {
     if (this.handle) {
       return { socketPath: this.socketPath, tokenPath: this.tokenPath }
     }
@@ -104,9 +105,11 @@ export class DaemonSpawner {
         this.socketPath,
         this.tokenPath,
         this.pidPath,
-        randomUUID()
+        randomUUID(),
+        signal
       )
       if (this.shutdownGeneration !== startGeneration) {
+        launched.releaseAdoptionLease?.()
         const lateShutdown = launched.shutdown()
         this.pendingLateShutdown = lateShutdown
         try {
@@ -161,6 +164,7 @@ export class DaemonSpawner {
     if (this.handle) {
       const handle = this.handle
       this.handle = null
+      handle.releaseAdoptionLease?.()
       await handle.shutdown()
     }
     if (lateShutdownError !== null) {
@@ -198,10 +202,7 @@ function isMissingFileError(error: unknown): boolean {
 }
 
 export function publishDaemonPidFile(pidPath: string, pidFile: DaemonPidFile): void {
-  writeFileSync(pidPath, serializeDaemonPidFile(pidFile), {
-    mode: 0o600,
-    flag: 'wx'
-  })
+  writeFileSync(pidPath, serializeDaemonPidFile(pidFile), { mode: 0o600, flag: 'wx' })
 }
 
 /** Avoid released age-only sweeper patterns: a claim may hold the sole copy of a live owner's record. */

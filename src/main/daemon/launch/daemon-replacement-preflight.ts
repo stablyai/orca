@@ -35,7 +35,6 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
-  signal?: AbortSignal
 }
 
 type PreserveDaemon = (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
@@ -72,11 +71,11 @@ export async function prepareDaemonReplacement(
     tryLiveHandover,
     launchNonce
   } = options
+  const isCanceled = () => options.signal?.aborted === true
+  const stopIncumbent = () =>
+    cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, undefined, { isCanceled })
   let pendingReplacement:
-    | {
-        reason: Parameters<typeof trackDaemonReplaced>[0]
-        liveSessionCount: number | null
-      }
+    | { reason: DaemonReplaceReason; liveSessionCount: number | null }
     | undefined
   let confirmedReplacement = false
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
@@ -132,7 +131,7 @@ export async function prepareDaemonReplacement(
       }
       console.warn('[daemon] Replacing idle daemon whose AppImage files are gone')
       pendingReplacement = { reason: 'severed_host_image', liveSessionCount }
-      confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)).cleaned
+      confirmedReplacement = (await stopIncumbent()).cleaned
     } else if (resolverHealth === 'unhealthy') {
       const liveSessionCount = await getAliveDaemonSessionCount(
         socketPath,
@@ -152,7 +151,7 @@ export async function prepareDaemonReplacement(
         reason: 'unhealthy_resolver',
         liveSessionCount
       }
-      confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)).cleaned
+      confirmedReplacement = (await stopIncumbent()).cleaned
     } else {
       // Protocol health does not prove the launching app bundle still exists or matches.
       const identity = await getDaemonLaunchIdentity(runtimeDir, socketPath, tokenPath, entryPath)
@@ -182,6 +181,7 @@ export async function prepareDaemonReplacement(
           incumbentPid,
           {
             idleOnly: true,
+            isCanceled,
             ...(adoptionClientForIdleCleanup
               ? { existingClient: adoptionClientForIdleCleanup }
               : {}),
@@ -189,6 +189,7 @@ export async function prepareDaemonReplacement(
           }
         )
         if (!cleaned) {
+          options.signal?.throwIfAborted()
           const handover = await tryLiveHandover?.({ incumbentPid })
           if (handover?.status === 'handed-over') {
             return handover.handle
@@ -227,8 +228,7 @@ export async function prepareDaemonReplacement(
             '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
           )
           pendingReplacement = { reason: 'severed_tcc_attribution', liveSessionCount }
-          confirmedReplacement = (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION))
-            .cleaned
+          confirmedReplacement = (await stopIncumbent()).cleaned
         } else {
           return preserveDaemon()
         }
@@ -286,7 +286,9 @@ export async function prepareDaemonReplacement(
   // Fence the incumbent by PID before launching a competing session host.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
-  const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath)
+  const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
+    isCanceled
+  })
   if (killOutcome.liveOwnerSurvived) {
     // Preserve an unconfirmed live owner in degraded mode; fresh PTYs use the local provider.
     console.warn(

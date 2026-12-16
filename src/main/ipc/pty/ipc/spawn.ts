@@ -8,10 +8,7 @@ import { attachPaneView } from './attach-pane'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { isDeferredDaemonInitPending } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
-import {
-  LocalPtyHostShuttingDownError,
-  LocalPtyProviderChangedError
-} from '../provider/local-startup-promises'
+import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
@@ -51,15 +48,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
       return await runPtyIpcSpawn(deps, args)
     }
     try {
-      try {
-        return await execute()
-      } catch (error) {
-        if (error instanceof LocalPtyProviderChangedError) {
-          // Daemon restart swapped localProvider during preflight; await the new daemon and replan once.
-          return await execute()
-        }
-        throw error
-      }
+      return await execute()
     } catch (error) {
       const message = formatTerminalStartFailure(error)
       if (message) {

@@ -4,7 +4,6 @@ import {
   resolveUnreportedExitCause,
   type TerminalExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { restartDaemon } from './daemon-provider-restart'
 
 const exits: { code: number; cause?: TerminalExitCause }[] = []
@@ -78,18 +77,6 @@ describe('daemon restart', () => {
     expect(describeTerminalExitCause(exit.cause ?? resolveUnreportedExitCause(exit.code))).toBe(
       'Agent process lost; its terminal host or session is gone'
     )
-  })
-
-  it('disconnects lazy relay clients and cleans up <runtimeDir>/relay on full restart', async () => {
-    cleanupDaemonForProtocol.mockResolvedValue({
-      cleaned: true,
-      killedCount: 0,
-      killedRelayCount: 1
-    })
-    await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
-    expect(releaseCurrentLazyRelayClient).toHaveBeenCalledTimes(1)
-    expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime', PROTOCOL_VERSION, undefined)
-    expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime/relay', PROTOCOL_VERSION)
   })
 
   it('ends the relayed agents of each daemon it stopped, whose relayExit cannot come', async () => {

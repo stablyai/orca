@@ -27,13 +27,19 @@ export const ptyIncarnations = new Map<string, string>()
 /** Exact local PTY incarnations stopped by daemon restart so their panes arm restart replacement. */
 export const ptyReplacedByRestartIncarnations = new Map<string, string>()
 
-export function markLocalPtyReplacedByRestart(id: string): boolean {
+export function markLocalPtyReplacedByRestart(id: string): string | null {
   const incarnationId = ptyIncarnations.get(id)
   if (!incarnationId) {
-    return false
+    return null
   }
   ptyReplacedByRestartIncarnations.set(id, incarnationId)
-  return true
+  return incarnationId
+}
+
+export function clearLocalPtyReplacedByRestart(id: string, incarnationId: string | null): void {
+  if (incarnationId !== null && ptyReplacedByRestartIncarnations.get(id) === incarnationId) {
+    ptyReplacedByRestartIncarnations.delete(id)
+  }
 }
 // Why: agent sessions always sweep descendant trees; plain terminals preserve nohup children except on immediate win32 shutdown.
 export const ptyAgentSessionIds = new Set<string>()

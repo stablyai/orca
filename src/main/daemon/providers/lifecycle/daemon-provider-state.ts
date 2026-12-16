@@ -131,9 +131,8 @@ export function daemonOwnsFreshPersistentPtys(): boolean {
 }
 
 /** True when any daemon adapter (including degraded, which keeps live sessions) is installed or deferred init is eligible. */
-export function canRecoverPersistentLocalPtys(): boolean {
-  return adapter !== null || isDeferredDaemonInitPending()
-}
+export const canRecoverPersistentLocalPtys = (): boolean =>
+  adapter !== null || isDeferredDaemonInitPending()
 
 /** Endpoint coordinates of the daemon this process installed, for out-of-band health probes. */
 export type DaemonEndpointFacts = {
@@ -159,13 +158,10 @@ export function getDaemonEndpointFacts(): DaemonEndpointFacts | null {
 }
 
 /** Read the daemon's build from its record: it may outlive the app version now running. */
-export function readDaemonPidRecord(): ParsedDaemonPid | null {
-  return readDaemonPidRecordAt(getDaemonEndpointFacts()?.pidPath ?? null)
-}
+export const readDaemonPidRecord = (): ParsedDaemonPid | null =>
+  readDaemonPidRecordAt(getDaemonEndpointFacts()?.pidPath ?? null)
 
-export function getDaemonProvider(): DaemonProvider | null {
-  return adapter
-}
+export const getDaemonProvider = (): DaemonProvider | null => adapter
 
 /** True for a terminal on a kept-alive older daemon whose protocol matches; never for an SSH pane. */
 export function isTerminalOnLegacyDaemon(
@@ -227,18 +223,14 @@ export async function shutdownDaemon(): Promise<void> {
 /** Returns null unless every daemon generation answered (or deferred startup is proven empty); with `ptyIds`, asks about those terminals alone. */
 export async function listLiveDaemonPtyIds(ptyIds?: readonly string[]): Promise<string[] | null> {
   const opts = ptyIds ? { ptyIds, targetOwnerOnly: true } : undefined
-  if (!adapter) {
-    const inFlight = getInFlightDaemonProviderInit()
-    if (inFlight) {
-      await inFlight
-    }
-  }
-  if (adapter) {
-    return listEveryDaemonGeneration(adapter, async (a) =>
-      (await a.listProcesses(opts)).map((p) => p.id)
-    )
-  }
-  return (await isDeferredDaemonProvenEmpty()) ? [] : null
+  const empty = !adapter && (await isDeferredDaemonProvenEmpty())
+  return adapter
+    ? listEveryDaemonGeneration(adapter, async (a) =>
+        (await a.listProcesses(opts)).map((p) => p.id)
+      )
+    : empty
+      ? []
+      : null
 }
 
 /** Returns null unless every daemon generation supplied an authoritative session inventory. */
@@ -295,10 +287,7 @@ export async function requestIdleDaemonRetirement(
   expected?: ReadonlyMap<DaemonPtyAdapter, string | null>,
   canDispatch?: () => boolean
 ): Promise<DaemonIdleRetirementResult> {
-  if (!adapter) {
-    return { state: 'unverifiable' }
-  }
-  if (adapter instanceof DegradedDaemonPtyProvider) {
+  if (!adapter || adapter instanceof DegradedDaemonPtyProvider) {
     return { state: 'unverifiable' }
   }
   if (adapter instanceof DaemonPtyRouter) {
@@ -331,9 +320,8 @@ export function getCurrentDaemonLastAuthenticatedIdentity() {
 }
 
 /** The pid the current daemon generation last authenticated as, if it ever did. */
-export function getCurrentDaemonPid(): number | null {
-  return getCurrentDaemonLastAuthenticatedIdentity()?.pid ?? null
-}
+export const getCurrentDaemonPid = (): number | null =>
+  getCurrentDaemonLastAuthenticatedIdentity()?.pid ?? null
 
 /** Reopens terminal admission when an idle-retirement attempt did not retire the daemon. */
 export function releaseDaemonRetirementFence(): void {

@@ -19,7 +19,6 @@ import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spa
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
 import { spawnPtyFromRuntimeController } from './spawn'
-import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
 import {
   killPtyFromRuntimeController,
   retireRejectedPtyFromRuntimeController,
@@ -119,23 +118,19 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     spawn: async (args) => {
       await awaitLocalPtyStartup(args.connectionId)
-      try {
-        return await spawnPtyFromRuntimeController(deps, args)
-      } catch (error) {
-        if (error instanceof LocalPtyProviderChangedError) {
-          await awaitLocalPtyStartup(args.connectionId)
-          return spawnPtyFromRuntimeController(deps, args)
-        }
-        throw error
-      }
+      return spawnPtyFromRuntimeController(deps, args)
     },
-    // Local owner only: an SSH host's gate belongs to that host's own runtime.
+    // Local owner only: read-only status stays passive on deferred idle boots; edits/resume acquire live authority.
     terminalLimit: async (update) => {
+      if (update === undefined) {
+        await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+        return localTerminalLimit(getLocalPtyProvider(), undefined)
+      }
       await awaitLocalPtyStartup(null)
       return localTerminalLimit(getLocalPtyProvider(), update)
     },
     getAutomaticWorkStatus: async () => {
-      await awaitLocalPtyStartup(null)
+      await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
       return getLocalAutomaticWorkStatus(getLocalPtyProvider())
     },
     resumeAutomaticWork: async () => {

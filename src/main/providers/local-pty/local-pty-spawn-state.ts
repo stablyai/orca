@@ -8,6 +8,7 @@ import {
 } from './local-pty-provider-state'
 
 const spawnReservations = new Map<string, Promise<unknown>>()
+const pendingSpawnPromises = new Set<Promise<unknown>>()
 
 /** A Windows shell receipt can arrive after another request reaches the same native spawn. */
 export async function reserveLocalPtySpawn<T>(id: string, operation: () => Promise<T>): Promise<T> {
@@ -33,9 +34,15 @@ export async function runCancelableLocalPtySpawn<T>(
   const pending = pendingLocalPtySpawns.get(id) ?? new Set()
   pending.add(pendingSpawn)
   pendingLocalPtySpawns.set(id, pending)
+  const work = Promise.resolve().then(() => {
+    cancellation.signal.throwIfAborted()
+    return operation(() => cancellation.signal.throwIfAborted(), cancellation.signal)
+  })
+  pendingSpawnPromises.add(work)
   try {
-    return await operation(() => cancellation.signal.throwIfAborted(), cancellation.signal)
+    return await work
   } finally {
+    pendingSpawnPromises.delete(work)
     pending.delete(pendingSpawn)
     if (pending.size === 0) {
       pendingLocalPtySpawns.delete(id)
@@ -57,6 +64,14 @@ export function cancelAllPendingLocalPtySpawns(): void {
   for (const id of pendingLocalPtySpawns.keys()) {
     cancelPendingLocalPtySpawns(id)
   }
+}
+
+export async function cancelAndDrainPendingLocalPtySpawns(): Promise<void> {
+  cancelAllPendingLocalPtySpawns()
+  if (pendingSpawnPromises.size === 0) {
+    return
+  }
+  await Promise.allSettled(pendingSpawnPromises)
 }
 
 export function reattachLocalPty(id: string, cols: number, rows: number): PtySpawnResult | null {

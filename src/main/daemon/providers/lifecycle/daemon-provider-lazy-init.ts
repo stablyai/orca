@@ -23,6 +23,8 @@ export type DeferredDaemonInitContext = {
   signal: AbortSignal
   shouldInstall: () => boolean
   shouldKillOnAbort: () => boolean
+  /** Ends the launch timeout as soon as the provider commits, before post-install reconciliation runs. */
+  onCommitted: () => void
 }
 export type DeferredDaemonProviderInitializer = (ctx: DeferredDaemonInitContext) => Promise<void>
 export type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
@@ -34,13 +36,12 @@ export type DeferredDaemonInitResult =
 
 type ActiveAttempt = {
   abort: AbortController
-  epoch: number
   settled: boolean
   killOnTeardown: boolean
   publicPromise: Promise<DeferredDaemonInitResult>
   voidPromise: Promise<void>
   workPromise: Promise<void>
-  settlePublic: (result: DeferredDaemonInitResult) => void
+  finishPublic: (result: DeferredDaemonInitResult) => void
 }
 
 const CANCEL_DRAIN_WAIT_MS = 2_000
@@ -65,12 +66,8 @@ export function registerDeferredDaemonProviderInitializer(
   lifecycleEpoch += 1
   if (inFlightInit) {
     const stale = inFlightInit
-    inFlightInit = null
+    stale.finishPublic({ outcome: 'canceled', provider: null })
     stale.abort.abort('disconnect')
-    if (!stale.settled) {
-      stale.settled = true
-      stale.settlePublic({ outcome: 'canceled', provider: null })
-    }
   }
   deferredInitializer = initializer
   deferredOnTimeout = options.onTimeout ?? null
@@ -176,13 +173,12 @@ function startOrJoinDeferredInit(
     Promise.withResolvers<DeferredDaemonInitResult>()
   const attempt: ActiveAttempt = {
     abort,
-    epoch,
     settled: false,
     killOnTeardown: false,
     publicPromise,
     voidPromise: publicPromise.then(() => undefined),
     workPromise: Promise.resolve(),
-    settlePublic
+    finishPublic: () => {}
   }
   const finishPublic = (result: DeferredDaemonInitResult): void => {
     if (attempt.settled) {
@@ -199,11 +195,20 @@ function startOrJoinDeferredInit(
     }
     settlePublic(result)
   }
+  attempt.finishPublic = finishPublic
   const remainingMs = Math.max(1, deadlineMs - performance.now())
   const timeout = setTimeout(() => {
+    if (attempt.settled) {
+      return
+    }
+    if (rejectedForQuit || epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown()) {
+      finishPublic({ outcome: 'canceled', provider: null })
+      abort.abort('disconnect')
+      return
+    }
     const error = new Error('daemon PTY provider lazy startup timed out')
-    abort.abort(error)
     finishPublic({ outcome: 'failed', provider: null })
+    abort.abort(error)
     onTimeout?.(error)
   }, remainingMs)
   timeout.unref?.()
@@ -217,11 +222,18 @@ function startOrJoinDeferredInit(
         shouldInstall: () => {
           if (isHostStoppingOrShuttingDown()) {
             rejectedForQuit = true
+            finishPublic({ outcome: 'canceled', provider: null })
             return false
           }
-          return attempt.epoch === lifecycleEpoch && !abort.signal.aborted
+          return !rejectedForQuit && epoch === lifecycleEpoch && !abort.signal.aborted
         },
-        shouldKillOnAbort: () => attempt.killOnTeardown || abort.signal.reason === 'shutdown-kill'
+        shouldKillOnAbort: () => attempt.killOnTeardown || abort.signal.reason === 'shutdown-kill',
+        onCommitted: () => {
+          const installed = getInstalledProvider()
+          if (installed) {
+            finishPublic({ outcome: 'ready', provider: installed })
+          }
+        }
       })
       const installed = getInstalledProvider()
       const canceled = rejectedForQuit || epoch !== lifecycleEpoch || isHostStoppingOrShuttingDown()
@@ -241,10 +253,6 @@ function startOrJoinDeferredInit(
         provider: null
       })
     } finally {
-      clearTimeout(timeout)
-      if (inFlightInit === attempt) {
-        inFlightInit = null
-      }
       drainingAttempts.delete(attempt)
     }
   })()
@@ -261,13 +269,7 @@ export const ensureDeferredDaemonProviderInitialized = async (
 export async function startDeferredDaemonProviderForManualRestart(
   getInstalledProvider: () => DaemonProvider | null
 ): Promise<DaemonProvider | null> {
-  if (inFlightInit) {
-    await inFlightInit.publicPromise
-    const installed = getInstalledProvider()
-    if (installed) {
-      return installed
-    }
-  }
+  await inFlightInit?.publicPromise
   if (!(await waitForDrainingDaemonInits())) {
     throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
   }
@@ -297,16 +299,9 @@ export async function cancelDeferredDaemonProviderInit(
   const toDrain = [...drainingAttempts]
   if (inFlightInit) {
     const pending = inFlightInit
-    inFlightInit = null
     pending.killOnTeardown ||= isKill
+    pending.finishPublic({ outcome: 'canceled', provider: null })
     pending.abort.abort(reason)
-    if (!pending.settled) {
-      pending.settled = true
-      pending.settlePublic({ outcome: 'canceled', provider: null })
-    }
-    if (!toDrain.includes(pending)) {
-      toDrain.push(pending)
-    }
   }
   if (isKill) {
     for (const attempt of toDrain) {

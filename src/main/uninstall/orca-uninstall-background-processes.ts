@@ -34,9 +34,11 @@ export async function serviceEntry(
 
 export async function terminalDaemonEntry(
   host: OrcaUninstallHost
-): Promise<OrcaUninstallSimpleEntry | null> {
-  return (await host.isTerminalDaemonLive().catch(() => false))
+): Promise<OrcaUninstallPlan['terminalDaemon']> {
+  const targets = await host.listTerminalDaemonTargets()
+  return targets.length > 0
     ? {
+        targets,
         location: collapseHomePath(daemonRuntimeDirFor(host.userDataPath), host.homeDir),
         state: 'present',
         detail: null
@@ -82,6 +84,9 @@ export async function runBackgroundService(
         )
       }
     }
+    if (units.map((unit) => unit.name).join(', ') !== entry.location) {
+      throw new Error('Service units changed since confirmation. Review the uninstall plan again.')
+    }
     for (const unit of units) {
       await removeServeServiceUnit(unit, run, host.uid)
     }
@@ -115,14 +120,17 @@ export async function runBackgroundService(
 export async function runTerminalDaemon(
   plan: OrcaUninstallPlan,
   host: OrcaUninstallHost
-): Promise<OrcaUninstallSimpleEntry | null> {
-  // Revalidate live daemon state in case a first terminal started after the uninstall preview.
-  const entry = plan.terminalDaemon ?? (await terminalDaemonEntry(host))
+): Promise<OrcaUninstallPlan['terminalDaemon']> {
+  // Stop only a daemon that was confirmed in the plan; never silently kill an unplanned live daemon.
+  const entry = plan.terminalDaemon
   if (!entry || entry.state === 'removed') {
-    await host.fenceDeferredTerminalDaemon?.()
     return entry
   }
   try {
+    const current = await host.listTerminalDaemonTargets()
+    if (current.some((target) => !entry.targets.includes(target))) {
+      throw new Error('A different terminal daemon started. Review the uninstall plan again.')
+    }
     await host.stopTerminalDaemon()
     return { ...entry, state: 'removed', detail: null }
   } catch (error) {

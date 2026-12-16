@@ -37,7 +37,7 @@ import {
   type DaemonLaunchPolicy
 } from '../../launch/daemon-out-of-process-launcher'
 import type { DaemonClient } from '../../transport/client/daemon-client'
-import type { DaemonProvider } from './daemon-provider-routing'
+import { disposeProviderSubscriptionsOnly, type DaemonProvider } from './daemon-provider-routing'
 import { installDaemonProvider } from './daemon-provider-state'
 import {
   getFullDaemonShutdownSeq,
@@ -73,6 +73,7 @@ function logDaemonMilestone(event: string, details: Record<string, unknown> = {}
 export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
   shouldInstall?: () => boolean
   shouldKillOnAbort?: () => boolean
+  onCommitted?: () => void
 }
 
 export async function initDaemonPtyProvider(
@@ -88,18 +89,6 @@ export async function initDaemonPtyProvider(
     signal?.reason === 'shutdown-kill' ||
     options.shouldKillOnAbort?.() === true ||
     getFullDaemonShutdownSeq() !== startShutdownSeq
-  const finishCanceledStartup = async (
-    newSpawner: DaemonSpawner,
-    adapterToDisconnect: { disconnectOnly: () => Promise<void> }
-  ): Promise<void> => {
-    releaseDaemonAdoptionLease(newSpawner.getHandle())
-    await adapterToDisconnect.disconnectOnly().catch(() => {})
-    if (shouldKillOnCancel()) {
-      await newSpawner.shutdown().catch(() => {})
-    } else {
-      rememberAbandonedDaemonSpawner(newSpawner)
-    }
-  }
   logDaemonMilestone('daemon-init-start')
   // Exercise startup-gate timeout by making daemon init deterministically outlast it.
   const e2eInitDelayMs = Number(process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS)
@@ -113,76 +102,58 @@ export async function initDaemonPtyProvider(
 
   const newSpawner = new DaemonSpawner({
     runtimeDir,
-    launcher: createOutOfProcessLauncher(runtimeDir, { ...options, signal }),
+    launcher: createOutOfProcessLauncher(runtimeDir, options),
     staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion()
   })
   const unregisterActiveSpawner = registerActiveStartupSpawner(newSpawner)
 
-  // Publish the spawner and adapter together after initialization succeeds.
-  let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
+  const retained = new Set<DaemonClient>()
+  let newAdapter: DaemonPtyAdapter | null = null
+  let legacyAdapters: DaemonPtyAdapter[] = []
+  let routedAdapter: DaemonProvider | undefined
+  let committed = false
   try {
-    info = await newSpawner.ensureRunning()
-  } catch (error) {
-    unregisterActiveSpawner()
-    throw error
-  }
-  // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
-  void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
-    recheckPinnedDaemonVersions(runtimeDir)
-  )
-  const launchMode = newSpawner.getHandle()?.mode
-  const quarantine = newSpawner.getHandle()?.quarantine
-  logDaemonMilestone('daemon-current-ready')
-  if (isInstallCanceled()) {
-    // Fallback PTYs may already exist; release the late daemon lease without replacing their provider.
-    const abortedStartupAdapter = new DaemonPtyAdapter({
+    const info = await newSpawner.ensureRunning(signal)
+    // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
+    void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
+      recheckPinnedDaemonVersions(runtimeDir)
+    )
+    const launchMode = newSpawner.getHandle()?.mode
+    const quarantine = newSpawner.getHandle()?.quarantine
+    logDaemonMilestone('daemon-current-ready')
+    if (isInstallCanceled()) {
+      return
+    }
+
+    newAdapter = new DaemonPtyAdapter({
       socketPath: info.socketPath,
       tokenPath: info.tokenPath,
       pidPath: getDaemonPidPath(runtimeDir),
       profileScope: runtimeDir,
-      runtimeDir
-    })
-    await finishCanceledStartup(newSpawner, abortedStartupAdapter)
-    unregisterActiveSpawner()
-    return
-  }
-
-  const newAdapter = new DaemonPtyAdapter({
-    socketPath: info.socketPath,
-    tokenPath: info.tokenPath,
-    pidPath: getDaemonPidPath(runtimeDir),
-    profileScope: runtimeDir,
-    runtimeDir,
-    packagedAppVersion: newSpawner.staleDaemonRecycleVersion,
-    historyPath: getHistoryDir(),
-    respawn: async (reason: DaemonRespawnReason) => {
-      // A wedged daemon can look dead here; launch reports the proven replacement cause after recovery.
-      if (reason === 'daemon_died') {
-        console.warn(daemonDiedRespawnMessage())
-        // Synthetic exits during manual restart must not enter the crash bucket.
-        if (!isDaemonRestartInFlight()) {
-          trackDaemonRetired('died_respawn')
+      runtimeDir,
+      packagedAppVersion: newSpawner.staleDaemonRecycleVersion,
+      historyPath: getHistoryDir(),
+      respawn: async (reason: DaemonRespawnReason) => {
+        // A wedged daemon can look dead here; launch reports the proven replacement cause after recovery.
+        if (reason === 'daemon_died') {
+          console.warn(daemonDiedRespawnMessage())
+          // Synthetic exits during manual restart must not enter the crash bucket.
+          if (!isDaemonRestartInFlight()) {
+            trackDaemonRetired('died_respawn')
+          }
+        } else {
+          // Must reach the launcher below without an await in between; see the consume site.
+          attributeNextDaemonReplacement(reason)
         }
-      } else {
-        // Must reach the launcher below without an await in between; see the consume site.
-        attributeNextDaemonReplacement(reason)
+        newSpawner.resetHandle()
+        await newSpawner.ensureRunning()
+        return takeDaemonAdoptionLeaseRelease(newSpawner.getHandle())
       }
-      newSpawner.resetHandle()
-      await newSpawner.ensureRunning()
-      return takeDaemonAdoptionLeaseRelease(newSpawner.getHandle())
-    }
-  })
-  let legacyAdapters: DaemonPtyAdapter[] = []
-  const retained = new Set<DaemonClient>()
-  let routedAdapter: DaemonProvider = newAdapter
-  try {
+    })
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
     if (isInstallCanceled()) {
-      retained.forEach((client) => client.disconnect())
-      await finishCanceledStartup(newSpawner, newAdapter)
-      unregisterActiveSpawner()
       return
     }
     // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
@@ -191,11 +162,17 @@ export async function initDaemonPtyProvider(
     // Adopt older daemons (handing over v69+ Rust-backed sessions into current); newer protocols only hold their tabs.
     const { socketPath, tokenPath } = info
     const current = { socketPath, tokenPath, protocolVersion: PROTOCOL_VERSION }
-    const [discoveredLegacyAdapters] = await Promise.all([
+    const [legacy, holds] = await Promise.allSettled([
       createLegacyDaemonAdapters(runtimeDir, undefined, current, retained),
       discoverNewerProtocolHolds(runtimeDir)
     ])
-    legacyAdapters = discoveredLegacyAdapters
+    if (legacy.status === 'rejected') {
+      throw legacy.reason
+    }
+    legacyAdapters = legacy.value
+    if (holds.status === 'rejected') {
+      throw holds.reason
+    }
     const onLegacyRetainedForChats = (adapter: DaemonPtyAdapter) =>
       adoptRetainedRelay(runtimeDir, retained, adapter)
     routedAdapter =
@@ -226,35 +203,44 @@ export async function initDaemonPtyProvider(
     }
     await connectRetainedRelays(runtimeDir, retained)
     if (isInstallCanceled()) {
-      retained.forEach((client) => client.disconnect())
-      // Recheck right before install; release uninstalled leases without killing live sessions.
-      await finishCanceledStartup(newSpawner, routedAdapter)
-      unregisterActiveSpawner()
       return
     }
-  } catch (error) {
-    retained.forEach((client) => client.disconnect())
-    unregisterActiveSpawner()
-    try {
-      await cleanupFailedDaemonAdoption(newSpawner, newAdapter, legacyAdapters)
-    } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], 'Daemon adoption and cleanup both failed')
+    installDaemonProvider(newSpawner, routedAdapter, retained)
+    committed = true
+    options.onCommitted?.()
+    installSeveredDaemonController(createSeveredDaemonController())
+    if (quarantine !== 'host-image-severed') {
+      clearSeveredDaemon()
     }
-    throw error
-  }
-  installDaemonProvider(newSpawner, routedAdapter, retained)
-  unregisterActiveSpawner()
-  installSeveredDaemonController(createSeveredDaemonController())
-  if (quarantine !== 'host-image-severed') {
-    clearSeveredDaemon()
-  }
-  // The first window can register listeners before init finishes; bind them to the installed provider.
-  rebindLocalProviderListeners()
-  logDaemonMilestone('daemon-init-done', {
-    legacyAdapters: legacyAdapters.length
-  })
-  if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
-    void reportDaemonAdoption(runtimeDir, info.socketPath, info.tokenPath, newAdapter)
+    // The first window can register listeners before init finishes; bind them to the installed provider.
+    rebindLocalProviderListeners()
+    logDaemonMilestone('daemon-init-done', {
+      legacyAdapters: legacyAdapters.length
+    })
+    if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
+      void reportDaemonAdoption(runtimeDir, info.socketPath, info.tokenPath, newAdapter)
+    }
+  } finally {
+    unregisterActiveSpawner()
+    if (!committed) {
+      retained.forEach((client) => client.disconnect())
+      if (routedAdapter) {
+        disposeProviderSubscriptionsOnly(routedAdapter)
+      }
+      try {
+        if (newAdapter) {
+          await cleanupFailedDaemonAdoption(newSpawner, newAdapter, legacyAdapters)
+        } else {
+          releaseDaemonAdoptionLease(newSpawner.getHandle())
+        }
+      } finally {
+        if (shouldKillOnCancel()) {
+          await newSpawner.shutdown().catch(() => {})
+        } else if (newSpawner.getHandle()) {
+          rememberAbandonedDaemonSpawner(newSpawner)
+        }
+      }
+    }
   }
 }
 

@@ -318,8 +318,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     combineUnsubscribes(this.unsubscribers.splice(0))()
   }
 
-  async shutdownFallbackSessions(): Promise<number> {
-    return shutdownDegradedFallbackSessions(this.sessionProviders, this.fallback)
+  async shutdownFallbackSessions(isCanceled: () => boolean = () => false): Promise<number> {
+    return shutdownDegradedFallbackSessions(this.sessionProviders, this.fallback, isCanceled)
   }
 
   getSessionIdsRoutedTo(route: 'current-daemon' | 'fallback'): string[] {

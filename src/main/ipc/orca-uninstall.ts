@@ -1,3 +1,5 @@
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { homedir } from 'node:os'
 import { app, ipcMain, shell } from 'electron'
@@ -5,6 +7,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { spawnDetachedWithoutInheritance } from '@orca/process-host/isolated-detached-spawn'
 import {
   ORCA_UNINSTALL_STEPS,
+  type OrcaUninstallCommitPlanResult,
   type OrcaUninstallFinishAction,
   type OrcaUninstallPlan,
   type OrcaUninstallRunStepArgs
@@ -21,13 +24,27 @@ import {
   runOrcaUninstallStep,
   type OrcaUninstallHost
 } from '../uninstall/orca-uninstall-cleanup'
+import { hasChangedUninstallDestructiveTargets } from '../uninstall/orca-uninstall-plan-diff'
 import {
   listOrcaUninstallSshHosts,
   removeOrcaUninstallSshHostHooks
 } from '../uninstall/orca-uninstall-ssh-hosts'
 import { stopTerminalDaemonsForUninstall } from '../daemon/providers/lifecycle/daemon-uninstall-shutdown'
-import { cancelDeferredDaemonProviderInit } from '../daemon/providers/lifecycle/daemon-provider-state'
-import { isLocalTerminalDaemonLive } from '../daemon/launch/local-terminal-daemon-stop'
+import {
+  cancelDeferredDaemonProviderInit,
+  waitForDrainingDaemonInits
+} from '../daemon/providers/lifecycle/daemon-provider-state'
+import { acquireDeferredAdmissionFence } from '../daemon/providers/lifecycle/daemon-provider-lazy-fences'
+import { cancelAndDrainPendingLocalPtySpawns } from '../providers/local-pty/local-pty-spawn-state'
+import {
+  acquireHostUninstallValidationFence,
+  drainHostDaemonLaunches,
+  markHostUninstallFenced
+} from '../startup/quit/host-shutdown-state'
+import {
+  isLocalTerminalDaemonLive,
+  listLocalTerminalDaemonTargets
+} from '../daemon/launch/local-terminal-daemon-stop'
 import { readLocalCliInstallStatus, removeLocalCliRegistration } from './cli'
 
 async function createHost(store: Store): Promise<OrcaUninstallHost> {
@@ -58,9 +75,8 @@ async function createHost(store: Store): Promise<OrcaUninstallHost> {
     removeCli: removeLocalCliRegistration,
     listHosts: () => listOrcaUninstallSshHosts(userDataPath),
     removeHostHooks: (hostId) => removeOrcaUninstallSshHostHooks(userDataPath, hostId),
-    isTerminalDaemonLive: () => isLocalTerminalDaemonLive(userDataPath),
-    stopTerminalDaemon: () => stopTerminalDaemonsForUninstall(userDataPath),
-    fenceDeferredTerminalDaemon: () => cancelDeferredDaemonProviderInit('shutdown-kill')
+    listTerminalDaemonTargets: () => listLocalTerminalDaemonTargets(userDataPath),
+    stopTerminalDaemon: () => stopTerminalDaemonsForUninstall(userDataPath)
   }
 }
 
@@ -80,57 +96,97 @@ export function registerOrcaUninstallHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  // Steps update the plan the renderer last read, so retries keep earlier results.
-  let current: OrcaUninstallPlan | null = null
-
-  ipc.handle('orcaUninstall:getPlan', async (): Promise<OrcaUninstallPlan> => {
-    current = await buildOrcaUninstallPlan(await createHost(store))
-    return current
-  })
-
-  ipc.handle(
-    'orcaUninstall:runStep',
-    async (_event, args: OrcaUninstallRunStepArgs): Promise<OrcaUninstallPlan> => {
-      if (!ORCA_UNINSTALL_STEPS.includes(args?.step)) {
-        throw new Error(`Unknown uninstall step: ${String(args?.step)}`)
-      }
-      const only = Array.isArray(args.only)
-        ? args.only.filter((id): id is string => typeof id === 'string')
-        : undefined
-      // Committed removal fences deferred first-demand daemon launches from other windows/automation.
-      await cancelDeferredDaemonProviderInit('shutdown-kill')
-      const host = await createHost(store)
-      current = await runOrcaUninstallStep(
-        current ?? (await buildOrcaUninstallPlan(host)),
-        args.step,
-        host,
-        only
-      )
-      return current
+  const previews = new Map<string, OrcaUninstallPlan>()
+  const queue = new Map<string, Promise<void>>()
+  const serialize = <T>(operation: () => Promise<T>) =>
+    runKeyedSerializedOperation(queue, 'uninstall', operation)
+  let committed: OrcaUninstallPlan | null = null
+  const rememberPlan = (plan: OrcaUninstallPlan): OrcaUninstallPlan => {
+    const planId = randomUUID()
+    previews.set(planId, plan)
+    const oldest = previews.keys().next().value
+    if (previews.size > 16 && oldest) {
+      previews.delete(oldest)
     }
+    return { ...plan, planId }
+  }
+  const requireCommitted = (planId: string): OrcaUninstallPlan => {
+    if (!committed || !planId || committed.planId !== planId) {
+      throw new Error('Uninstall plan expired. Refresh and confirm again.')
+    }
+    return committed
+  }
+  const buildPlan = async () => buildOrcaUninstallPlan(await createHost(store))
+
+  ipc.handle('orcaUninstall:getPlan', async () => rememberPlan(await buildPlan()))
+
+  ipc.handle('orcaUninstall:commitPlan', (_event, planId: string) =>
+    serialize(async (): Promise<OrcaUninstallCommitPlanResult> => {
+      const approved = previews.get(planId)
+      if (!approved) {
+        throw new Error('Uninstall plan expired. Refresh and confirm again.')
+      }
+      const releaseHostFence = acquireHostUninstallValidationFence()
+      const releaseDeferredFence = acquireDeferredAdmissionFence()
+      try {
+        await Promise.all([cancelAndDrainPendingLocalPtySpawns(), drainHostDaemonLaunches()])
+        if (!(await waitForDrainingDaemonInits())) {
+          throw new Error('Terminal startup is still stopping. Try again in a moment.')
+        }
+        const latest = await buildPlan()
+        if (hasChangedUninstallDestructiveTargets(approved, latest)) {
+          previews.delete(planId)
+          return { status: 'reconfirm', plan: rememberPlan(latest) }
+        }
+        // Only the confirmed terminal step can stop a daemon, including an abandoned startup.
+        markHostUninstallFenced()
+        await cancelDeferredDaemonProviderInit('disconnect')
+        previews.clear()
+        committed = { ...approved, planId }
+        return { status: 'committed', plan: committed }
+      } finally {
+        releaseDeferredFence()
+        releaseHostFence()
+      }
+    })
   )
 
   ipc.handle(
-    'orcaUninstall:finish',
-    async (_event, action: OrcaUninstallFinishAction): Promise<void> => {
-      const appPath = current?.appPath ?? (await createHost(store)).identity.appPath
-      if (action === 'reveal-app') {
-        if (appPath) {
-          shell.showItemInFolder(appPath)
+    'orcaUninstall:runStep',
+    (_event, args: OrcaUninstallRunStepArgs & { planId: string }) =>
+      serialize(async () => {
+        if (!ORCA_UNINSTALL_STEPS.includes(args?.step)) {
+          throw new Error(`Unknown uninstall step: ${String(args?.step)}`)
         }
-        return
+        const plan = requireCommitted(args.planId)
+        const only = Array.isArray(args.only)
+          ? args.only.filter((id): id is string => typeof id === 'string')
+          : undefined
+        committed = await runOrcaUninstallStep(plan, args.step, await createHost(store), only)
+        return committed
+      })
+  )
+
+  ipc.handle('orcaUninstall:finish', (_event, action: OrcaUninstallFinishAction, planId: string) =>
+    serialize(async (): Promise<OrcaUninstallPlan | null> => {
+      const plan = requireCommitted(planId)
+      if (action === 'reveal-app') {
+        if (plan.appPath) {
+          shell.showItemInFolder(plan.appPath)
+        }
+        return null
       }
       if (action === 'open-windows-uninstaller' || action === 'quit') {
         const userDataPath = app.getPath('userData')
-        await cancelDeferredDaemonProviderInit('shutdown-kill')
-        if (await isLocalTerminalDaemonLive(userDataPath).catch(() => false)) {
-          await stopTerminalDaemonsForUninstall(userDataPath)
+        if (await isLocalTerminalDaemonLive(userDataPath)) {
+          return rememberPlan(await buildPlan())
         }
         if (action === 'open-windows-uninstaller') {
-          await openWindowsUninstaller(appPath)
+          await openWindowsUninstaller(plan.appPath)
         }
         app.quit()
       }
-    }
+      return null
+    })
   )
 }

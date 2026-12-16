@@ -8,7 +8,7 @@ import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
-import { isHostShuttingDown } from '../quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../quit/host-shutdown-state'
 import {
   getDaemonEndpointFacts,
   getDaemonLifecycleEpoch,
@@ -146,6 +146,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       lazy: boolean
       shouldInstall?: () => boolean
       shouldKillOnAbort?: () => boolean
+      onCommitted?: () => void
     }
   ): Promise<void> => {
     const { lazy } = options
@@ -159,7 +160,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       // Desktop and serve share one per-machine restore budget (D1 Q1).
       spawnAdmission: resolveTerminalSpawnAdmissionMode(),
       shouldInstall: options.shouldInstall,
-      shouldKillOnAbort: options.shouldKillOnAbort
+      shouldKillOnAbort: options.shouldKillOnAbort,
+      onCommitted: options.onCommitted
     })
     if (process.platform === 'linux' && !state.isServeMode) {
       void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
@@ -223,7 +225,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       // If the fail-open gate already opened or a fallback PTY already started, never register or swap providers.
       if (
         signal.aborted ||
-        isHostShuttingDown() ||
+        isHostStoppingOrShuttingDown() ||
         startupEpoch !== getDaemonLifecycleEpoch() ||
         getDaemonProvider() !== null ||
         hasInProcessTerminalSessions()
@@ -238,7 +240,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
               await runDaemonPtyProviderStartup(ctx.signal, {
                 lazy: true,
                 shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions(),
-                shouldKillOnAbort: ctx.shouldKillOnAbort
+                shouldKillOnAbort: ctx.shouldKillOnAbort,
+                onCommitted: ctx.onCommitted
               })
             } catch (error) {
               if (!ctx.signal.aborted) {
@@ -255,7 +258,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         lazy: false,
         shouldInstall: () =>
           !signal.aborted &&
-          !isHostShuttingDown() &&
+          !isHostStoppingOrShuttingDown() &&
           startupEpoch === getDaemonLifecycleEpoch() &&
           !hasInProcessTerminalSessions()
       })

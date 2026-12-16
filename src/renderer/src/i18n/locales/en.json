@@ -1204,7 +1204,8 @@
           "maximum": "maximum",
           "pty": "pty",
           "capacity": "capacity"
-        }
+        },
+        "deferred": "Changing this limit starts the terminal daemon."
       },
       "wordSeparators": {
         "description": "Characters treated as word boundaries for double-click selection, including space.",
@@ -1213,6 +1214,9 @@
       "fontSize": {
         "decrease": "Decrease font size",
         "increase": "Increase font size"
+      },
+      "manageSessions": {
+        "degraded": "New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals."
       }
     },
     "appearance": {
@@ -2596,7 +2600,8 @@
         "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
         "stillInstalledUnits": "Still installed: {{units}}",
         "stillUsedByAgents": "Still used by {{names}}."
-      }
+      },
+      "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
       "dockUnreadBadge": {

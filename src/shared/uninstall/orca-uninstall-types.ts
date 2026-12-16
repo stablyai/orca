@@ -68,6 +68,8 @@ export type OrcaUninstallSimpleEntry = {
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */
 export type OrcaUninstallPlan = {
+  /** Immutable identifier assigned by main when planning; pins step execution to the confirmed targets. */
+  readonly planId?: string
   installKind: OrcaUninstallInstallKind
   agents: OrcaUninstallAgentEntry[]
   cliCommand: (OrcaUninstallSimpleEntry & { commandName: string }) | null
@@ -75,7 +77,7 @@ export type OrcaUninstallPlan = {
   hookScripts: OrcaUninstallSimpleEntry | null
   hosts: OrcaUninstallHostEntry[]
   /** This machine's terminal daemon, present only while one is running; stopping it ends open terminals. */
-  terminalDaemon: OrcaUninstallSimpleEntry | null
+  terminalDaemon: (OrcaUninstallSimpleEntry & { targets: string[] }) | null
   /** Set when another Orca build (stable, RC or dev) still uses the shared hooks. */
   otherOrcaBuildName: string | null
   /** The app bundle, AppImage or install folder to reveal, when there is one. */
@@ -83,6 +85,10 @@ export type OrcaUninstallPlan = {
   /** The command that deletes the app when the OS needs one (Homebrew, apt, dnf). */
   removeAppCommand: string | null
 }
+
+export type OrcaUninstallCommitPlanResult =
+  | { status: 'committed'; plan: OrcaUninstallPlan }
+  | { status: 'reconfirm'; plan: OrcaUninstallPlan }
 
 export type OrcaUninstallRunStepArgs = {
   step: OrcaUninstallStep

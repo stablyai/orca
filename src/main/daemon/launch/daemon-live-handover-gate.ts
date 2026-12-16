@@ -1,5 +1,5 @@
-import { constants as fsConstants } from 'node:fs'
-import { copyFile, readFile, rename, stat, unlink } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { orcadCandidateUncommitted } from '../../orcad/host-lifecycle/orcad-supervisor-channel'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
@@ -19,7 +19,7 @@ import {
   isTerminalHostScopeUnit,
   readProcessCgroup
 } from '../process-scopes/terminal-host-scope'
-import { getDaemonArtifactHoldClaimPath, type DaemonProcessHandle } from './daemon-spawner'
+import type { DaemonProcessHandle } from './daemon-spawner'
 
 export type LiveHandoverAttemptResult =
   | { status: 'handed-over'; handle: DaemonProcessHandle }
@@ -183,48 +183,6 @@ export function classifyHandoverFailureDetail(
   return 'other'
 }
 
-async function reclaimExitedDaemonPidFile(
-  pidPath: string,
-  expectedPid: number,
-  expectedLaunchNonce: string | null
-): Promise<boolean> {
-  const claimedPath = getDaemonArtifactHoldClaimPath(pidPath)
-  try {
-    await rename(pidPath, claimedPath)
-  } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
-  }
-  try {
-    const parsed = parseDaemonPidFile(await readFile(claimedPath, 'utf8'))
-    const matchesOwner =
-      parsed !== null &&
-      parsed.pid === expectedPid &&
-      parsed.launchNonce === expectedLaunchNonce &&
-      inspectProcessLiveness(parsed.pid).status === 'exited'
-    if (matchesOwner) {
-      await unlink(claimedPath).catch(() => {})
-      return true
-    }
-  } catch {
-    // Preserve ownership evidence when validation fails.
-  }
-  try {
-    await copyFile(claimedPath, pidPath, fsConstants.COPYFILE_EXCL)
-    await unlink(claimedPath).catch(() => {})
-  } catch (error) {
-    if (hasErrorCode(error, 'EEXIST')) {
-      const canonicalExists = await stat(pidPath).then(
-        () => true,
-        () => false
-      )
-      if (canonicalExists) {
-        await unlink(claimedPath).catch(() => {})
-      }
-    }
-  }
-  return false
-}
-
 export async function isDaemonProcessConfirmedExited(
   pidPath: string,
   knownPid?: number,
@@ -247,7 +205,14 @@ export async function isDaemonProcessConfirmedExited(
     if (inspectProcessLiveness(parsed.pid).status !== 'exited') {
       return false
     }
-    return await reclaimExitedDaemonPidFile(pidPath, parsed.pid, parsed.launchNonce)
+    return await claimAndUnlinkDaemonPidFile(pidPath, (contents) => {
+      const claimed = parseDaemonPidFile(contents)
+      return (
+        claimed?.pid === parsed.pid &&
+        claimed.launchNonce === parsed.launchNonce &&
+        inspectProcessLiveness(claimed.pid).status === 'exited'
+      )
+    })
   } catch (error) {
     // Orderly daemon retirement unlinks pidPath (ENOENT) on exit.
     return hasErrorCode(error, 'ENOENT')

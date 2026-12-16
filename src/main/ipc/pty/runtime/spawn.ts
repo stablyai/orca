@@ -25,14 +25,18 @@ export async function spawnPtyFromRuntimeController(
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createRuntimePtySpawnState(deps, args)
   let launchSessionOptions = args.appliedSessionOptions
+  let pluginHookApplied = false
   const outcome = await runPtySpawn({
     state: ctx,
     prepare: async () => {
-      const planned = ctx.args.command
-      ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-      // A plugin's own command may not apply the planned options.
-      if (ctx.args.command !== planned) {
-        launchSessionOptions = undefined
+      if (!pluginHookApplied) {
+        pluginHookApplied = true
+        const planned = ctx.args.command
+        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        // A plugin's own command may not apply the planned options.
+        if (ctx.args.command !== planned) {
+          launchSessionOptions = undefined
+        }
       }
       await prepareRuntimePtySpawn(ctx)
       await buildRuntimePtySpawnOptions(ctx)

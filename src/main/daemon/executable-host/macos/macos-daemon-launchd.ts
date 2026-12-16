@@ -139,8 +139,10 @@ async function recoverBlockingMacDaemonJob(
 /** Use a signed launchd helper to survive app updates; null permits safe fork fallback. */
 export async function launchMacDaemonFromStableBundle(
   options: MacDaemonLaunchOptions,
-  deadlineMs: number
+  deadlineMs: number,
+  signal?: AbortSignal
 ): Promise<DaemonProcessHandle | null> {
+  signal?.throwIfAborted()
   setLastMacDaemonForkReason(null)
   // GUI login-session watching excludes serve mode.
   if (
@@ -179,19 +181,23 @@ export async function launchMacDaemonFromStableBundle(
       }
     }
   }
+  signal?.throwIfAborted()
   const label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
   const domain = `gui/${process.getuid?.()}`
   const service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
   const remainingMs = deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS - Date.now()
-  const prepareSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
+  const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
+  const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal
   const root = getMacDaemonBundleRoot(options.userDataPath)
   let bundle: MacDaemonBundle
   try {
     bundle = await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
   } catch (error) {
-    return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
+    signal?.throwIfAborted()
+    return fallBackToFork(timeoutSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
+  signal?.throwIfAborted()
   if (!options.stagedMacHandover) {
     void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
   }
@@ -219,6 +225,7 @@ export async function launchMacDaemonFromStableBundle(
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'
     )
   }
+  signal?.throwIfAborted()
   // Remove the plist after bootstrap because its inherited environment may contain credentials.
   const jobPath = join(bundle.directory, `launch-${options.launchNonce}.plist`)
   const removeJobFile = (): Promise<void> => rm(jobPath, { force: true }).catch(() => {})
@@ -239,7 +246,12 @@ export async function launchMacDaemonFromStableBundle(
     }
   } catch (error) {
     await removeJobFile()
-    return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
+    signal?.throwIfAborted()
+    return fallBackToFork(timeoutSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
+  }
+  if (signal?.aborted) {
+    await removeJobFile()
+    signal.throwIfAborted()
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
   const healthProbe = startBunAotHelperHealthProbe('daemon', false)

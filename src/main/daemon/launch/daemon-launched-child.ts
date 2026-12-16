@@ -12,11 +12,11 @@ import {
 import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
-const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
-const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
+import { terminateLaunchedDaemonChild } from './daemon-child-termination'
+export { terminateLaunchedDaemonChild }
+
 const STARTUP_STDERR_MAX_BYTES = 8192
 
 export class DaemonEndpointUnavailableError extends Error {
@@ -37,10 +37,13 @@ export type LaunchedDaemonChild = {
 }
 
 export async function launchDaemonChild(
-  options: DaemonChildSpawnOptions
+  options: DaemonChildSpawnOptions,
+  signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
+  signal?.throwIfAborted()
   // Probe once: the systemd-run check need not repeat for AppImage fallbacks.
-  const scopeSupported = await isDurableDaemonScopeSupported()
+  const scopeSupported = await isDurableDaemonScopeSupported({ signal })
+  signal?.throwIfAborted()
   const appImageRungs = [
     ...(options.extractedGeneration
       ? [{ from: 'the extracted AppImage copy', options: { ...options, appImage: undefined } }]
@@ -50,14 +53,17 @@ export async function launchDaemonChild(
       : [])
   ]
   for (const rung of appImageRungs) {
+    signal?.throwIfAborted()
     try {
       // A fresh scope nonce avoids colliding with a failed attempt's lingering FUSE server.
       return await launchDaemonChildAttempt(
         { ...rung.options, launchNonce: randomUUID() },
-        scopeSupported
+        scopeSupported,
+        signal
       )
     } catch (error) {
       if (
+        signal?.aborted ||
         error instanceof DaemonEndpointUnavailableError ||
         error instanceof DaemonStartupCleanupError
       ) {
@@ -72,10 +78,12 @@ export async function launchDaemonChild(
   }
   let directOptions = { ...options, appImage: undefined, extractedGeneration: undefined }
   for (;;) {
+    signal?.throwIfAborted()
     try {
-      return await launchDaemonChildInEitherScope(directOptions, scopeSupported)
+      return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
       if (
+        signal?.aborted ||
         directOptions.disableDesktopBunAot ||
         !usesBunAotForDaemonChild(directOptions) ||
         error instanceof DaemonEndpointUnavailableError ||
@@ -95,15 +103,16 @@ export async function launchDaemonChild(
 /** Scope setup can fail after its capability probe; retry unscoped unless another daemon owns the endpoint. */
 async function launchDaemonChildInEitherScope(
   options: DaemonChildSpawnOptions,
-  scopeSupported: boolean
+  scopeSupported: boolean,
+  signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
   if (!scopeSupported) {
-    return launchDaemonChildAttempt(options, false)
+    return launchDaemonChildAttempt(options, false, signal)
   }
   try {
-    return await launchDaemonChildAttempt(options, true)
+    return await launchDaemonChildAttempt(options, true, signal)
   } catch (error) {
-    if (error instanceof DaemonEndpointUnavailableError) {
+    if (signal?.aborted || error instanceof DaemonEndpointUnavailableError) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
     }
@@ -111,14 +120,16 @@ async function launchDaemonChildInEitherScope(
       '[daemon] durable cgroup-scope launch failed, retrying without cgroup isolation:',
       error instanceof Error ? error.message : String(error)
     )
-    return launchDaemonChildAttempt(options, false)
+    return launchDaemonChildAttempt(options, false, signal)
   }
 }
 
 async function launchDaemonChildAttempt(
   options: DaemonChildSpawnOptions,
-  useDurableScope: boolean
+  useDurableScope: boolean,
+  signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
+  signal?.throwIfAborted()
   const { pidPath, launchNonce } = options
   const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)
@@ -260,70 +271,4 @@ async function launchDaemonChildAttempt(
     throw new Error('Daemon readiness identity is incomplete')
   }
   return { child, identity: launchedIdentity }
-}
-
-/** On failure, signal child.pid: systemd-run --scope execs the daemon in place, without an intermediate child. */
-export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise<void> {
-  try {
-    if (childProcessHasExited(child)) {
-      return
-    }
-    await new Promise<void>((resolve, reject) => {
-      let gracefulTimer: ReturnType<typeof setTimeout>
-      let forcedTimer: ReturnType<typeof setTimeout> | undefined
-      let settled = false
-      const finish = (error?: unknown): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        clearTimeout(gracefulTimer)
-        if (forcedTimer) {
-          clearTimeout(forcedTimer)
-        }
-        child.off('exit', onExit)
-        if (error) {
-          reject(error)
-        } else {
-          resolve()
-        }
-      }
-      const onExit = (): void => finish()
-      child.on('exit', onExit)
-      gracefulTimer = setTimeout(() => {
-        if (child.pid) {
-          try {
-            process.kill(child.pid, 'SIGKILL')
-          } catch (error) {
-            finish(isNoSuchProcessError(error) ? undefined : error)
-            return
-          }
-        }
-        if (!settled) {
-          forcedTimer = setTimeout(
-            () => finish(new Error('Daemon did not exit after SIGKILL')),
-            DAEMON_CHILD_FORCE_EXIT_WAIT_MS
-          )
-        }
-      }, DAEMON_CHILD_TERMINATION_GRACE_MS)
-      if (child.pid) {
-        try {
-          process.kill(child.pid, 'SIGTERM')
-        } catch (error) {
-          finish(isNoSuchProcessError(error) ? undefined : error)
-        }
-      } else {
-        finish()
-      }
-    })
-  } finally {
-    if (child.connected) {
-      child.disconnect()
-    }
-    child.unref()
-  }
-}
-
-function isNoSuchProcessError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH'
 }

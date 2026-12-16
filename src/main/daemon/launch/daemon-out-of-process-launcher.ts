@@ -1,3 +1,4 @@
+import { runHostDaemonLaunch } from '../../startup/quit/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -62,15 +63,15 @@ export function createOutOfProcessLauncher(
   runtimeDir: string,
   policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
-  const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission, signal } = policy
-  return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
+  const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
+  const launch: DaemonLauncher = async (socketPath, tokenPath, pid, nonce, signal) => {
     signal?.throwIfAborted()
     const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
     const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
-    const pidPath = suppliedPidPath ?? getDaemonPidPath(runtimeDir)
-    const launchNonce = suppliedLaunchNonce ?? randomUUID()
+    const pidPath = pid ?? getDaemonPidPath(runtimeDir)
+    const launchNonce = nonce ?? randomUUID()
     // Consume before any await; the respawn closure must write this slot without yielding to another launch.
     const attributedReason = attributedReplaceReason
     attributedReplaceReason = null
@@ -84,10 +85,6 @@ export function createOutOfProcessLauncher(
       adoptionClient.disconnect()
       adoptionClient = null
     }
-    const releaseAdoptionClient = (): void => {
-      adoptionClient?.disconnect()
-      adoptionClient = null
-    }
     const takeAdoptionClient = (): DaemonClient | null => {
       const taken = adoptionClient
       adoptionClient = null
@@ -99,16 +96,11 @@ export function createOutOfProcessLauncher(
     ): Promise<DaemonProcessHandle> =>
       holdDaemonAdoptionLease(handle, { socketPath, tokenPath, pidPath, ...extra })
 
-    const preserveDaemon = async (
-      mode?: 'degraded-new-pty-fallback',
-      overrides?: { adopted?: boolean; shutdown?: () => Promise<void> }
-    ): Promise<DaemonProcessHandle> => {
-      const connectedClient = adoptionClient ?? undefined
-      adoptionClient = null
-      return leaseHandle(createPreservedDaemonHandle(runtimeDir, pidPath, { mode, ...overrides }), {
-        connectedClient
+    const releaseAdoptionClient = (): void => takeAdoptionClient()?.disconnect()
+    const preserveDaemon = (mode?: 'degraded-new-pty-fallback'): Promise<DaemonProcessHandle> =>
+      leaseHandle(createPreservedDaemonHandle(runtimeDir, pidPath, { mode }), {
+        connectedClient: takeAdoptionClient() ?? undefined
       })
-    }
     try {
       const environment = getAppEnvironment()
       const appImage = resolveAppImageDaemonLaunch({
@@ -150,7 +142,8 @@ export function createOutOfProcessLauncher(
             stagedMacHandover: overrides.stagedMacHandover,
             entryFileName: policy.entryFileName
           },
-          overrides.macDeadlineMs
+          overrides.macDeadlineMs,
+          signal
         )
         if (macHandle) {
           return { kind: 'mac' as const, handle: macHandle }
@@ -170,15 +163,18 @@ export function createOutOfProcessLauncher(
             : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
         ])
         signal?.throwIfAborted()
-        const launched = await launchDaemonChild({
-          ...targetParams,
-          forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
-          relocatedExecPath: relocatedHost?.execPath,
-          appImage: relocatedHost ? undefined : (appImage ?? undefined),
-          extractedGeneration: overrides.gen ?? undefined,
-          fdClosingExec,
-          rustPtyHostBin
-        })
+        const launched = await launchDaemonChild(
+          {
+            ...targetParams,
+            forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
+            relocatedExecPath: relocatedHost?.execPath,
+            appImage: relocatedHost ? undefined : (appImage ?? undefined),
+            extractedGeneration: overrides.gen ?? undefined,
+            fdClosingExec,
+            rustPtyHostBin
+          },
+          signal
+        )
         return { kind: 'child' as const, launched }
       }
       const refreshAppImageGeneration = async () => {
@@ -282,22 +278,21 @@ export function createOutOfProcessLauncher(
           unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
           throw error
         }
-        let pidRecordRemoved = false
         const removeExitedPidRecord = (): void => {
-          if (!pidRecordRemoved) {
-            pidRecordRemoved = true
-            unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
-          }
+          unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
         }
-        launched.child.once('exit', removeExitedPidRecord)
         if (childProcessHasExited(launched.child)) {
-          launched.child.off('exit', removeExitedPidRecord)
           removeExitedPidRecord()
+        } else {
+          launched.child.once('exit', removeExitedPidRecord)
         }
         throw error
       }
     } catch (error) {
       releaseAdoptionClient()
+      if (signal?.aborted) {
+        throw error
+      }
       // A publisher refuses endpoints it cannot prove dead; try adopting the owner before falling back to local PTYs.
       // Recovery time bounds the replacement decision; rescue adoption needs its own usable probe budget.
       if (await probeSocket(socketPath)) {
@@ -313,4 +308,9 @@ export function createOutOfProcessLauncher(
       throw error
     }
   }
+  return (socketPath, tokenPath, pidPath, nonce, signal) =>
+    runHostDaemonLaunch(
+      (combined) => launch(socketPath, tokenPath, pidPath, nonce, combined),
+      signal
+    )
 }

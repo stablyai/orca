@@ -26,7 +26,6 @@ import { failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
 import {
   LocalPtyHostShuttingDownError,
@@ -104,11 +103,10 @@ export async function executePtySpawn(
       if (!args.connectionId && isHostStoppingOrShuttingDown()) {
         throw new LocalPtyHostShuttingDownError()
       }
-      // Reject and replan if daemon restart began or swapped out a captured fallback LocalPtyProvider while preflight yielded.
+      // Reject and replan if daemon restart began or swapped out any captured local provider while preflight yielded.
       if (
         !args.connectionId &&
-        (Boolean(settledDaemonRestart()) ||
-          (ctx.provider instanceof LocalPtyProvider && ctx.provider !== getLocalPtyProvider()))
+        (settledDaemonRestart() || ctx.provider !== getLocalPtyProvider())
       ) {
         throw new LocalPtyProviderChangedError()
       }

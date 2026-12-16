@@ -1,4 +1,5 @@
-import { readFile, unlink } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
@@ -65,6 +66,7 @@ export async function cleanupDaemonForProtocol(
   /** When set, stop only if the authenticated endpoint owner is this pid; never fall back to a pid kill. */
   expectedOwnerPid?: number,
   options?: {
+    isCanceled?: () => boolean
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
@@ -86,6 +88,11 @@ export async function cleanupDaemonForProtocol(
   }
   let observedPid =
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
+  // Capture pre-v24 PID ownership BEFORE probing the endpoint so a post-probe replacement is never removed.
+  const preProbeLegacyPid =
+    !idleOnly && protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION
+      ? await readLegacyPidRecord(pidPath)
+      : null
 
   if (!reusableClient) {
     if (idleOnly) {
@@ -105,11 +112,16 @@ export async function cleanupDaemonForProtocol(
     } else {
       const probe = await probeSocketConnect(socketPath)
       if (probe !== 'connected') {
-        if (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION || !endpointIsProvenDead(probe)) {
-          // An unreachable/unproven endpoint does not identify the PID record's owner; leave cleanup to the daemon.
-          return { cleaned: false, killedCount: 0 }
+        if (
+          preProbeLegacyPid &&
+          (expectedOwnerPid === undefined || preProbeLegacyPid.pid === expectedOwnerPid) &&
+          endpointIsProvenDead(probe)
+        ) {
+          await claimAndUnlinkDaemonPidFile(
+            pidPath,
+            (contents) => contents === preProbeLegacyPid.contents && !options?.isCanceled?.()
+          )
         }
-        await unlinkLegacyPidFileIfUnchanged(pidPath)
         return { cleaned: false, killedCount: 0 }
       }
     }
@@ -131,11 +143,17 @@ export async function cleanupDaemonForProtocol(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )
     }
+    if (options?.isCanceled?.()) {
+      throw new Error('Daemon cleanup canceled')
+    }
     if (idleOnly) {
       let result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
       if (result?.retiring !== true) {
         // A preceding short-lived probe client's disconnect may still be draining on the daemon.
         await new Promise((resolve) => setTimeout(resolve, IDLE_SHUTDOWN_RETRY_DELAY_MS))
+        if (options?.isCanceled?.()) {
+          throw new Error('Daemon cleanup canceled')
+        }
         result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
       }
       if (result?.retiring !== true) {
@@ -153,6 +171,9 @@ export async function cleanupDaemonForProtocol(
           ? sessions.runningRelays
           : countLiveDaemonSessions(sessions) - killedCount
 
+      if (options?.isCanceled?.()) {
+        throw new Error('Daemon cleanup canceled')
+      }
       // One shutdown RPC avoids racing per-session kills against daemon exit.
       await client.request('shutdown', { killSessions: true }).catch(() => {
         // Shutdown may close the socket before replying.
@@ -160,6 +181,9 @@ export async function cleanupDaemonForProtocol(
       didRequestShutdown = true
     }
   } catch (error) {
+    if (options?.isCanceled?.()) {
+      throw error
+    }
     if (idleOnly) {
       if (!isIdleCleanupDisconnectError(error)) {
         return { cleaned: false, killedCount: 0 }
@@ -175,7 +199,13 @@ export async function cleanupDaemonForProtocol(
             )
       }
       // Wedged or older daemons may need PID cleanup when RPC fails; leave the endpoint to its publisher.
-      const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion)
+      const killOutcome = await killStaleDaemon(
+        runtimeDir,
+        socketPath,
+        tokenPath,
+        protocolVersion,
+        { isCanceled: options?.isCanceled }
+      )
       didKillStaleDaemon = killOutcome.killed
       if (killOutcome.liveOwnerSurvived) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
@@ -221,42 +251,35 @@ export async function cleanupDaemonForProtocol(
     return { cleaned: true, killedCount, killedRelayCount }
   }
 
-  // killStaleDaemon already performs identity-checked PID cleanup; only remove pre-v24 records after proven death.
+  // killStaleDaemon already performs identity-checked PID cleanup; only remove proven pre-v24 records after death.
   if (
     didRequestShutdown &&
     !didKillStaleDaemon &&
     protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION &&
+    preProbeLegacyPid &&
+    preProbeLegacyPid.pid === observedPid &&
     endpointIsProvenDead(await probeSocketConnect(socketPath))
   ) {
-    await unlinkLegacyPidFileIfUnchanged(pidPath, observedPid)
+    await claimAndUnlinkDaemonPidFile(
+      pidPath,
+      (contents) => contents === preProbeLegacyPid.contents && !options?.isCanceled?.()
+    )
   }
 
   return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount, killedRelayCount }
 }
 
-async function unlinkLegacyPidFileIfUnchanged(
-  pidPath: string,
-  expectedPid?: number
-): Promise<void> {
+async function readLegacyPidRecord(
+  pidPath: string
+): Promise<{ pid: number; contents: string } | null> {
   try {
-    const raw = await readFile(pidPath, 'utf8')
-    const parsed = parseDaemonPidFile(raw)
-    if (!parsed) {
-      return
-    }
-    if (expectedPid !== undefined && parsed.pid !== expectedPid) {
-      return
-    }
-    const recheck = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
-    if (
-      recheck &&
-      recheck.pid === parsed.pid &&
-      (recheck.launchNonce ?? null) === (parsed.launchNonce ?? null)
-    ) {
-      await unlink(pidPath)
-    }
+    const contents = await readFile(pidPath, 'utf8')
+    const parsed = parseDaemonPidFile(contents)
+    return parsed && Number.isSafeInteger(parsed.pid) && parsed.pid > 0
+      ? { pid: parsed.pid, contents }
+      : null
   } catch {
-    // Legacy PID cleanup is best-effort and must not remove a replacement record.
+    return null
   }
 }
 

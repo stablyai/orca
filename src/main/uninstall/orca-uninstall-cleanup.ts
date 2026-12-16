@@ -62,10 +62,9 @@ export type OrcaUninstallHost = {
   listHosts: () => Promise<OrcaUninstallHostEntry[]>
   removeHostHooks: (hostId: string) => Promise<void>
   runServiceManager?: ServeServiceRun
-  isTerminalDaemonLive: () => Promise<boolean>
+  listTerminalDaemonTargets: () => Promise<string[]>
   /** Ends the daemon and every terminal it runs; throws if one is still running. */
   stopTerminalDaemon: () => Promise<void>
-  fenceDeferredTerminalDaemon?: () => Promise<void>
 }
 
 const PLUGIN_AGENTS: ReadonlySet<string> = new Set(['opencode', 'pi', 'omp', 'prime-agent'])
@@ -92,7 +91,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
     state: 'present',
     detail: null
   }))
-  const cli = await host.getCliStatus().catch(() => null)
+  const cli = await host.getCliStatus()
   const scripts = join(host.homeDir, '.orca', 'agent-hooks')
   const scriptsMissing = await access(scripts).catch(() => true)
   return {

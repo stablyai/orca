@@ -71,30 +71,34 @@ export async function runPtyIpcSpawn(
     return checkPtyIpcLaunchPane(ctx)
   }
   const admission = args.replacesPtyId === undefined ? admit() : undefined
+  let plannedAgentAndPlugin = false
   const outcome = await runPtySpawn({
     state: ctx,
     admission,
     prepare: async () => {
-      ctx.earlyStablePaneOwner = excludeReplacedPaneOwner(
-        resolveStablePaneOwner(
-          deps.runtime,
-          deps.store,
-          resolveEarlyPaneKey(ctx.args),
-          ctx.args.worktreeId,
-          ctx.args.connectionId
-        ),
-        ctx.replacedPaneOwner
-      )
-      ctx.earlyWorktreeId = ctx.args.worktreeId
-      if (ctx.args.agentLaunch !== undefined) {
-        await planPaneAgentLaunch(ctx)
-      }
-      if (!ctx.earlyStablePaneOwner) {
-        const planned = ctx.args.command
-        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-        // A plugin's own command may not apply the planned options.
-        if (ctx.args.command !== planned) {
-          ctx.launchSessionOptions = undefined
+      if (!plannedAgentAndPlugin) {
+        plannedAgentAndPlugin = true
+        ctx.earlyStablePaneOwner = excludeReplacedPaneOwner(
+          resolveStablePaneOwner(
+            deps.runtime,
+            deps.store,
+            resolveEarlyPaneKey(ctx.args),
+            ctx.args.worktreeId,
+            ctx.args.connectionId
+          ),
+          ctx.replacedPaneOwner
+        )
+        ctx.earlyWorktreeId = ctx.args.worktreeId
+        if (ctx.args.agentLaunch !== undefined) {
+          await planPaneAgentLaunch(ctx)
+        }
+        if (!ctx.earlyStablePaneOwner) {
+          const planned = ctx.args.command
+          ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+          // A plugin's own command may not apply the planned options.
+          if (ctx.args.command !== planned) {
+            ctx.launchSessionOptions = undefined
+          }
         }
       }
       if (ctx.deferredStartupPromise) {
@@ -152,6 +156,7 @@ export async function runPtyIpcSpawn(
     releaseHiddenMark: () => {
       if (ctx.preSpawnHiddenMarkId !== null) {
         deps.transitionSpawnHiddenRendererPtyDeliveryState(ctx.preSpawnHiddenMarkId, false)
+        ctx.preSpawnHiddenMarkId = null
       }
     },
     adoption: () => ({ renderer: true, keepAbsentBinding: keepsAbsentBindingForSwap(ctx) }),
