@@ -12,6 +12,7 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
 import {
   canHidePoppedOut,
   useWindowOwnershipSnapshot
@@ -22,7 +23,7 @@ import {
   selectStampedBotWorktrees,
   useBotWorkerWorkspaceStatuses
 } from './use-bot-worker-statuses'
-import { useBotsStatusWorkers } from '@/lib/bot-own-work'
+import { useBotsOwnChats, useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
@@ -40,8 +41,14 @@ import {
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
+import { botGroupRoomMembers } from '../../../../shared/bots/bot-group'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
+import { agentStatusAuthorityObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { BotRowLineChat } from '../../../../shared/bots/bot-row-line'
 import {
   arrangeBotSidebarEntries,
+  botSidebarActivityAt,
   withoutPoppedOutBots,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
@@ -61,6 +68,8 @@ export type BotHomeWorkersEntry = {
   workers: readonly Worktree[]
   /** Those workers' statuses, which its attention reads. */
   workerStatuses: WorktreeStatus[]
+  /** The bot's own side chats, whose turns date it for Recent; undefined for a group. */
+  ownChats?: readonly BotRowLineChat[]
 }
 
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
@@ -100,6 +109,7 @@ export function useBotHomeWorkers(
     [homes, workersByHome]
   )
   const statusWorkersByHome = useBotsStatusWorkers(statusInputs)
+  const ownChatsByHome = useBotsOwnChats(statusInputs)
   const homeIds = useMemo(() => homes.map(({ home }) => folderWorkspaceKey(home.id)), [homes])
   const workerIds = useMemo(
     () => statusWorkersByHome.flatMap((workers) => workers.map((worker) => worker.id)),
@@ -120,10 +130,11 @@ export function useBotHomeWorkers(
           workers: statusWorkersByHome[index]!,
           workerStatuses: statusWorkersByHome[index]!.map(
             (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-          )
+          ),
+          ownChats: ownChatsByHome[index]
         }
       }),
-    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
+    [homes, statusWorkersByHome, ownChatsByHome, own, feedFlags, workerStatuses]
   )
 }
 
@@ -143,6 +154,52 @@ const createRoomStatusesSelector = () =>
       }
     }
     return statuses
+  })
+
+type BotActivityInput = {
+  id: string
+  /** Pane keys of the bot's own chats (Home, threads, side chats), or a group's room sessions. */
+  paneKeys: readonly string[]
+  /** A group's newest room post, which dates its home even with no member status row left. */
+  latestAt: number
+  workerIds: readonly string[]
+}
+
+type BotActivityTimes = { homeAt: number; workerAts: readonly number[] }
+const NO_BOT_ACTIVITY: ReadonlyMap<string, BotActivityTimes> = new Map()
+
+/** When a status row last said the bot did something, on the evidence clock a reconnect cannot
+ *  restamp. A session boundary (connect/resume/clear) is not a turn, so only a kept turn end counts. */
+function agentEntryActivityAt(entry: AgentStatusEntry): number {
+  if (entry.sessionBoundary && entry.state === 'done') {
+    return entry.turnEndedAt ?? 0
+  }
+  return Math.max(entry.turnEndedAt ?? 0, agentStatusAuthorityObservedAt(entry))
+}
+
+/** Each entry's newest known bot event at home and in each worker workspace, by entry id. */
+const createBotActivitySelector = () =>
+  createAgentStatusEpochSelector((state: AppState, inputs: readonly BotActivityInput[]) => {
+    const times = new Map<string, BotActivityTimes>()
+    for (const input of inputs) {
+      let homeAt = input.latestAt
+      for (const paneKey of input.paneKeys) {
+        const entry = state.agentStatusByPaneKey.get(paneKey)
+        if (entry) {
+          homeAt = Math.max(homeAt, agentEntryActivityAt(entry))
+        }
+      }
+      times.set(input.id, {
+        homeAt,
+        workerAts: input.workerIds.map((workerId) =>
+          selectLiveAgentStatusEntriesForWorktree(state, workerId).reduce(
+            (newest, entry) => Math.max(newest, agentEntryActivityAt(entry)),
+            0
+          )
+        )
+      })
+    }
+    return times
   })
 
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list.
@@ -198,6 +255,32 @@ export function useBotSidebarArrangement(
         : NO_ROOM_STATUSES
     )
   )
+  // Recent and Agent Activity date a row by its bot events where they are known (its chats' and
+  // workers' status rows, a group's latest post), not by workspace stamps a non-bot change moved.
+  const activityInputs = useMemo<BotActivityInput[]>(() => {
+    if (!readsActivity) {
+      return []
+    }
+    return entries.map((entry, index) => ({
+      id: entry.id,
+      paneKeys:
+        entry.kind === 'bot'
+          ? [
+              ...(entry.bot.chatSessionId ? [chatPaneKey(entry.bot.chatSessionId)] : []),
+              ...(entry.home.externalConversations ?? []).map((link) => link.paneKey),
+              ...(homeWorkers[index]?.ownChats ?? []).map((chat) => chat.paneKey)
+            ]
+          : botGroupRoomMembers(entry.group)
+              .flat()
+              .map((member) => chatPaneKey(member.sessionId)),
+      latestAt: entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
+      workerIds: homeWorkers[index]?.workers.map((worker) => worker.id) ?? []
+    }))
+  }, [entries, homeWorkers, readsActivity])
+  const [selectBotActivity] = useState(createBotActivitySelector)
+  const botActivity = useAppStore(
+    useShallow((s) => (readsActivity ? selectBotActivity(s, activityInputs) : NO_BOT_ACTIVITY))
+  )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     withoutPoppedOutBots(
@@ -230,20 +313,23 @@ export function useBotSidebarArrangement(
                   paused: false
                 })
               ),
-        activityAt: Math.max(
-          selectWorkspaceLastActivityAt(
-            folderActivityStamps,
-            entry.home,
-            getFolderWorkspaceHostIdentity(entry.home)
-          ),
-          entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
-          ...workers.map((worker) =>
-            selectWorkspaceLastActivityAt(
+        activityAt: botSidebarActivityAt([
+          {
+            botActivityAt: botActivity.get(entry.id)?.homeAt ?? 0,
+            workspaceActivityAt: selectWorkspaceLastActivityAt(
+              folderActivityStamps,
+              entry.home,
+              getFolderWorkspaceHostIdentity(entry.home)
+            )
+          },
+          ...workers.map((worker, workerIndex) => ({
+            botActivityAt: botActivity.get(entry.id)?.workerAts[workerIndex] ?? 0,
+            workspaceActivityAt: selectWorkspaceLastActivityAt(
               selectActivityStampsFor(activityStamps, worker.id),
               worker
             )
-          )
-        )
+          }))
+        ])
       }
     }
   ).map(({ id }) => id)
