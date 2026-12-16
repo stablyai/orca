@@ -98,6 +98,14 @@ export const BotMemoryUndo = lazyZodSchema(() =>
 /** The calling bot's own asks, named by its run's token; there is no way to name another bot's. */
 export const BotAsks = lazyZodSchema(() => z.object({ botToken: OptionalString }))
 
+export const BotChatDelete = lazyZodSchema(() =>
+  z.strictObject({
+    botToken: requiredString('Run this from a bot chat'),
+    callerSessionId: requiredString('Missing calling chat'),
+    chatId: requiredString('Missing chat id')
+  })
+)
+
 /** A bot's chats; from a bot's own chat with no botId, that bot's, with the calling chat marked. */
 export const BotChats = lazyZodSchema(() =>
   z.object({

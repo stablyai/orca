@@ -2213,6 +2213,8 @@
     "settings.agents.permissionSurfaceDifference",
     "settings.agents.rowPermissions",
     "settings.agents.rowPermissionsLabel",
+    "settings.bots.allowChatDeletion",
+    "settings.bots.allowChatDeletionDetail",
     "settings.bots.permissionDefaultShort",
     "settings.bots.permissionDefaultTooltip",
     "settings.bots.permissionDefaultTooltipFallback",
