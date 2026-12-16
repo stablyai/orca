@@ -127,12 +127,13 @@ export function appendGitHistoryViewModels(
     const historyItemId = historyItem.id
     const firstParentId = historyItem.parentIds[0]
     const kind = historyItemId === currentRef?.revision ? 'HEAD' : 'node'
-    const inputSwimlanes: GitHistoryGraphNode[] = []
+    const inputSwimlanes = new Array<GitHistoryGraphNode>(state.frontier.length)
     const outputSwimlanes: GitHistoryGraphNode[] = []
     let firstParentAdded = false
 
-    for (const node of state.frontier) {
-      inputSwimlanes.push(cloneNode(node))
+    for (let i = 0; i < state.frontier.length; i++) {
+      const node = state.frontier[i]!
+      inputSwimlanes[i] = cloneNode(node)
       if (node.id === historyItemId) {
         if (!firstParentAdded && firstParentId !== undefined) {
           outputSwimlanes.push({
@@ -167,8 +168,9 @@ export function appendGitHistoryViewModels(
     }
 
     let fallbackColor: GitHistoryGraphColorId | undefined
-    const references = (historyItem.references ?? [])
-      .map((ref) => {
+    const references: GitHistoryItemRef[] = []
+    if (historyItem.references?.length) {
+      for (const ref of historyItem.references) {
         let color = colorMap.get(ref.id)
         if (colorMap.has(ref.id) && color === undefined) {
           fallbackColor ??= resolveNodeColor(
@@ -179,10 +181,13 @@ export function appendGitHistoryViewModels(
           )
           color = fallbackColor
         }
-        return { ...ref, color }
-      })
+        references.push({ ...ref, color })
+      }
+    }
     if (references.length > 1) {
-      references.sort((ref1, ref2) => compareGitHistoryRefs(ref1, ref2, currentRef, remoteRef, baseRef))
+      references.sort((ref1, ref2) =>
+        compareGitHistoryRefs(ref1, ref2, currentRef, remoteRef, baseRef)
+      )
     }
 
     state.frontier = outputSwimlanes
@@ -220,7 +225,7 @@ export function buildGitHistoryViewModels(
         return known
       }
       while (indexed < historyItems.length) {
-        const item = historyItems[indexed++]
+        const item = historyItems[indexed++]!
         if (!historyItemsById.has(item.id)) {
           historyItemsById.set(item.id, item)
         }
