@@ -55,6 +55,14 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type Sender = AgentMessageSource['senders'][number]
 
+// Mail from or about a worker this chat launched.
+const WORKER_HEADINGS: ReadonlySet<string> = new Set([
+  'worker',
+  'started',
+  'reopened-worker',
+  'followed-up-worker'
+])
+
 type AgentMessageCardProps = {
   message: NativeChatMessage
   from: AgentMessageSource
@@ -248,8 +256,10 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                 opener={
                   opensSender && !several && sender && openChat
                     ? {
-                        // The header names whose chat it is.
-                        label: t('chat.agentMessage.openChat', 'Open chat'),
+                        // The header already names which agent it is.
+                        label: WORKER_HEADINGS.has(heading)
+                          ? t('chat.agentMessage.openWorker', 'Open worker')
+                          : t('chat.agentMessage.openChat', 'Open chat'),
                         open: () => openChat(from, sender)
                       }
                     : null

@@ -4572,7 +4572,8 @@
         "task": "Task"
       },
       "agentWorker": "{{agent}} worker",
-      "openChat": "Open chat"
+      "openChat": "Open chat",
+      "openWorker": "Open worker"
     },
     "fork": {
       "busy": "Another chat or terminal is opening. Wait, then fork the {{agent}} chat again.",
