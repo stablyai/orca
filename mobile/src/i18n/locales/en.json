@@ -3218,7 +3218,8 @@
         "unsupported": "This version of the agent cannot run tool calls from a view.",
         "unknown": "The tool may already have run. Check the result before trying again.",
         "desktopRequired": "Run this tool from the chat on a computer to confirm it.",
-        "failed": "A tool call from the view failed."
+        "failed": "A tool call from the view failed.",
+        "storage": "The phone could not save the retry warning. The tool was not called."
       },
       "updateApp": "Update the Orca app on this phone to see this view.",
       "retryHint": "Tries to load it again",
