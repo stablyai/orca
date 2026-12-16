@@ -63,7 +63,12 @@ export class StructuredMailBurstWait {
    *  unread sequence already known to need no action. */
   private readonly waiting = new Map<
     string,
-    { fired: boolean; through: number; timer: ReturnType<typeof setTimeout> }
+    {
+      fired: boolean
+      through: number
+      timer: ReturnType<typeof setTimeout>
+      unwatchClose: () => void
+    }
   >()
 
   constructor(
@@ -117,6 +122,7 @@ export class StructuredMailBurstWait {
     const entry = {
       fired: false,
       through: scan.through,
+      unwatchClose: db.onClose(() => this.end(mailboxHandle)),
       timer: setTimeout(() => {
         entry.fired = true
         this.deps.redrive(mailboxHandle)
@@ -131,6 +137,7 @@ export class StructuredMailBurstWait {
     const waiting = this.waiting.get(mailboxHandle)
     if (waiting) {
       clearTimeout(waiting.timer)
+      waiting.unwatchClose()
       this.waiting.delete(mailboxHandle)
     }
   }
