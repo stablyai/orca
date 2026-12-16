@@ -4,6 +4,7 @@ import { isAgentInjectingInput } from '../../browser/cdp/input/agent-input-injec
 import { isRendererShortcutRecorderFocused } from '../renderer-focus-mirror'
 
 const WEBVIEW_FULLSCREEN_EXIT_WORLD_ID = 1_212
+const HOST_FULLSCREEN_EXIT_FALLBACK_MS = 250
 const EXIT_GUEST_FULLSCREEN_SCRIPT =
   'document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : undefined'
 const EXIT_HOST_WEBVIEW_FULLSCREEN_SCRIPT =
@@ -40,6 +41,15 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
   const fullscreenGuests = new Set<WebContents>()
   const escapeListeners = new Map<WebContents, BeforeInputListener>()
   let leaveFullScreenAttached = false
+  let hostExitFallbackTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clearHostFullscreenExitFallback = (): void => {
+    if (hostExitFallbackTimer === null) {
+      return
+    }
+    clearTimeout(hostExitFallbackTimer)
+    hostExitFallbackTimer = null
+  }
 
   const exitHostWebviewFullscreen = (): void => {
     if (window.isDestroyed() || host.isDestroyed()) {
@@ -48,22 +58,51 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     void host.executeJavaScript(EXIT_HOST_WEBVIEW_FULLSCREEN_SCRIPT).catch(() => {})
   }
 
-  const exitSingleGuestHtmlFullscreen = (guest: WebContents): void => {
-    if (!guest.isDestroyed()) {
-      // Isolated world bypasses page overrides and exits nested iframe fullscreen where host fullscreenElement is null.
-      void guest
-        .executeJavaScriptInIsolatedWorld(WEBVIEW_FULLSCREEN_EXIT_WORLD_ID, [
-          { code: EXIT_GUEST_FULLSCREEN_SCRIPT }
-        ])
-        .catch(() => {})
+  // Exit through the guest first; exiting the host <webview> first leaves Chromium swallowing guest Esc.
+  const scheduleHostFullscreenExitFallback = (): void => {
+    if (
+      hostExitFallbackTimer !== null ||
+      fullscreenGuests.size === 0 ||
+      window.isDestroyed() ||
+      host.isDestroyed()
+    ) {
+      return
     }
+    hostExitFallbackTimer = setTimeout(() => {
+      hostExitFallbackTimer = null
+      if (fullscreenGuests.size > 0) {
+        exitHostWebviewFullscreen()
+      }
+    }, HOST_FULLSCREEN_EXIT_FALLBACK_MS)
+    hostExitFallbackTimer.unref?.()
+  }
+
+  const exitSingleGuestHtmlFullscreen = (guest: WebContents): boolean => {
+    if (guest.isDestroyed()) {
+      return false
+    }
+    // Isolated world bypasses page overrides and exits nested iframe fullscreen where host fullscreenElement is null.
+    void guest
+      .executeJavaScriptInIsolatedWorld(WEBVIEW_FULLSCREEN_EXIT_WORLD_ID, [
+        { code: EXIT_GUEST_FULLSCREEN_SCRIPT }
+      ])
+      .catch(() => {})
+    return true
   }
 
   const exitWebviewHtmlFullscreen = (): void => {
+    let dispatchedGuestExit = false
     for (const guest of fullscreenGuests) {
-      exitSingleGuestHtmlFullscreen(guest)
+      if (exitSingleGuestHtmlFullscreen(guest)) {
+        dispatchedGuestExit = true
+      }
     }
-    exitHostWebviewFullscreen()
+    if (dispatchedGuestExit) {
+      scheduleHostFullscreenExitFallback()
+    } else {
+      clearHostFullscreenExitFallback()
+      exitHostWebviewFullscreen()
+    }
   }
 
   const attachEscapeListener = (target: WebContents, guardAgentInput: boolean): void => {
@@ -107,7 +146,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
   }
 
   const onLeaveFullScreen = (): void => {
-    if (fullscreenGuests.size > 0) {
+    if (fullscreenGuests.size > 0 && hostExitFallbackTimer === null) {
       exitWebviewHtmlFullscreen()
     }
   }
@@ -151,11 +190,17 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
       if (guest.isDestroyed()) {
         return
       }
+      clearHostFullscreenExitFallback()
       fullscreenGuests.add(guest)
       fullscreenGuestExits.set(guest, () => {
-        exitSingleGuestHtmlFullscreen(guest)
+        const dispatchedGuestExit = exitSingleGuestHtmlFullscreen(guest)
         if (fullscreenGuests.size <= 1) {
-          exitHostWebviewFullscreen()
+          if (dispatchedGuestExit) {
+            scheduleHostFullscreenExitFallback()
+          } else {
+            clearHostFullscreenExitFallback()
+            exitHostWebviewFullscreen()
+          }
         }
       })
       syncEscapeHooks()
@@ -166,6 +211,9 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
       if (!fullscreenGuests.delete(guest)) {
         return
       }
+      if (fullscreenGuests.size === 0) {
+        clearHostFullscreenExitFallback()
+      }
       syncEscapeHooks()
     }
 
@@ -175,6 +223,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
         return
       }
       if (fullscreenGuests.size === 0) {
+        clearHostFullscreenExitFallback()
         exitHostWebviewFullscreen()
       }
       syncEscapeHooks()
@@ -189,6 +238,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
       fullscreenGuestExits.delete(guest)
       const wasFullscreen = fullscreenGuests.delete(guest)
       if (wasFullscreen && fullscreenGuests.size === 0) {
+        clearHostFullscreenExitFallback()
         exitHostWebviewFullscreen()
       }
       syncEscapeHooks()
@@ -196,6 +246,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
   }
 
   const clearFullscreenGuests = (): void => {
+    clearHostFullscreenExitFallback()
     for (const guest of fullscreenGuests) {
       fullscreenGuestExits.delete(guest)
     }

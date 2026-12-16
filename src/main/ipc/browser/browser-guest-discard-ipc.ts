@@ -19,7 +19,10 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
+import {
+  getWorkspaceDocPageGuest,
+  isWorkspaceDocPageId
+} from '../../browser/document-preview/doc-preview-guest-policy'
 import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
@@ -37,11 +40,19 @@ export function registerBrowserGuestDiscardHandlers(): void {
     if (
       !isTrustedBrowserRenderer(event.sender) ||
       typeof report?.browserPageId !== 'string' ||
-      isWorkspaceDocPageId(report.browserPageId) ||
       typeof report.webContentsId !== 'number' ||
       !Number.isSafeInteger(report.generation) ||
       (report.visible !== null && typeof report.visible !== 'boolean')
     ) {
+      return
+    }
+    if (isWorkspaceDocPageId(report.browserPageId)) {
+      if (report.visible === false) {
+        const docGuest = getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
+        if (docGuest?.id === report.webContentsId) {
+          exitGuestHtmlFullscreenIfActive(docGuest)
+        }
+      }
       return
     }
     const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
