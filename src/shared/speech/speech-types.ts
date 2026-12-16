@@ -5,6 +5,7 @@ export type SpeechModelType =
   | 'whisper'
   | 'senseVoice'
   | 'nemo-ctc'
+  | 'cohere'
   | 'openai'
 export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible'
 

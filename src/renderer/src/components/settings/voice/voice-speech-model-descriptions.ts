@@ -24,10 +24,7 @@ export function speechModelDescription(
         { languages }
       )
     case 'parakeet-tdt-0.6b-v2-int8':
-      return t(
-        'components.settings.voice.models.about.parakeetV2',
-        'Fast. English only, and the most accurate at it.'
-      )
+      return t('components.settings.voice.models.about.parakeetV2', 'Fast. English only.')
     case 'parakeet-unified-en-0.6b':
       return t(
         'components.settings.voice.models.about.parakeetUnifiedEn',
@@ -52,6 +49,18 @@ export function speechModelDescription(
       return t(
         'components.settings.voice.models.about.nemotron',
         '{{languages}} languages, including Arabic, Hindi and Japanese.',
+        { languages }
+      )
+    case 'cohere-transcribe-2.0':
+      return t(
+        'components.settings.voice.models.about.cohereTranscribe2',
+        '{{languages}} languages. Best measured accuracy for French and Portuguese.',
+        { languages }
+      )
+    case 'cohere-transcribe-2.0-nano':
+      return t(
+        'components.settings.voice.models.about.cohereTranscribe2Nano',
+        'Fast. {{languages}} languages, including Arabic and Vietnamese.',
         { languages }
       )
     default:
