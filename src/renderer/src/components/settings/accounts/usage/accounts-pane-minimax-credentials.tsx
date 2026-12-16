@@ -373,7 +373,7 @@ export function MiniMaxCredentials({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AccountsPane.apiKeyInstructions',
-            'Copy the API key from your MiniMax console → API keys. A saved API key takes priority over the cookie; use Forget key to switch back to the cookie.'
+            'Copy the key from MiniMax → API keys. It overrides the cookie until you select Forget key.'
           )}
         </p>
       </SearchableSetting>

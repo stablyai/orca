@@ -151,26 +151,28 @@ function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
 /** Direct fetch that attaches per-request OS CA trust on HTTPS calls when enabled for orcad. */
 export async function directFetchWithOsTrust(
   input: string | URL,
-  init?: RequestInit
+  init?: RequestInit,
+  beforeSend?: () => void
 ): Promise<Response> {
+  let requestInit = init
   if (
-    !isHttpsUrl(input) ||
-    (init &&
+    isHttpsUrl(input) &&
+    !(
+      init &&
       (('dispatcher' in init && init.dispatcher !== undefined) ||
-        ('tls' in init && init.tls !== undefined))) ||
-    (!('bun' in process.versions) && hasCustomGlobalDispatcher())
+        ('tls' in init && init.tls !== undefined))
+    ) &&
+    ('bun' in process.versions || !hasCustomGlobalDispatcher())
   ) {
-    return globalThis.fetch(input, init)
+    const ca = await getOsTrustCa()
+    if (ca) {
+      const trust =
+        'bun' in process.versions
+          ? { tls: { ca: [...ca] } }
+          : { dispatcher: await getNodeOsTrustDispatcher(ca) }
+      requestInit = { ...init, ...trust }
+    }
   }
-  const ca = await getOsTrustCa()
-  if (!ca) {
-    return globalThis.fetch(input, init)
-  }
-  if ('bun' in process.versions) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Bun's global fetch accepts `tls.ca` on RequestInit at runtime.
-    return globalThis.fetch(input, { ...init, tls: { ca: [...ca] } } as RequestInit)
-  }
-  const dispatcher = await getNodeOsTrustDispatcher(ca)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node 24's built-in undici fetch accepts an undici Agent `dispatcher` on RequestInit at runtime.
-  return globalThis.fetch(input, { ...init, dispatcher } as RequestInit)
+  beforeSend?.()
+  return globalThis.fetch(input, requestInit)
 }

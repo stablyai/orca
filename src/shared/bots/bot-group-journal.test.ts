@@ -208,3 +208,19 @@ it('reads a message sent mid-turn from the turn it opened, not the turn it sits 
   expect(botGroupCompletedText(read('owner'))).toBe('Handing off.')
   expect(botGroupCompletedText(read('mail'))).toBe('The answer.')
 })
+
+it('posts an Antigravity reply without the wake prompt it echoed', () => {
+  const message = agentJournalSubmissionKey('message')
+  const echo =
+    'user\n<USER_REQUEST>\nCheck the deploy.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 09:00\n</ADDITIONAL_METADATA>'
+  const read = sentTurns([
+    [message, 'turn-1', said('user', 'Check the deploy.')],
+    ['turn-1', 'turn-1', ended('1', message)],
+    [
+      'legacy:antigravity:session:step%3A2',
+      'turn-1',
+      said('assistant', `Deploy is green.\n${echo}`)
+    ]
+  ])
+  expect(botGroupCompletedText(read('message'))).toBe('Deploy is green.')
+})

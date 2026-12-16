@@ -148,7 +148,7 @@ export function ManagedDataAccountsSection({
             <p>
               {t(
                 'accounts.managedData.description',
-                'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
+                'Run this command on the Orca host. Your choice applies to new explicit launches there. Direct SSH relay and Windows-hosted WSL launches use their own credentials.'
               )}
             </p>
             {!state && !error && (

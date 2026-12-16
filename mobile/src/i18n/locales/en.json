@@ -33,6 +33,11 @@
         "remaining": "Remaining",
         "heading": "Usage percentages",
         "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
+      },
+      "files": {
+        "compactFolders": "Compact folders",
+        "heading": "Files",
+        "compactFoldersDescription": "Show nested folders in one row, like src/main/kotlin."
       }
     },
     "aboutScreen": {
@@ -1437,7 +1442,8 @@
     },
     "agentSpinner": {
       "monitoring": "Monitoring background tasks",
-      "unconfirmed": "Couldn’t confirm"
+      "unconfirmed": "Couldn’t confirm",
+      "sleeping": "Sleeping"
     },
     "agentStateDot": {
       "monitoring": "Monitoring background tasks",
@@ -4216,7 +4222,6 @@
       "durationMinutes": "{{minutes}}m {{seconds}}s",
       "durationHours": "{{hours}}h {{minutes}}m {{seconds}}s",
       "result": "Result",
-      "exitCode": "exit {{exitCode}}",
       "running": "Running",
       "ran": "Ran",
       "reading": "Reading",
@@ -4243,7 +4248,8 @@
       "triedSearchWeb": "Tried to search the web",
       "task": "Task",
       "scheduling": "Scheduling",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "opensDetails": "Opens its details"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
@@ -4391,7 +4397,9 @@
       "photosAccessDenied": "Allow Orca to add photos in Settings",
       "imageTooLarge": "This image is too large",
       "previousImage": "Previous image",
-      "nextImage": "Next image"
+      "nextImage": "Next image",
+      "imageLoading": "Loading image",
+      "imageLoadFailed": "Couldn't load image"
     },
     "nativeChatVisual": {
       "defaultTitle": "Visualization",
@@ -4989,7 +4997,9 @@
     },
     "eventRow": {
       "running": "Running",
-      "failed": "Failed"
+      "failed": "Failed",
+      "failedValue": "failed",
+      "doneValue": "done"
     },
     "workerApproval": {
       "allowFor": "Allow {{tool}} for {{worker}}?",
@@ -5106,6 +5116,46 @@
       "serverUnsupported": "This server can't switch agents yet",
       "hostUnreachable": "Can't reach {{host}}",
       "loadFailed": "Couldn't load agents"
+    },
+    "turnSummary": {
+      "fileEdited": "1 file edited",
+      "filesEdited": "{{value0}} files edited",
+      "fileRead": "1 file read",
+      "filesRead": "{{value0}} files read",
+      "search": "1 search",
+      "searches": "{{value0}} searches",
+      "folderListed": "1 folder listed",
+      "foldersListed": "{{value0}} folders listed",
+      "command": "1 command",
+      "commands": "{{value0}} commands",
+      "webSearch": "1 web search",
+      "webSearches": "{{value0}} web searches",
+      "browserStep": "1 browser step",
+      "browserSteps": "{{value0}} browser steps",
+      "integrationCall": "1 integration call",
+      "integrationCalls": "{{value0}} integration calls",
+      "agent": "1 agent",
+      "agents": "{{value0}} agents",
+      "planUpdated": "plan updated",
+      "tool": "1 tool",
+      "tools": "{{value0}} tools",
+      "failed": "{{value0}} failed"
+    },
+    "toolSheet": {
+      "failed": "Failed",
+      "done": "Done",
+      "stopped": "Stopped",
+      "exitCode": "exit {{value0}}",
+      "copyFailed": "Copy failed",
+      "copyCommand": "Copy command",
+      "copyOutput": "Copy output",
+      "command": "Command",
+      "output": "Output",
+      "openFile": "Open file",
+      "copyAnswer": "Copy answer",
+      "headOnly": "Showing the start only. Reopen to load the rest.",
+      "asked": "Asked",
+      "answer": "Answer"
     }
   },
   "sourceControl": {
@@ -8579,7 +8629,10 @@
         "moved": "This link was updated somewhere else. Open Share bot again to see it.",
         "unavailable": "Orca Cloud doesn’t accept bot shares yet.",
         "avatarRefused": "Orca Cloud refused the bot’s picture. Pick another picture, then try again.",
-        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again."
+        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again.",
+        "unreachable": "Couldn't reach Orca Cloud. Check your connection and try again.",
+        "newerSchema": "Update Orca to open this shared bot.",
+        "packageInvalid": "This shared bot couldn't be opened. Ask the person who shared it for a new link."
       },
       "reconnect": "Sign in to Orca again to share.",
       "flag": {
