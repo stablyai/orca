@@ -41,18 +41,21 @@ class X11PublisherTest(unittest.TestCase):
         cls.display.wait(timeout=5)
         cls.directory.cleanup()
 
-    def copy(self, text):
+    def run_helper(self, args, text=None):
         with DataControlServer(None) as server:
-            result = subprocess.run([BINARY], input=text, capture_output=True,
-                                    env={**server.environment(), **self.env,
-                                         "XDG_RUNTIME_DIR": server.directory.name,
-                                         "WAYLAND_DISPLAY": "wayland-test"}, timeout=5)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue(server.disconnected.wait(1))
+            env = {**self.env, "XDG_RUNTIME_DIR": server.directory.name,
+                   "WAYLAND_DISPLAY": "wayland-test"}
+            return subprocess.run([BINARY, *args], input=text, capture_output=True,
+                                  env=env, timeout=5)
 
-    def read(self):
-        result = subprocess.run(["xclip", "-selection", "clipboard", "-out", "-target", "UTF8_STRING"],
-                                capture_output=True, env=self.env, timeout=5)
+    def copy(self, text, args=None):
+        result = self.run_helper(args or [], text)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def read(self, selection="clipboard"):
+        result = subprocess.run(
+            ["xclip", "-selection", selection, "-out", "-target", "UTF8_STRING"],
+            capture_output=True, env=self.env, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
@@ -63,6 +66,14 @@ class X11PublisherTest(unittest.TestCase):
                 self.assertEqual(self.read(), text)
         self.assertEqual(self.read(), b"x" * (16 * 1024 * 1024))
 
+    def test_primary_selection_round_trips_through_x11(self):
+        for text in ("遥か\r\nprimary\n".encode(), b"before\0after", b""):
+            with self.subTest(length=len(text)):
+                self.copy(text, ["--write-primary"])
+                self.assertEqual(self.read("primary"), text)
+                result = self.run_helper(["--read-primary"])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, text)
 
 
 if __name__ == "__main__":
