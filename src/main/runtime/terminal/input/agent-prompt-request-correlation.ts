@@ -12,6 +12,8 @@ export type AgentPromptRequestBaseline = {
   baselineExplicitWorkingStartedAt: number | null
 }
 
+type RegisteredRequest = AgentPromptRequestBaseline & { hookStart?: number }
+
 type TurnStartClaim = {
   generation: number
   kind: 'hook' | 'lifecycle'
@@ -21,8 +23,48 @@ type TurnStartClaim = {
 }
 
 export class AgentPromptRequestCorrelation {
-  private readonly requestsByPty = new Map<string, AgentPromptRequestBaseline[]>()
+  private readonly requestsByPty = new Map<string, RegisteredRequest[]>()
   private readonly claimsByPty = new Map<string, TurnStartClaim[]>()
+  private readonly latestHookByPty = new Map<
+    string,
+    { generation: number; at: number; assigned: boolean }
+  >()
+  private readonly awaitingHookPtys = new Set<string>()
+
+  needsHookStart(ptyId?: string): boolean {
+    return ptyId === undefined ? this.awaitingHookPtys.size > 0 : this.awaitingHookPtys.has(ptyId)
+  }
+
+  private updateHookInterest(ptyId: string): void {
+    if (this.requestsByPty.get(ptyId)?.some((request) => request.hookStart === undefined)) {
+      this.awaitingHookPtys.add(ptyId)
+    } else {
+      this.awaitingHookPtys.delete(ptyId)
+    }
+  }
+
+  // A caller may retry after its agent went idle. Reserve each start once, even without a watcher.
+  observeHookStart(ptyId: string, generation: number, startedAt: number | null): number | null {
+    const prior = this.latestHookByPty.get(ptyId)
+    const last = prior?.generation === generation ? prior.at : null
+    if (startedAt === null || startedAt <= (last ?? 0)) {
+      return last
+    }
+    const request = this.requestsByPty
+      .get(ptyId)
+      ?.find(
+        (candidate) =>
+          candidate.generation === generation &&
+          candidate.hookStart === undefined &&
+          startedAt > (candidate.baselineExplicitWorkingStartedAt ?? 0)
+      )
+    if (request) {
+      request.hookStart = startedAt
+      this.updateHookInterest(ptyId)
+    }
+    this.latestHookByPty.set(ptyId, { generation, at: startedAt, assigned: !!request })
+    return startedAt
+  }
 
   register(ptyId: string, request: AgentPromptRequestBaseline): void {
     const requests = this.requestsByPty.get(ptyId) ?? []
@@ -33,11 +75,23 @@ export class AgentPromptRequestCorrelation {
     if (existing !== -1) {
       requests.splice(existing, 1)
     }
-    requests.push(request)
+    // A hook may arrive between Enter and registration during a held-prompt check.
+    const last = this.latestHookByPty.get(ptyId)
+    const registered: RegisteredRequest = { ...request }
+    if (
+      last?.generation === request.generation &&
+      !last.assigned &&
+      last.at > (request.baselineExplicitWorkingStartedAt ?? 0)
+    ) {
+      registered.hookStart = last.at
+      last.assigned = true
+    }
+    requests.push(registered)
     if (requests.length > REQUESTS_PER_PTY_LIMIT) {
       requests.splice(0, requests.length - REQUESTS_PER_PTY_LIMIT)
     }
     this.requestsByPty.set(ptyId, requests)
+    this.updateHookInterest(ptyId)
   }
 
   forget(ptyId: string, generation: number, requestId: string): void {
@@ -47,12 +101,18 @@ export class AgentPromptRequestCorrelation {
     )
     if (requests && index !== undefined && index !== -1) {
       requests.splice(index, 1)
+      if (requests.length === 0) {
+        this.requestsByPty.delete(ptyId)
+      }
+      this.updateHookInterest(ptyId)
     }
   }
 
   clearForPty(ptyId: string): void {
     this.requestsByPty.delete(ptyId)
     this.claimsByPty.delete(ptyId)
+    this.latestHookByPty.delete(ptyId)
+    this.awaitingHookPtys.delete(ptyId)
   }
 
   acceptTurnStart(
@@ -88,14 +148,11 @@ export class AgentPromptRequestCorrelation {
       this.allocateLifecycleClaims(ptyId, generation, evidence)
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
-      const first = requests.find(
-        (candidate) =>
-          candidate.generation === generation && isTurnStartAfterBaseline(evidence, candidate)
-      )
-      if (first && first.requestId !== requestId) {
+      this.observeHookStart(ptyId, generation, evidence.workingStartedAt)
+      if (request.hookStart === undefined || request.hookStart > evidence.workingStartedAt) {
         return false
       }
-      claim = this.nextFreeClaim(ptyId, generation, baselineWorkingSequence, evidence, requestId)
+      claim = { generation, kind: 'hook', value: request.hookStart, requestId }
     }
     if (!claim) {
       return false
@@ -180,12 +237,9 @@ export class AgentPromptRequestCorrelation {
     ptyId: string,
     generation: number,
     baselineWorkingSequence: number,
-    evidence: AgentPromptTurnStartEvidence,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
     requestId: string
   ): TurnStartClaim | null {
-    if (evidence.kind === 'hook') {
-      return { generation, kind: 'hook', value: evidence.workingStartedAt, requestId }
-    }
     const claimed = new Set(
       (this.claimsByPty.get(ptyId) ?? [])
         .filter((claim) => claim.generation === generation && claim.kind === 'lifecycle')

@@ -215,6 +215,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
     // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
     this.agentTransitions.subscribe((change) => this.terminalUsageLimit.observe(change))
+    this.subscribePromptHooks(this.agentTransitions)
     this.agentTransitions.subscribeHostLists((change) =>
       this.terminalAgentPhonePush.observe(change)
     )

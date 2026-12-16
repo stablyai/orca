@@ -1,24 +1,120 @@
 import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
+import { promptQueueKey } from './terminal-agent-status-and-submission'
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
+  AgentPromptActivity,
   AgentPromptTurnStartEvidence,
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
 import {
+  readAgentPromptWaitText,
   isTerminalSendSettlementAgent,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import {
   readAgentPromptAftermath,
   type AgentPromptAftermath,
   type AgentStatusReport
 } from './agent-prompt-aftermath'
-import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import {
+  getDisplayPromptLifecycle,
+  mapExplicitAgentStateToRuntimeTerminalStatus
+} from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
 export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
-  private readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
+  protected subscribePromptHooks(transitions: AgentTransitionDetector): void {
+    transitions.subscribe((change) => {
+      if (
+        change.kind === 'observed' &&
+        change.phase === 'working' &&
+        (this.agentPromptCorrelation.needsHookStart() ||
+          this.agentPromptSubmissionTailByPtyId.size > 0) &&
+        !transitions.latestRow(change.paneKey)?.structuredHost
+      ) {
+        this.observePromptHookStart(change.paneKey)
+      }
+    })
+  }
+
+  private observePromptHookStart(paneKey: string): void {
+    const pty = this.getPtyRecordForPaneKey(paneKey)
+    if (!pty?.connected) {
+      return
+    }
+    const { ptyId } = pty
+    const generation = this.ptyLifecycleGenerationById.get(ptyId)
+    if (
+      generation === undefined ||
+      (!this.agentPromptCorrelation.needsHookStart(ptyId) &&
+        !this.agentPromptSubmissionTailByPtyId.has(promptQueueKey(ptyId, generation)))
+    ) {
+      return
+    }
+    const handle =
+      this.handleByPtyId.get(ptyId) ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
+    if (handle) {
+      this.readPromptHookStart(
+        ptyId,
+        generation,
+        this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+      )
+    }
+  }
+
+  protected getAgentPromptActivity(
+    handle: string,
+    ptyId: string,
+    waitTextCache?: AgentPromptWaitTextCache
+  ): AgentPromptActivity {
+    this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+    const outputSequence = this.getPtyOutputSequence(ptyId)
+    const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+    const explicitFloor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+    const nativeLifecycle = this.agentPromptLifecycleByPtyId.get(ptyId)
+    // Compare against main's projected baseline, which held a stale-working clear.
+    const lifecycle = getDisplayPromptLifecycle(
+      nativeLifecycle,
+      this.getPtyTitleDisplayClear(ptyId)
+    )
+    const ptyStatus =
+      lifecycle || explicitFloor === undefined
+        ? (this.ptysById.get(ptyId)?.lastAgentStatus ?? null)
+        : null
+    const lifecycleIsNewer =
+      lifecycle &&
+      (!explicit ||
+        lifecycle.updatedAt > explicit.updatedAt ||
+        (lifecycle.updatedAt === explicit.updatedAt && lifecycle.status === 'permission'))
+    const waitText = waitTextCache
+      ? readAgentPromptWaitText(
+          waitTextCache,
+          outputSequence,
+          () => this.getTerminalAgentStatusSnapshot(handle, ptyId).waitText
+        )
+      : undefined
+    const waitInputs = this.getTerminalWaitPermissionInputs(handle, ptyId, waitText)
+    const status = this.hasAuthoritativeTerminalWaitPermission(
+      waitInputs.terminal,
+      explicit,
+      waitInputs.lifecycle
+    )
+      ? 'permission'
+      : lifecycleIsNewer
+        ? lifecycle.status
+        : (explicit?.status ?? ptyStatus ?? null)
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    return {
+      generation,
+      permissionSequence: this.agentPromptPermissionSequenceByPtyId.get(ptyId) ?? 0,
+      workingSequence: nativeLifecycle?.workingSequence ?? 0,
+      // A prompt starts the main agent's turn; child work can hold the row working across it.
+      explicitWorkingStartedAt: this.readPromptHookStart(ptyId, generation, explicit),
+      outputSequence,
+      status
+    }
+  }
 
   getTerminalPromptRequestBinding(handle: string): {
     ptyId: string
