@@ -189,7 +189,7 @@ function NativeChatImageTileContent({
   )
   const thumbnail = useNativeChatImageThumbnail(
     read.displaySrc,
-    active,
+    active && !read.failed,
     thumbnailGeometry,
     cacheKey
   )

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {
   formatThumbnailGeometryKey,
   resolveNativeChatTileGeometry,
@@ -235,7 +236,6 @@ export function useNativeChatImageThumbnail(
   geometry: ThumbnailGeometry,
   cacheKey: string | null
 ): { src: string | undefined; previousSrc?: string; originalBlob?: Blob; blocked: boolean } {
-  const eligible = active && needsNativeChatImageInspection(src)
   const identity = cacheKey ?? src
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
@@ -248,10 +248,20 @@ export function useNativeChatImageThumbnail(
   >(null)
   const { targetWidth, targetHeight, crop } = geometry
 
+  const original = retained && !retained.blocked && !retained.url ? retained.src : undefined
+  const eligible =
+    active && (needsNativeChatImageInspection(src) || Boolean(cacheKey && !src && original))
   // A reread changes the blob URL, but the tile still owns its last thumbnail until the swap.
   if (retained !== null && (!eligible || retained.identity !== identity)) {
     setRetained(null)
   }
+
+  useLayoutEffect(() => {
+    if (original?.startsWith('blob:')) {
+      return holdLocalImageUrl(original, 'tile')
+    }
+    return undefined
+  }, [original])
 
   useEffect(() => {
     return () => {
@@ -262,7 +272,7 @@ export function useNativeChatImageThumbnail(
   }, [eligible, identity])
 
   useEffect(() => {
-    if (!eligible) {
+    if (!eligible || !src) {
       return
     }
     if (
@@ -292,14 +302,14 @@ export function useNativeChatImageThumbnail(
   if (!eligible) {
     return { src: active ? src : undefined, blocked: false }
   }
-  if (retained?.src === src) {
+  if (retained && retained.src === src) {
     if (retained.blocked) {
       return { src: undefined, blocked: true }
     }
     return { src: retained.url ?? src, originalBlob: retained.originalBlob, blocked: false }
   }
-  if (retained?.url && retained.identity === identity) {
-    return { src: retained.url, previousSrc: retained.src, blocked: false }
+  if (retained && !retained.blocked && retained.identity === identity) {
+    return { src: retained.url ?? retained.src, previousSrc: retained.src, blocked: false }
   }
   return { src: undefined, blocked: false }
 }

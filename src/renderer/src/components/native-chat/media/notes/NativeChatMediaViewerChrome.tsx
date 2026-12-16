@@ -183,11 +183,15 @@ export function NativeChatMediaViewerDock({
   )
   const annotateLabel = annotating
     ? t('components.native-chat.notes.done', 'Done')
-    : t('components.native-chat.notes.annotate', 'Annotate')
+    : canAnnotate && notice && !transport
+      ? t('components.native-chat.notes.title', 'Notes')
+      : t('components.native-chat.notes.annotate', 'Annotate')
 
   const dockMargin = aboveSheet ? '0.75rem' : '1rem'
-  const desiredTop =
-    frozenTop !== null ? frozenTop : pictureBottom !== null ? Math.round(pictureBottom + 16) : null
+  const followsPicture = notice === undefined
+  const desiredTop = followsPicture
+    ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
+    : null
   // Dock height is p-1 (0.5rem) + h-7 buttons (1.75rem) + 2px border = 2.25rem + 2px.
   const dockStyle =
     desiredTop !== null
@@ -196,10 +200,7 @@ export function NativeChatMediaViewerDock({
         }
       : undefined
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
-  // Held still under the pointer only where the dock follows the picture (an image). A video's
-  // dock (the one with a notice line) stays at the bottom with its taller stack; held, a stage
-  // that shrinks (the notes sheet opening) would leave the stack over the sheet.
-  const followsPicture = notice === undefined
+  // Taller docks with a notice stay bottom-aligned when the notes sheet shrinks the stage.
   const lockDockPosition = (): void => {
     if (frozenTop === null && followsPicture && dockWrapperRef.current) {
       onFreezeTop?.(dockWrapperRef.current.offsetTop)
@@ -358,6 +359,7 @@ export function NativeChatMediaViewerDock({
 export function NativeChatMediaNotesHolder({
   editor,
   layout,
+  placementReason,
   onHide,
   onConfirmed,
   onEditorClosed
@@ -365,6 +367,7 @@ export function NativeChatMediaNotesHolder({
   editor: NativeChatNotesEditor
   /** Beside the media, slimmer and flush right beside a video in a mid-width window, or a sheet. */
   layout: NativeChatMediaViewerLayout
+  placementReason?: string
   onHide: () => void
   onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
   onEditorClosed: () => void
@@ -385,6 +388,7 @@ export function NativeChatMediaNotesHolder({
       <NativeChatMediaNotesPanel
         editor={editor}
         timeDigits={nativeChatNoteTimeDigits(editor.notes)}
+        placementReason={placementReason}
         narrow={narrow}
         compact={compact}
         onHide={onHide}

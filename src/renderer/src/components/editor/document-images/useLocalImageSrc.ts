@@ -16,6 +16,7 @@ import {
   subscribeToLocalImageCacheKey
 } from './local-image-src-cache'
 import { pinLocalImageCacheKey as pinLocalImageCache } from './local-image-cache-pinning'
+import { findMatchingLocalImageUrl, reclaimLocalImageUrl } from './local-image-blob-revocation'
 import { decodeLocalImageForCache } from './local-image-blob-decode'
 import { enqueueLocalImageLoad } from './local-image-load-queue'
 import {
@@ -271,13 +272,13 @@ export function loadLocalImageAbsolutePath(
           if (!blob) {
             return null
           }
-          const url = URL.createObjectURL(blob)
-          const byteLength = blob.size
+          const match = await findMatchingLocalImageUrl(cacheKey, blob, superseded)
           if (superseded()) {
-            URL.revokeObjectURL(url)
             return null
           }
-          return cacheLocalImageBlob(cacheKey, url, byteLength) ? url : null
+          const url =
+            match && reclaimLocalImageUrl(cacheKey, match) ? match : URL.createObjectURL(blob)
+          return cacheLocalImageBlob(cacheKey, url, blob.size) ? url : null
         }
       ),
     superseded

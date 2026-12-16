@@ -38,6 +38,21 @@ export function useNativeChatImageOriginal(
   return { src: blocked ? undefined : src, blocked }
 }
 
+/** Only a previously active annotation session can keep using its full original during a reread. */
+export function useNotedImage(
+  current: string | null,
+  refreshing: string | undefined,
+  noted: string | undefined
+): string | undefined {
+  const [active, setActive] = useState<string>()
+  const pinned = noted === active && refreshing === active ? active : undefined
+  const next = current === noted ? noted : pinned
+  if (next !== active) {
+    setActive(next)
+  }
+  return pinned
+}
+
 type ImageFrame = NativeChatMediaLoaded & { src: string }
 type ViewerPicture = {
   key: string

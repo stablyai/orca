@@ -1,4 +1,8 @@
-import { retireLocalImageUrl } from './local-image-cache-pinning'
+import {
+  heldLocalImageUrls,
+  reclaimHeldLocalImageUrl,
+  retireLocalImageUrl
+} from './local-image-cache-pinning'
 import { notifyLocalImageCacheKeysListeners } from './local-image-cache-key-listeners'
 
 export const BLOB_URL_REVOCATION_GRACE_MS = 30_000
@@ -47,6 +51,61 @@ export function scheduleBlobUrlRevocation(entries: [string, string][]): void {
     () => revokePendingBlobUrls(false),
     BLOB_URL_REVOCATION_GRACE_MS
   )
+}
+
+// Compare only live originals, in bounded slices so large images never need two full ArrayBuffers.
+async function matchesOriginal(
+  url: string,
+  blob: Blob,
+  superseded: () => boolean
+): Promise<boolean> {
+  const response = await fetch(url)
+  const original = await response.blob()
+  if (original.size !== blob.size || original.type !== blob.type) {
+    return false
+  }
+  const chunk = 512 * 1024
+  for (let offset = 0; offset < blob.size; offset += chunk) {
+    if (superseded()) {
+      return false
+    }
+    const [a, b] = await Promise.all([
+      original.slice(offset, offset + chunk).arrayBuffer(),
+      blob.slice(offset, offset + chunk).arrayBuffer()
+    ])
+    const left = new Uint8Array(a)
+    const right = new Uint8Array(b)
+    for (let i = 0; i < left.length; i++) {
+      if (left[i] !== right[i]) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+export async function findMatchingLocalImageUrl(
+  key: string,
+  blob: Blob,
+  superseded: () => boolean
+): Promise<string | undefined> {
+  for (const url of heldLocalImageUrls(key, blob.size)) {
+    if (superseded()) {
+      break
+    }
+    if (await matchesOriginal(url, blob, superseded).catch(() => false)) {
+      return url
+    }
+  }
+  return undefined
+}
+
+export function reclaimLocalImageUrl(key: string, url: string): boolean {
+  if (!reclaimHeldLocalImageUrl(key, url)) {
+    return false
+  }
+  pendingBlobUrlRevocations.delete(url)
+  return true
 }
 
 /** True while an invalidated blob URL is still inside its revocation grace window and safe to display. */

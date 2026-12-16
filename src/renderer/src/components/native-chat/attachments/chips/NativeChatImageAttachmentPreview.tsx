@@ -349,6 +349,7 @@ function NativeChatImageThumbnail({
         src={fileSrc ?? null}
         validatedSrc={fileSrc}
         validatedPreviewSrc={thumbnailSrc}
+        refreshingSrc={local.status === 'loading' ? availableSrc : undefined}
         imageKey={JSON.stringify([attachment.id, notesScopeKey, fileKey])}
         imageFailed={imageFailed}
         onImageRejected={fileSrc && preview.src ? () => setRejectedSrc(fileSrc) : undefined}

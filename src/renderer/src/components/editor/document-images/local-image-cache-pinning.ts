@@ -1,4 +1,11 @@
-const heldUrls = new Map<string, { count: number; expired: boolean }>()
+type ImageHold = {
+  count: number
+  viewers: number
+  expired: boolean
+  invalidated?: { key: string; bytes: number }
+}
+
+const heldUrls = new Map<string, ImageHold>()
 const pinnedKeys = new Map<string, number>()
 const oversizedGraceUntil = new Map<string, number>()
 let oversizedPruneTimer: ReturnType<typeof setTimeout> | null = null
@@ -6,12 +13,14 @@ let deferredPruneEpoch = 0
 let deferredPruneScheduled = false
 
 /** A viewer can keep its last decoded frame after a refocus has invalidated the cache key. */
-export function holdLocalImageUrl(url: string): () => void {
-  const hold = heldUrls.get(url) ?? { count: 0, expired: false }
+export function holdLocalImageUrl(url: string, owner: 'viewer' | 'tile' = 'viewer'): () => void {
+  const hold = heldUrls.get(url) ?? { count: 0, viewers: 0, expired: false }
   hold.count += 1
+  hold.viewers += owner === 'viewer' ? 1 : 0
   heldUrls.set(url, hold)
   return () => {
     hold.count -= 1
+    hold.viewers -= owner === 'viewer' ? 1 : 0
     if (hold.count === 0 && heldUrls.get(url) === hold) {
       heldUrls.delete(url)
       if (hold.expired) {
@@ -19,6 +28,32 @@ export function holdLocalImageUrl(url: string): () => void {
       }
     }
   }
+}
+
+export function markInvalidatedLocalImage(key: string, url: string, bytes: number): void {
+  const hold = heldUrls.get(url)
+  // A tile alone can't attest to a successful full decode. A failed viewer needs a fresh URL.
+  if (hold?.viewers) {
+    hold.invalidated = { key, bytes }
+  }
+}
+
+export function* heldLocalImageUrls(key: string, bytes: number): Iterable<string> {
+  for (const [url, hold] of heldUrls) {
+    if (hold.invalidated?.key === key && hold.invalidated.bytes === bytes) {
+      yield url
+    }
+  }
+}
+
+export function reclaimHeldLocalImageUrl(key: string, url: string): boolean {
+  const hold = heldUrls.get(url)
+  if (!hold?.viewers || hold.invalidated?.key !== key) {
+    return false
+  }
+  hold.expired = false
+  delete hold.invalidated
+  return true
 }
 
 export function retireLocalImageUrl(url: string): void {

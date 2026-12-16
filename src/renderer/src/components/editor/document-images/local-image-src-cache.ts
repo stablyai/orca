@@ -5,6 +5,7 @@ import {
   findUnpinnedLocalImageEvictionCandidate,
   isLocalImageCacheKeyPinned,
   isOversizedLocalImageProtected,
+  markInvalidatedLocalImage,
   measureLocalImageCacheUsage,
   protectOversizedLocalImage,
   pruneLocalImageCacheEntries,
@@ -71,7 +72,7 @@ export function localImageBlobFits(key: string, byteLength: number): boolean {
 
 export function cacheLocalImageBlob(key: string, url: string, byteLength: number): boolean {
   if (byteLength > BLOB_URL_CACHE_PINNED_MAX_BYTES) {
-    URL.revokeObjectURL(url)
+    retireLocalImageUrl(url)
     return false
   }
   const now = monotonicNow()
@@ -113,7 +114,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
           )
         : undefined)
     if (candidate === undefined) {
-      URL.revokeObjectURL(url)
+      retireLocalImageUrl(url)
       notifyKeysListeners(evictedKeys)
       return false
     }
@@ -199,6 +200,7 @@ export function invalidateLocalImageCache(): void {
   const staleEntries: [string, string][] = []
   for (const [key, url] of blobUrlCache) {
     if (!isImmutableLocalImageCacheKey(key)) {
+      markInvalidatedLocalImage(key, url, blobUrlCacheBytes.get(key) ?? 0)
       staleEntries.push([key, url])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)

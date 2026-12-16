@@ -26,6 +26,7 @@ export function NativeChatMediaNotesPanel({
   timeDigits,
   narrow,
   compact = false,
+  placementReason,
   onHide,
   onConfirmed,
   onEditorClosed
@@ -36,6 +37,7 @@ export function NativeChatMediaNotesPanel({
   narrow: boolean
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
+  placementReason?: string
   onHide: () => void
   /** The prompt was answered with Add/Save or Discard; the viewer finishes what asked for it. */
   onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
@@ -44,6 +46,7 @@ export function NativeChatMediaNotesPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, editing, confirm, status } = editor
+  const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
   const timeOf = (note: NativeChatMediaNote): string | null =>
     note.time === undefined
       ? null
@@ -70,7 +73,7 @@ export function NativeChatMediaNotesPanel({
         </h2>
         <span className="text-sm text-media-paper-muted">{notes.length}</span>
         <span className="flex-1" />
-        {notes.length > 1 ? (
+        {notes.length > 1 || (placementReason && notes.length > 0) ? (
           <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.clear}>
             {t('components.native-chat.notes.clear', 'Clear')}
           </Button>
@@ -171,14 +174,9 @@ export function NativeChatMediaNotesPanel({
           ) : null}
         </div>
       ) : null}
-      {notes.length > 0 || pending ? (
-        <p
-          className={cn(
-            'shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted',
-            narrow && notes.length === 0 && 'hidden'
-          )}
-        >
-          {narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
+      {notes.length > 0 || (pending && (!narrow || placementReason)) ? (
+        <p className="shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted">
+          {placementReason ? <span role="status">{placementReason}</span> : hint}
           {/* Close is where the notes go to the message: said here, where they are. */}
           {notes.length > 0 ? (
             <span className="block">

@@ -134,6 +134,7 @@ export function NativeChatImageViewer({
       onOpenChange={(open) => !open && onIndexChange(null)}
       src={read.originalSrc ?? null}
       validatedSrc={validatedSrc}
+      refreshingSrc={read.originalSrc ? undefined : read.displaySrc}
       validatedPreviewSrc={read.displaySrc === validatedSrc ? validatedSrc : undefined}
       imageKey={
         read.cacheKey ? JSON.stringify([sessionId, stagedScope, read.cacheKey]) : read.source

@@ -8,6 +8,8 @@ export type NativeChatMediaViewerProps = {
   validatedSrc?: string
   /** View-only while the saved original is unavailable or still decoding. */
   validatedPreviewSrc?: string
+  /** Last full original while its own file is being reread. Only existing notes can use it. */
+  refreshingSrc?: string
   /** Stable across rereads, distinct across image owners. */
   imageKey?: string
   imageFailed?: boolean
@@ -31,4 +33,11 @@ export type NativeChatMediaViewerProps = {
   kind?: 'image' | 'video'
   /** A video opened from a link: its editor tab, reached through Close so no note is dropped. */
   onOpenInEditor?: () => void
+}
+
+export type ViewerActions = {
+  focusMedia: () => void
+  close: () => Promise<void>
+  onEscapeKeyDown: (event: KeyboardEvent) => void
+  onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
 }
