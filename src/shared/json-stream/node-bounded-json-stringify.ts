@@ -151,7 +151,7 @@ export function stringifyJsonWithinByteLimit(
       }
 
       const encodedBytes =
-        rawJsonBytes(normalized) ?? primitiveJsonBytes(normalized, maxBytes - bytes)
+        primitiveJsonBytes(normalized, maxBytes - bytes) ?? rawJsonBytes(normalized)
       if (encodedBytes !== null) {
         addBytes(encodedBytes)
       } else if (normalized !== null && typeof normalized === 'object') {
