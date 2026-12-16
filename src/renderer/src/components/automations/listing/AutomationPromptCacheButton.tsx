@@ -6,6 +6,7 @@ import { RAIL_PAGE_HIDE_NARROW } from '@/components/rail-page/RailPageHeader'
 import { useBots } from '@/lib/bot-catalog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AutomationListViewItem } from './automation-list-view'
+import { automationListBotHost, rowOnBotHost } from './automation-list-bot-host'
 import type { PromptCacheSummary } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
 import {
   automationPromptCacheRows,
@@ -36,18 +37,29 @@ function SummaryCells({
 
 /** Cache hit rates per bot and automation, plus their total, from the listed usage summaries. */
 export function AutomationPromptCacheButton({
-  items
+  items,
+  desktopAliasEnvironmentId
 }: {
   items: readonly AutomationListViewItem[]
+  desktopAliasEnvironmentId: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const bots = useBots()
   const report = React.useMemo(() => {
-    const names = new Map(bots.map((bot) => [bot.id, bot.name]))
+    // A bot id names a bot only on its own host, so a name matches only rows from that host.
+    const botHosts = bots.map((bot) => ({
+      bot,
+      host: automationListBotHost(bot.hostId, desktopAliasEnvironmentId)
+    }))
     const rows = items.flatMap((item) => (item.kind === 'local' ? [item.row] : []))
-    return automationPromptCacheRows(rows, (botId) => names.get(botId) ?? null)
-  }, [bots, items])
+    return automationPromptCacheRows(
+      rows,
+      (botId, row) =>
+        botHosts.find(({ bot, host }) => bot.id === botId && rowOnBotHost(row, host))?.bot.name ??
+        null
+    )
+  }, [bots, desktopAliasEnvironmentId, items])
   if (report.rows.length === 0) {
     return null
   }

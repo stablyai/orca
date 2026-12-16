@@ -64,6 +64,7 @@ export function promptCacheTokens(usage: PromptCacheUsage): PromptCacheTokens | 
     case 'codex':
       // OpenAI-style input already includes the cached tokens, and there is no cache-write meter.
       return { promptTokens: Math.max(input, read), cacheReadTokens: read, cacheWriteTokens: 0 }
+    case null:
     default:
       return null
   }
@@ -158,10 +159,12 @@ function parseBucket(value: unknown): PromptCacheBucket | null {
     return null
   }
   const { runs, promptTokens, cacheReadTokens, cacheWriteTokens } = value
+  // Cache reads and writes are parts of the prompt, so more than the prompt is a broken summary.
   return isCount(runs) &&
     isCount(promptTokens) &&
     isCount(cacheReadTokens) &&
-    isCount(cacheWriteTokens)
+    isCount(cacheWriteTokens) &&
+    cacheReadTokens + cacheWriteTokens <= promptTokens
     ? { runs, promptTokens, cacheReadTokens, cacheWriteTokens }
     : null
 }

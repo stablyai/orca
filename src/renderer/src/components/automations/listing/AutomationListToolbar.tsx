@@ -18,6 +18,7 @@ type AutomationListToolbarProps = {
   hostEntries: readonly AutomationHostCatalogEntry[]
   /** The listed automations, after search and filters; the cache summary covers these. */
   listItems: readonly AutomationListViewItem[]
+  desktopAliasEnvironmentId: string | null
 }
 
 export function AutomationListToolbar({
@@ -29,11 +30,15 @@ export function AutomationListToolbar({
   listFilter,
   onListFilterChange,
   hostEntries,
-  listItems
+  listItems,
+  desktopAliasEnvironmentId
 }: AutomationListToolbarProps): React.JSX.Element {
   return (
     <>
-      <AutomationPromptCacheButton items={listItems} />
+      <AutomationPromptCacheButton
+        items={listItems}
+        desktopAliasEnvironmentId={desktopAliasEnvironmentId}
+      />
       <AutomationListFilterMenu
         filter={listFilter}
         onChange={onListFilterChange}

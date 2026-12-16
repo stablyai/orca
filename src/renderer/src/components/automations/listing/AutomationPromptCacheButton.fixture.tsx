@@ -59,7 +59,7 @@ export const open = defineFixture({
   width: 520,
   render: () => (
     <div className="flex justify-end bg-background p-4 text-foreground">
-      <AutomationPromptCacheButton items={items} />
+      <AutomationPromptCacheButton items={items} desktopAliasEnvironmentId={null} />
     </div>
   ),
   interact: async (frame) => {

@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
+import type { AutomationListRow } from '../listing/automation-list-row-identity'
+import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
 import {
   hasPromptCacheHeadline,
   hasPromptCacheRuns,
@@ -93,15 +93,11 @@ export type AutomationPromptCacheRow = {
   summary: PromptCacheSummary
 }
 
-/** A bot's automations count as the bot; any other automation stands alone. */
+/** A bot's automations on one host count as the bot; any other automation stands alone. Rows key on
+ *  their host because two hosts may hold automations, or bots, with one id. */
 export function automationPromptCacheRows(
-  rows: readonly {
-    /** The row's host-qualified key: two hosts may hold automations with one id. */
-    key: string
-    automation: Automation
-    usageSummary: AutomationUsageSummary | null
-  }[],
-  botName: (botId: string) => string | null
+  rows: readonly AutomationListRow[],
+  botName: (botId: string, row: AutomationListRow) => string | null
 ): { rows: AutomationPromptCacheRow[]; total: PromptCacheSummary } {
   const grouped = new Map<
     string,
@@ -109,17 +105,23 @@ export function automationPromptCacheRows(
       summaries: PromptCacheSummary[]
     }
   >()
-  for (const { key: rowKey, automation, usageSummary } of rows) {
-    const summary = usageSummary?.promptCache
+  for (const row of rows) {
+    const { automation } = row
+    const summary = row.usageSummary?.promptCache
     if (!summary || !hasPromptCacheRuns(summary)) {
       continue
     }
     const botId = automation.bot?.botId
-    const key = botId ? `bot:${botId}` : `automation:${rowKey}`
+    const host = row.catalogRef
+      ? automationAuthorityCatalogKey(row.catalogRef.authority)
+      : 'unscoped'
+    const key = botId
+      ? ['bot', host, botId].map(encodeURIComponent).join('|')
+      : `automation:${row.key}`
     const entry = grouped.get(key) ?? {
       key,
       kind: botId ? ('bot' as const) : ('automation' as const),
-      label: botId ? (botName(botId) ?? automation.name) : automation.name,
+      label: botId ? (botName(botId, row) ?? automation.name) : automation.name,
       summaries: []
     }
     entry.summaries.push(summary)
