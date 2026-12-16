@@ -1,10 +1,5 @@
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
-import { toast } from 'sonner'
-import {
-  formatWorkspaceCreateError,
-  getWorkspaceCreateErrorToastMessage
-} from '@/lib/workspace/creation/workspace-create-error-format'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -50,13 +45,14 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
+import { useComposerCustomAgent } from './use-composer-custom-agent'
+import { showComposerReopenAfterFailure } from './composer-reopen-after-failure'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { appStoreActions } from '@/store/actions'
 
@@ -217,7 +213,18 @@ function QuickTabBody({
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
+  const isFolderWorkspaceTarget =
+    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
+    'project-group'
+  const custom = useComposerCustomAgent({
+    model: observation.model,
+    folderTarget: isFolderWorkspaceTarget,
+    settings,
+    recovered: modalData.recovery?.customAgent
+  })
+  const clearCustomAgent = custom.clear
+  // A custom agent opens only as a chat, so no built-in launch choice gates it.
+  const createDisabled = formDisabled || (!custom.agent && !launchSelection.ready)
 
   const handleQuickAgentChange = useCallback(
     (
@@ -226,59 +233,43 @@ function QuickTabBody({
       draft?: AgentPickerDraft,
       entry?: AgentPickerEntry
     ) => {
+      clearCustomAgent()
       setQuickAgentOverride(agent)
       setQuickAgentPick({ agent, surface, draft, entry, contextKey: observation.contextKey })
     },
-    [observation.contextKey]
+    [observation.contextKey, clearCustomAgent]
   )
 
   const handleCreate = useCallback(async (): Promise<void> => {
     if (createDisabled) {
       return
     }
-    await submitQuick(quickAgent, {
+    await submitQuick(custom.agent ?? quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
-      setupOnly: quickAgent === null,
-      launchChoice: launchSelection.choice,
-      onLegacyPreparationFailure: (error) => {
-        if (isSubmissionCancelled()) {
-          return
-        }
-        const snapshot = {
-          ...modalData,
-          prefilledName: cardProps.name,
-          initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          initialWorkspaceTarget:
-            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-              ? {
-                  projectId: cardProps.selectedProjectId,
-                  hostId: cardProps.selectedRepoExecutionHostId,
-                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                }
-              : modalData.initialWorkspaceTarget,
-          linkedWorkItem: cardProps.linkedWorkItem,
-          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-        }
-        toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
-          action: {
-            label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
-            onClick: () => {
-              if (!isSubmissionCancelled() && useAppStore.getState().activeModal === 'none') {
-                useAppStore.getState().openModal('new-workspace-composer', snapshot)
-              }
-            }
-          }
-        })
-      },
-      ...quickWorkspacePickerInputs(
-        pickerDraft,
-        quickAgentPick.entry,
-        launchSelection.choice?.executionHostId
-      )
+      setupOnly: !custom.agent && quickAgent === null,
+      ...(custom.agent ? {} : { launchChoice: launchSelection.choice }),
+      onLegacyPreparationFailure: (error) =>
+        showComposerReopenAfterFailure(error, {
+          modalData,
+          cardProps,
+          recovery: {
+            ...quickAgentPick,
+            agent: quickAgent,
+            ...(custom.agent ? { customAgent: custom.agent } : {})
+          },
+          isSubmissionCancelled
+        }),
+      ...(custom.agent
+        ? {}
+        : quickWorkspacePickerInputs(
+            pickerDraft,
+            quickAgentPick.entry,
+            launchSelection.choice?.executionHostId
+          ))
     })
   }, [
     createDisabled,
+    custom.agent,
     quickAgent,
     launchSelection.choice,
     submitQuick,
@@ -293,9 +284,6 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const isFolderWorkspaceTarget =
-    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
-    'project-group'
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -390,6 +378,8 @@ function QuickTabBody({
               }
             : undefined
         }
+        customAgentChoices={custom.choices}
+        customAgentLabel={custom.triggerLabel}
         primaryActionLabel={primaryActionLabel}
         onOpenAgentSettings={(invoker) => {
           agentSettingsInvoker.current = invoker

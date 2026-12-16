@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { GitHubWorkItem } from '../../../shared/github/work-items/work-item-types'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { ChatAgentId } from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { QuickSubmitOptions } from './composer-state/submission/quick-creation-request'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../shared/workspace/creation/workspace-source'
@@ -60,7 +60,7 @@ export type UseComposerStateResult = {
   onComposerNodeChange: (node: HTMLDivElement | null) => void
   promptTextareaRef: RefObject<HTMLTextAreaElement | null>
   nameInputRef: RefObject<HTMLInputElement | null>
-  submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
+  submitQuick: (agent: ChatAgentId | null, options?: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
   selectAddedProjectGroup: (groupId: string) => boolean
   selectAddedProjectRepo: (repoId: string) => void

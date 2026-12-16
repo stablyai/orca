@@ -16,7 +16,7 @@ import { resolveComposerBranchNameOverrideForCreate } from '../../../../../share
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
 export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
@@ -50,7 +50,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
   const prepareQuickSubmit = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: ChatAgentId | null,
       workspaceNameSeed: string
     ) => {
       const source = prepareQuickSubmitSource(

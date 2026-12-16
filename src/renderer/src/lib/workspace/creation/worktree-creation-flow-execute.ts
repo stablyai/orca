@@ -1,4 +1,5 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import {
   attachEphemeralVmRuntimeToWorkspace,
@@ -75,7 +76,9 @@ export async function executeWorktreeCreation(
         preparedRequest.linkedIssue,
         preparedRequest.linkedPR,
         preparedRequest.pushTarget,
-        preparedRequest.agent ?? undefined,
+        preparedRequest.agent && isTuiAgent(preparedRequest.agent)
+          ? preparedRequest.agent
+          : undefined,
         preparedRequest.linkedLinearIssue,
         preparedRequest.branchNameOverride,
         preparedRequest.workspaceStatus,

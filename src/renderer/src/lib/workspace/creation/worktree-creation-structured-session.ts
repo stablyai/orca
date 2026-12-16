@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
@@ -245,8 +246,10 @@ export async function launchStructuredWorktreeSession(
         state.activePendingCreationId === args.creationId
       )
     }
+    // Only an agent CLI can take the prompt in a terminal; a custom ACP agent is a chat only.
     if (
       launch &&
+      isTuiAgent(agent) &&
       args.shouldActivateOnCompletion &&
       !reached &&
       plan.prompt &&

@@ -12,6 +12,11 @@ export type CustomAcpAgentId = `${typeof CUSTOM_ACP_AGENT_ID_PREFIX}${string}`
 /** An agent a chat can run: a built-in, or a custom ACP agent the chat's host defines. */
 export type ChatAgentId = TuiAgent | CustomAcpAgentId
 
+/** The agent CLI a terminal can run for this chat agent; null for a custom ACP agent, a chat only. */
+export function terminalChatAgent(agent: ChatAgentId | null | undefined): TuiAgent | null {
+  return agent && !isCustomAcpAgentId(agent) ? agent : null
+}
+
 export type CustomAcpAgent = {
   /** Stable across renames, so saved chats keep their agent. */
   id: CustomAcpAgentId
