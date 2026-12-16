@@ -170,15 +170,8 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const recorded = this.state.lastStatusByPaneKey.get(paneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
-    // The row an ended agent left is replaced, not updated: a terminal report would otherwise keep
-    // that agent's ended presence, session, cancelled turn and children.
     const replacesEndedAgent =
-      programSpeaks &&
-      recorded !== undefined &&
-      ((hearsProgram &&
-        recorded.providerSessionOnly === true &&
-        recorded.observation?.origin !== 'launch') ||
-        this.paneAgentIdentity(paneKey, null)?.ended === true)
+      programSpeaks && this.takesOverEndedAgentRow(paneKey, hearsProgram, event.payload.agentType)
     const previous = replacesEndedAgent ? undefined : recorded
     mutationBefore ??= replacesEndedAgent ? recorded : undefined
     // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.

@@ -62,6 +62,26 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     return ended
   }
 
+  /** Whether a running program's report replaces the pane's row rather than updating it, which
+   *  would keep an ended agent's presence, session, cancelled turn and children. It replaces the
+   *  row of an agent that ended, forgetting that exit, and in a retired pane another agent's
+   *  resume-only row, whose exit proof it need not wait for. */
+  protected takesOverEndedAgentRow(paneKey: string, retired: boolean, agent?: string): boolean {
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    if (!row) {
+      return false
+    }
+    if (this.paneAgentIdentity(paneKey, null)?.ended) {
+      this.forgetAgentExit(paneKey)
+      return true
+    }
+    return (
+      retired &&
+      row.providerSessionOnly === true &&
+      (agent ?? row.payload.agentType) !== row.payload.agentType
+    )
+  }
+
   /** Users' quits seen before their agents' exits were recorded. */
   protected readonly userEndedAgents = new UserEndedAgents()
 

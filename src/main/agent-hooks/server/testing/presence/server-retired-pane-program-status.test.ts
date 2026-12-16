@@ -87,8 +87,6 @@ it('revives a retired pane only on a running program report written after the fi
 })
 
 it('replaces only an ended agent’s row, and keeps that agent’s late exit proof and hooks out', async () => {
-  let proveExit: (verdict: 'exited') => void = () => {}
-  probe.mockImplementation(() => new Promise((resolve) => (proveExit = resolve)))
   const turn = (session: string, pid: number) =>
     postHookEvent(
       server,
@@ -105,21 +103,26 @@ it('replaces only an ended agent’s row, and keeps that agent’s late exit pro
       resumeOnly: row.providerSessionOnly
     }))
   const own = { session: undefined, resumeOnly: undefined }
-  expect((await turn('first', 4001)).status).toBe(204)
 
-  // The same agent restarts: the retired row matches its report, and its process is still probed.
+  // The same agent restarts once its exit is proven; the retired row matches its report.
+  probe.mockResolvedValueOnce('exited')
+  expect((await turn('first', 4001)).status).toBe(204)
   server.retireProcessAuthority(PANE, { confirmedExit: true })
+  await new Promise((resolve) => setImmediate(resolve))
   ingestProgramStatusOsc(server, report('state=working:app=claude-code'))
-  proveExit('exited')
   await postHookEvent(server, buildBody({ hook_event_name: 'Stop', session_id: 'first' }))
   expect(shown()).toEqual([{ agent: 'claude', state: 'working', ...own }])
   expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
 
-  // Another agent starts where a hooked one ended mid-turn.
+  // Another agent starts where a hooked one ended mid-turn, before that one's exit proof lands.
+  let proveExit: (verdict: 'exited') => void = () => {}
+  probe.mockImplementationOnce(() => new Promise((resolve) => (proveExit = resolve)))
   expect((await turn('second', 4002)).status).toBe(204)
   expect(shown()).toEqual([{ agent: 'claude', state: 'working', session: 'second' }])
   server.retireProcessAuthority(PANE, { confirmedExit: true })
   ingestProgramStatusOsc(server, report('state=idle:app=dsh-tui'))
+  proveExit('exited')
+  await new Promise((resolve) => setImmediate(resolve))
   expect(shown()).toEqual([{ agent: 'dsh', state: 'done', ...own }])
 
   // A resume Orca types into the retired pane names its conversation first: that row is the run's own.
