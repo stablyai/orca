@@ -288,19 +288,17 @@ export function selectBrowserLinkDestination(
         : focusedGroupId && liveGroups.has(focusedGroupId)
           ? focusedGroupId
           : [...liveGroups][0]
-    const hostCannotSplit =
-      destination.browserRuntimeEnvironmentId !== null &&
-      !pairedBrowserHostSupportsGroupSplit(
-        state,
-        destination.browserRuntimeEnvironmentId,
-        worktreeId
-      )
     const placement = resolveLinkOpenSidePlacement({
       layout: state.layoutByWorktree[worktreeId],
       groups,
       sourceGroupId,
-      inSourceGroup: inSourceGroup || hostCannotSplit
+      inSourceGroup
     })
+    const envId = destination.browserRuntimeEnvironmentId
+    const split = placement && 'split' in placement ? placement.split : null
+    if (split && envId !== null && !pairedBrowserHostSupportsGroupSplit(state, envId, worktreeId)) {
+      return { status: 'ready', groupId: split.sourceGroupId, match: null }
+    }
     return { status: 'ready', ...placement, match: null }
   }
   const group = groups.find((item) => item.id === groupId)

@@ -264,6 +264,63 @@ describe('paired web link split open', () => {
     })
   })
 
+  it('opens in an existing neighbor pane on a frame-drawn host without groupSplit capability', () => {
+    const NEIGHBOR_GROUP_ID = 'group-neighbor'
+    seedWorkspace(
+      [BROWSER_HEADLESS_RUNTIME_CAPABILITY, BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY],
+      true
+    )
+    const state = useAppStore.getState()
+    useAppStore.setState({
+      groupsByWorktree: {
+        [WT]: [
+          ...(state.groupsByWorktree[WT] ?? []),
+          {
+            id: NEIGHBOR_GROUP_ID,
+            worktreeId: WT,
+            activeTabId: 'tab-neighbor',
+            tabOrder: ['tab-neighbor'],
+            recentTabIds: ['tab-neighbor']
+          }
+        ]
+      },
+      layoutByWorktree: {
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          ratio: 0.5,
+          first: { type: 'leaf', groupId: SOURCE_GROUP_ID },
+          second: { type: 'leaf', groupId: NEIGHBOR_GROUP_ID }
+        }
+      },
+      unifiedTabsByWorktree: {
+        [WT]: [
+          ...(state.unifiedTabsByWorktree[WT] ?? []),
+          {
+            id: 'tab-neighbor',
+            entityId: 'chat-neighbor',
+            groupId: NEIGHBOR_GROUP_ID,
+            worktreeId: WT,
+            executionHostId: HOST_ID,
+            contentType: 'terminal',
+            label: 'Neighbor Pane',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
+      }
+    })
+    expect(
+      selectBrowserLinkDestination(useAppStore.getState(), linkDestination, linkIntent)
+    ).toEqual({
+      status: 'ready',
+      groupId: NEIGHBOR_GROUP_ID,
+      match: null
+    })
+  })
+
   it('applies the stagedGroupId fallback only to split creates on session-mirror hosts', async () => {
     const OTHER_GROUP_ID = 'group-other'
     const seedTwoPaneMirrorHost = () => {
