@@ -19,3 +19,30 @@ it('reserves one hook per queued prompt even when the earlier receipt is replaye
   expect(observe('watched', 20)).toBe(true)
   expect(observe('plain', 20)).toBe(true)
 })
+
+it('does not let an earlier unresolved send claim a later prompt after it goes idle', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  const register = (requestId: string) =>
+    correlation.register(
+      'pty',
+      {
+        generation: 1,
+        requestId,
+        baselineWorkingSequence: 0,
+        baselineExplicitWorkingStartedAt: null
+      },
+      requestId
+    )
+  const retry = (requestId: string) =>
+    correlation.acceptTurnStart('pty', 1, requestId, 0, null, {
+      kind: 'hook',
+      workingStartedAt: 10,
+      historical: true
+    })
+  register('unobserved')
+  correlation.observeHookStart('pty', 1, 10, 'later')
+  register('later')
+
+  expect(retry('unobserved')).toBe(false)
+  expect(retry('later')).toBe(true)
+})

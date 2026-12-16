@@ -265,7 +265,8 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
       generation,
       explicit?.status === 'working' && explicit.mainAgentWorkingStartedAt !== null
         ? (explicit.turnStartedAt ?? explicit.mainAgentWorkingStartedAt)
-        : null
+        : null,
+      explicit?.turnPrompt
     )
   }
 

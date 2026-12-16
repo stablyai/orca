@@ -111,6 +111,8 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       workingSequence: nativeLifecycle?.workingSequence ?? 0,
       // A prompt starts the main agent's turn; child work can hold the row working across it.
       explicitWorkingStartedAt: this.readPromptHookStart(ptyId, generation, explicit),
+      historicalHookStart:
+        explicit?.status !== 'working' || explicit.mainAgentWorkingStartedAt === null,
       outputSequence,
       status
     }
@@ -145,7 +147,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       const binding = this.getTerminalPromptRequestBinding(handle)
       const settlementAgent = isTerminalSendSettlementAgent(agent) ? agent : null
       if (settlementAgent) {
-        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId, 0, null)
+        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId)
       }
       return {
         requestId,
@@ -269,15 +271,19 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     ptyId: string,
     generation: number,
     requestId: string,
-    baselineWorkingSequence: number,
-    baselineExplicitWorkingStartedAt: number | null
+    baseline?: AgentPromptActivity,
+    prompt?: string
   ): void {
-    this.agentPromptCorrelation.register(ptyId, {
-      generation,
-      requestId,
-      baselineWorkingSequence,
-      baselineExplicitWorkingStartedAt
-    })
+    this.agentPromptCorrelation.register(
+      ptyId,
+      {
+        generation,
+        requestId,
+        baselineWorkingSequence: baseline?.workingSequence ?? 0,
+        baselineExplicitWorkingStartedAt: baseline?.explicitWorkingStartedAt ?? null
+      },
+      prompt
+    )
   }
 
   protected forgetAgentPromptRequest(ptyId: string, generation: number, requestId: string): void {

@@ -133,6 +133,7 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
   turnStartedAt?: number
+  turnPrompt?: string
 } | null {
   const row = selectFreshExplicitAgentStatusRow(args)
   if (!row) {
@@ -144,7 +145,9 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
     status: mapExplicitAgentStateToRuntimeTerminalStatus(row.state),
     updatedAt: row.receivedAt,
     stateStartedAt,
-    ...(row.turnStartedAt !== undefined ? { turnStartedAt: row.turnStartedAt } : {}),
+    ...(row.turnStartedAt !== undefined
+      ? { turnStartedAt: row.turnStartedAt, turnPrompt: row.prompt }
+      : {}),
     mainAgentWorkingStartedAt:
       mainAgentState(row) === 'working' ? (row.mainAgent?.stateStartedAt ?? stateStartedAt) : null
   }

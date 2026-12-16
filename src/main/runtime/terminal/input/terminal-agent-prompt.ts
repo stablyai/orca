@@ -282,8 +282,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       ptyId,
       generation,
       options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
+      baseline,
+      activeWrite.prompt
     )
     const prompt = await settleAcceptedAgentPromptDelivery({
       inputAccepted,
