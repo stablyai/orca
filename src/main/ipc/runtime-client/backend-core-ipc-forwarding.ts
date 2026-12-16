@@ -38,11 +38,15 @@ import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusa
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type BackendCoreIpcForwarder = { register(): void; dispose(): void }
+export type BackendCoreIpcForwarder = {
+  register(): void
+  dispose(): void
+  listRepos(event: IpcMainInvokeEvent): Promise<unknown>
+}
 
 const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
 
-function maybeBroadcastWslRetry(result: unknown, arg: unknown): void {
+function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: string): void {
   if (
     typeof result === 'object' &&
     result !== null &&
@@ -54,7 +58,7 @@ function maybeBroadcastWslRetry(result: unknown, arg: unknown): void {
     typeof arg.repoId === 'string' &&
     arg.repoId
   ) {
-    broadcastWhenWslDistroRunning(result.refusedWslDistro, `issue-command:${arg.repoId}`)
+    broadcastWhenWslDistroRunning(result.refusedWslDistro, `${key}:${arg.repoId}`)
   }
 }
 
@@ -234,8 +238,9 @@ export function createBackendCoreIpcForwarder(
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
       }
-      if (channel === 'hooks:readIssueCommand') {
-        maybeBroadcastWslRetry(result, args[0])
+      if (channel === 'hooks:readIssueCommand' || channel === 'repos:getBaseRefDefault') {
+        const key = channel === 'hooks:readIssueCommand' ? 'issue-command' : 'base-ref-default'
+        maybeBroadcastWslRetry(result, args[0], key)
       }
       if (channel === 'agentStatus:getSnapshot' && Array.isArray(result)) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Array.isArray guards it and the getSnapshot handler returns AgentStatusIpcPayload[].
@@ -288,6 +293,7 @@ export function createBackendCoreIpcForwarder(
   }
 
   return {
+    listRepos: (event) => forwardInvoke('repos:list', event, []),
     register(): void {
       removeHandlers()
       ipcMain.handle(PR_REFRESH_BACKEND_INCARNATION, (event) =>

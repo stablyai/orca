@@ -87,6 +87,23 @@ async function listSquashCandidateCommits(
   })
 }
 
+function isCaptureOverflowError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  if (
+    ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') ||
+    ('outputTruncated' in error && error.outputTruncated === true)
+  ) {
+    return true
+  }
+  return (
+    'message' in error &&
+    typeof error.message === 'string' &&
+    /maxBuffer|output truncated/i.test(error.message)
+  )
+}
+
 async function candidateBatchMatchesPatchId(
   runGit: GitBranchCleanupExec,
   commits: readonly string[],
@@ -97,24 +114,26 @@ async function candidateBatchMatchesPatchId(
   if (commits.length === 0) {
     return false
   }
-  const candidatePatches = await readOptionalGitRawStdout(
-    runGit,
-    [
-      'log',
-      '--no-walk=unsorted',
-      '--no-show-signature',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-color',
-      '--cc',
-      '-p',
-      '--format=commit %H',
-      '--stdin'
-    ],
-    { stdin: `${commits.join('\n')}\n` }
-  )
-  if (candidatePatches === null) {
-    if (commits.length <= 1) {
+  let candidatePatches: string
+  try {
+    const { stdout } = await runGit(
+      [
+        'log',
+        '--no-walk=unsorted',
+        '--no-show-signature',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-color',
+        '--cc',
+        '-p',
+        '--format=commit %H',
+        '--stdin'
+      ],
+      { stdin: `${commits.join('\n')}\n` }
+    )
+    candidatePatches = stdout
+  } catch (error) {
+    if (!isCaptureOverflowError(error) || commits.length <= 1) {
       return false
     }
     // Split on capture overflow so large combined patches still respect the per-commit buffer budget.
