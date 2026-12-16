@@ -16,7 +16,7 @@ import {
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { hostFolderAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
-import { AcpListingRefused } from '../acp/discovery/acp-listing-account'
+import { AcpListingRefused } from '../acp/discovery/acp-listing-refused'
 import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,

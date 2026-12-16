@@ -6,6 +6,9 @@ import type { AcpLaunchInvocation, AcpLaunchInvocationDeps } from '../launch/acp
 import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
+import { AcpListingRefused } from './acp-listing-refused'
+
+export { AcpListingRefused }
 
 /** Resolves a model listing's invocation with saved-environment fallback for non-recovery lookups. */
 export function resolveAcpListingInvocation(
@@ -32,9 +35,6 @@ export function resolveAcpListingInvocation(
     resolveWorkingDirectory: () => options.cwd
   })
 }
-
-/** An account a listing must not run on: its agent would otherwise sign in some other way. */
-export class AcpListingRefused extends Error {}
 
 /** A listing reads the account files a chat start writes, for the method saved now (right after a
  *  switch, before any chat). Files that can't be prepared never fail the listing: the server lists
