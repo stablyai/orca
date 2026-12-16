@@ -26,7 +26,7 @@ export function hasClosingFenceSuffix(content: string, start: number, end: numbe
 }
 
 export function hasBacktick(content: string, start: number, end: number): boolean {
-  return content.slice(start,end).includes('`')
+  return content.slice(start, end).includes('`')
 }
 
 /** Tracks fenced blocks using the editor parser's closing rules. */
@@ -42,9 +42,13 @@ export function createMarkdownFenceTracker(): MarkdownFenceTracker {
       return this.consumeRange(line, 0, line.length)
     },
     consumeRange(content: string, lineStart: number, lineEnd: number): boolean {
-      if(lineEnd-lineStart<3) return false
-      const first=content.charCodeAt(lineStart)
-      if(first!==32 && first!==96 && first!==126) return false
+      if (lineEnd - lineStart < 3) {
+        return false
+      }
+      const first = content.charCodeAt(lineStart)
+      if (first !== 32 && first !== 96 && first !== 126) {
+        return false
+      }
       FENCE_LINE.lastIndex = lineStart
       const match = FENCE_LINE.exec(content)
       if (!match || match.index !== lineStart || match[0].length > lineEnd - lineStart) {
@@ -97,11 +101,11 @@ export function forEachMarkdownLine(
   content: string,
   visit: (lineStart: number, lineEnd: number, nextLineStart: number) => void
 ): void {
-  const hasCR=content.includes('\r')
+  const hasCR = content.includes('\r')
   let lineStart = 0
   for (;;) {
-    const next=hasCR ? findMarkdownLineEnd(content,lineStart) : content.indexOf('\n',lineStart)
-    const lineEnd=next<0 ? content.length : next
+    const next = hasCR ? findMarkdownLineEnd(content, lineStart) : content.indexOf('\n', lineStart)
+    const lineEnd = next < 0 ? content.length : next
     const nextLineStart = skipMarkdownLineBreak(content, lineEnd)
     visit(lineStart, lineEnd, nextLineStart)
     if (lineEnd >= content.length) {
@@ -113,7 +117,9 @@ export function forEachMarkdownLine(
 
 /** Offsets of every fenced code block, including its delimiter lines. */
 export function getMarkdownFenceRanges(content: string): MarkdownFenceRanges {
-  if(!content.includes('```') && !content.includes('~~~')) return []
+  if (!content.includes('```') && !content.includes('~~~')) {
+    return []
+  }
   const ranges: [number, number][] = []
   const tracker = createMarkdownFenceTracker()
   let openStart = -1
