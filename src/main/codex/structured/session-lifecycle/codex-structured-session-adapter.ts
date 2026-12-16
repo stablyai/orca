@@ -46,7 +46,6 @@ import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
-import { catchUpCodexGoneRun } from '../threads/codex-gone-run-catch-up'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -92,7 +91,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
-  catchUpGoneRun = catchUpCodexGoneRun
 
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()
