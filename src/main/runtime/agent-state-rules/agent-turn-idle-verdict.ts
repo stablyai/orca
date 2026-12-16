@@ -20,13 +20,17 @@ const MISSING_COMMAND_PATTERNS = [
   /unknown command/i,
   /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
 ]
-// Windows refusals that quote the refused command, so it must be the agent's exactly. Windows PowerShell 5.1's message
-// row sits above the tail window, so match the start of its CategoryInfo row, which a narrow pane does not wrap away.
+// Windows and localized POSIX shell refusals that quote the refused command, so it must be the agent's exactly. Windows
+// PowerShell 5.1's message row sits above the tail window, so match the start of its CategoryInfo row, which a narrow
+// pane does not wrap away.
 const NAMED_MISSING_COMMAND_PATTERNS = [
   /'([^']+)' is not recognized as a name of a cmdlet/i,
   // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
   /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
-  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
+  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/,
+  // Interactive bash, sh, ksh and mksh in any locale: `<shell>: <command>: <reason>` (bash 5.2 fr puts NBSP
+  // before the colon, zh_TW a fullwidth colon).
+  /^-?(?:ba|k|mk)?sh: ([^\s:\uff1a]+)\s?[:\uff1a]/
 ]
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.

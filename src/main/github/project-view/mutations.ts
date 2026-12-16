@@ -157,12 +157,24 @@ async function updateIssueLabels(
   const { addLabels = [], removeLabels = [] } = args.updates
   const options = projectGhExecOptions(args.host)
   if (removeLabels.length > 1) {
-    const fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
+    let fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
       ['--paginate', '--slurp', '-X', 'GET', `${base}/labels`],
       undefined,
       'core',
       options
     )
+    if (
+      !fetched.ok &&
+      /unknown flag:\s*--slurp/i.test(`${fetched.error.detail ?? ''} ${fetched.error.message}`)
+    ) {
+      // gh < 2.48 lacks --slurp; fall back to a single 100-label page.
+      fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
+        ['-X', 'GET', `${base}/labels?per_page=100`],
+        undefined,
+        'core',
+        options
+      )
+    }
     if (!fetched.ok) {
       return { ok: false, error: fetched.error }
     }

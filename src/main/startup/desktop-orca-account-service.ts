@@ -36,6 +36,8 @@ export function createDesktopOrcaAccountService(
         mainProcessConnectorCloud()?.signOutFinished()
         refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
+        // A runtime RPC sign-out has no renderer caller to take the new status.
+        broadcastOrcaProfileAuthStatusChanged()
       }
     }
   })
