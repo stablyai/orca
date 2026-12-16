@@ -169,7 +169,8 @@ function setupIpcHarness(options?: {
       blockedReason: 'existing_review' as const,
       nextAction: 'open_existing_review' as const,
       reviewLookupOutcome: 'found' as const
-    }))
+    })),
+    forBranch: vi.fn(async () => null)
   }
 
   vi.stubGlobal('api', {
@@ -616,6 +617,29 @@ describe('pull request sidebar revisit panel policy', () => {
     await act(async () => {
       pendingComments!.resolve([])
       await headPushRead
+    })
+    expect(obs.latestModel?.commentsLoading).toBe(false)
+
+    // Same invariant on manual Refresh: a head push mid-refresh must still clear commentsLoading.
+    pendingComments = Promise.withResolvers<PRComment[]>()
+    let manualRefreshPromise!: Promise<void>
+    act(() => {
+      manualRefreshPromise = obs.latestModel!.handleRefresh()
+    })
+    await act(async () => vi.advanceTimersByTimeAsync(10))
+    expect(obs.latestModel?.commentsLoading).toBe(true)
+    act(() => {
+      useAppStore.setState((s) => ({
+        prCache: {
+          ...s.prCache,
+          [prKey]: { data: makePR(42, { headSha: 'sha-42-v3' }), fetchedAt: Date.now() }
+        }
+      }))
+    })
+    await act(async () => vi.advanceTimersByTimeAsync(10))
+    await act(async () => {
+      pendingComments!.resolve([])
+      await manualRefreshPromise
     })
     expect(obs.latestModel?.commentsLoading).toBe(false)
   })
