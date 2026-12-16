@@ -233,6 +233,7 @@ export function createUiAgentActions(
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
             prompt: mode.prompt,
+            queueLikeChat: mode.source === 'browser-annotations',
             target: runningAgentMessageTarget(target)
           })
         })

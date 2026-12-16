@@ -58,6 +58,7 @@ export function BrowserAnnotationSendMenuContent({
           // Keep annotation delivery and telemetry stable when shared menu defaults change.
           promptDelivery="submit-after-ready"
           launchSource="notes_send"
+          queueLikeChat
           canSendPrompt={canSendPrompt}
           onPromptDelivered={onPromptDelivered}
           onPromptHandedOff={onPromptHandedOff}

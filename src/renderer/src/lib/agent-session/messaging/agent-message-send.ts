@@ -6,6 +6,9 @@ import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-a
 import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { useAppStore } from '@/store/index'
 
 export async function sendMessageToAgent(args: {
@@ -14,6 +17,7 @@ export async function sendMessageToAgent(args: {
   prompt: string
   /** False leaves the prompt unsent in a terminal agent's input; a chat takes it in its composer instead. */
   submit?: boolean
+  queueLikeChat?: boolean
 }): Promise<ActiveAgentNotesSendResult> {
   const { target, worktreeId, submit = true } = args
   const prompt = args.prompt.trim()
@@ -64,10 +68,18 @@ export async function sendMessageToAgent(args: {
         ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
         : { status: 'not-writable', code: 'session-send-refused' }
   }
+  const queueIfActive =
+    args.queueLikeChat &&
+    nativeChatQueueFollowUps(state.settings) &&
+    (await structuredAgentSessionHostSupports(
+      runtime,
+      AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
+    ))
   const sent = sendStructuredAgentSessionMessage({
     sessionId: target.sessionId,
     target: runtime,
     text: prompt,
+    ...(queueIfActive ? { delivery: 'queue-if-active' as const } : {}),
     callerKeepsText: true
   })
   // The chat's own send is still out: the notes wait, as its composer would.

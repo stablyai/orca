@@ -65,6 +65,7 @@ export function ReviewNotesSendMenuContent({
   prompt,
   promptDelivery = 'submit-after-ready',
   launchSource = 'notes_send',
+  queueLikeChat,
   canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
@@ -77,6 +78,7 @@ export function ReviewNotesSendMenuContent({
   mode?: 'send' | 'add-to-chat'
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchSource?: LaunchSource
+  queueLikeChat?: boolean
   canSendPrompt?: () => boolean
   onPromptDelivered?: () => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
@@ -236,7 +238,7 @@ export function ReviewNotesSendMenuContent({
       return
     }
     runNotesSend(
-      () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget }),
+      () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget, queueLikeChat }),
       () => {
         onPromptDelivered?.()
         // Match sidebar telemetry for follow-up notes sent through the dropdown.
