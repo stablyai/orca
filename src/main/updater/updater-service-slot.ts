@@ -10,9 +10,14 @@ export type RegisteredUpdaterService = {
 }
 
 let registered: RegisteredUpdaterService | null = null
+let startupUpdateInstallInProgress = false
 
 export function registerUpdaterService(service: RegisteredUpdaterService): void {
   registered = service
+}
+
+export function setStartupUpdateInstallInProgress(active: boolean): void {
+  startupUpdateInstallInProgress = active
 }
 
 export const loadUpdaterService = memoizeSuccessfulLoad(() => import('./updater-service'))
@@ -22,11 +27,11 @@ export function getLoadedUpdateStatus(): UpdateStatus {
 }
 
 export function isQuittingForUpdate(): boolean {
-  return registered?.isQuittingForUpdate() ?? false
+  return startupUpdateInstallInProgress || (registered?.isQuittingForUpdate() ?? false)
 }
 
 export function isNativeUpdateInstallUnderWay(): boolean {
-  return registered?.isNativeUpdateInstallUnderWay() ?? false
+  return startupUpdateInstallInProgress || (registered?.isNativeUpdateInstallUnderWay() ?? false)
 }
 
 export function applyTeamPolicyBeforeQuit(): void {

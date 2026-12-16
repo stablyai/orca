@@ -2,7 +2,6 @@
 // stays behind, one checkbox per item that comes. The owner's answer goes back as an ordinary message.
 import { useNativeChatViewState } from './pane/ownership/native-chat-view-memory'
 import { Check, Download } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { translate } from '@/i18n/i18n'
@@ -43,7 +42,6 @@ export function NativeChatImportPlanCard({
   messageId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const answering = useNativeChatOffer(plan.botId, messageId)
   // Kept with the chat tab, so a released chat returns with the reader's unticked items.
   const [unticked, setUnticked] = useNativeChatViewState(

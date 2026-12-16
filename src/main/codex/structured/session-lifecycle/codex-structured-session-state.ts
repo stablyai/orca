@@ -12,6 +12,11 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import {
+  snapshotCodexCliFreshness,
+  type CodexCliFreshnessSnapshot,
+  type CodexLaunchedCli
+} from '../launch/codex-launched-cli-freshness'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
   createCodexTurnOpenWaits,
@@ -151,6 +156,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** CLI binary/version identity captured at launch for upgrade detection. */
+  launchedCli?: CodexLaunchedCli
   connection: CodexAppServerConnection
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */
@@ -160,6 +167,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   fence: number
   acquisitionGeneration: string
   threadId: string
+  rolloutPath?: string
   historyMode?: 'legacy' | 'paginated'
   /** Provider facts from this acquisition, not another copy of the chat's selected mode. */
   permissions?: {
@@ -245,6 +253,7 @@ export function requireLiveCodexSession(
 
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
+  readonly freshness: CodexCliFreshnessSnapshot
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
@@ -258,12 +267,10 @@ export type CodexAcquisitionAttempt = {
 }
 
 export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
-  let finish = (): void => {}
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>()
   return {
     window: new CodexAcquisitionWindow(),
+    freshness: snapshotCodexCliFreshness(),
     cancelled: false,
     exitProven: false,
     finished,

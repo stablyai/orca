@@ -66,7 +66,10 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       if (!this.mobileSubscribers.has(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
         if (this.remoteDesktopFloor.hasViewers(ptyId)) {
-          void this.applyRemoteDesktopLayout(ptyId)
+          // A held phone fit waits for its restore timer, or for Restore when held indefinitely.
+          const takeBack =
+            this.getAutoRestoreFitMs() != null && !this.pendingRestoreTimers.has(ptyId)
+          void this.applyRemoteDesktopLayout(ptyId, takeBack)
         }
       }
     }, SOFT_LEAVE_GRACE_MS)

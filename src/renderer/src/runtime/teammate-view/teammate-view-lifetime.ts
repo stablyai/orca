@@ -3,6 +3,7 @@
 // sharing is off for this account.
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
@@ -24,7 +25,7 @@ function shownView({ environmentId, worktreeId }: SessionTabsStreamEnd) {
 }
 
 export function useTeammateViewLifetime(): void {
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   useEffect(() => {
     const state = useAppStore.getState()
     if (!isPersonWorkspaceKey(activeWorktreeId) && state.teammateViewReturnTarget !== null) {

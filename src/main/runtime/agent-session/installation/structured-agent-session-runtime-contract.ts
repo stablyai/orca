@@ -74,6 +74,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
+  isWorkspaceGone?: StructuredAgentSessionHostDeps['isWorkspaceGone']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']
   /** What a chat saved before its agent had modes ran with; fills that chat's mode once. */
@@ -179,5 +180,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   ) => Promise<AgentSessionAccountHome | null>
 } & Pick<
     StructuredAgentSessionHostDeps,
-    'onRequestFailure' | 'onIdleProviderDeath' | 'onUserClosedProvider' | 'statusSink'
+    | 'onRequestFailure'
+    | 'onIdleProviderDeath'
+    | 'onUserClosedProvider'
+    | 'onProviderSwitched'
+    | 'resolveDefaultTargetSelection'
+    | 'statusSink'
   >

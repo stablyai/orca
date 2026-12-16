@@ -80,6 +80,7 @@ async function gitPullRebaseFromBaseUnlocked(
       // Why: concurrent fetches can replace FETCH_HEAD and remote-tracking refs between fetch and rebase.
       rebaseRef = `refs/orca/rebase/${randomUUID()}`
       const fetchArgs = [
+        '--end-of-options',
         source.remoteName,
         `+refs/heads/${source.branchName}:${rebaseRef}`,
         `+refs/heads/${source.branchName}:refs/remotes/${source.displayName}`
@@ -114,10 +115,12 @@ async function gitPullRebaseFromBaseUnlocked(
           : ['merge', '--ff-only', rebaseRef],
         { ...operationOptions, env: reflogActionEnv(reflogAction) }
       )
+      const headOid = integratedUpstreamOid ? await readHeadOid(operationOptions) : null
       // rebase.autoStash can land the rebase yet leave the reapplied edits conflicted.
       return {
         autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(`${stdout}\n${stderr}`),
-        ...(integratedUpstreamOid ? { integratedUpstreamOid } : {})
+        ...(integratedUpstreamOid ? { integratedUpstreamOid } : {}),
+        ...(headOid ? { headOid } : {})
       }
     } catch (error) {
       if (integratedUpstreamOid && ownRun && rebaseDirAbsentBeforeSpawn) {
@@ -157,6 +160,20 @@ async function readOwnRunIdentity(
     )
     const [onto, origHead, ...rest] = stdout.trim().split(/\r?\n/)
     return onto && origHead && rest.length === 0 ? { onto, origHead } : null
+  } catch {
+    return null
+  }
+}
+
+async function readHeadOid(
+  options: Parameters<typeof gitExecFileAsync>[1]
+): Promise<string | null> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', '-q', '--verify', 'HEAD^{commit}'],
+      options
+    )
+    return stdout.trim() || null
   } catch {
     return null
   }

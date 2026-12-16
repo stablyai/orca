@@ -67,16 +67,21 @@ export type StoredAssignment = { userId: string; relayHostId: string; cellId: st
 export type AssignOutcome = 'applied' | 'unchanged' | 'stale' | 'conflict'
 export type AssignResult = { outcome: AssignOutcome; assignmentEpoch: number }
 
+export type RunTransactionSync = <T>(operation: () => T) => T
+
 export class ObjectStore implements AssignmentSource {
   readonly database: ObjectSqliteDatabase
+  private readonly runTransactionSync: RunTransactionSync
 
   constructor(
     private readonly sql: ObjectSql,
-    private readonly runTransaction: RunTransaction,
-    private readonly cellId: string
+    runTransaction: RunTransaction,
+    private readonly cellId: string,
+    runTransactionSync?: RunTransactionSync
   ) {
     this.database = new ObjectSqliteDatabase(sql, runTransaction)
-    openSchema(sql)
+    this.runTransactionSync = runTransactionSync ?? ((operation) => operation())
+    this.runTransactionSync(() => openSchema(sql))
   }
 
   frozen(now = Date.now()): boolean {
@@ -115,7 +120,7 @@ export class ObjectStore implements AssignmentSource {
   // replaces the object's host data (the director exported the edge's set before any move away).
   // Stale and conflict answers carry the edge's epoch so the director can mint above it.
   async applyAssignment(body: AssignBody, now = Date.now()): Promise<AssignResult> {
-    return this.runTransaction(async () => {
+    return this.runTransactionSync(() => {
       const current = this.assignment()
       if (current && current.relayHostId !== body.relayHostId) { throw new Error('edge_assignment_host_mismatch') }
       if (current && body.assignmentEpoch < current.assignmentEpoch) { return { outcome: 'stale', assignmentEpoch: current.assignmentEpoch } }

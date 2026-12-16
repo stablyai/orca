@@ -1,10 +1,12 @@
 import { memo } from 'react'
+import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectRightSidebarOwnerWorktreeId } from '../../lib/workspace/creation/worktree-creation-surface'
 import { useBotForWorkspace } from '../../components/bots/bot-workspace'
 import { useBotNeedsYouCount, useBotNow } from '../../components/bots/use-bot-now'
@@ -14,7 +16,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
   const t = useTranslate()
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
-  const open = useAppStore((s) => s.rightSidebarOpen)
+  const open = useAppStoreKey('rightSidebarOpen')
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
   // A bot page's closed panel badges what needs the owner (the open panel's Activity tab counts it); it never opens by itself.
   const shown = open ? null : bot
@@ -32,6 +34,8 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
         <button
           className="sidebar-toggle relative mr-2"
           onClick={toggleRightSidebar}
+          onPointerEnter={RightSidebar.preload}
+          onFocus={RightSidebar.preload}
           {...keepPaneFocusPressProps}
           aria-label={needsYouLabel ?? t('auto.App.9e0b441a91', 'Toggle right sidebar')}
         >

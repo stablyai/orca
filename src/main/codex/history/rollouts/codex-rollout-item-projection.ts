@@ -128,6 +128,9 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
           ? (EXTENSIONS.get(String(raw.kind)) ?? 'extension')
           : tag[0]!.toLowerCase() + tag.slice(1))
   const item: CodexThreadItem = { ...raw, type, id }
+  if (type === 'userMessage' && raw.client_id !== undefined) {
+    item.clientId ??= raw.client_id
+  }
   if (raw.status === 'in_progress') {
     item.status = 'inProgress'
   }
