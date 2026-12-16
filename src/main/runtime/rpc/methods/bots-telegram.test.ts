@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/connector-bot-telegram-contract'
 import { FakeTelegramServer } from '../../../telegram/__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from '../../../telegram/telegram-credential-store'
+import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
 import { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { TelegramStateStore } from '../../../telegram/telegram-state-store'
 import { createTelegramPairingClient } from '../../../telegram/telegram-pairing-client'
@@ -76,7 +77,9 @@ describe('bots.telegram.* RPCs', () => {
       username: 'scout_a8f29c10fe_bot',
       can_join_groups: true,
       can_read_all_group_messages: false,
-      supports_inline_queries: false
+      supports_inline_queries: false,
+      has_topics_enabled: false,
+      has_topic_sidebar: false
     })
     await fake.start()
     process.env.ORCA_TELEGRAM_API_BASE_URL = fake.baseUrl
@@ -224,7 +227,8 @@ describe('bots.telegram.* RPCs', () => {
         status: 'ok',
         canReadAllGroupMessages: true,
         canJoinGroups: true,
-        hasTopicsEnabled: false
+        hasTopicsEnabled: false,
+        hasTopicSidebar: false
       }
     })
 
@@ -363,5 +367,131 @@ describe('bots.telegram.* RPCs', () => {
     expect(await credStore.getBot('888002')).not.toBeNull()
     expect(await credStore.getBot('777001')).not.toBeNull()
     host2.stop()
+  })
+
+  it('toggles private chat topics & sidebar via setMySettings, preserves state on failure, and syncs via getMe', async () => {
+    const ctx = makeCtx(host)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
+    const started = (await method('bots.telegram.startPairing').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { botId: bot.id } as never,
+      ctx
+    )) as { ok: true; value: ConnectorTelegramPairingStartResult }
+    fake.completePairing(started.value.pairingId, {
+      token: TOKEN,
+      botUsername: started.value.suggestedUsername,
+      ownerUserId: '5001',
+      ownerName: 'Maya Lin'
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test
+    const connected = (await method('bots.telegram.pollPairing').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { pairingId: started.value.pairingId } as never,
+      ctx
+    )) as { ok: true; value: ConnectorTelegramPairingPollResult }
+    expect(connected.ok && connected.value.status).toBe('connected')
+
+    await vi.waitFor(() => {
+      expect(host.getCredential('777001')?.canReadAllGroupMessages).toBe(true)
+    })
+    // Connecting must never silently opt a bot into private chat topics or sidebar.
+    expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(false)
+    expect(host.getCredential('777001')?.hasTopicSidebar).toBe(false)
+    expect(
+      fake.recordedCalls.some(
+        (c) =>
+          c.token === TOKEN &&
+          c.method === 'setMySettings' &&
+          ('has_topics_enabled' in c.body || 'has_topic_sidebar' in c.body)
+      )
+    ).toBe(false)
+
+    // Enabling private chat topics sends only has_topics_enabled and persists on success.
+    const enableTopics = await method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: true } as never,
+      ctx
+    )
+    expect(enableTopics).toEqual({
+      ok: true,
+      value: { status: 'ok', hasTopicsEnabled: true, hasTopicSidebar: false }
+    })
+    expect(fake.recordedCalls.at(-1)).toEqual({
+      token: TOKEN,
+      method: 'setMySettings',
+      body: { has_topics_enabled: true }
+    })
+    expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(true)
+    expect(host.getCredential('777001')?.hasTopicSidebar).toBe(false)
+
+    // Enabling topic sidebar sends only has_topic_sidebar and preserves hasTopicsEnabled.
+    const enableSidebar = await method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicSidebar: true } as never,
+      ctx
+    )
+    expect(enableSidebar).toEqual({
+      ok: true,
+      value: { status: 'ok', hasTopicsEnabled: true, hasTopicSidebar: true }
+    })
+    expect(fake.recordedCalls.at(-1)).toEqual({
+      token: TOKEN,
+      method: 'setMySettings',
+      body: { has_topic_sidebar: true }
+    })
+    expect(host.listBotStatuses()[0]).toMatchObject({
+      telegramBotId: '777001',
+      hasTopicsEnabled: true,
+      hasTopicSidebar: true
+    })
+
+    // Failure keeps previous state and records sanitized diagnostics without leaking the token.
+    fake.injectNextError(TOKEN, 'setMySettings', {
+      status: 400,
+      errorCode: 400,
+      description: `Bad Request for bot${TOKEN}`
+    })
+    const failed = await method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: false } as never,
+      ctx
+    )
+    expect(failed).toEqual({ ok: true, value: { status: 'error', error: 'api_error' } })
+    expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(true)
+    expect(host.getCredential('777001')?.hasTopicSidebar).toBe(true)
+    expect(host.getPollerDiagnostics('777001')?.apiErrors).toContainEqual(
+      expect.objectContaining({
+        method: 'setMySettings',
+        httpStatus: 400,
+        errorCode: 400,
+        kind: 'api_error'
+      })
+    )
+    const bundle = buildTelegramDiagnosticsBundle({
+      telegramBotId: '777001',
+      credential: host.getCredential('777001'),
+      poller: host.getPollerDiagnostics('777001')
+    })
+    expect(JSON.stringify(bundle)).not.toContain(TOKEN.split(':')[1]!)
+
+    // External BotFather change is synced accurately on refresh (checkPrivacy -> getMe).
+    fake.setTopicSettings(TOKEN, { has_topics_enabled: false, has_topic_sidebar: false })
+    const synced = await method('bots.telegram.checkPrivacy').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001' } as never,
+      ctx
+    )
+    expect(synced).toEqual({
+      ok: true,
+      value: {
+        status: 'ok',
+        canReadAllGroupMessages: true,
+        canJoinGroups: true,
+        hasTopicsEnabled: false,
+        hasTopicSidebar: false
+      }
+    })
+    expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(false)
+    expect(host.getCredential('777001')?.hasTopicSidebar).toBe(false)
   })
 })

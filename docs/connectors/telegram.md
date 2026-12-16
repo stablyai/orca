@@ -24,6 +24,17 @@ Telegram enables **Group Privacy** on every new bot by default, which hides plai
 - **Existing groups**: Telegram requires removing and re-adding the bot to any group it was already in before Group Privacy was disabled.
 - **Fallback**: If the connector card still shows Group Privacy as on (for example, if Telegram refused the setting update), disable it in `@BotFather` (`/setprivacy` → choose your bot → **Disable**) or make the bot a group admin, remove and re-add the bot to existing groups, and click **Check** on the connector card.
 
+## Private Chat Topics & Sidebar
+
+By default, direct messages with your bot stay in a single flat chat thread. If you want parallel conversations in Telegram, you can opt in per bot:
+
+1. Open the Telegram connector card in Orca (**Connectors → Telegram**).
+2. Under **Private chat**, turn on **Private chat topics** (`has_topics_enabled`) to separate 1:1 chats into topic threads, and optionally turn on **Topic sidebar** (`has_topic_sidebar`) to show those topics in a sidebar in Telegram.
+
+Orca updates these settings via Telegram Bot API 10.5 `setMySettings` and syncs the bot's live state from `getMe` on connect and when clicking **Refresh settings** in the connector's `⋯` menu.
+
+- **Fallback**: If Telegram refuses the setting update, toggle topic mode in `@BotFather` (`/mybots` → choose your bot → **Bot Settings** → **Threaded Mode**) and click **Refresh settings** in the connector's `⋯` menu.
+
 ## Who Can Ask
 
 By default, only the Telegram account that created the bot can ask it questions, approve actions, or stop a turn. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Invited people can also answer prompts, approve actions, and stop turns.

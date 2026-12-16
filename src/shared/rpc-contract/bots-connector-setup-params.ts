@@ -150,6 +150,13 @@ export const BotTelegramConnectToken = lazyZodSchema(() =>
 )
 export const BotTelegramPairingId = lazyZodSchema(() => z.object({ pairingId: Id }))
 export const BotTelegramId = lazyZodSchema(() => z.object({ telegramBotId: TelegramNumericId }))
+export const BotTelegramSetSettings = lazyZodSchema(() =>
+  z.object({
+    telegramBotId: TelegramNumericId,
+    hasTopicsEnabled: z.boolean().optional(),
+    hasTopicSidebar: z.boolean().optional()
+  })
+)
 export const BotTelegramPeople = lazyZodSchema(() =>
   z.object({ telegramBotId: TelegramNumericId, query: Query })
 )

@@ -32,6 +32,7 @@ const TelegramBotCredentialSchema = lazyZodSchema(() =>
       canReadAllGroupMessages: z.boolean().optional(),
       canJoinGroups: z.boolean().optional(),
       hasTopicsEnabled: z.boolean().optional(),
+      hasTopicSidebar: z.boolean().optional(),
       updatedAt: z.string().min(1)
     })
     .refine((entry) => extractTelegramBotIdFromToken(entry.botToken) === entry.telegramBotId, {
@@ -58,6 +59,7 @@ export type TelegramBotCredential = {
   canReadAllGroupMessages?: boolean
   canJoinGroups?: boolean
   hasTopicsEnabled?: boolean
+  hasTopicSidebar?: boolean
   updatedAt: string
 }
 

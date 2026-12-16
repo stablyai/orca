@@ -20,6 +20,7 @@ export type TelegramDiagnosticsBundle = {
   canReadAllGroupMessages: boolean | null
   canJoinGroups: boolean | null
   hasTopicsEnabled: boolean | null
+  hasTopicSidebar: boolean | null
   pollingConflict: boolean
   lastErrorKind: string | null
   recentTransitions: TelegramStateTransition[]
@@ -66,6 +67,7 @@ export function buildTelegramDiagnosticsBundle(params: {
     canReadAllGroupMessages: credential?.canReadAllGroupMessages ?? null,
     canJoinGroups: credential?.canJoinGroups ?? null,
     hasTopicsEnabled: credential?.hasTopicsEnabled ?? null,
+    hasTopicSidebar: credential?.hasTopicSidebar ?? null,
     pollingConflict: poller?.pollState === 'conflict',
     lastErrorKind: sanitizeShortText(poller?.lastError) ?? null,
     recentTransitions: (poller?.transitions ?? []).slice(-20).map((t) => ({

@@ -83,7 +83,9 @@ describe('TelegramCredentialStore', () => {
       ownerName: 'Maya Lin',
       ownerUsername: 'mayalin',
       canReadAllGroupMessages: false,
-      canJoinGroups: true
+      canJoinGroups: true,
+      hasTopicsEnabled: false,
+      hasTopicSidebar: false
     })
 
     const rawOnDisk = readFileSync(filePath)
@@ -103,12 +105,23 @@ describe('TelegramCredentialStore', () => {
       ownerName: 'Maya Lin',
       ownerUsername: 'mayalin',
       canReadAllGroupMessages: false,
-      canJoinGroups: true
+      canJoinGroups: true,
+      hasTopicsEnabled: false,
+      hasTopicSidebar: false
     })
 
-    const updated = await store.updateBot('100001001', { canReadAllGroupMessages: true })
+    const updated = await store.updateBot('100001001', {
+      canReadAllGroupMessages: true,
+      hasTopicsEnabled: true,
+      hasTopicSidebar: true
+    })
     expect(updated?.canReadAllGroupMessages).toBe(true)
-    expect((await store.getBot('100001001'))?.canReadAllGroupMessages).toBe(true)
+    expect(updated?.hasTopicsEnabled).toBe(true)
+    expect(updated?.hasTopicSidebar).toBe(true)
+    const reloaded = await store.getBot('100001001')
+    expect(reloaded?.canReadAllGroupMessages).toBe(true)
+    expect(reloaded?.hasTopicsEnabled).toBe(true)
+    expect(reloaded?.hasTopicSidebar).toBe(true)
   })
 
   it('deletes all Telegram entries for a removed bot and unlinks the file when empty', async () => {

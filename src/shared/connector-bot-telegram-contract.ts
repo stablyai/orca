@@ -51,6 +51,7 @@ export type ConnectorTelegramBotStatus = {
   canReadAllGroupMessages?: boolean
   canJoinGroups?: boolean
   hasTopicsEnabled?: boolean
+  hasTopicSidebar?: boolean
   webhookConflictUrl?: string
   pollState: TelegramPollState
   lastError?: string
@@ -137,8 +138,23 @@ export type ConnectorTelegramCheckPrivacyResult =
       canReadAllGroupMessages: boolean
       canJoinGroups: boolean
       hasTopicsEnabled: boolean
+      hasTopicSidebar: boolean
     }
   | { status: 'auth_error'; error: string }
+
+export type ConnectorTelegramSetSettingsInput = {
+  telegramBotId: string
+  hasTopicsEnabled?: boolean
+  hasTopicSidebar?: boolean
+}
+
+export type ConnectorTelegramSetSettingsResult =
+  | {
+      status: 'ok'
+      hasTopicsEnabled: boolean
+      hasTopicSidebar: boolean
+    }
+  | { status: 'error'; error: string }
 
 export type ConnectorTelegramPerson = {
   userId: string

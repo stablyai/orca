@@ -7,6 +7,7 @@ import {
   BotTelegramId,
   BotTelegramPairingId,
   BotTelegramPeople,
+  BotTelegramSetSettings,
   BotTelegramStartPairing
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
@@ -17,6 +18,7 @@ import {
 import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { createTelegramPairingClient } from '../../../telegram/telegram-pairing-client'
+import { setTelegramBotSettings } from '../../../telegram/telegram-bot-settings'
 import {
   cancelTelegramPairing,
   checkTelegramPrivacy,
@@ -165,6 +167,14 @@ export const BOT_TELEGRAM_METHODS = [
     params: BotTelegramId,
     handler: ({ telegramBotId }, ctx) =>
       telegramRpc.withHost(ctx, async (host) => ok(await checkTelegramPrivacy(host, telegramBotId)))
+  }),
+  defineMethod({
+    name: 'bots.telegram.setSettings',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotTelegramSetSettings,
+    handler: (params, ctx) =>
+      telegramRpc.withHost(ctx, async (host) => ok(await setTelegramBotSettings(host, params)))
   }),
   defineMethod({
     name: 'bots.telegram.retry',

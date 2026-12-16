@@ -214,6 +214,7 @@ export async function finishTelegramConnect(p: {
     canReadAllGroupMessages: me.can_read_all_group_messages,
     canJoinGroups: me.can_join_groups,
     hasTopicsEnabled: me.has_topics_enabled,
+    hasTopicSidebar: me.has_topic_sidebar,
     updatedAt: new Date().toISOString()
   }
   const host = typeof p.host === 'function' ? await p.host(cred) : p.host
@@ -265,7 +266,8 @@ export async function checkTelegramPrivacy(
     const next = {
       canReadAllGroupMessages: Boolean(me.can_read_all_group_messages),
       canJoinGroups: me.can_join_groups !== false,
-      hasTopicsEnabled: Boolean(me.has_topics_enabled)
+      hasTopicsEnabled: Boolean(me.has_topics_enabled),
+      hasTopicSidebar: Boolean(me.has_topic_sidebar)
     }
     await host.updateBotMetadata(telegramBotId, next)
     return { status: 'ok', ...next }

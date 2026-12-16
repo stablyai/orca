@@ -34352,7 +34352,14 @@
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
         "setUpAgain": "Set up again",
         "credentialsUnreadableDetail": "Couldn’t read the saved Telegram credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved Telegram bots for all agents here.",
-        "hostStartFailedDetail": "Couldn’t start Telegram on {{host}}. Check file permissions or restart Orca."
+        "hostStartFailedDetail": "Couldn’t start Telegram on {{host}}. Check file permissions or restart Orca.",
+        "updateSettingsFailed": "Could not update Telegram bot settings. You can change them in @BotFather instead.",
+        "refreshSettings": "Refresh settings",
+        "privateChat": "Private chat",
+        "privateTopics": "Private chat topics",
+        "privateTopicsDetail": "Separate 1:1 chats with {{handle}} into topic threads in Telegram.",
+        "topicSidebar": "Topic sidebar",
+        "topicSidebarDetail": "Show private chat topics in a sidebar in Telegram."
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",

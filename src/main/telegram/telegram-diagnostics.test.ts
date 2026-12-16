@@ -18,6 +18,7 @@ describe('telegram-diagnostics', () => {
         canReadAllGroupMessages: false,
         canJoinGroups: true,
         hasTopicsEnabled: false,
+        hasTopicSidebar: false,
         updatedAt: '2026-01-01T00:00:00.000Z'
       },
       poller: {
@@ -46,6 +47,8 @@ describe('telegram-diagnostics', () => {
     const json = JSON.stringify(bundle)
     expect(maskTelegramBotId('777001')).toBe('***001')
     expect(bundle.maskedBotId).toBe('***001')
+    expect(bundle.hasTopicsEnabled).toBe(false)
+    expect(bundle.hasTopicSidebar).toBe(false)
     expect(bundle.pollingConflict).toBe(true)
     expect(json).not.toContain('scout_a8f29c10fe_bot')
     expect(json).not.toContain(fakeToken)

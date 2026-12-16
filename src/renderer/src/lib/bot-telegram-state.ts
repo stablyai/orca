@@ -39,6 +39,8 @@ const telegram = createConnectorHostState<BotTelegramView>({
             b.botUsername,
             b.pollState,
             b.canReadAllGroupMessages,
+            b.hasTopicsEnabled,
+            b.hasTopicSidebar,
             b.ownerTelegramUserId
           ])
         ),

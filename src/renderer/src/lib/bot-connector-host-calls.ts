@@ -38,6 +38,8 @@ import type {
   ConnectorTelegramPairingPollResult,
   ConnectorTelegramPairingStartResult,
   ConnectorTelegramPeopleResult,
+  ConnectorTelegramSetSettingsInput,
+  ConnectorTelegramSetSettingsResult,
   ConnectorTelegramState
 } from '../../../shared/connector-bot-telegram-contract'
 import {
@@ -216,6 +218,8 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
       call<ConnectorTelegramClaimResult>(hostId, 'bots.telegram.claimState', args),
     checkPrivacy: (args: { telegramBotId: string }) =>
       call<ConnectorTelegramCheckPrivacyResult>(hostId, 'bots.telegram.checkPrivacy', args),
+    setSettings: (args: ConnectorTelegramSetSettingsInput) =>
+      call<ConnectorTelegramSetSettingsResult>(hostId, 'bots.telegram.setSettings', args),
     retry: (args: { telegramBotId: string }) =>
       call<undefined>(hostId, 'bots.telegram.retry', args),
     people: (args: { telegramBotId: string; query: string }) =>

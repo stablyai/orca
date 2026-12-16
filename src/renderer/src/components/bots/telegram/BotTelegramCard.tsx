@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
@@ -8,6 +9,7 @@ import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram, useBotTelegram } from '@/lib/bot-telegram-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botMemberSource, type Bot, type BotTelegramLink } from '../../../../../shared/bot-types'
+import type { ConnectorTelegramSetSettingsInput } from '../../../../../shared/connector-bot-telegram-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { BotConnectorRow } from '../BotConnectorRow'
@@ -20,6 +22,7 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
 import { telegramBotOpenUrl } from './telegram-setup-step'
+import { TelegramPrivateChatSection } from './TelegramPrivateChatSection'
 import { openTelegramClaim, openTelegramSetup } from './TelegramSetupMount'
 
 const TELEGRAM = { id: 'telegram', Icon: TelegramIcon } as const
@@ -40,6 +43,7 @@ export function BotTelegramCard({
   const view = useBotTelegram(bot.hostId)
   const face = telegramCardFace(link, view)
   const [busy, setBusy] = useState(false)
+  const [savingSetting, setSavingSetting] = useState<'topics' | 'sidebar' | null>(null)
   const isLocal = bot.hostId === LOCAL_EXECUTION_HOST_ID
   const hostLabel =
     useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
@@ -127,6 +131,43 @@ export function BotTelegramCard({
       }
       void refreshBotTelegram(bot.hostId)
     })
+  }
+
+  const updateTopicSettings = (
+    patch: Omit<ConnectorTelegramSetSettingsInput, 'telegramBotId'>,
+    which: 'topics' | 'sidebar'
+  ): void => {
+    if (busy || savingSetting !== null) {
+      return
+    }
+    setSavingSetting(which)
+    void botTelegramCalls(bot.hostId)
+      .setSettings({ telegramBotId: link.telegramBotId, ...patch })
+      .then(
+        (res) => {
+          if (!res.ok || res.value.status !== 'ok') {
+            toast.error(
+              t(
+                'bots.telegram.card.updateSettingsFailed',
+                'Could not update Telegram bot settings. You can change them in @BotFather instead.'
+              )
+            )
+            return
+          }
+          void refreshBotTelegram(bot.hostId)
+        },
+        () => {
+          toast.error(
+            t(
+              'bots.telegram.card.updateSettingsFailed',
+              'Could not update Telegram bot settings. You can change them in @BotFather instead.'
+            )
+          )
+        }
+      )
+      .finally(() => {
+        setSavingSetting(null)
+      })
   }
 
   const retryPolling = (): void => {
@@ -261,6 +302,15 @@ export function BotTelegramCard({
       </BotConnectorNotice>
     ) : null
 
+  const hasTopicsEnabled = Boolean(face.live?.hasTopicsEnabled)
+  const hasTopicSidebar = Boolean(face.live?.hasTopicSidebar)
+  const canEditSettings =
+    face.live !== null &&
+    (face.kind === 'connected' ||
+      face.kind === 'privacy-on' ||
+      face.kind === 'reconnecting' ||
+      face.kind === 'conflict')
+
   return (
     <BotConnectorRow
       connector={TELEGRAM}
@@ -273,6 +323,19 @@ export function BotTelegramCard({
       people={people}
       defaultOpen={defaultOpen}
       lead={lead}
+      extra={
+        face.live && face.kind !== 'unclaimed'
+          ? [
+              {
+                key: 'refresh-settings',
+                label: t('bots.telegram.card.refreshSettings', 'Refresh settings'),
+                icon: <RefreshCw />,
+                disabled: busy || savingSetting !== null,
+                onClick: checkPrivacy
+              }
+            ]
+          : null
+      }
       link={{
         label: t('bots.telegram.setup.openTelegram', 'Open in Telegram'),
         onClick: () =>
@@ -305,6 +368,17 @@ export function BotTelegramCard({
           </BotConnectorSection>
           {/* Nobody can ask yet, not even the owner: there is no owner until the code is sent. */}
           {face.kind === 'unclaimed' ? null : <BotWhoCanAskInsetList bot={bot} service={people} />}
+          {face.live && face.kind !== 'unclaimed' ? (
+            <TelegramPrivateChatSection
+              handle={face.handle}
+              hasTopicsEnabled={hasTopicsEnabled}
+              hasTopicSidebar={hasTopicSidebar}
+              canEditSettings={canEditSettings}
+              busy={busy}
+              savingSetting={savingSetting}
+              onUpdate={updateTopicSettings}
+            />
+          ) : null}
         </>
       }
     />

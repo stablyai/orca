@@ -49,6 +49,7 @@ function makeSetup(livePatch: Record<string, unknown>) {
                   canReadAllGroupMessages: false,
                   canJoinGroups: true,
                   hasTopicsEnabled: false,
+                  hasTopicSidebar: false,
                   pollState: 'connected',
                   ...livePatch
                 }
@@ -78,6 +79,23 @@ export const privacyOn = defineFixture({
 export const privacyOff = defineFixture({
   width: 440,
   setup: makeSetup({ canReadAllGroupMessages: true, pollState: 'connected' }),
+  render: () => (
+    <ConfirmationDialogProvider>
+      <div className="bg-background p-4">
+        <BotTelegramCard bot={INVENTED_BOT} link={LINK} defaultOpen />
+      </div>
+    </ConfirmationDialogProvider>
+  )
+})
+
+export const privateTopicsOn = defineFixture({
+  width: 440,
+  setup: makeSetup({
+    canReadAllGroupMessages: true,
+    hasTopicsEnabled: true,
+    hasTopicSidebar: true,
+    pollState: 'connected'
+  }),
   render: () => (
     <ConfirmationDialogProvider>
       <div className="bg-background p-4">

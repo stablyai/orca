@@ -63,7 +63,10 @@ describe('TelegramBotApiClient', () => {
               first_name: 'Scout',
               username: 'scout_a8f29c_bot',
               can_read_all_group_messages: false,
-              can_join_groups: true
+              can_join_groups: true,
+              has_topics_enabled: true,
+              allows_users_to_create_topics: true,
+              has_topic_sidebar: false
             }
           })
         )
@@ -101,9 +104,26 @@ describe('TelegramBotApiClient', () => {
     const me = await client.getMe()
     expect(me.username).toBe('scout_a8f29c_bot')
     expect(me.can_read_all_group_messages).toBe(false)
+    expect(me.has_topics_enabled).toBe(true)
+    expect(me.allows_users_to_create_topics).toBe(true)
+    expect(me.has_topic_sidebar).toBe(false)
 
     expect(await client.setMySettings({ canReadAllGroupMessages: true })).toBe(true)
     expect(lastSettingsBody).toEqual({ can_read_all_group_messages: true })
+
+    expect(await client.setMySettings({ hasTopicsEnabled: true, hasTopicSidebar: true })).toBe(true)
+    expect(lastSettingsBody).toEqual({ has_topics_enabled: true, has_topic_sidebar: true })
+
+    expect(
+      await client.setMySettings({ hasTopicsEnabled: false, allowsUsersToCreateTopics: false })
+    ).toBe(true)
+    expect(lastSettingsBody).toEqual({
+      has_topics_enabled: false,
+      allows_users_to_create_topics: false
+    })
+
+    expect(await client.setMySettings({ hasTopicSidebar: false })).toBe(true)
+    expect(lastSettingsBody).toEqual({ has_topic_sidebar: false })
 
     mode = '429'
     const err429 = await client.getMe().catch((e: unknown) => e)
