@@ -5,7 +5,7 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
-import { groupOperationLookup, turnGroupOperation } from './bot-group-turn-operation'
+import { turnGroupOperation } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
@@ -48,25 +48,17 @@ export async function groupPeerScope(
   }
   const reads = await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)
   const submission = await reads.acceptedSendOfRow(sending.rootItemId)
-  const operationMessage = groupOperationLookup(groups)
   const sent = sending.turnItemId
-    ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId, operationMessage)
+    ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId)
     : null
   const rootOperation = submission && botGroupSendOperation(submission)
-  const person = botGroupRoomTakesOver(
-    groups,
-    { groupId: group.id, threadId },
-    false,
-    operationMessage
-  )
+  const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
   // Mail keeps its request root. A person steering another person post supplies the new instruction.
   const joined =
     rootOperation && sent && sent !== rootOperation && person(rootOperation) && person(sent)
   const operationId =
-    (submission && botGroupOrcaContinue(submission, operationMessage)) || joined
-      ? sent
-      : rootOperation
-  const message = operationId ? operationMessage(operationId) : null
+    (submission && botGroupOrcaContinue(submission)) || joined ? sent : rootOperation
+  const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
   )

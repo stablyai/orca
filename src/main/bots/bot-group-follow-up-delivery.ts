@@ -22,14 +22,13 @@ import type { AgentSessionWireRefusal } from '../../shared/agent-session/failure
 export function botGroupRoomTakesOver(
   groups: Pick<BotGroupRuntime, 'store'>,
   room: Pick<BotGroupMessage, 'groupId' | 'threadId'>,
-  anyThread = false,
-  operationMessage = (id: string) => groups.store.operationMessage(id)
+  anyThread = false
 ): BotGroupTakesOver {
   const known = new Map<string, boolean>()
   return (operationId) => {
     let takes = known.get(operationId)
     if (takes === undefined) {
-      const message = operationMessage(operationId)
+      const message = groups.store.operationMessage(operationId)
       takes =
         message !== null &&
         isBotGroupPersonPost(message) &&

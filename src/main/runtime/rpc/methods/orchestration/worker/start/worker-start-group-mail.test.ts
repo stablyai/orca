@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { deliver } from '../../../../../../bots/bot-chat-delivery'
+import { sendRunAgain } from '../../../bots-run-send-again'
 import { deliverTurn } from '../../../../../../bots/bot-group-delivery'
 import { makeBot } from '../../../../../../bots/bot-finished-chat-close.test-fixture'
 import { messageWords } from '../../../../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -466,6 +468,7 @@ it('keeps each room wake on its own operation without making it a personal send'
     automation: {
       id: 'a',
       name: 'Daily',
+      bot: { botId: 'lead' },
       enabled: true,
       nextRunAt: 0,
       updatedAt: 0,
@@ -520,6 +523,35 @@ it('keeps each room wake on its own operation without making it a personal send'
     })
     await writeLeadTurn(current, kind, 'completed', id)
   }
-  stopLead(groups, owner.sequence)
-  await expect(scope()).rejects.toThrow()
+  const id = hostTestOperationId()
+  await current.journal().appendItem(
+    { provider: 'orca', clientMessageId: 'failed-run' },
+    {
+      kind: 'automation-run-not-started',
+      run: { ...automationRun, runId: 'failed' },
+      text: 'check',
+      at: HOST_TEST_NOW,
+      actsFor: [],
+      error: 'offline'
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const retry = sendRunAgain(
+    {
+      host: current.host,
+      claim: () => true,
+      send: (text, fields) =>
+        deliver(current.host, current.host, 'lead', COORD, text, undefined, {
+          ...fields,
+          messageId: id
+        })
+    },
+    { botId: 'lead', sessionId: COORD, runId: 'failed' }
+  )
+  await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(id, 'retry')
+  await retry
+  await writeLeadTurn(current, 'retry', 'running', id)
+  expect(await groups.captureLiveOperation(COORD)).toBeNull()
+  await expect(scope()).rejects.toThrow('cannot be verified')
 })

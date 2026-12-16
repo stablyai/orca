@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  claudeDispatchMessageContent,
+  claudeDispatchInvokesSlashCommand
+} from '../../../../claude/structured/dispatch/claude-structured-dispatch-content'
+import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { chatThatTookIt } from '../../../../bots/bot-automation-sessions'
 import { deliver, botMessageBody, type BotRunFields } from '../../../../bots/bot-chat-delivery'
 import { lookAroundPrompt } from '../../../../bots/bot-look-around-prompt'
@@ -186,9 +191,21 @@ it.each(['resume', 'relay'])(
     rig = await createQueuedMessageTestRig({ restartable: true })
     const { working, followUp } = await personQueued()
     const baseline = (await rig.submission(working))!.handedOverAt!
+    const body = botMessageBody('withdrawn before handover')
+    const withdrawn = hostTestOperationId()
+    await journal().appendSubmission({
+      clientMessageId: withdrawn,
+      fence: 1,
+      origin: 'client',
+      source: { kind: 'user' },
+      handoverRecorded: true,
+      body,
+      payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
+    })
     expect(await rig.stop()).toMatchObject({ ok: true })
     await providerTurn(working, 'interrupted')
     await eventually(async () => expect(await rig.queuePause()).toEqual({ reason: 'stopped' }))
+    expect((await rig.submission(withdrawn))?.rejection).toMatchObject({ neverReachedAgent: true })
     const first = hostTestOperationId()
     const pending = relay(first, run)
     expect(await received(first)).toMatch(/Orca sent this automation run[\s\S]*check/)
@@ -204,7 +221,9 @@ it.each(['resume', 'relay'])(
     await providerTurn(first, 'completed')
     await eventually(async () => expect((await rig.handoff(next))?.handedOverAt).toBeDefined())
     const second = await rig.handoffId(next)
-    expect(await received(second)).toContain('Orca sent this background update')
+    const update = await received(second)
+    expect(update).toContain('Orca sent this background update')
+    expect(update).not.toContain('withdrawn before handover')
     await rig.settleAccepted(second, 'weekly')
     await providerTurn(second, 'completed')
     expect(await journal().reads.latestPersonAcceptedAt()).toBe(baseline)
@@ -230,7 +249,11 @@ it.each(['resume', 'relay'])(
       expect(await personSentAfter(journal().reads, baseline)).toBe(true)
     }
     await eventually(async () => expect((await rig.handoff(followUp))?.handedOverAt).toBeDefined())
-    expect(await received(await rig.handoffId(followUp))).toContain('then fix the tests')
+    const released = await received(await rig.handoffId(followUp))
+    expect(released).toContain('then fix the tests')
+    if (release === 'resume') {
+      expect(released).toContain('withdrawn before handover')
+    }
     expect(await rig.queuePause()).toBeNull()
   }
 )
@@ -248,6 +271,11 @@ it('keeps Resume for a lone automation queued across restart', async () => {
     state: 'waiting',
     unattended: true
   })
+  const result = await mail()
+  await received(result.sent!)
+  await rig.settleAccepted(result.sent!, 'report')
+  expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
+  expect(await rig.handoff(id)).toBeUndefined()
   expect(await rig.resume()).toMatchObject({ ok: true })
   await eventually(async () => expect((await rig.handoff(id))?.handedOverAt).toBeDefined())
   expect(await received(await rig.handoffId(id))).toContain('Orca sent this automation run')
@@ -324,4 +352,21 @@ it('refuses a run while the queue still has room for a person', async () => {
   })
   expect(() => chatThatTookIt(refused)).toThrow()
   expect((await relay(hostTestOperationId(), {})).outcome.kind).toBe('queued')
+})
+
+it('preserves a scheduled Claude command verbatim without making it personal', async () => {
+  rig = await createQueuedMessageTestRig({ agent: 'claude' })
+  const id = hostTestOperationId()
+  const pending = deliver(rig.host, rig.host, 'bot-1', SESSION, '/recap', undefined, {
+    ...run,
+    automationRun: { ...run.automationRun, instructionsLength: 6 },
+    messageId: id
+  })
+  await received(id)
+  const content = await claudeDispatchMessageContent(rig.dispatch.mock.calls[0]![0].body)
+  expect(claudeDispatchInvokesSlashCommand(content)).toBe(true)
+  expect(content).toEqual([{ type: 'text', text: '/recap' }])
+  await rig.settleAccepted(id, 'recap')
+  await pending
+  expect(await journal().reads.latestPersonAcceptedAt()).toBeNull()
 })

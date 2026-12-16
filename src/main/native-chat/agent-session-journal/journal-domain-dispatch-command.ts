@@ -27,7 +27,8 @@ export function applyJournalDomainDispatchCommand(
   }
   const { input } = operation
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
-  const submission = journalDomainSubmission(scope, input.clientMessageId)
+  // A queued unattended send can also have no sender. Only a personal admission carries stopped text.
+  const submission = journalDomainSubmission(scope, input.clientMessageId, 'personal')
   const canCarry =
     input.turnScope.kind === 'thread' &&
     submission &&

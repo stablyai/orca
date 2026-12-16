@@ -151,9 +151,12 @@ export function structuredAgentSessionRideAlong(
           : body.memorySource && !body.origin && !body.from
             ? '[Orca sent this background update. No person sent a new message.]'
             : null
-      const ahead = [handoff, catchUp?.text, mentions, source].filter(
-        (part): part is string => !!part
-      )
+      const ahead = [
+        handoff,
+        catchUp?.text,
+        mentions,
+        source && !isPromptCommand(body) ? source : null
+      ].filter((part): part is string => !!part)
       if (!carried && text) {
         // One context block ahead of the words: merging them would glue it on with a single `\n`.
         return {

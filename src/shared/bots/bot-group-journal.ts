@@ -1,4 +1,3 @@
-import type { BotGroupMessage } from './bot-group-schema'
 import { agentJournalSubmissionKey } from '../agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -233,15 +232,15 @@ export function botGroupTurnContinued(
     : []
 }
 
-/** A direct host send without a sender can also open a room operation, such as a bot handoff. */
+/** Any host send naming no sender and not a queued card: in a group seat, Orca's own continue of
+ *  the work before it (after a usage limit or a restart, an idle compaction). Room posts name the
+ *  person or omit origin, and mail names its sender. */
 export const botGroupOrcaContinue = (
-  submission: AgentJournalSubmission,
-  operationMessage?: (id: string) => BotGroupMessage | null
+  submission: Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
 ): boolean =>
   submission.origin === 'host' &&
   submission.source === undefined &&
-  submission.queuedMessageId === undefined &&
-  !operationMessage?.(submission.clientMessageId)
+  submission.queuedMessageId === undefined
 
 /** The group operation of the newest turn through this one that a message opened: a turn the agent
  *  opened on its own, as a background task's end wakes it, or Orca's continue opened, continues
@@ -249,14 +248,13 @@ export const botGroupOrcaContinue = (
 export function botGroupLatestOperation(
   snapshot: GroupJournal,
   turnItemId: string,
-  takesOver?: BotGroupTakesOver,
-  operationMessage?: (id: string) => BotGroupMessage | null
+  takesOver?: BotGroupTakesOver
 ): string | null {
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const turns = [...anchors.keys()]
   for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
     const submission = turnSubmission(snapshot, turns[at], anchors)
-    if (submission && !botGroupOrcaContinue(submission, operationMessage)) {
+    if (submission && !botGroupOrcaContinue(submission)) {
       return takesOver
         ? botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)
         : botGroupSendOperation(submission)
