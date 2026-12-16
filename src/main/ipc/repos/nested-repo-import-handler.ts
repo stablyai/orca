@@ -146,25 +146,16 @@ export function registerNestedRepoImportHandler(
             })
             continue
           }
-          const findExisting = (): Repo | undefined =>
-            store.getRepos().find(
-              (repo) =>
-                (repo.connectionId ?? null) === (args.connectionId ?? null) &&
-                (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
-                  // The resolved spelling names this machine's folder, so only local rows may match it.
-                  (resolvedImportRepoPath !== null &&
-                    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                    normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-            )
+          const existing = store.getRepos().find(
+            (repo) =>
+              (repo.connectionId ?? null) === (args.connectionId ?? null) &&
+              (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
+                // The resolved spelling names this machine's folder, so only local rows may match it.
+                (resolvedImportRepoPath !== null &&
+                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+                  normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
+          )
           const group = groupResolver.getGroupForRepo(repoPath)
-          const detected = findExisting()
-            ? null
-            : await detectRepoLocalMetadata({
-                repoPath: importRepoPath,
-                kind: 'git',
-                executionHostId: LOCAL_EXECUTION_HOST_ID
-              })
-          const existing = findExisting()
           if (existing) {
             // A rescan can reuse the group, so keep its members' order and append the rest.
             if (group && existing.projectGroupId !== group.id) {
@@ -175,6 +166,11 @@ export function registerNestedRepoImportHandler(
             results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
             continue
           }
+          const detected = await detectRepoLocalMetadata({
+            repoPath: importRepoPath,
+            kind: 'git',
+            executionHostId: LOCAL_EXECUTION_HOST_ID
+          })
           const repo: Repo = {
             id: randomUUID(),
             path: importRepoPath,

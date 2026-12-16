@@ -8,6 +8,7 @@ import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../git/command-runner/git-runtime-options'
 import { gitBlobObjectId } from '../git/objects/git-blob-object-id'
 import { literalPathspec } from '../git/source-control/git-pathspec'
+import { hasRelocatingGitEnv } from '../git/source-control/resolve-git-dir'
 import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
 import { detectImageIconFromFiles } from './repo-icon-file-detection'
 
@@ -20,6 +21,9 @@ async function readIndexedFile(
   const file = joinWorktreeRelativePath(root, relativePath)
   const info = await lstat(file)
   if (!info.isFile() || info.size > maxBytes || (await realpath(file)) !== file) {
+    return null
+  }
+  if (hasRelocatingGitEnv()) {
     return null
   }
   const { stdout } = await gitExecFileAsync(
