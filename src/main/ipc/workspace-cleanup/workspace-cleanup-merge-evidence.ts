@@ -154,17 +154,19 @@ async function readMergeEvidence(
   if (!Number.isFinite(aheadOfDefault)) {
     return undefined
   }
-  const headLandedIn = async (targetOid: string): Promise<boolean> =>
+  const trackedCheckout = target !== base.recorded && !missingCheckout
+  const headLandedIn = async (targetOid: string, branchOid?: string): Promise<boolean> =>
     (await isBranchAtHead()) &&
     localBranchHasNoUnmergedChanges({
       cwd: gitCwd,
       branchName,
-      branchOid: headOid,
+      ...(branchOid ? { branchOid } : {}),
       targetRefs: [targetOid],
       refreshRemoteTargets: false,
       options: { signal }
     })
-  const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(target))
+  const headInDefaultBranch =
+    aheadOfDefault === 0 || (await headLandedIn(target, trackedCheckout ? headOid : undefined))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
   const reviewContainsHead =
@@ -206,6 +208,9 @@ async function readMergeEvidence(
   return {
     headInDefaultBranch,
     aheadOfDefault,
+    ...(trackedCheckout && headInDefaultBranch
+      ? { trackedDefaultHead: { branch: `refs/heads/${branchName}`, head: headOid } }
+      : {}),
     ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
     ...(mergedReview ? { mergedReview } : {}),
     ...(closedReview ? { closedReview } : {})

@@ -53,6 +53,7 @@ export type RemoveManagedWorktreeOptions = {
   archive?: { markArchived: (worktree: GitWorktreeInfo) => Promise<void> }
   /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
   requireMissingCheckout?: boolean
+  expectedCleanupHead?: Pick<GitWorktreeInfo, 'branch' | 'head'>
   /** Verified merged review head from automatic cleanup; branch deleted only if live ref matches. */
   verifiedMergedBranch?: VerifiedMergedBranchHead
   /** Unattended cleanup's idle proof, run just before PTY teardown; a throw keeps the checkout.
@@ -74,8 +75,15 @@ export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) 
     isArchive: Boolean(options.archive),
     // Only unattended cleanup supplies the idle veto. Manual removals keep the full proof budget.
     backgroundBranchProof: Boolean(options.beforePtyStop && !options.archive),
+    ...(options.expectedCleanupHead && !options.archive
+      ? { expectedCleanupHead: options.expectedCleanupHead }
+      : {}),
     verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch
   }
+}
+
+export function cleanupHeadKey(head: RemoveManagedWorktreeOptions['expectedCleanupHead']): string {
+  return head ? `:cleanup-head=${head.branch}@${head.head}` : ''
 }
 
 export function getRuntimeWorktreeRemovalOptionsKey(
@@ -88,6 +96,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'deleteBranch'
     | 'archive'
     | 'requireMissingCheckout'
+    | 'expectedCleanupHead'
     | 'verifiedMergedBranch'
     | 'beforePtyStop'
     | 'beforeCallerStop'
@@ -105,6 +114,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
         ? 'delete-branch'
         : 'keep-branch'
   const missingKey = options.requireMissingCheckout ? ':require-missing' : ''
+  const headKey = cleanupHeadKey(options.expectedCleanupHead)
   const mergedKey = options.verifiedMergedBranch
     ? `:merged=${options.verifiedMergedBranch.branchName}@${options.verifiedMergedBranch.headOid}`
     : ''
@@ -112,7 +122,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
   // A removal that answers its caller early must not share a reply that never does, nor the reverse.
   const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}`
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${headKey}${mergedKey}${vetoKey}${callerKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

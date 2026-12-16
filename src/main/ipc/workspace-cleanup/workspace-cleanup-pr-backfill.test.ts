@@ -17,6 +17,11 @@ import type { HostPRBackfillWorktree } from '../../github/pull-requests/refresh/
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { captureAcceptedCheckoutGuard } from '../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  CleanupHeadMismatch,
+  guardCleanupHead
+} from '../../workspaces/removal/worktree-removal-head-guard'
 import { collectWorkspaceCleanupWorkspaces } from '../../workspaces/cleanup/workspace-cleanup-run-evidence'
 import {
   createWorkspaceCleanupRepoRefs,
@@ -145,7 +150,12 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     git(repo.path, ['update-ref', 'refs/remotes/gitea/main', headOid])
     expect(await read()).toEqual({ headInDefaultBranch: false, aheadOfDefault: 1 })
     git(repo.path, ['remote', 'set-head', 'gitea', 'main'])
-    expect(await read()).toEqual({ headInDefaultBranch: true, aheadOfDefault: 0 })
+    const landed = await read()
+    expect(landed).toEqual({
+      headInDefaultBranch: true,
+      aheadOfDefault: 0,
+      trackedDefaultHead: { branch: worktree.branch, head: headOid }
+    })
     const reviewed = await read({
       'repo-1::feat/linked-pr': { data: makePR({ headSha: headOid }), fetchedAt: NOW }
     })
@@ -158,6 +168,19 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     const reassigned = await read()
     const unmerged = { headInDefaultBranch: false, aheadOfDefault: 1 }
     expect([ambiguous, reassigned]).toEqual([unmerged, unmerged])
+
+    const guard = guardCleanupHead(
+      await captureAcceptedCheckoutGuard(worktree.path),
+      worktree,
+      landed?.trackedDefaultHead,
+      {}
+    )
+    await guard.verify()
+    git(worktree.path, ['checkout', '-b', 'another'])
+    await expect(guard.verify()).rejects.toBeInstanceOf(CleanupHeadMismatch)
+    git(worktree.path, ['checkout', 'feat/linked-pr'])
+    git(worktree.path, ['commit', '--allow-empty', '-m', 'new unmerged work'])
+    await expect(guard.verify()).rejects.toBeInstanceOf(CleanupHeadMismatch)
   })
 
   it('classifies a workspace with a stale null PR cache entry as merged once backfill reads its merged linked PR', async () => {
