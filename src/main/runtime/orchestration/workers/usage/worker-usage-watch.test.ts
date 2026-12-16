@@ -69,3 +69,38 @@ it("records a structured worker's usage after its worker_done, with no report op
     usage: known
   })
 })
+
+it('retries a failed read after its cool-down, though no Dispatch was written since', async () => {
+  const taskId = db.createTask({ runId: 'run_legacy_local', spec: 'Read a file' }).id
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: coordinator },
+    maxDepth: 10,
+    taskId,
+    startOptions: { agent: 'claude' }
+  })
+  db.db
+    .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+    .run(workerChat, dispatch.id)
+  db.markWorkerDispatchReady(dispatch.id)
+  db.settleWorkerReport({ taskId, dispatchId: dispatch.id, outcome: 'succeeded', result: 'Done' })
+  let reads = 0
+  const getAutomationRunUsage = vi.fn(async () => {
+    reads += 1
+    // The usage store is down for the first two reads, each followed by a ten-minute cool-down.
+    if (reads <= 2) {
+      throw new Error('usage store unavailable')
+    }
+    return known
+  })
+  watchSettledWorkerUsage(db, () => ({ claudeUsage: { getAutomationRunUsage }, codexUsage: null }))
+
+  await vi.advanceTimersByTimeAsync(40 * 60_000)
+  expect(getAutomationRunUsage).toHaveBeenCalledTimes(3)
+  expect(
+    JSON.parse(
+      String(
+        db.db.prepare('SELECT usage FROM dispatch_contexts WHERE id = ?').get(dispatch.id)?.usage
+      )
+    ).usage
+  ).toEqual(known)
+})
