@@ -291,6 +291,27 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     await backend.destroyAll()
   })
 
+  it('destroys a guest closed after registration but before create settles', async () => {
+    const registered = Promise.withResolvers<void>()
+    const browserManager = {
+      registerOffscreenGuest: () => {
+        registered.resolve()
+        return true
+      },
+      unregisterGuest: () => {}
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only guest registration and removal are used.
+      browserManager as never
+    )
+    const create = backend.createTab({ browserPageId: 'closing', url: 'about:blank' })
+    await registered.promise
+    await backend.closeTab('closing')
+    await create
+    expect(backend.ownsTab('closing')).toBe(false)
+    expect(mocks.windows[0].isDestroyed()).toBe(true)
+  })
+
   it('keeps the submitted address only until the first load settles', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     mocks.finishLoads = false

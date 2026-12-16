@@ -101,11 +101,18 @@ export function retryPartialCookieRestore(
   ready: Promise<void>,
   options?: EnsureBrowserSessionInitOptions
 ): Promise<void> {
-  const recover = (error: unknown, request?: EnsureBrowserSessionInitOptions): Promise<void> => {
-    if (error instanceof Error && error.message === COOKIE_RESTORE_INCOMPLETE_ERROR) {
-      return init.ensureInitialized(partition, request)
+  const rethrowRestoreError = (error: unknown): never => {
+    const clearing = init.pendingCookieClear(partition)
+    if (clearing && isCookieRestoreRecoverableByClearError(error)) {
+      throw new CookieClearInProgress(clearing)
     }
     throw error
+  }
+  const recover = (error: unknown, request?: EnsureBrowserSessionInitOptions): Promise<void> => {
+    if (error instanceof Error && error.message === COOKIE_RESTORE_INCOMPLETE_ERROR) {
+      return init.ensureInitialized(partition, request).catch(rethrowRestoreError)
+    }
+    return rethrowRestoreError(error)
   }
   return ready.catch((error: unknown) => {
     if (error instanceof CookieRestoreTimeout) {

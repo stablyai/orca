@@ -220,10 +220,10 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
   })
 
-  it('lets a timed-out restore reprepare after a clear takes over its partial retry', async () => {
+  it.each(['incomplete', 'unread'])('defers a late %s restore to a clear', async (outcome) => {
     const restore = Promise.withResolvers<void>()
     mockState.restoreCookies.mockReturnValueOnce(restore.promise)
-    mockState.restoreOutcome.mockReturnValue('incomplete')
+    mockState.restoreOutcome.mockReturnValue(outcome)
     const init = createInitializer()
     const { partition } = PROFILE
     const pending = retryPartialCookieRestore(
@@ -241,6 +241,10 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     if (!timeout) {
       throw new Error('Expected a pending cookie restore')
     }
+    const full = init.ensureInitialized(partition, { readiness: 'cookies' })
+    const blocked = expect(retryPartialCookieRestore(init, partition, full)).rejects.toBeInstanceOf(
+      CookieClearInProgress
+    )
     const release = init.beginCookieClear(partition)
     const clearing = init.ensureInitialized(partition, {
       readiness: 'cookies',
@@ -249,7 +253,7 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     const resumed = timeout.restore.then(() => init.ensureInitialized(partition))
     const result = expect(resumed).resolves.toBeUndefined()
     restore.resolve()
-    await clearing
+    await Promise.all([clearing, blocked])
     await vi.advanceTimersByTimeAsync(0)
     init.markCookiesCleared(partition)
     release?.()

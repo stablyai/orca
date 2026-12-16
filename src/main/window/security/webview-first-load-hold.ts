@@ -90,6 +90,12 @@ function holdWebviewFirstLoadUntilReady(
   // Suppress unhandled rejections if guest creation is cancelled before web-contents-created fires.
   void ready.catch(() => {})
   const deferredPageAttach = Boolean(options.attachToken)
+  const assertProfileOwner = (): void => {
+    const owner = browserSessionRegistry.profileIdForPartition(options.partition)
+    if (!owner || owner !== extensionProfileId) {
+      throw new Error('browser_profile_deleted')
+    }
+  }
   const afterReady = extensionProfileId
     ? async (guest: Electron.WebContents): Promise<void> => {
         await browserSessionRegistry.attachExtensions(extensionProfileId)
@@ -157,8 +163,10 @@ function holdWebviewFirstLoadUntilReady(
         while (current()) {
           try {
             await (initial ?? browserSessionRegistry.ensureSessionInitialized(options.partition))
+            assertProfileOwner()
             if (current() && startExtensions) {
               await startExtensions(guest)
+              assertProfileOwner()
               startExtensions = undefined
             }
             const clearing = browserSessionRegistry.pendingCookieClear(options.partition)

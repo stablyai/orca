@@ -138,12 +138,19 @@ export async function prepareOffscreenProfile<T>(
         assertOffscreenSessionReady(profile.partition)
         break
       } catch (error) {
-        if (browserPageAttachFailureReason(error) === 'keychain_unavailable') {
+        const reason = browserPageAttachFailureReason(error)
+        if (reason === 'keychain_locked') {
+          throw new BrowserError(
+            'browser_session_cookie_restore_unread',
+            'Cannot read saved cookies. Unlock the host’s keychain and try again.'
+          )
+        }
+        if (reason === 'keychain_unavailable') {
           throw new BrowserError(
             'browser_session_cookie_restore_unread',
             process.platform === 'linux'
-              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, then restart Orca with the matching --password-store setting.'
-              : 'Cannot read saved cookies. Unlock the host’s login keychain and restart orca serve from a signed-in desktop session.'
+              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, restart Orca with the matching --password-store setting, then try again.'
+              : 'Cannot read saved cookies. Unlock the host’s login keychain, restart orca serve from a signed-in desktop session, then try again.'
           )
         }
         if (!(error instanceof CookieClearInProgress)) {
@@ -203,9 +210,10 @@ export function schedulePendingOffscreenCreate(
   entry.promise = (async () => {
     try {
       return await prepareOffscreenProfile(identity.profile, cancelledDeferred, () => {
-        if (entry.cancelled) {
+        if (entry.cancelled || pendingCreates.get(browserPageId) !== entry) {
           throw new Error(`Browser page ${browserPageId} was closed before creation finished`)
         }
+        pendingCreates.delete(browserPageId)
         return finish()
       })
     } finally {

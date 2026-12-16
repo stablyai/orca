@@ -6,6 +6,7 @@ import {
   associateBrowserPageAttach,
   claimBrowserPageFirstLoad,
   closeBrowserMemoryPage,
+  hasPendingBrowserPageAttach,
   prepareBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -21,7 +22,7 @@ vi.mock('electron', async () => {
 vi.mock('../../browser/sessions/partition-policies/browser-session-partition-policies', () => ({}))
 vi.mock('../../browser/extensions/profile-sessions/browser-extension-session-loader', () => ({}))
 
-it('keeps an admitted first load held through successive clears without losing its original URL', async () => {
+function attachDuringClear() {
   const { id, partition } = browserSessionRegistry.getDefaultProfile()
   const pageId = 'clearing'
   const url = 'https://example.com/callback?code=one-use'
@@ -46,18 +47,23 @@ it('keeps an admitted first load held through successive clears without losing i
       loads.push(address)
     }
   }) as unknown as Electron.WebContents
+  gateWebviewAttachForSessionInit({
+    embedder,
+    params: { src: marker },
+    partition,
+    attachArgument,
+    extensionProfileId: id,
+    isProfilePartition: true
+  })
+  associateBrowserPageAttach(guest)
+  app.emit('web-contents-created', {}, guest)
+  embedder.emit('did-attach-webview', {}, guest)
+  return { guest, pageId, partition, release, loads, url }
+}
+
+it('keeps an admitted first load held through successive clears without losing its original URL', async () => {
+  const { guest, pageId, partition, release, loads, url } = attachDuringClear()
   try {
-    gateWebviewAttachForSessionInit({
-      embedder,
-      params: { src: marker },
-      partition,
-      attachArgument,
-      extensionProfileId: id,
-      isProfilePartition: true
-    })
-    associateBrowserPageAttach(guest)
-    app.emit('web-contents-created', {}, guest)
-    embedder.emit('did-attach-webview', {}, guest)
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(isWebviewFirstLoadHeldForSessionInit(guest)).toBe(true)
     release?.()
@@ -71,6 +77,21 @@ it('keeps an admitted first load held through successive clears without losing i
     await first?.load
     expect(loads).toEqual([url])
   } finally {
+    closeBrowserMemoryPage(pageId)
+  }
+})
+
+it('discards the held first load if its profile is deleted during the clear', async () => {
+  const { guest, pageId, release, loads } = attachDuringClear()
+  const owner = vi.spyOn(browserSessionRegistry, 'profileIdForPartition').mockReturnValue(null)
+  try {
+    release?.()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(isWebviewFirstLoadHeldForSessionInit(guest)).toBe(false)
+    expect(hasPendingBrowserPageAttach(guest)).toBe(false)
+    expect(loads).toEqual([])
+  } finally {
+    owner.mockRestore()
     closeBrowserMemoryPage(pageId)
   }
 })
