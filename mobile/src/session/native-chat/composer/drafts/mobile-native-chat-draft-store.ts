@@ -62,7 +62,8 @@ export const mobileNativeChatLaunchDraftSeeds = new Map<
 
 export function recordMobileNativeChatSkillPick(
   draftKey: string,
-  skill: { token: string; path?: string }
+  skill: { token: string; path?: string },
+  atCommandPosition = true
 ): void {
   const current = drafts.get(draftKey) ?? { text: '', editGeneration: 0 }
   const name = skill.token.slice(1)
@@ -71,7 +72,7 @@ export function recordMobileNativeChatSkillPick(
     const kept = inputs.skills.filter((held) => held.name !== name)
     return { ...inputs, skills: skill.path ? [...kept, { name, path: skill.path }] : kept }
   })
-  drafts.set(draftKey, { ...current, skillOrigin: skill.token })
+  drafts.set(draftKey, atCommandPosition ? { ...current, skillOrigin: skill.token } : current)
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }
 

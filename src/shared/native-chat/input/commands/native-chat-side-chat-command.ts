@@ -61,13 +61,23 @@ function isBlockquoteRange(text: string, start: number, end: number): boolean {
   return i < end && text.charCodeAt(i) === 62
 }
 
-function matchSideChatDraft(
-  draft: string
-): { token: string; quoteStart: number; quoteEnd: number; rawQuestion: string } | null {
+function matchSideChatDraft(draft: string): {
+  token: string
+  tokenStart: number
+  quoteStart: number
+  quoteEnd: number
+  rawQuestion: string
+} | null {
   const trimmed = draft.trim()
   const direct = SIDE_CHAT_COMMAND.exec(trimmed)
   if (direct) {
-    return { token: direct[1], quoteStart: -1, quoteEnd: -1, rawQuestion: direct[2]?.trim() ?? '' }
+    return {
+      token: direct[1],
+      tokenStart: draft.indexOf('/'),
+      quoteStart: -1,
+      quoteEnd: -1,
+      rawQuestion: direct[2]?.trim() ?? ''
+    }
   }
   if (!trimmed.startsWith('>')) {
     return null
@@ -101,8 +111,11 @@ function matchSideChatDraft(
   if (quoteEnd === -1 || !sawBlankAfterQuote || lineStart >= draft.length) {
     return null
   }
+  // Keep CommonMark's 0-3 space indent limit so 4-space or tab-indented code examples stay text.
   let cmdStart = lineStart
-  while (cmdStart < draft.length && isHorizontalWhitespace(draft, cmdStart)) {
+  let spaces = 0
+  while (cmdStart < draft.length && spaces < 3 && draft.charCodeAt(cmdStart) === 32) {
+    spaces++
     cmdStart++
   }
   if (draft.charCodeAt(cmdStart) !== 47) {
@@ -112,7 +125,13 @@ function matchSideChatDraft(
   if (!match) {
     return null
   }
-  return { token: match[1], quoteStart, quoteEnd, rawQuestion: match[2]?.trim() ?? '' }
+  return {
+    token: match[1],
+    tokenStart: cmdStart,
+    quoteStart,
+    quoteEnd,
+    rawQuestion: match[2]?.trim() ?? ''
+  }
 }
 
 /** `/side [question]` or `/btw [question]` alone, or after leading quote blocks and a blank line. */
@@ -135,6 +154,11 @@ export function parseNativeChatSideChatDraft(draft: string): { question: string 
 /** The `/side` or `/btw` command token of a side-chat draft (including after quotes), or null. */
 export function nativeChatSideChatCommandToken(draft: string): string | null {
   return matchSideChatDraft(draft)?.token ?? null
+}
+
+/** True when `offset` starts the draft's command token (leading or quote-prefixed `/side`/`/btw`). */
+export function isNativeChatCommandPosition(draft: string, offset: number): boolean {
+  return offset === 0 || matchSideChatDraft(draft)?.tokenStart === offset
 }
 
 /** True while a picked skill token still occupies the command position (leading, or after quotes). */

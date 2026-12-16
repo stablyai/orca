@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { appendNativeChatQuote, formatNativeChatQuote } from '../quotes/native-chat-quote-selection'
 import {
+  isNativeChatCommandPosition,
+  isNativeChatPickedSkillDraft,
   nativeChatSideChatCommandToken,
   parseNativeChatSideChatDraft
 } from './native-chat-side-chat-command'
@@ -39,7 +41,17 @@ it.each([
   '> An example:\n/btw Why?',
   '> A quote\n\nOrdinary text\n\n/btw Why?',
   '    > Indented code\n\n/btw Why?',
+  '> A quote\n\n    /btw Indented code',
+  '> A quote\n\n\t/btw Tab-indented code',
   '> A quote\n\n/btw-ish'
 ])('keeps a non-command draft as text (%j)', (draft) => {
   expect(parseNativeChatSideChatDraft(draft)).toBeNull()
+})
+
+it('associates picked skills with the command position, not later occurrences in the question', () => {
+  const draft = '> excerpt\n\n/btw Explain /btw '
+  expect(isNativeChatCommandPosition(draft, 11)).toBe(true)
+  expect(isNativeChatCommandPosition(draft, 24)).toBe(false)
+  expect(isNativeChatPickedSkillDraft('/btw', draft)).toBe(true)
+  expect(isNativeChatPickedSkillDraft('/btw', '> excerpt\n\n/bt Explain')).toBe(false)
 })
