@@ -73,7 +73,8 @@ export async function collectAutomationRunUsage({
       terminalSessionId: run.terminalSessionId,
       providerSessionId,
       startedAt: run.startedAt,
-      completedAt: collectedAt
+      completedAt: collectedAt,
+      chatSessionId: run.sessionKind === 'chat' ? run.chatSessionId : null
     },
     { claudeUsage, codexUsage }
   )

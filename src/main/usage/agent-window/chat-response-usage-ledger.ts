@@ -1,0 +1,64 @@
+// Per-response token usage some agents report only live, on their chat stream (Grok's
+// response_completed), kept in memory so a run or a worker's Dispatch can sum its window.
+
+export type ChatResponseUsage = {
+  /** Uncached input. */
+  inputTokens: number
+  cacheReadInputTokens: number
+  cacheCreationInputTokens: number
+  outputTokens: number
+}
+
+type Entry = ChatResponseUsage & { at: number }
+
+const MAX_SESSIONS = 256
+const MAX_RESPONSES_PER_SESSION = 4_096
+// Keyed by the provider's session id; the oldest sessions drop first.
+const ledgers = new Map<string, Entry[]>()
+
+export function recordChatResponseUsage(
+  providerSessionId: string,
+  at: number,
+  usage: ChatResponseUsage
+): void {
+  const entries = ledgers.get(providerSessionId) ?? []
+  ledgers.delete(providerSessionId)
+  entries.push({ ...usage, at })
+  if (entries.length > MAX_RESPONSES_PER_SESSION) {
+    entries.shift()
+  }
+  ledgers.set(providerSessionId, entries)
+  if (ledgers.size > MAX_SESSIONS) {
+    const oldest = ledgers.keys().next().value
+    if (oldest !== undefined) {
+      ledgers.delete(oldest)
+    }
+  }
+}
+
+/** Every response of these sessions from `from` through `to`; zero responses when none was seen. */
+export function sumChatResponseUsage(
+  providerSessionIds: readonly string[],
+  from: number,
+  to: number
+): ChatResponseUsage & { responses: number } {
+  const sum = {
+    responses: 0,
+    inputTokens: 0,
+    cacheReadInputTokens: 0,
+    cacheCreationInputTokens: 0,
+    outputTokens: 0
+  }
+  for (const id of new Set(providerSessionIds)) {
+    for (const entry of ledgers.get(id) ?? []) {
+      if (entry.at >= from && entry.at <= to) {
+        sum.responses += 1
+        sum.inputTokens += entry.inputTokens
+        sum.cacheReadInputTokens += entry.cacheReadInputTokens
+        sum.cacheCreationInputTokens += entry.cacheCreationInputTokens
+        sum.outputTokens += entry.outputTokens
+      }
+    }
+  }
+  return sum
+}

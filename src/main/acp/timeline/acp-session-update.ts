@@ -16,6 +16,7 @@ import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
+import { recordChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
 function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
@@ -74,6 +75,10 @@ export function acpExtensionSideEvents(
   }
   if (extension) {
     events.push(...context.usage.notification(extension, context.dialect, join, compacting))
+  }
+  if (extension?.billedUsed?.kind === 'estimate' && join.thread) {
+    // Live responses only (replays never get here): a run's or Dispatch's usage sums them.
+    recordChatResponseUsage(join.thread, at, extension.billedUsed.usage)
   }
   events.push(...context.threadGoal.update(extension?.threadGoal, join, at))
   return events
