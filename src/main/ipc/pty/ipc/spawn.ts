@@ -34,9 +34,9 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
     const execute = async (): Promise<Awaited<ReturnType<typeof runPtyIpcSpawn>>> => {
-      const mayAttach = (id: string) => mayAttachPty(deps, event, id)
+      const mayAttach = (id: string) => mayAttachPty(deps, event, id, args)
       const sessionId = normalizePtySpawnSessionId(args.sessionId)
-      if (attachOnlyViewOf(args) && sessionId && !mayAttach(sessionId)) {
+      if (sessionId && !mayAttach(sessionId)) {
         throw new Error('terminal_pane_owner_changed')
       }
       const hostId = getConnectionExecutionHostId(args.connectionId)

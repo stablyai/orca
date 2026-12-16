@@ -8,6 +8,9 @@ import {
 } from '../../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
+import { releaseMacDaemonJob } from './macos-daemon-job-state'
+
+const MAC_JOB_EXIT_WAIT_MS = 5_000
 
 export type RetiredMacDaemonJob = {
   service: string
@@ -45,64 +48,48 @@ async function launchctl(args: string[]): Promise<string | null> {
   return result.stdout
 }
 
-/** Reads only exact profile labels; newer protocols remain owned by their newer app. */
-export async function listMacDaemonJobVersions(userDataPath: string): Promise<number[]> {
+export type MacDaemonJobListing = {
+  service: string
+  protocol: number
+  suffix?: string
+  pid: number | null
+}
+
+/** One launchd snapshot, limited to this profile's exact service labels. */
+export async function listMacDaemonJobs(userDataPath: string): Promise<MacDaemonJobListing[]> {
   const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
-  const versions = new Set<number>()
+  const jobs: MacDaemonJobListing[] = []
   for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
-    const label = line.trim().split(/\s+/)[2]
+    const [rawPid, , label] = line.trim().split(/\s+/)
     if (!label?.startsWith(prefix)) {
       continue
     }
-    const suffix = label.slice(prefix.length)
-    const version = Number(suffix)
-    if (/^[1-9]\d*$/.test(suffix) && Number.isSafeInteger(version) && version <= PROTOCOL_VERSION) {
-      versions.add(version)
+    const match = /^([1-9]\d*)(?:\.(primary-ho|relay(?:-ho)?|rust(?:\.[a-zA-Z0-9]{1,16})?))?$/.exec(
+      label.slice(prefix.length)
+    )
+    const protocol = Number(match?.[1])
+    if (!match || !Number.isSafeInteger(protocol) || protocol > PROTOCOL_VERSION) {
+      continue
     }
+    const pid = rawPid === '-' ? null : Number(rawPid)
+    if (pid !== null && (!Number.isSafeInteger(pid) || pid <= 1)) {
+      throw new Error('Could not verify the macOS terminal service PID')
+    }
+    jobs.push({ service: `gui/${process.getuid?.()}/${label}`, protocol, suffix: match[2], pid })
   }
-  if (versions.size > 32) {
+  if (jobs.length > 32) {
     throw new Error('Too many macOS terminal services to recover safely')
   }
-  return [...versions]
+  return jobs.sort((a, b) => a.service.localeCompare(b.service))
 }
 
-/** Lists profile-scoped Rust launchd labels (`<prefix><ver>.rust` and `<prefix><ver>.rust.<nonce>`). */
-export async function listMacRustDaemonJobLabels(userDataPath: string): Promise<string[]> {
-  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.rust(?:\.[a-zA-Z0-9]{1,16})?$/)
-}
-
-/** Lists profile-scoped relay launchd labels (`<prefix><ver>.relay`). */
-export async function listMacRelayDaemonJobLabels(userDataPath: string): Promise<string[]> {
-  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.relay$/)
-}
-
-/** Lists profile-scoped same-protocol handover launchd labels (`<prefix><ver>.primary-ho`). */
-export async function listMacHandoverDaemonJobLabels(userDataPath: string): Promise<string[]> {
-  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.primary-ho$/)
-}
-
-async function listMacSuffixedDaemonJobLabels(
-  userDataPath: string,
-  suffixPattern: RegExp
-): Promise<string[]> {
-  const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
-  const labels = new Set<string>()
-  for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
-    const label = line.trim().split(/\s+/)[2]
-    if (!label?.startsWith(prefix)) {
-      continue
-    }
-    const suffix = label.slice(prefix.length)
-    const match = suffixPattern.exec(suffix)
-    if (!match) {
-      continue
-    }
-    const version = Number(match[1])
-    if (Number.isSafeInteger(version) && version <= PROTOCOL_VERSION) {
-      labels.add(label)
+// KeepAlive is off. Only a stopped job may be booted out.
+export async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
+  for (const job of await listMacDaemonJobs(userDataPath)) {
+    if (!(await releaseMacDaemonJob(job.service, Date.now() + MAC_JOB_EXIT_WAIT_MS))) {
+      throw new Error('Could not release the macOS terminal service.')
     }
   }
-  return [...labels]
 }
 
 /** Validate endpoint identity from structured launchctl arguments rather than lossy argv text. */

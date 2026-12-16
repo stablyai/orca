@@ -28,7 +28,8 @@ import type { PreparedCodexResumeHome } from '../host-env/codex-resume'
 
 async function replacePty(
   ctx: ReturnType<typeof createPtyIpcSpawnState>,
-  replacesPtyId: string
+  replacesPtyId: string,
+  validateAttach: (id: string) => void
 ): Promise<{ prepared: PreparedCodexResumeHome | null } | null> {
   const { deps, args } = ctx
   const resumesAgent =
@@ -36,6 +37,7 @@ async function replacePty(
   const stop = async () => {
     ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
       replacesPtyId,
+      validateAttach,
       paneKey: resolveEarlyPaneKey(args),
       worktreeId: args.worktreeId,
       connectionId: args.connectionId,
@@ -72,6 +74,12 @@ export async function runPtyIpcSpawn(
       throw new Error('terminal_pane_owner_changed')
     }
   }
+  const validateRestore = () => {
+    if (args.sessionId) {
+      validateAttach(args.sessionId)
+    }
+  }
+  validateRestore()
   const admit = () => {
     triggerPtySpawnPushTargetMaterialization(deps, args)
     return checkPtyIpcLaunchPane(ctx)
@@ -110,14 +118,15 @@ export async function runPtyIpcSpawn(
       if (ctx.deferredStartupPromise) {
         await ctx.deferredStartupPromise
       }
+      validateRestore()
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)
       await preparePtyIpcQoderCommand(ctx)
-      await buildPtyIpcSpawnOptions(ctx)
+      await buildPtyIpcSpawnOptions(ctx, validateRestore)
     },
     facts: () => ({
       validateDispatch: () => {
-        if (attachOnlyViewOf(ctx.args)) {
+        if (args.sessionId || attachOnlyViewOf(ctx.args)) {
           validateAttach(ctx.spawnOptions.sessionId)
         }
         ctx.paneAgentLaunch?.refuseIfClosed()
@@ -176,7 +185,7 @@ export async function runPtyIpcSpawn(
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
-            const preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!)
+            const preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!, validateAttach)
             if (preparedCodexRestart) {
               // This spawn already prepared the home under the replacement reservation.
               ctx.deps = { ...deps, prepareCodexResumeHome: () => preparedCodexRestart.prepared }

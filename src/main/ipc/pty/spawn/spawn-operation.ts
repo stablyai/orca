@@ -5,10 +5,9 @@ import type {
   PtySpawnExecutionFacts,
   SpawnAdapter
 } from './spawn-operation-state'
+import { dispatchPtySpawn } from './spawn-dispatch'
 import { beginPtySpawn, reportPtyPaneAdoption } from './spawn-begin'
 import { cancelRegistration } from './spawn-execute-failure'
-import { executePtySpawn } from './spawn-execute'
-import { prepareSavedPtyResume } from './spawn-resume'
 import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey
@@ -21,10 +20,6 @@ import {
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-options-assembly'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
@@ -92,41 +87,9 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     ctx.paneSpawnOperation = operation
     ctx.args.paneSpawnOperation = operation
     const runtime = ctx.deps.runtime
-    const acquire = runtime?.acquireWorktreeTerminalSpawn
-    const dispatch = async (): Promise<PtySpawnExecutionFacts> => {
-      ctx.releaseWorktreeSpawn = acquire
-        ? await acquire.call(
-            runtime,
-            spawnWorktreeTarget(
-              args.worktreeId && physicalWorkspaceOf(args.worktreeId),
-              args.connectionId
-            ),
-            {
-              refuseSleptWorktree: args.refuseSleptWorktree,
-              list: listOfPty(args),
-              reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
-              requireAttachOnly: () => {
-                ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
-              }
-            }
-          )
-        : undefined
-      const facts = adapter.facts()
-      const spawnTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
-      if (spawnTarget && facts.sessionId) {
-        // Bind at reservation time so early provider output routes to the workspace's owner window (D11).
-        runtime?.windowOwnership?.bindPty(
-          facts.sessionId,
-          workspaceIdentityOf(spawnTarget.hostId, spawnTarget.id)
-        )
-      }
-      const chooseFresh = await prepareSavedPtyResume(ctx, facts)
-      await executePtySpawn(ctx, facts, chooseFresh)
-      return facts
-    }
     let facts: PtySpawnExecutionFacts
     try {
-      facts = await dispatch()
+      facts = await dispatchPtySpawn(adapter)
     } catch (error) {
       if (!(error instanceof LocalPtyProviderChangedError)) {
         throw error
@@ -140,7 +103,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
       ctx.deferredStartupPromise = undefined
       await ctx.deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(args.connectionId))
       await adapter.prepare()
-      facts = await dispatch()
+      facts = await dispatchPtySpawn(adapter)
     }
     if (!ctx.resumeAdmission) {
       ctx.resumeAdmission = await admitColdRestoreReattach(

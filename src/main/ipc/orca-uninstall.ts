@@ -52,6 +52,7 @@ import {
 } from '../startup/quit/host-shutdown-state'
 import {
   isLocalTerminalDaemonLive,
+  isTerminalDaemonTargetListed,
   listLocalTerminalDaemonTargets
 } from '../daemon/launch/local-terminal-daemon-stop'
 import { readLocalCliInstallStatus, removeLocalCliRegistration } from './cli'
@@ -121,7 +122,7 @@ export function registerOrcaUninstallHandlers(
   }
   const reconcileExits = async (listed: readonly string[]): Promise<void> => {
     for (const target of pendingExits) {
-      if (!listed.includes(target)) {
+      if (!isTerminalDaemonTargetListed(target, listed)) {
         await reconcileUninstallDaemonExits([target], listed)
         pendingExits.delete(target)
       }

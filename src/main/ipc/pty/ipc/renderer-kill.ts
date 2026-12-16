@@ -97,9 +97,14 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
 export async function stopReplacedPanePty(
   deps: PtyKillIpcDeps,
   id: string,
-  options?: { resumesAgent?: boolean }
+  options?: { resumesAgent?: boolean; validateOwner?: () => void }
 ): Promise<void> {
-  await stopRendererOwnedPtyAs(deps, { id }, options?.resumesAgent ? 'replaced-resume' : 'replaced')
+  await stopRendererOwnedPtyAs(
+    deps,
+    { id },
+    options?.resumesAgent ? 'replaced-resume' : 'replaced',
+    options?.validateOwner
+  )
 }
 
 /** Settle only after shutdown is observed or synthesized. */
@@ -122,7 +127,8 @@ export async function stopRendererOwnedPty(
 async function stopRendererOwnedPtyAs(
   deps: PtyKillIpcDeps,
   args: { id: string; keepHistory?: boolean },
-  intentionalStop: TerminalIntentionalStopKind | null
+  intentionalStop: TerminalIntentionalStopKind | null,
+  validateOwner?: () => void
 ): Promise<void> {
   if (typeof args?.id !== 'string' || !args.id || isRemoteRuntimePtyId(args.id)) {
     // Runtime handles belong to terminal.close; unowned routing could target a local provider.
@@ -137,7 +143,7 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
-    await stopRendererOwnedPtyProcess(deps, args)
+    await stopRendererOwnedPtyProcess(deps, args, validateOwner)
     stopped = true
   } finally {
     settleStop?.(stopped)
@@ -150,7 +156,8 @@ async function stopRendererOwnedPtyAs(
 
 async function stopRendererOwnedPtyProcess(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean }
+  args: { id: string; keepHistory?: boolean },
+  validateOwner?: () => void
 ): Promise<void> {
   const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
   runtime?.markPtyStopRequested?.(args.id)
@@ -164,6 +171,7 @@ async function stopRendererOwnedPtyProcess(
   const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(args.id))
   if (startupPromise) {
     await startupPromise
+    validateOwner?.()
   }
   const provider = tryGetProviderForPty(args.id)
   if (!provider && connectionId) {

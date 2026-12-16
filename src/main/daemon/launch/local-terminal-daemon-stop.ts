@@ -8,14 +8,14 @@ import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
-import { macDaemonJobLabel } from '../executable-host/macos/macos-daemon-job-label'
-import { releaseMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
+import { readMacDaemonStartupJobState } from '../executable-host/macos/macos-daemon-job-state'
 import {
-  listMacDaemonJobVersions,
-  listMacHandoverDaemonJobLabels,
-  listMacRelayDaemonJobLabels,
-  listMacRustDaemonJobLabels
+  bootOutMacDaemonJobs,
+  listMacDaemonJobs,
+  type MacDaemonJobListing
 } from '../executable-host/macos/macos-retired-daemon-jobs'
+import { discoverRetiredMacDaemon } from '../executable-host/macos/macos-retired-primary'
+import { recoverRetiredMacDaemonJob } from '../executable-host/macos/macos-retired-daemon-recovery'
 import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   PROTOCOL_VERSION
@@ -24,7 +24,6 @@ import { listLiveDaemonProtocols } from './daemon-generation-liveness'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 
 const KNOWN_PROTOCOLS: readonly number[] = [PROTOCOL_VERSION, ...PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
-const MAC_JOB_EXIT_WAIT_MS = 5_000
 
 function profileRuntimeDirs(userDataPath: string): [string, string] {
   const runtimeDir = daemonRuntimeDirFor(userDataPath)
@@ -46,8 +45,33 @@ async function liveDaemonProtocols(userDataPath: string) {
   return live
 }
 
+async function runningMacJobs(userDataPath: string) {
+  const running: MacDaemonJobListing[] = []
+  for (const job of await listMacDaemonJobs(userDataPath)) {
+    if (job.pid === null) {
+      const state = await readMacDaemonStartupJobState(job.service)
+      if (state === 'missing' || state === 'stopped') {
+        continue
+      }
+      throw new UnverifiedTerminalDaemonError('Could not verify macOS terminal service state.')
+    }
+    running.push(job)
+  }
+  return running
+}
+
 export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<boolean> {
-  return (await liveDaemonProtocols(userDataPath)).length > 0
+  if ((await liveDaemonProtocols(userDataPath)).length > 0) {
+    return true
+  }
+  // An unreadable service must return finish to the preview for manual review.
+  return (
+    process.platform === 'darwin' &&
+    runningMacJobs(userDataPath).then(
+      (jobs) => jobs.length > 0,
+      () => true
+    )
+  )
 }
 
 export class UnverifiedTerminalDaemonError extends Error {}
@@ -58,7 +82,8 @@ type DaemonTarget = [
   pid: number,
   startedAtMs: number,
   launchNonce: string,
-  processStart?: string
+  processStart?: string,
+  retiredSlot?: 'primary' | 'primary-ho' | 'relay' | 'relay-ho'
 ]
 
 async function processStartKey(pid: number): Promise<string | undefined> {
@@ -84,8 +109,8 @@ async function approvedProcessExited(pid: number, expectedStart?: string): Promi
 }
 
 function requireDaemonTarget(value: unknown): DaemonTarget {
-  if (Array.isArray(value) && (value.length === 5 || value.length === 6)) {
-    const [relay, protocol, pid, startedAtMs, launchNonce, processStart]: unknown[] = value
+  if (Array.isArray(value) && value.length >= 5 && value.length <= 7) {
+    const [relay, protocol, pid, startedAtMs, launchNonce, processStart, slot]: unknown[] = value
     if (
       typeof relay === 'boolean' &&
       typeof protocol === 'number' &&
@@ -104,7 +129,18 @@ function requireDaemonTarget(value: unknown): DaemonTarget {
       if (processStart) {
         target.push(processStart)
       }
-      return target
+      if (slot === undefined) {
+        return target
+      }
+      if (
+        processStart === String(startedAtMs) &&
+        protocol === PROTOCOL_VERSION &&
+        (slot === 'primary' || slot === 'primary-ho' || slot === 'relay' || slot === 'relay-ho') &&
+        relay === slot.startsWith('relay')
+      ) {
+        target[6] = slot
+        return target
+      }
     }
   }
   throw new UnverifiedTerminalDaemonError('Missing terminal daemon identity.')
@@ -113,7 +149,7 @@ function requireDaemonTarget(value: unknown): DaemonTarget {
 /** Pin confirmation to the observed generations, including replacements on the same socket. */
 export async function listLocalTerminalDaemonTargets(userDataPath: string): Promise<string[]> {
   const live = await liveDaemonProtocols(userDataPath)
-  return Promise.all(
+  const targets = await Promise.all(
     live.map(async ({ dir, protocol, relay }) => {
       const owner = await authenticateDaemonEndpoint({
         socketPath: getDaemonSocketPath(dir, protocol),
@@ -123,38 +159,71 @@ export async function listLocalTerminalDaemonTargets(userDataPath: string): Prom
       if (!owner) {
         throw new UnverifiedTerminalDaemonError('Could not verify the terminal daemon identity.')
       }
-      return JSON.stringify(
+      return requireDaemonTarget([
+        relay,
+        protocol,
+        owner.pid,
+        owner.startedAtMs,
+        owner.launchNonce,
+        await processStartKey(owner.pid)
+      ])
+    })
+  )
+  if (process.platform === 'darwin') {
+    const [primary, relayDir] = profileRuntimeDirs(userDataPath)
+    for (const job of await runningMacJobs(userDataPath)) {
+      const relay = job.suffix?.startsWith('relay') ?? false
+      if (
+        targets.some(
+          ([r, version, pid]) => r === relay && version === job.protocol && pid === job.pid
+        )
+      ) {
+        continue
+      }
+      const owner =
+        job.protocol === PROTOCOL_VERSION && !job.suffix?.startsWith('rust')
+          ? await discoverRetiredMacDaemon(userDataPath, relay ? relayDir : primary, job.suffix)
+          : null
+      if (!owner || owner.pid !== job.pid) {
+        throw new UnverifiedTerminalDaemonError(
+          'Could not verify a retired macOS terminal service.'
+        )
+      }
+      targets.push(
         requireDaemonTarget([
           relay,
-          protocol,
+          job.protocol,
           owner.pid,
           owner.startedAtMs,
           owner.launchNonce,
-          await processStartKey(owner.pid)
+          String(owner.startedAtMs),
+          job.suffix ?? 'primary'
         ])
       )
-    })
-  )
+    }
+  }
+  return targets.map((target) => JSON.stringify(target))
 }
 
-// The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is left.
-async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
-  const uid = process.getuid?.()
-  const versions = await listMacDaemonJobVersions(userDataPath).catch(() => [])
-  for (const version of versions) {
-    const service = `gui/${uid}/${macDaemonJobLabel(userDataPath, version)}`
-    await releaseMacDaemonJob(service, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(() => false)
+// An approved daemon may retire its endpoint while a timed-out shutdown is still pending.
+export function isTerminalDaemonTargetListed(target: string, listed: readonly string[]): boolean {
+  if (listed.includes(target)) {
+    return true
   }
-  const [handoverLabels, rustLabels, relayLabels] = await Promise.all([
-    listMacHandoverDaemonJobLabels(userDataPath).catch(() => []),
-    listMacRustDaemonJobLabels(userDataPath).catch(() => []),
-    listMacRelayDaemonJobLabels(userDataPath).catch(() => [])
-  ])
-  for (const label of [...handoverLabels, ...rustLabels, ...relayLabels]) {
-    await releaseMacDaemonJob(`gui/${uid}/${label}`, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(
-      () => false
+  const [relay, protocol, pid, , nonce, start] = requireDaemonTarget(JSON.parse(target))
+  return listed.some((entry) => {
+    const [otherRelay, version, otherPid, , otherNonce, otherStart, slot] = requireDaemonTarget(
+      JSON.parse(entry)
     )
-  }
+    return (
+      !!slot &&
+      relay === otherRelay &&
+      protocol === version &&
+      pid === otherPid &&
+      nonce === otherNonce &&
+      (!start || start === otherStart)
+    )
+  })
 }
 
 type PrimaryShutdown = (protocol: number, identity: DaemonEndpointIdentity) => void
@@ -166,7 +235,7 @@ export async function reconcileTerminalDaemonExits(
   onPrimaryShutdown: PrimaryShutdown
 ): Promise<void> {
   for (const target of approvedTargets) {
-    if (nextTargets.includes(target)) {
+    if (isTerminalDaemonTargetListed(target, nextTargets)) {
       continue
     }
     const [relay, protocol, pid, startedAtMs, launchNonce, start] = requireDaemonTarget(
@@ -194,11 +263,31 @@ export async function stopLocalTerminalDaemons(
   // A timed-out daemon can unlink both files while it is still disposing its PTYs.
   const [primary, relayDir] = profileRuntimeDirs(userDataPath)
   for (const target of approvedTargets) {
-    const [relay, protocol, pid, startedAtMs, launchNonce, start] = requireDaemonTarget(
+    const [relay, protocol, pid, startedAtMs, launchNonce, start, slot] = requireDaemonTarget(
       JSON.parse(target)
     )
     const dir = relay ? relayDir : primary
     const identity = { pid, startedAtMs, launchNonce }
+    if (slot) {
+      if (process.platform === 'darwin' && live.includes(target)) {
+        pendingExits?.add(target)
+        await recoverRetiredMacDaemonJob(
+          userDataPath,
+          dir,
+          protocol,
+          slot === 'primary' ? undefined : slot,
+          {
+            owner: identity,
+            isCanceled: () => false
+          }
+        )
+      }
+      if (!(await approvedProcessExited(pid, start))) {
+        throw new Error('Could not confirm that the retired macOS terminal service stopped.')
+      }
+      pendingExits?.delete(target)
+      continue
+    }
     if (live.includes(target) || !(await approvedProcessExited(pid, start))) {
       const { cleaned } = await cleanupDaemonForProtocol(dir, protocol, identity, {
         waitForProcessExit: true,

@@ -24,9 +24,18 @@ export async function discoverRetiredMacPrimary(
   ) {
     return null
   }
-  const userDataPath = getAppEnvironment().getPath('userData')
-  const dir = runtimeDir ?? getDaemonRuntimeDirPath()
-  const readJob = () => readMacDaemonRecoveryJob(userDataPath, dir, PROTOCOL_VERSION)
+  return discoverRetiredMacDaemon(
+    getAppEnvironment().getPath('userData'),
+    runtimeDir ?? getDaemonRuntimeDirPath()
+  )
+}
+
+export async function discoverRetiredMacDaemon(
+  userDataPath: string,
+  dir: string,
+  suffix?: string
+): Promise<DaemonEndpointIdentity | null> {
+  const readJob = () => readMacDaemonRecoveryJob(userDataPath, dir, PROTOCOL_VERSION, suffix)
   const job = await readJob()
   if (!job || !(await isRetiredMacDaemonEndpointRetired(job))) {
     return null

@@ -27,12 +27,8 @@ function missingOnly(error: unknown): null {
   throw error
 }
 
-async function readTarget(home: string): Promise<Target | null> {
+async function readTarget(home: string, pluginDir: string): Promise<Target | null> {
   const plugin = getPluginDir(home)
-  const pluginDir = await realpath(plugin).catch(missingOnly)
-  if (!pluginDir) {
-    return null
-  }
   let managed = true
   const errors: string[] = []
   for (const file of [getManifestPath(pluginDir), getInitPath(pluginDir)]) {
@@ -84,20 +80,29 @@ async function inventory(roots: readonly string[]) {
     }
   }
   const targets: Target[] = []
+  const blocked = new Set<string>()
   for (const home of homes) {
+    let pluginDir: string | null = null
     try {
-      const target = await readTarget(home)
+      pluginDir = await realpath(getPluginDir(home)).catch(missingOnly)
+      if (!pluginDir) {
+        continue
+      }
+      const target = await readTarget(home, pluginDir)
       if (target) {
         targets.push(target)
       }
     } catch (error) {
+      if (pluginDir) {
+        blocked.add(pluginDir)
+      }
       errors.push(describeError(home, error))
     }
   }
   const paths = [
     ...new Set(targets.flatMap(({ configPath, pluginDir }) => [configPath, pluginDir]))
   ]
-  return { targets, paths, errors }
+  return { targets, paths, errors, blocked }
 }
 
 function status(paths: string[], errors: string[], present: boolean): AgentHookInstallStatus {
@@ -125,7 +130,8 @@ export async function inspectHermesRemoval(
 }
 
 async function verifyTarget(target: Target, approve: Approval): Promise<void> {
-  const current = await readTarget(target.home)
+  const pluginDir = await realpath(getPluginDir(target.home))
+  const current = await readTarget(target.home, pluginDir)
   if (current) {
     approve?.('hermes', [current.configPath, current.pluginDir])
   }
@@ -134,35 +140,56 @@ async function verifyTarget(target: Target, approve: Approval): Promise<void> {
   }
 }
 
+async function disablePlugin(target: Target, approve: Approval): Promise<void> {
+  const { configPath } = target
+  const raw = await readFile(configPath, 'utf8').catch(missingOnly)
+  const next = removeOrcaStatusContent(raw)
+  if (next.content === null) {
+    throw new Error(next.detail ?? 'Could not update Hermes config.yaml')
+  }
+  if (next.content !== (raw ?? '')) {
+    await verifyTarget(target, approve)
+    await writeHooksJsonAsync(configPath, {}, { serialized: next.content, expectedRaw: raw })
+  }
+}
+
 export async function removeHermesHooks(
   roots: readonly string[],
   approve: Approval
 ): Promise<AgentHookInstallStatus> {
-  const { targets, paths, errors } = await inventory(roots)
+  const { targets, paths, errors, blocked } = await inventory(roots)
   approve?.('hermes', paths)
-  for (const target of targets) {
-    const { configPath, pluginDir } = target
+  // Profiles can share a plugins directory while keeping independent config files.
+  for (const [pluginDir, group] of Map.groupBy(targets, (target) => target.pluginDir)) {
+    for (const target of group) {
+      try {
+        await disablePlugin(target, approve)
+      } catch (error) {
+        blocked.add(pluginDir)
+        errors.push(describeError(target.configPath, error))
+      }
+    }
+    if (blocked.has(pluginDir)) {
+      continue
+    }
     try {
-      const raw = await readFile(configPath, 'utf8').catch(missingOnly)
-      const next = removeOrcaStatusContent(raw)
-      if (next.content === null) {
-        throw new Error(next.detail ?? 'Could not update Hermes config.yaml')
-      }
-      if (next.content !== (raw ?? '')) {
+      for (const target of group) {
         await verifyTarget(target, approve)
-        await writeHooksJsonAsync(configPath, {}, { serialized: next.content, expectedRaw: raw })
+        const checked = parseHermesConfig(
+          await readFile(target.configPath, 'utf8').catch(missingOnly)
+        )
+        const plugins =
+          checked.ok && checked.config.plugins != null ? getConfigEnablement(checked.config) : null
+        if (!checked.ok || plugins?.enabled || plugins?.detail) {
+          throw new Error(`Could not verify Hermes plugin disablement in ${target.configPath}`)
+        }
       }
-      const checked = parseHermesConfig(await readFile(configPath, 'utf8').catch(missingOnly))
-      if (!checked.ok || getConfigEnablement(checked.config).enabled) {
-        throw new Error('Could not verify Hermes plugin disablement.')
-      }
-      await verifyTarget(target, approve)
       await rm(pluginDir, { recursive: true, force: true })
       if (await lstat(pluginDir).catch(missingOnly)) {
         throw new Error('The Hermes plugin is still present.')
       }
     } catch (error) {
-      errors.push(describeError(configPath, error))
+      errors.push(describeError(pluginDir, error))
     }
   }
   return status(paths, errors, false)

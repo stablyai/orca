@@ -1,6 +1,8 @@
 // A start takes the spawn lease of the list its workspace names, on the Home it runs in: a teammate's
 // own start is never refused by, nor wakes, the owner's sleep of the Home (worktree-terminal-sleep-key.ts).
 import { expect, it } from 'vitest'
+import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { runPtySpawn } from './spawn-operation'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
@@ -61,4 +63,74 @@ it('takes the spawn lease of the list its workspace names, on the Home it runs i
     list: 'host',
     target: expect.objectContaining({ id: home })
   })
+})
+
+it('cannot steal a plain restore binding after the worktree lease yields', async () => {
+  const windowOwnership = new WindowOwnershipService()
+  let held = true
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restore is refused at the worktree lease boundary.
+  const deps = {
+    runtime: {
+      windowOwnership,
+      acquireWorktreeTerminalSpawn: async () => {
+        held = false
+        return () => {}
+      }
+    },
+    getLocalPtyStartupPromise: () => undefined,
+    resolvePtySpawnStartupCwd: () => '/'
+  } as unknown as PtyRuntimeControllerDeps
+  const state = createRuntimePtySpawnState(deps, {
+    cols: 80,
+    rows: 24,
+    worktreeId: 'folder:f-1',
+    sessionId: 'saved'
+  })
+  const validateAttach = () => {
+    if (!held) {
+      throw new Error('terminal_pane_owner_changed')
+    }
+  }
+  await expect(
+    runPtySpawn({
+      state,
+      prepare: async () => {},
+      adoption: () => ({ renderer: true, validateAttach }),
+      facts: () => ({ sessionId: 'saved', paneKey: null, validateDispatch: validateAttach }),
+      commit: async () => {
+        throw new Error('unreachable')
+      }
+    })
+  ).rejects.toThrow('terminal_pane_owner_changed')
+  expect(windowOwnership.hasPtyBinding('saved')).toBe(false)
+})
+
+it('drops the first provider’s minted binding even if retry preparation fails', async () => {
+  const windowOwnership = new WindowOwnershipService()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stale provider fails dispatch before the provider is called.
+  const deps = {
+    runtime: { windowOwnership },
+    getLocalPtyStartupPromise: () => undefined,
+    resolvePtySpawnStartupCwd: () => '/'
+  } as unknown as PtyRuntimeControllerDeps
+  const state = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, worktreeId: 'folder:f-1' })
+  const retry = new Error('retry refused')
+  await expect(
+    runPtySpawn({
+      state,
+      prepare: async () => {
+        if (state.ownsNewIncarnation) {
+          throw retry
+        }
+        state.provider = new LocalPtyProvider()
+        state.ownsNewIncarnation = true
+        state.effectiveSessionAppId = 'orphan'
+      },
+      facts: () => ({ sessionId: 'orphan', paneKey: null }),
+      commit: async () => {
+        throw new Error('unreachable')
+      }
+    })
+  ).rejects.toBe(retry)
+  expect(windowOwnership.hasPtyBinding('orphan')).toBe(false)
 })

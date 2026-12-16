@@ -55,7 +55,8 @@ export async function completePaneAdoption(
   if (adoptTarget) {
     runtime?.windowOwnership?.bindPty(
       owner.ptyId,
-      workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id)
+      workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
+      owner.tabId
     )
   }
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
@@ -214,7 +215,8 @@ export async function completePaneAdoption(
     if (adoptTarget) {
       runtime?.windowOwnership?.bindPty(
         result.id,
-        workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id)
+        workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
+        owner.tabId
       )
     }
     registerPty({

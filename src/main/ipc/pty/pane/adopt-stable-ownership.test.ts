@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest'
+import { FakeWindow, fakeInvokeEvent } from '../delivery/pty-window-holder-test-harness'
+import { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
+import { mayAttachPty } from '../ipc/attach-pane'
+import { setPtyHostBindings } from '../pty-host-bindings'
 import { adoptStablePane } from './adopt-stable'
 import { reservePaneSpawn, resolvePaneSpawnReservation } from './spawn-reservation'
 import { resolveEarlyPaneSpawnReservationKey } from './spawn-pane-coordinates'
@@ -32,4 +36,73 @@ it('does not return a joined snapshot after the sender loses the terminal', asyn
   held = false
   resolvePaneSpawnReservation(key, pending, { id: 'owned', snapshot: 'private' })
   await expect(result).rejects.toThrow('terminal_pane_owner_changed')
+})
+
+const pane = {
+  worktreeId: 'folder:f-1',
+  tabId: 'tab-1',
+  leafId: '11111111-1111-4111-8111-111111111111'
+}
+
+it('refuses a replacement whose sender lost ownership while waiting for the pane', async () => {
+  const key = resolveEarlyPaneSpawnReservationKey(pane)!
+  const pending = reservePaneSpawn(key)
+  const live = new Set(['owned'])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused replacement never reaches provider preparation.
+  const deps = {
+    stopReplacedPty: async (id: string) => {
+      live.delete(id)
+    }
+  } as unknown as PtySpawnIpcDeps
+  let held = true
+  const result = runPtyIpcSpawn(
+    deps,
+    { ...pane, cols: 80, rows: 24, replacesPtyId: 'owned' },
+    undefined,
+    () => held
+  )
+  held = false
+  resolvePaneSpawnReservation(key, pending, { id: 'owned' })
+  await expect(result).rejects.toThrow('terminal_pane_owner_changed')
+  expect(live.has('owned')).toBe(true)
+})
+
+it('uses the verified saved pane’s tab owner only until a holder is bound', () => {
+  const main = new FakeWindow()
+  const second = new FakeWindow()
+  let bound = false
+  const holders = new PtyWindowHolderRegistry(main.asDelivery())
+  holders.registerWindow(second.asDelivery())
+  setPtyHostBindings({
+    windowKeyOfSender: (sender) => (sender.id === second.webContents.id ? 'second' : 'main')
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supply only the saved session and its window ownership lookup.
+  const deps = {
+    ptyWindowHolders: holders,
+    store: {
+      getWorkspaceSession: () => ({
+        tabsByWorktree: { [pane.worktreeId]: [{ id: pane.tabId, worktreeId: pane.worktreeId }] },
+        terminalLayoutsByTabId: { [pane.tabId]: { ptyIdsByLeafId: { [pane.leafId]: 'saved' } } }
+      })
+    },
+    runtime: {
+      windowOwnership: {
+        hasPtyBinding: () => bound,
+        groups: { ownerOfTab: (_ws: string, id: string) => (id === pane.tabId ? 'second' : 'main') }
+      }
+    }
+  } as unknown as PtySpawnIpcDeps
+  const allowed = (win: FakeWindow, id: string) =>
+    mayAttachPty(deps, fakeInvokeEvent(win.webContents), id, pane)
+  try {
+    expect(allowed(second, 'saved')).toBe(true)
+    expect(allowed(main, 'saved')).toBe(false)
+    expect(allowed(second, 'unrelated')).toBe(false)
+    bound = true
+    expect(allowed(second, 'saved')).toBe(false)
+    expect(allowed(main, 'saved')).toBe(true)
+  } finally {
+    holders.dispose()
+    setPtyHostBindings({})
+  }
 })
