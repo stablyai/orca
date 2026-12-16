@@ -1,6 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { ChevronRight } from 'lucide-react'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Brain } from 'lucide-react'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
@@ -9,6 +8,7 @@ import {
   type BotMemoryUpdatedNote,
   type BotMemoryUpdatedRow
 } from '../../../../shared/bots/bot-memory-updated-note'
+import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 
 function ReceiptRow({ row }: { row: BotMemoryUpdatedRow }): React.JSX.Element {
   const t = useTranslate()
@@ -50,17 +50,14 @@ export function NativeChatMemoryUpdatedRow({
   note: BotMemoryUpdatedNote
 }): React.JSX.Element {
   const t = useTranslate()
+  const summary = botMemoryUpdatedSummary(note, t)
   return (
-    <Collapsible className="min-w-0 max-w-full">
-      <CollapsibleTrigger variant="chat">
-        <span className="min-w-0">{botMemoryUpdatedSummary(note, t)}</span>
-        <ChevronRight
-          aria-hidden
-          className="mt-1 size-3.5 shrink-0 transition-transform duration-150 group-data-[state=open]:rotate-90 motion-reduce:transition-none"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent animation="fade">
-        <div className="mt-1 space-y-2 border-l-2 border-border py-1 pl-3 text-chat-foreground [overflow-wrap:anywhere]">
+    <NativeChatEventRow
+      icon={<Brain aria-hidden className="size-3.5" />}
+      label={summary}
+      clampDetails={false}
+      details={
+        <div className="space-y-2">
           {botMemoryUpdatedRows(note).map((row) => (
             <ReceiptRow key={`${row.change}:${row.key}`} row={row} />
           ))}
@@ -75,7 +72,9 @@ export function NativeChatMemoryUpdatedRow({
             {t('components.native-chat.memoryUpdated.openMemory', COPY.openMemory)}
           </button>
         </div>
-      </CollapsibleContent>
-    </Collapsible>
+      }
+    >
+      {summary}
+    </NativeChatEventRow>
   )
 }

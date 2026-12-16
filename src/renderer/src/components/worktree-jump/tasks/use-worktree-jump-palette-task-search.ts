@@ -22,8 +22,8 @@ import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execut
 const TASK_SEARCH_DEBOUNCE_MS = 600
 
 type Input = Pick<WorktreeJumpPaletteStoreState, 'visible' | 'repos' | 'settings'> &
-  Pick<WorktreeJumpPaletteLocalState, 'query' | 'filter'> &
-  Pick<WorktreeJumpPaletteFilter, 'hostOptions' | 'filterModel' | 'defaultHostId'>
+  Pick<WorktreeJumpPaletteLocalState, 'query'> &
+  Pick<WorktreeJumpPaletteFilter, 'filter' | 'hostOptions' | 'filterModel' | 'defaultHostId'>
 type SearchSnapshot = {
   key: string
   session: object

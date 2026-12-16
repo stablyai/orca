@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
 import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -319,6 +320,7 @@ export type PtyTransport = {
 }
 
 export type IpcPtyTransportOptions = {
+  getCellSize?: () => PtyCellSize | undefined
   /** Renderer-local observation before admission; never controls dispatch. */
   onDrivingInputAttempt?: (ptyId: string | null) => void
   cwd?: string
