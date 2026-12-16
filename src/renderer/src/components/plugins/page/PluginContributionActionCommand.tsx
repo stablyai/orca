@@ -1,4 +1,3 @@
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
@@ -87,8 +86,7 @@ export function PluginContributionActionCommand({
     ['activeWorkspaceExecutionHostId', 'settings'],
     hasLocalDesktopFocus
   )
-  const menu =
-    desktop && local && !isWebClientLocation() ? window.api.plugins.desktopCommandMenu : undefined
+  const menu = desktop && local ? window.api.plugins.desktopCommandMenu : undefined
   return (
     <>
       {menu &&
