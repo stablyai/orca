@@ -401,6 +401,51 @@ it('rereads when a fresh notice follows a backward clock step', async () => {
   rig.stop()
 })
 
+it('rereads a delayed notice after a backward clock step and recovers after a notice lands during a read', async () => {
+  const rig = badgeRig()
+  const open = ask(rig.store, 'Which release?', rig.at())
+  rig.badge.start()
+  await rig.flush()
+  expect(rig.applied).toEqual([1])
+  const oldAt = rig.at()
+
+  rig.store.ownerStatus({ uids: [open.uid], to: 'done' }, OWNER, rig.at())
+  rig.setNow(oldAt - 60 * 60 * 1000)
+  const done = rig.store.needsYou([BOT.botId], rig.at())
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...done, at: rig.at() - 5_000, counts: { bot: 9 } }
+  })
+  await rig.flush()
+  expect(rig.applied).toEqual([1, 0])
+
+  const again = ask(rig.store, 'Which headline?', rig.at())
+  rig.emitNeedsYou()
+  expect(rig.applied.at(-1)).toBe(1)
+
+  rig.holdNextRead()
+  rig.touchCatalog()
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...rig.store.needsYou([BOT.botId], rig.at()), counts: { bot: 4 } }
+  })
+  expect(rig.applied.at(-1)).toBe(4)
+  rig.releaseHeldRead()
+  await rig.flush()
+
+  rig.store.ownerStatus({ uids: [again.uid], to: 'done' }, OWNER, rig.at())
+  rig.setNow(rig.at() - 60 * 60 * 1000)
+  const cleared = rig.store.needsYou([BOT.botId], rig.at())
+  rig.emit({
+    kinds: ['items'],
+    needsYou: { ...cleared, at: rig.at() - 5_000, counts: { bot: 9 } }
+  })
+  await rig.flush()
+  expect(rig.applied.at(-1)).toBe(0)
+  expect(rig.label()).toBe('')
+  rig.stop()
+})
+
 it('accepts a notice after the count reads are exhausted', async () => {
   const rig = badgeRig()
   ask(rig.store, 'Which release?', rig.at())

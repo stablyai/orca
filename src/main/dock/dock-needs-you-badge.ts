@@ -67,7 +67,10 @@ export class DockNeedsYouBadge {
   private retryAttempt = 0
   /** `at` of the newest count applied. An older queued notice must not replace it. */
   private publishedAt = -1
+  private readGeneration = 0
   private readInFlight = false
+  /** A notice arrived during a read, so one more read should follow without cancelling this one. */
+  private rereadAfterFlight = false
   private stopSettings: (() => void) | null = null
   private stopEvents: (() => void) | null = null
   private stopBotsWritten: (() => void) | null = null
@@ -105,6 +108,7 @@ export class DockNeedsYouBadge {
     this.watching = false
     this.revision += 1
     this.readInFlight = false
+    this.rereadAfterFlight = false
     this.clearTimer()
     this.stopSettings?.()
     this.stopSettings = null
@@ -124,6 +128,7 @@ export class DockNeedsYouBadge {
       this.revision += 1
       this.publishedAt = -1
       this.readInFlight = false
+      this.rereadAfterFlight = false
       this.clearTimer()
       this.ports.setNeedsYouCount(0)
       return
@@ -151,9 +156,10 @@ export class DockNeedsYouBadge {
       }
       // Reject before touching revision, so a stale notice cannot drop an in-flight reload.
       if (this.isStaleNotice(event.needsYou.at)) {
-        // A fresh notice behind the applied stamp means the clock stepped backward.
-        if (!this.readInFlight && this.isCurrentOnThisClock(event.needsYou.at)) {
-          this.requestReload()
+        // Behind the applied stamp: the clock stepped back, even if delivery was slow.
+        // A stamp ahead of now is an old-clock notice, so it does not start a read.
+        if (event.needsYou.at < this.publishedAt) {
+          this.scheduleReread()
         }
         return
       }
@@ -171,34 +177,50 @@ export class DockNeedsYouBadge {
     void this.reload()
   }
 
+  /** Read again without cancelling a read that is already waiting on the store. */
+  private scheduleReread(): void {
+    if (this.readInFlight) {
+      this.rereadAfterFlight = true
+      return
+    }
+    this.requestReload()
+  }
+
   private async reload(): Promise<void> {
     const revision = this.revision + 1
     this.revision = revision
+    const generation = this.readGeneration + 1
+    this.readGeneration = generation
     this.readInFlight = true
-    let counts: BotNeedsYouCounts | null
+    let counts: BotNeedsYouCounts | null = null
+    let failed = false
     try {
       counts = await this.ports.needsYouCounts(this.now())
     } catch (error) {
       console.warn('[dock] Needs you badge count failed', error)
-      this.finishRead(revision)
-      this.scheduleRetry(revision)
-      return
+      failed = true
     }
-    if (revision !== this.revision || !this.watching) {
+    if (generation !== this.readGeneration) {
       return
     }
     this.readInFlight = false
-    if (!counts) {
+    const again = this.rereadAfterFlight
+    this.rereadAfterFlight = false
+    if (!this.watching || this.stopped) {
+      return
+    }
+    if (again) {
+      this.requestReload()
+      return
+    }
+    if (revision !== this.revision) {
+      return
+    }
+    if (failed || !counts) {
       this.scheduleRetry(revision)
       return
     }
     this.publish(counts)
-  }
-
-  private finishRead(revision: number): void {
-    if (revision === this.revision) {
-      this.readInFlight = false
-    }
   }
 
   private scheduleRetry(revision: number): void {
@@ -221,11 +243,6 @@ export class DockNeedsYouBadge {
   /** A queued notice older than the applied count, or stamped ahead of a clock that stepped back. */
   private isStaleNotice(at: number): boolean {
     return at < this.publishedAt || at > this.now() + NOTICE_CLOCK_SKEW_MS
-  }
-
-  /** Counted on the clock we have now, within the skew of this instant. */
-  private isCurrentOnThisClock(at: number): boolean {
-    return Math.abs(this.now() - at) <= NOTICE_CLOCK_SKEW_MS
   }
 
   private publish(counts: BotNeedsYouCounts): void {
