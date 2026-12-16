@@ -19,6 +19,11 @@ export class AcpContextTimeline {
   private responded = false
   private reportsUsed = false
 
+  constructor(
+    private readonly dialect?: Pick<AcpDialect, 'normalizeContextWindow'>,
+    private readonly currentModel?: () => string | undefined
+  ) {}
+
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
       throw new Error('ACP load overlaps a prompt or load')
@@ -100,7 +105,8 @@ export class AcpContextTimeline {
     if (!usage) {
       return []
     }
-    const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
+    const normalized = usage.window ? this.normalizeWindow(usage.window) : undefined
+    const validWindow = normalized && normalized.tokens > 0 ? normalized : undefined
     this.window = validWindow ?? this.window
     const merged: AgentSessionContextUsage = {
       ...(usage.used ? { used: usage.used } : {}),
@@ -134,7 +140,28 @@ export class AcpContextTimeline {
       return []
     }
     const validWindow = next.window && next.window.tokens > 0 ? next.window : undefined
-    this.window = validWindow ?? this.window
+    if (this.loading) {
+      const coalescedWindow = validWindow ?? this.replayed?.usage.window ?? this.window
+      const sanitized: AgentSessionContextUsage = {
+        ...(next.used ? { used: next.used } : {}),
+        ...(coalescedWindow ? { window: coalescedWindow } : {})
+      }
+      if (!sanitized.used && !sanitized.window) {
+        return []
+      }
+      // Coalesce replayed readings in memory so long session/load streams never overflow the sink or clobber live state on abort.
+      this.replayed = {
+        usage: {
+          ...this.replayed?.usage,
+          ...sanitized,
+          ...(coalescedWindow ? { window: coalescedWindow } : {})
+        },
+        join
+      }
+      return []
+    }
+    const normalizedWindow = validWindow ? this.normalizeWindow(validWindow) : undefined
+    this.window = normalizedWindow && normalizedWindow.tokens > 0 ? normalizedWindow : this.window
     const sanitized: AgentSessionContextUsage = {
       ...(next.used ? { used: next.used } : {}),
       ...(this.window ? { window: this.window } : {})
@@ -142,22 +169,22 @@ export class AcpContextTimeline {
     if (!sanitized.used && !sanitized.window) {
       return []
     }
-    if (this.loading) {
-      // Coalesce replayed readings in memory so long session/load streams never overflow the sink or clobber live state on abort.
-      this.replayed = {
-        usage: {
-          ...this.replayed?.usage,
-          ...sanitized,
-          ...(this.window ? { window: this.window } : {})
-        },
-        join
-      }
-      return []
-    }
     if (sanitized.used?.kind === 'percentage' && !sanitized.window) {
       return []
     }
     return this.update(sanitized, join)
+  }
+
+  private normalizeWindow(window: { tokens: number; capturedAt: number }): {
+    tokens: number
+    capturedAt: number
+  } {
+    const normalize = this.dialect?.normalizeContextWindow
+    if (!normalize) {
+      return window
+    }
+    const tokens = normalize(window.tokens, this.currentModel?.())
+    return tokens === window.tokens ? window : { ...window, tokens }
   }
 }
 

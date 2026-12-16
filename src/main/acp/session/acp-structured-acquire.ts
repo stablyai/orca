@@ -198,6 +198,7 @@ export async function acquireAcpStructuredSession(input: {
       },
       providerSessionId,
       dialect: spec.dialect,
+      currentModel: () => options.currentModel(),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),

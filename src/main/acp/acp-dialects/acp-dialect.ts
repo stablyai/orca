@@ -323,6 +323,8 @@ export type AcpDialect = {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
+  /** Adjust a reported context window (e.g. when an agent emits raw model capacity instead of its effective budget). */
+  normalizeContextWindow?(windowTokens: number, modelId: string | undefined): number
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
