@@ -1,8 +1,9 @@
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  checkpointTerminalPaneAccounts,
   flushTerminalPaneAccounts,
   forgetTerminalPaneAccount,
   peekTerminalPaneAccount,
@@ -101,7 +102,7 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     forgetTerminalPaneAccount('exited')
     await flushTerminalPaneAccounts()
     resetTerminalPaneAccountRegistryForTests()
-    appendFileSync(path, '\n[["old",nu')
+    appendFileSync(join(tempDir, 'terminal-pane-accounts.jsonl'), '\n[["old",nu')
     recordTerminalPaneAccount('new', {
       provider: 'codex',
       paneKey: 'b',
@@ -114,6 +115,32 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     expect(peekTerminalPaneAccount('old')).toEqual(old)
     expect(peekTerminalPaneAccount('exited')).toBeNull()
     expect(peekTerminalPaneAccount('new')?.accountId).toBe('managed')
+  })
+
+  it('leaves a readable v1 checkpoint and ignores stale journal rows after rollback', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-pane-rollback-'))
+    const path = join(tempDir, 'terminal-pane-accounts.json')
+    const journal = join(tempDir, 'terminal-pane-accounts.jsonl')
+    const row = { provider: 'codex' as const, paneKey: 'a', incarnationId: 'one', accountId: null }
+    writeFileSync(path, JSON.stringify({ version: 1, panes: { old: row } }))
+    recordTerminalPaneAccount('new', row)
+    await flushTerminalPaneAccounts()
+    expect(JSON.parse(readFileSync(path, 'utf8')).panes).toEqual({ old: row })
+    await checkpointTerminalPaneAccounts()
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({
+      version: 1,
+      panes: { old: row, new: row }
+    })
+    forgetTerminalPaneAccount('new')
+    await flushTerminalPaneAccounts()
+    const stale = readFileSync(journal)
+    await checkpointTerminalPaneAccounts()
+    resetTerminalPaneAccountRegistryForTests()
+    writeFileSync(journal, stale)
+    writeFileSync(path, JSON.stringify({ version: 1, panes: { new: row } }))
+    await warmTerminalPaneAccounts()
+    expect(peekTerminalPaneAccount('new')).toEqual(row)
+    expect(peekTerminalPaneAccount('old')).toBeNull()
   })
 
   it('dedupes replay/live overlap by original turnEndedAt and allows retry when pane was unhydrated', () => {
