@@ -136,6 +136,7 @@ it('reads a turn diff of a Task Folder tab from its member checkout', async () =
     worktreePath: '/task/api',
     filePath: 'src/x.ts',
     commitOid: null,
-    parentOid: beforeOid
+    parentOid: beforeOid,
+    taskFolderWorktreeId: 'repo::/task'
   })
 })

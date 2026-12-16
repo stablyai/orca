@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { getCommitDiff } from '../comparisons/commit-diff'
 import { getDiff } from './file-diff'
 import type * as BlobRead from './git-blob-read'
 import { readGitBlobAtIndexPath, readWorkingTreeFile } from './git-blob-read'
@@ -69,7 +70,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'reads a symlink as its target text instead of the target file',
+  'reads a symlink as its target text in a read-only comparison only',
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
     repo = dir
@@ -82,11 +83,43 @@ it.skipIf(process.platform === 'win32')(
     await rm(join(dir, 'link.txt'))
     await writeFile(join(dir, 'other.txt'), 'other text\n')
     await symlink('other.txt', join(dir, 'link.txt'))
+    const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
 
-    expect(await getDiff(dir, 'link.txt', false)).toMatchObject({
+    expect(
+      await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'link.txt' })
+    ).toMatchObject({
       kind: 'text',
       originalContent: 'target.txt',
       modifiedContent: 'other.txt'
+    })
+    // The editable unstaged side keeps following the link, as its saves write the referent.
+    expect(await getDiff(dir, 'link.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'target.txt',
+      modifiedContent: 'other text\n'
+    })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'applies a checkout filter whose name is also a special attribute value',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+    await git(['init', '-q'])
+    // `set` is a literal driver name here, not the attribute's boolean spelling.
+    await writeFile(join(dir, '.gitattributes'), '*.txt filter=set\n')
+    await git(['config', 'filter.set.clean', 'tr a-z A-Z'])
+    await git(['config', 'filter.set.smudge', 'tr A-Z a-z'])
+    await writeFile(join(dir, 'f.txt'), 'before\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+
+    expect(await getDiff(dir, 'f.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'before\n',
+      modifiedContent: 'before\n'
     })
   }
 )

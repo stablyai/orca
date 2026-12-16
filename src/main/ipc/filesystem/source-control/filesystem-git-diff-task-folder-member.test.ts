@@ -14,6 +14,7 @@ vi.mock('./filesystem-git-history-handlers', () => ({
 }))
 
 const { registerFilesystemGitStatusHandlers } = await import('./filesystem-git-status-handlers')
+const { registerFilesystemGitDiffHandlers } = await import('./filesystem-git-diff-handlers')
 
 let base: string | null = null
 afterEach(() => {
@@ -35,6 +36,7 @@ it('diffs a Task Folder member checkout only for the workspace that records it',
   writeFileSync(join(source, 'x.ts'), 'a\nb\nc\n')
   git(source, 'add', '.')
   git(source, 'commit', '-qm', 'init')
+  const baseOid = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source }).toString().trim()
   const checkout = join(base, 'task', 'api')
   git(source, 'worktree', 'add', '-q', '-b', 'task', checkout)
   writeFileSync(join(checkout, 'x.ts'), 'a\nB\nc\n')
@@ -60,6 +62,7 @@ it('diffs a Task Folder member checkout only for the workspace that records it',
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: git:diff reads only these store fields.
   const context = { store, gitStatusCancellations: {} } as unknown as FilesystemHandlerContext
   await registerFilesystemGitStatusHandlers(context, ipc)
+  registerFilesystemGitDiffHandlers(context, ipc)
   const diff = (taskFolderWorktreeId: string): unknown =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: git:diff ignores its event.
     handlers.get('git:diff')?.({} as IpcMainInvokeEvent, {
@@ -75,4 +78,20 @@ it('diffs a Task Folder member checkout only for the workspace that records it',
     modifiedContent: 'a\nB\nc\n'
   })
   await expect(diff('other-ws')).rejects.toThrow('Access denied')
+
+  const commitDiff = (taskFolderWorktreeId: string): unknown =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: git:commitDiff ignores its event.
+    handlers.get('git:commitDiff')?.({} as IpcMainInvokeEvent, {
+      worktreePath: checkout,
+      commitOid: null,
+      parentOid: baseOid,
+      filePath: 'x.ts',
+      taskFolderWorktreeId
+    })
+
+  await expect(commitDiff('task-ws')).resolves.toMatchObject({
+    originalContent: 'a\nb\nc\n',
+    modifiedContent: 'a\nB\nc\n'
+  })
+  await expect(commitDiff('other-ws')).rejects.toThrow('Access denied')
 })

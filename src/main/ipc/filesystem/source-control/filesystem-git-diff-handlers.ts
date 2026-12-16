@@ -84,6 +84,8 @@ export function registerFilesystemGitDiffHandlers(
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
+        /** The Task Folder workspace that records a Git member checkout at `worktreePath`. */
+        taskFolderWorktreeId?: string
       }
     ): Promise<GitDiffResult> => {
       const commitOid =
@@ -113,7 +115,8 @@ export function registerFilesystemGitDiffHandlers(
                 args.encoding?.guessFileEncoding
               )
             }
-          )
+          ),
+        args.taskFolderWorktreeId
       )
     }
   )

@@ -62,7 +62,8 @@ async function loadCommitDiff(
       ? readComparedBlobAtOidPath(worktreePath, args.parentOid, leftPath, options, leftConversion)
       : Promise.resolve<GitBlobReadResult>({ content: '', isBinary: false, exists: false }),
     args.commitOid === null
-      ? readWorkingTreeSide(worktreePath, args.filePath, options)
+      ? // Commit comparisons are read-only, so a symlink compares as the link text Git stores.
+        readWorkingTreeSide(worktreePath, args.filePath, options, true)
       : readComparedBlobAtOidPath(worktreePath, args.commitOid, args.filePath, options, conversion)
   ])
   // Why: a working file Git cannot read is a failed diff, never a deletion.

@@ -1,4 +1,4 @@
-import { lstat, readFile, readlink } from 'node:fs/promises'
+import { lstat, readFile, readlink, stat } from 'node:fs/promises'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -247,20 +247,25 @@ async function listPathEntry(
   }
 }
 
+/**
+ * A working-tree file as a diff side. `readLinkText` reads a symlink as Git stores it, for read-only
+ * comparisons; the editable working-tree side follows the link, as its saves write the referent.
+ */
 export async function readWorkingTreeFile(
   filePath: string,
-  options: GitDiffEncodingOptions = {}
+  options: GitDiffEncodingOptions = {},
+  readLinkText = false
 ): Promise<GitBlobReadResult> {
   let fileStat
   try {
-    fileStat = await lstat(filePath)
+    fileStat = readLinkText ? await lstat(filePath) : await stat(filePath)
   } catch (error) {
     // Only ENOENT proves deletion; other stat errors leave presence unknown.
     const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
   }
   // Why: Git stores a symlink as its target text; following it would compare a different object.
-  if (fileStat.isSymbolicLink()) {
+  if (readLinkText && fileStat.isSymbolicLink()) {
     try {
       const target = await readlink(filePath, { encoding: 'buffer' })
       return await bufferToBlob(target, filePath, options, true)

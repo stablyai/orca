@@ -20,14 +20,16 @@ const UNSPELLABLE_WORKING_TREE_READ: GitBlobReadResult = {
 export async function readWorkingTreeSide(
   worktreePath: string,
   filePath: string,
-  options: GitDiffReadOptions
+  options: GitDiffReadOptions,
+  readLinkText = false
 ): Promise<GitBlobReadResult> {
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
   return hostWorktreePath
     ? readWorkingTreeFile(
         joinWslUncGitPath(hostWorktreePath, gitReportedPath(filePath, worktreePath, options)) ??
           path.join(hostWorktreePath, filePath),
-        options
+        options,
+        readLinkText
       )
     : UNSPELLABLE_WORKING_TREE_READ
 }

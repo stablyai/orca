@@ -38,9 +38,10 @@ export async function hasCheckoutFilter(
       readOptions
     )
     const driver = stdout.split('\0')[2]
-    if (!driver || driver === 'set' || driver === 'unset' || driver === 'unspecified') {
+    if (!driver) {
       return false
     }
+    // `set`, `unset` and `unspecified` can also be literal driver names, so configured names decide.
     if (stampedConfig) {
       return stampedConfig.checkoutFilterDrivers.has(driver)
     }

@@ -140,6 +140,8 @@ export type GitInspectionApi = {
     oldPath?: string
     connectionId?: string
     wakeWslDistro?: boolean
+    /** The Task Folder workspace that records a Git member checkout at `worktreePath`. */
+    taskFolderWorktreeId?: string
   }) => Promise<GitDiffResult>
   discoverCommitMessageModels: (args: {
     agentId: string

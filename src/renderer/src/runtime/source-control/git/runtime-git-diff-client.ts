@@ -190,7 +190,7 @@ export async function getRuntimeGitCommitDiff(
     filePath: string
     oldPath?: string
   },
-  options?: GitDiffReadOptions
+  options?: GitDiffReadOptions & { taskFolderWorktreeId?: string }
 ): Promise<GitDiffResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -202,6 +202,9 @@ export async function getRuntimeGitCommitDiff(
         filePath: args.filePath,
         oldPath: args.oldPath,
         connectionId: context.connectionId,
+        ...(options?.taskFolderWorktreeId
+          ? { taskFolderWorktreeId: options.taskFolderWorktreeId }
+          : {}),
         ...encodingArgs(options),
         ...localWakeArgs(context, options)
       })

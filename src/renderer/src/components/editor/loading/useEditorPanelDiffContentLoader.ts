@@ -197,7 +197,9 @@ export function useEditorPanelDiffContentLoader({
                             filePath: taskFolderMember?.relativePath ?? file.relativePath,
                             oldPath: file.branchOldPath
                           },
-                          readOptions
+                          taskFolderMember
+                            ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
+                            : readOptions
                         )
                       : getRuntimeGitDiff(
                           {

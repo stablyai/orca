@@ -199,7 +199,8 @@ export function openDetectedFilePath(
       }
     }
 
-    if (statResult.isDirectory) {
+    // Why: a checkpoint diff compares historical blobs, even when a later turn replaced the path with a folder.
+    if (statResult.isDirectory && !deps.diffView) {
       if (refuseExplicitNonEditorRoute()) {
         return
       }
