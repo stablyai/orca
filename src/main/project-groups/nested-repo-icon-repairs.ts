@@ -1,7 +1,9 @@
 import { realpath } from 'node:fs/promises'
 import {
   getRepoExecutionHostId,
-  isRepoOnCatalogHost
+  getRepoRoutingConnectionId,
+  isRepoOnCatalogHost,
+  parseRoutableExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -20,8 +22,8 @@ export class NestedRepoIconRepairs {
     const local =
       isRepoOnCatalogHost(repo) ||
       (this.owner === 'runtime' &&
-        getRepoExecutionHostId(repo).startsWith('runtime:') &&
-        !repo.connectionId)
+        parseRoutableExecutionHostId(getRepoExecutionHostId(repo))?.kind === 'runtime' &&
+        !getRepoRoutingConnectionId(repo))
     // A user-cleared icon is null.
     return local && repo.kind !== 'folder' && repo.repoIcon === undefined
   }
