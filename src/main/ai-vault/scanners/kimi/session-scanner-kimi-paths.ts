@@ -90,8 +90,12 @@ export async function kimiSessionRevision(
     hash.update(JSON.stringify([stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size]))
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
-    if (!isMissingTranscriptPathError(error)) {
+    if (error instanceof WslTranscriptFsError) {
       throw error
+    }
+    // A local denial still allows a metadata-only listing. Keep it distinct from a missing wire.
+    if (!isMissingTranscriptPathError(error)) {
+      hash.update('unreadable')
     }
   }
   // Keep the safe-integer stamp outside the byte-size range of older manifest-only rows.
