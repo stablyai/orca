@@ -347,11 +347,15 @@ export function MobileBotChatTree({
       <SectionHeader
         title={heading ?? t('bots.chats.title', 'Chats')}
         count={
-          heading ? undefined : searchState ? view.found.length + view.moreMatches : chats.length
+          heading || searchState?.pending
+            ? undefined
+            : searchState
+              ? view.found.length + view.moreMatches
+              : chats.length
         }
       />
       <ListGroup separatorInset={LIST_LEADING_INSET}>{view.found.map(group)}</ListGroup>
-      {view.moreMatches > 0 ? (
+      {!searchState?.pending && view.moreMatches > 0 ? (
         <Text style={styles.note}>{botChatMoreMatchesNote(t, view.moreMatches)}</Text>
       ) : null}
       {!searchState && !botChatTreeSearchable(chats) ? (

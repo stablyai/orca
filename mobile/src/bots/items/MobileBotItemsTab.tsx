@@ -330,6 +330,7 @@ export function ItemGroup({
   const fresh = id === 'closed' ? items.filter(isUnseen) : []
   const listed = Math.min(items.length, shownRowCount(total, shown))
   const more = total - listed
+  const retry = read === 'failed' && onMoreClosed !== null
   const showMore = async () => {
     const next = botItemGroupNextStep({
       shown,
@@ -337,7 +338,8 @@ export function ItemGroup({
       loaded: items.length,
       total
     })
-    if (next.read && onMoreClosed) {
+    // Another bot's successful page can cover the next step while this read still needs a retry.
+    if ((next.read || retry) && onMoreClosed) {
       setRead('loading')
       try {
         await onMoreClosed()
@@ -384,7 +386,7 @@ export function ItemGroup({
             <ListRow
               key="more"
               title={
-                read === 'failed'
+                retry
                   ? t('bots.items.group.loadFailed', 'Couldn’t load more items')
                   : t('bots.items.group.showMore', 'Show {{count}} more', { count: more })
               }
@@ -392,7 +394,7 @@ export function ItemGroup({
               busy={read === 'loading'}
               disabled={listed >= items.length && !onMoreClosed}
               leading={read === 'loading' ? <ActivityIndicator size="small" /> : <View />}
-              value={read === 'failed' ? t('common.retry', 'Retry') : undefined}
+              value={retry ? t('common.retry', 'Retry') : undefined}
               onPress={() => void showMore()}
             />
           ) : null}

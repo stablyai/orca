@@ -1,6 +1,6 @@
 // From a link's first page: the link field, with Paste reading the clipboard on a tap (iOS asks on
 // every read, so it never reads on its own). Continue waits until the text reads as a bot link.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Text } from 'react-native'
 import { parseBotShareId } from '../../../../src/shared/skills/sharing/skill-share-link'
 import { TextField } from '../../components/composer-input/TextField'
@@ -23,13 +23,32 @@ export function MobileBotSharePasteLink(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardReader()
-  const [validate, setValidate] = useState(false)
+  const [feedback, setFeedback] = useState<'link' | 'clipboard' | null>(null)
+  const pasteRead = useRef(0)
   const { value, setValue } = props
   const parsed = parseBotShareId(value)
   const shareId = props.reachable ? parsed : null
   const error =
     props.error ??
-    (validate && !parsed ? t('bots.share.receive.invalidLink', 'Paste a valid bot link.') : null)
+    (feedback === 'clipboard'
+      ? t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard")
+      : feedback === 'link' && !parsed
+        ? t('bots.share.receive.invalidLink', 'Paste a valid bot link.')
+        : null)
+  const paste = async () => {
+    const read = ++pasteRead.current
+    try {
+      const text = await clipboard.readText()
+      if (read === pasteRead.current) {
+        setValue(text.trim())
+        setFeedback('link')
+      }
+    } catch {
+      if (read === pasteRead.current) {
+        setFeedback('clipboard')
+      }
+    }
+  }
   return (
     <>
       <MobileBotFormHeader
@@ -47,7 +66,8 @@ export function MobileBotSharePasteLink(props: {
       <TextField
         value={value}
         onChangeText={(text) => {
-          setValidate(false)
+          pasteRead.current++
+          setFeedback(null)
           setValue(text)
         }}
         placeholder={t('bots.share.receive.link', 'Link')}
@@ -57,21 +77,21 @@ export function MobileBotSharePasteLink(props: {
         autoCorrect={false}
         keyboardType="url"
         returnKeyType="go"
-        onBlur={() => setValidate(value.trim().length > 0)}
-        onSubmitEditing={() => (shareId ? props.onLink(shareId) : setValidate(true))}
+        onBlur={() => {
+          if (value.trim()) {
+            setFeedback('link')
+          }
+        }}
+        onSubmitEditing={() => (shareId ? props.onLink(shareId) : setFeedback('link'))}
         trailing={
           value ? undefined : (
             <MobileBotTextButton
-              label={t('bots.share.receive.paste', 'Paste')}
-              onPress={() =>
-                void clipboard.readText().then(
-                  (text) => {
-                    setValue(text.trim())
-                    setValidate(true)
-                  },
-                  () => setValidate(true)
-                )
+              label={
+                feedback === 'clipboard'
+                  ? t('common.retry', 'Retry')
+                  : t('bots.share.receive.paste', 'Paste')
               }
+              onPress={() => void paste()}
             />
           )
         }

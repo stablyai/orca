@@ -4772,6 +4772,8 @@
         "linearModeHasWorktree": "워크스페이스 있음",
         "linearModeHasWorktreeTooltip": "Orca 워크스페이스에 연결된 Linear 티켓",
         "linearEmptyHasWorktree": "아직 Orca 워크스페이스에 연결된 Linear 티켓이 없습니다. Linear 이슈에서 작업을 시작하면 여기에 표시됩니다.",
+        "linearDueDate": "마감일 {{date}}",
+        "linearOverdue": "기한 초과 · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}}에 연결된 워크스페이스 열기",
         "linearWorktreesColumn": "워크스페이스",
         "jiraSortAscending": "오름차순",
@@ -23383,9 +23385,7 @@
         "copyFailed": "복사하지 못했습니다",
         "copyIdentity": "{{value0}} 복사",
         "detachedCommit": "커밋 {{head}} (브랜치 아님)",
-        "mainCheckout": "기본 체크아웃",
-        "turnWorking": "이 채팅 턴이 끝날 때까지 기다리세요.",
-        "worktree": "워크트리"
+        "turnWorking": "이 채팅 턴이 끝날 때까지 기다리세요."
       },
       "creationChatNotOpened": "워크트리는 준비되었지만 채팅을 열지 못했습니다. 다시 시도하면 입력한 메시지와 함께 채팅이 열립니다.",
       "explicitChatWindows": "이 에이전트의 채팅은 아직 Windows에서 사용할 수 없습니다. 대신 터미널에서 여세요.",
@@ -23470,12 +23470,12 @@
         "recover": "생성 상태 확인"
       },
       "usage": {
-        "description": "이 채팅의 Codex 계정 사용량 표시",
-        "loading": "Codex 사용량을 불러오는 중…",
-        "failed": "Codex 사용량을 불러오지 못했습니다. 다시 시도하세요.",
+        "description": "이 채팅의 계정 및 사용량 보기",
+        "loading": "{{provider}} 사용량 불러오는 중…",
+        "failed": "{{provider}} 사용량을 불러올 수 없습니다.",
         "codexVersion": "이 Codex 버전은 사용량을 보고하지 않습니다. Codex를 업데이트하세요.",
         "apiKeyAuth": "API 키로는 Codex 사용량을 볼 수 없습니다. 사용량을 보려면 ChatGPT 계정으로 Codex에 로그인하세요.",
-        "title": "Codex 사용량",
+        "title": "{{provider}} 사용량",
         "account": "이 채팅이 사용하는 계정",
         "retry": "다시 시도",
         "resetFailed": "Codex 한도를 초기화하지 못했습니다. 다시 시도하세요.",
@@ -23486,7 +23486,14 @@
           "nothingToReset": "지금은 초기화할 항목이 없습니다.",
           "noCredit": "이 계정에 남은 Codex 초기화 크레딧이 없습니다.",
           "alreadyRedeemed": "해당 초기화 크레딧은 이미 사용되었습니다."
-        }
+        },
+        "noQuota": "이 계정의 할당량을 확인할 수 없습니다.",
+        "claudeAccount": "Claude 계정",
+        "googleAccount": "저장된 Google 계정",
+        "customAuth": "API 키 또는 사용자 지정 엔드포인트",
+        "geminiKey": "Gemini API 키",
+        "signedOut": "로그인하지 않음",
+        "unknown": "계정을 확인할 수 없음"
       },
       "cardKindHidden": {
         "description": "다음에서 언제든 변경할 수 있습니다:",
@@ -27696,7 +27703,6 @@
       "switched": "{{account}}(으)로 전환됨",
       "switchedDescription": "새 채팅은 지금부터 이 계정을 사용합니다. 턴이 실행 중인 채팅은 다음 메시지부터 전환됩니다.",
       "switchFailedToast": "Antigravity 계정을 업데이트하지 못했습니다.",
-      "authMethod": "로그인 방법",
       "personal": "Google 계정",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud 프로젝트",
@@ -27751,8 +27757,6 @@
       "description": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "descriptionWindows": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 전환은 호스트의 기본 agy 자격 증명에 적용됩니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "signInGoogle": "Google로 로그인",
-      "addAccount": "계정 추가",
-      "addAccountInApp": "다른 Google 계정으로 로그인합니다. 두 계정 모두 여기에 저장되어 서로 전환할 수 있습니다.",
       "chatCancelSignIn": "로그인 취소",
       "chatCopied": "복사됨",
       "chatCopySignInLink": "로그인 링크 복사",
@@ -27805,7 +27809,6 @@
       "terminalAccountFallbackDescription": "{{selected}}을(를) 사용할 수 없음: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity 계정을 불러올 수 없습니다.",
-        "incompleteAuthConfig": "Antigravity 계정 설정이 완료되지 않았습니다. 계정 유형을 선택하고 Gemini Enterprise용 Google Cloud 프로젝트와 위치를 입력하세요.",
         "missingGcpFields": "Google Cloud 프로젝트와 위치를 입력하세요."
       },
       "addAdc": "이 호스트는 gcloud를 사용합니다. Google 계정을 추가하려면 AGY_ADC_AUTH 설정을 해제하세요.",
@@ -32268,9 +32271,7 @@
         "change": "변경",
         "answeredSkippedCount": "{{count}}개 답변함, {{skipped}}개 건너뜀",
         "skip": "건너뛰기",
-        "skipQuestion": "이 질문 건너뛰기",
-        "gotIt": "확인",
-        "navigateTip": "이동"
+        "skipQuestion": "이 질문 건너뛰기"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {
