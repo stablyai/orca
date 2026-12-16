@@ -68,6 +68,21 @@ describe('getProjectRemoteDisplay', () => {
     ).toBe('https://ghe.example/owner/repo')
   })
 
+  it('preserves explicit https when a GitHub SSH alias normalizes to the canonical host', () => {
+    expect(
+      getProjectRemoteDisplay(
+        {
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'https://ssh.github.com/owner/repo.git'
+          }
+        },
+        { 'github.com': 'http' }
+      )?.webUrl
+    ).toBe('https://github.com/owner/repo')
+  })
+
   it('keeps the http(s) remote scheme and port but never its credentials', () => {
     expect(webUrlFor('http://token@git.example.lan:3500/acme/widgets.git')).toBe(
       'http://git.example.lan:3500/acme/widgets'

@@ -253,7 +253,9 @@ export function parseRemoteRepo(
     const webOrigin =
       host === remoteHost
         ? buildWebOrigin(protocol, url.host, url.hostname, schemes).replace(/\/+$/, '')
-        : `${resolveGitHostWebScheme(host, urlPort(url.host, url.port), schemes)}://${host}`
+        : protocol === 'http:' || protocol === 'https:'
+          ? `${protocol}//${host}`
+          : `${resolveGitHostWebScheme(host, urlPort(url.host, url.port), schemes)}://${host}`
     return {
       provider,
       path,
