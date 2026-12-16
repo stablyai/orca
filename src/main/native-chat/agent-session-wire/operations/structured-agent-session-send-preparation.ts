@@ -230,8 +230,10 @@ export async function beforeSend(
       : undefined
   const current = session && captureRestartAccount()
   if (session?.restartSelection) {
-    const previous = await session.journal.reads.submission(session.restartSelection.messageId)
-    if (previous?.dispatchState === 'pending') {
+    const { messageId } = session.restartSelection
+    const card = await session.journal.queuedMessages.get(messageId)
+    const previous = await session.journal.reads.submission(card?.consumedAs ?? messageId)
+    if (card?.state === 'waiting' || previous?.dispatchState === 'pending') {
       throw new RestartContinuationSupersededError()
     }
   }

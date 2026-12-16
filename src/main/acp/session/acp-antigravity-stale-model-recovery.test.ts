@@ -703,3 +703,34 @@ it.each(['switch', 'repair', 'joined', 'during preparation'])(
     }
   }
 )
+
+it('retains the restart account check when a queued card gets a new submission ID', async () => {
+  const select = (id: string | null) =>
+    AGY_HOST_SELECTION.note({ selectedAccountId: id, accounts: [] })
+  select('a')
+  try {
+    const chat = await openAntigravityChat(answerWithNeon, async () => ({ key: 'a', target: 'a' }))
+    const initial = chat.send('First turn', NEON)
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.request(chat.agents[0]!, PROMPT)
+    const params = hostTestSendParams('Continue after restart')
+    params.envelope.expectedRuntimeFence =
+      chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    const id = params.envelope.clientOperationId
+    expect(
+      await chat.rig.host.send(
+        { callerKey: 'trusted-local:restart-continuation' },
+        { ...params, continuation: true }
+      )
+    ).toMatchObject({ ok: true })
+    expect(await chat.rig.drafts()).toContainEqual(expect.objectContaining({ messageId: id }))
+    select('b')
+    select('a')
+    await chat.finishTurn(chat.agents[0]!, initial.id)
+    await eventually(async () => {
+      expect(await chat.rig.handoff(id)).toMatchObject({ dispatchState: 'rejected' })
+    })
+  } finally {
+    select(null)
+  }
+})
