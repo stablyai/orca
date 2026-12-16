@@ -112,20 +112,6 @@ export type JudgedRun = {
   turn: () => RunAgentTurn | null
 }
 
-// A quoted error is still a valid reply. Only fall back to the terminal if no turn was reported.
-export function endsAtClaudeLogin(judged: JudgedRun, tail: readonly string[]): boolean {
-  const end = tail.findLastIndex((line) => line.trim().length > 0)
-  if (end < 1 || tail[end].trim() !== 'Not logged in · run /login') {
-    return false
-  }
-  const message = tail[end - 1].trim()
-  return (
-    message.startsWith('⏺ ') &&
-    CLAUDE_LOGIN_ERROR.test(message.slice(2)) &&
-    judged.evidence.agentCommandsForRun(judged.run).includes('claude')
-  )
-}
-
 /** The run's latest finished turn. Its reply is the full accepted one, else the status preview,
  *  which the status cap may have cut by an amount its length cannot show. */
 export function runAgentTurn(
@@ -142,6 +128,7 @@ export function runAgentTurn(
     return null
   }
   const turn: RunAgentTurn = { interrupted: turnInterrupted(row), reply: null }
+  // Terminal text can quote Claude's sign-in screen in a successful run.
   if (
     row.agentType === 'claude' &&
     row.mainAgent?.outcome === 'failure' &&

@@ -17,7 +17,6 @@ import {
   judgeIdleRun,
   captureRunAgentTurn,
   judgeRunExit,
-  endsAtClaudeLogin,
   type RunAgentReply,
   type AutomationRunAgentEvidence,
   type JudgedRun,
@@ -94,7 +93,7 @@ function observationOf(
   if (verdict.kind === 'completed') {
     const turn = judged?.turn()
     const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
-    if (turn?.needsSignIn || (!turn && judged && endsAtClaudeLogin(judged, tail))) {
+    if (turn?.needsSignIn) {
       return blockedObservation('agent-sign-in-prompt', outputSnapshot)
     }
     return { status: 'completed', outputSnapshot, error: null }
