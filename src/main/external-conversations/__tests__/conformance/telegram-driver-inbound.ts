@@ -1,6 +1,9 @@
 // Inbound update and callback step handlers for the Telegram conformance driver.
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
+import { sendLocalFiles } from '../../../local-connectors/outbound-files'
 import type { FakeTelegramServer } from '../../../telegram/__tests__/fake-telegram-server'
 import type { TelegramMessage } from '../../../telegram/telegram-api-types'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
@@ -39,6 +42,7 @@ const VALID_PNG = new Uint8Array([
 
 export type TelegramStepContext = {
   readonly runId: number
+  readonly dir: string
   readonly token: string
   readonly fake: FakeTelegramServer
   readonly seamCtrl: StubSeamController
@@ -254,4 +258,25 @@ export async function runTelegramStopAction(
       { timeout: 1_500 }
     )
     .catch(() => undefined)
+}
+
+export async function runTelegramBotReplyFiles(
+  ctx: TelegramStepContext,
+  step: Extract<ScenarioStep, { kind: 'agent_bot_reply_files' }>,
+  externalId: string
+): Promise<void> {
+  const prepared = step.files.map((f, i) => {
+    const filePath = join(ctx.dir, `${step.replyId}-${i}-${f.name}`)
+    writeFileSync(filePath, f.kind === 'image' ? VALID_PNG : Buffer.from(f.content, 'utf-8'))
+    return { path: filePath, name: f.name }
+  })
+  await sendLocalFiles({
+    runtime: { telegramHost: ctx.getHost() },
+    journal: ctx.seamCtrl.journal,
+    paneKey: `pane:tg_${ctx.runId}`,
+    replyId: step.replyId,
+    target: { key: { source: 'telegram', externalId }, turnId: step.turnId },
+    text: step.text,
+    files: prepared
+  })
 }

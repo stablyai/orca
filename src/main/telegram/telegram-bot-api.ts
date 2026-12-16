@@ -24,6 +24,7 @@ export {
   DEFAULT_TELEGRAM_API_BASE_URL,
   TELEGRAM_API_BASE_URL_ENV,
   TELEGRAM_MAX_INBOUND_FILE_BYTES,
+  TELEGRAM_UPLOAD_TIMEOUT_MS,
   resolveTelegramApiBaseUrl,
   type TelegramReplyParameters
 } from './telegram-http-transport'
@@ -253,17 +254,21 @@ export class TelegramBotApiClient {
     )
   }
 
-  sendPhoto(params: TelegramMediaUploadCommon & { photo: Uint8Array }): Promise<TelegramMessage> {
-    if (params.photo.byteLength > TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES) {
+  sendPhoto(
+    params: TelegramMediaUploadCommon & { photo: Uint8Array | Blob }
+  ): Promise<TelegramMessage> {
+    const size = params.photo instanceof Blob ? params.photo.size : params.photo.byteLength
+    if (size > TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES) {
       return Promise.reject(uploadLimitError('sendPhoto', 'Photo exceeds Telegram 10 MB limit.'))
     }
     return this.transport.callMultipart('sendPhoto', 'photo', params.photo, params)
   }
 
   sendDocument(
-    params: TelegramMediaUploadCommon & { document: Uint8Array }
+    params: TelegramMediaUploadCommon & { document: Uint8Array | Blob }
   ): Promise<TelegramMessage> {
-    if (params.document.byteLength > TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES) {
+    const size = params.document instanceof Blob ? params.document.size : params.document.byteLength
+    if (size > TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES) {
       return Promise.reject(
         uploadLimitError('sendDocument', 'Document exceeds Telegram 50 MB limit.')
       )

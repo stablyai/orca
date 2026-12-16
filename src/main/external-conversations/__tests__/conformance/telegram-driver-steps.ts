@@ -6,6 +6,7 @@ import { queueLocalReply } from '../../local-connector-replies'
 import { runPostToOwnerStep } from './post-to-owner-step'
 import type { ScenarioStep } from './contract'
 import {
+  runTelegramBotReplyFiles,
   runTelegramInboundMessage,
   runTelegramPromptAction,
   runTelegramStopAction,
@@ -44,7 +45,9 @@ export async function runTelegramStep(ctx: TelegramStepContext, step: ScenarioSt
       await runTelegramPromptAction(ctx, step)
       break
     case 'inbound_typed_prompt_reply':
+      break
     case 'agent_bot_reply_files':
+      await runTelegramBotReplyFiles(ctx, step, resolveExternalId(step.conversation))
       break
     case 'release_download':
       if (step.expectFastText) {

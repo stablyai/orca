@@ -71,6 +71,7 @@ export function buildTelegramObservation(
 ): AdapterObservation {
   const notices: ObservedNotice[] = []
   const outboundAnswers: string[] = []
+  const outboundFiles: { kind: 'image' | 'file' }[] = []
   const longAnswerPayloads: string[] = []
   const statusMessageIds = new Set<number>()
   const clearedStatusIds = new Set<number>()
@@ -118,8 +119,16 @@ export function buildTelegramObservation(
       }
       continue
     }
+    if (call.method === 'sendPhoto') {
+      outboundFiles.push({ kind: 'image' })
+      continue
+    }
     if (call.method === 'sendDocument' && call.rawBody) {
-      longAnswerPayloads.push(call.rawBody.toString('utf-8'))
+      if (call.body._filename === 'reply.md') {
+        longAnswerPayloads.push(call.rawBody.toString('utf-8'))
+      } else {
+        outboundFiles.push({ kind: 'file' })
+      }
       continue
     }
     if (call.method === 'deleteMessage') {
@@ -178,7 +187,7 @@ export function buildTelegramObservation(
     seamAnswers: [...seam.answers],
     seamCancels: [...seam.cancels],
     outboundAnswers,
-    outboundFiles: [],
+    outboundFiles,
     longAnswerPayloads,
     notices,
     ackAddedCount,

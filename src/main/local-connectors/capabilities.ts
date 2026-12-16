@@ -29,6 +29,8 @@ export type ChatCapabilities = {
 const MAX_DESKTOP_FILE_BYTES = 20 * 1024 * 1024
 const LARK_MAX_FILE_OUT_BYTES = 30 * 1024 * 1024
 const LARK_MAX_IMAGE_OUT_BYTES = 10 * 1024 * 1024
+const TELEGRAM_MAX_FILE_OUT_BYTES = 50 * 1024 * 1024
+const TELEGRAM_MAX_IMAGE_OUT_BYTES = 10 * 1024 * 1024
 
 export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapabilities> = {
   lark: {
@@ -76,8 +78,8 @@ export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapa
     postFirst: true,
     // Platform rule: "bots can download files of up to 20MB in size" (core.telegram.org/bots/api).
     fileIn: { maxBytes: MAX_DESKTOP_FILE_BYTES },
-    // Outbound files on Telegram land in a follow-up stage.
-    fileOut: null,
+    // Platform rules: sendDocument up to 50 MB, sendPhoto up to 10 MB (core.telegram.org/bots/api).
+    fileOut: { maxBytes: TELEGRAM_MAX_FILE_OUT_BYTES, maxImageBytes: TELEGRAM_MAX_IMAGE_OUT_BYTES },
     // Telegram Bot API has no message send idempotency key.
     sendIdempotency: 'none',
     textLimit: 4_096,

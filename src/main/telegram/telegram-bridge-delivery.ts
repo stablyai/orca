@@ -224,14 +224,14 @@ export async function retireTelegramPrompts(
   }
 }
 
-const DOCUMENT_REFUSED_RE =
-  /not enough rights to send (?:documents|media)\b|CHAT_SEND_(?:DOCS|MEDIA)_FORBIDDEN/i
+const MEDIA_REFUSED_RE =
+  /not enough rights to send (?:photos|documents|media)\b|CHAT_SEND_(?:PHOTOS|DOCS|MEDIA)_FORBIDDEN/i
 
-function isDocumentRefusedError(error: unknown): error is TelegramApiError {
+export function isTelegramFileRefusedError(error: unknown): error is TelegramApiError {
   return (
     error instanceof TelegramApiError &&
     (error.httpStatus === 400 || error.httpStatus === 403) &&
-    DOCUMENT_REFUSED_RE.test(error.description)
+    MEDIA_REFUSED_RE.test(error.description)
   )
 }
 
@@ -284,7 +284,7 @@ export async function deliverTelegramAnswer(p: {
         sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply)
       )
     } catch (error) {
-      if (!isDocumentRefusedError(error)) {
+      if (!isTelegramFileRefusedError(error)) {
         throw error
       }
       console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)

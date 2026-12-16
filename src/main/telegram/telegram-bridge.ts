@@ -37,6 +37,8 @@ import {
 } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { sendTelegramFiles } from './telegram-outbound-files'
 
 export { telegramReplyAccount }
 
@@ -188,24 +190,26 @@ export class TelegramBridge {
 
   handleCallback(cb: TelegramRoutedCallback): Promise<void> {
     const client = this.deps.getClient(cb.botRef.telegramBotId)
-    if (!client) {
-      return Promise.resolve()
-    }
-    return resolveTelegramCallback({
-      cb,
-      client,
-      seam: this.deps.seam(),
-      host: this.deps.host,
-      resolveStop: (token) => this.turnUi.resolveStopByToken(token),
-      prompts: this.prompts,
-      answering: this.answering
-    })
+    return !client
+      ? Promise.resolve()
+      : resolveTelegramCallback({
+          cb,
+          client,
+          seam: this.deps.seam(),
+          host: this.deps.host,
+          resolveStop: (token) => this.turnUi.resolveStopByToken(token),
+          prompts: this.prompts,
+          answering: this.answering
+        })
   }
 
   async drainReplies(onlyBotId?: string): Promise<void> {
     const ids = onlyBotId ? [onlyBotId] : this.deps.listConnectedBotIds()
     await Promise.all(ids.map((id) => this.drainBot(id)))
   }
+
+  sendFiles = (externalId: string, _replyId: string, files: readonly OutboundFileItem[]) =>
+    sendTelegramFiles(this.deps, (id) => this.drainReplies(id), externalId, files)
 
   private drainBot(id: string): Promise<void> {
     const running = this.draining.get(id)
@@ -278,12 +282,10 @@ export class TelegramBridge {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     }
     if (
-      client &&
-      (await this.prompts.handle(event, {
-        post: (prompt) =>
-          postTelegramPrompt(client, this.deps.stateStore, target, externalId, prompt),
+      await this.prompts.handle(event, {
+        post: (p) => postTelegramPrompt(client, this.deps.stateStore, target, externalId, p),
         retire: (cards, why) => retireTelegramPrompts(client, cards, why)
-      }))
+      })
     ) {
       return
     }
