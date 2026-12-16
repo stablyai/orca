@@ -121,6 +121,8 @@ export class OrcaAccountService {
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
+    } else if (result.status === 'failed') {
+      console.warn('[orca-account] Sign-in failed:', result.error)
     }
     return result
   }

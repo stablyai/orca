@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { refuse } from '../../shared/agent-session/failures/agent-session-wire-refusals'
 import { chatTookRunResult } from './bot-automation-sessions'
 
-const refused = (refusal: ReturnType<typeof refuse>) => ({
+const refused = async (refusal: ReturnType<typeof refuse>) => ({
   sessionId: 'home',
   fingerprint: 'f',
   outcome: { kind: 'refused' as const, refusal }

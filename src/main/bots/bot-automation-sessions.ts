@@ -100,10 +100,11 @@ export function chatThatTookIt(sent: {
 /** A run's result send to its Chat. Its id is the run's own, so a replay refused for a changed
  *  payload (the automation was renamed since) was delivered when the Chat took that earlier send. */
 export async function chatTookRunResult(
-  sent: Parameters<typeof chatThatTookIt>[0],
+  sending: Promise<Parameters<typeof chatThatTookIt>[0]>,
   messageId: string,
   earlierTaken: (sessionId: string, messageId: string) => Promise<boolean> = chatTookEarlierSend
 ): Promise<void> {
+  const sent = await sending
   const { outcome } = sent
   const reused =
     outcome.kind === 'refused' &&

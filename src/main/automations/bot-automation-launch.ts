@@ -7,6 +7,7 @@ import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
+import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
@@ -149,9 +150,9 @@ async function threadRoute(
  */
 function threadResults(
   threads: BotRunThreads | undefined,
-  run: Pick<AutomationRun, 'event' | 'trigger'>,
-  chat: LinkableChat,
-  title: string
+  run: Pick<AutomationRun, 'event' | 'trigger' | 'title'>,
+  target: { workspaceId: string; bot: Pick<Bot, 'id' | 'agent'> },
+  sessionId: string
 ): AutomationBotResultsTo {
   const { event } = run
   if (run.trigger === 'manual') {
@@ -160,7 +161,17 @@ function threadResults(
   if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return { linearIssue: event.subject }
   }
-  return event?.conversation && threads?.adopt(event.conversation, chat, title) ? 'thread' : 'none'
+  const slackPlace = opaqueSlackPlaceFromEvent(event)
+  const chat: LinkableChat = {
+    worktreeId: target.workspaceId,
+    sessionId,
+    agent: target.bot.agent,
+    bot: { kind: 'bot', botId: target.bot.id },
+    ...(slackPlace ? { slackPlace } : {})
+  }
+  return event?.conversation && threads?.adopt(event.conversation, chat, run.title)
+    ? 'thread'
+    : 'none'
 }
 
 /** The run completes when the turn its prompt started ends, after its result is delivered. */
@@ -206,17 +217,7 @@ export function createBotAutomationDispatcher(
         route.kind === 'owner' || route.kind === 'post'
           ? 'thread'
           : saved === 'thread'
-            ? threadResults(
-                threads,
-                run,
-                {
-                  worktreeId: target.workspaceId,
-                  sessionId: send.sessionId,
-                  agent: target.bot.agent,
-                  bot: { kind: 'bot', botId: target.bot.id }
-                },
-                run.title
-              )
+            ? threadResults(threads, run, target, send.sessionId)
             : saved
       launch = {
         sessionKind: 'chat',
