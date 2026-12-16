@@ -23,7 +23,7 @@ function readCapabilities(value: unknown): string[] | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }
-  const capabilities = (value as { capabilities?: unknown }).capabilities
+  const capabilities = 'capabilities' in value ? value.capabilities : undefined
   if (capabilities === undefined) {
     return []
   }
