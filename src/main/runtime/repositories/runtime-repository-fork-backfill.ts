@@ -1,13 +1,10 @@
-import {
-  getRepoExecutionHostId,
-  getRepoSshConnectionId
-} from '../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { githubAvatarIcon, githubAvatarSlug } from '../../../shared/repository/appearance/repo-icon'
 import { probeRepoUpstream } from '../../github/client/fetch/repo-slug-upstream'
 import { GhExecutableAbsenceBatch } from '../../git/command-runner/hosted-cli/gh-executable-absence-batch'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
+import { canProbeRepositoryMetadata } from './repository-fork-backfill-candidate'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 
 type MetadataJob = {
@@ -115,9 +112,7 @@ export class RuntimeRepositoryForkBackfill {
     return row &&
       row.path === snapshot.path &&
       row.kind === snapshot.kind &&
-      row.kind !== 'folder' &&
-      !getRepoSshConnectionId(row) &&
-      !isWslMoveRepoBlocked(row)
+      canProbeRepositoryMetadata(row)
       ? row
       : undefined
   }

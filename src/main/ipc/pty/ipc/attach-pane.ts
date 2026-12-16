@@ -81,23 +81,31 @@ export async function attachPaneView(
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
   const pane = { worktreeId, tabId, leafId }
   const mayAttach = (id: string) => mayAttachPty(deps, event, id, pane)
-  const found = await deps.runtime.settledPaneForAttach(pane)
-  if (found.ptyId === null) {
+  let found = await deps.runtime.settledPaneForAttach(pane)
+  if (found.ptyId === null || (found.ptyId && !mayAttach(found.ptyId))) {
     return { state: 'unknown' }
   }
-  if (found.ptyId) {
-    if (!mayAttach(found.ptyId)) {
-      return { state: 'unknown' }
-    }
+  if (found.ptyId && found.start?.status !== 'exited') {
     const sessionId = found.ptyId
     const ready = deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
     if (ready) {
       await ready
-      const current = await deps.runtime.settledPaneForAttach(pane)
-      if (current.ptyId !== sessionId || !mayAttach(sessionId)) {
+      found = await deps.runtime.settledPaneForAttach(pane)
+      if (found.ptyId !== sessionId || !mayAttach(sessionId)) {
         return { state: 'unknown' }
       }
     }
+  }
+  const start = found.start
+  // A main-retained exited pane stays exited until an explicit Restart; skip futile attach attempts.
+  if (start?.status === 'exited') {
+    return {
+      state: 'exited',
+      ...(start.exitCode !== undefined ? { exitCode: start.exitCode } : {})
+    }
+  }
+  if (found.ptyId) {
+    const sessionId = found.ptyId
     const attach = (): Promise<PtySpawnResult> =>
       runPtyIpcSpawn(
         deps,
@@ -137,18 +145,17 @@ export async function attachPaneView(
       }
     }
   }
-  const start = found.start
-  if (
-    start &&
-    (start.status === 'sleeping' || start.status === 'held' || start.status === 'failed')
-  ) {
+  if (start && (start.status === 'held' || start.status === 'failed')) {
     return { state: start.status, ...(start.reason ? { reason: start.reason } : {}) }
   }
+  if (found.consumed) {
+    return { state: 'exited' }
+  }
   // A slept pane (its terminal stopped, its record kept): the view asks main to wake it.
-  if (found.resumable) {
+  if (start?.status === 'sleeping' || found.resumable || found.ptyId) {
     return { state: 'sleeping' }
   }
-  return found.consumed || found.ptyId ? { state: 'exited' } : { state: 'unstarted' }
+  return { state: 'unstarted' }
 }
 
 /** A close or another owner's start that won the race with this attach: an answer, not an error. */

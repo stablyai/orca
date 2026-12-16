@@ -845,7 +845,7 @@
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
 2 src/main/orcad/instance-lock/orcad-lock-holder-locality.ts
 7 src/main/orcad/instance-lock/orcad-process-start-time.ts
-14 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
+12 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 2 src/main/orcad/launcher.ts
 10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
