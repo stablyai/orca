@@ -88,6 +88,13 @@ describe('worker Dispatch usage', () => {
     // A start that failed before any chat or terminal took it launched no agent.
     const unbound = dispatch('term_g', 4, 3, { agent: 'claude' })
     db.db.prepare('UPDATE dispatch_contexts SET assignee_handle = NULL WHERE id = ?').run(unbound)
+    // A never-ready start keeps its terminal bound, but Orca never typed its brief.
+    const neverReady = dispatch('term_h', 4, 3, { agent: 'claude' })
+    db.db
+      .prepare(
+        `UPDATE worker_dispatches SET state = 'failed', stage = 'agent_readiness' WHERE dispatch_id = ?`
+      )
+      .run(neverReady)
     // A follow-up to this one is admitted while its usage is being read.
     const raced = dispatch('term_f', 8, 7, { agent: 'claude' })
     const racedStart = NOW - 8 * MINUTE
@@ -123,9 +130,9 @@ describe('worker Dispatch usage', () => {
     expect(byAgent.get('claude')).toMatchObject({
       first: { runs: 3, cacheReadTokens: 180_000 },
       resumed: { runs: 0 },
-      // The two that shared a terminal, the raced one, its follow-up in the same terminal, and the
-      // start that never launched.
-      unknownRuns: 5
+      // The two that shared a terminal, the raced one, its follow-up in the same terminal, the start
+      // that never launched, and the one that was never ready.
+      unknownRuns: 6
     })
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })

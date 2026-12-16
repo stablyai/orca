@@ -3,7 +3,7 @@ import type { AutomationUsageInput } from '../../shared/backend/backend-service-
 import type { CodexUsagePersistedState } from './types'
 import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
-import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
+import { refreshForAutomationUsageAttribution } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
   matchAutomationUsageSessions,
@@ -57,9 +57,7 @@ export async function resolveCodexAutomationRunUsage(
     return unavailable('no_matching_session', 'No Codex usage session matched this run.')
   }
 
-  const scanState = await deps.refresh(
-    shouldForceAutomationUsageScan(deps.getState().scanState, input.completedAt, deps.isScanning())
-  )
+  const scanState = await refreshForAutomationUsageAttribution(deps, input.completedAt)
   if (scanState.lastScanError) {
     return unavailable('scan_failed', scanState.lastScanError)
   }
