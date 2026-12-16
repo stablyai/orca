@@ -234,6 +234,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   ports: {
     all: '--all                  List every listener on the workspace host, not just this workspace'
   },
+  'cookie import': {
+    from: '--from <family>        Browser id from orca cookie sources, e.g. chrome',
+    'browser-profile':
+      '--browser-profile <dir> Profile directory from orca cookie sources, e.g. Default'
+  },
   snapshot: {
     interactive:
       '--interactive          Only interactive elements (buttons, inputs, links); no page text',
