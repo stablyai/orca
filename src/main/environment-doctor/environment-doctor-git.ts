@@ -36,10 +36,9 @@ export async function probeGitCheckout(
     deps
   )(['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--show-prefix', '--git-common-dir'])
   if (result.code === 0) {
-    const [inside, root, prefix, rawCommonDir] = result.stdout
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-    const commonDir = rawCommonDir && root ? resolve(root, prefix ?? '', rawCommonDir) : ''
+    const [rawInside = '', root = '', prefix = '', rawCommonDir = ''] = result.stdout.split(/\r?\n/)
+    const inside = rawInside.trim()
+    const commonDir = rawCommonDir && root ? resolve(root, prefix, rawCommonDir) : ''
     return inside === 'true' && root && commonDir
       ? { kind: 'checkout', root, commonDir }
       : { kind: 'not-checkout' }

@@ -1,4 +1,8 @@
-import { findGhApiEndpoint } from './gh-rate-limit-breaker'
+import {
+  findGhApiEndpoint,
+  GH_API_VALUE_FLAGS,
+  parseGhApiShortValueFlag
+} from './gh-rate-limit-breaker'
 
 const NON_IDEMPOTENT_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE'])
 // Write verbs cannot be safely retried after an uncertain response.
@@ -21,24 +25,19 @@ const NON_IDEMPOTENT_GH_VERBS = new Set([
   'develop'
 ])
 
-const GRAPHQL_MUTATION_KEYWORD = /(?:^|[\s}])mutation(?:\s|\(|{|$)/
+const GRAPHQL_MUTATION_KEYWORD = /(?:^|[\s,}])mutation(?:[\s,({@]|$)/
 
-function stripGraphQlComments(query: string): string {
-  return query.replace(/#[^\r\n]*/g, '')
+function stripGraphQlCommentsAndStrings(query: string): string {
+  // Replace strings and comments with spaces, honoring GraphQL \""" block-string escapes.
+  return query.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\r\n])*"|#[^\r\n]*/g, ' ')
 }
 
-function extractAttachedApiFieldValue(arg: string): { value: string; typed: boolean } | null {
+function extractLongApiFieldValue(arg: string): { value: string; typed: boolean } | null {
   if (arg.startsWith('--raw-field=')) {
     return { value: arg.slice('--raw-field='.length), typed: false }
   }
   if (arg.startsWith('--field=')) {
     return { value: arg.slice('--field='.length), typed: true }
-  }
-  if (arg.startsWith('-f') && arg.length > 2) {
-    return { value: arg.startsWith('-f=') ? arg.slice(3) : arg.slice(2), typed: false }
-  }
-  if (arg.startsWith('-F') && arg.length > 2) {
-    return { value: arg.startsWith('-F=') ? arg.slice(3) : arg.slice(2), typed: true }
   }
   return null
 }
@@ -61,13 +60,16 @@ export function argsLookIdempotent(args: string[]): boolean {
       return false
     }
     hasGraphQlQuery = true
-    const operation = stripGraphQlComments(rawQuery).toLowerCase()
+    const operation = stripGraphQlCommentsAndStrings(rawQuery).toLowerCase()
     return !GRAPHQL_MUTATION_KEYWORD.test(operation)
   }
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
-    if (a === '-X' || a === '--method') {
+    if (a === '--') {
+      break
+    }
+    if (a === '--method' || (args[0] !== 'api' && a === '-X')) {
       explicitMethodSeen = true
       const next = args[i + 1]
       if (typeof next === 'string' && NON_IDEMPOTENT_METHODS.has(next.toUpperCase())) {
@@ -84,14 +86,6 @@ export function argsLookIdempotent(args: string[]): boolean {
       }
       continue
     }
-    if (a.startsWith('-X') && a.length > 2) {
-      explicitMethodSeen = true
-      const value = a.startsWith('-X=') ? a.slice(3) : a.slice(2)
-      if (NON_IDEMPOTENT_METHODS.has(value.toUpperCase())) {
-        return false
-      }
-      continue
-    }
     if (a === '--input' || a.startsWith('--input=')) {
       hasInputBody = true
       if (a === '--input') {
@@ -100,24 +94,50 @@ export function argsLookIdempotent(args: string[]): boolean {
       continue
     }
     // `gh api` auto-POSTs when -f/-F/--field body fields are given without -X; track them.
-    if (a === '-f' || a === '-F' || a === '--field' || a === '--raw-field') {
+    if (a === '--field' || a === '--raw-field') {
       hasApiBodyField = true
       const next = args[i + 1]
       if (typeof next === 'string') {
-        if (!inspectFieldValue(next, a === '-F' || a === '--field')) {
+        if (!inspectFieldValue(next, a === '--field')) {
           return false
         }
         i++
       }
       continue
     }
-    const attached = extractAttachedApiFieldValue(a)
-    if (attached) {
+    const longField = extractLongApiFieldValue(a)
+    if (longField) {
       hasApiBodyField = true
-      if (!inspectFieldValue(attached.value, attached.typed)) {
+      if (!inspectFieldValue(longField.value, longField.typed)) {
         return false
       }
       continue
+    }
+    if (args[0] === 'api') {
+      const shortFlag = parseGhApiShortValueFlag(a)
+      if (shortFlag) {
+        const value = shortFlag.inlineValue !== undefined ? shortFlag.inlineValue : args[i + 1]
+        if (shortFlag.inlineValue === undefined) {
+          i++
+        }
+        if (shortFlag.flag === 'X') {
+          explicitMethodSeen = true
+          if (typeof value === 'string' && NON_IDEMPOTENT_METHODS.has(value.toUpperCase())) {
+            return false
+          }
+        } else if (shortFlag.flag === 'f' || shortFlag.flag === 'F') {
+          hasApiBodyField = true
+          if (typeof value === 'string' && !inspectFieldValue(value, shortFlag.flag === 'F')) {
+            return false
+          }
+        }
+        continue
+      }
+      // Skip values of other long value-taking `gh api` flags (e.g. `--jq -Xfoo`).
+      if (GH_API_VALUE_FLAGS.has(a)) {
+        i++
+        continue
+      }
     }
     // GraphQL mutations must not be retried after an uncertain response.
     if (a.startsWith('query=') && !inspectFieldValue(a, false)) {

@@ -19,6 +19,32 @@ function hasLargeBinding(parameters: SqliteBindings): boolean {
   return false
 }
 
+function isFinalizedStateError(error: unknown): boolean {
+  return Boolean(
+    error && typeof error === 'object' && 'code' in error && error.code === 'ERR_INVALID_STATE'
+  )
+}
+
+function safeCloseStatement(target: SqliteStatement | undefined): void {
+  try {
+    target?.close?.()
+  } catch (error) {
+    if (!isFinalizedStateError(error)) {
+      throw error
+    }
+  }
+}
+
+function safeReturnIterator(rows: IterableIterator<SqliteRow> | undefined): void {
+  try {
+    rows?.return?.()
+  } catch (error) {
+    if (!isFinalizedStateError(error)) {
+      throw error
+    }
+  }
+}
+
 export class NodeSqliteStatement implements SqliteStatement {
   private readonly integers: SqliteIntegerReader
 
@@ -55,12 +81,13 @@ export class NodeSqliteStatement implements SqliteStatement {
     let rows: SqliteRow[]
     let ephemeral: SqliteStatement | undefined
     try {
-      const statement = hasLargeBinding(parameters)
-        ? (ephemeral = this.prepareStatement())
-        : this.activeStatement()
+      const statement =
+        hasLargeBinding(parameters) || this.activeIterators > 0
+          ? (ephemeral = this.prepareStatement())
+          : this.activeStatement()
       rows = statement.all(...parameters)
     } finally {
-      ephemeral?.close?.()
+      safeCloseStatement(ephemeral)
       exitSyncCall(call, this.database, this.sql)
     }
     if (!this.integers.readBigInts) {
@@ -76,12 +103,13 @@ export class NodeSqliteStatement implements SqliteStatement {
     let row: SqliteRow | undefined
     let ephemeral: SqliteStatement | undefined
     try {
-      const statement = hasLargeBinding(parameters)
-        ? (ephemeral = this.prepareStatement())
-        : this.activeStatement()
+      const statement =
+        hasLargeBinding(parameters) || this.activeIterators > 0
+          ? (ephemeral = this.prepareStatement())
+          : this.activeStatement()
       row = statement.get(...parameters)
     } finally {
-      ephemeral?.close?.()
+      safeCloseStatement(ephemeral)
       exitSyncCall(call, this.database, this.sql)
     }
     return row === undefined ? undefined : this.integers.row(row)
@@ -91,12 +119,13 @@ export class NodeSqliteStatement implements SqliteStatement {
     const call = enterSyncCall(this.database, this.sql)
     let ephemeral: SqliteStatement | undefined
     try {
-      const statement = hasLargeBinding(parameters)
-        ? (ephemeral = this.prepareStatement())
-        : this.activeStatement()
+      const statement =
+        hasLargeBinding(parameters) || this.activeIterators > 0
+          ? (ephemeral = this.prepareStatement())
+          : this.activeStatement()
       return this.integers.result(statement.run(...parameters))
     } finally {
-      ephemeral?.close?.()
+      safeCloseStatement(ephemeral)
       exitSyncCall(call, this.database, this.sql)
     }
   }
@@ -107,9 +136,10 @@ export class NodeSqliteStatement implements SqliteStatement {
     let borrowed: SqliteStatement | undefined
     let finished = false
     try {
-      const statement = hasLargeBinding(parameters)
-        ? (ephemeral = this.prepareStatement())
-        : (borrowed = this.activeStatement())
+      const statement =
+        hasLargeBinding(parameters) || this.activeIterators > 0
+          ? (ephemeral = this.prepareStatement())
+          : (borrowed = this.activeStatement())
       if (borrowed) {
         this.activeIterators += 1
       }
@@ -134,18 +164,18 @@ export class NodeSqliteStatement implements SqliteStatement {
       try {
         // A consumer that stops early must still reset the statement, or its read snapshot stays pinned.
         if (!finished) {
-          rows?.return?.()
+          safeReturnIterator(rows)
         }
       } finally {
         rows = undefined
-        ephemeral?.close?.()
+        safeCloseStatement(ephemeral)
         if (borrowed) {
           this.activeIterators -= 1
           if (this.activeIterators === 0 && this.pendingClose) {
             const retired = this.pendingClose
             this.pendingClose = undefined
             for (const stmt of retired) {
-              stmt.close?.()
+              safeCloseStatement(stmt)
             }
           }
         }
@@ -162,12 +192,12 @@ export class NodeSqliteStatement implements SqliteStatement {
     const cached = this.statement
     this.statement = undefined
     if (force) {
-      cached?.close?.()
+      safeCloseStatement(cached)
       if (this.pendingClose) {
         const retired = this.pendingClose
         this.pendingClose = undefined
         for (const stmt of retired) {
-          stmt.close?.()
+          safeCloseStatement(stmt)
         }
       }
       return
@@ -180,6 +210,6 @@ export class NodeSqliteStatement implements SqliteStatement {
       ;(this.pendingClose ??= []).push(cached)
       return
     }
-    cached.close?.()
+    safeCloseStatement(cached)
   }
 }
