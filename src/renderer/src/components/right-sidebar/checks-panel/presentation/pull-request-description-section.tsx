@@ -122,7 +122,7 @@ export function PullRequestDescriptionSection(props: {
   const canEdit =
     open && descriptionState.status === 'loaded' && props.repo && props.pr && draft === null
   return (
-    <div className="border-t border-border px-4 py-1.5">
+    <div className="px-4">
       <div className="group/desc flex min-h-[34px] items-center justify-between gap-1">
         <button type="button" aria-expanded={open} onClick={toggleOpen} className={TOGGLE_CLS}>
           <span>{t('auto.components.PullRequestPage.778683ec84', 'Description')}</span>

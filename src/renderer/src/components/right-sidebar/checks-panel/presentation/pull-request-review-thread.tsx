@@ -1,14 +1,5 @@
 import React, { useState } from 'react'
-import {
-  Bot,
-  Check,
-  CircleCheck,
-  CircleX,
-  GitMerge,
-  GitPullRequest,
-  LoaderCircle,
-  Reply
-} from 'lucide-react'
+import { Bot, Check, LoaderCircle, Reply } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { CommentReactions } from '@/components/github/CommentReactions'
@@ -52,52 +43,6 @@ const FIELD =
 const LOC =
   'min-w-0 truncate rounded px-1 font-mono text-2xs text-muted-foreground hover:bg-accent/50 hover:text-foreground'
 const RAIL = 'ml-[9px] flex min-w-0 flex-col gap-1.5 border-l border-panel-border pl-4'
-
-export type ActivityEventIcon = 'ok' | 'bad' | 'run' | 'merged' | 'pr'
-export type ActivityEventEntry = {
-  type: 'event'
-  key: string
-  t: number
-  agent: boolean
-  ic: ActivityEventIcon
-  actor?: string | null
-  pre?: string
-  txt: string
-  code?: string | null
-  at?: string | null
-}
-const ICONS: Record<ActivityEventIcon, [typeof CircleCheck, string]> = {
-  ok: [CircleCheck, 'text-status-success'],
-  bad: [CircleX, 'text-destructive'],
-  run: [LoaderCircle, `text-status-warning-text ${SPIN}`],
-  merged: [GitMerge, 'text-purple-600 dark:text-purple-400'],
-  pr: [GitPullRequest, 'text-muted-foreground/70']
-}
-
-export function ActivityEventRow(p: { e: ActivityEventEntry; now: number }): React.JSX.Element {
-  const t = useTranslate()
-  const { e, now } = p
-  const [Icon, tone] = ICONS[e.ic]
-  return (
-    <div className="flex min-w-0 items-start gap-2 text-xs leading-[1.45] text-muted-foreground">
-      <span className="flex size-[18px] shrink-0 items-center justify-center">
-        <Icon className={cn('size-3.5', tone)} />
-      </span>
-      <div className="min-w-0 flex-1 break-words">
-        {e.pre && `${e.pre} `}
-        {e.actor && <span className="font-medium text-foreground">{e.actor}</span>}
-        {e.txt && `${e.actor ? ' ' : ''}${e.txt}`}
-        {/* A branch name reads as part of the sentence, in its face. */}
-        {e.code && ` ${e.code}`}
-        {e.at && (
-          <span className="ml-1.5 whitespace-nowrap text-2xs tabular-nums text-muted-foreground/70">
-            {formatPrCommentRelativeTime(e.at, now, t)}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
 
 export const groupComments = (g: PRCommentGroup): PRComment[] =>
   g.kind === 'thread' ? [g.root, ...g.replies] : [g.comment]

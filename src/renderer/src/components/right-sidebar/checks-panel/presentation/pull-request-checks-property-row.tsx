@@ -12,7 +12,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useNow } from '@/lib/window-activity/use-now'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -20,7 +21,7 @@ import { appStoreActions } from '@/store/actions'
 import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
-import { CheckRunTime } from './check-run-time'
+import { checkRunDurationMs, formatElapsed, formatRunDuration } from './check-run-time'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -30,7 +31,8 @@ const SPIN = 'animate-spin motion-reduce:animate-none'
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const VISIBLE_ROWS = 8
 const ROW_CLS = '-mx-1.5 flex h-6 items-center gap-1.5 rounded-md px-1.5 hover:bg-accent/60'
-const EXT_BTN = `inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground can-hover:opacity-0 group-hover/chk:opacity-100 focus-visible:opacity-100 ${FOCUS}`
+const EXT_BTN = `inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground ${FOCUS}`
+const EXT_HOVER_ONLY = 'can-hover:opacity-0 group-hover/chk:opacity-100 focus-visible:opacity-100'
 const isFail = (c: PRCheckDetail) =>
   classifyCheckOutcome(c) === 'failed' && c.conclusion?.toLowerCase() !== 'cancelled'
 
@@ -50,6 +52,66 @@ function checkRank(c: PRCheckDetail): number {
       : conclusion === 'success'
         ? 5
         : 6
+}
+
+/** Status word and native-title copy per rank; passed rows carry no word. */
+function checkStatus(
+  check: PRCheckDetail,
+  rank: number,
+  nowMs: number,
+  t: Translate,
+  intlLocale: string
+): { word: string | null; title: string | undefined } {
+  const ran = checkRunDurationMs(check)
+  const dur = ran !== null && ran >= 1000 ? formatRunDuration(ran, intlLocale) : null
+  const startedMs = check.startedAt ? Date.parse(check.startedAt) : Number.NaN
+  const elapsed = Number.isFinite(startedMs) ? formatElapsed(nowMs - startedMs, intlLocale) : null
+  // GitLab's allowed failures report neutral too; they did run, so they are not "skipped".
+  const [word, timed] =
+    rank === 0
+      ? [
+          t('pullRequestSidebar.checkFailed', 'Failed'),
+          dur &&
+            t('pullRequestSidebar.checkFailedAfter', 'Failed after {{duration}}', { duration: dur })
+        ]
+      : rank === 1
+        ? [
+            t('pullRequestSidebar.checkRunning', 'Running'),
+            elapsed &&
+              t('pullRequestSidebar.checkRunningFor', 'Running for {{duration}}', {
+                duration: elapsed
+              })
+          ]
+        : rank === 2
+          ? [t('pullRequestSidebar.queued', 'Queued'), null]
+          : rank === 3
+            ? [
+                t('pullRequestSidebar.checkCancelled', 'Cancelled'),
+                dur &&
+                  t('pullRequestSidebar.checkCancelledAfter', 'Cancelled after {{duration}}', {
+                    duration: dur
+                  })
+              ]
+            : rank === 4 && !check.gitlabAllowedFailure
+              ? [t('pullRequestSidebar.checkSkipped', 'Skipped'), null]
+              : rank === 5
+                ? [
+                    null,
+                    dur &&
+                      t('pullRequestSidebar.checkPassedIn', 'Passed in {{duration}}', {
+                        duration: dur
+                      })
+                  ]
+                : [null, null]
+  const commit = check.notLatestCommitSha
+    ? t(
+        'auto.components.right.sidebar.checks.panel.runTime.notLatestCommitDetail',
+        'Ran on commit {{sha}}, not the latest commit',
+        { sha: check.notLatestCommitSha.slice(0, 8) }
+      )
+    : null
+  const lines = [timed, commit].filter(Boolean)
+  return { word, title: lines.length ? lines.join('\n') : undefined }
 }
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
@@ -77,6 +139,12 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
     initialChecksExpanded: false
   })
   const { rows, detailsByCheckKey, requestCheckDetails, resolvedWorktreeId } = list
+  const intlLocale = useIntlLocale()
+  // Only a running check's title ages, so the clock runs only while one is listed.
+  const nowMs = useNow(
+    30_000,
+    rows.some((r) => r.check.status === 'in_progress')
+  )
   const openEditor = (row: (typeof rows)[number]) => {
     if (!resolvedWorktreeId) {
       return
@@ -228,12 +296,14 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
           {shown.map((row) => {
             const k = checkPresentationKey(row.check)
             const RIcon = CHECK_ICON[k] ?? CircleDashed
+            const failedRow = isFail(row.check)
+            const status = checkStatus(row.check, checkRank(row.check), nowMs, t, intlLocale)
             const onRow = (e: React.MouseEvent) =>
               row.key === '__pipeline__'
                 ? row.check.url && openAppHttpLink(row.check.url, { event: e })
                 : openEditor(row)
             return (
-              <div key={row.key} className={cn('group/chk', ROW_CLS)}>
+              <div key={row.key} title={status.title} className={cn('group/chk', ROW_CLS)}>
                 <button
                   type="button"
                   className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left ${FOCUS}`}
@@ -249,18 +319,27 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
                   <span
                     className={cn(
                       'min-w-0 flex-1 truncate text-foreground',
-                      isFail(row.check) && 'font-medium'
+                      failedRow && 'font-medium'
                     )}
                   >
                     {row.check.name}
                   </span>
-                  <CheckRunTime check={row.check} variant="grid" />
+                  {status.word && (
+                    <span
+                      className={cn(
+                        'shrink-0 text-right',
+                        failedRow ? CHECK_COLOR[k] : 'text-muted-foreground'
+                      )}
+                    >
+                      {status.word}
+                    </span>
+                  )}
                 </button>
                 {row.check.url ? (
                   <button
                     type="button"
                     aria-label={openLbl}
-                    className={EXT_BTN}
+                    className={cn(EXT_BTN, !failedRow && EXT_HOVER_ONLY)}
                     onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
                   >
                     <ExternalLink className="size-3" />

@@ -29,13 +29,12 @@ import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { usePRCommentsListSelection } from '../comments/pr-comments-list-selection'
 import type { PRCommentsListProps } from '../comments/use-comments-list-state'
+import { groupComments, ReviewCommentThread } from './pull-request-review-thread'
 import {
   ActivityEventRow,
-  groupComments,
-  ReviewCommentThread,
   type ActivityEventEntry as Ev,
   type ActivityEventIcon as IconKey
-} from './pull-request-review-thread'
+} from './pull-request-activity-event-row'
 
 type Filter = 'all' | 'comments' | 'agents'
 type Entry = Ev | { type: 'thread'; key: string; t: number; agent: boolean; group: PRCommentGroup }
@@ -262,7 +261,7 @@ export function PullRequestActivitySection(
     Boolean(p.commentsError && comments.length === 0) ||
     (filter === 'comments' && p.commentsRead === false)
   return (
-    <div className="flex min-w-0 flex-col gap-2.5 border-t border-border px-4 pb-4 pt-3">
+    <div className="flex min-w-0 flex-col gap-2.5 px-4">
       <div className="flex min-h-6 items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
           {t('auto.components.GitHubItemDialog.timeline.activity', 'Activity')}

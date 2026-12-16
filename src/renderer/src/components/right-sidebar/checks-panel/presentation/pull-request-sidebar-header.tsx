@@ -162,7 +162,7 @@ export function PullRequestSidebarHeader(props: {
     hint ? `${openLabel}. ${hint}` : openLabel
   ].join(' · ')
   return (
-    <div className="relative flex flex-col px-4 pt-1 pb-[14px]">
+    <div className="relative flex flex-col px-4 pt-1">
       <HeaderActionProbe
         onProbe={onProbe}
         icon={<Sparkles className="size-3.5" />}
@@ -295,11 +295,11 @@ export function PullRequestSidebarHeader(props: {
         </DropdownMenu>
       </div>
       {model.editingTitle ? (
-        <div className="mt-1.5 flex items-center gap-1">
+        <div className="-mx-1 mt-1.5 flex items-center gap-1">
           <ImeInput
             ref={titleInputRef}
             aria-label={editTitleLabel}
-            className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[13px] font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
+            className="min-w-0 flex-1 rounded-md border border-border bg-background px-[3px] py-px text-lg font-semibold leading-snug text-foreground outline-none focus:ring-1 focus:ring-ring"
             value={model.titleDraft}
             onChange={(e) => model.setTitleDraft(e.target.value)}
             onKeyDown={model.handleTitleKeyDown}
@@ -333,10 +333,10 @@ export function PullRequestSidebarHeader(props: {
           title={editTitleLabel}
           onClick={model.handleStartEdit}
         >
-          <span className="min-w-0 flex-1 break-words text-[15.5px] font-semibold leading-[1.32] tracking-[-0.015em] text-foreground">
+          <span className="min-w-0 flex-1 break-words text-lg font-semibold leading-snug text-foreground">
             {review.title}
           </span>
-          <Pencil className="mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
+          <Pencil className="mt-1.5 size-3 shrink-0 text-muted-foreground/70 transition-opacity can-hover:opacity-0 group-hover/title:opacity-100" />
         </button>
       )}
       {(props.author || ageText) && (

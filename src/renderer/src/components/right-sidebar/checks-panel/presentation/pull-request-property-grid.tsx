@@ -18,7 +18,7 @@ export function PropertyGrid({ children }: { children: React.ReactNode }): React
   return (
     <GridContext.Provider value={grid}>
       <TooltipProvider>
-        <div ref={setGrid} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 px-4 py-2">
+        <div ref={setGrid} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 px-4">
           {children}
         </div>
       </TooltipProvider>

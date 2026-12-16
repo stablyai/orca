@@ -35613,6 +35613,14 @@
     "searchLabels": "Search labels",
     "reviewersSaveFailed": "Couldn't update reviewers",
     "reviewerTeam": "Team",
-    "reviewerLocked": "{{value0}} already reviewed"
+    "reviewerLocked": "{{value0}} already reviewed",
+    "checkFailed": "Failed",
+    "checkRunning": "Running",
+    "checkCancelled": "Cancelled",
+    "checkSkipped": "Skipped",
+    "checkFailedAfter": "Failed after {{duration}}",
+    "checkRunningFor": "Running for {{duration}}",
+    "checkCancelledAfter": "Cancelled after {{duration}}",
+    "checkPassedIn": "Passed in {{duration}}"
   }
 }
