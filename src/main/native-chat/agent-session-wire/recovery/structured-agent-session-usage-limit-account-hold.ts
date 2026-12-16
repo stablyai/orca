@@ -209,8 +209,10 @@ export class UsageLimitAccountHolds {
       this.scopes.delete(id)
       this.bindings.delete(id)
       this.relaunched.forget(id)
-      // A new pin reads another account: the old account's move and hold no longer apply.
-      if (binding && claudeChatPin(host.store.getRecord(id)) !== binding.pin) {
+      // A new pin reads another account: the old account's move and hold no longer apply. The
+      // hold's own pin decides, not the binding's: an abandoned pass may name a pin left since.
+      const pin = claudeChatPin(host.store.getRecord(id))
+      if (this.holdPins.has(id) && this.holdPins.get(id) !== pin) {
         this.movedSince.delete(id)
         this.holds.delete(id)
       }

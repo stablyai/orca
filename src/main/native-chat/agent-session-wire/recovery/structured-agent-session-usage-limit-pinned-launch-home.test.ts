@@ -76,7 +76,13 @@ const SPENT_UNTIL = SWITCHED + 3_600_000
 /** A bot chat pinned to B, whose spent account lives in another home than the launch that hit the
  *  limit; C's account has no reading source yet. */
 function pinnedToSpentB() {
-  const state = { pin: 'bot-b', witness: 'same-selection', launch: HOST }
+  const state: {
+    pin: string
+    witness: string
+    launch: LegacyAgentSessionAccountHome
+    /** Holds the launch-home read open while set. */
+    gate?: Promise<void>
+  } = { pin: 'bot-b', witness: 'same-selection', launch: HOST }
   installClaudeAccountPins((ws) => (ws === 'bot-home' ? state.pin : null))
   const record = {
     provider: 'claude',
@@ -101,7 +107,10 @@ function pinnedToSpentB() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
   const host = {
     store: { getRecord: () => record },
-    launchAccountHome: async () => state.launch,
+    launchAccountHome: async () => {
+      await state.gate
+      return state.launch
+    },
     usageLimitAutoContinue: {
       accountWitness: () => state.witness,
       accountUsage: async () =>
@@ -151,4 +160,22 @@ it("drops the old pin's quota hold after a selection change already dropped its 
   // Then the pin moves to C, whose account has no reading: B's reset must not hold C's send.
   await attributedUnderC(chat)
   expect(chat.holds.verdict('bot', moved, SWITCHED + 40_000).resetsAt).toBe(SWITCHED)
+})
+
+it("keeps the current pin's quota hold when an attribution under another pin is abandoned", async () => {
+  const chat = pinnedToSpentB()
+  const moved = await heldOnSpentB(chat)
+  // A pass starts under C, and the pin is back on B before that pass's lookup returns.
+  let open = (): void => {}
+  chat.state.gate = new Promise<void>((done) => {
+    open = done
+  })
+  chat.state.pin = 'bot-c'
+  chat.holds.beginPass(SWITCHED + 30_000)
+  const abandoned = chat.holds.attribute('bot', chat.host, CUT, SWITCHED + 30_000)
+  chat.state.pin = 'bot-b'
+  open()
+  await abandoned
+  // B's spent account still holds the chat: the pass under C never applied.
+  expect(chat.holds.verdict('bot', moved, SWITCHED + 40_000).resetsAt).toBe(SPENT_UNTIL)
 })
