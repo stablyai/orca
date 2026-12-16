@@ -9,7 +9,7 @@ export type DictationQueuedSendKind = 'chat' | 'terminal'
 
 type QueuedSend = (stillQueued: () => boolean) => void | Promise<void>
 
-type ComposerSendQueue = (root: HTMLElement, send: () => void) => boolean
+type ComposerSendQueue = (root: HTMLElement, draftScope: string | null, send: () => void) => boolean
 let composerSendQueue: ComposerSendQueue | null = null
 
 /**
@@ -18,7 +18,8 @@ let composerSendQueue: ComposerSendQueue | null = null
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
-  sendMessage: (intent?: Intent) => void
+  sendMessage: (intent?: Intent) => void,
+  draftScope?: string | null
 ): (intent?: Intent) => void {
   const pendingRef = useRef<{ intent?: Intent } | null>(null)
   const [landedTick, setLandedTick] = useState(0)
@@ -36,7 +37,9 @@ export function useSendAfterDictation<Intent>(
       pendingRef.current = { intent }
       setLandedTick((tick) => tick + 1)
     }
-    if (!root.current || !composerSendQueue?.(root.current, queue)) {
+    const element = root.current
+    const scope = draftScope ?? element?.dataset.nativeChatComposerScope ?? null
+    if (!element || !composerSendQueue?.(element, scope, queue)) {
       sendMessage(intent)
     }
   }
@@ -75,9 +78,14 @@ export function useDictationQueuedSend(
   )
 
   useEffect(() => {
-    composerSendQueue = (root, send) => {
+    composerSendQueue = (root, draftScope, send) => {
       const target = keptRef.current?.target
-      return target?.kind === 'composer' && target.root === root && queue('chat', send)
+      return (
+        target?.kind === 'composer' &&
+        target.root === root &&
+        (target.draftScope ?? root.dataset.nativeChatComposerScope ?? null) === draftScope &&
+        queue('chat', send)
+      )
     }
     return () => {
       composerSendQueue = null
