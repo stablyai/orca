@@ -49,6 +49,7 @@ export function botChatJournal(
       const { snapshot } = await journal.operationWindow({
         latestTurns: 1,
         anchorsOnly: true,
+        indexedOnly: true,
         withoutTurnAhead: true,
         withoutToolOutput: true,
         withoutReasoning: true

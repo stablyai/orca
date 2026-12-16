@@ -72,8 +72,8 @@ function peerTurnRows(
   return rows.filter(
     (item) =>
       (peer.scannedThrough === null || item.sequence > peer.scannedThrough) &&
-      (item.turnScope
-        ? item.turnScope.kind === 'turn' && item.turnScope.turnItemId === latest.itemId
+      (item.turnScope?.kind === 'turn'
+        ? item.turnScope.turnItemId === latest.itemId
         : item.sequence >= latest.sequence)
   )
 }
@@ -98,7 +98,7 @@ async function memoryWriter(
     return ''
   }
   const writers: string[] = []
-  if (windowEdited && wroteMemoryFacts(ownRows, folder, change)) {
+  if (windowEdited && wroteMemoryFacts(ownRows, folder, change, before)) {
     writers.push(sessionId)
   }
   const peerRowsList = await Promise.all(
@@ -106,7 +106,7 @@ async function memoryWriter(
   )
   for (const [index, peer] of peers.entries()) {
     const turnItems = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
-    if (wroteMemoryFacts(turnItems, folder, change)) {
+    if (wroteMemoryFacts(turnItems, folder, change, before)) {
       writers.push(peer.sessionId)
     }
   }
@@ -235,7 +235,7 @@ export function endBotTurnMemory(
           (writer === sessionId &&
             receiptAtStart !== null &&
             onlyBotMemoryFactsChanged(start, tagged.text) &&
-            wroteMemoryFacts(ownRows, entry.folder, botMemoryChange(start, tagged.text))))
+            wroteMemoryFacts(ownRows, entry.folder, botMemoryChange(start, tagged.text), start)))
       const now = given.get(sessionId) ?? entry
       const ownMemory =
         knownWrite &&

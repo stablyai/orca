@@ -60,6 +60,9 @@ function storedMarker(payload: AgentJournalBoundedPayload | undefined): StoredMa
         truncated: stored.truncated,
         ...('jsonBytes' in stored && typeof stored.jsonBytes === 'number'
           ? { jsonBytes: stored.jsonBytes }
+          : {}),
+        ...('landedPatch' in stored && stored.landedPatch === true
+          ? { landedPatch: true as const }
           : {})
       }
     : null

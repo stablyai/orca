@@ -1,7 +1,11 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
 import { resolve, win32 } from 'node:path'
-import { botMemoryLineKey, type BotMemoryChange } from '../../shared/bot-memory-lines'
+import {
+  botMemoryFactKeys,
+  botMemoryLineKey,
+  type BotMemoryChange
+} from '../../shared/bot-memory-lines'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -13,6 +17,7 @@ import {
 } from '../../shared/bots/bot-memory-source'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
 import { comparableLocalPath } from '../filesystem/comparable-local-path'
+import { companionDiffCallIdForItemId } from '../../shared/native-chat/tools/native-chat-companion-diff'
 import { editFilesFromToolPair } from '../../shared/native-chat/tools/native-chat-edit-normalize'
 import { editFilesFromPatchText } from '../../shared/native-chat/tools/native-chat-edit-patch-files'
 
@@ -75,9 +80,9 @@ function landedEditFiles(body: AgentJournalItemBody) {
 }
 
 /** A whole-file write lists every line it kept as added: with no before image, only a file it
- *  created shows which lines it added. */
-function wholeFileRewrite(input: unknown, changeKind: string): boolean {
-  if (changeKind === 'added' || typeof input !== 'object' || input === null) {
+ *  created when the record had no facts shows which lines it added. */
+function wholeFileRewrite(input: unknown, changeKind: string, hadFacts: boolean): boolean {
+  if ((!hadFacts && changeKind === 'added') || typeof input !== 'object' || input === null) {
     return false
   }
   const fields = input as Record<string, unknown>
@@ -88,13 +93,16 @@ function wholeFileRewrite(input: unknown, changeKind: string): boolean {
   )
 }
 
-/** A replacement diff with no context or deletions lacks a before image unless it created the file. */
-function wholeFileDiffRewrite(file: {
-  changeKind: string
-  lines: readonly { kind: string }[]
-}): boolean {
+/** A replacement diff with no context or deletions lacks a before image unless it created an empty file. */
+function wholeFileDiffRewrite(
+  file: {
+    changeKind: string
+    lines: readonly { kind: string }[]
+  },
+  hadFacts: boolean
+): boolean {
   return (
-    file.changeKind !== 'added' &&
+    (hadFacts || file.changeKind !== 'added') &&
     file.lines.length > 0 &&
     !file.lines.some((line) => line.kind === 'context' || line.kind === 'del')
   )
@@ -104,21 +112,37 @@ function wholeFileDiffRewrite(file: {
 export function wroteMemoryFacts(
   turn: readonly AgentJournalRenderItem[],
   folder: string,
-  change: BotMemoryChange
+  change: BotMemoryChange,
+  before = ''
 ): boolean {
   if (change.removed.length || !change.added.length) {
     return false
   }
-  const added = new Set<string>()
+  const hadFacts = before !== '' && botMemoryFactKeys(before).size > 0
+  // ACP emits companion diff rows before a tool call finishes; require the owning call to complete.
+  const uncompletedCalls = new Set<string>()
   for (const { body } of turn) {
+    if (body.kind === 'tool-call' && body.callId !== undefined && body.state !== 'completed') {
+      uncompletedCalls.add(body.callId)
+    }
+  }
+  const added = new Set<string>()
+  for (const item of turn) {
+    const { body } = item
+    if (body.kind === 'diff') {
+      const owner = companionDiffCallIdForItemId(item.itemId)
+      if (owner !== null && uncompletedCalls.has(owner)) {
+        continue
+      }
+    }
     const isDiff = body.kind === 'diff' || (body.kind === 'tool-call' && body.name === 'Diff')
     for (const file of landedEditFiles(body) ?? []) {
       if (
         file.truncated ||
         !sameHomeFile(folder, file.path, 'MEMORY.md') ||
         (isDiff
-          ? wholeFileDiffRewrite(file)
-          : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind))
+          ? wholeFileDiffRewrite(file, hadFacts)
+          : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind, hadFacts))
       ) {
         continue
       }
