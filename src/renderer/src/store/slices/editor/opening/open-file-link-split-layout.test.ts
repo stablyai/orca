@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { workspaceLayoutModelFromPublished } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { _resetLayoutFramePositionForTests } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { _resetPendingTabsForTests } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -122,24 +123,43 @@ describe('file link split open layout invariants', () => {
     await layoutApplyTestTransport.settle()
   })
 
-  async function bootWorkspace(mode: 'paired' | 'local') {
+  async function bootWorkspace(mode: 'paired' | 'local' | 'twin') {
     const worktreeId = mode === 'paired' ? WT : LOCAL_WT
     const repoPath = mode === 'paired' ? '/srv/repo' : '/local/repo'
+    const baseRepo = {
+      id: REPO_ID,
+      path: repoPath,
+      displayName: 'repo',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
     store.setState({
       activeWorktreeId: worktreeId,
-      ...(mode === 'local' ? { groupsByWorktree: { [worktreeId]: [] } } : {}),
-      repos: [
-        { id: REPO_ID, path: repoPath, displayName: 'repo', badgeColor: '#000000', addedAt: 0 }
-      ],
+      ...(mode !== 'paired' ? { groupsByWorktree: { [worktreeId]: [] } } : {}),
+      repos:
+        mode === 'twin'
+          ? [
+              { ...baseRepo, executionHostId: 'local' },
+              { ...baseRepo, connectionId: 'box', executionHostId: 'ssh:box' }
+            ]
+          : [baseRepo],
       worktreesByRepo: {
-        [REPO_ID]: [
-          makeWorktree({
-            id: worktreeId,
-            repoId: REPO_ID,
-            path: repoPath,
-            ...(mode === 'paired' ? { hostId: HOST_ID, runtimeOwnerEnvironmentId: ENV_ID } : {})
-          })
-        ]
+        [REPO_ID]:
+          mode === 'twin'
+            ? [
+                makeWorktree({ id: worktreeId, repoId: REPO_ID, path: repoPath, hostId: 'local' }),
+                makeWorktree({ id: worktreeId, repoId: REPO_ID, path: repoPath, hostId: 'ssh:box' })
+              ]
+            : [
+                makeWorktree({
+                  id: worktreeId,
+                  repoId: REPO_ID,
+                  path: repoPath,
+                  ...(mode === 'paired'
+                    ? { hostId: HOST_ID, runtimeOwnerEnvironmentId: ENV_ID }
+                    : {})
+                })
+              ]
       }
     })
     layoutApplyTestTransport.useMainModel(
@@ -196,31 +216,31 @@ describe('file link split open layout invariants', () => {
         intent,
         onShown
       )
-    return { worktreeId, repoPath, intent, emptyGroups, openLink }
+    const openMarkdownLink = (relativePath: string) =>
+      store.getState().openMarkdownPreview(
+        {
+          filePath: `${repoPath}/${relativePath}`,
+          relativePath,
+          worktreeId,
+          language: 'markdown',
+          runtimeEnvironmentId: mode === 'paired' ? ENV_ID : null
+        },
+        { linkIntent: intent }
+      )
+    return { worktreeId, repoPath, intent, emptyGroups, openLink, openMarkdownLink }
   }
 
   it.each(['file', 'markdown-preview'] as const)(
     'never draws an empty group for a %s link on a paired host without layout.emptyGroups.v1 and keeps the new pane filled across frames',
     async (kind) => {
-      const { repoPath, intent, emptyGroups, openLink } = await bootWorkspace('paired')
+      const { emptyGroups, openLink, openMarkdownLink } = await bootWorkspace('paired')
       layoutApplyTestTransport.answerWith('pending')
       const shown: (EditorOpenResult | null)[] = []
 
       if (kind === 'file') {
         openLink('src/app.ts', (result) => shown.push(result))
       } else {
-        expect(
-          store.getState().openMarkdownPreview(
-            {
-              filePath: `${repoPath}/docs/guide.md`,
-              relativePath: 'docs/guide.md',
-              worktreeId: WT,
-              language: 'markdown',
-              runtimeEnvironmentId: ENV_ID
-            },
-            { linkIntent: intent }
-          )
-        ).toBe(true)
+        expect(openMarkdownLink('docs/guide.md')).toBe(true)
       }
 
       // Before the host answers, no split group is created in the window.
@@ -266,27 +286,36 @@ describe('file link split open layout invariants', () => {
     }
   )
 
-  it('leaves layout unchanged and cleans up openFiles when the host refuses the split open', async () => {
-    const { emptyGroups, openLink } = await bootWorkspace('paired')
-    layoutApplyTestTransport.answerWith({ refuse: 'group_not_found' })
-    const shown: (EditorOpenResult | null)[] = []
+  it.each(['file', 'markdown-preview'] as const)(
+    'leaves layout unchanged and cleans up openFiles when the host refuses a %s split open',
+    async (kind) => {
+      const { emptyGroups, openLink, openMarkdownLink } = await bootWorkspace('paired')
+      layoutApplyTestTransport.answerWith({ refuse: 'group_not_found' })
+      const shown: (EditorOpenResult | null)[] = []
 
-    const groupsBefore = store.getState().groupsByWorktree[WT]
-    const layoutBefore = store.getState().layoutByWorktree[WT]
-    const activeGroupBefore = store.getState().activeGroupIdByWorktree[WT]
-    const tabsBefore = store.getState().unifiedTabsByWorktree[WT]
+      const groupsBefore = store.getState().groupsByWorktree[WT]
+      const layoutBefore = store.getState().layoutByWorktree[WT]
+      const activeGroupBefore = store.getState().activeGroupIdByWorktree[WT]
+      const tabsBefore = store.getState().unifiedTabsByWorktree[WT]
 
-    openLink('src/app.ts', (result) => shown.push(result))
-    await layoutApplyTestTransport.settle()
+      if (kind === 'file') {
+        openLink('src/app.ts', (result) => shown.push(result))
+      } else {
+        expect(openMarkdownLink('docs/guide.md')).toBe(true)
+      }
+      await layoutApplyTestTransport.settle()
 
-    expect(store.getState().groupsByWorktree[WT]).toEqual(groupsBefore)
-    expect(store.getState().layoutByWorktree[WT]).toEqual(layoutBefore)
-    expect(store.getState().activeGroupIdByWorktree[WT]).toBe(activeGroupBefore)
-    expect(store.getState().unifiedTabsByWorktree[WT]).toEqual(tabsBefore)
-    expect(store.getState().openFiles).toEqual([])
-    expect(shown).toEqual([null])
-    expect(emptyGroups).toEqual([])
-  })
+      expect(store.getState().groupsByWorktree[WT]).toEqual(groupsBefore)
+      expect(store.getState().layoutByWorktree[WT]).toEqual(layoutBefore)
+      expect(store.getState().activeGroupIdByWorktree[WT]).toBe(activeGroupBefore)
+      expect(store.getState().unifiedTabsByWorktree[WT]).toEqual(tabsBefore)
+      expect(store.getState().openFiles).toEqual([])
+      if (kind === 'file') {
+        expect(shown).toEqual([null])
+      }
+      expect(emptyGroups).toEqual([])
+    }
+  )
 
   it('reuses the pending split group when two links open before the layout owner answers', async () => {
     const { emptyGroups, openLink } = await bootWorkspace('paired')
@@ -348,6 +377,47 @@ describe('file link split open layout invariants', () => {
         viewStateId: sent[0]!.tabId,
         groupId: newGroupId
       }
+    ])
+    expect(emptyGroups).toEqual([])
+  })
+
+  it('reuses the pending split group on the twin asToday path when links open inside the round trip', async () => {
+    const { emptyGroups, openLink } = await bootWorkspace('twin')
+    expect(refusalActsAsToday(store.getState(), LOCAL_WT, 'host_not_owned')).toBe(true)
+    layoutApplyTestTransport.answerWith('pending')
+    const shown: (EditorOpenResult | null)[] = []
+
+    const firstProposed = openLink('src/app.ts', (result) => shown.push(result))
+    openLink('src/app.ts', (result) => shown.push(result))
+    openLink('src/other.ts', (result) => shown.push(result))
+
+    const sent = layoutApplyTestTransport.sentOfType('openEditorTab')
+    expect(sent).toHaveLength(3)
+    const sharedGroupId = sent[0]!.groupId!
+    expect(firstProposed).toMatchObject({ groupId: sharedGroupId })
+    expect(sent.map((cmd) => cmd.groupId)).toEqual([sharedGroupId, sharedGroupId, sharedGroupId])
+    expect(store.getState().groupsByWorktree[LOCAL_WT]?.map((g) => g.id)).toEqual([GROUP_1])
+
+    layoutApplyTestTransport.answerWith({ refuse: 'host_not_owned' })
+    layoutApplyTestTransport.answerPending()
+    await layoutApplyTestTransport.settle()
+
+    const groups = store.getState().groupsByWorktree[LOCAL_WT] ?? []
+    expect(groups.map((g) => g.id)).toEqual([GROUP_1, sharedGroupId])
+    expect(groups.find((g) => g.id === sharedGroupId)?.tabOrder).toEqual([
+      sent[0]!.tabId,
+      sent[2]!.tabId
+    ])
+    expect(store.getState().activeGroupIdByWorktree[LOCAL_WT]).toBe(sharedGroupId)
+    expect(shown.map((entry) => entry?.groupId)).toEqual([
+      sharedGroupId,
+      sharedGroupId,
+      sharedGroupId
+    ])
+    expect(shown.map((entry) => entry?.viewStateId)).toEqual([
+      sent[0]!.tabId,
+      sent[0]!.tabId,
+      sent[2]!.tabId
     ])
     expect(emptyGroups).toEqual([])
   })

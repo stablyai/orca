@@ -45,29 +45,35 @@ export function openWorkspaceEditorItem(
   const resolvedGroupId = split
     ? undefined
     : resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
-  if (resolvedGroupId) {
-    const existing = state.findTabForEntityInGroup?.(
-      worktreeId,
-      resolvedGroupId,
-      fileId,
-      contentType
-    )
-    if (existing) {
+  const reuseInGroup = (groupId: string, notifyLayoutOwner: boolean): Tab | null => {
+    const existing = state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, contentType)
+    if (!existing) {
+      return null
+    }
+    if (notifyLayoutOwner) {
       // An open that rewrote the tab's file record or view reaches main.
-
       sendReusedEditorTabToLayoutOwner(state, existing)
-
-      if (selection !== 'none') {
-        // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
-        state.activateTab?.(existing.id, {
-          preservePreview: isPreview,
-          ...(selection === 'background' ? { recordFocus: false } : {})
-        })
-      }
+    }
+    if (selection !== 'none') {
+      // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
+      state.activateTab?.(existing.id, {
+        preservePreview: isPreview,
+        ...(selection === 'background' ? { recordFocus: false } : {})
+      })
+    }
+    return existing
+  }
+  if (resolvedGroupId) {
+    const existing = reuseInGroup(resolvedGroupId, true)
+    if (existing) {
       return existing.id
     }
   }
-  const drawHere = (id?: string): Tab | undefined => {
+  const drawHere = (id?: string, splitGroupId?: string): Tab | undefined => {
+    const existing = splitGroupId ? reuseInGroup(splitGroupId, false) : null
+    if (existing) {
+      return existing
+    }
     const file = isEditorTabContentType(contentType)
       ? state.openFiles.find((entry) => entry.id === fileId)
       : undefined
@@ -80,7 +86,11 @@ export function openWorkspaceEditorItem(
       ...(file?.worktreeId === worktreeId
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
-      ...(split ? { split } : resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
+      ...(split
+        ? { split: splitGroupId ? { ...split, groupId: splitGroupId } : split }
+        : resolvedGroupId
+          ? { targetGroupId: resolvedGroupId }
+          : {}),
       ...(selection === 'none' ? { activate: false } : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })

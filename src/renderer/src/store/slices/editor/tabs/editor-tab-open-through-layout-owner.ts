@@ -40,7 +40,7 @@ type EditorTabOpen = {
   selection: EditorTabSelection
   index?: number
   /** Today's draw, for a twin main may route to a paired server. */
-  drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
+  drawHere: (tabId: string, splitGroupId?: string) => Pick<Tab, 'id'> | undefined
 }
 
 /** What lets a reload or a second client rebuild the tab: an edit file's record, any view. */
@@ -117,7 +117,11 @@ export function openEditorTabThroughLayoutOwner(
     // Main stamps the tab's time (ledger L186); the frame draws it.
     ...(open.isPreview ? { preview: true } : {})
   }
-  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  const settle = beginPendingTab(tabId, worktreeId, fileId, {
+    kind: 'open',
+    groupId,
+    ...(splitPlacement ? { split: true } : {})
+  })
   const show = (shownId: string): void => {
     if (!isPendingTab(tabId)) {
       return
@@ -142,7 +146,7 @@ export function openEditorTabThroughLayoutOwner(
       }
       let shownId: string | null = null
       try {
-        shownId = open.drawHere(tabId)?.id ?? null
+        shownId = open.drawHere(tabId, splitPlacement ? groupId : undefined)?.id ?? null
       } finally {
         settle(shownId)
       }

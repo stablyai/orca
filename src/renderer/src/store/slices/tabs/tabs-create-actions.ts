@@ -31,14 +31,16 @@ export function createTabsCreateActions(
   return {
     createUnifiedTab: (worktreeId, contentType, init) => {
       const id = init?.id ?? createBrowserUuid()
-      const splitGroupId = init?.split ? createBrowserUuid() : undefined
+      const splitGroupId = init?.split ? (init.split.groupId ?? createBrowserUuid()) : undefined
       let replacedEditorId: string | undefined
+      let createdSplit = false
       let created!: Tab
       set((current) => {
         init?.validatePlacement?.(current)
         // Every write below lands on this worktree's entries, so each record is built once at the end.
+        const currentGroups = current.groupsByWorktree[worktreeId]
         const split =
-          init?.split && splitGroupId
+          init?.split && splitGroupId && !currentGroups?.some((group) => group.id === splitGroupId)
             ? splitGroupEntries(
                 current,
                 worktreeId,
@@ -46,7 +48,8 @@ export function createTabsCreateActions(
                 emptySplitGroup(worktreeId, splitGroupId)
               )
             : null
-        const worktreeGroups = split ? split.groups : current.groupsByWorktree[worktreeId]
+        createdSplit = split !== null
+        const worktreeGroups = split ? split.groups : currentGroups
         const worktreeActiveGroupId =
           split?.activeGroupId ?? current.activeGroupIdByWorktree[worktreeId]
         const existingTabs = current.unifiedTabsByWorktree[worktreeId] ?? []
@@ -185,7 +188,7 @@ export function createTabsCreateActions(
       if (init?.recordInteraction !== false) {
         get().recordFeatureInteraction?.('terminal-tabs')
       }
-      if (splitGroupId) {
+      if (createdSplit) {
         get().recordFeatureInteraction?.('terminal-panes')
       }
       return created

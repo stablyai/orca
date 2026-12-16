@@ -225,7 +225,7 @@ export function createMarkdownPreviewActions(
           split
         )
       )
-      if (linkIntent && viewStateId) {
+      if (linkIntent && (targetGroupId || split) && viewStateId) {
         afterPendingTab(viewStateId, (shownId) => {
           const groupId =
             shownId === null

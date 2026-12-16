@@ -18,6 +18,8 @@ export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
 export type TabSplitTarget = {
   sourceGroupId: string
   splitDirection: TabSplitDirection
+  /** Reused when already live; otherwise the id of the split group to create. */
+  groupId?: string
   /** false leaves the worktree's active group where it was. */
   activate?: boolean
 }
@@ -70,7 +72,7 @@ export type TabsSlice = {
   createUnifiedTabInSplit: (
     worktreeId: string,
     contentType: TabContentType,
-    target: Omit<TabSplitTarget, 'activate'>,
+    target: Omit<TabSplitTarget, 'activate' | 'groupId'>,
     init?: Partial<
       Pick<
         Tab,
