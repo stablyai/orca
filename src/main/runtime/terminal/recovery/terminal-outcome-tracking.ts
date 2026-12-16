@@ -1,23 +1,27 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from '../../session-lifecycle/projection/automatic-pane-move'
+import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
+
+import type { TerminalWaitingStop } from './terminal-waiting-queue'
 
 export type TerminalOutcomeEntry = {
+  onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number
   promise: Promise<TerminalLimitSwitchOutcome>
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
+  waiting?: TerminalWaitingStop
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
@@ -43,6 +47,18 @@ export const isTerminalOutcomeHandled = (
   return same
 }
 
+export const canRetryTerminalWarm = (
+  current: TerminalOutcomeEntry | undefined,
+  retry: TerminalOutcomeEntry,
+  row: { stateStartedAt: number } | null,
+  phase: AgentPhase
+): boolean =>
+  current === retry &&
+  retry.unhydrated === true &&
+  !retry.superseded &&
+  row?.stateStartedAt === retry.stateStartedAt &&
+  (phase === 'rest' || phase === 'done')
+
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
   kind: 'seeded' as const,
   paneKey,
@@ -64,9 +80,10 @@ export function settleTerminalOutcomeKey(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  promise: Promise<TerminalLimitSwitchOutcome>
+  promise?: Promise<TerminalLimitSwitchOutcome>
 ): void {
-  if (outcomeByPane.get(paneKey)?.promise !== promise) {
+  const entry = outcomeByPane.get(paneKey)
+  if (!entry || entry.waiting || (promise && entry.promise !== promise)) {
     return
   }
   settledOutcomeKeys.delete(paneKey)
@@ -113,18 +130,38 @@ export function trackTerminalOutcome(
   )
 }
 
-export function findTerminalLimitPane(
+export async function findTerminalLimitPane(
   terminal: AutomaticSwitchTerminalAdapter,
   paneKey: string,
-  hasLimit: boolean
-): AutomaticSwitchTerminalPane | null | Promise<AutomaticSwitchTerminalPane | null> {
-  const find = () => {
-    const paneForKey = terminal.paneForKey
-    return paneForKey
-      ? paneForKey.call(terminal, paneKey)
-      : withTimeout(terminal.panes(), TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, []).then(
-          (panes) => panes.find((pane) => pane.paneKey === paneKey) ?? null
-        )
+  isRestored: boolean,
+  deadline: number,
+  now: () => number
+): Promise<
+  | { timedOut: true; warm?: Promise<boolean> }
+  | { timedOut: false; warmReady: boolean; pane: AutomaticSwitchTerminalPane | null }
+> {
+  const warm =
+    terminal.warm?.() ??
+    (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : undefined)
+  const warmed = warm ? await awaitWithinDeadline(warm, deadline, now) : null
+  if (warmed && !warmed.ok) {
+    return { timedOut: true, warm }
   }
-  return hasLimit && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts().then(find) : find()
+  const warmReady = warmed?.value ?? true
+  if (terminal.paneForKey) {
+    return { timedOut: false, warmReady, pane: terminal.paneForKey(paneKey) }
+  }
+  const listed = await awaitWithinDeadline(terminal.panes(), deadline, now)
+  return listed.ok
+    ? { timedOut: false, warmReady, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
+    : { timedOut: true }
+}
+
+export function retryAfterTerminalWarm(
+  warm: Promise<boolean> | undefined,
+  retry: (() => void) | undefined
+): void {
+  if (retry) {
+    void warm?.then((ready) => ready === true && retry()).catch(() => undefined)
+  }
 }

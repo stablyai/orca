@@ -9,18 +9,26 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** A reply's copy and ⋯ (its time, fork and the rest); your own message shows nothing (long-press opens its menu). */
+/** A reply's copy and ⋯ (its time, fork and the rest); your own message and older replies show nothing
+ *  (long-press opens their menu), and screen readers get a "More actions" button there instead. */
 export function MobileNativeChatMessageMeta({
   message,
-  rewindable
+  rewindable,
+  screenReaderOnly = false
 }: {
   message: NativeChatMessage
   rewindable?: true
+  screenReaderOnly?: boolean
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  if (message.role === 'user') {
+  const content = deriveNativeChatRowContent(message.blocks)
+  if (message.role !== 'user' && !content.hasText && !content.hasImages) {
+    // A row of tool work alone says nothing to act on; an image or visual reply still has ⋯.
+    return null
+  }
+  if (message.role === 'user' || screenReaderOnly) {
     // Nothing shows under your own message; long-press opens its actions sheet. Screen readers get this
     // invisible "More actions" button after the bubble instead, since grouping the bubble into one element
     // would hide its own controls (an attached image's button) from them.
@@ -32,11 +40,6 @@ export function MobileNativeChatMessageMeta({
         style={styles.screenReaderOnly}
       />
     )
-  }
-  // A row of tool work alone says nothing to act on; an image or visual reply still has ⋯.
-  const content = deriveNativeChatRowContent(message.blocks)
-  if (!content.hasText && !content.hasImages) {
-    return null
   }
   return (
     <View style={styles.metaActions}>
