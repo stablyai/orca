@@ -38,7 +38,7 @@ const plugin: ValidDiscoveredPlugin = {
     publisher: 'local',
     name: 'Acme',
     version: '1.0.0',
-    engines: { orca: '>=1.4.310' },
+    engines: { orca: '>=1.4.313' },
     pluginApi: 1,
     capabilities: [],
     contributes: { skills: [{ path: 'skills' }] }

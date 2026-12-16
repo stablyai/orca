@@ -5,7 +5,7 @@ import { pluginRelativePathSchema } from '../manifest/plugin-manifest-fields'
 import { pluginFieldDoc, pluginPathFieldDoc } from '../manifest/plugin-schema-field-docs'
 
 /** First release that reads `contributes.skills`. */
-export const PLUGIN_SKILLS_SINCE = '1.4.310'
+export const PLUGIN_SKILLS_SINCE = '1.4.313'
 
 export const PLUGIN_SKILL_LIMIT = 16
 /** Skills one plugin may place in total, across every entry that names a folder of skills. */
