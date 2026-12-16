@@ -96,22 +96,28 @@ function ScheduleGroup({
   const tidyUpTitle = t('settings.bots.tidyUp.title', 'Memory upkeep')
   return (
     <SettingsInsetGroup title={t('bots.settingsView.schedule', 'Schedule')}>
-      {lookAroundSupported(bot.agent) ? (
-        <SettingsInsetRow
-          icon={<Eye />}
-          title={lookAroundTitle}
-          value={lookAroundValue(lookAround)}
-          page="look-around"
-          onOpen={() => open('look-around')}
-          end={
+      <SettingsInsetRow
+        icon={<Eye />}
+        title={lookAroundTitle}
+        value={
+          lookAroundSupported(bot.agent)
+            ? lookAroundValue(lookAround)
+            : t('settings.bots.lookAround.unsupportedShort', 'Not supported on {{agent}}', {
+                agent: botAgentLabel(bot.agent)
+              })
+        }
+        page="look-around"
+        onOpen={() => open('look-around')}
+        end={
+          lookAroundSupported(bot.agent) ? (
             <BotSettingsSwitch
               checked={lookAround.on}
               aria-label={lookAroundTitle}
               onCheckedChange={() => void update({ lookAround: { on: !lookAround.on } })}
             />
-          }
-        />
-      ) : null}
+          ) : undefined
+        }
+      />
       <SettingsInsetRow
         icon={<Moon />}
         title={tidyUpTitle}

@@ -251,6 +251,7 @@ export class BotLookAroundRunner {
     const startedAt = this.deps.now()
     const text = lookAroundPrompt({
       focus: botLookAround(bot).focus,
+      agent: bot.agent,
       history: lookHistory(this.deps.store.get(bot.id), startedAt)
     })
     // Recorded before the session exists, so its launch already knows it only reads.
@@ -334,5 +335,3 @@ export class BotLookAroundRunner {
     return failure !== undefined && !gate.deferred()
   }
 }
-
-export type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'

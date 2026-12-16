@@ -44,15 +44,17 @@ const BASE_BOT: Bot = {
 
 describe('background runs by agent', () => {
   it.each(BOT_AGENTS)(
-    '%s runs memory upkeep; Look around only on Claude Code and Codex',
+    '%s runs memory upkeep; Look around on Claude Code, Codex and OpenCode',
     (agent) => {
       expect(tidyNowRefusal({ agent, paused: false }, idle)).toBeNull()
-      expect(lookAroundSupported(agent)).toBe(agent === 'claude' || agent === 'codex')
+      expect(lookAroundSupported(agent)).toBe(
+        ['claude', 'codex', 'opencode', 'opencode2'].includes(agent)
+      )
     }
   )
 
   it('first runs an existing bot on a newly supported agent at the next night, not at once', () => {
-    const bot = { id: 'bot-1', agent: 'opencode' as const, createdAt: at(1, 9) }
+    const bot = { id: 'bot-1', agent: 'grok' as const, createdAt: at(1, 9) }
     const noon = at(20, 12)
     const offered = tidyUpOfferedNow(bot, { runs: [] }, noon)
     expect(offered).toEqual({ runs: [], offeredAt: noon })

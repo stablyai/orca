@@ -93,9 +93,21 @@ export function BotLookAroundSection({
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
   if (!lookAroundSupported(bot.agent)) {
-    return null
+    return (
+      <section>
+        <SettingsSubsectionHeader
+          title={t('settings.bots.lookAround.title', 'Look around')}
+          description={t(
+            'settings.bots.lookAround.unsupported',
+            'Look around isn’t running because {{agent}} bots don’t support it. Switch to Claude Code, Codex or OpenCode.',
+            { agent: botAgentLabel(bot.agent) }
+          )}
+        />
+      </section>
+    )
   }
   const state = upNext?.state
+  const openCode = bot.agent === 'opencode' || bot.agent === 'opencode2'
   return (
     <section className="space-y-4">
       <SettingsSubsectionHeader
@@ -109,7 +121,14 @@ export function BotLookAroundSection({
           />
         }
       />
-      {setting.on ? null : (
+      {openCode ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'settings.bots.lookAround.openCodeDescription',
+            'OpenCode is asked to investigate without making changes. Code Mode shell calls are not write-protected.'
+          )}
+        </p>
+      ) : setting.on ? null : (
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.bots.lookAround.onDescription',
