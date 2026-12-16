@@ -16,6 +16,8 @@ export function registerCnbTaskHandlers(store: Store, ipc: IpcHandleRegistrar): 
       const senderId = sender.id
       const cancel = (): void => cnbRequests.cancel(senderId, requestId)
       sender.once('destroyed', cancel)
+      sender.once('render-process-gone', cancel)
+      sender.once('did-navigate', cancel)
       try {
         return await cnbRequests.run(senderId, requestId, async (signal) => {
           const { listCnbTasks } = await import('../../source-control/cnb-tasks')
@@ -23,6 +25,8 @@ export function registerCnbTaskHandlers(store: Store, ipc: IpcHandleRegistrar): 
         })
       } finally {
         sender.removeListener('destroyed', cancel)
+        sender.removeListener('render-process-gone', cancel)
+        sender.removeListener('did-navigate', cancel)
       }
     }
   )
