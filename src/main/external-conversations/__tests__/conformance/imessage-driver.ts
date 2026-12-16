@@ -1,4 +1,5 @@
 // Conformance driver for iMessage over real createIMessageBridge + workerCommands + chat.db fixture.
+import { dirname } from 'node:path'
 import type { Bot } from '../../../../shared/bot-types'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { createIMessageBridge, type BridgeDeps } from '../../../imessage/imessage-bridge'
@@ -38,12 +39,14 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
   capabilities: DESKTOP_CAPABILITIES.imessage,
   async create(setup?: ScenarioSetup): Promise<ConformanceDriver> {
     const runId = ++driverNonce
-    const { reader, writer, add, restart } = fixture()
+    const { reader, writer, add, addAttachment, restart } = fixture()
+    const dir = dirname(reader.path)
     disconnect(reader.state, reader.connection, reader.target)
     writer.exec("INSERT INTO handle VALUES ('member@example.test','iMessage')")
 
     let nowMs = FIXTURE_START
     const rawReplies: string[] = []
+    const outboundFiles: { kind: 'image' | 'file' }[] = []
     const typedPromptCodes = new Map<string, string>()
     const promptOptionsById = new Map<string, readonly { id: string; label: string }[]>()
     const slowStarted = new Map<string, boolean>()
@@ -63,7 +66,16 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
           add(text, 1, nowMs)
           add(text, 0, nowMs + 50)
         },
-        () => nowMs
+        () => nowMs,
+        {
+          send: async (_target, _filePath, name) => {
+            outboundFiles.push({ kind: /\.(png|jpe?g|webp|gif)$/i.test(name) ? 'image' : 'file' })
+            addAttachment(name, { fromMe: 1, at: nowMs, isSent: 1, isDelivered: 1 })
+            addAttachment(name, { fromMe: 0, at: nowMs + 50, isSent: 0, isDelivered: 1 })
+          },
+          waitMs: 50,
+          pollMs: 5
+        }
       )
 
     let call = makeCall()
@@ -97,7 +109,10 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
         seam: seamCtrl.seam,
         journal: () => seamCtrl.journal,
         call: (cmd) => call(cmd),
-        now: () => nowMs
+        now: () => nowMs,
+        wait: async (ms) => {
+          nowMs += ms
+        }
       }
       return createIMessageBridge(binding, deps)
     }
@@ -107,9 +122,11 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
 
     const stepCtx: IMessageStepContext = {
       runId,
+      dir,
       account,
       externalId: account,
       seamCtrl,
+      getBridge: () => bridge,
       typedPromptCodes,
       promptOptionsById,
       slowStarted,
@@ -210,7 +227,7 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
           seamAnswers: [...seamCtrl.answers],
           seamCancels: [...seamCtrl.cancels],
           outboundAnswers,
-          outboundFiles: [],
+          outboundFiles,
           longAnswerPayloads: [],
           notices,
           ackAddedCount: 0,

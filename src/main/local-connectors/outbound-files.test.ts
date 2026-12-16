@@ -345,18 +345,43 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
     }
   })
 
-  it('still refuses --file on iMessage without mentioning Discord, and redirects Slack', async () => {
+  it('updates iMessage non-file refusal copy and redirects Slack files to cloud upload', async () => {
     const filePath = join(dir, 'report.txt')
     writeFileSync(filePath, 'hello')
 
-    const imessageRes = await makeRpc({ source: 'imessage', externalId: 'imessage:gen-1' })({
-      files: [filePath]
-    })
-    expect(imessageRes.ok).toBe(false)
-    if (!imessageRes.ok) {
-      expect(imessageRes.error.code).toBe('local_connector_text_only')
-      expect(imessageRes.error.message).toContain('takes only --text')
-      expect(imessageRes.error.message).not.toContain('Discord')
+    // Non-file review notes on iMessage now advertise --text and --file without mentioning Discord.
+    const reviewRes = await replyHandler(
+      ConnectorReply.parse({
+        sessionId: SESSION_ID,
+        replyId: `rep_${++replySeq}`,
+        text: 'Line note',
+        review: { comments: [{ path: 'src/a.ts', line: 1, body: 'note' }] }
+      }),
+      {
+        runtime: {
+          bots: { enabled: () => true, list: () => [BOT] },
+          getExternalConversationSeam: () => ({
+            replyTarget: () => ({
+              key: { source: 'imessage', externalId: 'imessage:gen-1' },
+              worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+              bot: { kind: 'bot', botId: BOT.id },
+              place: 'your iMessage chat',
+              turnId: 1
+            })
+          })
+        }
+      }
+    )
+      .then((result) => ({ ok: true as const, result }))
+      .catch((error: unknown) => ({
+        ok: false as const,
+        error: mapRuntimeError('rep-1', { runtimeId: 'rt-1' }, error).error
+      }))
+    expect(reviewRes.ok).toBe(false)
+    if (!reviewRes.ok) {
+      expect(reviewRes.error.code).toBe('local_connector_text_only')
+      expect(reviewRes.error.message).toContain('takes --text and --file')
+      expect(reviewRes.error.message).not.toContain('Discord')
     }
 
     const slackRes = await makeRpc({ source: 'slack', externalId: 'T1:C1:1700.0001' })({

@@ -9,6 +9,8 @@ import type { ConversationWatchListener } from '../external-conversations/extern
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { sendIMessageFiles } from './imessage-bridge-files'
 import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
@@ -29,6 +31,7 @@ export type BridgeDeps = {
   journal: () => ConnectorReplyJournal | null
   call: Transport
   now: () => number
+  wait?: (ms: number) => Promise<void>
 }
 
 function clip(text: string): string {
@@ -269,9 +272,17 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     pending = null
     release()
   }
+  const canSend = (id: string) =>
+    Boolean(current() && id === account && seam.linkedChat(key, botId))
   return {
     stop,
     drain,
+    sendFiles: (id: string, replyId: string, files: readonly OutboundFileItem[]) =>
+      sendIMessageFiles(
+        { generation, canSend: () => canSend(id), drain, call, wait: deps.wait },
+        replyId,
+        files
+      ),
     async disconnect() {
       stop()
       await call({ kind: 'disconnect', generation })

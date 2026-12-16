@@ -221,6 +221,8 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
   return {
     state,
     drain: () => bridge?.drain() ?? Promise.resolve(),
+    ready: () => (!bridge && !stopped && (!checked || changing) ? refresh() : undefined),
+    bridge: () => bridge,
     async poll() {
       if (stopped || changing) {
         return

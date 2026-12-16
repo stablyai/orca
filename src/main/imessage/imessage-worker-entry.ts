@@ -3,6 +3,7 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
 import { sendSelfChat } from './messages-sender'
+import { sendSelfChatFile, sweepStaleOutboundFiles } from './imessage-outbound-files'
 import { retryRead } from './imessage-retry'
 import { openIMessageState } from './imessage-state'
 import { lockLogin, workerCommands } from './imessage-worker'
@@ -22,7 +23,9 @@ function start(directory: string) {
   port!.once('close', () => lock.close())
   const state = retryRead(() => openIMessageState(directory))
   port!.once('close', () => state.close())
-  return workerCommands(state, join(home, 'Library', 'Messages', 'chat.db'), sendSelfChat)
+  void sweepStaleOutboundFiles().catch(() => {})
+  const chatDb = join(home, 'Library', 'Messages', 'chat.db')
+  return workerCommands(state, chatDb, sendSelfChat, Date.now, { send: sendSelfChatFile })
 }
 let run: ReturnType<typeof start> | undefined
 port.on('message', async ({ id, command }: { id: number; command: Command | Probe }) => {
