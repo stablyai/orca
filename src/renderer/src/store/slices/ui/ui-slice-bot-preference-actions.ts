@@ -29,7 +29,7 @@ function commitBotSidebarFolders(
   if (botSidebarFolders === get().botSidebarFolders) {
     return
   }
-  const write = noteBotSidebarFoldersWrite(botSidebarFolders)
+  const write = noteBotSidebarFoldersWrite()
   set({ botSidebarFolders })
   // Ack only the latest write, so an older save's broadcast cannot roll a newer edit back.
   window.api.ui.set({ botSidebarFolders }).then(

@@ -2,17 +2,13 @@ import { expect, it } from 'vitest'
 import type { BotSidebarFolders } from '../../../../../shared/bots/bot-sidebar-folders'
 import { chooseBotSidebarFoldersOnSync } from './bot-sidebar-folders-hydration'
 
-const older: BotSidebarFolders = {
+const noFolder: BotSidebarFolders = {
   folders: [{ id: 'work', name: 'Work', collapsed: false }],
   membership: {}
 }
-const newer: BotSidebarFolders = {
+const inWork: BotSidebarFolders = {
   folders: [{ id: 'work', name: 'Work', collapsed: false }],
   membership: { 'local/review': 'work' }
-}
-const otherWindow: BotSidebarFolders = {
-  folders: [{ id: 'home', name: 'Home', collapsed: true }],
-  membership: {}
 }
 
 it('keeps the local folder layout while a save is still in flight', () => {
@@ -20,45 +16,30 @@ it('keeps the local folder layout while a save is still in flight', () => {
     chooseBotSidebarFoldersOnSync({
       sync: true,
       pending: true,
-      incoming: older,
-      local: newer,
-      sent: [older, newer]
+      incoming: noFolder,
+      local: inWork
     })
-  ).toEqual(newer)
+  ).toEqual(inWork)
 })
 
-it('ignores an echo of an older folder snapshot after a newer one was sent', () => {
+it('accepts a later edit that restores a value this window saved earlier', () => {
   expect(
     chooseBotSidebarFoldersOnSync({
       sync: true,
       pending: false,
-      incoming: older,
-      local: newer,
-      sent: [older, newer]
+      incoming: inWork,
+      local: noFolder
     })
-  ).toEqual(newer)
+  ).toEqual(inWork)
 })
 
-it('accepts a folder layout this window did not send', () => {
-  expect(
-    chooseBotSidebarFoldersOnSync({
-      sync: true,
-      pending: false,
-      incoming: otherWindow,
-      local: newer,
-      sent: [older, newer]
-    })
-  ).toEqual(otherWindow)
-})
-
-it('uses the saved layout on startup even when it differs from the renderer', () => {
+it('uses the saved layout on startup even when a save was in flight', () => {
   expect(
     chooseBotSidebarFoldersOnSync({
       sync: false,
       pending: true,
-      incoming: older,
-      local: newer,
-      sent: [newer]
+      incoming: noFolder,
+      local: inWork
     })
-  ).toEqual(older)
+  ).toEqual(noFolder)
 })

@@ -1,18 +1,10 @@
-import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 import type { BotSidebarFolders } from '../../../../../shared/bots/bot-sidebar-folders'
-
-const SENT_LIMIT = 8
 
 let epoch = 0
 let acked = 0
-const sent: BotSidebarFolders[] = []
 
-export function noteBotSidebarFoldersWrite(snapshot: BotSidebarFolders): number {
+export function noteBotSidebarFoldersWrite(): number {
   epoch += 1
-  sent.push(snapshot)
-  if (sent.length > SENT_LIMIT) {
-    sent.shift()
-  }
   return epoch
 }
 
@@ -28,28 +20,20 @@ export function chooseBotSidebarFoldersOnSync(args: {
   pending: boolean
   incoming: BotSidebarFolders
   local: BotSidebarFolders
-  sent: readonly BotSidebarFolders[]
 }): BotSidebarFolders {
   if (!args.sync) {
     return args.incoming
   }
+  // Hold only while this window's save is in flight. After it settles, a broadcast is
+  // authoritative even when it matches an older snapshot this window once saved.
   if (args.pending) {
-    return args.local
-  }
-  const incomingIndex = lastEqualIndex(args.sent, args.incoming)
-  const localIndex = lastEqualIndex(args.sent, args.local)
-  // An echo of an earlier save must not replace a newer snapshot this window already sent.
-  if (incomingIndex !== -1 && localIndex > incomingIndex) {
     return args.local
   }
   return args.incoming
 }
 
-export function readBotSidebarFoldersHydration(): {
-  pending: boolean
-  sent: readonly BotSidebarFolders[]
-} {
-  return { pending: epoch !== acked, sent }
+export function readBotSidebarFoldersHydration(): { pending: boolean } {
+  return { pending: epoch !== acked }
 }
 
 export function botSidebarFoldersAfterHydration(
@@ -57,21 +41,10 @@ export function botSidebarFoldersAfterHydration(
   incoming: BotSidebarFolders,
   local: BotSidebarFolders
 ): BotSidebarFolders {
-  const write = readBotSidebarFoldersHydration()
   return chooseBotSidebarFoldersOnSync({
     sync: source === 'sync',
-    pending: write.pending,
+    pending: readBotSidebarFoldersHydration().pending,
     incoming,
-    local,
-    sent: write.sent
+    local
   })
-}
-
-function lastEqualIndex(list: readonly BotSidebarFolders[], value: BotSidebarFolders): number {
-  for (let index = list.length - 1; index >= 0; index -= 1) {
-    if (persistedUIValuesEqual(list[index], value)) {
-      return index
-    }
-  }
-  return -1
 }
