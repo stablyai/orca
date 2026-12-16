@@ -71,6 +71,7 @@ for (var s = 0; s < storageNames.length; s++) {
 }
 var host=window.parent,channel=new MessageChannel(),port=channel.port1,live=true;
 var post=port.postMessage.bind(port),close=port.close.bind(port);
+var afterInput=window.setTimeout.bind(window);
 var check=new Event("orca-mcp-app-document-check"),confirmed=false;
 var checkDocument=document.dispatchEvent.bind(document);
 document.addEventListener(check.type,function(event){if(event===check)confirmed=true;},true);
@@ -91,11 +92,12 @@ function wheelCanLeaveView(event) {
 function reader(value){if(live)post({reader:value,proof:${JSON.stringify(proof)}})}
 window.addEventListener('wheel',function(event){
 if(!event.isTrusted||event.ctrlKey||!event.deltaY||!wheelCanLeaveView(event))return;
-queueMicrotask(function(){if(!event.defaultPrevented)reader(event.deltaY)})
+var delta=event.deltaY;
+afterInput(function(){if(!event.defaultPrevented)reader(delta)},0)
 },{passive:true});
 window.addEventListener('keydown',function(event){
 if(!event.isTrusted||event.key!=='Escape'||event.isComposing)return;
-setTimeout(function(){if(live&&!event.defaultPrevented)reader('escape')},0)
+afterInput(function(){if(!event.defaultPrevented)reader('escape')},0)
 });
 window.addEventListener('touchmove',function(event){if(event.isTrusted)reader('touch')},{passive:true});
 document.addEventListener('click',function(event){

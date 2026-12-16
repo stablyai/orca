@@ -1,7 +1,4 @@
-import {
-  reconcileMcpAppContext,
-  dropMcpAppModelContext
-} from '../../mcp-apps/mcp-app-model-context'
+import { reconcileMcpAppContext, replaceMcpAppEpoch } from '../../mcp-apps/mcp-app-model-context'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   isDisplayOnlySentRequest,
@@ -141,7 +138,7 @@ export class StructuredAgentSessionConversations extends Map<
     })
     const releaseReplacing = journal.epochReplacements.observe((replaced) => {
       if (current()) {
-        dropMcpAppModelContext(sessionId)
+        replaceMcpAppEpoch(sessionId, replaced)
         this.snapshots.replacing(sessionId, journal, replaced)
       }
     })

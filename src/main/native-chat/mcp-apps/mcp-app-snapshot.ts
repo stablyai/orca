@@ -132,6 +132,7 @@ export async function captureMcpAppSnapshot(
   return {
     viewId: randomUUID(),
     revision: randomUUID(),
+    ...(target.cancelled ? { cancelled: true } : {}),
     server: target.server,
     tool: target.tool,
     resourceUri: target.resourceUri,
@@ -168,7 +169,15 @@ export async function readMcpAppSnapshot(
           html,
           ...(app.previewState === 'running' ? { preview: true } : {}),
           ...(app.previewState === 'unavailable' ? { result: unavailable } : {}),
-          ...(app.cancelled ? { result: null, cancelled: 'The tool ended without a result.' } : {})
+          ...(app.cancelled
+            ? {
+                result: null,
+                cancelled:
+                  typeof call.cancelled === 'string'
+                    ? call.cancelled
+                    : 'The tool ended without a result.'
+              }
+            : {})
         }
       : null
   } catch {
@@ -221,5 +230,7 @@ export async function finishMcpAppSnapshot(
   }
   const snapshotPath = store.storeContent(bytes, '.json', SNAPSHOT_FILE)
   await store.whenWritten(snapshotPath)
-  return (await exists(snapshotPath)) ? { ...app, snapshotPath, revision: randomUUID() } : null
+  return (await exists(snapshotPath))
+    ? { ...app, snapshotPath, revision: randomUUID(), ...(cancelled ? { cancelled: true } : {}) }
+    : null
 }

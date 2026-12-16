@@ -47,16 +47,18 @@ function NativeChatMcpApp({
   const [expanded, setExpanded] = useState(!disabled && !collapsed)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [near, setNear] = useState(false)
-  const [loadedRevision, setLoadedRevision] = useState<string | null | undefined>(null)
-  const [failed, setFailed] = useState(false)
-  const [loaded, setLoaded] = useState<Loaded>(null)
+  const [read, setRead] = useState<{
+    loadedRevision: string | null | undefined
+    failed: boolean
+    loaded: Loaded
+  }>({ loadedRevision: null, failed: false, loaded: null })
+  const { loadedRevision, failed, loaded } = read
   const [contextRevision, setContextRevision] = useState(0)
   const [opened, setOpened] = useState(0)
   const isVisible = useNativeChatPaneVisible()
   // A failed read is tried again when the chat shows again, as well as from its button.
   if (!isVisible && failed) {
-    setFailed(false)
-    setLoadedRevision(null)
+    setRead({ ...read, failed: false, loadedRevision: null })
   }
   const row = useMemo<McpAppRow>(
     () => ({
@@ -95,17 +97,16 @@ function NativeChatMcpApp({
     void Promise.all([readMcpAppDocument(row), readAppVersion()]).then(
       ([snapshot, version]) => {
         if (current) {
-          setLoadedRevision(row.revision)
-          setFailed(!snapshot)
-          if (snapshot) {
-            setLoaded({ snapshot, appVersion: version })
-          }
+          setRead({
+            loadedRevision: row.revision,
+            failed: !snapshot,
+            loaded: snapshot ? { snapshot, appVersion: version } : loaded
+          })
         }
       },
       () => {
         if (current) {
-          setLoadedRevision(row.revision)
-          setFailed(true)
+          setRead({ loadedRevision: row.revision, failed: true, loaded })
         }
       }
     )
@@ -119,15 +120,22 @@ function NativeChatMcpApp({
       return watchMcpAppPreview(
         () => checkMcpAppPreview(row),
         (terminal) =>
-          setLoaded((current) =>
-            current === loaded
-              ? { ...loaded, snapshot: { ...loaded.snapshot, ...terminal, preview: false } }
+          setRead((current) =>
+            current === read
+              ? {
+                  ...read,
+                  failed: false,
+                  loaded: {
+                    ...loaded,
+                    snapshot: { ...loaded.snapshot, ...terminal, preview: false }
+                  }
+                }
               : current
           )
       )
     }
     return undefined
-  }, [disabled, isVisible, loaded, loadedRevision, row])
+  }, [disabled, isVisible, loaded, loadedRevision, read, row])
 
   if (disabled) {
     return <McpAppContextControl row={row} revision={contextRevision} />
@@ -151,8 +159,7 @@ function NativeChatMcpApp({
             size="xs"
             variant="ghost"
             onClick={() => {
-              setFailed(false)
-              setLoadedRevision(null)
+              setRead({ ...read, failed: false, loadedRevision: null })
             }}
           >
             {t('components.native-chat.mcpApp.retry', 'Try again')}
@@ -164,7 +171,11 @@ function NativeChatMcpApp({
         {loaded ? (
           <NativeChatMcpAppFrame
             key={opened}
-            onRetired={() => setLoaded((current) => (current === loaded ? null : current))}
+            onRetired={() =>
+              setRead((current) =>
+                current.loaded === loaded ? { ...current, loaded: null } : current
+              )
+            }
             onContextChanged={() => setContextRevision((n) => n + 1)}
             onCollapse={() => setExpanded(false)}
             onReopen={() => setOpened((count) => count + 1)}
