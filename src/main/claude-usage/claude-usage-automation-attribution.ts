@@ -3,7 +3,7 @@ import type { AutomationUsageInput } from '../../shared/backend/backend-service-
 import type { ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
-import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
+import { refreshForAutomationUsageAttribution } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
   matchAutomationUsageSessions
@@ -82,13 +82,7 @@ export async function resolveAutomationRunUsage(
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
-  const scanState = await access.refresh(
-    shouldForceAutomationUsageScan(
-      access.getState().scanState,
-      input.completedAt,
-      access.isScanning()
-    )
-  )
+  const scanState = await refreshForAutomationUsageAttribution(access, input.completedAt)
   if (scanState.lastScanError) {
     return unavailable('scan_failed', scanState.lastScanError)
   }
