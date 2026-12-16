@@ -469,7 +469,7 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
     reason: 'terminals running',
     forceable: true
   })
-  window.api.runtimeEnvironments.managedOrcad = { getStatus: managedStatus, update } as never
+  Reflect.set(window.api.runtimeEnvironments, 'managedOrcad', { getStatus: managedStatus, update })
 
   const check = (await state().refreshRemoteServerUpdates())!
   expect(managedStatus).toHaveBeenCalledWith({ selector: HOST, terminalCensus: false })

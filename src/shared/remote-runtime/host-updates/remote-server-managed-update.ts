@@ -17,8 +17,9 @@ export function managedOverSshTransport(
   entry: Pick<RemoteServerUpdateEntry, 'managedOverSsh'>,
   transport: RemoteServerUpdateTransport
 ): ManagedTransport | null {
-  return entry.managedOverSsh && transport.getManagedStatus && transport.updateManaged
-    ? (transport as ManagedTransport)
+  const { getManagedStatus, updateManaged } = transport
+  return entry.managedOverSsh && getManagedStatus && updateManaged
+    ? { ...transport, getManagedStatus, updateManaged }
     : null
 }
 
