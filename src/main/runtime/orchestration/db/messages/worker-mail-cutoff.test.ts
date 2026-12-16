@@ -8,6 +8,11 @@ import { presenceReportId } from '../../workers/turn-stops/worker-turn-stop-repo
 import { OrchestrationDb } from '../orchestration-db'
 import { writeWorkerPresence } from '../worker-presence/worker-presence-store'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
+import {
+  MAX_WORKER_MAIL_CUTOFF_ENTRIES,
+  recordWorkerMailCutoff,
+  workerMailCutoff
+} from './worker-mail-cutoff'
 
 function quotaWorker(db: OrchestrationDb) {
   const run = db.createRun({
@@ -100,5 +105,79 @@ it('opens a fresh quota cutoff after an older writer adds mail between database 
   } finally {
     db.close()
     rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+it('evicts worker receipts as dispatches complete', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const dispatchIds = Array.from({ length: 100 }, () => {
+      const worker = quotaWorker(db)
+      worker.report(db, 1, 'first')
+      return worker.mail.senderDispatchId
+    })
+    const retained = () => dispatchIds.filter((id) => workerMailCutoff(db, id))
+    expect(retained()).toHaveLength(100)
+    for (const id of dispatchIds) {
+      db.completeDispatch(id)
+    }
+    expect(retained()).toEqual([])
+  } finally {
+    db.close()
+  }
+})
+
+it('also evicts receipts on failure and task reset', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const failed = quotaWorker(db)
+    failed.report(db, 1, 'first')
+    db.failDispatch(failed.mail.senderDispatchId, 'Provider exited', { workerProcessExited: true })
+    expect(workerMailCutoff(db, failed.mail.senderDispatchId)).toBeUndefined()
+
+    const removed = quotaWorker(db)
+    const receipt = removed.report(db, 1, 'first')
+    expect(workerMailCutoff(db, removed.mail.senderDispatchId)?.id).toBe(receipt.id)
+    db.resetTasks()
+    expect(workerMailCutoff(db, removed.mail.senderDispatchId)).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
+it('bounds retention and lets an evicted quota report through on retry', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const oldest = quotaWorker(db)
+    oldest.report(db, 1, 'first')
+    expect(oldest.suppresses(db, 'first')).toBe(true)
+    const refreshed = quotaWorker(db)
+    const receipt = refreshed.report(db, 1, 'first')
+
+    const fillers = Array.from(
+      { length: MAX_WORKER_MAIL_CUTOFF_ENTRIES - 2 },
+      (_, index) => `dispatch-${index}`
+    )
+    for (const id of fillers) {
+      recordWorkerMailCutoff(db, id, receipt)
+    }
+    recordWorkerMailCutoff(db, refreshed.mail.senderDispatchId, receipt)
+    const overflow = ['overflow-1', 'overflow-2']
+    for (const id of overflow) {
+      recordWorkerMailCutoff(db, id, receipt)
+    }
+    const ids = [
+      oldest.mail.senderDispatchId,
+      refreshed.mail.senderDispatchId,
+      ...fillers,
+      ...overflow
+    ]
+    expect(ids.filter((id) => workerMailCutoff(db, id))).toHaveLength(
+      MAX_WORKER_MAIL_CUTOFF_ENTRIES
+    )
+    expect(oldest.suppresses(db, 'first')).toBe(false)
+    expect(refreshed.suppresses(db, 'first')).toBe(true)
+  } finally {
+    db.close()
   }
 })
