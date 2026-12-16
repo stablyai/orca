@@ -117,20 +117,22 @@ export function TaskPageLinearIssueTable({
               </span>
             </div>
 
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                {effectiveLinearDisplayProperties.has('priority') ? (
-                  <LinearPriorityIcon priority={issue.priority} />
-                ) : null}
-                <span className="shrink-0 font-mono text-[11px] text-muted-foreground lg:hidden">
-                  {issue.identifier}
-                </span>
-                <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
-                  {issue.title}
-                </h3>
+            <div className="grid min-w-0 items-center gap-x-1.5 gap-y-1 max-lg:@max-md/rail-page:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="flex min-w-0 items-center gap-2 max-lg:@max-md/rail-page:contents">
+                <div className="col-span-full flex min-w-0 items-center gap-2">
+                  {effectiveLinearDisplayProperties.has('priority') ? (
+                    <LinearPriorityIcon priority={issue.priority} />
+                  ) : null}
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground lg:hidden">
+                    {issue.identifier}
+                  </span>
+                  <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
+                    {issue.title}
+                  </h3>
+                </div>
                 <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
               </div>
-              <div className="mt-1 flex min-w-0 items-center gap-1.5 lg:!hidden">
+              <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-1.5 lg:!hidden">
                 {effectiveLinearDisplayProperties.has('state') ? (
                   <LinearStateCell
                     issue={issue}
