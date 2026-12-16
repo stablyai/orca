@@ -48,6 +48,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/notifications/execution-host-push-coverage.ts',
   '/src/main/star-nag/service.ts',
   '/src/main/plugins/installation/plugin-git-temp-sweep.ts',
+  '/src/main/ipc/skills/skills.ts',
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts',
   '/src/main/workspaces/removal/worktree-trash.ts',
   '/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts',
