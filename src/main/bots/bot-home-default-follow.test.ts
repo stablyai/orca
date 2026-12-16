@@ -37,7 +37,10 @@ afterEach(async () => {
   }
 })
 
-async function createBotHarness(initial: Bot) {
+async function createBotHarness(
+  initial: Bot,
+  groupMemberBotId?: (sessionId: string) => string | undefined
+) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-follow-'))
   tempDirs.push(botsRoot)
   let savedBot: Bot = { ...initial, folder: initial.id }
@@ -77,6 +80,7 @@ async function createBotHarness(initial: Bot) {
   })
   const rootBySession = new Map<string, string>()
   const wiring = botStructuredSessionWiring({
+    groupMemberBotId,
     store: () => store,
     bots,
     chats: {
@@ -815,4 +819,44 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       await rig.dispose()
     }
   })
+})
+
+it('keeps the active turn and switches the next queued room post without changing Home', async () => {
+  const sessionId = 'bot-group-member-reviewer'
+  const bot = makeTestBot({ agent: 'claude', chatSessionId: 'owner-home', chatAgent: 'claude' })
+  const env = await createBotHarness(bot, (id) => (id === sessionId ? bot.id : undefined))
+  const rig = await createQueuedMessageTestRig({
+    sessionId,
+    agent: 'claude',
+    location: botLocation(bot.folderWorkspaceId),
+    restartable: true,
+    hostDeps: {
+      resolveSwitchAccountHome: async () => codexHome,
+      onProviderSwitched: env.wiring.onProviderSwitched,
+      resolveDefaultTargetSelection: env.wiring.resolveDefaultTargetSelection
+    }
+  })
+  try {
+    const active = await rig.workingSend()
+    const post = await rig.send('Review the next change', 'queue-if-active', {
+      internal: true,
+      personsMessage: true
+    }).result
+    expect(post.ok && 'queued' in post.value).toBe(true)
+    await env.bots.update(bot.id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
+    expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
+    await rig.settleAccepted(active, 'turn-1')
+    await eventually(() => {
+      expect(rig.store.getRecord(sessionId)).toMatchObject({
+        provider: 'codex',
+        options: { model: 'gpt-5.4' }
+      })
+      expect(rig.host.collaboratorsForTests().conversationDelivery.loop.isRunning(sessionId)).toBe(
+        false
+      )
+    })
+    expect(env.bot()).toMatchObject({ chatSessionId: 'owner-home', chatAgent: 'claude' })
+  } finally {
+    await rig.dispose()
+  }
 })

@@ -14,7 +14,7 @@ import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
+import { botGroupRoomOfSession, loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -52,6 +52,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the only concrete subclass.
+    const runtime = this as unknown as OrcaRuntimeService
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
@@ -59,6 +61,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         store,
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
+        groupMemberBotId: (sessionId) => botGroupRoomOfSession(runtime, sessionId)?.member.botId,
         rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
         chats: botChatJournal(),
         work: this.botWork,
@@ -82,11 +85,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
       sessionMembershipCurrent: (sessionId: string) =>
-        botGroupSessionMembershipCurrent(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
-          this as unknown as OrcaRuntimeService,
-          sessionId
-        )
+        botGroupSessionMembershipCurrent(runtime, sessionId)
     }
   }
 

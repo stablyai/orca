@@ -1,5 +1,6 @@
 // Read eligibility after ownership recovery commits so startup uses the resolver’s current lease.
 
+import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-session-handover-dispatch'
 import {
   isAgentSessionRefusalError,
   refuse,
@@ -74,9 +75,10 @@ export async function structuredAgentSessionStartParams(
             'The session lease is not one this host may resume.'
           )
   }
-  const startupOptions = startedFor
-    ? (await context.sessions.get(sessionId)?.journal.reads.submission(startedFor))?.options
+  const pending = startedFor
+    ? await context.sessions.get(sessionId)?.journal.reads.submission(startedFor)
     : undefined
+  const startupOptions = pending ? effectiveHandoverExecutionOptions(record, pending) : undefined
   return { ok: true, params, ...(startupOptions ? { startupOptions } : {}) }
 }
 
