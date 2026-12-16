@@ -15,7 +15,7 @@ import { TerminalUsageLimit, type TerminalUsageLimitDeps } from './terminal-usag
 import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
 import { TerminalWaitingQueue } from './terminal-waiting-queue'
 
-// STA-29587 (#69137): rescheduling every retained pane on admission and completion repeated host work.
+// STA-29587 (#69137, #71514): rescheduling every retained pane on admission and completion repeated host work.
 const drain = () => vi.advanceTimersByTimeAsync(0)
 afterEach(() => {
   vi.useRealTimers()
