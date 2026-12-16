@@ -24,6 +24,7 @@ export type BotSettingsHost = 'panel' | 'page'
 export type BotSettingsPlace = {
   botId: string
   hostId?: BotRef['hostId']
+  pendingHost?: boolean
   page: BotSettingsPage | null
   memoryTab?: 'history'
 }
@@ -44,7 +45,11 @@ export function setBotSettingsPlace(host: BotSettingsHost, place: BotSettingsPla
 
 export function readBotSettingsPlace(host: BotSettingsHost, bot?: BotRef): BotSettingsPlace | null {
   const place = places[host]
-  if (bot && place && (place.botId !== bot.id || (place.hostId && place.hostId !== bot.hostId))) {
+  if (
+    bot &&
+    place &&
+    (place.pendingHost || place.botId !== bot.id || (place.hostId && place.hostId !== bot.hostId))
+  ) {
     return null
   }
   return place

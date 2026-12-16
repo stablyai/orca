@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { useHostBots } from '@/lib/bot-catalog'
+import { useEffect, useState } from 'react'
+import { subscribeToBotChanges, useHostBots } from '@/lib/bot-catalog'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
@@ -10,6 +10,7 @@ import {
 import { SettingsSection } from '../section-layout/SettingsSection'
 import type { SettingsRenderContext } from '../page/settings-render-context'
 import { BotSettingsView } from '../../bots/settings-view/BotSettingsView'
+import { botForSettingsLink, openBotSettingsPage } from '../../bots/bot-settings-open'
 import {
   readBotSettingsPlace,
   setBotSettingsPlace
@@ -21,6 +22,33 @@ import { BOTS_SETTINGS_SECTION_ID } from './bot-settings-section-ids'
 function showBotsList(): void {
   setBotSettingsPlace('page', null)
   appStoreActions.openSettingsTarget({ pane: 'bots', repoId: null })
+}
+
+/** Take an unscoped link into the list for this visit only. Leaving cancels the wait. */
+function PendingBotSettingsLink(): null {
+  const [link] = useState(() => readBotSettingsPlace('page'))
+  useEffect(() => {
+    if (!link?.pendingHost) {
+      return
+    }
+    if (readBotSettingsPlace('page') === link) {
+      setBotSettingsPlace('page', null)
+    }
+    const resolve = (): void => {
+      const bot = botForSettingsLink(link.botId)
+      if (bot === undefined) {
+        return
+      }
+      stop()
+      if (bot && !readBotSettingsPlace('page')) {
+        openBotSettingsPage(bot, link.memoryTab ? 'memory-history' : (link.page ?? undefined))
+      }
+    }
+    const stop = subscribeToBotChanges(resolve)
+    resolve()
+    return stop
+  }, [link])
+  return null
 }
 
 function BotSettingsSectionBody({ target }: { target: BotRef }): React.JSX.Element | null {
@@ -59,6 +87,7 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
           description={section.description}
           searchEntries={navigation.getSectionSearchEntries(section.id)}
         >
+          <PendingBotSettingsLink key={model.pendingNavRequestTick} />
           {view.isSectionMounted(section.id) ? (
             <BotsSettingsPane
               settings={model.settings}
