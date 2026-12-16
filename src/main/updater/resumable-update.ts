@@ -137,17 +137,19 @@ async function resume(
         timer.refresh()
         transferred += value.byteLength
         if (transferred > total) {
-          throw new Error('Update exceeds advertised range')
+          return
         }
         yield value
-        if (Date.now() - last >= 500) {
+        if (transferred < total && Date.now() - last >= 500) {
           report()
         }
       }
     }
     await pipeline(chunks(), createWriteStream(path, { flags: 'a' }), { signal: controller.signal })
     if (transferred !== total) {
-      throw new Error('Incomplete update range')
+      // A clean EOF with the wrong byte count is invalid. Transport errors above
+      // still reject the pipeline so another retry can use the saved prefix.
+      return false
     }
     clearTimeout(timer)
     const hash = createHash('sha512')

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { enableResume } from './resumable-update'
 
-it.each(['def', 'bad'])('only hands off verified bytes after resuming with %s', async (tail) => {
+it.each(['def', 'bad', '', 'de', 'defg'])('validates resumed bytes %j', async (tail) => {
   const root = await mkdtemp(join(tmpdir(), 'orca-resume-'))
   const pending = join(root, 'pending')
   const target = join(pending, 'temp-update.zip')
