@@ -76,6 +76,7 @@ function primitiveJsonBytes(value: unknown, remaining: number): number | null {
     return value ? 4 : 5
   }
   if (typeof value === 'number') {
+    if(Number.isInteger(value) && value>=0 && value<1000) return value<10 ? 1 : value<100 ? 2 : 3
     return Number.isFinite(value) ? String(value).length : 4
   }
   return null
