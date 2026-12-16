@@ -243,8 +243,9 @@
 9 src/renderer/src/store/index.ts
 2 src/renderer/src/store/project-groups/project-group-mutations.ts
 1 src/renderer/src/store/repos/all-host-repo-catalog-actions.ts
-3 src/renderer/src/store/repos/create-repo-slice.ts
+2 src/renderer/src/store/repos/create-repo-slice.ts
 2 src/renderer/src/store/repos/repo-add-actions.ts
+1 src/renderer/src/store/repos/repo-deferred-actions.ts
 1 src/renderer/src/store/repos/repo-host-identity.ts
 1 src/renderer/src/store/repos/repo-reorder-host-split.ts
 1 src/renderer/src/store/repos/repo-update.ts
@@ -293,7 +294,7 @@
 2 src/renderer/src/store/slices/settings/settings-owner-hydration-publication.ts
 1 src/renderer/src/store/slices/settings/worktree-visibility-owner-settings.ts
 3 src/renderer/src/store/slices/settings/worktree-visibility-settings-write.ts
-5 src/renderer/src/store/slices/worktrees/create-worktree-slice.ts
+4 src/renderer/src/store/slices/worktrees/create-worktree-slice.ts
 1 src/renderer/src/store/slices/worktrees/create/create-worktree.ts
 1 src/renderer/src/store/slices/worktrees/create/created-worktree-state-merge.ts
 2 src/renderer/src/store/slices/worktrees/listing/fetch-detected-worktrees.ts
@@ -303,6 +304,7 @@
 1 src/renderer/src/store/slices/worktrees/metadata/worktree-lineage-actions.ts
 3 src/renderer/src/store/slices/worktrees/metadata/worktree-lineage-host-merge.ts
 3 src/renderer/src/store/slices/worktrees/session/worktree-terminal-reference.ts
+1 src/renderer/src/store/slices/worktrees/worktree-deferred-actions.ts
 1 src/renderer/src/store/terminals/retirement/terminal-tab-close-providers.ts
 1 src/renderer/src/store/terminals/retirement/terminal-tab-retirement.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-active-workspace-creation.ts
