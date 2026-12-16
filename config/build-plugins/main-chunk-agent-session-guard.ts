@@ -1,6 +1,10 @@
 import type { Rollup } from 'vite'
-import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
 import {
+  AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
+  PACKED_BACKEND_AGENT_SESSION_CHUNK
+} from './main-chunk-classification-rules'
+import {
+  normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_LAZY_CHUNK_PREFIX
 } from './main-chunk-entry-groups'
@@ -18,6 +22,16 @@ export function assertAgentSessionChunkIsolated(
     throw new Error(
       `[main-chunk-budget-guard] missing "${PACKED_BACKEND_AGENT_SESSION_CHUNK}"; ` +
         `update AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES if its handlers moved.`
+    )
+  }
+  const normalizedIds = Object.keys(chunk.modules).map(normalizeModulePath)
+  const missingRoots = AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES.filter(
+    (suffix) => !normalizedIds.some((id) => id.endsWith(suffix))
+  )
+  if (missingRoots.length > 0) {
+    throw new Error(
+      `[main-chunk-budget-guard] "${chunk.fileName}" is missing startup RPC root(s) ` +
+        `${missingRoots.join(', ')}; update AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES if they moved.`
     )
   }
   const leaked = collectChunkClosure(chunk, byFileName, false).filter(
