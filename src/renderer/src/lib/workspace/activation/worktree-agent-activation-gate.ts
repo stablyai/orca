@@ -9,6 +9,7 @@ import {
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
+import { trackWorkspaceSurfaceLoad } from './initial-surface/empty-workspace-default-surface-claims'
 import { listActivationPtySessions } from './worktree-activation-pty-inventory'
 import { resumeSleepingAgentSessionsForWorktree } from '../../agent-session/resume/resume-sleeping-agent-session'
 import type { ResumeSleepingAgentSessionsOptions } from '../../agent-session/resume/sleeping-agent-session-launch'
@@ -301,6 +302,7 @@ export function gateWorktreeAgentActivation(
     ])
     return resumeSleepingAgentSessionsForWorktree(id, { ...resumeOptions, skipClaimKeys })
   }
+  const finishLoad = trackWorkspaceSurfaceLoad(worktreeId)
   const gate = runWorktreeAgentActivationGate(worktreeId, {
     getState: () => useAppStore.getState(),
     awaitReady: waitForWorkspaceSessionReady,
@@ -315,6 +317,7 @@ export function gateWorktreeAgentActivation(
     if (inFlightByWorktreeId.get(worktreeId) === gate) {
       inFlightByWorktreeId.delete(worktreeId)
     }
+    finishLoad()
   })
   inFlightByWorktreeId.set(worktreeId, gate)
   return gate

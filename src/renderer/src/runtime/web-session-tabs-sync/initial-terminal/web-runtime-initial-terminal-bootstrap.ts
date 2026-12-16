@@ -1,3 +1,5 @@
+import { notifyWorkspaceSurfaceLoading } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+
 /** Share bootstrap latches across subscription closures to prevent duplicate creates on workspace switches (STA-6173). Key by environment AND worktree: repoId::path collides across hosts, and teardown must not release sibling claims (STA-4343). creating blocks all closures; success without a mirrored row enters awaiting-mirror. The next accepted frame releases only awaiting-mirror so missing publication cannot suppress retries until teardown. */
 type InitialTerminalBootstrapPhase = 'creating' | 'awaiting-mirror'
 
@@ -23,6 +25,7 @@ export function beginWebRuntimeInitialTerminalBootstrap(
   } else {
     phaseByWorktreeByEnvironment.set(environmentId, new Map([[worktreeId, 'creating']]))
   }
+  notifyWorkspaceSurfaceLoading()
   return true
 }
 
@@ -49,6 +52,7 @@ export function endWebRuntimeInitialTerminalBootstrap(
   if (phases.size === 0) {
     phaseByWorktreeByEnvironment.delete(environmentId)
   }
+  notifyWorkspaceSurfaceLoading()
 }
 
 /** Release only awaiting-mirror; releasing an in-flight create on a frame lets reinstalled closures create duplicates. */
@@ -65,10 +69,12 @@ export function clearWebRuntimeInitialTerminalBootstrapsForEnvironment(
   environmentId: string
 ): void {
   phaseByWorktreeByEnvironment.delete(environmentId)
+  notifyWorkspaceSurfaceLoading()
 }
 
 export function clearAllWebRuntimeInitialTerminalBootstraps(): void {
   phaseByWorktreeByEnvironment.clear()
+  notifyWorkspaceSurfaceLoading()
 }
 
 export function resetWebRuntimeInitialTerminalBootstrapForTests(): void {

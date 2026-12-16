@@ -4,22 +4,48 @@ import type { GatedEmptyWorkspaceReseedIntent } from './worktree-initial-termina
 const pendingIntentByWorkspace = new Map<string, GatedEmptyWorkspaceReseedIntent>()
 const launchWaitCountByWorkspace = new Map<string, number>()
 
+// Inventory reads and initial shell writes defer the empty UI, but must not suppress seeding.
+const loadingByWorkspace = new Map<string, number>()
+const listeners = new Set<() => void>()
+
+export function subscribeWorkspaceSurfaceLoading(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function notifyWorkspaceSurfaceLoading(): void {
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
+export function isWorkspaceSurfaceLoading(workspaceKey: string): boolean {
+  return loadingByWorkspace.has(workspaceKey) || isEmptyWorkspaceDefaultSurfacePending(workspaceKey)
+}
+
+export function trackWorkspaceSurfaceLoad(workspaceKey: string): () => void {
+  return hold(loadingByWorkspace, workspaceKey)
+}
+
 export function holdEmptyWorkspaceDefaultSurfaceForLaunch(workspaceKey: string): () => void {
-  launchWaitCountByWorkspace.set(
-    workspaceKey,
-    (launchWaitCountByWorkspace.get(workspaceKey) ?? 0) + 1
-  )
+  return hold(launchWaitCountByWorkspace, workspaceKey)
+}
+
+function hold(counts: Map<string, number>, workspaceKey: string): () => void {
+  counts.set(workspaceKey, (counts.get(workspaceKey) ?? 0) + 1)
+  notifyWorkspaceSurfaceLoading()
   let released = false
   return () => {
     if (released) {
       return
     }
     released = true
-    const remaining = (launchWaitCountByWorkspace.get(workspaceKey) ?? 1) - 1
+    const remaining = (counts.get(workspaceKey) ?? 1) - 1
     if (remaining > 0) {
-      launchWaitCountByWorkspace.set(workspaceKey, remaining)
+      counts.set(workspaceKey, remaining)
     } else {
-      launchWaitCountByWorkspace.delete(workspaceKey)
+      counts.delete(workspaceKey)
+      notifyWorkspaceSurfaceLoading()
     }
   }
 }
@@ -31,6 +57,7 @@ export function claimEmptyWorkspaceDefaultSurface(
 ): boolean {
   const alreadyPending = pendingIntentByWorkspace.has(workspaceKey)
   pendingIntentByWorkspace.set(workspaceKey, intent)
+  notifyWorkspaceSurfaceLoading()
   return !alreadyPending
 }
 
@@ -39,6 +66,7 @@ export function releaseEmptyWorkspaceDefaultSurface(
 ): GatedEmptyWorkspaceReseedIntent | undefined {
   const intent = pendingIntentByWorkspace.get(workspaceKey)
   pendingIntentByWorkspace.delete(workspaceKey)
+  notifyWorkspaceSurfaceLoading()
   return intent
 }
 
