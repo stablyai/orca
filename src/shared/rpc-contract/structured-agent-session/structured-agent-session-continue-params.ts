@@ -6,3 +6,8 @@ import { SessionId } from './structured-agent-session-identifiers'
 export const ContinueInterruptedParams = lazyZodSchema(() =>
   z.object({ sessionId: SessionId, turnItemId: z.string().min(1).max(1024) }).strict()
 )
+
+/** Start the chat's next turn in a fresh session of the same agent; the host refuses unless idle. */
+export const RecreateProviderSessionParams = lazyZodSchema(() =>
+  z.object({ sessionId: SessionId }).strict()
+)
