@@ -26,7 +26,8 @@ export function attachMcpAppDocumentLink(
   let loaded = false
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
-  let anchorClick: number | undefined
+  const anchors = new Set<number>()
+  let latestClick: number | undefined
   const unconfirmed = new Map<number, unknown>()
 
   const dispose = (): void => {
@@ -104,15 +105,20 @@ export function attachMcpAppDocumentLink(
     }
     if (typeof data === 'object' && data) {
       if ('method' in data && data.method === 'ui/open-link') {
-        anchorClick = undefined
+        if (latestClick !== undefined) {
+          anchors.delete(latestClick)
+        }
       } else if ('proof' in data && data.proof === proof) {
         if ('anchorStart' in data && typeof data.anchorStart === 'number') {
-          anchorClick = data.anchorStart
+          latestClick = data.anchorStart
+          anchors.add(latestClick)
           return
         }
         if ('anchorEnd' in data && typeof data.anchorEnd === 'number' && 'url' in data) {
-          if (anchorClick === data.anchorEnd && typeof data.url === 'string') {
-            anchorClick = undefined
+          if (latestClick === data.anchorEnd) {
+            latestClick = undefined
+          }
+          if (anchors.delete(data.anchorEnd) && typeof data.url === 'string') {
             probeDocument({ reader: data.url, proof })
           }
           return
