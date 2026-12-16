@@ -554,7 +554,11 @@ describe('redactLocalPaths', () => {
     ['~morgan/a.ts', 'a.ts'],
     ['in ~morgan/', 'in ~'],
     [String.raw`C:\Documents and Settings\morgan\a.ts`, 'a.ts'],
-    [String.raw`in C:\Documents and Settings\morgan`, 'in ~']
+    [String.raw`in C:\Documents and Settings\morgan`, 'in ~'],
+    [String.raw`[report](\\fileserver\share\morgan\a.ts)`, 'report'],
+    [String.raw`![chart](\\fileserver\share\morgan\chart.png)`, 'chart'],
+    ['[report](file://fileserver/share/morgan/a.ts)', 'report'],
+    ['[report](//wsl$/Ubuntu/home/morgan/a.ts)', 'report']
   ])(
     'redacts Git Bash, lowercase, localhost file URL, glued-flag, UNC, and non-home roots %#',
     (input, expected) => {
@@ -563,4 +567,19 @@ describe('redactLocalPaths', () => {
       expect(expected).not.toContain('morgan')
     }
   )
+
+  it.each([
+    ['[docs](//example.com/guide/start)', '[docs](//example.com/guide/start)'],
+    ['![logo](//example.com/assets/logo.png)', '![logo](//example.com/assets/logo.png)'],
+    ['<//example.com/guide/start|docs>', '<//example.com/guide/start|docs>'],
+    ['[docs](<//example.com/guide/start>)', '[docs](<//example.com/guide/start>)'],
+    ['[/Users/morgan/a.md](//example.com/guide/start)', '[a.md](//example.com/guide/start)'],
+    [
+      '[docs](//example.com/guide/start "at /Users/morgan/a.md")',
+      '[docs](//example.com/guide/start "at a.md")'
+    ]
+  ])('keeps protocol-relative remote links and images intact %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
 })

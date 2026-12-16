@@ -83,13 +83,18 @@ export function connectorTurnActivityLine(
     line = 'Updating the plan'
   } else if (key.startsWith('mcp')) {
     // mcp__server__tool: the server is what a reader knows.
-    const [, server, tool] = name.split('__')
-    line = server
-      ? `Using ${server}${tool ? ` (${tool.replaceAll('_', ' ')})` : ''}`
-      : 'Using a tool'
+    const [, rawServer, rawTool] = name.split('__')
+    const server = rawServer ? shareableText(rawServer) : ''
+    const tool = rawTool ? shareableText(rawTool.replaceAll('_', ' ')) : ''
+    line = server ? `Using ${server}${tool ? ` (${tool})` : ''}` : 'Using a tool'
   } else {
     const verb = TOOL_VERBS[key]
-    line = verb ? (detail ? `${verb} ${detail}` : `Using ${name}`) : `Using ${name}`
+    if (verb && detail) {
+      line = `${verb} ${detail}`
+    } else {
+      const safeName = shareableText(name)
+      line = safeName ? `Using ${safeName}` : 'Using a tool'
+    }
   }
   return clipActivityText(line)
 }

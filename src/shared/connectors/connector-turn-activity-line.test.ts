@@ -132,6 +132,22 @@ describe('connectorTurnActivityLine', () => {
       expect(line).not.toContain(INVENTED_USER)
     }
   })
+
+  it.each([
+    ['/Users/morgan/bin/my-tool', undefined, 'Using my-tool'],
+    ['C:\\Users\\morgan\\bin\\lint.exe', undefined, 'Using lint.exe'],
+    ['/Users/morgan', undefined, 'Using ~'],
+    ['API_KEY=sk-1234567890abcdef', undefined, 'Using a tool'],
+    ['mcp__/Users/morgan/srv__run_check', undefined, 'Using srv (run check)'],
+    ['mcp__API_KEY=sk-1234567890abcdef__run', undefined, 'Using a tool']
+  ])(
+    'shortens local paths and hides secrets in tool names (%s)',
+    (toolName, toolInput, expected) => {
+      const line = connectorTurnActivityLine(toolName, toolInput)
+      expect(line).toBe(expected)
+      expect(line).not.toContain(INVENTED_USER)
+    }
+  )
 })
 
 describe('connectorTurnActivityStepTitle', () => {
