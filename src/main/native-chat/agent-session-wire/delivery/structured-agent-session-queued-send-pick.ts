@@ -226,14 +226,19 @@ export function queuedSendOptions(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-/** The running turn a pick may end: only when the drain would hand this card over next. */
+/** The running turn a pick may end: only when the drain would hand this card over next, and
+ *  never for an automation run, which waits for its own turn. */
 export async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
   picksOtherAgent: boolean,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): Promise<string | null> {
-  if (!picksOtherAgent || work.queueState().owedEnteredSubmissions.length > 0) {
+  if (
+    !picksOtherAgent ||
+    queuedRunOwnsTurn(row) ||
+    work.queueState().owedEnteredSubmissions.length > 0
+  ) {
     return null
   }
   const next = await journal.queuedMessages.nextInputCard()
