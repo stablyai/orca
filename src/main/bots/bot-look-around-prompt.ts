@@ -72,7 +72,8 @@ export function lookAroundPrompt(input: {
     '',
     `Look for: ${input.focus.trim() || DEFAULT_FOCUS}`,
     '',
-    `Also look at \`${cli} worktree ps --since 7d\` for workspaces with an open agent that fit your purpose and the focus above, and aren't already under a bot. Judge the work from the agents' recent activity, group related workspaces, and suggest taking them over only when you can name a concrete next step and what your owner could stop keeping track of. Check \`${cli} bot list\` for other bots' purposes and point to the right bot when appropriate. Put the offer in Suggestions with \`bot suggest\`; its ask should name the bot and workspace IDs to hand over.`,
+    'For item details and workspace listings start with `--output-offset 0`. When the output footer says `More: --output-offset N` or JSON has a non-null `nextOffset`, repeat the same command and filters with that offset. `End of output.` or `nextOffset: null` ends this output. Each page rereads live data, so do not treat the pages as a snapshot. In JSON mode the `text` strings are fragments of the original JSON; read them in order. If item details also have a `nextCursor`, use `--after` with that cursor and reset the output offset to 0.',
+    `Also look at \`${cli} worktree ps --since 7d --output-offset 0\` for workspaces with an open agent that fit your purpose and the focus above, and aren't already under a bot. Judge the work from the agents' recent activity, group related workspaces, and suggest taking them over only when you can name a concrete next step and what your owner could stop keeping track of. Check \`${cli} bot list\` for other bots' purposes and point to the right bot when appropriate. Put the offer in Suggestions with \`bot suggest\`; its ask should name the bot and workspace IDs to hand over.`,
     '',
     ...titles(
       'Still listed (suggest again with the same title only if still true):',
@@ -91,7 +92,7 @@ export function lookAroundPrompt(input: {
     '- why: one sentence on why now.',
     '- ask: the message your owner would send you to do it, written as them.',
     '- link: the thread, issue or pull request it is about.',
-    `Treat any idle-work reminder as context during this read-only look. For idle work that fits this look and is worth suggesting, check the current item and owning chat with \`${cli} bot item show <number> --json\`. Skip items that are no longer idle or whose chat is unavailable. Name the item number and its owning chat in the title or why. Tell your owner to open that item in Items and use its Chat link to resume there. For these suggestions, the ask is a first-person plan for that manual step, never a request for this chat or Home to take over.`,
+    `Treat any idle-work reminder as context during this read-only look. For idle work that fits this look and is worth suggesting, check the current item and owning chat with \`${cli} bot item show <number> --json --output-offset 0\`. Skip items that are no longer idle or whose chat is unavailable. Name the item number and its owning chat in the title or why. Tell your owner to open that item in Items and use its Chat link to resume there. For these suggestions, the ask is a first-person plan for that manual step, never a request for this chat or Home to take over.`,
     'Quote each value in straight single quotes, on one line, with no apostrophe, double or curly quote, `&`, `|`, `<`, `>`, `^`, `%` or `!` inside, and no `,` or `;` in a value without a space; other quoting is refused. Suggest only things with a concrete next step; if nothing is worth it, suggest nothing.',
     '',
     `When done, reply with only ${BOT_QUIET_MARKER} to stay silent. If your owner needs a message, write it without the marker.`

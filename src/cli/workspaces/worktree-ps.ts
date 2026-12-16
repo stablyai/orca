@@ -7,6 +7,7 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { formatWorktreePs } from './worktree-ps-format'
 import { printResult } from '../output/command-result-output'
+import { outputOffset, printLiveOutputPage } from '../output/live-output-page'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -21,6 +22,7 @@ import {
 } from './worktree-ps-recent'
 
 export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => {
+  const offset = outputOffset(flags)
   const since = getOptionalDurationFlag(flags, 'since')
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   const params = {
@@ -44,12 +46,17 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
   const worktrees = annotate(listed.worktrees.map(projectWorktreePsTerminalVerdict))
   // Whose area a workspace may already be: the other bots, beside the work they might own.
   const otherBots = since === undefined ? [] : await otherBotsOf(client, json)
-  printResult(
-    { ...result, result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) } },
-    json,
-    () =>
-      formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots)
-  )
+  const response = {
+    ...result,
+    result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) }
+  }
+  const format = () =>
+    formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots)
+  if (offset !== undefined) {
+    printLiveOutputPage(json ? JSON.stringify(response, null, 2) : format(), offset, json)
+    return
+  }
+  printResult(response, json, format)
 }
 
 async function otherBotsOf(client: RuntimeClient, json: boolean): Promise<BotRosterEntry[]> {

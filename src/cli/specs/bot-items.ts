@@ -1,5 +1,6 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { OUTPUT_OFFSET_FLAG, OUTPUT_OFFSET_NOTE } from '../output/live-output-page'
 
 // Hidden until the bot preamble teaches them; the owner's panel comes with it.
 const ITEM_NOTES = [
@@ -177,9 +178,12 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'show'],
     hidden: true,
     summary: 'Show one item and its activity',
-    usage: 'orca bot item show <id> [--after <eventId>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'after'],
+    usage: 'orca bot item show <id> [--after <eventId>] [--output-offset <bytes>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'after', OUTPUT_OFFSET_FLAG],
     positionalArgs: ['id'],
-    notes: ['--after e41 prints only the events after e41; each update you get names its event.']
+    notes: [
+      '--after e41 prints only the events after e41; each update you get names its event.',
+      OUTPUT_OFFSET_NOTE
+    ]
   }
 ]
