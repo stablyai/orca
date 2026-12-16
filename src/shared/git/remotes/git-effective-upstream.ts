@@ -60,7 +60,8 @@ export async function splitRemoteBranchNameByKnownRemote(
 }
 
 async function getConfiguredUpstream(
-  runGit: GitCommandRunner
+  runGit: GitCommandRunner,
+  branch = 'HEAD'
 ): Promise<EffectiveGitUpstream | null> {
   try {
     // Why: --abbrev-ref prints remotes/origin/main when a local branch or tag is named origin/main,
@@ -68,9 +69,9 @@ async function getConfiguredUpstream(
     const { stdout } = await runGit([
       'rev-parse',
       '--symbolic-full-name',
-      'HEAD@{u}',
+      `${branch}@{u}`,
       '--abbrev-ref',
-      'HEAD@{u}'
+      `${branch}@{u}`
     ])
     const [fullName = '', upstreamName = ''] = stdout.split(/\r?\n/).map((line) => line.trim())
     if (!upstreamName) {
@@ -180,12 +181,13 @@ async function resolveEffectiveGitUpstreamForBranch(
 }
 
 export async function resolveEffectiveGitUpstream(
-  execGit: GitCommandRunner
+  execGit: GitCommandRunner,
+  localBranch?: string
 ): Promise<EffectiveGitUpstream | null> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   const [currentBranchName, configured] = await Promise.all([
-    getGitCurrentBranchName(runGit),
-    getConfiguredUpstream(runGit)
+    localBranch ?? getGitCurrentBranchName(runGit),
+    getConfiguredUpstream(runGit, localBranch)
   ])
   return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }

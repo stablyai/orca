@@ -66,7 +66,7 @@ async function resolveUpstreamToDelete(
   runGit: (args: string[]) => Promise<{ stdout: string }>,
   localBranch: string
 ): Promise<EffectiveGitUpstream | null> {
-  const effective = await resolveEffectiveGitUpstream(runGit)
+  const effective = await resolveEffectiveGitUpstream(runGit, localBranch)
   if (effective?.remoteName) {
     return effective
   }
@@ -89,7 +89,7 @@ export async function gitDeleteUpstreamBranch(
   }
   await assertBranchUnchanged()
   const upstream = await resolveUpstreamToDelete(runGit, request.localBranch)
-  // Why: the resolver reads HEAD again, so a checkout in between must not pick another upstream.
+  // Why: stop if the user left the confirmed branch during resolution.
   await assertBranchUnchanged()
   if (!upstream?.remoteName) {
     throw new Error('This branch has no remote branch to delete.')
