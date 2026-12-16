@@ -60,8 +60,8 @@ type Owner = {
   version: string
   /** Selected by the config read from the home folder. */
   active: boolean
-  /** Pinned to exactly this version, which only `--bump` moves. */
-  pinned: boolean
+  /** What the config asks for: an exact version, a range such as `2`, or `latest`. */
+  requested?: string
 }
 
 // Cheap gate before asking mise. What npm put under Node is npm's; asdf shares the `installs` layout,
@@ -114,16 +114,18 @@ async function ownerOf(
     for (const { version, active, requested_version, install_path } of versions) {
       const directory = await realpath(install_path).catch(() => null)
       if (directory && isPathInsideOrEqual(directory, realPath)) {
-        return { name, version, active, pinned: requested_version === version }
+        return { name, version, active, requested: requested_version }
       }
     }
   }
   return null
 }
 
+const isPinned = ({ requested, version }: Owner): boolean => requested === version
+
 // Moves a tool as far as the user's config allows. A range such as `2` or `latest` is kept, while an
 // exact pin, which plain `mise upgrade` never moves, is bumped.
-const bump = ({ pinned }: Owner): string[] => (pinned ? ['--bump'] : [])
+const bump = (owner: Owner): string[] => (isPinned(owner) ? ['--bump'] : [])
 
 // mise applies the user's release-age setting here as in `upgrade`, so this is what that installs.
 async function newestOffered(
@@ -206,13 +208,13 @@ export async function miseToolFor(
       owner.active
         ? cached(
             offers,
-            [mise, owner.name, owner.version, ...bump(owner)],
+            [mise, owner.name, owner.version, owner.requested ?? ''],
             `mise ${owner.name} release`,
             () => newestOffered(owner, mise, env)
           )()
         : null,
     upgradeCommand: upgradeCommand(owner),
-    overridesPin: owner.pinned
+    overridesPin: isPinned(owner)
   }
 }
 

@@ -34,13 +34,8 @@ function writesInstall(
 }
 
 // The installer an old CLI without an update command is sent to adds a second copy beside a package.
-function addsSecondCopy(
-  agent: AgentCliUpdateAgent,
-  cli: OwnAgentCli,
-  plan: AgentCliUpdatePlan
-): boolean {
+function addsSecondCopy(agent: AgentCliUpdateAgent, plan: AgentCliUpdatePlan): boolean {
   return (
-    !runsCopyElsewhere(agent, cli) &&
     !agentCliUpdateDefinition(agent).installerReplacesOlder &&
     !plan.runnable &&
     plan.command === agentSessionInstallCommand(agent, process.platform)
@@ -65,9 +60,7 @@ function managedPackageOf(
     return undefined
   }
   const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
-  return writesInstall(agent, cli, plan) || addsSecondCopy(agent, cli, plan)
-    ? managedPackage
-    : undefined
+  return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }
 
 export function updatePlan(

@@ -301,11 +301,13 @@ describe('installs this account cannot write', () => {
     const snap = { ...cli, managedPackage: { ...managedPackage, installedVersion: '2.68.3' } }
     expect(updatePlan('claude', snap, '2.1.332')).toMatchObject(EXPLAINED)
     // An installer would add a second copy beside an old package, but Kimi Code's replaces Kimi CLI.
-    const old = { ...managedPackage, installedVersion: '0.120.0' }
-    const codex = { ...found('/usr/bin/codex', 'codex'), managedPackage: old }
-    expect(updatePlan('codex', codex, '0.120.0')).toMatchObject({ command: old.upgradeCommand })
+    const old = { ...managedPackage, installedVersion: '0.12.0' }
+    for (const agent of ['codex', 'qwen-code'] as const) {
+      const cli = { ...found(`/usr/bin/${agent}`, agent), managedPackage: old }
+      expect(updatePlan(agent, cli, '0.12.0')).toMatchObject({ command: old.upgradeCommand })
+    }
     const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
-    expect(updatePlan('kimi', kimi, '0.120.0')).not.toMatchObject({ command: old.upgradeCommand })
+    expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
   })
 })
 
