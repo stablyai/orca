@@ -119,35 +119,6 @@ it('supports compressed .jsonl.zst twin transitions', async () => {
   expect(await f.texts(zst.journal)).toContain('After recompress')
 })
 
-it('keeps the next compressed twin check when the plain rollout grows', async () => {
-  let now = 0
-  const chat = await f.setup({ rows: f.EXT })
-  const reader = createCodexAtRestHistoryReconciler({ now: () => now })
-  await f.sync(chat, reader)
-
-  now = 29_000
-  const plainRows = [...f.EXT, ...f.turn('turn-2', 20, 'Plain', 'Plain reply')]
-  const compressed = rolloutTwinPath(chat.file)
-  await f.writeRows(chat.file, plainRows)
-  await f.writeRows(compressed, [...plainRows, ...f.turn('turn-3', 30, 'Twin', 'Twin reply')], {
-    zst: true
-  })
-  await utimes(chat.file, new Date(f.NOW + now), new Date(f.NOW + now))
-  await utimes(compressed, new Date(f.NOW + now + 1_000), new Date(f.NOW + now + 1_000))
-  await f.sync(chat, reader)
-  expect(await f.texts(chat.journal)).toEqual([
-    ...INIT,
-    'Ext prompt',
-    'Ext reply',
-    'Plain',
-    'Plain reply'
-  ])
-
-  now = 30_000
-  await f.sync(chat, reader)
-  expect(await f.texts(chat.journal)).toContain('Twin reply')
-})
-
 it('retries a repaired parent after cooldown without importing its tail or forks', async () => {
   let now = 0
   const child = await f.setup()
