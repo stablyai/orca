@@ -177,7 +177,10 @@ export class TelegramHostService {
     applyTelegramDefaultSettings({
       client,
       includePrivateTopics,
-      isActive: () => this.started && this.botsCache.has(telegramBotId),
+      isActive: () =>
+        this.started &&
+        this.clients.get(telegramBotId) === client &&
+        this.botsCache.has(telegramBotId),
       getCurrent: () => this.botsCache.get(telegramBotId),
       updateMetadata: (patch) => this.updateBotMetadata(telegramBotId, patch),
       recordError: (err) => this.poller.recordApiError(telegramBotId, err)

@@ -301,6 +301,14 @@ describe('Telegram Group Privacy auto-disable', () => {
     }
 
     // Subsequent launch and reconnect of the same bot skip topic flags so turning them off in BotFather sticks.
+    const pendingSettings: Promise<unknown>[] = []
+    const trackedFetch: typeof fetch = (input, init) => {
+      const p = fetch(input, init)
+      if (String(input).includes('/setMySettings')) {
+        pendingSettings.push(p)
+      }
+      return p
+    }
     const nextLaunch = new TelegramHostService({
       userDataPath: dir,
       getBots: () => bots,
@@ -310,6 +318,7 @@ describe('Telegram Group Privacy auto-disable', () => {
       stateStore: new TelegramStateStore(join(dir, 'state-next.json')),
       isEnabled: () => true,
       apiBaseUrl: fake.baseUrl,
+      fetchFn: trackedFetch,
       now: () => FIXED_NOW_MS
     })
     try {
@@ -329,15 +338,105 @@ describe('Telegram Group Privacy auto-disable', () => {
           ownerUserId: '5001',
           replaceTelegramBotId: '800101'
         },
-        apiBaseUrl: fake.baseUrl
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: trackedFetch
       })
       expect(reconnected.status).toBe('connected')
+      // Drain microtasks, any in-flight setMySettings call, and a real server round-trip before asserting none was sent.
+      await nextLaunch.getClient('800101')?.getMe()
+      await Promise.allSettled(pendingSettings)
+      expect(pendingSettings).toHaveLength(0)
       expect(
         fake.recordedCalls.filter((c) => c.token === SCOUT_TOKEN && c.method === 'setMySettings')
       ).toHaveLength(1)
     } finally {
       nextLaunch.stop()
       await nextLaunch.poller.stopAll()
+    }
+  })
+
+  it('ignores a delayed setMySettings completion after the connection is replaced by a reconnect', async () => {
+    let releaseStaleSettings = () => {}
+    let settingsStarted = () => {}
+    const staleStarted = new Promise<void>((resolve) => {
+      settingsStarted = resolve
+    })
+    let heldFirst = false
+    const delayedFetch: typeof fetch = async (input, init) => {
+      if (!heldFirst && String(input).includes('/setMySettings')) {
+        heldFirst = true
+        settingsStarted()
+        await new Promise<void>((resolve) => {
+          releaseStaleSettings = resolve
+        })
+        return new Response(JSON.stringify({ ok: true, result: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+      return fetch(input, init)
+    }
+    const racedHost = new TelegramHostService({
+      userDataPath: dir,
+      getBots: () => bots,
+      seam: () => null,
+      host: () => ({}),
+      credentialStore: new TelegramCredentialStore(join(dir, 'bots-race.enc')),
+      stateStore: new TelegramStateStore(join(dir, 'state-race.json')),
+      isEnabled: () => true,
+      apiBaseUrl: fake.baseUrl,
+      fetchFn: delayedFetch,
+      now: () => FIXED_NOW_MS
+    })
+    try {
+      await racedHost.start()
+      fake.registerBot(SCOUT_TOKEN, {
+        id: 800101,
+        is_bot: true,
+        first_name: 'Scout',
+        username: 'scout_a8f29c10fe_bot',
+        can_join_groups: true,
+        can_read_all_group_messages: false,
+        has_topics_enabled: false,
+        supports_inline_queries: false
+      })
+      const first = await finishTelegramConnect({
+        host: racedHost,
+        updateBot,
+        input: { botId: 'bot-scout', token: SCOUT_TOKEN, ownerUserId: '5001' },
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: delayedFetch
+      })
+      expect(first.status).toBe('connected')
+      await staleStarted
+
+      // User turned topics off in BotFather and reconnected before connection A's setMySettings finished.
+      fake.setCanReadAllGroupMessages(SCOUT_TOKEN, true)
+      const reconnected = await finishTelegramConnect({
+        host: racedHost,
+        updateBot,
+        input: {
+          botId: 'bot-scout',
+          token: SCOUT_TOKEN,
+          ownerUserId: '5001',
+          replaceTelegramBotId: '800101'
+        },
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: delayedFetch
+      })
+      expect(reconnected.status).toBe('connected')
+      expect(racedHost.getCredential('800101')?.hasTopicsEnabled).toBe(false)
+
+      // Connection A's delayed response arrives now and must not overwrite B's hasTopicsEnabled: false.
+      releaseStaleSettings()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect((await racedHost.credentialStore.getBot('800101'))?.hasTopicsEnabled).toBe(false)
+      expect(racedHost.getCredential('800101')?.hasTopicsEnabled).toBe(false)
+    } finally {
+      releaseStaleSettings()
+      racedHost.stop()
+      await racedHost.poller.stopAll()
     }
   })
 

@@ -58,6 +58,8 @@ describe('connect Telegram with a pasted token', () => {
   let logged: string[]
   let nextUpdate = 1
   let failRecordWrites = 0
+  let pendingSettings: Promise<unknown>[]
+  let trackedFetch: typeof fetch
 
   const updateBot = async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
     if (failRecordWrites > 0) {
@@ -111,6 +113,14 @@ describe('connect Telegram with a pasted token', () => {
     logged = []
     nextUpdate = 1
     failRecordWrites = 0
+    pendingSettings = []
+    trackedFetch = (input, init) => {
+      const p = fetch(input, init)
+      if (String(input).includes('/setMySettings')) {
+        pendingSettings.push(p)
+      }
+      return p
+    }
     for (const level of ['log', 'warn', 'error', 'info'] as const) {
       vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
         logged.push(args.map(String).join(' '))
@@ -147,6 +157,7 @@ describe('connect Telegram with a pasted token', () => {
       stateStore: new TelegramStateStore(join(dir, 'state.json')),
       isEnabled: () => true,
       apiBaseUrl: fake.baseUrl,
+      fetchFn: trackedFetch,
       now: () => NOW_MS
     })
     await host.start()
@@ -311,7 +322,10 @@ describe('connect Telegram with a pasted token', () => {
     if (res.ok && res.value.status === 'pending') {
       expect(res.value.bot.ownerTelegramUserId).toBeUndefined()
     }
-    // Reconnecting the same bot ID must not re-send private-topic flags.
+    // Drain any in-flight setMySettings call and a real server round-trip before asserting none was sent.
+    await host.getClient('800303')?.getMe()
+    await Promise.allSettled(pendingSettings)
+    expect(pendingSettings).toHaveLength(0)
     expect(
       fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
     ).toEqual([])
