@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import process from 'node:process'
+import {
+  decodeStructuredValue,
+  encodeStructuredValue
+} from '../../shared/runtime/structured-json-codec'
 import type { BackendNativePort } from './backend-message-port'
 
 type BackendIpcEnvelope =
@@ -57,7 +61,7 @@ function createVirtualNativePort(
   const port: BackendNativePort = {
     postMessage(message: unknown): void {
       if (!closed) {
-        sendEnvelope({ __orcaBackendIpc: 'port-msg', portId, data: message })
+        sendEnvelope({ __orcaBackendIpc: 'port-msg', portId, data: encodeStructuredValue(message) })
       }
     },
     on(
@@ -130,11 +134,11 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
         ports.set(portId, entry)
         return entry.port
       })
-      emitter.emit('message', { data: raw.data, ports: created })
+      emitter.emit('message', { data: decodeStructuredValue(raw.data), ports: created })
       return
     }
     if (raw.__orcaBackendIpc === 'port-msg') {
-      ports.get(raw.portId)?.deliver(raw.data)
+      ports.get(raw.portId)?.deliver(decodeStructuredValue(raw.data))
       return
     }
     if (raw.__orcaBackendIpc === 'port-close') {
@@ -153,7 +157,7 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
       return emitter.on(event, listener)
     },
     postMessage(message: unknown) {
-      sendEnvelope({ __orcaBackendIpc: 'child', data: message })
+      sendEnvelope({ __orcaBackendIpc: 'child', data: encodeStructuredValue(message) })
     }
   }
 }
@@ -200,11 +204,11 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
       return
     }
     if (raw.__orcaBackendIpc === 'child') {
-      emitter.emit('message', raw.data)
+      emitter.emit('message', decodeStructuredValue(raw.data))
       return
     }
     if (raw.__orcaBackendIpc === 'port-msg') {
-      bridgedPorts.get(raw.portId)?.postMessage(raw.data)
+      bridgedPorts.get(raw.portId)?.postMessage(decodeStructuredValue(raw.data))
       return
     }
     if (raw.__orcaBackendIpc === 'port-close') {
@@ -250,7 +254,11 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
         portIds.push(portId)
         bridgedPorts.set(portId, port)
         port.on('message', (event: { data: unknown }) => {
-          sendEnvelope({ __orcaBackendIpc: 'port-msg', portId, data: event.data })
+          sendEnvelope({
+            __orcaBackendIpc: 'port-msg',
+            portId,
+            data: encodeStructuredValue(event.data)
+          })
         })
         port.on('close', () => {
           if (bridgedPorts.delete(portId)) {
@@ -259,7 +267,7 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
         })
       }
       // Send the parent envelope before starting transferred ports so the child creates them first.
-      sendEnvelope({ __orcaBackendIpc: 'parent', data: message, portIds })
+      sendEnvelope({ __orcaBackendIpc: 'parent', data: encodeStructuredValue(message), portIds })
       for (const port of transfer) {
         port.start()
       }
