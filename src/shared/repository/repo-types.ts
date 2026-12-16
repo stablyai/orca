@@ -111,6 +111,8 @@ export type Repo = {
   projectHostSetupMethod?: RepoProjectHostSetupMethod
   /** Explicit project membership on both hosts, independent of later checkout kind or Git remotes. */
   linkedFolderProjectId?: string
+  /** Explicit Azure setup across transports. The probed remote keeps its own key and URL. */
+  linkedAzureRemoteKey?: string
   /** Local row a WSL host now owns, kept for a downgrade; set only by the mover's retention pass. */
   orcadRetained?: OrcadRetainedMarker
   /** Dictation terms used only in this repo, kept in Orca (on the repo's host), never in the checkout. */

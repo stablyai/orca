@@ -1,3 +1,7 @@
+import {
+  azureSetupTransport,
+  canLinkAzureProject
+} from '../../../shared/project/host-setup/azure-setup-remote'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   assertImportedFolderRemoteMatchesProject,
@@ -5,6 +9,7 @@ import {
   resolveImportedFolderProjectLink
 } from '../../../shared/project/host-setup/imported-folder-project-identity'
 import {
+  GIT_REMOTE_PROJECT_ID_PREFIX,
   getProjectIdentityKey,
   getProjectIdForProviderIdentity,
   hasProjectRemoteIdentity
@@ -30,6 +35,7 @@ export function rollbackUnclaimedRegistration(store: RuntimeStore | null, repo: 
     current &&
     current.path === repo.path &&
     !current.linkedFolderProjectId &&
+    !current.linkedAzureRemoteKey &&
     current.projectHostSetupMethod === repo.projectHostSetupMethod
   ) {
     store?.removeProjectForHost?.(current)
@@ -41,7 +47,8 @@ export async function linkImportedFolderToProject(
   initialRepo: Repo,
   folderRemote: Pick<Repo, 'gitRemoteIdentity'>,
   args: ProjectHostSetupExistingFolderArgs,
-  metadata: RepositoryMetadataOwner
+  metadata: RepositoryMetadataOwner,
+  created = false
 ): Promise<Repo> {
   const store = getStore()
   if (!store) {
@@ -98,6 +105,25 @@ export async function linkImportedFolderToProject(
     repo.upstream !== undefined && getProjectIdentityKey(repo) === args.projectId
   if (needsEvidence && !keepsCurrentIdentity) {
     updates.gitRemoteIdentity = folderRemote.gitRemoteIdentity
+  }
+  // Never merge an existing registration and its settings into a different project.
+  const remote = folderRemote.gitRemoteIdentity
+  if (
+    created &&
+    repo.kind !== 'folder' &&
+    remote &&
+    (!repo.gitRemoteIdentity || repo.gitRemoteIdentity.remoteUrl === remote.remoteUrl) &&
+    !repo.linkedAzureRemoteKey &&
+    args.projectId.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX)
+  ) {
+    const key = args.projectId.slice(GIT_REMOTE_PROJECT_ID_PREFIX.length)
+    const transport = project
+      ? azureSetupTransport(project.gitRemoteIdentity, key)
+      : args.projectAzureTransport
+    if (canLinkAzureProject(remote, key, transport)) {
+      updates.gitRemoteIdentity = remote
+      updates.linkedAzureRemoteKey = key
+    }
   }
   const candidate = { ...repo, ...updates }
   const projectedId = getProjectIdentityKey(candidate)

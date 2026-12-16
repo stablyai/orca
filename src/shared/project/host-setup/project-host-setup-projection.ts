@@ -1,3 +1,4 @@
+import { matchesAzureProjectUrl } from './azure-setup-remote'
 import { getRepoExecutionHostId } from '../../execution-host/execution-host'
 import {
   normalizeProjectHostSetupRow,
@@ -71,15 +72,22 @@ export function getGitRemoteProviderIdentity(
   )
 }
 
+type ProjectRemoteSource = Pick<Repo, 'gitRemoteIdentity' | 'linkedAzureRemoteKey'>
+
 function getProjectGitRemoteIdentity(
-  repo: Pick<Repo, 'gitRemoteIdentity'>
+  repo: ProjectRemoteSource
 ): NonNullable<Repo['gitRemoteIdentity']> | null {
   const identity = repo.gitRemoteIdentity
   const canonicalKey =
     typeof identity?.canonicalKey === 'string' ? identity.canonicalKey.trim() : ''
   const remoteName = typeof identity?.remoteName === 'string' ? identity.remoteName.trim() : ''
   const remoteUrl = typeof identity?.remoteUrl === 'string' ? identity.remoteUrl.trim() : ''
-  return canonicalKey && remoteName && remoteUrl ? { canonicalKey, remoteName, remoteUrl } : null
+  if (!canonicalKey || !remoteName || !remoteUrl) {
+    return null
+  }
+  const linked = repo.linkedAzureRemoteKey
+  const useLink = typeof linked === 'string' && matchesAzureProjectUrl(remoteUrl, linked)
+  return { canonicalKey: useLink ? linked : canonicalKey, remoteName, remoteUrl }
 }
 
 /** Limit gh setup prompts to GitHub-backed projects proven by remote, explicit upstream or generated GitHub avatar. */
@@ -108,7 +116,7 @@ const REPO_PROJECT_ID_PREFIX = 'repo:'
 export const GIT_REMOTE_PROJECT_ID_PREFIX = 'git:'
 
 export function getProjectIdentityKey(
-  repo: Pick<Repo, 'id' | 'linkedFolderProjectId' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>
+  repo: ProjectRemoteSource & Pick<Repo, 'id' | 'linkedFolderProjectId' | 'upstream' | 'repoIcon'>
 ): string {
   if (
     typeof repo.linkedFolderProjectId === 'string' &&

@@ -148,8 +148,7 @@ export function registerProjectHostSetupHandlers(
       const result =
         parsedHost.kind === 'local'
           ? await addLocalRepoFromPath(store, args.path, args.kind, undefined, {
-              preserveExistingKind: true,
-              projectId: args.projectId
+              preserveExistingKind: true
             })
           : parsedHost.kind === 'ssh'
             ? {
@@ -177,7 +176,8 @@ export function registerProjectHostSetupHandlers(
           result.repo,
           folderRemote,
           { ...args, hostId: getRepoExecutionHostId(result.repo) },
-          metadata
+          metadata,
+          !result.alreadyExisted
         )
         aligned = buildProjectHostSetupResult(store, repo)
       } catch (err) {

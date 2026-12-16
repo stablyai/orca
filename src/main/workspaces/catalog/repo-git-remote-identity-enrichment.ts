@@ -8,7 +8,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import { githubAvatarIcon, type RepoIcon } from '../../../shared/repository/appearance/repo-icon'
 import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { isLinkedAzureRemote } from '../../../shared/project/host-setup/azure-setup-remote'
+import { azureSetupTransport } from '../../../shared/project/host-setup/azure-setup-remote'
 import { getProjectProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
 import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
 import { probeGitRemoteIdentity } from './repo-git-remote-identity'
@@ -89,8 +89,11 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
   // Missing identities permit access; retain resolved identities when probes find nothing.
   return (
     !!probed &&
-    probed.canonicalKey !== existing.canonicalKey &&
-    !isLinkedAzureRemote(existing, probed.canonicalKey)
+    (probed.canonicalKey !== existing.canonicalKey ||
+      (probed.remoteUrl !== existing.remoteUrl &&
+        (!!current.linkedAzureRemoteKey ||
+          azureSetupTransport(existing, existing.canonicalKey) !==
+            azureSetupTransport(probed, probed.canonicalKey))))
   )
 }
 

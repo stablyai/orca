@@ -51,8 +51,7 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   addRepo: (
     path: string,
     kind: 'folder' | 'git',
-    hostId: ExecutionHostId,
-    projectId: string
+    hostId: ExecutionHostId
   ) => Promise<{ repo: Repo; created: boolean }>
   cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<Repo>
   invalidateResolvedWorktrees: () => void
@@ -134,17 +133,17 @@ export class RuntimeProjectHostSetupController {
     if (sshTargetId) {
       throw sshTargetNotServedError(sshTargetId)
     }
-    const { repo, created } = await this.deps.addRepo(args.path, kind, args.hostId, args.projectId)
+    const { repo, created: repoWasCreated } = await this.deps.addRepo(args.path, kind, args.hostId)
     // Stored remotes may predate user-added ones; probe current Git state.
     const folderRemote =
-      created && repo.gitRemoteIdentity !== undefined
+      repoWasCreated && repo.gitRemoteIdentity !== undefined
         ? repo
         : await (
             await import('../../workspaces/catalog/repo-git-remote-identity')
           ).readCurrentGitRemoteIdentity(repo)
-    const result = await this.completeSetup(args, repo, created, folderRemote)
+    const result = await this.completeSetup(args, repo, repoWasCreated, folderRemote)
     // Only now: a failed link deletes the new row without a removal tombstone.
-    if (created) {
+    if (repoWasCreated) {
       void this.restoreOrphanedChats(result.repo)
     }
     return result
@@ -301,7 +300,8 @@ export class RuntimeProjectHostSetupController {
         initialRepo,
         folderRemote,
         args,
-        this.deps
+        this.deps,
+        repoWasCreated
       )
       const setup = getProjectHostSetupForRepo(this.listSetups(), repo)
       const project = this.listProjects().find((entry) => entry.id === setup.projectId)

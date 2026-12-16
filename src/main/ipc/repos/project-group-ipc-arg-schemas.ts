@@ -42,6 +42,7 @@ export const ProjectGroupUpdateManyArgs = lazyZodSchema(() =>
 export const ProjectHostSetupExistingFolderIpcArgs = lazyZodSchema(() =>
   z.object({
     projectId: z.string().min(1),
+    projectAzureTransport: z.enum(['https', 'ssh']).optional(),
     projectProviderIdentity: z
       .object({
         provider: z.literal('github'),

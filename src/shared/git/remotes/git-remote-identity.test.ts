@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { deriveGitRemoteIdentity, normalizeGitRemoteUrl } from './git-remote-identity'
 import {
-  remoteForProjectSetup,
-  isLinkedAzureRemote
+  azureSetupTransport,
+  canLinkAzureProject
 } from '../../project/host-setup/azure-setup-remote'
 import { getProjectIdentityKey } from '../../project/host-setup/project-host-setup-projection'
 import {
@@ -45,40 +45,34 @@ describe('normalizeGitRemoteUrl', () => {
 })
 
 describe('Azure DevOps project setup', () => {
-  it('retains the selected project ID and the clone URL without re-keying standalone SSH projects', () => {
-    const ssh = 'git@ssh.dev.azure.com:v3/org/Proj/Repo'
-    const remote = repoWithOrigin('new', ssh).gitRemoteIdentity!
-    const linked = remoteForProjectSetup(remote, 'git:dev.azure.com/org/Proj/_git/Repo')
-    expect(linked.canonicalKey).toBe('dev.azure.com/org/Proj/_git/Repo')
-    expect(linked.remoteUrl).toBe(ssh)
-    expect(remote.canonicalKey).toBe('ssh.dev.azure.com/v3/org/Proj/Repo')
-    expect(isLinkedAzureRemote(linked, 'ssh.dev.azure.com/v3/org/Proj/Repo')).toBe(true)
-    expect(isLinkedAzureRemote(linked, 'ssh.dev.azure.com/v3/org/Other/Repo')).toBe(false)
+  const key = 'dev.azure.com/org/Proj/_git/Repo'
+  const ssh = repoWithOrigin('new', 'git@ssh.dev.azure.com:v3/org/Proj/Repo')
+
+  it('keeps the selected ID during a refresh without changing the raw SSH identity', () => {
+    const source = repoWithOrigin('source', 'https://dev.azure.com/org/Proj/_git/Repo')
+    const transport = azureSetupTransport(source.gitRemoteIdentity, key)
+    expect(canLinkAzureProject(ssh.gitRemoteIdentity!, key, transport)).toBe(true)
+    const linked = { ...ssh, linkedAzureRemoteKey: key }
+    expect(getProjectIdentityKey(linked)).toBe('git:dev.azure.com/org/Proj/_git/Repo')
+    expect(getProjectIdentityKey(ssh)).toBe('git:ssh.dev.azure.com/v3/org/Proj/Repo')
+    const changed = repoWithOrigin('new', 'git@ssh.dev.azure.com:v3/org/Other/Repo')
+    expect(getProjectIdentityKey({ ...changed, linkedAzureRemoteKey: key })).toBe(
+      'git:ssh.dev.azure.com/v3/org/Other/Repo'
+    )
     expect(() =>
       resolveExplicitFolderLink(
-        {
-          id: 'copy',
-          path: 'Repo',
-          displayName: 'Repo',
-          badgeColor: '',
-          addedAt: 0,
-          gitRemoteIdentity: linked
-        },
+        { ...linked, path: 'Repo', displayName: 'Repo', badgeColor: '', addedAt: 0 },
         { projectId: 'git:ssh.dev.azure.com/v3/org/Proj/Repo', path: 'Repo', hostId: 'local' },
         undefined
       )
     ).toThrow()
   })
 
-  it.each([
-    'v3/other/Proj/Repo',
-    'v3/org/Other/Repo',
-    'v3/org/Proj/Other',
-    'v3/org/Proj/Repo/extra'
-  ])('refuses a mismatched or longer SSH path %s', (path) => {
-    const remote = repoWithOrigin('new', `git@ssh.dev.azure.com:${path}`).gitRemoteIdentity!
-    expect(remoteForProjectSetup(remote, 'git:dev.azure.com/org/Proj/_git/Repo').canonicalKey).toBe(
-      `ssh.dev.azure.com/${path}`
-    )
+  it('rejects a nonstandard port on either endpoint, even though the keys omit ports', () => {
+    const source = repoWithOrigin('source', 'https://dev.azure.com:8443/org/Proj/_git/Repo')
+    const transport = azureSetupTransport(source.gitRemoteIdentity, key)
+    expect(canLinkAzureProject(ssh.gitRemoteIdentity!, key, transport)).toBe(false)
+    const alternate = repoWithOrigin('new', 'ssh://git@ssh.dev.azure.com:2222/v3/org/Proj/Repo')
+    expect(canLinkAzureProject(alternate.gitRemoteIdentity!, key, 'https')).toBe(false)
   })
 })

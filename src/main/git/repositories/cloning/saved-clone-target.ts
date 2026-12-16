@@ -1,5 +1,5 @@
+import { matchesAzureProjectUrl } from '../../../../shared/project/host-setup/azure-setup-remote'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isLinkedAzureRemote } from '../../../../shared/project/host-setup/azure-setup-remote'
 import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -117,6 +117,14 @@ export async function reuseSavedCloneTarget(
   if (!saved || isFolderRepo(saved)) {
     return null
   }
+  if (
+    saved.linkedAzureRemoteKey &&
+    saved.gitRemoteIdentity &&
+    matchesAzureProjectUrl(saved.gitRemoteIdentity.remoteUrl, saved.linkedAzureRemoteKey) &&
+    !matchesAzureProjectUrl(url, saved.linkedAzureRemoteKey)
+  ) {
+    throw new Error('Orca has that project recorded as a different repository.')
+  }
   const isClone = await isFinishedCloneOf(saved.path, url, hostId, signal)
   if (signal?.aborted) {
     throw new Error('Clone aborted')
@@ -131,11 +139,7 @@ export async function reuseSavedCloneTarget(
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
   // Keep settings when the same repository needs its missing folder recreated.
-  if (
-    requestedKey &&
-    storedOrigin &&
-    (storedOrigin.canonicalKey === requestedKey || isLinkedAzureRemote(storedOrigin, requestedKey))
-  ) {
+  if (requestedKey && storedOrigin?.canonicalKey === requestedKey) {
     return null
   }
   throw new Error(

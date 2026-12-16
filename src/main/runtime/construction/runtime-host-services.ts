@@ -256,13 +256,12 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly projectHostSetups = new RuntimeProjectHostSetupController({
     getStore: () => this.store,
     listRepos: () => this.listRepos(),
-    addRepo: (path, kind, hostId, projectId) =>
+    addRepo: (path, kind, hostId) =>
       this.repositoryRegistrations.add(path, kind, hostId, undefined, {
-        preserveExistingKind: true,
-        projectId
+        preserveExistingKind: true
       }),
-    cloneRepo: ({ url, destination, hostId, folderName, projectId }) =>
-      this.repositoryClones.clone(url, destination, hostId, folderName, undefined, projectId),
+    cloneRepo: (args) =>
+      this.repositoryClones.clone(args.url, args.destination, args.hostId, args.folderName),
     resolveRepositoryMetadata: (repo) => this.repositoryForkBackfill.resolve(repo),
     enqueueRepositoryMetadata: (repos) => void this.repositoryForkBackfill.enqueue(repos),
     invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),

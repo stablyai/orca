@@ -1,3 +1,4 @@
+import { withSourceProjectIdentity } from '../../../../shared/project/host-setup/imported-folder-project-identity'
 import { deleteProjectChatDrafts } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
@@ -60,11 +61,10 @@ export function createProjectHostSetupActions(
         const folderLink = args.kind === 'folder' && isRepoKeyedProjectId(args.projectId)
         await assertProjectHostSetupMutationRuntimeCapabilities(target, folderLink)
         const pinSource = folderLink ? await prepareFolderProjectPin(get(), args) : undefined
-        const projectProviderIdentity =
-          args.projectProviderIdentity ??
-          get().projects.find((project) => project.id === args.projectId)?.providerIdentity
-        // Why: the target host may not have a project record yet; carry the selected source-host identity across the boundary.
-        const setupArgs = projectProviderIdentity ? { ...args, projectProviderIdentity } : args
+        const setupArgs = withSourceProjectIdentity(
+          args,
+          get().projects.find((project) => project.id === args.projectId)
+        )
         const result =
           target.kind === 'local'
             ? await window.api.projects.setupExistingFolder(setupArgs)

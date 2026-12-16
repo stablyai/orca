@@ -1,3 +1,4 @@
+import type { AzureSetupTransport } from './host-setup/azure-setup-remote'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { RepoIcon } from '../repository/appearance/repo-icon'
 import type { GitRemoteIdentity } from '../git/remotes/git-remote-identity'
@@ -129,6 +130,7 @@ export type ProjectHostSetup = {
 export type ProjectHostSetupExistingFolderArgs = {
   projectId: string
   projectProviderIdentity?: ProjectProviderIdentity
+  projectAzureTransport?: AzureSetupTransport
   hostId: ExecutionHostId
   path: string
   kind?: RepoKind
@@ -153,6 +155,7 @@ export type ProjectHostSetupCreateArgs = {
 export type ProjectHostSetupCloneArgs = {
   projectId: string
   projectProviderIdentity?: ProjectProviderIdentity
+  projectAzureTransport?: AzureSetupTransport
   hostId: ExecutionHostId
   url: string
   destination: string

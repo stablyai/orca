@@ -3,7 +3,6 @@ import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
 } from '../../git/remotes/git-remote-identity'
-import { GIT_REMOTE_PROJECT_ID_PREFIX } from './project-host-setup-projection'
 
 function isAzurePathSegment(part: string): boolean {
   try {
@@ -49,46 +48,92 @@ function matchesAzureHttpsKey(ssh: string, https: string): boolean {
   return matches(`/${project}/_git/${repo}`) || (project === repo && matches(`/_git/${repo}`))
 }
 
-function matchesAzureAlias(url: string, rawKey: string, selectedKey: string): boolean {
+export type AzureSetupTransport = 'https' | 'ssh'
+
+export function isAzureSetupKey(key: string): boolean {
+  const host = key.split('/', 1)[0]
+  return (
+    host === 'dev.azure.com' || host === 'ssh.dev.azure.com' || host.endsWith('.visualstudio.com')
+  )
+}
+
+function endpointTransport(url: string, key: string): AzureSetupTransport | undefined {
+  if (typeof url !== 'string' || typeof key !== 'string' || !isAzureSetupKey(key)) {
+    return undefined
+  }
+  const host = key.split('/', 1)[0]
+  const ssh = host === 'ssh.dev.azure.com' || host === 'vs-ssh.visualstudio.com'
   if (!url.includes('://')) {
-    return matchesAzureHttpsKey(rawKey, selectedKey)
+    return ssh ? 'ssh' : undefined
   }
   try {
     const parsed = new URL(url)
     if (parsed.search || parsed.hash) {
-      return false
+      return undefined
     }
-    if (parsed.protocol === 'https:' && !parsed.port) {
-      return matchesAzureHttpsKey(selectedKey, rawKey)
+    if (ssh) {
+      return (parsed.protocol === 'ssh:' || parsed.protocol === 'git+ssh:') &&
+        (!parsed.port || parsed.port === '22')
+        ? 'ssh'
+        : undefined
     }
-    return (
-      (parsed.protocol === 'ssh:' || parsed.protocol === 'git+ssh:') &&
-      (!parsed.port || parsed.port === '22') &&
-      matchesAzureHttpsKey(rawKey, selectedKey)
-    )
+    return parsed.protocol === 'https:' && !parsed.port ? 'https' : undefined
   } catch {
+    return undefined
+  }
+}
+
+/** A stored link remains valid only while the actual checkout still names the same Azure repo. */
+export function matchesAzureProjectUrl(url: string, selectedKey: string): boolean {
+  if (typeof url !== 'string' || typeof selectedKey !== 'string') {
     return false
   }
-}
-
-/** Only new explicit host setups may take the selected project's key. Existing projects keep their ids. */
-export function remoteForProjectSetup(
-  remote: GitRemoteIdentity,
-  projectId: string | undefined
-): GitRemoteIdentity {
-  if (!projectId?.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX)) {
-    return remote
+  const raw = normalizeGitRemoteUrl(url)
+  if (!raw) {
+    return false
   }
-  const canonicalKey = projectId.slice(GIT_REMOTE_PROJECT_ID_PREFIX.length)
-  return matchesAzureAlias(remote.remoteUrl, remote.canonicalKey, canonicalKey)
-    ? { ...remote, canonicalKey }
-    : remote
+  const transport = endpointTransport(url, raw)
+  return transport === 'ssh'
+    ? matchesAzureHttpsKey(raw, selectedKey)
+    : transport === 'https' && matchesAzureHttpsKey(selectedKey, raw)
 }
 
-/** A linked copy keeps its actual fetch URL. Accept its raw key only while that URL proves the alias. */
-export function isLinkedAzureRemote(remote: GitRemoteIdentity, key: string): boolean {
+/** Only send the verified transport to a new host. The URL itself can carry credentials. */
+export function azureSetupTransport(
+  remote: GitRemoteIdentity | null | undefined,
+  key: string
+): AzureSetupTransport | undefined {
+  if (
+    !remote ||
+    typeof remote.remoteUrl !== 'string' ||
+    remote.canonicalKey !== key ||
+    !isAzureSetupKey(key)
+  ) {
+    return undefined
+  }
+  if (normalizeGitRemoteUrl(remote.remoteUrl) === key) {
+    return endpointTransport(remote.remoteUrl, key)
+  }
+  // The source project may itself be projected from a linked copy.
+  if (matchesAzureProjectUrl(remote.remoteUrl, key)) {
+    return key.startsWith('ssh.dev.azure.com/') || key.startsWith('vs-ssh.visualstudio.com/')
+      ? 'ssh'
+      : 'https'
+  }
+  return undefined
+}
+
+export function canLinkAzureProject(
+  remote: GitRemoteIdentity,
+  selectedKey: string,
+  selectedTransport: AzureSetupTransport | undefined
+): boolean {
+  const transport = endpointTransport(remote.remoteUrl, remote.canonicalKey)
   return (
-    matchesAzureAlias(remote.remoteUrl, key, remote.canonicalKey) &&
-    normalizeGitRemoteUrl(remote.remoteUrl) === key
+    !!selectedTransport &&
+    !!transport &&
+    selectedTransport !== transport &&
+    normalizeGitRemoteUrl(remote.remoteUrl) === remote.canonicalKey &&
+    matchesAzureProjectUrl(remote.remoteUrl, selectedKey)
   )
 }

@@ -119,6 +119,7 @@ export class RepoUpdatePersistenceOperations {
         | 'projectGroupId'
         | 'projectHostSetupMethod'
         | 'linkedFolderProjectId'
+        | 'linkedAzureRemoteKey'
       >
     > & {
       projectGroupOrder?: number | null

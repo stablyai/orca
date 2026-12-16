@@ -101,8 +101,7 @@ export class RuntimeRepositoryCloneController {
     destination: string,
     executionHostId?: ExecutionHostId | null,
     folderName?: string,
-    cancellation?: CloneCancellation,
-    projectId?: string
+    cancellation?: CloneCancellation
   ): Promise<Repo> {
     if (!this.deps.getStore()) {
       throw new Error('runtime_unavailable')
@@ -134,8 +133,7 @@ export class RuntimeRepositoryCloneController {
           resolvedClonePath,
           clonePath,
           executionHostId,
-          cancellation,
-          projectId
+          cancellation
         )
       },
       cancellation?.signal
@@ -148,8 +146,7 @@ export class RuntimeRepositoryCloneController {
     clonePath: string,
     typedClonePath: string,
     executionHostId?: ExecutionHostId | null,
-    cancellation?: CloneCancellation,
-    projectId?: string
+    cancellation?: CloneCancellation
   ): Promise<Repo> {
     const store = this.deps.getStore()
     if (!store) {
@@ -281,7 +278,6 @@ export class RuntimeRepositoryCloneController {
     const detected = await detectRepoLocalMetadata({
       repoPath,
       kind: 'git',
-      projectId,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     const repo: Repo = {

@@ -1,3 +1,4 @@
+import { azureSetupTransport } from './azure-setup-remote'
 import {
   GIT_REMOTE_PROJECT_ID_PREFIX,
   getGitRemoteProviderIdentity,
@@ -11,7 +12,21 @@ import type {
   ProjectProviderIdentity
 } from '../project-types'
 import type { Repo } from '../../repository/repo-types'
-import { isLinkedAzureRemote } from './azure-setup-remote'
+
+/** The receiving host may not have a local record of the selected project yet. */
+export function withSourceProjectIdentity(
+  args: ProjectHostSetupExistingFolderArgs,
+  source: Project | undefined
+): ProjectHostSetupExistingFolderArgs {
+  const projectProviderIdentity = args.projectProviderIdentity ?? source?.providerIdentity
+  const projectAzureTransport = args.projectId.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX)
+    ? azureSetupTransport(
+        source?.gitRemoteIdentity,
+        args.projectId.slice(GIT_REMOTE_PROJECT_ID_PREFIX.length)
+      )
+    : undefined
+  return { ...args, projectProviderIdentity, projectAzureTransport }
+}
 
 function sameOwnerAndRepo(left: ProjectProviderIdentity, right: ProjectProviderIdentity): boolean {
   return (
@@ -41,15 +56,11 @@ export function resolveExplicitFolderLink(
   args: ProjectHostSetupExistingFolderArgs,
   project: Project | undefined
 ): string | undefined {
-  // A fresh probe sees the clone URL, which must not replace its explicitly selected Azure ID.
+  const azureId =
+    folder.linkedAzureRemoteKey && `${GIT_REMOTE_PROJECT_ID_PREFIX}${folder.linkedAzureRemoteKey}`
   if (
     (folder.linkedFolderProjectId && folder.linkedFolderProjectId !== args.projectId) ||
-    (folder.gitRemoteIdentity &&
-      args.projectId.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX) &&
-      isLinkedAzureRemote(
-        folder.gitRemoteIdentity,
-        args.projectId.slice(GIT_REMOTE_PROJECT_ID_PREFIX.length)
-      ))
+    (azureId && azureId !== args.projectId && getProjectIdentityKey(folder) === azureId)
   ) {
     throw new Error('This folder is already linked to another project.')
   }
