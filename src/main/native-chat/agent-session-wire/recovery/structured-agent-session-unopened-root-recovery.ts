@@ -38,6 +38,9 @@ export type UnopenedRootRecoveryDeps = {
 export type UnopenedRootRecovery = {
   schedule: (ids?: readonly string[]) => void
   recoverNow: (ids?: readonly string[]) => Promise<void>
+  tick: () => void
+  mark: (sessionId: string) => void
+  committed: (change: { sessionId: string; ownerToken?: string }) => void
   clear: (sessionId: string) => void
   dispose: () => void
 }
@@ -48,31 +51,38 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   let running: Promise<void> | null = null
   let rerunAll = false
   const pendingIds = new Set<string>()
-  const inFlight = new Set<string>()
-  // One settled recovery per (sessionId -> epoch:turnItemId), cleared on deletion or newer send.
+  const dirtyIds = new Set<string>()
+  const candidates = new Set<string>()
+  const unindexedTail = new Set<string>()
+  const inFlight = new Map<string, Set<string | null>>()
   const settledRoots = new Map<string, string>()
+
+  const eligible = (id: string) =>
+    !disposed && !deps.sessions.has(id) && isUsageLimitChatOpen(deps.store, id)
+
+  const mark = (id: string): void => {
+    if (!disposed) {
+      settledRoots.delete(id)
+      dirtyIds.add(id)
+    }
+  }
 
   const pickCandidates = async (unloaded: readonly string[]): Promise<string[]> => {
     const db = deps.openDeps.journalDatabase
-    if (db.readOnly || unloaded.length === 0) {
-      return []
-    }
     const indexed = await readRunningRootCandidateSessions(db, unloaded)
-    if (indexed !== null) {
-      return indexed
+    if (disposed || indexed !== null) {
+      return indexed ?? []
     }
-    // Unindexed fallback: bounded point checks on the current epoch only.
+    for (const id of unloaded.slice(UNINDEXED_POINT_FALLBACK_LIMIT)) {
+      unindexedTail.add(id)
+    }
     const matched: string[] = []
     for (const id of unloaded.slice(0, UNINDEXED_POINT_FALLBACK_LIMIT)) {
-      if (disposed) {
-        break
-      }
-      const epoch = await db.sessionEpoch(id)
-      if (!epoch) {
+      if (!eligible(id)) {
         continue
       }
-      const turn = await journalSqlReads(db.readers, id).runningTurn({ root: true })
-      if (turn) {
+      const epoch = await db.sessionEpoch(id)
+      if (epoch && (await journalSqlReads(db.readers, id).runningTurn({ root: true }))) {
         matched.push(id)
       }
     }
@@ -80,17 +90,17 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   }
 
   const recoverOne = async (sessionId: string): Promise<void> => {
-    if (disposed || inFlight.has(sessionId) || deps.sessions.has(sessionId)) {
+    if (!eligible(sessionId)) {
+      candidates.delete(sessionId)
       return
     }
-    inFlight.add(sessionId)
+    const tokens = new Set<string | null>()
+    inFlight.set(sessionId, tokens)
+    const current = () => eligible(sessionId) && inFlight.get(sessionId) === tokens
+    let handle: string | undefined
     try {
       await deps.serialize(sessionId, async () => {
-        if (
-          disposed ||
-          deps.sessions.has(sessionId) ||
-          !isUsageLimitChatOpen(deps.store, sessionId)
-        ) {
+        if (!current()) {
           return
         }
         const view = deps.store.getConversation(sessionId)
@@ -103,26 +113,33 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         const db = deps.openDeps.journalDatabase
         const epoch = await db.sessionEpoch(sessionId)
         if (!epoch) {
+          candidates.delete(sessionId)
           return
         }
         const turn = await journalSqlReads(db.readers, sessionId).runningTurn({ root: true })
         if (!turn) {
+          candidates.delete(sessionId)
           return
         }
         const rootKey = `${epoch}:${turn.item.itemId}`
-        if (settledRoots.get(sessionId) === rootKey) {
+        if (!current() || settledRoots.get(sessionId) === rootKey) {
+          candidates.delete(sessionId)
           return
         }
         const opened = await openStructuredAgentSessionConversationJournal(deps.openDeps, view, {
           skipStaleOnIncomplete: true
         })
         if (!opened.incomplete) {
-          settledRoots.set(sessionId, rootKey)
+          handle = opened.session.journal.observationHandle()
         }
         try {
           await opened.session.journal.close()
         } finally {
-          if (!opened.incomplete && !disposed) {
+          if (current() && !opened.incomplete) {
+            candidates.delete(sessionId)
+            if (!dirtyIds.has(sessionId)) {
+              settledRoots.set(sessionId, rootKey)
+            }
             deps.onRecovered(sessionId)
           }
         }
@@ -134,83 +151,126 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         error
       })
     } finally {
-      inFlight.delete(sessionId)
+      if (inFlight.get(sessionId) === tokens) {
+        inFlight.delete(sessionId)
+        if (eligible(sessionId) && [...tokens].some((token) => token !== handle)) {
+          mark(sessionId)
+        }
+      }
     }
   }
 
-  const runBatch = async (ids?: readonly string[]): Promise<void> => {
-    if (disposed || !(await deps.reconcileLeases()) || disposed) {
-      return
-    }
-    const open = openUsageLimitChats(deps.store)
-    const openSet = new Set(open)
-    for (const id of settledRoots.keys()) {
-      if (!openSet.has(id)) {
-        settledRoots.delete(id)
+  const runBatch = async (): Promise<void> => {
+    const unloaded = [...new Set([...unindexedTail, ...dirtyIds])].filter(eligible)
+    unindexedTail.clear()
+    dirtyIds.clear()
+    for (const id of candidates) {
+      if (!eligible(id)) {
+        candidates.delete(id)
       }
     }
-    const scope = ids ? ids.filter((id) => openSet.has(id)) : open
-    const unloaded = scope.filter((id) => !deps.sessions.has(id) && !inFlight.has(id))
-    if (unloaded.length === 0) {
+    if (!unloaded.length && !candidates.size) {
       return
     }
-    const candidates = await pickCandidates(unloaded)
-    if (disposed || candidates.length === 0) {
-      return
+    try {
+      if ((await deps.reconcileLeases()) && !disposed) {
+        for (const id of unloaded) {
+          candidates.delete(id)
+        }
+        for (const id of unloaded.length ? await pickCandidates(unloaded) : []) {
+          if (eligible(id)) {
+            candidates.add(id)
+          }
+        }
+        await mapWithConcurrency([...candidates], RECOVERY_CONCURRENCY, recoverOne)
+        return
+      }
+    } catch (error) {
+      deps.logger.warn('unopened running-root recovery batch failed', {
+        scope: 'unopened-root-recovery',
+        error
+      })
     }
-    await mapWithConcurrency(candidates, RECOVERY_CONCURRENCY, recoverOne)
+    unloaded.filter(eligible).forEach((id) => dirtyIds.add(id))
   }
 
   const drain = async (): Promise<void> => {
     try {
-      while (!disposed && (rerunAll || pendingIds.size > 0)) {
-        const all = rerunAll
-        const next = all ? undefined : [...pendingIds]
+      do {
+        if (rerunAll) {
+          openUsageLimitChats(deps.store).forEach((id) => dirtyIds.add(id))
+        }
+        pendingIds.forEach((id) => {
+          unindexedTail.delete(id)
+          dirtyIds.add(id)
+        })
         rerunAll = false
         pendingIds.clear()
-        await runBatch(next)
-      }
-    } catch (error) {
-      if (!disposed) {
-        deps.logger.warn('unopened running-root recovery batch failed', {
-          scope: 'unopened-root-recovery',
-          error
-        })
-      }
+        await runBatch()
+      } while (!disposed && (rerunAll || pendingIds.size > 0))
     } finally {
       running = null
     }
   }
 
+  const tick = (): void => {
+    if (
+      !disposed &&
+      !running &&
+      !deps.openDeps.journalDatabase.readOnly &&
+      (rerunAll || pendingIds.size || dirtyIds.size || candidates.size || unindexedTail.size)
+    ) {
+      running = drain()
+    }
+  }
+
   const schedule = (ids?: readonly string[]): void => {
-    if (disposed) {
+    if (disposed || deps.openDeps.journalDatabase.readOnly || ids?.length === 0) {
       return
     }
-    if (!ids) {
-      rerunAll = true
+    if (ids) {
+      ids.forEach((id) => pendingIds.add(id))
     } else {
-      for (const id of ids) {
-        pendingIds.add(id)
-      }
+      rerunAll = true
     }
-    if (rerunAll || pendingIds.size > 0) {
-      running ??= drain()
-    }
+    tick()
   }
 
   return {
     schedule,
+    tick,
+    mark,
+    committed: ({ sessionId, ownerToken }) => {
+      if (!eligible(sessionId)) {
+        return
+      }
+      const tokens = inFlight.get(sessionId)
+      if (tokens) {
+        tokens.add(ownerToken ?? null)
+      } else {
+        mark(sessionId)
+      }
+    },
     recoverNow: async (ids) => {
       schedule(ids)
       await running
     },
-    clear: (sessionId) => {
-      settledRoots.delete(sessionId)
+    clear: (id) => {
+      dirtyIds.delete(id)
+      candidates.delete(id)
+      unindexedTail.delete(id)
+      pendingIds.delete(id)
+      inFlight.delete(id)
+      settledRoots.delete(id)
     },
     dispose: () => {
       disposed = true
       rerunAll = false
       pendingIds.clear()
+      dirtyIds.clear()
+      candidates.clear()
+      unindexedTail.clear()
+      inFlight.clear()
       settledRoots.clear()
     }
   }
