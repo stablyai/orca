@@ -14,8 +14,9 @@ import type {
 } from './profile-state-store-factory'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 
-/** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after 45 s idle (past 30 s vacuum, ~22 ms reopen). */
+/** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after 45 s steady idle, extending up to 120 s across repeated 45-120 s write bursts. */
 export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 45_000
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS = 120_000
 
 export type ProfileStateStartupRuntime = 'desktop' | 'orcad'
 
@@ -30,6 +31,8 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   onPersistenceSaveDelayChanged?: (delayed: boolean) => void
   /** See ProfileStateWorkerAuthorityOptions.writerIdleStopMs. */
   writerIdleStopMs?: number
+  /** See ProfileStateWorkerAuthorityOptions.writerIdleStopMaxMs. */
+  writerIdleStopMaxMs?: number
 }
 
 export class ProfileStateStartupAuthorityError extends Error {
@@ -74,6 +77,11 @@ export async function createProfileStateStoreForStartup(
       writerIdleStopMs:
         options.writerIdleStopMs ??
         (options.runtime === 'desktop' ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MS : undefined),
+      writerIdleStopMaxMs:
+        options.writerIdleStopMaxMs ??
+        (options.runtime === 'desktop' && options.writerIdleStopMs === undefined
+          ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS
+          : undefined),
       onFailure:
         options.onPersistenceFailure ??
         ((error) =>

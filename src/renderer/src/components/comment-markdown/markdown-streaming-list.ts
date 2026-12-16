@@ -32,8 +32,6 @@ export function appendToTightList(
     list.children.length < 3 ||
     (previous.blocks.length > 1 && !previous.tailCutConfirmed) ||
     last.literalMath ||
-    // Skip inline links before copying any earlier items.
-    last.text.includes('](') ||
     math !== (last.end !== undefined)
   ) {
     return
@@ -52,15 +50,19 @@ export function appendToTightList(
     return
   }
 
-  // Definitions, HTML and math can affect other blocks. A spaced checkbox can't start a definition.
   const tail = source.slice(last.start + open.offset)
-  if (!/^(?:[-*+]|[0-9]{1,9}[.)]) /.test(tail) || /[\r\0<$]|\[(?![ xX]\] )|\n\n/.test(tail)) {
+  if (!/^(?:[-*+]|[0-9]{1,9}[.)]) /.test(tail) || /[\r\0<$]|\n\n/.test(tail)) {
+    return
+  }
+  // Keep the original path when a definition or escaped math could affect earlier links.
+  const allowLinks = !tail.includes(']:') && !tail.includes('\\(') && !tail.includes('\\[')
+  if (!allowLinks && (last.text.includes('](') || /\[(?![ xX]\] )/.test(tail))) {
     return
   }
   const text = base > 0 ? ownRetainedString(source.slice(last.start)) : source.slice(last.start)
   const items: ListItem[] = []
   for (const item of list.children.slice(0, -2)) {
-    const saved = rereadMarkdownNode(item, text)
+    const saved = rereadMarkdownNode(item, text, allowLinks)
     if (!saved) {
       return
     }

@@ -4768,7 +4768,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear 在 Orca 中的工作方式、設定清單、代理程式技能和提示詞範例。",
         "pluginsTitle": "外掛",
-        "pluginsDescription": "安裝和管理實驗性 Orca 外掛。",
+        "pluginsDescription": "安裝和管理 Orca 外掛。",
         "tasksDescription": "連線供應商、安裝 Linear 技能並選擇要在任務中顯示的內容。",
         "artifactsTitle": "成品",
         "artifactsDescription": "與團隊分享 HTML 和 Markdown 檔案，並管理公開連結。",
@@ -15121,7 +15121,6 @@
           "description": "安裝和管理 Orca 外掛。外掛在此電腦上執行，即使是 SSH 工作區也是如此。",
           "logsFailed": "無法載入外掛日誌。",
           "rollbackFailed": "無法將此外掛回復舊版。先前不可變更的版本可能無法取得。",
-          "alpha": "Alpha",
           "fileTypeSuggestionsLabel": "為無法辨識的檔案建議外掛",
           "restartFailed": "無法重新啟動 {{value0}}。"
         },
@@ -15164,7 +15163,7 @@
         "plugins": {
           "search": {
             "title": "外掛",
-            "description": "安裝和管理實驗性 Orca 外掛。",
+            "description": "安裝和管理 Orca 外掛。",
             "install": "安裝外掛",
             "permissions": "外掛權限",
             "logs": "外掛日誌",
@@ -16613,9 +16612,6 @@
           "updateNeedsReview": "更新需要審查",
           "updatedTo": "已更新至 {{value0}}",
           "devUnverified": "開發 · 未驗證"
-        },
-        "PluginsAlphaNotice": {
-          "body": "外掛介面可能會變更，部分細節仍可能調整。"
         },
         "PluginStatus": {
           "needsReview": "需要審查",
@@ -22114,6 +22110,7 @@
       "BrowserPane": {
         "streamConnectionLost": "已與遠端伺服器斷線。",
         "streamConnectionUnreachable": "無法連線至遠端伺服器。",
+        "streamBrowserConnectionLost": "與遠端瀏覽器的連線已中斷。",
         "streamBrowserUnavailable": "遠端瀏覽器不可用。請檢查其在伺服器上的設定。",
         "streamRestartFailed": "無法重新啟動遠端瀏覽器串流。",
         "streamCapabilityUnsupported": "選取的執行環境不支援遠端瀏覽器串流。"
@@ -25208,7 +25205,8 @@
         "notHeld": "無法再次傳送"
       },
       "needsYou": {
-        "tag": "需要你"
+        "tag": "需要你",
+        "answered": "已回答"
       },
       "botFold": {
         "count": "{{count}} 則更新",

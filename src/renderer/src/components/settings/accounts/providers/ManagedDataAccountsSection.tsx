@@ -24,7 +24,6 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { AccountCard } from '../account-card'
-import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 
 type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
@@ -35,13 +34,10 @@ function accountSearchText(account: ManagedDataAccountSummary): string {
 
 export function ManagedDataAccountsSection({
   provider,
-  target,
-  pausedAccounts
+  target
 }: {
   provider: ManagedDataAccountProvider
   target: RuntimeClientTarget
-  /** Present only while automatic switching is on for this owner. */
-  pausedAccounts?: AccountsPanePaused
 }): React.JSX.Element {
   const t = useTranslate()
   const name =
@@ -229,7 +225,6 @@ export function ManagedDataAccountsSection({
               title={account.label}
               label={label}
               active={isActive}
-              paused={pausedAccounts?.isPaused(provider, account.id) === true}
               detail={integrations || undefined}
               onSelect={() => void mutate('select', account.id)}
               selecting={selecting === account.id}
