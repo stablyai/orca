@@ -184,13 +184,15 @@ async function fetchBoundedRows(
   path: string,
   jq: string,
   maxPages: number,
+  deadline: number,
   ghOptions: Parameters<typeof ghExecFileAsync>[1]
 ): Promise<unknown[]> {
   const rows: unknown[] = []
-  for (let page = 1; page <= maxPages; page += 1) {
+  // No page starts after the deadline, and each call's own budget ends with it.
+  for (let page = 1; page <= maxPages && (page === 1 || Date.now() < deadline); page += 1) {
     const { stdout } = await ghExecFileAsync(
       ['api', `${path}?per_page=100&page=${page}`, '--jq', jq],
-      ghOptions
+      { ...ghOptions, timeout: Math.max(1_000, deadline - Date.now()) }
     )
     const lines = stdout.split('\n').filter((line) => line.trim())
     rows.push(...lines.map((line) => JSON.parse(line)))
@@ -223,14 +225,19 @@ export async function readGitHubReviewerCandidates(
   const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
   await acquire()
   try {
+    // Finish inside the 30 s client timeout so the operation slot is released with it.
+    const deadline = Date.now() + 25_000
     const [people, teams] = await Promise.all([
       fetchBoundedRows(
         `${base}/assignees`,
         '.[] | {login, avatar_url}',
         CANDIDATE_PAGES,
+        deadline,
         ghOptions
       ),
-      fetchBoundedRows(`${base}/teams`, '.[] | {slug}', TEAM_PAGES, ghOptions).catch(() => null)
+      fetchBoundedRows(`${base}/teams`, '.[] | {slug}', TEAM_PAGES, deadline, ghOptions).catch(
+        () => null
+      )
     ])
     const users = new Map<string, { login: string; avatarUrl: string }>()
     for (const row of people) {
