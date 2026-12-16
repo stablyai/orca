@@ -28,7 +28,7 @@ export function manifestSchemas(catalog: JsonSchemaCatalog, path: string): Manif
 export type ManifestDocument = {
   root?: {
     type: string
-    properties: { keyNode: { value: string }; valueNode?: { type: string } }[]
+    properties: { keyNode: { value: string } }[]
   }
 }
 
@@ -40,20 +40,18 @@ export function selectManifestSchema(
   if (!schemas || root?.type !== 'object') {
     return schemas?.fallback
   }
-  const has = (key: string, type?: string): boolean =>
-    root.properties.some(
-      ({ keyNode, valueNode }) => keyNode.value === key && (!type || valueNode?.type === type)
-    )
+  // An unfinished or mistyped value should get this format's errors, not another format's.
+  const has = (key: string): boolean => root.properties.some(({ keyNode }) => keyNode.value === key)
   if (has('sap.app') || has('sap.ui') || has('engines')) {
     return schemas.fallback
   }
-  if (has('manifest_version', 'number')) {
+  if (has('manifest_version')) {
     return schemas.extension ?? schemas.fallback
   }
-  if (has('domain', 'string')) {
+  if (has('domain')) {
     return schemas.homeAssistant === null ? undefined : (schemas.homeAssistant ?? schemas.fallback)
   }
-  if (has('start_url', 'string') && (has('short_name') || has('display'))) {
+  if (has('start_url') && (has('short_name') || has('display'))) {
     return schemas.webApp ?? schemas.fallback
   }
   return schemas.fallback
