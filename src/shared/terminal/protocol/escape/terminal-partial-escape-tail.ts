@@ -35,6 +35,12 @@ const INERT_PREFIX_BY_STATE_PREFIX: Record<string, string> = {
 const INERT_STRING_PREFIXES = new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX])
 // oxlint-disable-next-line no-control-regex -- C0/C1 bytes (including 8-bit ST 0x9c) that can end an open OSC/DCS string.
 const STRING_END_BYTE = /[\x07\x18\x1a\x1b\u0080-\u009f]/
+const STRING_END_SCAN = new RegExp(STRING_END_BYTE, 'g')
+
+function nextStringControl(data: string, from: number): number {
+  STRING_END_SCAN.lastIndex = from
+  return STRING_END_SCAN.exec(data)?.index ?? -1
+}
 
 const C1_TO_7BIT_PREFIX: Record<number, string> = {
   0x90: '\x1bP',
@@ -124,6 +130,12 @@ function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState 
       state = 'esc'
       continue
     }
+    if (state === 'string' || state === 'osc') {
+      i = nextStringControl(stream, i)
+      if (i === -1) {
+        break
+      }
+    }
     const code = stream.charCodeAt(i)
     if (code >= 0x80 && code <= 0x9f) {
       // 8-bit C1 controls (including ST 0x9c) abort any open sequence; openers start a fresh one.
@@ -169,34 +181,20 @@ function scanPartialEscapeTailWithState(stream: string): PartialEscapeTailState 
         // params/intermediates (0x20–0x3f), C0, DEL stay in-sequence.
         break
       case 'osc':
-        if (code === BEL || code === CAN || code === SUB) {
+      case 'string':
+        if ((state === 'osc' && code === BEL) || code === CAN || code === SUB) {
           state = 'ground'
         } else if (code === ESC) {
-          state = 'oscEsc'
+          state = state === 'osc' ? 'oscEsc' : 'stringEsc'
         }
         break
       case 'oscEsc':
+      case 'stringEsc':
         if (code === 0x5c) {
           state = 'ground' // ESC \ = ST terminates the OSC
         } else {
           // The ESC aborted the OSC and opened a new sequence at i-1 — except a
           // second ESC starts its own sequence at i, and CAN/SUB abort to ground.
-          start = code === ESC ? i : i - 1
-          state =
-            code === ESC ? 'esc' : code === CAN || code === SUB ? 'ground' : stateAfterEscByte(code)
-        }
-        break
-      case 'string':
-        if (code === CAN || code === SUB) {
-          state = 'ground'
-        } else if (code === ESC) {
-          state = 'stringEsc'
-        }
-        break
-      case 'stringEsc':
-        if (code === 0x5c) {
-          state = 'ground'
-        } else {
           start = code === ESC ? i : i - 1
           state =
             code === ESC ? 'esc' : code === CAN || code === SUB ? 'ground' : stateAfterEscByte(code)
@@ -237,6 +235,12 @@ export function openEscapeContinuationLength(statePrefix: string, chunk: string)
   for (let i = 0; i < chunk.length; i++) {
     if (state === 'ground') {
       return i
+    }
+    if (state === 'string' || state === 'osc') {
+      i = nextStringControl(chunk, i)
+      if (i === -1) {
+        return -1
+      }
     }
     const code = chunk.charCodeAt(i)
     if (code === CAN || code === SUB) {

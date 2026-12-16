@@ -68,6 +68,22 @@ afterEach(() => {
 
 // Guards #52839: on native Windows ConPTY, a 20fps DEC 2026 animation froze ~0.5-1s per paint, then jumped.
 describe('native Windows synchronized-output frames', () => {
+  it('preserves split Kitty previews when the synchronized frame exceeds the queue cap', () => {
+    const { write, writes } = createNativeWindowsPane()
+    const image = '\x1b_Ga=T,f=100,m=1;'
+    const part = `${'A'.repeat(4096)}\x1b\\\x1b_Gm=1;`
+    const preview = `${image + part.repeat(180)}AAAA\x1b\\\x1b_Gm=0;AAAA\x1b\\`
+    const frame = `${BSU}\x1b[?25l${preview.repeat(3)}${ESU}`
+    for (let offset = 0; offset < frame.length; offset += 64 * 1024) {
+      write(frame.slice(offset, offset + 64 * 1024))
+    }
+    vi.runAllTimers()
+
+    const received = writes.join('')
+    expect(received.length).toBe(frame.length)
+    expect(received).toBe(frame)
+  })
+
   it('paints a complete frame without cursor toggles at once', () => {
     const { write, writes } = createNativeWindowsPane()
     write(`${BSU}\x1b[1;1H${'.'.repeat(8000)}\x1b[30;3H${ESU}`)

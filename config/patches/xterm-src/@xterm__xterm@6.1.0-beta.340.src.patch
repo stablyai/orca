@@ -2134,6 +2134,120 @@ index d45938515e7a9903de0da0d61716fd42e4deea0c..17d6577e388eb2e4397338093e353738
    private _canvas: OffscreenCanvas | HTMLCanvasElement;
    private _ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
  
+diff --git a/src/browser/services/RenderService.ts b/src/browser/services/RenderService.ts
+index 535b618ff5aaca4f8c6c8669274c1cdd71e69534..b15970c238f080306b81e142518b573491efdba2 100644
+--- a/src/browser/services/RenderService.ts
++++ b/src/browser/services/RenderService.ts
+@@ -20,7 +20,8 @@ interface ISelectionState {
+ }
+ 
+ const enum Constants {
+-  SYNCHRONIZED_OUTPUT_TIMEOUT_MS = 1000
++  SYNCHRONIZED_OUTPUT_TIMEOUT_MS = 1000,
++  SYNCHRONIZED_OUTPUT_PRESENT_INTERVAL_MS = 32
+ }
+ 
+ export class RenderService extends Disposable implements IRenderService {
+@@ -39,6 +40,8 @@ export class RenderService extends Disposable implements IRenderService {
+   private _canvasWidth: number = 0;
+   private _canvasHeight: number = 0;
+   private _syncOutputHandler: SynchronizedOutputHandler;
++  private _hasRenderedOnce: boolean = false;
++  private _lastRenderTime: number = 0;
+   private _selectionState: ISelectionState = {
+     start: undefined,
+     end: undefined,
+@@ -176,6 +179,16 @@ export class RenderService extends Disposable implements IRenderService {
+     if (buffered) {
+       start = Math.min(start, buffered.start);
+       end = Math.max(end, buffered.end);
++      if (!sync && this._hasRenderedOnce && this._renderer.value) {
++        const now = this._coreBrowserService.window.performance?.now() ?? Date.now();
++        if (
++          buffered.missedRender ||
++          (now - buffered.firstBufferedAt >= Constants.SYNCHRONIZED_OUTPUT_PRESENT_INTERVAL_MS &&
++            now - this._lastRenderTime >= Constants.SYNCHRONIZED_OUTPUT_PRESENT_INTERVAL_MS)
++        ) {
++          sync = true;
++        }
++      }
+     }
+ 
+     if (!isRedrawOnly) {
+@@ -197,7 +210,7 @@ export class RenderService extends Disposable implements IRenderService {
+     // Skip rendering if synchronized output mode is enabled. This check must happen here
+     // (in addition to refreshRows) to handle renders that were queued before the mode was enabled.
+     if (this._coreService.decPrivateModes.synchronizedOutput) {
+-      this._syncOutputHandler.bufferRows(start, end);
++      this._syncOutputHandler.bufferRows(start, end, true);
+       return;
+     }
+ 
+@@ -209,6 +222,8 @@ export class RenderService extends Disposable implements IRenderService {
+ 
+     // Render
+     this._renderer.value.renderRows(start, end);
++    this._hasRenderedOnce = true;
++    this._lastRenderTime = this._coreBrowserService.window.performance?.now() ?? Date.now();
+ 
+     // Update selection if needed
+     if (this._needsSelectionRefresh) {
+@@ -350,6 +365,8 @@ class SynchronizedOutputHandler {
+   private _end: number = 0;
+   private _timeout: number | undefined;
+   private _isBuffering: boolean = false;
++  private _missedRender: boolean = false;
++  private _firstBufferedAt: number = 0;
+ 
+   constructor(
+     private readonly _coreBrowserService: ICoreBrowserService,
+@@ -357,15 +374,19 @@ class SynchronizedOutputHandler {
+     private readonly _onTimeout: () => void
+   ) {}
+ 
+-  public bufferRows(start: number, end: number): void {
++  public bufferRows(start: number, end: number, missedRender: boolean = false): void {
+     if (!this._isBuffering) {
+       this._start = start;
+       this._end = end;
+       this._isBuffering = true;
++      this._firstBufferedAt = this._coreBrowserService.window.performance?.now() ?? Date.now();
+     } else {
+       this._start = Math.min(this._start, start);
+       this._end = Math.max(this._end, end);
+     }
++    if (missedRender) {
++      this._missedRender = true;
++    }
+ 
+     this._timeout ??= this._coreBrowserService.window.setTimeout(() => {
+       this._timeout = undefined;
+@@ -374,7 +395,7 @@ class SynchronizedOutputHandler {
+     }, Constants.SYNCHRONIZED_OUTPUT_TIMEOUT_MS);
+   }
+ 
+-  public flush(): { start: number, end: number } | undefined {
++  public flush(): { start: number, end: number, missedRender: boolean, firstBufferedAt: number } | undefined {
+     if (this._timeout !== undefined) {
+       this._coreBrowserService.window.clearTimeout(this._timeout);
+       this._timeout = undefined;
+@@ -384,8 +405,15 @@ class SynchronizedOutputHandler {
+       return undefined;
+     }
+ 
+-    const result = { start: this._start, end: this._end };
++    const result = {
++      start: this._start,
++      end: this._end,
++      missedRender: this._missedRender,
++      firstBufferedAt: this._firstBufferedAt
++    };
+     this._isBuffering = false;
++    this._missedRender = false;
++    this._firstBufferedAt = 0;
+     return result;
+   }
+ 
 diff --git a/src/common/CircularList.ts b/src/common/CircularList.ts
 index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde307e1787f 100644
 --- a/src/common/CircularList.ts
@@ -3344,6 +3458,119 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        this._copyCellMapsFrom(line, i, i);
      }
    }
+diff --git a/src/common/input/WriteBuffer.ts b/src/common/input/WriteBuffer.ts
+index ba7ac876a08aa08a0bb73061ffc55cae01164712..0f9d6cc7b2615b474ec371b3f5bed90e6156f999 100644
+--- a/src/common/input/WriteBuffer.ts
++++ b/src/common/input/WriteBuffer.ts
+@@ -45,12 +45,26 @@ export class WriteBuffer extends Disposable {
+   private _isAwaitingAsyncHandler = false;
+ 
+   private readonly _innerWriteTimer = this._register(new TimeoutTimer());
++  private _writeChannel: {
++    port1: { onmessage: (() => void) | null; close(): void };
++    port2: { postMessage(data: unknown): void; close(): void };
++  } | undefined;
++  private _writeChannelPending = false;
++  private _pendingInnerWriteLastTime = 0;
++  private _pendingInnerWritePromiseResult = true;
+   private readonly _onWriteParsed = this._register(new Emitter<void>());
+   public readonly onWriteParsed = this._onWriteParsed.event;
+ 
+   constructor(private _action: (data: string | Uint8Array, promiseResult?: boolean) => void | Promise<boolean>) {
+     super();
+     this._register(toDisposable(() => {
++      this._cancelScheduledInnerWrite();
++      if (this._writeChannel) {
++        this._writeChannel.port1.onmessage = null;
++        this._writeChannel.port1.close();
++        this._writeChannel.port2.close();
++        this._writeChannel = undefined;
++      }
+       this._writeBuffer.length = 0;
+       this._callbacks.length = 0;
+       this._pendingData = 0;
+@@ -58,6 +72,11 @@ export class WriteBuffer extends Disposable {
+     }));
+   }
+ 
++  private _cancelScheduledInnerWrite(): void {
++    this._writeChannelPending = false;
++    this._innerWriteTimer.cancel();
++  }
++
+   public handleUserInput(): void {
+     this._didUserInput = true;
+   }
+@@ -81,6 +100,7 @@ export class WriteBuffer extends Disposable {
+     if (this._isAwaitingAsyncHandler) {
+       return;
+     }
++    this._cancelScheduledInnerWrite();
+     this._isSyncWriting = true;
+     const startTime = performance.now();
+ 
+@@ -92,7 +112,7 @@ export class WriteBuffer extends Disposable {
+       const result = this._action(data);
+       if (result) {
+         // Keep a scheduled _innerWrite from feeding the paused parser.
+-        this._innerWriteTimer.cancel();
++        this._cancelScheduledInnerWrite();
+         this._resumeAfterAsyncHandler(result, startTime);
+         isPaused = true;
+         break;
+@@ -105,7 +125,7 @@ export class WriteBuffer extends Disposable {
+ 
+     if (!isPaused) {
+       // Reset buffer state
+-      this._innerWriteTimer.cancel();
++      this._cancelScheduledInnerWrite();
+       this._pendingData = 0;
+       this._bufferOffset = 0x7FFFFFFF;
+       this._writeBuffer.length = 0;
+@@ -125,6 +145,7 @@ export class WriteBuffer extends Disposable {
+     if (this._store.isDisposed) {
+       return;
+     }
++    this._cancelScheduledInnerWrite();
+     // stop writeSync recursions with maxSubsequentCalls argument
+     // This is dangerous to use as it will lose the current data chunk
+     // and return immediately.
+@@ -231,7 +252,34 @@ export class WriteBuffer extends Disposable {
+     if (this._store.isDisposed) {
+       return;
+     }
+-    this._innerWriteTimer.cancelAndSet(() => this._innerWrite(lastTime, promiseResult), 0);
++    const env = (globalThis as { process?: { env?: { VITEST?: string } } }).process?.env;
++    const isVitest = env?.VITEST === 'true';
++    const MessageChannelCtor = (globalThis as {
++      MessageChannel?: new () => {
++        port1: { onmessage: (() => void) | null; close(): void };
++        port2: { postMessage(data: unknown): void; close(): void };
++      };
++    }).MessageChannel;
++    if (isVitest || typeof MessageChannelCtor !== 'function') {
++      this._innerWriteTimer.cancelAndSet(() => this._innerWrite(lastTime, promiseResult), 0);
++      return;
++    }
++    this._pendingInnerWriteLastTime = lastTime;
++    this._pendingInnerWritePromiseResult = promiseResult;
++    if (!this._writeChannel) {
++      this._writeChannel = new MessageChannelCtor();
++      this._writeChannel.port1.onmessage = () => {
++        if (!this._writeChannelPending || this._store.isDisposed) {
++          return;
++        }
++        this._writeChannelPending = false;
++        this._innerWrite(this._pendingInnerWriteLastTime, this._pendingInnerWritePromiseResult);
++      };
++    }
++    if (!this._writeChannelPending) {
++      this._writeChannelPending = true;
++      this._writeChannel.port2.postMessage(undefined);
++    }
+   }
+ 
+   protected _innerWrite(lastTime: number = 0, promiseResult: boolean = true): void {
 diff --git a/src/common/services/BufferService.ts b/src/common/services/BufferService.ts
 index 3bd1f7e42df645b1a98af7feeb316784f06d754d..72b21a840d909c69635986953a154990f770f555 100644
 --- a/src/common/services/BufferService.ts

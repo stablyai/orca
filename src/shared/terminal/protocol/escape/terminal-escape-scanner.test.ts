@@ -37,4 +37,13 @@ describe('createTerminalEscapeScanner', () => {
       csiCalls: [['', '38:2::255:85:85', 'm']]
     })
   })
+
+  it('skips large split Kitty payloads and resumes CSI parsing after a split terminator', () => {
+    expect(
+      scan('before\x1b', '_Ga=T,f=100;', 'A'.repeat(65536), '\x1b', '\\\x1b[?20', '26lafter')
+    ).toEqual({
+      text: 'beforeafter',
+      csiCalls: [['?', '2026', 'l']]
+    })
+  })
 })

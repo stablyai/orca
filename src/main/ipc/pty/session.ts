@@ -12,7 +12,7 @@ import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
 import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
 import type { RetainedHiddenPtyTail } from './delivery/pty-hidden-delivery-tail'
 import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
-import { activeRendererPtys } from './delivery/visibility-state'
+import { isPrioritizedRendererPty } from './delivery/visibility-state'
 import {
   isHiddenPtyDeliveryGateEnabled,
   shouldDropHiddenRendererPtyData
@@ -52,6 +52,7 @@ export type PtyIpcSession = {
   pendingOverflowMarkedPtys: Set<string>
   trustedTerminalHandleEnv: Set<string>
   flushTimer: ReturnType<typeof setTimeout> | null
+  flushImmediate: ReturnType<typeof setImmediate> | null
   pendingDataFlushActive: boolean
   pendingDataCreditReleasedDuringFlush: boolean
   rendererInFlightTotalChars: number
@@ -205,6 +206,7 @@ export function createPtyIpcSession(args: {
     pendingOverflowMarkedPtys: new Set(),
     trustedTerminalHandleEnv: new Set(),
     flushTimer: null,
+    flushImmediate: null,
     pendingDataFlushActive: false,
     pendingDataCreditReleasedDuringFlush: false,
     rendererInFlightTotalChars: 0,
@@ -268,7 +270,8 @@ export function createPtyIpcSession(args: {
 
   session.pendingData = new PtyPendingDataDrainQueue(
     (id) => {
-      const runnableLane = activeRendererPtys.has(id) ? 'active' : 'background'
+      const prioritized = isPrioritizedRendererPty(id)
+      const runnableLane = prioritized ? 'active' : 'background'
       // Hidden delivery can retire even when renderer credit is exhausted.
       if (shouldDropHiddenRendererPtyData(id, session.getSettings?.())) {
         return runnableLane
@@ -277,7 +280,7 @@ export function createPtyIpcSession(args: {
       if (
         !slot ||
         !slot.dispatcherReady ||
-        !session.canSendPtyDataToRenderer(id, { interactive: activeRendererPtys.has(id) }, slot)
+        !session.canSendPtyDataToRenderer(id, { interactive: prioritized }, slot)
       ) {
         return 'blocked'
       }

@@ -9,13 +9,7 @@ import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/c
 import { resizeLikeOwnPty } from './conpty-reflow-viewport'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
-import {
-  canSuspendHeadlessTerminal,
-  flushHeadlessParseBarrier,
-  trackModifyOtherKeys,
-  trackProtectedContent,
-  writeHeadlessParseBarrier
-} from './headless-emulator-modes'
+import * as modes from './headless-emulator-modes'
 import {
   readHeadlessExtraSuspendState,
   restoreHeadlessExtraSuspendState,
@@ -31,6 +25,7 @@ import {
   type TerminalViewAttributeResponder
 } from './terminal-view-attribute-responder'
 import { installDeviceAttributesResponder } from './startup-device-attributes-responder'
+import { HeadlessKittyApcFilter } from './headless-kitty-apc-filter'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
@@ -59,8 +54,6 @@ export type HeadlessEmulatorWriteOptions = {
   preScannedOscTitle?: { title: string | null; cleanTail: boolean }
 }
 
-type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: string) => void } }
-
 export class HeadlessEmulator {
   protected terminal: Terminal
   private _serializer: SerializeAddon | null = null
@@ -77,6 +70,7 @@ export class HeadlessEmulator {
   private queryReplyForwardingDepth = 0
   // serialize() omits parser state, so preserve an incomplete escape for the next live chunk.
   private partialEscapeTail = ''
+  private readonly kittyApcFilter = new HeadlessKittyApcFilter()
 
   constructor(opts: HeadlessEmulatorOptions) {
     this.pathFlavor = opts.pathFlavor
@@ -98,8 +92,8 @@ export class HeadlessEmulator {
       windowsPty: opts.windowsPty ?? {}
     })
 
-    trackModifyOtherKeys(this.terminal)
-    trackProtectedContent(this.terminal)
+    modes.trackModifyOtherKeys(this.terminal)
+    modes.trackProtectedContent(this.terminal)
 
     // Match renderer cell widths to prevent shifted snapshot rows.
     this.terminal.loadAddon(new Unicode11Addon())
@@ -195,16 +189,17 @@ export class HeadlessEmulator {
       return Promise.resolve()
     }
     if (!data) {
-      return flushHeadlessParseBarrier(this.terminal, this.pendingAsyncWrites)
+      return modes.flushHeadlessParseBarrier(this.terminal, this.pendingAsyncWrites)
     }
-    const forward = opts?.forwardQueryReplies === true
+    const emulatorData = this.kittyApcFilter.filter(data)
+    const forward = opts?.forwardQueryReplies === true && emulatorData.length > 0
     this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
     if (forward) {
-      writeHeadlessParseBarrier(this.terminal, () => (this.queryReplyForwardingDepth += 1))
+      modes.writeHeadlessParseBarrier(this.terminal, () => (this.queryReplyForwardingDepth += 1))
     }
     this.pendingAsyncWrites += 1
     return new Promise<void>((resolve) => {
-      this.terminal.write(data, () => {
+      this.terminal.write(emulatorData || modes.HEADLESS_PARSE_BARRIER, () => {
         this.pendingAsyncWrites -= 1
         this.queryReplyForwardingDepth -= forward ? 1 : 0
         this.partialEscapeTail = advancePreScannedPartialEscapeTail(
@@ -221,7 +216,7 @@ export class HeadlessEmulator {
     // Defer if partialEscapeTail is non-empty (even when xterm returned to ground state on a malformed sequence).
     return (
       this.partialEscapeTail.length === 0 &&
-      canSuspendHeadlessTerminal(this.terminal, this.disposed, this.pendingAsyncWrites)
+      modes.canSuspendHeadlessTerminal(this.terminal, this.disposed, this.pendingAsyncWrites)
     )
   }
 
@@ -231,15 +226,16 @@ export class HeadlessEmulator {
   }
 
   private tryWriteSync(data: string, opts?: HeadlessEmulatorWriteOptions): boolean {
-    const core = (this.terminal as TerminalWithSynchronousWrite)._core
+    const core = modes.asModeCore(this.terminal)
     if (typeof core?.writeSync !== 'function') {
       return false
     }
     this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
-    const forwardDelta = opts?.forwardQueryReplies === true ? 1 : 0
+    const emulatorData = this.kittyApcFilter.filter(data)
+    const forwardDelta = opts?.forwardQueryReplies === true && emulatorData.length > 0 ? 1 : 0
     this.queryReplyForwardingDepth += forwardDelta
     try {
-      core.writeSync(data)
+      core.writeSync(emulatorData || modes.HEADLESS_PARSE_BARRIER)
     } finally {
       this.queryReplyForwardingDepth -= forwardDelta
     }

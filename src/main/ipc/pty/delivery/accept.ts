@@ -4,9 +4,9 @@ import {
   shouldDropHiddenRendererPtyData
 } from './pty-hidden-delivery-gate'
 import {
+  isPrioritizedRendererPty,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys,
-  activeRendererPtys
+  visibleRendererPtys
 } from './visibility-state'
 import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
@@ -19,7 +19,11 @@ import {
 import { shouldSendInteractiveOutputNow } from './interactive'
 import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
-import { clearFlushTimerIfIdle } from './flush'
+import {
+  clearFlushTimerIfIdle,
+  clearScheduledPendingDataFlush,
+  scheduleImmediatePendingDataFlush
+} from './flush'
 import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
 import type { PtyIpcSession } from '../session'
@@ -89,10 +93,7 @@ export function acceptPtyDataForRenderer(
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   if (!slot) {
     if (!session.ptyWindowHolders.hasAnyLiveWindow()) {
-      if (session.flushTimer) {
-        clearTimeout(session.flushTimer)
-        session.flushTimer = null
-      }
+      clearScheduledPendingDataFlush(session)
       session.producerFlowControl.releaseAll()
       session.clearDeliveryResyncProbe()
       session.clearPendingPtyData()
@@ -259,14 +260,22 @@ export function acceptPtyDataForRenderer(
     !session.canSendPtyDataToRenderer(
       payload.id,
       {
-        interactive: activeRendererPtys.has(payload.id)
+        interactive: isPrioritizedRendererPty(payload.id)
       },
       slot
     )
   ) {
     requestDeliveryResyncForGatedPty(session, slot)
   }
-  if (!session.flushTimer) {
-    session.schedulePendingDataFlush(PTY_BATCH_INTERVAL_MS)
+  if (!session.flushTimer && !session.flushImmediate) {
+    if (
+      isPrioritizedRendererPty(payload.id) &&
+      pendingPtyDataLength(pending) >= INTERACTIVE_REDRAW_MAX_CHARS &&
+      typeof session.flushPendingData === 'function'
+    ) {
+      scheduleImmediatePendingDataFlush(session)
+    } else {
+      session.schedulePendingDataFlush(PTY_BATCH_INTERVAL_MS)
+    }
   }
 }
