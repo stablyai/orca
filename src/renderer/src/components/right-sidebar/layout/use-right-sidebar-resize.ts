@@ -12,7 +12,7 @@ import {
 } from './right-sidebar-width'
 import { useWindowSize } from './use-window-size'
 
-export function useRightSidebarResize(isOpen: boolean, onResizeEnd?: () => void) {
+export function useRightSidebarResize(isOpen: boolean) {
   const bottom = useBottomSidebar()
   const viewport = useWindowSize(bottom)
   const savedSize = useAppStoreKey(bottom ? 'rightSidebarHeight' : 'rightSidebarWidth')
@@ -55,8 +55,7 @@ export function useRightSidebarResize(isOpen: boolean, onResizeEnd?: () => void)
     deltaSign: -1,
     setWidth: setSize,
     applyRenderedSize,
-    onDraftWidthChange: announce,
-    onResizeEnd
+    onDraftWidthChange: announce
   })
   return {
     bottom,

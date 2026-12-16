@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
@@ -105,10 +105,15 @@ export function RightSidebarLoadingFallback({
   }, [isFolderWorkspace, onRetry, panel])
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
-  const { bottom, containerRef, handleProps, onResizeStart } = useRightSidebarResize(true, () =>
-    onResizingChange?.(false)
-  )
-  useEffect(() => () => onResizingChange?.(false), [onResizingChange])
+  const { bottom, containerRef, handleProps } = useRightSidebarResize(true)
+  // Changing docks cancels the gesture without committing a size or firing onResizeEnd.
+  useLayoutEffect(() => {
+    if (!handleProps.isResizing || !onResizingChange) {
+      return
+    }
+    onResizingChange(true)
+    return () => onResizingChange(false)
+  }, [handleProps.isResizing, onResizingChange])
   const tabTitle = panel
     ? (items.visibleItems.find((item) => item.id === panel)?.title ??
       getRightSidebarTabLabel(panel, t))
@@ -177,13 +182,7 @@ export function RightSidebarLoadingFallback({
           )}
         </RightSidebarPanelCard>
       </div>
-      <RightSidebarResizeHandle
-        {...handleProps}
-        onResizeStart={(event) => {
-          onResizingChange?.(true)
-          onResizeStart(event)
-        }}
-      />
+      <RightSidebarResizeHandle {...handleProps} />
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />
       ) : null}

@@ -1,25 +1,47 @@
 import type { NativeImage, WebContents } from 'electron'
+import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
 import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
 export const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
 const GUEST_SETTLE_TIMEOUT_MS = 1_500
 
+type CaptureTarget = Pick<
+  WebContents,
+  'isDestroyed' | 'getBackgroundThrottling' | 'setBackgroundThrottling'
+>
+const capturingWindows = new WeakSet<CaptureTarget>()
+
 /** Runs `body` with the window's renderer (and the guest) painting even while hidden. The
  *  window itself is never shown: background throttling only gates the renderer's frames. */
 export async function withPaintingWhileHidden<T>(
-  targets: readonly WebContents[],
+  targets: readonly [host: CaptureTarget, ...guests: CaptureTarget[]],
   body: () => Promise<T>
 ): Promise<T> {
-  const restore = targets
-    .filter((contents) => !contents.isDestroyed() && contents.getBackgroundThrottling())
-    .map((contents) => {
-      contents.setBackgroundThrottling(false)
-      return contents
-    })
+  // A second shot can move a measured panel before capturePage (or a retry) reads its pixels.
+  const [host] = targets
+  if (capturingWindows.has(host)) {
+    throw new PluginCliError(
+      'invalid_argument',
+      'A plugin screenshot is already in progress in this window.',
+      {
+        reason: 'capture_in_progress',
+        nextSteps: ['Wait for the current screenshot to finish, then retry.']
+      }
+    )
+  }
+  capturingWindows.add(host)
+  const restore: CaptureTarget[] = []
   try {
+    for (const contents of targets) {
+      if (!contents.isDestroyed() && contents.getBackgroundThrottling()) {
+        contents.setBackgroundThrottling(false)
+        restore.push(contents)
+      }
+    }
     return await body()
   } finally {
+    capturingWindows.delete(host)
     for (const contents of restore) {
       if (!contents.isDestroyed()) {
         contents.setBackgroundThrottling(true)
