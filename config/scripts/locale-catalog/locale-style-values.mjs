@@ -14,7 +14,11 @@ function isStandaloneSelector(enValue) {
     return false
   }
   const tokens = enValue.trim().split(/\s+/)
-  if (tokens.some((token) => token.endsWith('.') || !SELECTOR_TOKEN.test(token))) {
+  if (!tokens.every((token) => SELECTOR_TOKEN.test(token))) {
+    return false
+  }
+  // Whitespace can split a quoted selector value such as [data-label^="hello. world"].
+  if (!/["']/.test(enValue) && tokens.some((token) => token.endsWith('.'))) {
     return false
   }
   // A selector join, not a sentence period: two sentences would otherwise clear the threshold.
