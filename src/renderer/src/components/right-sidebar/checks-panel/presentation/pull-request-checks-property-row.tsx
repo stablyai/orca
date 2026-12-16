@@ -21,10 +21,6 @@ import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentat
 import { CheckRunTime } from './check-run-time'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
-import {
-  AiBlockerActionButton,
-  type PullRequestPrimaryAiAction
-} from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import type {
   PRCheckDetail,
@@ -90,12 +86,8 @@ function failureTail(d: PRCheckRunDetails | null | undefined): string | null {
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
 
-export function ChecksPropertyRow(p: {
-  model: Model
-  coldChecks: boolean
-  fixChecksAction?: PullRequestPrimaryAiAction | null
-}) {
-  const { model, coldChecks, fixChecksAction } = p
+export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
+  const { model, coldChecks } = p
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [rerunning, setRerunning] = useState(false)
@@ -269,7 +261,7 @@ export function ChecksPropertyRow(p: {
       {firstBroken && (tail || brokenSt?.loading) && (
         <pre className={LOG_CLS}>{brokenSt?.loading ? logLbl : tail}</pre>
       )}
-      {(canRerun || fixChecksAction) && (
+      {canRerun && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {canRerun && (
             <Button {...RERUN_BTN} disabled={rerunning} onClick={rerun}>
@@ -277,7 +269,6 @@ export function ChecksPropertyRow(p: {
               {t('pullRequestSidebar.rerunFailed', 'Rerun failed')}
             </Button>
           )}
-          {fixChecksAction && <AiBlockerActionButton action={fixChecksAction} inline />}
         </div>
       )}
     </PropertyRowShell>

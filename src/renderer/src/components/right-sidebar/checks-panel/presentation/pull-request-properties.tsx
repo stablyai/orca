@@ -12,7 +12,6 @@ import { ReviewersPropertyRow } from './pull-request-reviewers-row'
 import { COUNT_PILL_STATIC, PropertyGrid, PropertyRow } from './pull-request-property-grid'
 import { useWrapFit } from './use-wrap-fit'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
-import type { PullRequestPrimaryAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
@@ -23,7 +22,6 @@ type Props = {
   detailsError: string | null
   coldChecks: boolean
   onReloadDetails: () => void
-  fixChecksAction?: PullRequestPrimaryAiAction | null
   statusRow?: React.ReactNode
 }
 // Branch, arrow and base share one face, size and color.
@@ -147,7 +145,7 @@ function LabelsRow({ details, detailsLoading, detailsError, onReloadDetails }: P
 }
 
 export function PullRequestProperties(p: Props): React.JSX.Element {
-  const { model, coldChecks, fixChecksAction } = p
+  const { model, coldChecks } = p
   const showChecks =
     !model.activeConflictReview ||
     model.checks.length > 0 ||
@@ -160,7 +158,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
       {p.statusRow}
       {showChecks && (
         <div className="col-span-2 -mx-2">
-          <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />
+          <ChecksPropertyRow {...{ model, coldChecks }} />
         </div>
       )}
       {model.activeConflictReview && <ConflictsPropertyRow model={model} />}

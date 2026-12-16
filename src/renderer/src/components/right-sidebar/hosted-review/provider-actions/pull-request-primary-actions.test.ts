@@ -10,12 +10,10 @@ import {
 const ai = (label: string, d = false) => ({ label, busy: false, disabled: d, onClick: () => {} })
 
 describe('PR sidebar primary actions and header age', () => {
-  it('keeps one primary, exposes secondary Fix with AI, preserves merge, labels age', () => {
-    const both = selectPullRequestAiActions(ai('Resolve'), ai('Fix'), null)
-    expect([both.primary?.label, both.secondaryFix?.label]).toEqual(['Resolve', 'Fix'])
-    const fix = selectPullRequestAiActions(ai('Resolve', true), ai('Fix'), null)
-    expect([fix.primary?.label, fix.secondaryFix]).toEqual(['Fix', null])
-    expect(selectPullRequestAiActions(null, ai('Fix'), null).secondaryFix).toBeNull()
+  it('keeps one primary with conflicts first, preserves merge, labels age', () => {
+    expect(selectPullRequestAiActions(ai('Resolve'), ai('Fix'), null)?.label).toBe('Resolve')
+    expect(selectPullRequestAiActions(ai('Resolve', true), ai('Fix'), null)?.label).toBe('Fix')
+    expect(selectPullRequestAiActions(null, ai('Fix'), ai('Address'))?.label).toBe('Fix')
     const b = { isQueueReady: false, hasAi: false, queueReq: false, pending: true }
     const s = shouldUseAutoMergePrimary
     expect(s('disable', { ...b, directOk: true })).toBe(false)
@@ -96,7 +94,6 @@ describe('PR sidebar primary actions and header age', () => {
       pr.readyForReview,
       pr.leaveQueue,
       pr.queued,
-      pr.fixWithAi,
       pr.addressWithAgent,
       hosted.e4aca40024,
       en.auto.components.sidebar.RemoveFolderDialog.b79b39d865
