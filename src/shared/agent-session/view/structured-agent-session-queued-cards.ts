@@ -292,10 +292,13 @@ const canSendQueuedHead = (
 ): boolean =>
   card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
 
-/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands, cross-agent and interrupting cards never steer. */
+/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands, cross-agent, interrupting cards and automation runs never steer. */
 export const queuedMessageCardSteers = (
-  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn'>
-): boolean => canSendQueuedHead(card) && !card.interruptsTurn
+  card: Pick<
+    QueuedMessageCard,
+    'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn' | 'automationRun'
+  >
+): boolean => canSendQueuedHead(card) && !card.interruptsTurn && !card.automationRun
 
 /** The first eligible waiting card that will move the chat to another agent, or null. */
 export function queuedAgentSwitch(

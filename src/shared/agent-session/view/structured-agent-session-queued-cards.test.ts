@@ -190,7 +190,7 @@ it('marks Hermes messages ineligible for /steer as interrupting and gates busy h
   }
 })
 
-it('keeps a waiting automation run out of the tray and shows it, as its automation, only when held', () => {
+it('keeps a waiting automation run out of the tray and shows it, as its automation and never steering, only when held', () => {
   const run = (extra: Partial<AgentSessionQueuedMessage> = {}): AgentSessionQueuedMessage =>
     message('run', 1, undefined, {
       body: {
@@ -231,5 +231,7 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     const queuePaused = held.state === 'waiting' && !held.paused
     const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
     expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
+    // The person didn't write it, so it never steers into the running turn.
+    expect(queuedMessageCardSendNowAction(card!, true, false)).toBe('send')
   }
 })
