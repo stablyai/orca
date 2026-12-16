@@ -1,0 +1,71 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { watchSettledWorkerUsage } from './worker-usage-watch'
+
+const NOW = Date.parse('2026-06-01T12:00:00Z')
+const coordinator = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
+const workerChat = createOrcaSessionId(() => '33333333-3333-4333-8333-333333333333')
+
+const known: AutomationRunUsage = {
+  status: 'known',
+  provider: 'claude',
+  model: null,
+  inputTokens: 1_000,
+  outputTokens: 200,
+  cacheReadTokens: 40_000,
+  cacheWriteTokens: 5_000,
+  reasoningOutputTokens: null,
+  totalTokens: 46_200,
+  estimatedCostUsd: null,
+  estimatedCostSource: null,
+  providerSessionId: 'provider-session',
+  attribution: 'provider_session_time_window',
+  collectedAt: NOW,
+  unavailableReason: null,
+  unavailableMessage: null
+}
+
+let db: OrchestrationDb
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW })
+  db = new OrchestrationDb(':memory:')
+})
+afterEach(() => {
+  db.close()
+  vi.useRealTimers()
+})
+
+it("records a structured worker's usage after its worker_done, with no report open", async () => {
+  const taskId = db.createTask({ runId: 'run_legacy_local', spec: 'Read two files' }).id
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: coordinator },
+    maxDepth: 10,
+    taskId,
+    startOptions: { agent: 'claude' }
+  })
+  db.db
+    .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+    .run(workerChat, dispatch.id)
+  db.markWorkerDispatchReady(dispatch.id)
+  const getAutomationRunUsage = vi.fn(async () => known)
+  watchSettledWorkerUsage(db, () => ({ claudeUsage: { getAutomationRunUsage }, codexUsage: null }))
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  db.settleWorkerReport({ taskId, dispatchId: dispatch.id, outcome: 'succeeded', result: 'Done' })
+  const usage = () =>
+    db.db.prepare('SELECT status, usage FROM dispatch_contexts WHERE id = ?').get(dispatch.id)
+  expect(usage()).toEqual({ status: 'completed', usage: null })
+
+  // Its usage log may still lack the last turn until the settle delay passes.
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(usage()?.usage).toBeNull()
+  await vi.advanceTimersByTimeAsync(3 * 60_000)
+  expect(getAutomationRunUsage).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(String(usage()?.usage))).toEqual({
+    agent: 'claude',
+    resumed: false,
+    usage: known
+  })
+})

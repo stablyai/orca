@@ -43,7 +43,7 @@ type Row = Record<string, unknown>
 
 /** Rows are recorded after settling, so the agent's usage log has its last turn (#30337) and the
  *  responses after its report are in. */
-const SETTLE_DELAY_MS = 90_000
+export const SETTLE_DELAY_MS = 90_000
 /** How long after a Dispatch ends a whole-session meter still takes the session as its. */
 export const SESSION_METER_TAIL_MS = 5 * 60_000
 /** Older Dispatches are left unrecorded: their usage logs may be gone. */
