@@ -55,16 +55,22 @@ export function BotLinearCard({
   const confirm = useConfirmationDialog()
   const { view, face, people } = useLinearCard(bot, linear)
   const onList = React.useContext(BotConnectorPageShown) === null
-  // A list status hides the address that distinguishes same-named workspaces.
-  const showAddressInTitle =
-    onList &&
-    face.status &&
-    face.urlKey &&
-    botLinearWorkspaces(bot).some(
-      (entry) =>
-        entry.workspaceId !== linear.workspaceId &&
-        entry.workspaceName.toLocaleLowerCase() === linear.workspaceName.toLocaleLowerCase()
-    )
+  const sameName = botLinearWorkspaces(bot).some(
+    (entry) =>
+      entry.workspaceId !== linear.workspaceId &&
+      entry.workspaceName.toLocaleLowerCase() === linear.workspaceName.toLocaleLowerCase()
+  )
+  const pageHasAddress = face.urlKey && (view.status === 'ready' || view.status === 'loading')
+  const identifier =
+    sameName && (onList || !pageHasAddress)
+      ? face.urlKey
+        ? `linear.app/${face.urlKey}`
+        : linear.workspaceId
+      : undefined
+  const workspaceLabel =
+    sameName && !face.urlKey
+      ? `${linear.workspaceName} (${linear.workspaceId})`
+      : linearWorkspaceLabel(linear.workspaceName, face.urlKey)
   const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
@@ -78,7 +84,7 @@ export function BotLinearCard({
       description: t(
         'bots.linear.connection.removeNote',
         'People in {{workspace}} can no longer hand it issues, and its Linear people are cleared. Orca stays installed there.',
-        { workspace: linearWorkspaceLabel(linear.workspaceName, face.urlKey) }
+        { workspace: workspaceLabel }
       ),
       confirmLabel: t('bots.linear.connection.removeConfirm', 'Remove'),
       confirmVariant: 'destructive'
@@ -100,8 +106,8 @@ export function BotLinearCard({
     <BotConnectorRow
       connector={{ id: 'linear', Icon: LinearIcon }}
       name={
-        showAddressInTitle
-          ? { service: 'Linear', name: linearWorkspaceLabel(linear.workspaceName, face.urlKey) }
+        identifier
+          ? { service: 'Linear', name: linear.workspaceName, identifier }
           : (title ?? 'Linear')
       }
       description={face.description}

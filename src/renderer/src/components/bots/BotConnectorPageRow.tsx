@@ -66,6 +66,7 @@ export function BotConnectorPageRow({
   }, [defaultOpen, page, rowKey])
   const { actions, name } = props
   const nameText = typeof name === 'string' ? name : botConnectorTitleText(name)
+  const identifier = typeof name === 'string' ? undefined : name.identifier
   return (
     <div
       hidden={page !== null && !shown}
@@ -101,6 +102,7 @@ export function BotConnectorPageRow({
                   {nameText}
                 </h2>
                 <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  {identifier ? <span className="block text-balance">{identifier}</span> : null}
                   {props.description}
                 </p>
               </div>
@@ -153,6 +155,11 @@ export function BotConnectorPageRow({
                 <span className="line-clamp-2 [overflow-wrap:anywhere]" title={nameText}>
                   {nameText}
                 </span>
+                {identifier ? (
+                  <span className="block text-xs font-normal text-balance text-muted-foreground [overflow-wrap:anywhere]">
+                    {identifier}
+                  </span>
+                ) : null}
               </button>
             ) : (
               <span
@@ -177,7 +184,7 @@ export function BotConnectorPageRow({
                 )}
                 <span className="truncate">{props.fix?.label ?? props.status?.label}</span>
               </p>
-            ) : props.description ? (
+            ) : !identifier && props.description ? (
               <p className="truncate text-xs text-muted-foreground">{props.description}</p>
             ) : null}
           </div>
