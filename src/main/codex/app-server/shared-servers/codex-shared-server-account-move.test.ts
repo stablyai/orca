@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
 import { CodexStructuredSessionAdapter } from '../../structured/session-lifecycle/codex-structured-session-adapter'
 import type { CodexStructuredSessionAdapterDeps } from '../../structured/session-lifecycle/codex-structured-session-state'
 import { CODEX_STRUCTURED_AGENT } from '../../structured/launch/codex-structured-agent-definition'
@@ -119,7 +120,13 @@ function notification(relay: ScriptedRelay, method: string, params: object) {
   relay.channel.emit(JSON.stringify({ jsonrpc: '2.0', method, params }))
 }
 
-it.each(['delayed sweep', 'persistent failure', 'delayed retirement write', 'detached process'])(
+it.each([
+  'delayed sweep',
+  'persistent failure',
+  'delayed retirement write',
+  'detached process',
+  'opener account guard'
+])(
   'moves a limited chat only after its original workload ends (%s)',
   async (scenario) => {
     const detached = scenario === 'detached process'
@@ -262,6 +269,25 @@ it.each(['delayed sweep', 'persistent failure', 'delayed retirement write', 'det
           const placed = rig.store.getRecord(id)
           return placed ? providerRelayRunLiveness(placed, { ...options, fresh: true }) : 'gone'
         })
+      }
+      if (scenario === 'opener account guard') {
+        await handBack()
+        await eventually(() => expect(child()).toBeNull())
+        const open = (accountId: string, codexHome: string) =>
+          codexConnectionOpener(
+            { sharedServers: () => true },
+            SESSION,
+            { launchAccount: { route: 'managed', accountId, codexHome } },
+            { start: { ...queuedStart, startedFor: undefined } },
+            process.platform,
+            () => pool
+          )(launch(codexHome), {})
+        await expect(open('B', B)).rejects.toMatchObject({ code: 'held-by-other' })
+        const same = leaseOf(await open('A', A))
+        expect(same.id).toBe(old.workload)
+        expect(scriptedRelays()).toHaveLength(1)
+        expect(await same.close()).toBe(true)
+        return
       }
       const target = { launch: { env: { CODEX_HOME: B } } }
       if (detached) {
