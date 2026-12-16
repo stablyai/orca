@@ -244,6 +244,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () =>
       (await import('../discovery/agent-context-handlers.js')).INTROSPECTION_HANDLERS
   },
+  {
+    name: 'completion',
+    keys: ['completion'],
+    load: async () => (await import('../completion/completion-handlers.js')).COMPLETION_HANDLERS
+  },
   ...HOST_HANDLER_GROUPS,
   {
     name: 'skill-sharing',

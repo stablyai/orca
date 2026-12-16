@@ -39,6 +39,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
   help: '--help                 Show this help message',
+  'command-name': '--command-name <name> Command the completion script completes and calls back',
   'include-wsl': '--include-wsl         Ask paired desktops for their WSL hosts',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
