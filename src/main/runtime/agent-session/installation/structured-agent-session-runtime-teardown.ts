@@ -69,17 +69,20 @@ export async function tearDownRuntime(
       installed,
       options?.pendingWritesTimeoutMs ?? SETTLE_PENDING_WRITES_TIMEOUT_MS
     )
-    if (failures.length === 0) {
-      // Close only after all sinks drain and conversations settle.
-      await installed.journalDatabase.close()
-      return
-    }
-    if (failures.length === 1) {
-      throw failures[0]
-    }
-    throw new AggregateError(failures, 'structured agent-session runtime teardown failed')
+    throwIfTeardownFailed(failures)
+    // Close only after all sinks drain and conversations settle.
+    await installed.journalDatabase.close()
   } finally {
     await endWrite
+  }
+}
+
+export function throwIfTeardownFailed(failures: readonly unknown[]): void {
+  if (failures.length === 1) {
+    throw failures[0]
+  }
+  if (failures.length > 1) {
+    throw new AggregateError(failures, 'structured agent-session runtime teardown failed')
   }
 }
 
