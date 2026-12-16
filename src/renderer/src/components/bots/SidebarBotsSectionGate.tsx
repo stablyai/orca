@@ -101,6 +101,7 @@ export function SidebarBotsSectionGate({
   const mountedRef = useRef(true)
   const sidebarOpenRef = useRef(sidebarOpen)
   const foldPendingRef = useRef(false)
+  const menuHeldSwapRef = useRef(false)
   const restoreFocusSelectorRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -114,8 +115,26 @@ export function SidebarBotsSectionGate({
     sidebarOpenRef.current = sidebarOpen
   }, [sidebarOpen])
 
-  const captureHeaderFocus = (): void => {
-    restoreFocusSelectorRef.current = getFocusedBotsHeaderSelector()
+  const captureHeaderFocus = (restoreMenuTriggerOnMenuClose = false): void => {
+    const selector = getFocusedBotsHeaderSelector()
+    if (selector) {
+      restoreFocusSelectorRef.current = selector
+      return
+    }
+    if (!restoreMenuTriggerOnMenuClose) {
+      return
+    }
+    const active = document.activeElement
+    // On Escape or neutral outside-click, Radix still holds focus in the portaled menu (or body) until its unmount tick; restore focus to the new + trigger instead of letting it drop to body.
+    if (
+      active === null ||
+      active === document.body ||
+      (active instanceof HTMLElement &&
+        active.closest('[role="menu"], [data-radix-menu-content]') !== null)
+    ) {
+      restoreFocusSelectorRef.current =
+        '[data-sidebar-section-header="bots"] button[aria-haspopup="menu"]'
+    }
   }
 
   useEffect(() => {
@@ -124,11 +143,14 @@ export function SidebarBotsSectionGate({
     }
     // Keep the light section mounted while its + menu is open so an async arrival never tears it down.
     if (newMenuOpen) {
+      menuHeldSwapRef.current = true
       Full.preload()
       return
     }
+    const restoreMenuTrigger = menuHeldSwapRef.current && creation === null
+    menuHeldSwapRef.current = false
     if (Full.isLoaded()) {
-      captureHeaderFocus()
+      captureHeaderFocus(restoreMenuTrigger)
       setFull(true)
       return
     }
@@ -136,7 +158,7 @@ export function SidebarBotsSectionGate({
     void Full.load(() => !cancelled && sidebarOpenRef.current).then(
       () => {
         if (!cancelled) {
-          captureHeaderFocus()
+          captureHeaderFocus(restoreMenuTrigger)
           setFull(true)
         }
       },
@@ -149,7 +171,7 @@ export function SidebarBotsSectionGate({
     return () => {
       cancelled = true
     }
-  }, [collapsed, full, listed, newMenuOpen])
+  }, [collapsed, creation, full, listed, newMenuOpen])
 
   useLayoutEffect(() => {
     if (!full) {

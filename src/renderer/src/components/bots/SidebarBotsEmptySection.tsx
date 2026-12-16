@@ -36,6 +36,10 @@ export function SidebarBotsEmptySection({
     onNewMenuOpenChange(false)
     onNewBot()
   }
+  const openImport = (): void => {
+    onNewMenuOpenChange(false)
+    onImport()
+  }
   const collapseLabel = t('bots.section.collapse', 'Collapse Bots')
   return (
     <div
@@ -67,7 +71,7 @@ export function SidebarBotsEmptySection({
             onOpenChange={onNewMenuOpenChange}
             canCreateGroup={false}
             onNewBot={openNewBot}
-            onImport={onImport}
+            onImport={openImport}
             onNewGroup={noop}
           />
         }
