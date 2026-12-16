@@ -114,6 +114,9 @@ export function ComposerMemberBaseBranchesSection({
     gitMembers.length > 1
   const selected = new Set(drafts.selectedGitMemberIds ?? gitMembers.map((member) => member.id))
   const included = gitMembers.filter((member) => selected.has(member.id))
+  const requiredMemberIds = new Set(anchor ? [anchor.id] : [])
+  const canSelectAll = selectable && included.length < gitMembers.length
+  const canClearAll = selectable && included.length > 0
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
   const count = included.length
   return (
@@ -161,6 +164,40 @@ export function ComposerMemberBaseBranchesSection({
       </Button>
       {expanded && (
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
+          {selectable ? (
+            <div className="flex items-center justify-end gap-1 pb-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={!canSelectAll}
+                onClick={() =>
+                  setComposerGitMembers(
+                    activeProjectId,
+                    gitMembers.map((member) => member.id)
+                  )
+                }
+              >
+                {t('newWorkspace.memberBaseBranches.selectAll', 'Select all')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={!canClearAll}
+                onClick={() =>
+                  setComposerGitMembers(
+                    activeProjectId,
+                    gitMembers
+                      .filter((member) => requiredMemberIds.has(member.id))
+                      .map((member) => member.id)
+                  )
+                }
+              >
+                {t('newWorkspace.memberBaseBranches.clearAll', 'Clear all')}
+              </Button>
+            </div>
+          ) : null}
           {gitMembers.map((member) => {
             const checked = selected.has(member.id)
             const required = member === anchor || (checked && count === 1)
