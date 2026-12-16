@@ -7,8 +7,13 @@ export type BotItemDiffRow =
   | { kind: 'gap' }
 
 // The diff library's own word splitter cuts non-Latin words into letters. CJK has no spaces to split at.
-const TOKEN =
-  /https?:\/\/[^\s)\]]+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{M}\p{N}_]+|\s+|[^]/gu
+const CJK = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]`
+const TOKEN = new RegExp(
+  String.raw`https?:\/\/[^\s)\]]+|${CJK}|(?:(?!${CJK})[\p{L}\p{M}\p{N}_])+|\s+|[^]`,
+  'gu'
+)
+// Where folded text may be cut: between words, or anywhere in CJK.
+const FOLD_UNIT = new RegExp(String.raw`\s+|${CJK}|(?:(?!${CJK})\S)+`, 'gu')
 // Past these a diff costs too much to compute; the text then reads as removed and added whole.
 const MAX_LINE_EDITS = 1_000
 const MAX_WORD_EDITS = 600
@@ -157,7 +162,7 @@ function foldSegments(segments: readonly BotItemDiffSegment[]): BotItemDiffSegme
     if (segment.kind !== 'same') {
       return [segment]
     }
-    const tokens = segment.text.match(/\s+|\S+/g) ?? []
+    const tokens = segment.text.match(FOLD_UNIT) ?? []
     const head = index === 0 ? '' : leading(tokens)
     const tail = index === segments.length - 1 ? '' : trailing(tokens)
     const hidden = segment.text.length - head.length - tail.length
@@ -173,7 +178,7 @@ function foldSegments(segments: readonly BotItemDiffSegment[]): BotItemDiffSegme
 }
 
 function foldContextLine(line: string): BotItemDiffSegment[] {
-  const head = leading(line.match(/\s+|\S+/g) ?? [])
+  const head = leading(line.match(FOLD_UNIT) ?? [])
   return line.length - head.length < CONTEXT_CHARS
     ? [{ text: line, kind: 'same' }]
     : [

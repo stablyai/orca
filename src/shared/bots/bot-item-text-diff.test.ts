@@ -40,3 +40,18 @@ it('folds a long unchanged line instead of dropping its end silently', () => {
     'gap'
   ])
 })
+
+it('marks and folds text written without spaces', () => {
+  const [removed, added] = botItemTextDiff('Orcaは設定を保存します。', 'Orcaは設定を削除します。')
+  const changed = (row?: BotItemDiffRow) =>
+    row && row.kind !== 'gap'
+      ? row.segments.filter((s) => s.kind === 'changed').map((s) => s.text)
+      : null
+  expect([changed(removed), changed(added)]).toEqual([['保存'], ['削除']])
+
+  const line = '設定を確認してください。'.repeat(30)
+  const [context] = foldBotItemTextDiff(botItemTextDiff(`${line}\nold`, `${line}\nnew`))
+  expect(context?.kind === 'context' && context.segments.map((s) => s.text.length)).toEqual([
+    48, 312
+  ])
+})
