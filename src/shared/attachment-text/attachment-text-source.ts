@@ -170,26 +170,15 @@ export class AttachmentTextSource {
       this.blocks.set(index, segments)
     }
     this.rowCounts.set(index, segments.length)
-    this.rowWidths.set(
-      index,
-      Math.max(
-        0,
-        ...segments.map((row) =>
-          Array.from(row).reduce(
-            (units, character) =>
-              units +
-              (character === '\n'
-                ? 0
-                : character === '\t'
-                  ? 8
-                  : character.codePointAt(0)! > 127
-                    ? 2
-                    : 1),
-            0
-          )
-        )
-      )
-    )
+    let widest = 0
+    for (const row of segments) {
+      let units = 0
+      for (const character of row) {
+        units += character === '\n' ? 0 : character === '\t' ? 8 : character.charCodeAt(0)>127 ? 2 : 1
+      }
+      widest = Math.max(widest,units)
+    }
+    this.rowWidths.set(index,widest)
     const keep = this.demand ? this.windowBlocks(this.demand.window) : [index]
     for (const key of this.blocks.keys()) {
       if (!keep.includes(key)) {
