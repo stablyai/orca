@@ -1,13 +1,9 @@
 import { parseSetupScriptShebang } from '../workspace-setup/setup-script-shebang'
 import { detectMonacoFilenameLanguage } from './monaco-filename-language'
 
-function extname(filePath: string): string {
-  const lastDot = filePath.lastIndexOf('.')
-  const lastSep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
-  if (lastDot <= lastSep) {
-    return ''
-  }
-  return filePath.slice(lastDot)
+function extname(filename:string):string {
+  const dot=filename.lastIndexOf('.')
+  return dot<0 ? '' : filename.slice(dot)
 }
 
 const EXT_TO_LANGUAGE: Record<string, string> = {
