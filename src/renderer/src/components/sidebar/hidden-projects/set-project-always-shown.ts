@@ -1,11 +1,25 @@
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { userManagedRepos } from '../../../../../shared/project/catalog/hidden-projects'
+import {
+  isRepoHiddenFromProjects,
+  userManagedRepos
+} from '../../../../../shared/project/catalog/hidden-projects'
 
 type AlwaysShownTarget = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
+
+/** Every listed host copy behind a header: any one keeps an emptied header, so state and writes must span them all. */
+export function getAlwaysShownTargets(
+  repos: readonly Repo[],
+  headerRepos: readonly Pick<Repo, 'id'>[]
+): readonly Repo[] {
+  const ids = new Set(headerRepos.map((repo) => repo.id))
+  return userManagedRepos(
+    repos.filter((repo) => ids.has(repo.id) && !isRepoHiddenFromProjects(repo))
+  )
+}
 
 /** Keeps (or stops keeping) a project's header listed when workspace filters empty it; a header spanning hosts passes every copy. */
 export async function setProjectAlwaysShown(
@@ -19,10 +33,13 @@ export async function setProjectAlwaysShown(
     return true
   }
   const alwaysShownAt = alwaysShown ? Date.now() : null
-  const { updateRepo } = useAppStore.getState()
   const results = await Promise.all(
     managed.map((target) =>
-      updateRepo(target.id, { alwaysShownAt }, { hostId: getRepoExecutionHostId(target) })
+      appStoreActions.updateRepo(
+        target.id,
+        { alwaysShownAt },
+        { hostId: getRepoExecutionHostId(target) }
+      )
     )
   )
   const ok = results.every(Boolean)

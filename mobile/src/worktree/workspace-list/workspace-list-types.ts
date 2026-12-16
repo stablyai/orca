@@ -99,6 +99,7 @@ export type SectionRepo = ProjectSectionRepo & {
   projectGroupId?: string | null
   projectGroupOrder?: number
   hiddenAt?: number
+  alwaysShownAt?: number
   kind?: RepoKind
 }
 

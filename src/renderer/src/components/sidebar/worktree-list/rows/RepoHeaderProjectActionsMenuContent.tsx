@@ -36,9 +36,12 @@ import {
   isLegacyRepoForExternalWorktreeVisibility
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
-import { setProjectAlwaysShown } from '../../hidden-projects/set-project-always-shown'
+import {
+  getAlwaysShownTargets,
+  setProjectAlwaysShown
+} from '../../hidden-projects/set-project-always-shown'
 import { isRepoAlwaysShown } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
-import { userManagedRepos } from '../../../../../../shared/project/catalog/hidden-projects'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
@@ -88,8 +91,9 @@ export function RepoHeaderProjectActionsMenuContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const headerRepos = hostRepos ? [...hostRepos.values()] : [repo]
-  const managedRepos = userManagedRepos(headerRepos)
-  const alwaysShown = managedRepos.length > 0 && managedRepos.every(isRepoAlwaysShown)
+  const repos = useAppStoreKey('repos')
+  const alwaysShownTargets = getAlwaysShownTargets(repos, headerRepos)
+  const alwaysShown = alwaysShownTargets.some(isRepoAlwaysShown)
   return (
     <DropdownMenuContent
       align={align}
@@ -153,7 +157,7 @@ export function RepoHeaderProjectActionsMenuContent({
       <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
       <DropdownMenuItem
-        onSelect={() => void setProjectAlwaysShown(headerRepos, !alwaysShown, label)}
+        onSelect={() => void setProjectAlwaysShown(alwaysShownTargets, !alwaysShown, label)}
       >
         {alwaysShown ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
         {alwaysShown

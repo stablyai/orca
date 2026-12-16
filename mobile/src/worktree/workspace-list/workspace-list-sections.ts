@@ -49,6 +49,7 @@ import {
 import { filterWorktrees, phoneHiddenRowChecks } from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
 import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
+import { isRepoAlwaysShown } from '../../../../src/shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
 import { keepHiddenRowsBelowFolders } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
@@ -187,10 +188,11 @@ export function buildMobileWorkspacePlan(
           hiddenRows.isHidden
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
+        const listedRepoIds = new Set(filtered.map((w) => w.repoId))
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
           projectCatalog.repos.filter(
             (repo) =>
-              !representedRepoIds.has(repo.id) &&
+              !(isRepoAlwaysShown(repo) ? listedRepoIds : representedRepoIds).has(repo.id) &&
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
               (!query ||
