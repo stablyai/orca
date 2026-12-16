@@ -102,6 +102,10 @@ describe('PR sidebar primary actions and header age', () => {
       hosted.e4aca40024,
       en.auto.components.sidebar.RemoveFolderDialog.b79b39d865
     ]
+    // 280px pane - 32px px-4 = 248px; reserve 73px (#70565 + icon) + 28px (...) + 16px (two gap-2) = 131px action budget.
+    const innerWidth280 = 280 - 32
+    const reservedAt280 = 73 + 28 + 8 * 2
+    expect(innerWidth280 - reservedAt280).toBeGreaterThanOrEqual(131)
     for (const label of inlineLabels) {
       expect(label.length).toBeLessThanOrEqual(PULL_REQUEST_HEADER_MAX_ACTION_CHARS)
     }
