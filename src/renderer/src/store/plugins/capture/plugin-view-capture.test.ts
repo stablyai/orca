@@ -19,3 +19,21 @@ it('only accepts width corrections from the active capture', () => {
     end()
   }
 })
+
+it('teardown invalidates a pending shot before it can claim the panel', () => {
+  const { reserve, owns, begin, end } = usePluginViewCaptureStore.getState()
+  try {
+    reserve('pending')
+    expect(owns('pending')).toBe(true)
+    expect(usePluginViewCaptureStore.getState().capturing).toBe(false)
+    end('pending')
+    expect(owns('pending')).toBe(false)
+
+    begin({ owner: 'next', panelWidth: 380, dark: null })
+    end('pending')
+    expect(owns('next')).toBe(true)
+    expect(usePluginViewCaptureStore.getState().panelWidth).toBe(380)
+  } finally {
+    end()
+  }
+})

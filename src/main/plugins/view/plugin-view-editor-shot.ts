@@ -114,14 +114,14 @@ export async function shootPluginEditor(
     deps.windowShown()
   )
   const { cursor } = deps.logsSince(pluginKey)
-  // Why a copy: acts are real input, and a shot must never change the author's file.
-  const scratchDir =
-    acts && !params.inPlace
-      ? await mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-'))
-      : null
-  const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
   const captureId = randomUUID()
   return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
+    // Why a copy: acts are real input, and a shot must never change the author's file.
+    const scratchDir =
+      acts && !params.inPlace
+        ? await mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-'))
+        : null
+    const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
     let wokeGuest: WebContents | undefined
     try {
       if (scratchDir) {

@@ -208,6 +208,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       const captureId = randomUUID()
       return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
         let restored: boolean | undefined
+        let panelVerified = false
         const shot = await (async (): Promise<PluginShotResult | PluginShotNotShown> => {
           try {
             const reply = await requestPluginViewFromRenderer(
@@ -284,9 +285,20 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
               { kind: 'end-capture', captureId },
               OPEN_TIMEOUT_MS
             ).catch(() => null)
+            panelVerified = ended?.ok === true && ended.panelVerified === true
             restored = ended?.ok ? ended.restored : undefined
           }
         })()
+        if ('png' in shot && !panelVerified) {
+          throw new PluginCliError(
+            'invalid_argument',
+            'Orca could not verify the panel stayed in place during capture.',
+            {
+              reason: 'capture_changed',
+              nextSteps: ['Keep the panel open and in place, then retry.']
+            }
+          )
+        }
         // After --act: whether the panel's atoms were put back once the capture ended.
         return 'png' in shot && acts ? { ...shot, restored: restored === true } : shot
       })

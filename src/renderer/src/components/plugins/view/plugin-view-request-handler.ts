@@ -26,7 +26,8 @@ import {
   measurePluginPanelSurface,
   nextPaintedFrames,
   waitForColorScheme,
-  waitForPluginPanelDraw
+  waitForPluginPanelDraw,
+  watchPluginPanelSurface
 } from './plugin-view-panel-settle'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
@@ -81,12 +82,23 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
   return null
 }
 
+// The main process samples the measured surface asynchronously, including blank-frame retries.
+let measuredPanel: { owner: string; finish: () => boolean } | undefined
+
 async function openPanel(
   request: Extract<PluginViewRequest, { kind: 'open-panel' }>
 ): Promise<PluginViewReply> {
   const { requestId, pluginKey, panelId, capture } = request
+  const owner = capture?.captureId ?? requestId
+  const { reserve, owns } = usePluginViewCaptureStore.getState()
+  if (capture) {
+    reserve(owner)
+  }
   // Why fetch first: a folder `dev load` just added is not in this window's list yet.
   await usePluginPanelsStore.getState().fetchPlugins()
+  if (capture && !owns(owner)) {
+    return fail(requestId, 'capture_superseded', 'This panel shot has ended.')
+  }
   const tabKey = pluginPanelTabKey(pluginKey, panelId)
   const known = usePluginPanelsStore
     .getState()
@@ -132,7 +144,9 @@ async function capturePanel(
     return fail(requestId, 'panel_failed', `The plugin panel ${status.value.failure}.`)
   }
   await waitForColorScheme(wantDark)
-  const prepared = await settleAndActOnPanel(tabKey, status.value?.ui, capture.acts)
+  const { owns } = usePluginViewCaptureStore.getState()
+  const isCurrent = (): boolean => owns(owner)
+  const prepared = await settleAndActOnPanel(tabKey, status.value?.ui, capture.acts, isCurrent)
   if (!prepared.ok) {
     return fail(requestId, 'act_unsupported', 'Only a drawn components panel takes --act.')
   }
@@ -147,12 +161,14 @@ async function capturePanel(
     await nextPaintedFrames()
     rect = measurePluginPanelSurface(tabKey)
   }
-  if (usePluginViewCaptureStore.getState().owner !== owner) {
+  if (!isCurrent()) {
     return fail(requestId, 'capture_superseded', 'Another capture replaced this panel shot.')
   }
   if (!rect) {
     return fail(requestId, 'panel_hidden', 'The plugin panel is not on screen.')
   }
+  measuredPanel?.finish()
+  measuredPanel = { owner, finish: watchPluginPanelSurface(tabKey, rect) }
   const dark = document.documentElement.classList.contains('dark')
   const guestRect = status.value?.ui === 'html' ? measurePluginPanelGuest(tabKey) : null
   return {
@@ -246,6 +262,15 @@ export async function handlePluginViewRequest(
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
       case 'end-capture': {
+        let panelVerified = false
+        if (
+          measuredPanel &&
+          (request.captureId === undefined || measuredPanel.owner === request.captureId)
+        ) {
+          panelVerified =
+            measuredPanel.finish() && usePluginViewCaptureStore.getState().owns(measuredPanel.owner)
+          measuredPanel = undefined
+        }
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
         await runEditorShotCleanup(request.captureId)
@@ -253,6 +278,7 @@ export async function handlePluginViewRequest(
         return {
           requestId: request.requestId,
           ok: true,
+          ...(panelVerified ? { panelVerified } : {}),
           ...(restored === undefined ? {} : { restored })
         }
       }

@@ -13,8 +13,10 @@ type PluginViewCaptureState = {
   editorSize: { width: number; height: number } | null
   /** Editor captures per file: each one loads the editor afresh, so it reports this load's errors. */
   editorLoads: Readonly<Record<string, number>>
-  /** The shot whose overrides are on screen; only its `end` puts them back. */
+  /** The pending or active shot. Its end can arrive while the catalog is loading. */
   owner: string | null
+  reserve: (owner: string) => void
+  owns: (owner: string) => boolean
   begin: (overrides: {
     owner?: string
     panelWidth: number | null
@@ -27,7 +29,7 @@ type PluginViewCaptureState = {
   end: (owner?: string) => void
 }
 
-export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) => ({
+export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set, get) => ({
   panelWidth: null,
   dark: null,
   capturing: false,
@@ -35,6 +37,8 @@ export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) 
   editorSize: null,
   editorLoads: {},
   owner: null,
+  reserve: (owner) => set({ owner }),
+  owns: (owner) => get().owner === owner,
   begin: ({ owner, ...overrides }) =>
     set((state) => ({
       editorFileId: null,
