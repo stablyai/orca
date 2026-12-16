@@ -151,7 +151,12 @@ export function antigravityTurnContentMatches(
 ): boolean {
   return (
     (promptMatched || antigravityUserPromptsMatch(journal, transcript)) &&
-    antigravityAssistantsMatch(journal, transcript)
+    (antigravityAssistantsMatch(journal, transcript) ||
+      // As in ordinary prefix matching, answer edits within a verified native execution keep its tools.
+      (!journal.importedOnly &&
+        journal.hasAssistText &&
+        transcript.hasAssistText &&
+        !journal.nativeCompletion?.wakeups?.length))
   )
 }
 

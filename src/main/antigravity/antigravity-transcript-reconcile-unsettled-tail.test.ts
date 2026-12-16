@@ -328,7 +328,7 @@ it('retains repeated identical replies and native tools when agy omitted the fai
   const recorded = [
     agyUserLine(0, 'Apply migration', 3),
     agyReplyLine(1, 'Migration complete.', 3.4),
-    agyUserLine(2, 'Apply migration', 6),
+    agyUserLine(2, 'Apply migration'),
     agyReplyLine(3, 'Migration complete.', 6.4)
   ]
   await harness.writeTranscript(recorded, 10)

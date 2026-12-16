@@ -67,46 +67,42 @@ function sameImportedStep(itemId: string | null, recordId: string | undefined): 
 }
 
 // A later external run can repeat the same prompt and reply with different tools.
-export function antigravityExecutionMatches(
+export function antigravityExecutionEvidence(
   journal: AntigravityJournalTurn,
-  transcript: AntigravityTranscriptTurn,
-  allowMissingTimes = false
-): boolean {
+  transcript: AntigravityTranscriptTurn
+): 'confirmed' | 'partial' | 'undated' | undefined {
   if (journal.importedOnly) {
     const replies = journal.importedAssistantIds ?? []
-    return (
-      sameImportedStep(journal.userItemId, transcript.user?.recordId) &&
+    return sameImportedStep(journal.userItemId, transcript.user?.recordId) &&
       replies.length === transcript.assistants.length &&
       replies.every((id, index) => sameImportedStep(id, transcript.assistants[index]?.recordId))
-    )
+      ? 'confirmed'
+      : undefined
   }
-  // A matched provider step can establish position. Reject conflicting dates and undated wakeups.
-  const allowUndated =
-    allowMissingTimes &&
-    !journal.userTextEmpty &&
-    journal.assistTextDigest !== null &&
-    journal.assistTextDigest === transcript.fullAssistDigest
   const sentAt = journal.nativeCompletion?.sentAt
   const completedAt = journal.nativeCompletion?.completedAt
   const request = transcript.user?.observedAt
   if (
     sentAt === undefined ||
     completedAt === undefined ||
-    (request === undefined ? !allowUndated : request < sentAt || request > completedAt)
+    (request !== undefined && (request < sentAt || request > completedAt))
   ) {
-    return false
+    return undefined
   }
   // A tool-only wakeup contributes no assistant step to the transcript.
   const wakeups = journal.nativeCompletion?.wakeups?.filter((wakeup) => wakeup.hasReply)
   let previous = request ?? sentAt
   let end = completedAt
   let next = 0
+  let missingTime = request === undefined
+  let hasDirectTime = request !== undefined
   for (const { observedAt, afterSystemMessage } of transcript.assistants) {
-    if (allowUndated && observedAt === undefined && !afterSystemMessage) {
+    if (observedAt === undefined && !afterSystemMessage) {
+      missingTime = true
       continue
     }
     if (observedAt === undefined || observedAt < previous) {
-      return false
+      return undefined
     }
     const wakeup = wakeups?.[next]
     if (observedAt > end || (afterSystemMessage && observedAt === wakeup?.sentAt)) {
@@ -116,12 +112,28 @@ export function antigravityExecutionMatches(
         observedAt < wakeup.sentAt ||
         observedAt > wakeup.completedAt
       ) {
-        return false
+        return undefined
       }
       next++
       end = wakeup.completedAt
     }
+    if (!afterSystemMessage) {
+      hasDirectTime = true
+    }
     previous = observedAt
   }
-  return next === (wakeups?.length ?? 0)
+  if (next !== (wakeups?.length ?? 0)) {
+    return undefined
+  }
+  if (!missingTime) {
+    return 'confirmed'
+  }
+  if (
+    journal.userTextEmpty ||
+    !journal.assistTextDigest ||
+    journal.assistTextDigest !== transcript.fullAssistDigest
+  ) {
+    return undefined
+  }
+  return hasDirectTime ? 'partial' : 'undated'
 }
