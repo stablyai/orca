@@ -125,7 +125,7 @@ export function useHostedReviewAccess(
   return {
     access: unresolved ? 'legacy' : sameReview ? st.access : null,
     error: st.key === reqKey && st.error,
-    loading: Boolean(reqKey) && !sameReview && !(st.key === reqKey && st.error),
+    loading: Boolean(reqKey) && (!sameReview || !st.access) && !(st.key === reqKey && st.error),
     reload,
     setLabels
   }

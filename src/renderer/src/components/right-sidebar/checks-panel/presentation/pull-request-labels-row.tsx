@@ -334,9 +334,13 @@ export function LabelsPropertyRow(props: {
               <div className="px-3 pt-2 text-xs text-destructive">{choices.error}</div>
             )}
             <MultiSelectList
-              options={[...new Set([...names, ...choices.labels.map((l) => l.name)])].map(
-                (name) => ({ key: name, primary: name })
-              )}
+              options={[
+                ...new Set([
+                  ...choices.labels.map((l) => l.name),
+                  ...(applied ?? []).map((l) => l.name),
+                  ...names
+                ])
+              ].map((name) => ({ key: name, primary: name }))}
               selected={names}
               loading={choices.loading}
               error={choices.error}

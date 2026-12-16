@@ -53,3 +53,15 @@ it('reads access once per review state, never again for visibility toggles', asy
   await act(async () => {})
   expect(mocks.read).toHaveBeenCalledTimes(3)
 })
+
+it('reports loading again while a failed access read is retried', async () => {
+  mocks.read.mockRejectedValueOnce(new Error('offline'))
+  const { result } = renderHook(() =>
+    useHostedReviewAccess(repo, { provider: 'github', number: 7, state: 'open' }, prRepo, true)
+  )
+  await act(async () => {})
+  expect([result.current.error, result.current.loading]).toEqual([true, false])
+  mocks.read.mockReturnValueOnce(new Promise(() => {}))
+  act(() => result.current.reload())
+  expect([result.current.error, result.current.loading]).toEqual([false, true])
+})

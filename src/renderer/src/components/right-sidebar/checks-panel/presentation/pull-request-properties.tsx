@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { issueCacheKey } from '@/store/github/cache/cache-identity'
+import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
 import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import { ChecksPropertyRow } from './pull-request-checks-property-row'
@@ -146,17 +147,16 @@ function IssueRow({ model }: { model: Model }) {
 }
 
 /** One label edit owner per exact review: the same number in another repository is another owner. */
-function labelsOwnerKey(model: Model, p: Props): string {
+function labelsOwnerKey(model: Model): string {
   const review = model.activeReview
   const prRepo = review?.githubRepository ?? model.pr?.prRepo
   const where = review?.gitlabProject
     ? `${review.gitlabProject.host}/${review.gitlabProject.path}`
     : prRepo
-      ? `${prRepo.host ?? ''}/${prRepo.owner}/${prRepo.repo}`
+      ? `${githubProjectHost(prRepo.host)}/${prRepo.owner}/${prRepo.repo}`
       : ''
-  // Writes bind to the repo and target known at mount, so editing waits for them.
-  const editable = Boolean(model.repo && where && p.access && p.access !== 'legacy')
-  return `labels:${model.repo?.id}:${review?.provider}:${where}:${review?.number}:${editable}`
+  // Writes bind to the repo and target known at mount; access changes never rebuild the owner.
+  return `labels:${model.repo?.id}:${review?.provider}:${where}:${review?.number}`
 }
 
 export function PullRequestProperties(p: Props): React.JSX.Element {
@@ -186,7 +186,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
       )}
       {model.activeReview && (
         <LabelsPropertyRow
-          key={labelsOwnerKey(model, p)}
+          key={labelsOwnerKey(model)}
           repo={model.repo}
           review={model.activeReview}
           prRepo={model.activeReview.githubRepository ?? model.pr?.prRepo ?? null}
