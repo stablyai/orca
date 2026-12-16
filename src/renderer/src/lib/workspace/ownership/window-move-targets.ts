@@ -4,6 +4,7 @@ import { admitsClaim } from '../../../../../shared/window-ownership/window-claim
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  workspaceIdentityOf,
   type WindowClaim,
   type WindowClaims,
   type WindowOwnershipSnapshot
@@ -40,8 +41,8 @@ function describeBotWindow(entry: WindowClaims): string | null {
 /**
  * Open windows `item` can move into: Main (when it lives elsewhere) and every other window whose
  * claims admit it, by the same rule main validates with, so the list never offers a refused move.
- * Main needs `item`'s own claim in its window: an item inherited from an enclosing window (a bot
- * nested under another bot's home) would release nothing and stay put.
+ * Main is offered only where releasing `item`'s own claim really lands it in Main: a bot nested under
+ * another claimed bot home falls to that enclosing window instead (main's resolver computes it).
  * While `offline`, only Main stays enabled: returning there is a local release, not a host update.
  */
 export function resolveExistingWindowMoveTargets(
@@ -57,7 +58,11 @@ export function resolveExistingWindowMoveTargets(
       entry.windowKey === ownerWindowKey &&
       entry.claims.some((claim) => claimItemIdentity(claim) === itemId)
   )
-  if (ownerWindowKey !== MAIN_WINDOW_KEY && ownsOwnClaim) {
+  const fallsToEnclosingWindow =
+    item.kind === 'bot' &&
+    snapshot.botReleaseOwnerByHome?.[workspaceIdentityOf(item.hostId, item.homeWorkspaceKey)] !==
+      undefined
+  if (ownerWindowKey !== MAIN_WINDOW_KEY && ownsOwnClaim && !fallsToEnclosingWindow) {
     targets.push({
       windowKey: MAIN_WINDOW_KEY,
       label: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
@@ -82,6 +87,18 @@ export function resolveExistingWindowMoveTargets(
     })
   }
   return targets
+}
+
+/** True when dropping `item` on `targetWindowKey` is a move the window menu would also offer. */
+export function isExistingWindowMoveTarget(
+  item: WindowClaim,
+  ownerWindowKey: string,
+  snapshot: WindowOwnershipSnapshot,
+  targetWindowKey: string
+): boolean {
+  return resolveExistingWindowMoveTargets(item, ownerWindowKey, snapshot).some(
+    ({ windowKey }) => windowKey === targetWindowKey
+  )
 }
 
 /** False when the item is already the only claim of its window, where a new window would change nothing. */

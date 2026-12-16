@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { botReleaseOwnersOf } from '../../../../../shared/window-ownership/bot-release-owners'
 import { resolveWorkspaceMembershipRoots } from '../../../../../shared/window-ownership/project-membership-roots'
 import {
   assignWindowClaim,
@@ -26,7 +27,7 @@ import {
   wsId,
   wt
 } from '../../../../../shared/window-ownership/window-ownership.test-fixture'
-import { resolveExistingWindowMoveTargets } from './window-move-targets'
+import { isExistingWindowMoveTarget, resolveExistingWindowMoveTargets } from './window-move-targets'
 
 function localBotClaim(botId: string): BotWindowClaim {
   return { kind: 'bot', hostId: LOCAL_EXECUTION_HOST_ID, homeWorkspaceKey: 'folder:home', botId }
@@ -53,42 +54,60 @@ describe('resolveExistingWindowMoveTargets', () => {
     ])
   })
 
-  it('never offers Main to a nested bot that releasing would leave in its enclosing bot window', () => {
+  describe('a bot nested under another claimed bot home', () => {
     const home1 = folderRow('bot-home-1')
     const worker = wt('repoA::/ws', 'repoA', { instanceId: 'iw' })
     const home2 = { ...folderRow('bot-home-2'), instanceId: 'bot-home-2' }
     const rows = [home1, worker, home2]
+    const outer = botClaim('bot-home-1')
     const nested = botClaim('bot-home-2')
-    const ownersOf = (windows: readonly WindowClaims[]) =>
-      desiredOwners(
-        windows,
-        rows,
-        resolveWorkspaceMembershipRoots(
-          {
-            rows,
-            folderRecordOf: folderParentsOf([[worker, 'bot-home-1']]),
-            lineageById: { [home2.id]: lineageEdge(home2, worker) }
-          },
-          claimedBotHomesOf(windows)
-        )
+    const rootsOf = (windows: readonly WindowClaims[]) =>
+      resolveWorkspaceMembershipRoots(
+        {
+          rows,
+          folderRecordOf: folderParentsOf([[worker, 'bot-home-1']]),
+          lineageById: { [home2.id]: lineageEdge(home2, worker) }
+        },
+        claimedBotHomesOf(windows)
       )
-    const snapshotOf = (windows: readonly WindowClaims[]): WindowOwnershipSnapshot => ({
-      claims: windows,
-      ownerByWorkspace: ownerByWorkspaceRecord(ownersOf(windows))
-    })
-
-    const before = assignWindowClaim(
-      assignWindowClaim([], 'win-bot-1', botClaim('bot-home-1')).windows,
+    // Built the way main publishes it, so the renderer sees what main's resolver decided.
+    const snapshotOf = (windows: readonly WindowClaims[]): WindowOwnershipSnapshot => {
+      const roots = rootsOf(windows)
+      const releaseOwners = botReleaseOwnersOf(windows, roots)
+      return {
+        claims: windows,
+        ownerByWorkspace: ownerByWorkspaceRecord(desiredOwners(windows, rows, roots)),
+        ...(releaseOwners.size > 0
+          ? { botReleaseOwnerByHome: Object.fromEntries(releaseOwners) }
+          : {})
+      }
+    }
+    const withOwnWindows = assignWindowClaim(
+      assignWindowClaim([], 'win-bot-1', outer).windows,
       'win-bot-2',
       nested
     ).windows
-    // Main for the directly claimed nested bot releases its claim; it then inherits win-bot-1.
-    const after = releaseWindowClaims(before, 'win-bot-2', nested).windows
-    const inheritedOwner = ownersOf(after).get(wsId(home2.id))
-    expect(inheritedOwner).toBe('win-bot-1')
 
-    const targets = resolveExistingWindowMoveTargets(nested, 'win-bot-1', snapshotOf(after))
-    expect(targets.map(({ windowKey }) => windowKey)).not.toContain(MAIN_WINDOW_KEY)
-    expect(releaseWindowClaims(after, 'win-bot-1', nested).affectedWindowKeys).toEqual([])
+    it('hides Main and refuses a drop on Main while it has its own window', () => {
+      const snapshot = snapshotOf(withOwnWindows)
+      // Releasing its claim would land it in the enclosing bot window, not Main.
+      const released = releaseWindowClaims(withOwnWindows, 'win-bot-2', nested).windows
+      expect(desiredOwners(released, rows, rootsOf(released)).get(wsId(home2.id))).toBe('win-bot-1')
+
+      expect(
+        resolveExistingWindowMoveTargets(nested, 'win-bot-2', snapshot).map((t) => t.windowKey)
+      ).toEqual(['win-bot-1'])
+      expect(isExistingWindowMoveTarget(nested, 'win-bot-2', snapshot, MAIN_WINDOW_KEY)).toBe(false)
+      // The enclosing bot itself still goes back to Main.
+      expect(isExistingWindowMoveTarget(outer, 'win-bot-1', snapshot, MAIN_WINDOW_KEY)).toBe(true)
+    })
+
+    it('hides Main once it has fallen into the enclosing bot window', () => {
+      const inherited = releaseWindowClaims(withOwnWindows, 'win-bot-2', nested).windows
+      const snapshot = snapshotOf(inherited)
+
+      expect(isExistingWindowMoveTarget(nested, 'win-bot-1', snapshot, MAIN_WINDOW_KEY)).toBe(false)
+      expect(releaseWindowClaims(inherited, 'win-bot-1', nested).affectedWindowKeys).toEqual([])
+    })
   })
 })

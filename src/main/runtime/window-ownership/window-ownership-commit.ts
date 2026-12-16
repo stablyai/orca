@@ -188,6 +188,7 @@ export function commitOwnershipTransferSync(params: {
   const prevViews = new Map(state.viewsByWindow)
   const prevWindowNumbers = new Map(state.windowNumberByKey)
   const prevParentWindows = new Map(state.parentWindowKeyByWindow)
+  const prevBotReleaseOwners = state.botReleaseOwnerByHome
   const prevRuntimeRehydration = state.runtimeRehydration.snapshot()
 
   // 1. Update claims, index, applied owners, parent nesting, and views.
@@ -249,6 +250,7 @@ export function commitOwnershipTransferSync(params: {
       state.viewsByWindow = prevViews
       state.windowNumberByKey = prevWindowNumbers
       state.parentWindowKeyByWindow = prevParentWindows
+      state.botReleaseOwnerByHome = prevBotReleaseOwners
       state.runtimeRehydration.restore(prevRuntimeRehydration)
       deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
       const failureTarget = params.requiredLiveTargetWindowKey ?? to

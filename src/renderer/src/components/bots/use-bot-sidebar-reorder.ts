@@ -7,7 +7,7 @@ import {
 import {
   canMoveToNewWindow,
   moveWindowItem,
-  resolveExistingWindowMoveTargets
+  isExistingWindowMoveTarget
 } from '@/lib/workspace/ownership/window-move-targets'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -99,9 +99,7 @@ export function useBotSidebarReorder(
                 : undefined
             }
             // A window that cannot hold this bot (a project window, say) refuses with a toast.
-            return resolveExistingWindowMoveTargets(claim, owner, snapshot).some(
-              ({ windowKey }) => windowKey === target
-            )
+            return isExistingWindowMoveTarget(claim, owner, snapshot, target)
               ? moveWindowItem(claim, owner, { windowKey: target }, { dropPoint })
               : Promise.resolve(false)
           })

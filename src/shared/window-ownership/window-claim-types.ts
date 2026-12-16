@@ -98,6 +98,8 @@ export type WindowOwnershipSnapshot = {
   readonly ownerByWorkspace: Readonly<Record<string, string>>
   /** Sparse: per split workspace, the tabs each tab window holds (absent with no tab window). */
   readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
+  /** Sparse: per claimed nested bot home, the enclosing window it falls to once its own claim is released. */
+  readonly botReleaseOwnerByHome?: Readonly<Record<string, string>>
   /** Transient local old->new workspace ID pairs carried on an upgrade broadcast so renderers rekey selection before reconciling ownership. */
   readonly migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
 }
