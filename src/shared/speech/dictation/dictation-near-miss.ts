@@ -95,8 +95,13 @@ export function createNearMissMatcher<T>(
   }
   return (keys) => {
     const isCommon = isCommonWord
-    const found = isCommon ? keys.map((key) => match(key, isCommon)) : []
-    if (!isCommon || !found.some(Boolean)) {
+    if (!isCommon) return null
+    const seen = new Map<string, T | undefined>()
+    const found = keys.map((key) => {
+      if (!seen.has(key)) seen.set(key, match(key, isCommon))
+      return seen.get(key)
+    })
+    if (!found.some(Boolean)) {
       return null
     }
     // A bilingual model ("zh-en") may have heard either language, so only an English-only one skips the check.
