@@ -16,6 +16,7 @@ export type SettingsApi = {
   getSync: () => GlobalSettings | null
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
+  setDashboardBotHidden: (args: { key: string; hidden: boolean }) => Promise<void>
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>

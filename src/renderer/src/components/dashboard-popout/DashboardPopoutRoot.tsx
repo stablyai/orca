@@ -13,5 +13,10 @@ export function DashboardPopoutRoot(): React.JSX.Element {
   useDashboardPopoutCloseShortcut()
   useAgentDashboardTelemetry('popout')
   const snapshot = useDashboardSnapshot()
-  return <AgentKanbanBoard snapshot={snapshot} headerActions={<AgentDashboardSettingsMenu />} />
+  return (
+    <AgentKanbanBoard
+      snapshot={snapshot}
+      headerActions={<AgentDashboardSettingsMenu bots={snapshot.filterOptions?.bots} />}
+    />
+  )
 }

@@ -17,6 +17,7 @@ import {
   EMPTY_KEYS,
   EMPTY_ICONS,
   EMPTY_SUMMARY,
+  type CountedRow,
   type DashboardCounts
 } from './agent-status-projection-types'
 import { AgentStatusProjectionState } from './agent-status-projection-state'
@@ -62,6 +63,9 @@ export class AgentStatusProjection {
   }
   dashboardCounts(): DashboardCounts {
     return this.data.dashboardTotals
+  }
+  dashboardCountedRows(): ReadonlyMap<string, Readonly<CountedRow>> {
+    return this.data.countedRows
   }
   terminalLeafAgentTypes(tabId: string) {
     return readTerminalLeafAgentTypes(this.data, tabId)

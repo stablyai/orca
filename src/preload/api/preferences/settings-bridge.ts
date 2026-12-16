@@ -22,6 +22,9 @@ export const settingsApi = {
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
 
+  setDashboardBotHidden: (args: { key: string; hidden: boolean }) =>
+    ipcRenderer.invoke('settings:set-dashboard-bot-hidden', args),
+
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),
 

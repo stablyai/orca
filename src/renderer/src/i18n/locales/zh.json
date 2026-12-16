@@ -25723,6 +25723,9 @@
         "none": "无评审"
       },
       "reviewChip": "评审：{{state}}",
+      "botActivity": "Bot 活动",
+      "allActivity": "全部活动",
+      "allBots": "所有 Bot",
       "label": "筛选",
       "project": "项目",
       "workspaceStatus": "工作区状态",
@@ -25737,6 +25740,8 @@
     },
     "settingsLabel": "智能体仪表盘设置",
     "settings": {
+      "hideBots": "隐藏指定 Bot",
+      "hideBotsCopy": "默认隐藏所选 Bot 的会话和派发任务，侧栏计数也会排除它们。按 Bot 筛选可临时查看。",
       "showIdle": "显示空闲智能体",
       "showIdleCopy": "包括已安静 30 分钟且未报告完成的智能体，默认隐藏"
     },

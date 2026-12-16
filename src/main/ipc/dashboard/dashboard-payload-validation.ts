@@ -19,7 +19,7 @@ import {
   admitDashboardWorkspaces,
   isDashboardWorkspaceList
 } from './dashboard-workspace-payload-validation'
-import { isDashboardFilterOptions } from './dashboard-filter-payload-validation'
+import { isDashboardCardBot, isDashboardFilterOptions } from './dashboard-filter-payload-validation'
 
 const MAX_DASHBOARD_CARDS = 1_000
 const MAX_DASHBOARD_REPO_ICONS = 500
@@ -267,6 +267,7 @@ function isDashboardCard(value: unknown): boolean {
     isOptionalBoundedString(card.workspaceStatusColor, MAX_ID_LENGTH) &&
     (card.hasReview === undefined || typeof card.hasReview === 'boolean') &&
     isDashboardReview(card.review) &&
+    (card.bot === undefined || isDashboardCardBot(card.bot)) &&
     isDashboardSubagents(card.subagents) &&
     isFiniteNumber(card.startedAt) &&
     (card.finishedAt === null || isFiniteNumber(card.finishedAt)) &&

@@ -1,5 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { dashboardBotHiddenUpdate } from '../../../../../shared/bots-global-settings'
 import { legacyMatchTerminalSidebarWrite } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import {
   computerAwakeSettingsForMode,
@@ -42,6 +43,16 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
         if (isPerfNoticeOff(stored, id) !== off) {
           const updates = { perfNoticesOff: withPerfNoticeOff(stored, id, off) }
+          writeJson(SETTINGS_STORAGE_KEY, { ...stored, ...updates })
+          for (const listener of settingsListeners) {
+            listener(updates)
+          }
+        }
+      },
+      setDashboardBotHidden: async ({ key, hidden }) => {
+        const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+        const updates = dashboardBotHiddenUpdate(stored, key, hidden)
+        if (updates) {
           writeJson(SETTINGS_STORAGE_KEY, { ...stored, ...updates })
           for (const listener of settingsListeners) {
             listener(updates)

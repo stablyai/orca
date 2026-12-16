@@ -26785,6 +26785,8 @@
     "total": "{{count}} total",
     "close": "Close dashboard",
     "settings": {
+      "hideBots": "Hide selected bots",
+      "hideBotsCopy": "Hide their chats and workers from the board and sidebar counts. Filter by a bot to see its activity temporarily.",
       "showIdle": "Show idle agents",
       "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default."
     },
@@ -26824,6 +26826,9 @@
         "none": "No review"
       },
       "reviewChip": "Review: {{state}}",
+      "botActivity": "Bot activity",
+      "allActivity": "All activity",
+      "allBots": "All bots",
       "label": "Filter",
       "project": "Project",
       "workspaceStatus": "Workspace status",

@@ -38,6 +38,8 @@ export function AgentDashboardFilterChips({
   onProjectToggle,
   onStatusToggle,
   onReviewToggle,
+  botLabel,
+  onClearBot,
   onClear
 }: {
   filters: DashboardFilters
@@ -47,6 +49,8 @@ export function AgentDashboardFilterChips({
   onProjectToggle: (id: string) => void
   onStatusToggle: (id: string) => void
   onReviewToggle: (id: DashboardReviewFilter) => void
+  botLabel?: string
+  onClearBot: () => void
   onClear: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -76,6 +80,7 @@ export function AgentDashboardFilterChips({
           onRemove={() => onReviewToggle(id)}
         />
       ))}
+      {botLabel ? <ActiveChip label={botLabel} onRemove={onClearBot} /> : null}
       <Button
         variant="link"
         size="xs"
