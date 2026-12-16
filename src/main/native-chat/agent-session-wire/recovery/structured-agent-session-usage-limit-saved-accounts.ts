@@ -4,6 +4,8 @@
 
 import { agyRecordQuotaGroup } from '../../../antigravity/agy-quota-group'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLaunchedAccountRoute } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
 /** A move to another saved account in the same home; `limitedUntil` when that account is still out. */
 export type UsageLimitSavedAccountMove = { account: string; limitedUntil?: number }
@@ -24,6 +26,23 @@ export class UsageLimitSavedAccountResets {
       if (!shown.has(id)) {
         this.agyGroups.delete(id)
       }
+    }
+  }
+
+  /** Notes a quota cut's reset on the account it hit, when the launch's route names that account. */
+  noteCut(
+    provider: string | undefined,
+    hit: string | undefined,
+    route: AgentSessionLaunchedAccountRoute | undefined,
+    limited: Pick<HostUsageLimitCut, 'resetsAt' | 'switchOnly' | 'signedOut'>,
+    group: string,
+    now: number
+  ): void {
+    const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
+    const attributable = limited.signedOut || route === 'managed' || route === 'system'
+    if (provider !== undefined && quota && attributable) {
+      const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
+      this.note(provider, hit, resetsAt, group, now)
     }
   }
 

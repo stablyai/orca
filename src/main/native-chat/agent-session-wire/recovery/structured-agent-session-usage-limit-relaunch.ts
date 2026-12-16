@@ -14,6 +14,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
 import { switchFreeIdentity, type SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 
 export function sameAccountHome(
   left: AgentSessionAccountHome,
@@ -24,6 +25,16 @@ export function sameAccountHome(
         normalizeRuntimePathForComparison(left.path) ===
           normalizeRuntimePathForComparison(right.path)
     : agentSessionAccountHomesEqual(left, right)
+}
+
+/** Two launch homes match when both are unset, or both are set to the same home. */
+export function sameLaunchHome(
+  left: AgentSessionAccountHome | undefined,
+  right: AgentSessionAccountHome | undefined
+): boolean {
+  return (
+    left === right || (left !== undefined && right !== undefined && sameAccountHome(left, right))
+  )
 }
 
 /** The account a cut hit: prefers the root turn's immutable launch snapshot, falling back only to
@@ -62,15 +73,32 @@ export type UsageLimitAttributionBinding = {
   witness: string | undefined
   launchFence: number | undefined
   runtimeFence: number | undefined
+  /** The bot account the chat was pinned to; a different pin reads a different account. */
+  pin: string | null
 }
 
-type AttributionHost = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue'> & {
-  store: Pick<AgentSessionRecordStore, 'getRecord'>
+export type UsageLimitAttributionHost = Pick<
+  StructuredAgentSessionHostDeps,
+  'usageLimitAutoContinue'
+> & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
+
+/** What a chat's usage-limit attribution is computed under, read from its record now. */
+export function usageLimitAttributionBinding(
+  id: string,
+  host: UsageLimitAttributionHost
+): UsageLimitAttributionBinding {
+  const record = host.store.getRecord(id)
+  return {
+    witness: record ? host.usageLimitAutoContinue?.accountWitness?.(record.provider) : undefined,
+    launchFence: record?.launchedAccount?.fence,
+    runtimeFence: record?.lease?.runtimeFence,
+    pin: claudeChatPin(record)
+  }
 }
 
 export function usageLimitAttributionBindingHolds(
   id: string,
-  host: AttributionHost,
+  host: UsageLimitAttributionHost,
   binding: UsageLimitAttributionBinding | undefined
 ): boolean {
   const record = host.store.getRecord(id)
@@ -79,7 +107,8 @@ export function usageLimitAttributionBindingHolds(
     record !== null &&
     host.usageLimitAutoContinue?.accountWitness?.(record.provider) === binding.witness &&
     record.lease?.runtimeFence === binding.runtimeFence &&
-    record.launchedAccount?.fence === binding.launchFence
+    record.launchedAccount?.fence === binding.launchFence &&
+    claudeChatPin(record) === binding.pin
   )
 }
 

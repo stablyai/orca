@@ -1,15 +1,21 @@
+import {
+  claudeAccountBesideKeptAgent,
+  claudeResumesBesideKeptAgent
+} from './claude-kept-agent-resume'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
+  pinnedLaunchEnvToDelete,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
 } from './claude-launch-account'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeAccountPinFor } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
+import { keptAgentHome, keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-account'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 import {
   agentSessionProviderHandleKey,
@@ -118,9 +124,11 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
-    const keptAccountHome = keptClaudeAgentAccountHome(record)
+    const kept = keptClaudeAgentAccountRecipe(record)
+    const keptAccountHome = keptAgentHome(kept)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
+    const pin = claudeAccountPinFor(record.location)
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
     if (
@@ -163,7 +171,8 @@ export function claudeStructuredLaunchPart(
         router,
         probeEnv,
         accountHome.path,
-        followDesktopSelection
+        followDesktopSelection,
+        pin
       )
     }
     const launchFlags = resolveClaudeLaunchFlags(
@@ -190,14 +199,13 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
-    const { hasTranscript } = deps
     const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
-      hasTranscript,
+      hasTranscript: deps.hasTranscript,
       followDesktopSelection
     }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>
@@ -235,18 +243,26 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection
+    // A fresh spawn runs on the prepared account even when a kept agent exists: the reattach can
+    // still find it gone. The kept agent's own account is published only if it is reattached.
+    const { accountRecipe, freshSpawnRefusal: unprepared } = await claudeAccountBesideKeptAgent(
+      () =>
+        prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection, pin),
+      kept,
+      pin
     )
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
-    const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
-    if (fork?.throughEntryId && !resumesTranscript) {
+    // A failed pin already refuses a fresh spawn: that spawn's history check must not block a reattach.
+    const afterFailedPin = unprepared && leafUuid !== null
+    const { resumesTranscript, freshSpawnRefusal: historyElsewhere } =
+      resumedWithoutRouter === undefined
+        ? await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home, afterFailedPin)
+        : { resumesTranscript: resumedWithoutRouter }
+    const freshSpawnRefusal = unprepared ?? historyElsewhere
+    if (fork?.throughEntryId && !resumesTranscript && !unprepared) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
         ...resumeCheck,
@@ -268,6 +284,8 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(kept ? { keptAccountRecipe: kept } : {}),
+        ...(freshSpawnRefusal ? { freshSpawnRefusal } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
@@ -302,7 +320,7 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
-      inheritedEnvToDelete: refused.envToDelete,
+      inheritedEnvToDelete: [...refused.envToDelete, ...pinnedLaunchEnvToDelete(pin)],
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }

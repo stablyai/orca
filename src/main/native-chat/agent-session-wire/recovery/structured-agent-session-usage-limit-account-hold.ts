@@ -2,9 +2,9 @@ import {
   isSignedOutReSignInMove,
   signedOutCutFence
 } from '../../../providers/accounts/automatic-switch-onward'
+import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
   agentSessionAccountHomePath,
@@ -20,8 +20,10 @@ import {
   sameAccountHome,
   UsageLimitRelaunchedCuts,
   usageLimitCutLaunch,
+  usageLimitAttributionBinding,
   usageLimitAttributionBindingHolds,
-  type UsageLimitAttributionBinding
+  type UsageLimitAttributionBinding,
+  type UsageLimitAttributionHost
 } from './structured-agent-session-usage-limit-relaunch'
 import {
   UsageLimitSavedAccountResets,
@@ -49,10 +51,8 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 export type { UsageLimitAccountScope, UsageLimitAccountUsage, UsageLimitAccountVerdict }
-type AttributionHost = Pick<
-  StructuredAgentSessionHostDeps,
-  'launchAccountHome' | 'usageLimitAutoContinue'
-> & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
+type AttributionHost = UsageLimitAttributionHost &
+  Pick<StructuredAgentSessionHostDeps, 'launchAccountHome'>
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -60,6 +60,8 @@ export class UsageLimitAccountHolds {
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
   private readonly providers = new Map<string, string>()
   private readonly movedSince = new Map<string, UsageLimitAccountMove>()
+  /** The pin the held move and hold were attributed under; outlives a dropped binding. */
+  private readonly holdPins = new Map<string, string | null>()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
@@ -93,11 +95,7 @@ export class UsageLimitAccountHolds {
       limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
-    const binding = {
-      witness: record ? auto?.accountWitness?.(record.provider) : undefined,
-      launchFence: record?.launchedAccount?.fence,
-      runtimeFence: record?.lease?.runtimeFence
-    }
+    const binding = usageLimitAttributionBinding(id, host)
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
@@ -108,17 +106,12 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const group = this.savedAccounts.groupFor(id, record)
-    const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
-    const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
-    if (record && quota && attributable) {
-      const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
-      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
-    }
+    this.savedAccounts.noteCut(record?.provider, hitAccountId, hit.route, limited, group, now)
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        // Off WSL a launch home follows the provider's selection, or a bot's pinned account.
+        const target = JSON.stringify([binding.witness, record.provider, binding.pin])
         const launch =
           this.launchHomes.get(target) ??
           Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
@@ -163,6 +156,14 @@ export class UsageLimitAccountHolds {
     if (record && !this.bindingHolds(id, host, binding)) {
       return
     }
+    if (this.holdPins.has(id) && this.holdPins.get(id) !== binding.pin) {
+      // Pinned to another bot account since the last pass, even when a selection change already
+      // dropped the binding that named the old pin: the old move, hold and relaunch go too.
+      this.relaunched.forget(id)
+      this.movedSince.delete(id)
+      this.holds.delete(id)
+    }
+    this.holdPins.set(id, binding.pin)
     this.scopes.set(id, scope)
     this.bindings.set(id, binding)
     if (record) {
@@ -208,12 +209,19 @@ export class UsageLimitAccountHolds {
       this.scopes.delete(id)
       this.bindings.delete(id)
       this.relaunched.forget(id)
+      // A new pin reads another account: the old account's move and hold no longer apply. The
+      // hold's own pin decides, not the binding's: an abandoned pass may name a pin left since.
+      const pin = claudeChatPin(host.store.getRecord(id))
+      if (this.holdPins.has(id) && this.holdPins.get(id) !== pin) {
+        this.movedSince.delete(id)
+        this.holds.delete(id)
+      }
     }
     return holds
   }
 
   private caches(): Map<string, unknown>[] {
-    return [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]
+    return [this.holds, this.scopes, this.bindings, this.providers, this.movedSince, this.holdPins]
   }
 
   retain(shown: ReadonlySet<string>): void {
