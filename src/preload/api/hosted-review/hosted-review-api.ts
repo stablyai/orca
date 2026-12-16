@@ -19,7 +19,7 @@ import type { CnbTaskPage, CnbTaskQuery } from '../../../shared/work-items/cnb-t
 
 export type HostedReviewApi = {
   cancelCnbTasks: (requestId: string) => Promise<void>
-  listCnbTasks: (args: CnbTaskQuery, requestId: string) => Promise<CnbTaskPage>
+  listCnbTasks: (args: CnbTaskQuery, requestId: string) => Promise<CnbTaskPage | null>
   forBranch: {
     (
       args: HostedReviewForBranchArgs & { reportReadOutcome?: false }

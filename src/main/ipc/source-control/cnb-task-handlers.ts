@@ -7,20 +7,23 @@ export function registerCnbTaskHandlers(store: Store, ipc: IpcHandleRegistrar): 
   ipc.handle('hostedReview:cancelCnbTasks', ({ sender }, requestId: unknown) => {
     cnbRequests.cancel(sender.id, requestId)
   })
-  ipc.handle('hostedReview:listCnbTasks', ({ sender }, input: unknown, requestId: unknown) => {
-    if (sender.isDestroyed()) {
-      throw new Error('CNB request sender closed')
-    }
-    const senderId = sender.id
-    return cnbRequests.run(senderId, requestId, async (signal) => {
+  ipc.handle(
+    'hostedReview:listCnbTasks',
+    async ({ sender }, input: unknown, requestId: unknown) => {
+      if (sender.isDestroyed()) {
+        throw new Error('CNB request sender closed')
+      }
+      const senderId = sender.id
       const cancel = (): void => cnbRequests.cancel(senderId, requestId)
       sender.once('destroyed', cancel)
       try {
-        const { listCnbTasks } = await import('../../source-control/cnb-tasks')
-        return await listCnbTasks(store, input, signal)
+        return await cnbRequests.run(senderId, requestId, async (signal) => {
+          const { listCnbTasks } = await import('../../source-control/cnb-tasks')
+          return listCnbTasks(store, input, signal)
+        })
       } finally {
         sender.removeListener('destroyed', cancel)
       }
-    })
-  })
+    }
+  )
 }

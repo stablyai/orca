@@ -162,7 +162,7 @@ function CnbRows({
   onTotal: (total: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [result, setResult] = useState<CnbTaskPage | null>()
+  const [result, setResult] = useState<CnbTaskPage | 'busy' | null>()
   const { repoId, project, kind, state, page } = query
   useEffect(() => {
     const requestId = createNonSecureContextUuid()
@@ -173,6 +173,10 @@ function CnbRows({
         (data) => {
           if (pending) {
             pending = false
+            if (data === null) {
+              setResult('busy')
+              return
+            }
             if (data.project !== project) {
               setResult(null)
               return
@@ -195,6 +199,13 @@ function CnbRows({
       }
     }
   }, [repoId, project, kind, state, page, onTotal])
+  if (result === 'busy') {
+    return (
+      <div role="status" className="flex-1 p-4 text-sm text-muted-foreground">
+        {t('cnbTasks.busy', 'CNB is busy. Refresh in a moment.')}
+      </div>
+    )
+  }
   if (!result) {
     return (
       <div role="status" className="flex-1 p-4 text-sm text-muted-foreground">

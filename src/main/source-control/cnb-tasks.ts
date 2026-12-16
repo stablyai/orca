@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
 import { homedir } from 'node:os'
 import { execFileCaptureToTermination } from '../git/command-runner/process-capture/exec-file-capture'
 import { CNB_PAGE_SIZE, localCnbProject, type CnbTaskPage } from '../../shared/work-items/cnb-tasks'
@@ -50,8 +51,10 @@ export async function listCnbTasks(
     throw new Error('Expected a local CNB repository')
   }
   try {
+    const program =
+      process.platform === 'win32' ? ((await resolveCommandOnLocalPath('cnb')) ?? 'cnb') : 'cnb'
     const { stdout } = await execFileCaptureToTermination(
-      'cnb',
+      program,
       [
         kind,
         `list-${kind}`,

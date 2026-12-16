@@ -7,6 +7,7 @@
     "pulls": "合并请求",
     "open": "进行中",
     "closed": "已关闭",
+    "busy": "CNB 查询繁忙，请稍后刷新。",
     "error": "无法加载 CNB 任务。请确认已安装 cnb，运行 cnb status 检查登录状态后刷新。",
     "loading": "正在加载 CNB 任务…",
     "empty": "没有匹配的任务。"
