@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Stands in for npm: a dry-run install writes `dryRunLog` where npm would, and `config get` prints npm 11's answers.
-const npm = vi.hoisted(() => ({ dryRunLog: '' }))
+// Stands in for npm: a dry-run install writes `dryRunLog` where npm would; the rest prints npm 11's answers.
+const npm = vi.hoisted(() => ({ dryRunLog: '', root: '' }))
 vi.mock('@orca/process-host', () => ({
   runProcess: async (spec: { args: string[]; env: Record<string, string> }) => {
     if (spec.args[0] === 'install') {
@@ -15,6 +15,9 @@ vi.mock('@orca/process-host', () => ({
         npm.dryRunLog
       )
       return { code: 1, stdout: '', stderr: '', timedOut: false }
+    }
+    if (spec.args[0] === 'root') {
+      return { code: 0, stdout: `${npm.root}\n`, stderr: '', timedOut: false }
     }
     const stdout = spec.args.at(-1) === 'min-release-age' ? '30\n' : 'null\n'
     return { code: 0, stdout, stderr: '', timedOut: false }
@@ -45,6 +48,7 @@ const NPM_11_REGISTRY_DOWN = `0 verbose cli /usr/bin/node /usr/lib/node_modules/
 `
 const NPM_8_NO_SUCH_VERSION = `1 info using npm@8.19.4
 21 verbose title npm install @moonshot-ai/kimi-code@2.10.1
+22 verbose argv "install" "--global" "@moonshot-ai/kimi-code@2.10.1"
 47 verbose stack     at module.exports (/usr/lib/node_modules/npm/node_modules/npm-pick-manifest/lib/index.js:209:23)
 52 error code ETARGET
 53 error notarget No matching version found for @moonshot-ai/kimi-code@2.10.1.
@@ -55,31 +59,28 @@ const NPM_8_NO_SUCH_VERSION = `1 info using npm@8.19.4
 60 error     /logs/2026-12-16T13_32_05_975Z-debug-0.log
 `
 const NPM_LS_TREE_PROBLEMS = `7 verbose title npm list
+8 verbose argv "list" "--global" "--depth" "0"
 12 error code ELSPROBLEMS
 13 error extraneous: left-pad@1.3.0 /usr/lib/node_modules/left-pad
 16 verbose exit 1
 `
 const NPM_VIEW_OK = `7 verbose title npm view opencode-ai version
+8 verbose argv "view" "opencode-ai" "version"
 12 http fetch GET 200 https://registry.npmjs.org/opencode-ai 81ms (cache revalidated)
 17 verbose exit 0
 18 info ok
 `
 const NPM_VIEW_FAILED = `7 verbose title npm view opencode-ai version
+8 verbose argv "view" "opencode-ai" "version"
 12 error code ECONNRESET
 17 verbose exit 1
 `
 const NPM_11_TOO_NEW = `6 verbose title npm install @openai/codex@0.178.0
+7 verbose argv "install" "--global" "--dry-run" "--no-audit" "--no-fund" "@openai/codex@0.178.0"
 20 error code ETARGET
 21 error notarget No matching version found for @openai/codex@0.178.0 with a date before 11/16/2026, 6:10:18 AM.
 22 error notarget In most cases you or one of your dependencies are requesting a package version that doesn't exist.
 29 verbose exit 1
-`
-const NPM_11_NO_GLOBAL_FOLDER = `6 verbose title npm install @openai/codex@0.178.0
-13 error code ENOENT
-14 error syscall lstat
-15 error path C:\\Users\\dev\\AppData\\Roaming\\npm
-17 error enoent ENOENT: no such file or directory, lstat 'C:\\Users\\dev\\AppData\\Roaming\\npm'
-28 verbose exit 254
 `
 
 let dir: string
@@ -120,7 +121,7 @@ describe('npmFailureReason', () => {
 
     expect(await reasonFor('Upgrade failed for npm (exit code 1).')).toBe(
       [
-        'npm install opencode-ai@1.19.6',
+        'npm install --global opencode-ai@1.19.6',
         'npm error code ECONNREFUSED',
         'npm error syscall connect',
         'npm error errno ECONNREFUSED',
@@ -128,7 +129,7 @@ describe('npmFailureReason', () => {
         'npm error',
         "npm error If you are behind a proxy, please make sure that the 'proxy' config is set properly.  See: 'npm help config'",
         'npm error A complete log of this run can be found in: /logs/2026-12-16T13_30_08_336Z-debug-0.log',
-        'npm install @moonshot-ai/kimi-code@2.10.1',
+        'npm install --global @moonshot-ai/kimi-code@2.10.1',
         'npm error code ETARGET',
         'npm error notarget No matching version found for @moonshot-ai/kimi-code@2.10.1.',
         'npm error notarget In most cases you or one of your dependencies are requesting',
@@ -160,7 +161,7 @@ warning: failed to install @moonshot-ai/kimi-code@2.10.1: update install exited 
     // As `codex update` leaves it under an age setting: npm exits 0 after installing an older release.
     await writeFile(
       join(logs, '2026-12-16T14_10_16_000Z-debug-0.log'),
-      '7 verbose title npm install @openai/codex\n62 verbose exit 0\n'
+      '8 verbose argv "install" "--global" "@openai/codex"\n62 verbose exit 0\n'
     )
     const reason = (): Promise<string> =>
       npmFailureReason({
@@ -175,6 +176,7 @@ warning: failed to install @moonshot-ai/kimi-code@2.10.1: update install exited 
       })
 
     npm.dryRunLog = NPM_11_TOO_NEW
+    npm.root = 'C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules'
     const [note, shown] = (await reason()).split('\n\n')
     expect(note).toContain('min-release-age=30')
     expect(shown).toBe(
@@ -186,9 +188,8 @@ warning: failed to install @moonshot-ai/kimi-code@2.10.1: update install exited 
       ].join('\n')
     )
 
-    // The check's own trouble with a folder an install would create is not why the update failed.
-    await rm(join(logs, 'check'), { recursive: true })
-    npm.dryRunLog = NPM_11_NO_GLOBAL_FOLDER
+    // Another package manager owns this copy, so npm's settings did not hold it back.
+    npm.root = 'C:\\nvm4w\\nodejs\\node_modules'
     expect(await reason()).toBe('')
   })
 })

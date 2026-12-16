@@ -1,11 +1,12 @@
 // What npm itself reported while an agent CLI updated: updaters run npm and often keep its error to themselves.
 
-import { mkdir, open, readdir, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, realpath, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
+import { relativePathInsideRoot } from '../../shared/file-access/cross-platform-path'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { resolveWindowsCommand } from '../windows/windows-command-paths'
 import { npmAgeGateNote, readNpmAgeGate } from './agent-cli-npm-age-gate'
@@ -15,7 +16,8 @@ const LOG_HEAD_BYTES = 16 * 1024
 const LOG_TAIL_BYTES = 256 * 1024
 const SHOWN_LINES = 24
 const SHOWN_LINE_CHARS = 400
-// Runs only after a failed update in which npm ran and reported nothing, so a slow npm delays that failure view by at most this.
+// Asked only after a failed update in which npm ran and reported nothing, so only that failure view waits.
+const NPM_ROOT_MS = 5_000
 const DRY_RUN_MS = 15_000
 const NPM_PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/
 
@@ -24,11 +26,7 @@ type NpmFailure = { command: string; errors: string[] }
 /** Where one update's npm runs log and the environment that sends them there; empty until its updater starts. */
 export type NpmRunLogs = { dir?: string; env?: Record<string, string> }
 
-/**
- * The updater's `env`, with the npm (8.19 and later) it runs logging to an empty folder of this
- * agent's. The folder is kept until the agent's next manual update runs, so the log npm points at
- * stays readable. With no `logs` to fill, or no folder, npm logs where it did.
- */
+/** The updater's `env`, its npm (8.19 and later) logging to a folder kept until this agent's next manual update. */
 export async function watchNpmRuns(
   logs: NpmRunLogs | null,
   agent: AgentCliUpdateAgent,
@@ -67,8 +65,9 @@ function parseNpmDebugLog(text: string): NpmFailure {
       if (entry !== stackEntry) {
         errors.push(message.trimEnd())
       }
-    } else if (level === 'verbose' && message.startsWith('title ')) {
-      command = message.slice('title '.length)
+    } else if (level === 'verbose' && message.startsWith('argv ')) {
+      // Unlike npm's `title` line, this keeps `--global`, without which a copied command installs elsewhere.
+      command = `npm ${message.slice('argv '.length).replace(/"([^"\s]+)"/g, '$1')}`
     } else if (level === 'verbose' && message.startsWith('exit ')) {
       exit = message.slice('exit '.length).trim()
     }
@@ -114,10 +113,32 @@ async function readNpmRuns(dir: string): Promise<{ ran: boolean; failures: NpmFa
   return { ran: names.length > 0, failures: [...failures.values()] }
 }
 
-/** The package a global npm install put at `realPath`: its folder directly under node_modules. */
-function npmPackageAt(realPath: string): string | null {
-  const [, name] =
-    /\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(realPath.replaceAll('\\', '/')) ?? []
+function runNpm(args: string[], env: Record<string, string>, timeoutMs: number) {
+  return runProcess({
+    // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
+    program: resolveWindowsCommand('npm', env),
+    args,
+    // Where the updater ran, so npm reads the same config.
+    cwd: homedir(),
+    env,
+    timeoutMs,
+    maxOutputBytes: 4096,
+    terminationBarrier: true
+  })
+}
+
+/** The package npm's own global install put at `realPath`; null for a copy bun, Homebrew or another npm owns. */
+async function npmGlobalPackageAt(
+  realPath: string,
+  env: Record<string, string>
+): Promise<string | null> {
+  const asked = await runNpm(['root', '--global'], env, NPM_ROOT_MS)
+  const root = asked.code === 0 ? asked.stdout.trim() : ''
+  if (!root) {
+    return null
+  }
+  const inside = relativePathInsideRoot(await realpath(root).catch(() => root), realPath)
+  const [, name] = /^((?:@[^/]+\/)?[^/]+)\//.exec(inside?.replaceAll('\\', '/') ?? '') ?? []
   return name && NPM_PACKAGE.test(name) ? name : null
 }
 
@@ -125,37 +146,17 @@ function npmPackageAt(realPath: string): string | null {
 async function dryRunFailures(
   spec: string,
   env: Record<string, string>,
-  logsDir: string
+  dir: string
 ): Promise<NpmFailure[]> {
   const args = ['install', '--global', '--dry-run', '--no-audit', '--no-fund', spec]
-  // Logged apart from the updater's runs, so what Orca asked is shown as such.
-  const dir = join(logsDir, 'check')
-  await runProcess({
-    // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
-    program: resolveWindowsCommand('npm', env),
-    args,
-    // Where the updater ran, so npm reads the same config.
-    cwd: homedir(),
-    env: { ...env, npm_config_logs_dir: dir },
-    timeoutMs: DRY_RUN_MS,
-    maxOutputBytes: 1024,
-    terminationBarrier: true
-  }).catch(() => undefined)
-  const { failures } = await readNpmRuns(dir)
-  // A dry run reads the global folder where an install would create it, so an error over a local
-  // path is the check's own; what the registry answered is the reason.
-  return failures
-    .filter(({ errors }) => !errors.some((line) => line.startsWith('path ')))
-    .map(({ errors }) => ({ command: ['npm', ...args].join(' '), errors }))
+  await runNpm(args, env, DRY_RUN_MS)
+  return (await readNpmRuns(dir)).failures
 }
 
 const blockedByAge = (failure: NpmFailure): boolean =>
   failure.errors.some((line) => /^notarget .* with a date before /.test(line))
 
-/**
- * Why npm did not install the release, for the top of the failure view: the age setting behind a
- * refusal, then npm's own errors that the updater did not print. Empty when npm had no part in it.
- */
+/** Why npm did not install the release: the age setting behind a refusal, then its errors the updater did not print. */
 export async function npmFailureReason(update: {
   agent: AgentCliUpdateAgent
   npm: NpmRunLogs
@@ -174,11 +175,13 @@ export async function npmFailureReason(update: {
     return ''
   }
   let { ran, failures } = await readNpmRuns(dir)
-  // npm can leave a release out without an error: an age setting or a mirror that lags makes it
-  // answer with an older one, and the updater then reports that it is current or installs that.
-  const pkg = ran && failures.length === 0 ? npmPackageAt(update.realPath) : null
-  if (pkg && update.endedOnItsOwn && installed && latest && isValidAppVersion(latest)) {
-    failures = await dryRunFailures(`${pkg}@${latest}`, env, dir)
+  // An age setting or a lagging mirror makes npm answer with an older release instead of an error.
+  const silent = ran && failures.length === 0 && update.endedOnItsOwn
+  if (silent && installed && latest && isValidAppVersion(latest)) {
+    // Logged apart from the updater's own runs.
+    const checkEnv = { ...env, npm_config_logs_dir: join(dir, 'check') }
+    const pkg = await npmGlobalPackageAt(update.realPath, checkEnv)
+    failures = pkg ? await dryRunFailures(`${pkg}@${latest}`, checkEnv, join(dir, 'check')) : []
   }
   const ageNote = failures.some(blockedByAge)
     ? npmAgeGateNote(update.agent, await readNpmAgeGate(env, homedir()))
