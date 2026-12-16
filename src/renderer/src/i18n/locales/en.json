@@ -465,7 +465,9 @@
     },
     "guestRecovery": {
       "title": "Browser page stopped",
-      "failed": "The browser page stopped unexpectedly. Retry to restore it."
+      "failed": "The browser page stopped unexpectedly. Retry to restore it.",
+      "keyringUnavailable": "Unlock your keyring and restart Orca with --password-store=gnome-libsecret for GNOME Keyring or --password-store=kwallet6 for KWallet.",
+      "keychainUnavailable": "Set up and unlock your system keychain, then restart Orca from a signed-in desktop session."
     },
     "claimedDownload": {
       "saved": "Saved to {{place}}"
