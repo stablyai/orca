@@ -88,7 +88,6 @@ export async function hasAntigravityAdvance(
       (turn) =>
         !turn.user ||
         !turn.hasAssistText ||
-        turn.assistants.at(-1)?.afterSystemMessage ||
         (antigravityUserPromptsMatch(last, turn) && antigravityAssistantsMatch(last, turn))
     )
   ) {
