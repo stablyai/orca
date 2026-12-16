@@ -26,6 +26,14 @@ describe('a paired-server worker attachment', () => {
     expect(
       federatedAttachmentRanAgent({ state: 'failed', stage: 'setup_wait', worktree_id: worktree })
     ).toBe(false)
+    // The write of the brief itself failed, possibly before any of it went in.
+    expect(
+      federatedAttachmentRanAgent({
+        state: 'failed',
+        stage: 'dispatch_input',
+        worktree_id: worktree
+      })
+    ).toBe(false)
     expect(
       federatedAttachmentRanAgent({ state: 'succeeded', stage: 'settled', worktree_id: null })
     ).toBe(false)

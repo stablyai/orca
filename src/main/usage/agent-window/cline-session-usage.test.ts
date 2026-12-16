@@ -126,4 +126,21 @@ describe('Cline window usage', () => {
       dir = root
     }
   })
+
+  it('keeps a run unknown when another session in its worktree has a malformed file, and names the one it read', async () => {
+    session(`${START}_aaaaa`, WORKTREE, [
+      { at: START + 1_000, input: 7_000, read: 0, write: 0, output: 3 }
+    ])
+    const broken = `${START + 100}_fffff`
+    session(broken, WORKTREE, [])
+    writeFileSync(join(dir, broken, `${broken}.messages.json`), '{')
+    expect(await collect()).toMatchObject({
+      status: 'unavailable',
+      unavailableReason: 'ambiguous_session'
+    })
+    // A valid file with no responses in the window leaves the other session as the match, and the
+    // usage names that session.
+    writeFileSync(join(dir, broken, `${broken}.messages.json`), JSON.stringify({ messages: [] }))
+    expect(await collect()).toMatchObject({ status: 'known', providerSessionId: `${START}_aaaaa` })
+  })
 })
