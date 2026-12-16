@@ -152,9 +152,11 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready', filename = 
 async function startChat(
   paired = false,
   wrap?: (f: StructuredAgentSessionRequestFailure) => StructuredAgentSessionRequestFailure | null,
-  filename?: string
+  filename?: string,
+  restartCase?: 'before-assignment' | 'assigned'
 ) {
-  const base = seed(paired, 'ready', filename)
+  const preAssignmentQuota = restartCase === 'before-assignment'
+  const base = preAssignmentQuota ? undefined : seed(paired, 'ready', filename)
   const reports: Promise<void>[] = []
   rig = await createQueuedMessageTestRig({
     sessionId: SESSION,
@@ -162,7 +164,7 @@ async function startChat(
     hostDeps: {
       onRequestFailure: (f) => {
         const failure = wrap ? wrap(f) : f
-        if (failure) {
+        if (failure && base) {
           reports.push(escalateChatWorkerError(failure, base.deps))
         }
       }
@@ -191,6 +193,31 @@ async function startChat(
       throw new Error(r)
     }
   })
+  if (restartCase === 'assigned' && base) {
+    const send = rig.send('Review the diff.', undefined, {
+      internal: true,
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'task',
+          runId: base.run.id,
+          taskId: base.task.id,
+          dispatchId: base.id
+        }
+      }
+    })
+    expect(await send.result).toMatchObject({ ok: true })
+    await rig.settleAccepted(send.id, send.id)
+    lane.apply([
+      {
+        type: 'input.accepted',
+        clientMessageId: send.id,
+        requestedAt: NOW - 100,
+        join: { turn: 'work' }
+      }
+    ])
+  }
   lane.apply([{ type: 'turn.open', turn: 'work', at: NOW - 100 }])
   await sink.written?.()
   const failTurn = async (
@@ -205,14 +232,18 @@ async function startChat(
     ])
     await sink.written?.()
   }
+  if (preAssignmentQuota) {
+    await failTurn('usageLimitReached')
+  }
+  const worker = base ?? seed(paired, 'ready', filename)
   const mail = async () => {
     await new Promise<void>((r) => setImmediate(r))
     await Promise.all(reports)
-    return base.d
-      .getUnreadRunMailbox(base.run.id, 20, ['escalation'])
+    return worker.d
+      .getUnreadRunMailbox(worker.run.id, 20, ['escalation'])
       .map((m) => JSON.parse(m.payload ?? 'null'))
   }
-  return { ...base, sink, reports, failTurn, mail }
+  return { ...worker, sink, reports, failTurn, mail }
 }
 
 describe('settleFailedWorkerTurn', () => {
@@ -294,14 +325,26 @@ describe('settleFailedWorkerTurn', () => {
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
 
-  it.each([false, true])(
-    'recovers committed quota mail after a restart (paired: %s)',
-    async (paired) => {
+  it.each([
+    { paired: false, preAssignment: false },
+    { paired: true, preAssignment: false },
+    { paired: false, preAssignment: true },
+    { paired: true, preAssignment: true }
+  ])(
+    'recovers only assigned quota stops after restart (paired: $paired, pre-assignment: $preAssignment)',
+    async ({ paired, preAssignment }) => {
       const folder = mkdtempSync(join(tmpdir(), 'orca-quota-replay-'))
       const file = join(folder, 'orchestration.db')
       try {
-        const w = await startChat(paired, () => null, file)
-        await w.failTurn('usageLimitReached')
+        const w = await startChat(
+          paired,
+          () => null,
+          file,
+          preAssignment ? 'before-assignment' : 'assigned'
+        )
+        if (!preAssignment) {
+          await w.failTurn('usageLimitReached')
+        }
         expect(await w.mail()).toEqual([])
         expect(w.relayed()).toEqual([])
         expect(readWorkerPresence(w.d, w.id)).toBeNull()
@@ -339,6 +382,14 @@ describe('settleFailedWorkerTurn', () => {
             : reopened.getUnreadRunMailbox(w.run.id, 20, ['escalation'])
         await start()
         const first = mail()
+        if (preAssignment) {
+          await start()
+          expect(first).toEqual([])
+          expect(mail()).toEqual([])
+          expect(readWorkerPresence(reopened, w.id)).toBeNull()
+          expect(w.woken).toEqual([])
+          return
+        }
         expect(first).toHaveLength(1)
         const envelope = JSON.parse(first[0]!.payload!)
         expect(paired ? JSON.parse(envelope.payload) : envelope).toMatchObject({

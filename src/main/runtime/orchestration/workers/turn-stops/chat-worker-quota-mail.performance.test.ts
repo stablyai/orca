@@ -64,11 +64,13 @@ it('seeks to the quota report and bounded worker mail as coordinator history gro
       const statements: string[] = []
       rows = 0
       const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql) => {
-        if (
-          /^SELECT .+ FROM messages\b/s.test(sql.trim()) ||
-          /FROM messages INDEXED BY idx_messages_crew_from/.test(sql.replace(/\s+/g, ' '))
-        ) {
+        if (/^SELECT .+ FROM messages\b/s.test(sql.trim())) {
           statements.push(sql)
+          if (sql.includes('INDEXED BY')) {
+            return prepare(
+              sql.replace('AND sequence > ?', 'AND count_candidate() AND sequence > ?')
+            )
+          }
           return prepare(sql.replace('SELECT ', 'SELECT count_candidate() AS visit, '))
         }
         return prepare(sql)
@@ -86,16 +88,20 @@ it('seeks to the quota report and bounded worker mail as coordinator history gro
       expect(statements).toHaveLength(3)
       const plans = [
         prepare(`EXPLAIN QUERY PLAN ${statements[0]}`).all(reportId),
-        prepare(`EXPLAIN QUERY PLAN ${statements[1]}`).all(mailbox, report.sequence),
-        prepare(`EXPLAIN QUERY PLAN ${statements[2]}`).all(from, report.created_at)
+        prepare(`EXPLAIN QUERY PLAN ${statements[1]}`).all(
+          mailbox,
+          report.sequence,
+          BACKGROUND_WAKE_SENDER
+        ),
+        prepare(`EXPLAIN QUERY PLAN ${statements[2]}`).all(from, report.sequence, coordinator)
       ]
       expect(plans.map((plan) => plan.map(({ detail }) => detail).join(' '))).toEqual([
         expect.stringMatching(/SEARCH messages USING INDEX idx_messages_id \(id=\?\)/),
         expect.stringMatching(
-          /SEARCH messages USING INDEX idx_messages_to_handle_sequence \(to_handle=\? AND sequence>\?\)/
+          /SEARCH messages USING (?:COVERING )?INDEX idx_messages_to_handle_sequence \(to_handle=\? AND sequence>\?\)/
         ),
         expect.stringMatching(
-          /SEARCH messages USING INDEX idx_messages_crew_from \(from_handle=\? AND <expr>>\?\)/
+          /SEARCH messages USING (?:COVERING )?INDEX idx_messages_crew_from \(from_handle=\?\)/
         )
       ])
       return rows
@@ -113,6 +119,32 @@ it('seeks to the quota report and bounded worker mail as coordinator history gro
       counts.push(measure())
     }
     expect(counts).toEqual([3, 3])
+    const suppressed = () =>
+      lastReportWasSameFailure(db, dispatch, from, 'usageLimitReached', {
+        sessionId: 'chat',
+        ids: ['first']
+      })
+    for (let i = 0; i < 19; i++) {
+      db.insertMessage({
+        from: BACKGROUND_WAKE_SENDER,
+        to: mailbox,
+        runId: run.id,
+        subject: 'Wake'
+      })
+    }
+    expect(suppressed()).toBe(true)
+    const newer = db.insertMessage({
+      from,
+      to: coordinator,
+      runId: run.id,
+      subject: 'Worker replied'
+    })
+    db.db
+      .prepare("UPDATE messages SET created_at = datetime(?, '-1 minute') WHERE id = ?")
+      .run(report.created_at, newer.id)
+    expect(newer.sequence).toBeGreaterThan(report.sequence)
+    expect(suppressed()).toBe(false)
+    db.db.prepare('DELETE FROM messages WHERE id = ?').run(newer.id)
     db.insertMessage({
       from: 'coord',
       to: mailbox,

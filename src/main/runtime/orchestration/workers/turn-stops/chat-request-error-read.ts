@@ -119,29 +119,18 @@ export function lastReportWasSameFailure(
     return false
   }
   const inbound = db.db
-    .prepare(
-      'SELECT from_handle FROM messages WHERE to_handle = ? AND sequence > ? ORDER BY sequence DESC LIMIT 16'
-    )
-    .all(`dispatch:${dispatch.id}`, report.sequence)
-  if (inbound.length === 16 || inbound.some((row) => row.from_handle !== BACKGROUND_WAKE_SENDER)) {
+    .prepare(`SELECT 1 FROM messages INDEXED BY idx_messages_to_handle_sequence
+      WHERE to_handle = ? AND sequence > ? AND from_handle <> ? LIMIT 1`)
+    .get(`dispatch:${dispatch.id}`, report.sequence, BACKGROUND_WAKE_SENDER)
+  if (inbound) {
     return false
   }
-  // Seek on the worker's sends, including the cutoff's timestamp for same-tick replies.
-  // A full window cannot prove there was no newer coordinator mail.
+  // The sender index keeps this off the coordinator's history. Sequence alone orders work.
   const outbound = db.db
-    .prepare(`SELECT sequence, to_handle, payload FROM messages
-    INDEXED BY idx_messages_crew_from
-    WHERE from_handle = ? AND type <> 'heartbeat' AND julianday(created_at) >= julianday(?)
-    ORDER BY julianday(created_at), to_handle, sequence LIMIT 16`)
-    .all(from, report.created_at)
-  return (
-    outbound.length < 16 &&
-    !outbound.some(
-      (row) =>
-        Number(row.sequence) > report.sequence &&
-        row.to_handle === report.to_handle &&
-        parsePayload(typeof row.payload === 'string' ? row.payload : null)?.stalledSince ===
-          undefined
-    )
-  )
+    .prepare(`SELECT 1 FROM messages INDEXED BY idx_messages_crew_from
+      WHERE from_handle = ? AND type <> 'heartbeat' AND sequence > ? AND to_handle = ?
+        AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.stalledSince') END IS NULL
+      LIMIT 1`)
+    .get(from, report.sequence, report.to_handle)
+  return !outbound
 }
