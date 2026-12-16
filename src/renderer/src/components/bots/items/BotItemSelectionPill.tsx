@@ -34,7 +34,7 @@ export function BotItemSelectionPill({
   items: readonly BotItem[]
   snoozing: BotItemSnoozing
   /** Each item's bot, whose host says whether it has Waiting. */
-  botOf: (item: BotItem) => BotRef
+  botOf: (item: BotItem) => BotRef | null
   /** Waiting asks what it waits on first; every other move is at once. */
   onMove: (to: BotItemStatus) => void
   onClear: () => void
@@ -42,7 +42,10 @@ export function BotItemSelectionPill({
   const t = useTranslate()
   const count = items.length
   const open = items.filter((item) => isOpenBotItemStatus(item.status))
-  const waiting = items.every((item) => botHostTakes(botOf(item), BOTS_ITEM_WAITING_CAPABILITY))
+  const waiting = items.every((item) => {
+    const bot = botOf(item)
+    return bot && botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)
+  })
   return (
     <div className="sticky bottom-2 z-10 mx-auto flex items-center gap-0.5 rounded-full border border-border bg-popover py-0.5 pl-3 pr-1 text-xs shadow-lg">
       <span className="whitespace-nowrap font-medium tabular-nums">

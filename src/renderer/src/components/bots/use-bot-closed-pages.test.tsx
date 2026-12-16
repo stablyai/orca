@@ -2,6 +2,8 @@
 import { Children } from 'react'
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { BotItemsList } from './items/BotItemsList'
 import { botRefKey } from '@/lib/bot-hosts'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
@@ -493,3 +495,64 @@ it('resolves Back against the new thread scope only after its item read lands', 
   await land(page(1, 9, 9, 'new-thread'))
   expect(result.current.back.focusUid).toBe('uid-8')
 })
+
+it('orders a refreshed waiting row by its opening seen mark and drops its removed peer', async () => {
+  const { result, readers, members } = pair()
+  render(readers)
+  await land(page(1, 50, 51))
+  await land(page(52, 53, 2))
+  act(() => result.current.walk.open('uid-50'))
+  await act(async () => result.current.walk.step(1))
+
+  emitBotsChangedWindowEvent('local', { botIds: [members[1].id], kinds: ['items'] })
+  const changed = page(53, 53, 1)
+  changed.items[0].version = 2
+  changed.seenEventId = 'e20'
+  await act(async () => reads.pop()!(changed))
+  const next = page(51, 51, 51)
+  next.items[0].othersLastEventId = 'e1'
+  await land(next)
+
+  expect(result.current.walk.uid).toBe('uid-53')
+  expect(result.current.walk.place).toEqual({ index: 51, total: 52 })
+  act(() => result.current.walk.step(1))
+  expect(result.current.walk.uid).toBe('uid-51')
+  expect(result.current.walk.canStep(1)).toBe(false)
+})
+
+it.each(['planned', 'needs_you'] as const)(
+  'waits for a scoped read before revealing a %s return row beyond the cap',
+  async (status) => {
+    const bot = makeTestBot({ id: `back-${++serial}` })
+    const filter = { ...BOT_ITEM_NO_FILTER, chatIds: ['chat-home'] }
+    const { result } = renderHook(() => {
+      const list = useBotItemsShownList(bot, null, filter, 10_000, 'e1')
+      return { list, back: useBotItemReturnRow(list.groups, list.chatRead.landed) }
+    })
+    const panel = () => (
+      <BotItemsList
+        bot={bot}
+        groups={result.current.list.groups}
+        focusUid={result.current.back.focusUid}
+        closedTotal={result.current.list.closedTotal}
+        onMoreClosed={null}
+        now={10_000}
+        seenEventId="e1"
+        staleDays={null}
+        onOpen={() => {}}
+      />
+    )
+    act(() => result.current.back.setTarget({ uid: 'uid-8', walk: null }))
+    const list = render(panel(), { wrapper: TooltipProvider })
+    expect(result.current.back.pending).toBe(true)
+    const current = page(1, 9, 9)
+    for (const item of current.items) {
+      item.status = status
+    }
+    await land(current)
+    list.rerender(panel())
+    expect(document.activeElement?.closest('[data-bot-item]')?.getAttribute('data-bot-item')).toBe(
+      '8'
+    )
+  }
+)

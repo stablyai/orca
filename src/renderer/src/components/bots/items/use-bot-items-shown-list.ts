@@ -49,7 +49,7 @@ export type BotItemsShownList = {
   /** Reads the next Closed page; null when there is none or Closed isn't in this list. */
   loadMoreClosed: ((step?: ClosedStep) => Promise<BotItemsClosedPage>) | null
   closedSources: readonly ClosedSource[]
-  closedLive: () => boolean
+  closedReader: Pick<ReturnType<typeof createClosedPages>, 'live' | 'snapshot'>
   now: number
   /** Older pages requested but not yet in this displayed list. */
   pendingClosed: () => readonly Promise<BotItemsClosedPage>[]
@@ -159,7 +159,7 @@ export function useBotItemsShownGroups(
         ? groups.closed.length
         : (read.counts.done ?? 0) + (read.counts.canceled ?? 0),
     closedSources,
-    closedLive: pages.live,
+    closedReader: pages,
     now,
     loadMoreClosed: filter.needsYou || !cursor ? null : loadMore,
     pendingClosed,

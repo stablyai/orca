@@ -3,9 +3,17 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { createBotItemPendingCommentsHook } from '../../../../../shared/bots/bot-item-pending-comments'
-import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
-import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
+import {
+  botItemCommentDraftScope,
+  botItemDraftRecovery,
+  returnBotItemCommentDraft
+} from './bot-item-comment-draft'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
 const bot = { id: 'agent', hostId: 'local' } as const
@@ -39,4 +47,28 @@ it('puts a refused reply back in an empty comment box', async () => {
 
 it('keeps what the owner typed after sending', async () => {
   expect(await refusedReply('typed', 'something else')).toBe('something else')
+})
+
+it('recovers a reassigned draft only for the same host, UID and empty destination', () => {
+  const next = { ...bot, id: 'next' }
+  const item = makeTestBotItem(42, { owner: { botId: 'next', name: null } })
+  const source = botItemCommentDraftScope(bot, item.uid)
+  const destination = botItemCommentDraftScope(next, item.uid)
+  const draft = { text: 'keep this', images: [{ id: 'i1', path: '/attachment' }] }
+  updateNativeChatComposerDraft(source, draft, 'immediate')
+  expect(botItemDraftRecovery(next, 'other', item, [], bot)).toBeNull()
+  expect(botItemDraftRecovery(bot, item.uid, item, [], next)).toBeNull()
+  expect(
+    botItemDraftRecovery({ ...next, hostId: 'runtime:away' }, item.uid, item, [], bot)
+  ).toBeNull()
+  const recovery = botItemDraftRecovery(next, item.uid, item, [], bot)!
+  expect(recovery.available()).toBe(true)
+  writeNativeChatDraftCache(destination, 'started here')
+  recovery.recover()
+  expect(readNativeChatComposerDraft(destination).text).toBe('started here')
+  expect(readNativeChatComposerDraft(source)).toMatchObject(draft)
+  writeNativeChatDraftCache(destination, '')
+  recovery.recover()
+  expect(readNativeChatComposerDraft(destination)).toMatchObject(draft)
+  expect(readNativeChatComposerDraft(source)).toMatchObject({ text: '', images: [] })
 })

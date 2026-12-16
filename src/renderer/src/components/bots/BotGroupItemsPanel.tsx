@@ -91,11 +91,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     [group.hostId, chats, scope]
   )
   const merged = useBotGroupItems(members, filter, clock, memberChatIds)
-  const {
-    focusUid,
-    pending: awaitingReturn,
-    setTarget: setReturnTo
-  } = useBotItemReturnRow(merged.list.groups, merged.itemsLanded)
+  const { focusUid, setTarget: setReturnTo } = useBotItemReturnRow(
+    merged.list.groups,
+    merged.itemsLanded
+  )
   const setFilter = (next: BotItemFilter): void => {
     setReturnTo(null)
     setBotIds(next.botIds)
@@ -161,7 +160,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   // The open item's member stays read if its computer drops, so the item stays up offline.
   // Held from before a remount, its read may no longer hold the item (its kept list was let go, or
   // the item sits on a Closed page not read again): offline it can't, so it's let go, the item
-  // closes as any no read holds, and the list stays usable.
+  // can still be looked up on the remaining members, and the list stays usable.
   const heldLost =
     openBot === null && merged.reads.some((read) => read.offline && botRefKey(read.bot) === heldKey)
   const nextHeldKey = walk.uid === null || heldLost ? null : openBot ? botRefKey(openBot) : heldKey
@@ -169,40 +168,45 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setHeldKey(nextHeldKey)
   }
   useBotItemBackFocus(openBot !== null, scroll)
-  // An item outside the loaded pages (an older Closed one) asks each member's computer whose it is
-  // before falling back to the list.
+  // A hint may name a departed member. Only an actual lookup can establish absence.
   const { uid: openUid, close } = walk
-  const unowned = openUid !== null && openBot === null && merged.ready
-  const ownerAsked = openOwner?.uid === openUid
-  const closeItem = useEffectEvent(() => void close())
+  const lookupKey =
+    openUid && !openBot && merged.ready
+      ? JSON.stringify([openUid, members.map(botRefKey).sort()])
+      : null
+  const [failedLookup, setFailedLookup] = useState<string | null>(null)
+  if (failedLookup && failedLookup !== lookupKey) {
+    setFailedLookup(null)
+  }
   const resolveOwner = useEffectEvent((uid: string) => findGroupItemOwner(members, uid))
-  const acceptOwner = useEffectEvent((owner: OwnedItem | null) => {
-    if (owner && members.some((bot) => botRefKey(bot) === botRefKey(owner.bot))) {
-      rememberOwner(owner)
+  const acceptOwner = useEffectEvent((key: string, owner: OwnedItem | null | undefined) => {
+    if (key !== lookupKey) {
+      return
+    }
+    if (owner === undefined) {
+      setFailedLookup(key)
+    } else if (owner === null) {
+      close()
     } else {
-      closeItem()
+      rememberOwner(owner)
     }
   })
   useEffect(() => {
-    if (!unowned || openUid === null) {
-      return
-    }
-    if (ownerAsked) {
-      closeItem()
+    if (!lookupKey || !openUid || failedLookup) {
       return
     }
     let live = true
     void resolveOwner(openUid)
-      .catch(() => null)
+      .catch(() => undefined)
       .then((owner) => {
         if (live) {
-          acceptOwner(owner)
+          acceptOwner(lookupKey, owner)
         }
       })
     return () => {
       live = false
     }
-  }, [unowned, ownerAsked, openUid])
+  }, [lookupKey, openUid, failedLookup])
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
   const { botOf, needBot, needChatOf, itemOf } = merged
@@ -345,13 +349,22 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               ) : null
             }
           />
+          {failedLookup ? (
+            <div className="flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                <BotItemsReadFailed onRetry={() => setFailedLookup(null)} />
+              </div>
+              <Button variant="ghost" size="xs" onClick={back}>
+                {t('bots.items.dismissLookup', 'Dismiss')}
+              </Button>
+            </div>
+          ) : null}
           <fieldset disabled={merged.offline} className="contents">
             {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
             {merged.ready && merged.failedRetry ? (
               <BotItemsReadFailed stale onRetry={merged.failedRetry} />
             ) : null}
             <BotItemsList
-              key={awaitingReturn ? 'pending' : 'ready'}
               allClear={
                 allClear
                   ? renderBotGroupItemsAllClear(members, scope === 'group' ? group.name : undefined)

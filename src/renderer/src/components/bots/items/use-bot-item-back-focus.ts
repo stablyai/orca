@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
 import { botItemWalkReturnRow, type BotItemWalk } from '../../../../../shared/bots/bot-item-walk'
+import { BOT_ITEMS_SCROLLER_ATTR } from './bot-items-viewport'
 
 type LeftItem = { uid: string; walk: BotItemWalk | null }
 
@@ -15,6 +16,22 @@ export function useBotItemReturnRow(groups: BotItemGroups, landed: boolean) {
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id].map((item) => item.uid))
     setTarget(botItemWalkReturnRow(target.walk, target.uid, listed))
   }
+  useLayoutEffect(() => {
+    if (!pending) {
+      return
+    }
+    const cancel = (event: Event): void => {
+      if (
+        event.type !== 'focusin' ||
+        !(event.target instanceof Element && event.target.hasAttribute(BOT_ITEMS_SCROLLER_ATTR))
+      ) {
+        setTarget(null)
+      }
+    }
+    const events = ['pointerdown', 'click', 'wheel', 'keydown', 'focusin']
+    events.forEach((type) => document.addEventListener(type, cancel, true))
+    return () => events.forEach((type) => document.removeEventListener(type, cancel, true))
+  }, [pending])
   return { focusUid: pending ? null : target, pending, setTarget }
 }
 

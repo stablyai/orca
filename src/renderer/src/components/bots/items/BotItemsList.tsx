@@ -1,7 +1,7 @@
 // A bot's items in groups: Needs you (led by Orca's asks) and In progress open; Planned, Snoozed, Stale
 // and Closed folded. Each shows five rows, then Show N more. Checked rows get the floating pill; Stale's header
 // cancels them all. Asks have no checkbox, so selection and ranges never reach them.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -15,7 +15,6 @@ import {
 } from '../../../../../shared/bots/bot-items'
 import {
   BOT_ITEM_GROUP_IDS,
-  BOT_ITEM_GROUP_ROWS,
   botItemGroupNextStep,
   botItemGroupPageStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
@@ -85,6 +84,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const { botOf } = owner
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [returned, setReturned] = useState(false)
+  const backFocused = useCallback(() => setReturned(true), [])
   const [anchor, setAnchor] = useState<string | null>(null)
   const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
@@ -177,6 +178,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           key={id === 'closed' && !props.closedTotal ? 'empty-closed' : id}
           id={id}
           {...props}
+          focusUid={returned ? null : props.focusUid}
+          backFocused={backFocused}
           owner={owner}
           selected={selected}
           onSelect={select}
@@ -217,6 +220,7 @@ function BotItemGroup({
   onMoreClosed,
   now,
   focusUid,
+  backFocused,
   selected,
   onSelect,
   onAction,
@@ -230,6 +234,7 @@ function BotItemGroup({
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
+  backFocused: () => void
   owner: ListOwner
   selected: ReadonlySet<string>
   onSelect: (item: BotItem, on: boolean, range: boolean) => void
@@ -244,11 +249,14 @@ function BotItemGroup({
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const open = foldedByDefault ? !fold.open : fold.open
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
-  // Back's row, taken as the list mounts: past the five shown rows, the group shows down to it.
-  const [focusIndex] = useState(() =>
-    focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
+  const unfold = useLatestHandler(() => setOpen(true))
+  const { backItem, backRowRef, shown, setShown } = useBotItemGroupBack(
+    items,
+    focusUid,
+    open,
+    unfold,
+    backFocused
   )
-  const [shown, setShown] = useState(Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1))
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
@@ -264,16 +272,6 @@ function BotItemGroup({
     () => (open && id !== 'needs_you' ? items.slice(0, listed) : []),
     [open, id, items, listed]
   )
-  const section = useRef<HTMLElement | null>(null)
-  const unfold = useLatestHandler(() => setOpen(true))
-  const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
-    items,
-    focusUid,
-    focusIndex,
-    shown: listed,
-    open,
-    unfold
-  })
   const [confirming, setConfirming] = useState(false)
   const [reading, setReading] = useState(false)
   const mounted = useMountedRef()
@@ -336,7 +334,7 @@ function BotItemGroup({
     setShown(next.shown)
   }
   return (
-    <section ref={section} className="flex flex-col gap-0.5">
+    <section className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
         title={botItemGroupName(id, t)}
         fold={{ open, onOpenChange: setOpen }}
@@ -403,7 +401,6 @@ function BotItemGroup({
             asks={asks}
             items={items}
             renderItem={row}
-            revealUid={focusUid}
             offline={offline}
             focusFallback={focusFallback}
           />

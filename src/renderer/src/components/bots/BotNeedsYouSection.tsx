@@ -25,7 +25,7 @@ import { useBotHostLabel } from './use-bot-host-label'
 import { useBotSessionPrompt } from './use-bot-session-prompt'
 import { useStructuredAgentSessionAsyncQuestionSkip } from '../native-chat/prompts/use-structured-agent-session-async-question-skip'
 import type { BotNeedView } from './use-bot-now'
-import { NEEDS_YOU_CAP, needsYouFold } from '../../../../shared/bots/needs-you-fold'
+import { needsYouFold } from '../../../../shared/bots/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
 import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
@@ -306,7 +306,7 @@ function knownApproval(need: BotNeedView): boolean {
     (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
   )
 }
-const itemKey = (item: BotItem): string => `item:${item.uid}`
+const itemKey = (item: Pick<BotItem, 'uid'>): string => `item:${item.uid}`
 const NO_ITEMS: readonly BotItem[] = []
 
 export function BotNeedsYouSection({
@@ -314,7 +314,6 @@ export function BotNeedsYouSection({
   asks,
   items = NO_ITEMS,
   renderItem,
-  revealUid = null,
   offline = false,
   focusFallback,
   backRow = null
@@ -325,8 +324,6 @@ export function BotNeedsYouSection({
   /** The items in Needs you, after the asks, in their group's order. */
   items?: readonly BotItem[]
   renderItem?: (item: BotItem) => React.ReactNode
-  /** The item Back returns to: shown even past the cap. */
-  revealUid?: string | null
   /** The host is offline: the panel's controls are off, the footer too, so every row shows. */
   offline?: boolean
   /** Takes focus when the focused row leaves and no other row has a control. */
@@ -336,10 +333,7 @@ export function BotNeedsYouSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
-  const [expanded, setExpanded] = useState(() => {
-    const at = revealUid ? items.findIndex((item) => item.uid === revealUid) : -1
-    return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
-  })
+  const [expanded, setExpanded] = useState(false)
   const { approvals, report: onApproval } = useApprovalReports()
   const rows = useMemo<GroupRow[]>(
     () => [
@@ -364,6 +358,9 @@ export function BotNeedsYouSection({
   const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
   const rowKeys = fold.ordered.map((r) => r.key)
   const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
+  if (backRow && fold.folds && !expanded && !fold.visible.includes(itemKey(backRow))) {
+    setExpanded(true)
+  }
   if (!fold.folds && expanded && !offline) {
     // Too few rows to fold: when they grow back, the group starts folded again. Offline shows
     // every row for now, so an opened group stays open for when the host is back.

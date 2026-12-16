@@ -31,7 +31,6 @@ import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotSettingsView } from './settings-view/BotSettingsView'
 import {
-  BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
   type BotItemFilter
@@ -53,11 +52,10 @@ import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
-import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
 import { useBotItemWalkSession, useFilteredBotItemWalk } from './items/use-bot-item-walk'
-import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
+import { useBotItemBackFocus, useBotItemReturnRow } from './items/use-bot-item-back-focus'
 import {
   botItemsShownReadState,
   useBotItemsShownGroups,
@@ -155,28 +153,12 @@ function BotActivityTab({
   const [filter, setFilterState] = useState<BotItemFilter>(
     session.current?.filters?.filter ?? BOT_ITEM_NO_FILTER
   )
-  // The row Back returns focus to; another filter shows other rows.
-  const [returnTo, setReturnTo] = useState<string | null>(null)
-  const setFilter = (next: BotItemFilter): void => {
-    setReturnTo(null)
-    setFilterState(next)
-  }
   // Whose items, per screen: a shared bot opens on the viewer's own, the owner's or a teammate's.
   const entries = useBotPeoplePick(bot)
   const [picked, setPicked] = useState<BotChatPersonPick | null>(
     session.current?.filters?.pick ?? null
   )
   const pick = session.current?.filters?.pick ?? botPersonPick(entries, picked)
-  const personPick: BotItemsPeople | null = entries
-    ? {
-        entries,
-        pick,
-        onPick: (next) => {
-          setReturnTo(null)
-          setPicked(next)
-        }
-      }
-    : null
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
   // "Today at…" and "next" roll over with the clock; a minute is fine-grained enough.
   const clock = useNow(60_000)
@@ -187,6 +169,25 @@ function BotActivityTab({
   const shownRead = botItemsShownReadState(shown, items)
   const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '', shownRead)
+  const { focusUid, setTarget: setReturnTo } = useBotItemReturnRow(
+    list.groups,
+    shownRead.landed && seenAtOpen !== null && list.read !== null
+  )
+  // The row Back returns focus to; another filter shows other rows.
+  const setFilter = (next: BotItemFilter): void => {
+    setReturnTo(null)
+    setFilterState(next)
+  }
+  const personPick: BotItemsPeople | null = entries
+    ? {
+        entries,
+        pick,
+        onPick: (next) => {
+          setReturnTo(null)
+          setPicked(next)
+        }
+      }
+    : null
   const ownerFallback = t('bots.items.filter.owner', 'Owner')
   const personMark = useMemo(
     () =>
@@ -209,9 +210,7 @@ function BotActivityTab({
   // A chat's item chip asks for an item: open it here when it is this bot's.
   useBotItemOpenRequest(bot, openItem)
   const back = (): void => {
-    const left = walk.close()
-    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => list.groups[id].map((item) => item.uid))
-    setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
+    setReturnTo(walk.close())
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
@@ -315,7 +314,7 @@ function BotActivityTab({
           filter={filter}
           onFilter={setFilter}
           now={clock}
-          focusUid={returnTo}
+          focusUid={focusUid}
           onOpen={(item) => openItem(item.uid)}
           botRead={shownRead}
           asks={asks}

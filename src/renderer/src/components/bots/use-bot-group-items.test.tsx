@@ -2,6 +2,7 @@
 import { StrictMode, useEffectEvent, useLayoutEffect } from 'react'
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { botRefKey } from '@/lib/bot-hosts'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../shared/bot-types'
@@ -11,7 +12,7 @@ import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import { botItemsByBot, setBotItemsStatus } from './items/bot-item-bulk-writes'
+import { BotItemOwnerChanged, botItemsByBot, setBotItemsStatus } from './items/bot-item-bulk-writes'
 import { useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsShownList } from './items/use-bot-items-shown-list'
@@ -407,8 +408,8 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
   })
 
   const current = readLatest()!
-  expect(current.botOf(localItem).hostId).toBe('local')
-  expect(current.botOf(pairedItem).hostId).toBe('runtime:env-1')
+  expect(current.botOf(localItem)?.hostId).toBe('local')
+  expect(current.botOf(pairedItem)?.hostId).toBe('runtime:env-1')
 
   for (const status of ['done', 'canceled'] as const) {
     for (const [ref, mine] of botItemsByBot([localItem], current.botOf)) {
@@ -820,4 +821,16 @@ it('surfaces chat-tree failure with retry in group scope so an itemless worker a
   })
   expect(readLatest()!.needsYou).toBe(1)
   expect(consoleError).toHaveBeenCalled()
+})
+
+it('rejects the whole snooze batch if a captured owner leaves or changes hosts', () => {
+  const local = largeBots[0]!
+  const remote = stampBotHost('runtime:away', local)
+  const items = [makeTestBotItem(1), makeTestBotItem(2)]
+  const expected = new Map(items.map((item) => [item.uid, botRefKey(local)]))
+  for (const next of [null, remote]) {
+    expect(() =>
+      botItemsByBot(items, (item) => (item.uid === 'uid-1' ? local : next), expected)
+    ).toThrow(BotItemOwnerChanged)
+  }
 })

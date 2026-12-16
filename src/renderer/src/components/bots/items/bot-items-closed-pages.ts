@@ -142,7 +142,7 @@ export class ClosedStep {
   ) {
     for (const { key, read } of sources) {
       if (read && this.includes(key)) {
-        this.include(key, read)
+        this.include(key, read.items)
       }
     }
   }
@@ -191,7 +191,7 @@ export class ClosedStep {
     }
     // Progress follows the raw read even when a refresh lost depth. The opening boundary stays fixed.
     this.pages.set(key, after)
-    this.include(key, after)
+    this.include(key, after.items)
   }
 
   ordered(items: readonly BotItem[]): BotItem[] {
@@ -209,12 +209,12 @@ export class ClosedStep {
     return sortBotItemRows(rows, this.opening.now, unseen)
   }
 
-  private include(key: string, read: BotItemsListRead): void {
+  include(key: string, items: readonly BotItem[]): void {
     const source = this.opening.sources.get(key)
     if (!source) {
       return
     }
-    for (const item of read.items) {
+    for (const item of items) {
       if (
         isClosed(item) &&
         (this.opening.waiting.has(item.uid) || (source.end && !botItemReaches(item, source.end)))
@@ -266,6 +266,7 @@ export function createClosedPages(reader: ClosedReader) {
       }
     },
     live,
+    snapshot: reader.snapshot,
     view: ({ key, read }: Pick<ClosedSource, 'key' | 'read'>) => {
       const project = async (
         raw: Promise<BotItemsListRead>,

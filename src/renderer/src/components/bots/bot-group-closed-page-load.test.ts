@@ -4,7 +4,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemsClosedPage } from './items/use-bot-items-shown-list'
-import { ClosedPageCancelled } from './items/bot-items-closed-pages'
+import { ClosedPageCancelled, closedOpening, ClosedStep } from './items/bot-items-closed-pages'
 import { runGroupClosedPageLoad, type PagedOwner } from './bot-group-closed-page-load'
 
 it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', async (when) => {
@@ -20,7 +20,7 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
       bot,
       scopeKey: botRefKey(bot),
       list: {
-        closedLive: () => true,
+        closedReader: { snapshot: () => null, live: () => true },
         items: [],
         loadMoreClosed: () => (bot === paired ? left : remaining).promise
       }
@@ -62,7 +62,7 @@ it('merges a page overlapping the refreshed member tail by UID', async () => {
         bot,
         scopeKey: botRefKey(bot),
         list: {
-          closedLive: () => true,
+          closedReader: { snapshot: () => null, live: () => true },
           items: [tail],
           loadMoreClosed: async () => ({ items: [tail, next], more: false })
         }
@@ -96,7 +96,7 @@ it.each(['scope', 'lease', 'failure'])(
         scopeKey: 'room',
         list: {
           items: [],
-          closedLive: () => bot === peer || live,
+          closedReader: { snapshot: () => null, live: () => bot === peer || live },
           loadMoreClosed: () => (bot === first ? settled : pending).promise
         }
       })),
@@ -138,7 +138,7 @@ it('excludes a stale Closed page when a hidden member reopens its UID during the
         scopeKey: botRefKey(old),
         list: {
           items: [],
-          closedLive: () => true,
+          closedReader: { snapshot: () => null, live: () => true },
           loadMoreClosed: async () => ({ items: [stale], more: false })
         }
       }
@@ -151,4 +151,39 @@ it('excludes a stale Closed page when a hidden member reopens its UID during the
   owners.set('uid-9', { bot: next, item: newer })
   expect((await page).items).toEqual([])
   expect(pagedOwners.has('uid-9')).toBe(false)
+})
+
+it('registers a winning row from a refreshed bot object and never caches a superseded page', async () => {
+  const bot = makeTestBot()
+  const key = botRefKey(bot)
+  const old = makeTestBotItem(2, { status: 'done' })
+  const updated = { ...old, version: 2 }
+  const removed = makeTestBotItem(3, { status: 'done' })
+  const read = { items: [old], counts: {}, seenEventId: 'e1', nextClosedCursor: '1:1' }
+  const sources = [{ key, memberKey: key, read, seenEventId: 'e1', landed: true }]
+  const step = new ClosedStep(closedOpening(sources, new Set(['uid-2']), 1000), sources)
+  const pagedOwners = new Map<string, PagedOwner>()
+  const page = await runGroupClosedPageLoad({
+    shownReads: [
+      {
+        bot,
+        scopeKey: key,
+        list: {
+          closedReader: { live: () => true, snapshot: () => read },
+          items: [old],
+          loadMoreClosed: async () => ({ items: [removed], more: false })
+        }
+      }
+    ],
+    memberClosed: () => ({ closed: [old], more: true }),
+    current: () => ({
+      memberScopes: new Map([[key, key]]),
+      owners: new Map([['uid-2', { bot: { ...bot }, item: updated }]])
+    }),
+    step,
+    activeLoads: new Set(),
+    pagedOwners
+  })
+  expect(step.ordered(page.items)).toEqual([updated])
+  expect(pagedOwners.size).toBe(0)
 })

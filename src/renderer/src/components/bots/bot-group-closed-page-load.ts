@@ -13,7 +13,7 @@ import { newestGroupItems, type OwnedItem } from './bot-group-item-merge'
 export type GroupClosedMemberRead = {
   bot: Bot
   scopeKey: string
-  list: Pick<BotItemsShownList, 'closedLive' | 'items' | 'loadMoreClosed'>
+  list: Pick<BotItemsShownList, 'closedReader' | 'items' | 'loadMoreClosed'>
 }
 
 export type PagedOwner = OwnedItem & { live: () => boolean }
@@ -23,7 +23,7 @@ type PageSlot = BotClosedRows & {
   scopeKey: string
   bot: Bot
   items: readonly BotItem[]
-  live: () => boolean
+  reader: GroupClosedMemberRead['list']['closedReader']
   load: GroupClosedMemberRead['list']['loadMoreClosed']
   fetched?: readonly BotItem[]
   error?: unknown
@@ -52,7 +52,7 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           bot: read.bot,
           ...memberClosed(read),
           items: read.list.items,
-          live: read.list.closedLive,
+          reader: read.list.closedReader,
           load: read.list.loadMoreClosed
         }))
     )
@@ -73,7 +73,7 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         if (!scopes.has(slot.key)) {
           args.step?.remove(slot.scopeKey)
           slots.delete(slot)
-        } else if (scopes.get(slot.key) !== slot.scopeKey || !slot.live()) {
+        } else if (scopes.get(slot.key) !== slot.scopeKey || !slot.reader.live()) {
           fail(new ClosedPageCancelled())
           return
         } else if (slot.load) {
@@ -84,13 +84,19 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         return
       }
       try {
-        const pages = [...slots]
-        const failed = pages.find((page) => 'error' in page)
+        const failed = [...slots].find((page) => 'error' in page)
         if (failed) {
           fail(failed.error)
           return
         }
-        // Hidden members and refreshes can supersede a Closed row while its page is in flight.
+        // Member reports can lag the raw read, including removals while a peer was loading.
+        const pages = [...slots].map((slot) => {
+          const { live: active, snapshot } = slot.reader
+          const revision = snapshot()
+          const live = () => active() && snapshot() === revision
+          return { ...slot, items: revision?.items ?? slot.items, live }
+        })
+        // A hidden member may have taken ownership since the page started.
         const owners = newestGroupItems(pages, (page) => page.items)
         for (const [uid, owner] of owners) {
           const listed = visible.owners.get(uid)
@@ -99,31 +105,32 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           }
         }
         const items = botItemsClosedInTimeOrder(
-          pages.map((page) => ({
-            ...page,
-            closed: [...new Set(page.closed.map((item) => item.uid))].flatMap((uid) => {
+          pages.map((page) => {
+            const closed: BotItem[] = []
+            const fetched = new Set(page.fetched?.map((item) => item.uid))
+            for (const uid of new Set(page.closed.map((item) => item.uid))) {
               const owner = owners.get(uid)
-              return owner?.bot === page.bot &&
-                (owner.item.status === 'done' || owner.item.status === 'canceled')
-                ? [owner.item]
-                : []
-            })
-          }))
+              if (
+                !owner ||
+                botRefKey(owner.bot) !== page.key ||
+                (owner.item.status !== 'done' && owner.item.status !== 'canceled')
+              ) {
+                continue
+              }
+              closed.push(owner.item)
+              const kept = pagedOwners.get(uid)
+              if (
+                fetched.has(uid) &&
+                (!kept || !kept.live() || kept.item.version <= owner.item.version)
+              ) {
+                pagedOwners.set(uid, { ...owner, live: page.live })
+              }
+            }
+            args.step?.include(page.scopeKey, closed)
+            return { ...page, closed }
+          })
         )
         const more = pages.some((page) => page.more)
-        for (const page of pages) {
-          for (const item of page.fetched ?? []) {
-            const owner = owners.get(item.uid)
-            const kept = pagedOwners.get(item.uid)
-            if (
-              owner?.bot === page.bot &&
-              owner.item === item &&
-              (!kept || !kept.live() || kept.item.version <= item.version)
-            ) {
-              pagedOwners.set(item.uid, { ...owner, live: page.live })
-            }
-          }
-        }
         activeLoads.delete(reconcile)
         resolve({ items, more })
       } catch (error) {

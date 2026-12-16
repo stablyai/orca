@@ -6,6 +6,7 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
@@ -13,6 +14,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
+import { BotItemDeletedNotice, BotItemViewNotice } from './BotItemViewNotice'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
@@ -64,6 +66,7 @@ export function BotItemView({
   uid,
   listed,
   group,
+  previousBot,
   takeFocus,
   commentRef,
   nav,
@@ -75,6 +78,7 @@ export function BotItemView({
   uid: string
   listed?: BotItem
   group?: BotItemViewGroup
+  previousBot?: BotRef
   commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
   takeFocus?: () => boolean
@@ -111,7 +115,7 @@ export function BotItemView({
       bot={bot}
       view={view}
       item={item}
-      notice={deleted ? <BotItemDeletedNotice /> : null}
+      notice={<BotItemViewNotice bot={bot} uid={uid} view={view} previousBot={previousBot} />}
       deleted={deleted}
       takeFocus={takeFocus}
       commentRef={commentRef}
@@ -153,14 +157,7 @@ function BotItemUnread({
   )
 }
 
-export function BotItemDeletedNotice(): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <p role="status" className="px-2 py-1.5 text-xs text-muted-foreground">
-      {t('bots.items.view.deleted', 'This item was deleted.')}
-    </p>
-  )
-}
+export { BotItemDeletedNotice }
 
 /** The open item, from a read the caller owns. */
 export function BotItemBody({

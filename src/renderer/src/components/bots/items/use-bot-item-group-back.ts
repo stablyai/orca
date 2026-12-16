@@ -1,48 +1,27 @@
-// Back from an item, in the one group that held its row when the list mounted: the row is found by uid
-// (an update can move it first) near where it was among the shown rows, unfolding the group, and focused once.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { BOT_ITEM_GROUP_ROWS } from '../../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { focusBotItemBackRow } from './bot-item-row-tab-stops'
-import { NEAR_ROWS } from './bot-item-row-picks'
 
-export function useBotItemGroupBack({
-  items,
-  focusUid,
-  focusIndex,
-  shown,
-  open,
-  unfold
-}: {
-  items: readonly BotItem[]
-  focusUid: string | null | undefined
-  /** Where the row was in this group as the list mounted; -1 when it was in another. */
-  focusIndex: number
-  shown: number
-  open: boolean
-  unfold: () => void
-}): {
-  backItem: BotItem | undefined
+export function useBotItemGroupBack(
+  items: readonly BotItem[],
+  focusUid: string | null | undefined,
+  open: boolean,
+  unfold: () => void,
   backFocused: () => void
-  backRowRef: (node: HTMLElement | null) => void
-} {
-  const [backDone, setBackDone] = useState(focusIndex < 0)
-  // Looked for near where it was (an update moves a row a few places at most), so it costs the same at
-  // any list size; one moved further, or past the rows shown, counts as gone.
-  const backItem = useMemo(() => {
-    if (backDone) {
-      return undefined
-    }
-    const from = Math.max(0, focusIndex - NEAR_ROWS)
-    const near = items.slice(from, Math.min(shown, focusIndex + NEAR_ROWS + 1))
-    const at = near.findIndex((item) => item.uid === focusUid)
-    return at === -1 ? undefined : items[from + at]
-  }, [backDone, focusIndex, focusUid, items, shown])
-  // A row gone from the group's shown rows, now or later, has nothing to return to.
-  if (!backDone && backItem === undefined) {
-    setBackDone(true)
+) {
+  // Back may resolve after mount, once every visible member has reported.
+  const focusIndex = focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
+  const backItem = items[focusIndex]
+  const [shown, setShown] = useState(BOT_ITEM_GROUP_ROWS)
+  if (focusIndex >= shown) {
+    setShown(focusIndex + 1)
   }
-  const backFocused = useCallback(() => setBackDone(true), [])
-  // Needs you mounts all its rows: its row focuses as it mounts. Other groups' windows focus it as drawn.
+  useEffect(() => {
+    if (backItem && !open) {
+      unfold()
+    }
+  }, [backItem, open, unfold])
   const backRowRef = useCallback(
     (node: HTMLElement | null) => {
       if (node) {
@@ -52,10 +31,5 @@ export function useBotItemGroupBack({
     },
     [backFocused]
   )
-  useEffect(() => {
-    if (backItem && !open) {
-      unfold()
-    }
-  }, [backItem, open, unfold])
-  return { backItem, backFocused, backRowRef }
+  return { backItem, backRowRef, shown, setShown }
 }

@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { BotItemViewGroup } from '../bot-group-item-owner'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -54,12 +54,17 @@ export function BotItemPane({
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
 }): React.JSX.Element {
+  const [address, setAddress] = useState<{ uid: string; bot: BotRef; from?: BotRef }>({ uid, bot })
+  if (address.uid !== uid || !isSameBot(address.bot, bot)) {
+    setAddress({ uid, bot, from: address.uid === uid ? address.bot : undefined })
+  }
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
         <BotItemView
           key={`${botRefKey(bot)}\0${uid}`}
           group={group}
+          previousBot={address.from}
           bot={bot}
           uid={uid}
           listed={listed}

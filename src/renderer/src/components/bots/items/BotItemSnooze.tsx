@@ -12,7 +12,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotRef } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -20,7 +20,7 @@ import {
   botItemSnoozePresets
 } from '../../../../../shared/bots/bot-item-snooze'
 import { botErrorMessage } from '../bot-presentation'
-import { botItemsByBot, snoozeBotItems } from './use-bot-items'
+import { BotItemOwnerChanged, botItemsByBot, snoozeBotItems } from './bot-item-bulk-writes'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { BotItemSnoozeDialog } from './BotItemSnoozeDialog'
 
@@ -35,28 +35,56 @@ export type BotItemSnoozing = {
 /** Snooze writes for one bot's items; `done` runs once the host took one (a list clears its checks). */
 /** `bot`: the items' bot, or each item's own in a group's merged list. */
 export function useBotItemSnoozing(
-  bot: BotRef | ((item: BotItem) => BotRef),
+  bot: BotRef | ((item: BotItem) => BotRef | null),
   done?: () => void
 ): BotItemSnoozing {
-  const [picking, setPicking] = useState<readonly BotItem[] | null>(null)
-  // Stable across renders, so the rows it's handed to stay memoized.
-  const snooze = useLatestHandler((items: readonly BotItem[], until: number | null): void => {
-    void Promise.all(
-      botItemsByBot(items, bot).map(([ref, mine]) => snoozeBotItems(ref, mine, until))
-    )
-      .then(() => done?.())
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-  })
-  return useMemo(
+  const t = useTranslate()
+  const [picking, setPicking] = useState<{
+    items: readonly BotItem[]
+    owners: ReadonlyMap<string, string>
+  } | null>(null)
+  const run = useLatestHandler(
+    async (
+      items: readonly BotItem[],
+      until?: number | null,
+      expected?: ReadonlyMap<string, string>
+    ) => {
+      try {
+        const groups = botItemsByBot(items, bot, expected)
+        if (until === undefined) {
+          const owners = new Map<string, string>()
+          for (const [ref, mine] of groups) {
+            for (const item of mine) {
+              owners.set(item.uid, botRefKey(ref))
+            }
+          }
+          setPicking({ items, owners })
+          return
+        }
+        await Promise.all(groups.map(([ref, mine]) => snoozeBotItems(ref, mine, until)))
+        done?.()
+      } catch (error) {
+        toast.error(
+          error instanceof BotItemOwnerChanged
+            ? t(
+                'bots.items.snooze.ownerChanged',
+                'An item moved or is no longer available. Select the items again.'
+              )
+            : botErrorMessage(error)
+        )
+      }
+    }
+  )
+  return useMemo<BotItemSnoozing>(
     () => ({
-      snooze,
-      pick: setPicking,
+      snooze: (items, until) => void run(items, until),
+      pick: (items) => void run(items),
       dialog: (
         <BotItemSnoozeDialog
           open={picking !== null}
           onSnooze={(until) => {
             if (picking) {
-              snooze(picking, until)
+              void run(picking.items, until, picking.owners)
             }
             setPicking(null)
           }}
@@ -64,7 +92,7 @@ export function useBotItemSnoozing(
         />
       )
     }),
-    [snooze, picking]
+    [run, picking]
   )
 }
 

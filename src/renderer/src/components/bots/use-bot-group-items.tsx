@@ -104,7 +104,7 @@ const MemberReader = memo(function MemberReader({
     closedEnded,
     closedEnd,
     closedSources,
-    closedLive
+    closedReader
   } = list
   const memberRead = useMemo<MemberRead>(
     () => ({
@@ -124,7 +124,7 @@ const MemberReader = memo(function MemberReader({
         closedEnded,
         closedEnd,
         closedSources,
-        closedLive
+        closedReader
       },
       ...scopedNow,
       offline
@@ -145,7 +145,7 @@ const MemberReader = memo(function MemberReader({
       closedEnded,
       closedEnd,
       closedSources,
-      closedLive,
+      closedReader,
       scopedNow,
       offline
     ]
@@ -178,7 +178,7 @@ export type BotGroupItems = {
   needBot: (need: BotNeedView) => Bot
   /** Resolves an ask's originating chat id and chat tree entry, for outside source labels. */
   needChatOf: (need: BotNeedView) => ResolvedNeedChat
-  botOf: (item: BotItem) => Bot
+  botOf: (item: BotItem) => Bot | null
   /** The open item's bot; null for an item no read holds yet. */
   ownerOfUid: (uid: string) => OwnedItem | null
   seenOf: (item: BotItem) => string
@@ -365,7 +365,7 @@ export function useBotGroupItems(
     [needReads]
   )
   const needBot = useCallback((need: BotNeedView) => needReads.get(need.key)!.bot, [needReads])
-  const botOf = useCallback((item: BotItem) => owners.get(item.uid)!.bot, [owners])
+  const botOf = useCallback((item: BotItem) => owners.get(item.uid)?.bot ?? null, [owners])
   const failed = shownReads.filter((read) => read.state === 'failed')
   const next = reads.reduce<{ bot: Bot; at: number } | null>(
     (soonest, read) =>
