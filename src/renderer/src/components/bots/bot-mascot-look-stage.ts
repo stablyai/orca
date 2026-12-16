@@ -85,7 +85,6 @@ export function useMascotTileLayers({
   const distinctFallback =
     fallbackTarget && rawFallbackSig !== primarySignature ? fallbackTarget : null
   const fallbackSignature = distinctFallback ? rawFallbackSig : null
-  const primaryAttempts = useLookAttempts(primaryTarget)
 
   const [tileState, setTileState] = useState<MascotTileDisplayState>(() => ({
     identityKey,
@@ -110,6 +109,9 @@ export function useMascotTileLayers({
   ) {
     visible = { id: previous.id, signature: primarySignature, look: primaryTarget, attempts: {} }
   }
+  const primaryAttempts = useLookAttempts(
+    visible?.signature === primarySignature ? null : primaryTarget
+  )
   const currentPrimary = sameIdentity ? tileState.primaryStage : null
   const currentFallback = sameIdentity ? tileState.fallbackStage : null
   // When large JSON lands mid-decode of small primary, transfer the in-flight small stage to fallback.
