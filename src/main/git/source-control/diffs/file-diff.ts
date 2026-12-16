@@ -117,7 +117,7 @@ async function readFileDiffStamp(
   }
 }
 
-/** Stamp the configured textconv drivers and, when any exist, the attribute files that can assign one. */
+/** Stamp the configured conversion drivers and, when any exist, the attribute files that can assign one. */
 async function readTextconvInputsStamp(
   worktreePath: string,
   filePath: string,
@@ -135,7 +135,10 @@ async function readTextconvInputsStamp(
   const config = await readStampedGitConfig(worktreePath, options, {
     revalidateAgedByStat: revalidateAgedConfigByStat
   })
-  if (!config || config.diffTextconvDrivers.size === 0) {
+  if (
+    !config ||
+    (config.diffTextconvDrivers.size === 0 && config.checkoutFilterDrivers.size === 0)
+  ) {
     // Without a stampable driver the base stamp alone decides reuse, as for any raw diff.
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
   }
@@ -159,7 +162,11 @@ async function readTextconvInputsStamp(
   return (
     attributesStamp && {
       ...attributesStamp,
-      value: JSON.stringify([[...config.diffTextconvDrivers].sort(), attributesStamp.value])
+      value: JSON.stringify([
+        [...config.diffTextconvDrivers].sort(),
+        [...config.checkoutFilterDrivers].sort(),
+        attributesStamp.value
+      ])
     }
   )
 }

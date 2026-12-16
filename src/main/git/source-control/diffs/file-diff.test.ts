@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -44,6 +44,52 @@ it('shows a file untracked by git rm --cached as added in the unstaged diff', as
     modifiedContent: 'line one\n'
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'shows a smudged working tree file as unchanged without a textconv driver',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+    await git(['init', '-q'])
+    await writeFile(join(dir, '.gitattributes'), '*.txt filter=lower\n')
+    await git(['config', 'filter.lower.clean', 'tr a-z A-Z'])
+    await git(['config', 'filter.lower.smudge', 'tr A-Z a-z'])
+    // The clean filter stores upper case; checkout smudges it back to what the disk holds.
+    await writeFile(join(dir, 'f.txt'), 'before\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+
+    expect(await getDiff(dir, 'f.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'before\n',
+      modifiedContent: 'before\n'
+    })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'reads a symlink as its target text instead of the target file',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+    await git(['init', '-q'])
+    await writeFile(join(dir, 'target.txt'), 'target text\n')
+    await symlink('target.txt', join(dir, 'link.txt'))
+    await git(['add', '.'])
+    await commitFixture(git)
+    await rm(join(dir, 'link.txt'))
+    await writeFile(join(dir, 'other.txt'), 'other text\n')
+    await symlink('other.txt', join(dir, 'link.txt'))
+
+    expect(await getDiff(dir, 'link.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'target.txt',
+      modifiedContent: 'other.txt'
+    })
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'refreshes a cached binary diff once config or .gitattributes enables a textconv driver',

@@ -26,6 +26,8 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
 export type ParsedGitConfigList = {
   values: Map<StampedGitConfigKey, string>
   diffTextconvDrivers: Set<string>
+  /** Filter drivers whose checkout runs a smudge or process command. */
+  checkoutFilterDrivers: Set<string>
   inputFiles: string[]
   originFiles: ReadonlySet<string>
   conditionalIncludeTargets: ReadonlySet<string>
@@ -72,6 +74,8 @@ export function parseStampedGitConfigList(
 ): ParsedGitConfigList {
   const values = new Map<StampedGitConfigKey, string>()
   const diffTextconvDrivers = new Set<string>()
+  const filterSmudgeDrivers = new Set<string>()
+  const filterProcessDrivers = new Set<string>()
   const inputFiles = new Map<string, string>()
   const originKeys = new Set<string>()
   const originFiles = new Set<string>()
@@ -113,6 +117,20 @@ export function parseStampedGitConfigList(
         diffTextconvDrivers.add(driver)
       } else {
         diffTextconvDrivers.delete(driver)
+      }
+    } else if (
+      rawKey.startsWith('filter.') &&
+      (rawKey.endsWith('.smudge') || rawKey.endsWith('.process')) &&
+      rawKey.length > 'filter..smudge'.length
+    ) {
+      // Only the checkout half (smudge/process) changes what the working tree holds; `clean` does not.
+      const suffix = rawKey.endsWith('.smudge') ? '.smudge' : '.process'
+      const driver = ownRetainedString(rawKey.slice('filter.'.length, -suffix.length))
+      const drivers = suffix === '.smudge' ? filterSmudgeDrivers : filterProcessDrivers
+      if (newline !== -1 && rawValue.trim() !== '') {
+        drivers.add(driver)
+      } else {
+        drivers.delete(driver)
       }
     }
     // Every field repeats its origin; track origin files independently so include targets still record as origins.
@@ -156,6 +174,7 @@ export function parseStampedGitConfigList(
   return {
     values,
     diffTextconvDrivers,
+    checkoutFilterDrivers: new Set([...filterSmudgeDrivers, ...filterProcessDrivers]),
     inputFiles: [...inputFiles.values()],
     originFiles,
     conditionalIncludeTargets,
@@ -174,17 +193,20 @@ export function resolveGitConfigPath(value: string, baseDirectory: string): stri
 export function buildStampedGitConfig(
   values: ReadonlyMap<StampedGitConfigKey, string>,
   diffTextconvDrivers: ReadonlySet<string>,
+  checkoutFilterDrivers: ReadonlySet<string>,
   files: readonly string[],
   locations: Pick<ConfigLocations, 'commonDir' | 'hostWorktreePath'>
 ): {
   values: ReadonlyMap<StampedGitConfigKey, string>
   diffTextconvDrivers: ReadonlySet<string>
+  checkoutFilterDrivers: ReadonlySet<string>
   files: readonly string[]
   attributeFiles: readonly string[]
 } {
   return {
     values,
     diffTextconvDrivers,
+    checkoutFilterDrivers,
     files,
     attributeFiles: [
       path.join(locations.commonDir, 'info', 'attributes'),

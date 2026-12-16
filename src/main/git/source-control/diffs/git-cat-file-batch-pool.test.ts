@@ -400,7 +400,7 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     git(dir, ['commit', '-m', 'init'])
 
     // Verify case-sensitive driver parsing, empty-value unset, and bare-valueless key rejection.
-    const parsedDrivers = parseStampedGitConfigList(
+    const parsed = parseStampedGitConfigList(
       [
         'file:.git/config',
         'diff.MyConv.textconv\ncat',
@@ -410,11 +410,21 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
         'diff.Cleared.textconv\n',
         'file:.git/config',
         'diff.Bare.textconv',
+        'file:.git/config',
+        'filter.Smudged.smudge\ncat',
+        'file:.git/config',
+        'filter.Smudged.smudge\n',
+        'file:.git/config',
+        'filter.Proc.process\ncat',
+        'file:.git/config',
+        'filter.CleanOnly.clean\ncat',
         ''
       ].join('\0'),
       { hostWorktreePath: dir, gitDir: join(dir, '.git') }
-    ).diffTextconvDrivers
-    expect([...parsedDrivers]).toEqual(['MyConv'])
+    )
+    expect([...parsed.diffTextconvDrivers]).toEqual(['MyConv'])
+    // Only the checkout half counts, and a cleared command stops counting.
+    expect([...parsed.checkoutFilterDrivers]).toEqual(['Proc'])
 
     // Advance clock >2s past config mtime/ctime to exercise warm stamped cache hits and invalidation.
     vi.useFakeTimers({ shouldAdvanceTime: true })

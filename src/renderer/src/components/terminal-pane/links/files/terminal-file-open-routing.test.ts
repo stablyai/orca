@@ -167,6 +167,36 @@ describe('openDetectedFilePath cross-workspace HTML preview placement', () => {
   })
 })
 
+describe('checkpoint-only file diffs', () => {
+  it('opens the turn diff when a later turn deleted the file', async () => {
+    vi.mocked(statUserOpenedPath).mockRejectedValueOnce(
+      new Error('ENOENT: no such file or directory')
+    )
+    const diffView = {
+      diffSource: 'turn' as const,
+      turnDiff: { beforeOid: 'a'.repeat(40), afterOid: 'b'.repeat(40) }
+    }
+
+    openDetectedFilePath('/bots/cos/a.txt', null, null, {
+      worktreeId: 'folder:fw-cos',
+      worktreePath: '/bots/cos',
+      runtimeEnvironmentId: null,
+      explicitDestination: 'editor',
+      diffView
+    })
+    await flush()
+
+    expect(openLinkedFileInEditor).toHaveBeenCalledTimes(1)
+    const [file, , , , openedDiffView] = vi.mocked(openLinkedFileInEditor).mock.calls[0]!
+    expect(file).toMatchObject({
+      filePath: '/bots/cos/a.txt',
+      relativePath: 'a.txt',
+      worktreeId: 'folder:fw-cos'
+    })
+    expect(openedDiffView).toEqual(diffView)
+  })
+})
+
 describe('file opens in the owning window', () => {
   const openInOwnerWindow = vi.fn(() => true)
   const deps = {

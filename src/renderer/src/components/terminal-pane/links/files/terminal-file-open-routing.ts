@@ -40,6 +40,7 @@ import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinati
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
+  isMissingDiffViewError,
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   routeFileOpenToOwnerWindow,
@@ -76,11 +77,7 @@ export function openDetectedFilePath(
   const explicitBrowser = deps.explicitDestination === 'orca-browser'
   const explicitEditor = deps.explicitDestination === 'editor'
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
-  const reportBrowserOpenFailure = (): void => {
-    if (isCurrentRequest()) {
-      deps.onBrowserOpenFailure?.()
-    }
-  }
+  const reportBrowserOpenFailure = () => isCurrentRequest() && deps.onBrowserOpenFailure?.()
   if (explicitGroupRequest && !linkIntent) {
     refuseExplicitNonEditorRoute()
     return
@@ -159,8 +156,12 @@ export function openDetectedFilePath(
           statResult = await statUserOpenedPath(fileContext, mappedFilePath)
         }
       } catch (error) {
-        reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
-        return
+        // Why: a turn diff reads its checkpoints, so a file a later turn deleted still shows its turn.
+        if (!isMissingDiffViewError(deps, error)) {
+          reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
+          return
+        }
+        statResult = { isDirectory: false, escapesWorktree: false }
       }
     }
 

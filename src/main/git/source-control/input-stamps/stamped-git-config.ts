@@ -1,19 +1,17 @@
 import * as path from 'node:path'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
-import { readStampWithinDeadline, type StampProbes } from './deadline-bounded-stamp'
+import { canProveUnchangedByStamp, type WorktreeDiffStamp } from './worktree-diff-stamp'
 import {
-  canProveUnchangedByStamp,
-  readHostFilesStamp,
-  type WorktreeDiffStamp
-} from './worktree-diff-stamp'
+  readConfigFilesStamp,
+  readConfigLocations,
+  runsGitInWsl
+} from './stamped-git-config-probes'
 import {
   getDiscoveredSystemConfigFiles,
   recordDiscoveredSystemConfigFiles
@@ -27,7 +25,6 @@ import {
   isWithinDirectory,
   parseStampedGitConfigList,
   repoConfigCacheKey,
-  resolveConfigLocations,
   waitBounded,
   type ConfigLocations,
   type StampedGitConfigKey
@@ -41,6 +38,8 @@ export type StampedGitConfig = {
   values: ReadonlyMap<StampedGitConfigKey, string>
   /** Diff driver names that define a non-empty `diff.<driver>.textconv` command. */
   diffTextconvDrivers: ReadonlySet<string>
+  /** Filter driver names whose checkout runs a non-empty smudge or process command. */
+  checkoutFilterDrivers: ReadonlySet<string>
   /** Host paths of every config input: files Git read, include targets, and standard files it could create. */
   files: readonly string[]
   /** info/attributes and the global attributes file, which shape diffs without being config. */
@@ -59,6 +58,7 @@ type CachedConfig = {
 type SharedRepoConfig = {
   values: ReadonlyMap<StampedGitConfigKey, string>
   diffTextconvDrivers: ReadonlySet<string>
+  checkoutFilterDrivers: ReadonlySet<string>
   sharedFiles: readonly string[]
   stamp: WorktreeDiffStamp
   atMs: number
@@ -71,41 +71,6 @@ const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 4096 })
 const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 1024 })
 const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
 const sharedRepoReads = new Map<string, Promise<unknown>>()
-const configStampProbes: StampProbes = new Map()
-const configLocationProbes: StampProbes<ConfigLocations> = new Map()
-
-function readConfigLocations(
-  worktreePath: string,
-  options: GitRuntimeOptions
-): Promise<ConfigLocations | null> {
-  const probeKey = JSON.stringify([
-    worktreePath,
-    options.wslDistro ?? '',
-    process.env.GIT_DIR ?? '',
-    process.env.GIT_COMMON_DIR ?? ''
-  ])
-  return readStampWithinDeadline(configLocationProbes, probeKey, () =>
-    resolveConfigLocations(worktreePath, options)
-  )
-}
-
-function readConfigFilesStamp(
-  scopeKey: string,
-  files: readonly string[]
-): Promise<WorktreeDiffStamp | null> {
-  return readStampWithinDeadline(configStampProbes, JSON.stringify([scopeKey, files]), () =>
-    readHostFilesStamp(files)
-  )
-}
-
-/** True where Node cannot stamp what Git reads: WSL Git uses the distro's files, not the host's. */
-function runsGitInWsl(worktreePath: string, options: GitRuntimeOptions): boolean {
-  const routed = routeLocalGitOptions({
-    cwd: worktreePath,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
-  })
-  return Boolean(routed.wslDistro || wslDistroForCommand(worktreePath))
-}
 
 /** Read config once and reuse it while every stamped input is unchanged, so polls spawn nothing; null when unstampable. */
 export async function readStampedGitConfig(
@@ -171,7 +136,13 @@ async function tryReuseSharedRepoConfig(
   ) {
     return null
   }
-  const config = buildStampedGitConfig(shared.values, shared.diffTextconvDrivers, files, locations)
+  const config = buildStampedGitConfig(
+    shared.values,
+    shared.diffTextconvDrivers,
+    shared.checkoutFilterDrivers,
+    files,
+    locations
+  )
   cachedConfigs.set(worktreePath, {
     config,
     stamp: canProveUnchangedByStamp(fullStamp) ? fullStamp : null,
@@ -275,6 +246,7 @@ async function readUncachedConfig(
   const {
     values,
     diffTextconvDrivers,
+    checkoutFilterDrivers,
     inputFiles,
     originFiles,
     conditionalIncludeTargets,
@@ -283,7 +255,13 @@ async function readUncachedConfig(
   } = parseStampedGitConfigList(stdout, locations)
   recordDiscoveredSystemConfigFiles(candidates, originFiles, conditionalIncludeTargets, locations)
   const files = dedupeConfigFiles([...stampedFiles, ...inputFiles])
-  const config = buildStampedGitConfig(values, diffTextconvDrivers, files, locations)
+  const config = buildStampedGitConfig(
+    values,
+    diffTextconvDrivers,
+    checkoutFilterDrivers,
+    files,
+    locations
+  )
   const provable = files.length === stampedFiles.length && canProveUnchangedByStamp(stampBefore)
   const atMs = performance.now()
   cachedConfigs.set(worktreePath, {
@@ -316,6 +294,7 @@ async function readUncachedConfig(
     cachedRepoConfigs.set(repoKey, {
       values,
       diffTextconvDrivers,
+      checkoutFilterDrivers,
       sharedFiles: sharedStampedFiles,
       stamp: sharedStampBefore,
       atMs

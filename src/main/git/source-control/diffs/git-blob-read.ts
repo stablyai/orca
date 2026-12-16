@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile, readlink } from 'node:fs/promises'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -12,7 +12,7 @@ import { offlineGitEnv } from '../../command-runner/git-environment/git-process-
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import { hasCheckoutFilter, hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
@@ -53,7 +53,14 @@ export function blobConversion(
   options: GitRuntimeOptions,
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
-  return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
+  // Why: checkout runs smudge/process filters even without a textconv driver, and either changes its bytes.
+  const hasDriver =
+    mode === 'checkout'
+      ? hasTextconvDriver(worktreePath, filePath, options).then(
+          (hasTextconv) => hasTextconv || hasCheckoutFilter(worktreePath, filePath, options)
+        )
+      : hasTextconvDriver(worktreePath, filePath, options)
+  return { mode, hasDriver }
 }
 
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
@@ -246,11 +253,20 @@ export async function readWorkingTreeFile(
 ): Promise<GitBlobReadResult> {
   let fileStat
   try {
-    fileStat = await stat(filePath)
+    fileStat = await lstat(filePath)
   } catch (error) {
     // Only ENOENT proves deletion; other stat errors leave presence unknown.
     const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
+  }
+  // Why: Git stores a symlink as its target text; following it would compare a different object.
+  if (fileStat.isSymbolicLink()) {
+    try {
+      const target = await readlink(filePath, { encoding: 'buffer' })
+      return await bufferToBlob(target, filePath, options, true)
+    } catch {
+      return { content: '', isBinary: false, exists: true, failed: true }
+    }
   }
   if (!fileStat.isFile()) {
     return { content: '', isBinary: false, exists: false }

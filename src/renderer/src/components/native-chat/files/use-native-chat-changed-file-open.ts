@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import { changedFileOpenLabel } from '@/lib/files/open/changed-file-view'
@@ -43,9 +44,14 @@ export function useNativeChatChangedFileOpen(
         "This turn's change, or the current version once its checkpoints are gone"
       ),
       onOpen: () => {
-        // Why: an older host or a failed read leaves the row opening what it always did.
+        // Why: a file opened while this row's bounds are being read is the newer click.
+        const isCurrentRequest = beginLinkOpenRequest()
+        // An older host or a failed read leaves the row opening what it always did.
         const bounds = turnKey ? turnDiffBounds(turnKey).catch(() => null) : Promise.resolve(null)
         void bounds.then((turnDiff) => {
+          if (!isCurrentRequest()) {
+            return
+          }
           if (turnDiff) {
             openTurnDiff(href, turnDiff)
           } else {

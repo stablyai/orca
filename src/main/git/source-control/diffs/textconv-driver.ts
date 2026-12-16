@@ -16,6 +16,61 @@ export function isImageOrPdfPreviewPath(filePath: string): boolean {
   return !!IMAGE_AND_PDF_PREVIEW_MIME_TYPES[filePreviewExtension(filePath)]
 }
 
+/** Whether the path's `filter=<driver>` runs a smudge or process command, so checkout changes its bytes. */
+export async function hasCheckoutFilter(
+  worktreePath: string,
+  filePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  if (options.signal?.aborted || isImageOrPdfPreviewPath(filePath)) {
+    return false
+  }
+  const gitPath = gitReportedPath(filePath, worktreePath, options)
+  const readOptions = gitReadOptionsForWorktree(worktreePath, options)
+  try {
+    // No checkout filter in effective config means no path can select one.
+    const stampedConfig = await readStampedGitConfig(worktreePath, options)
+    if (stampedConfig && stampedConfig.checkoutFilterDrivers.size === 0) {
+      return false
+    }
+    const { stdout } = await gitExecFileAsync(
+      ['check-attr', '-z', 'filter', '--', gitPath],
+      readOptions
+    )
+    const driver = stdout.split('\0')[2]
+    if (!driver || driver === 'set' || driver === 'unset' || driver === 'unspecified') {
+      return false
+    }
+    if (stampedConfig) {
+      return stampedConfig.checkoutFilterDrivers.has(driver)
+    }
+    // `git config --get` exits 1 for a missing key, so each command is asked separately.
+    const smudge = await readConfigValue(
+      ['config', '--get', `filter.${driver}.smudge`],
+      readOptions
+    )
+    if (smudge !== '') {
+      return true
+    }
+    return (
+      (await readConfigValue(['config', '--get', `filter.${driver}.process`], readOptions)) !== ''
+    )
+  } catch {
+    return false
+  }
+}
+
+async function readConfigValue(
+  args: readonly string[],
+  readOptions: ReturnType<typeof gitReadOptionsForWorktree>
+): Promise<string> {
+  try {
+    return (await gitExecFileAsync([...args], readOptions)).stdout.trim()
+  } catch {
+    return ''
+  }
+}
+
 /** Whether the path's `diff=<driver>` sets `textconv`; never rejects. */
 export async function hasTextconvDriver(
   worktreePath: string,
