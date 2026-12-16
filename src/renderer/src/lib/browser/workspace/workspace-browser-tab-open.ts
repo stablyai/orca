@@ -102,7 +102,7 @@ async function createClientBrowserTab(
       ...(request.afterTabId ? { afterTabId: request.afterTabId } : {}),
       title: presentation.title
     })
-    return created.activePageId ?? null
+    return created?.activePageId ?? null
   } catch (error) {
     throw clientCreateFailure(presentation.error, error)
   }

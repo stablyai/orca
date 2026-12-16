@@ -6,8 +6,13 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { workspaceLayoutModelFromPublished } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { isBrowserPageMountAdmitted } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
 import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { _resetLayoutFramePositionForTests } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import {
+  isDrawnGroupLayoutHeld,
+  onDrawnTabsRedraw
+} from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import { _resetPendingTabsForTests } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { createServerLayoutFrameTranslator } from '@/runtime/workspace-layout/server/server-layout-frame-ids'
@@ -99,6 +104,20 @@ function initialLayout(worktreeId: string): PublishedWorkspaceLayout {
   }
 }
 
+function waitForDrawnGroupLayoutRelease(worktreeId: string): Promise<void> {
+  if (!isDrawnGroupLayoutHeld(worktreeId)) {
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    const stop = onDrawnTabsRedraw(() => {
+      if (!isDrawnGroupLayoutHeld(worktreeId)) {
+        stop()
+        resolve()
+      }
+    })
+  })
+}
+
 describe('file link split open layout invariants', () => {
   let sync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
   let stopRoutes: (() => void) | null = null
@@ -114,6 +133,8 @@ describe('file link split open layout invariants', () => {
   afterEach(async () => {
     stopWatch?.()
     stopWatch = null
+    await layoutApplyTestTransport.settle()
+    await waitForDrawnGroupLayoutRelease(LOCAL_WT)
     sync?.close()
     sync = null
     stopRoutes?.()
@@ -121,8 +142,6 @@ describe('file link split open layout invariants', () => {
     layoutApplyTestTransport.reset()
     _resetLayoutFramePositionForTests()
     _resetPendingTabsForTests()
-    await layoutApplyTestTransport.settle()
-    await new Promise((resolve) => setTimeout(resolve, 0))
   })
 
   async function bootWorkspace(mode: 'paired' | 'local' | 'twin') {
@@ -465,4 +484,45 @@ describe('file link split open layout invariants', () => {
       }
     }
   )
+
+  it('cleans up the browser record, page and mount admission when a delayed twin asToday browser split open loses its source group', async () => {
+    await bootWorkspace('twin')
+    expect(refusalActsAsToday(store.getState(), LOCAL_WT, 'host_not_owned')).toBe(true)
+    layoutApplyTestTransport.answerWith('pending')
+
+    const created = store.getState().createBrowserTab(LOCAL_WT, 'https://example.test/', {
+      browserRuntimeEnvironmentId: null,
+      split: { sourceGroupId: GROUP_1, splitDirection: 'right' }
+    })
+    expect(created).toBeDefined()
+    const pageId = created!.activePageId!
+    expect(isBrowserPageMountAdmitted(pageId)).toBe(true)
+
+    const sent = layoutApplyTestTransport.sentOfType('openBrowserTab')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.split).toEqual({ besideGroupId: GROUP_1, direction: 'right' })
+
+    const groupH = store.getState().createEmptySplitGroup(LOCAL_WT, GROUP_1, 'right')!
+    expect(store.getState().dropUnifiedTab(TAB_1, { groupId: groupH })).toBe(true)
+    expect(store.getState().groupsByWorktree[LOCAL_WT]?.map((g) => g.id)).toEqual([groupH])
+    expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual({ type: 'leaf', groupId: groupH })
+
+    const groupsBefore = store.getState().groupsByWorktree[LOCAL_WT]
+    const layoutBefore = store.getState().layoutByWorktree[LOCAL_WT]
+    const activeGroupBefore = store.getState().activeGroupIdByWorktree[LOCAL_WT]
+    const tabsBefore = store.getState().unifiedTabsByWorktree[LOCAL_WT]
+
+    layoutApplyTestTransport.answerWith({ refuse: 'host_not_owned' })
+    layoutApplyTestTransport.answerPending()
+    await layoutApplyTestTransport.settle()
+
+    expect(store.getState().unifiedTabsByWorktree[LOCAL_WT]).toEqual(tabsBefore)
+    expect(store.getState().groupsByWorktree[LOCAL_WT]).toEqual(groupsBefore)
+    expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual(layoutBefore)
+    expect(store.getState().activeGroupIdByWorktree[LOCAL_WT]).toBe(activeGroupBefore)
+    expect(store.getState().browserTabsByWorktree[LOCAL_WT] ?? []).toEqual([])
+    expect(store.getState().browserPagesByWorkspace[created!.id]).toBeUndefined()
+    expect(store.getState().recentlyClosedBrowserTabsByWorktree[LOCAL_WT] ?? []).toEqual([])
+    expect(isBrowserPageMountAdmitted(pageId)).toBe(false)
+  })
 })

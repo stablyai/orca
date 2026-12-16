@@ -130,6 +130,9 @@ export async function openLocalBrowserLink(params: {
         validateLinkPlacement: validate
       })
       createRejected = false
+      if (!created) {
+        return { status: 'refused' }
+      }
       createdTabId = created.id
       createdPageId = created.activePageId ?? undefined
       if (hasPendingEntityTab(destination.worktreeId, created.id)) {

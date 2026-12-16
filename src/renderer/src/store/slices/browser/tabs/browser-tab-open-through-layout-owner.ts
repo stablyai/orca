@@ -17,8 +17,8 @@ type BrowserTabOpen = {
   options: CreateBrowserTabOptions | undefined
   /** The window's own view of the tab, written once main's frame drew it. */
   showView: () => void
-  /** Today's draw, for a twin main may route to a paired server. */
-  drawHere: () => void
+  /** Today's draw, for a twin main may route to a paired server; false when refused. */
+  drawHere: () => boolean
 }
 
 /** False when main is not asked (a paired server owns the workspace's layout): draw as today. */
@@ -78,7 +78,9 @@ export function openBrowserTabThroughLayoutOwner(
       }
     },
     drawHere: () => {
-      open.drawHere()
+      if (!open.drawHere()) {
+        return null
+      }
       return (
         get().unifiedTabsByWorktree[worktreeId]?.find(
           (t) => t.contentType === 'browser' && t.entityId === browserTab.id
