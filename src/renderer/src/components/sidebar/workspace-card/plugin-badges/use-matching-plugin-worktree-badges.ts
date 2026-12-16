@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import {
   usePluginWorktreeBadges,
@@ -38,9 +39,11 @@ export function useMatchingPluginWorktreeBadges(
   const badges = usePluginWorktreeBadges()
   // Why: plugin commands run in this app's plugin host, which cannot reach a paired server's
   // workspaces, so their folders are never searched.
-  const ownedHere = useAppStore(
-    (state) =>
-      badges.length > 0 && getRuntimeTargetForWorktreeOwner(state, worktree.id)?.kind === 'local'
+  const ownedHere = useAppStoreFieldsWhen(
+    badges.length > 0,
+    workspaceOwnerKeys,
+    (state) => getRuntimeTargetForWorktreeOwner(state, worktree.id)?.kind === 'local',
+    false
   )
   const connectionId = getSshTargetIdForExecutionHost(
     getWorktreeExecutionHostId(worktree, repo ?? undefined)

@@ -1,15 +1,18 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** What a client sends to run a workspace command on one workspace. Main never forwards it: the
  *  id embeds the folder path. */
-export const pluginWorkspaceCommandRequestSchema = z.strictObject({
-  worktreeId: z
-    .string()
-    .min(1)
-    .max(32 * 1024),
-  /** The workspace subfolder picked from a badge's list. Main checks it, so a bad one fails. */
-  folder: z.string().max(1024).optional()
-})
+export const pluginWorkspaceCommandRequestSchema = lazyZodSchema(() =>
+  z.strictObject({
+    worktreeId: z
+      .string()
+      .min(1)
+      .max(32 * 1024),
+    /** The workspace subfolder picked from a badge's list. Main checks it, so a bad one fails. */
+    folder: z.string().max(1024).optional()
+  })
+)
 
 export type PluginWorkspaceCommandRequest = z.infer<typeof pluginWorkspaceCommandRequestSchema>
 
@@ -34,6 +37,8 @@ export type PluginWorkspaceCommandArgs = {
 }
 
 /** A worker command may answer `{ message }`; Orca shows it to the user. */
-export const pluginCommandResultMessageSchema = z.object({
-  message: z.string().min(1).max(512)
-})
+export const pluginCommandResultMessageSchema = lazyZodSchema(() =>
+  z.object({
+    message: z.string().min(1).max(512)
+  })
+)

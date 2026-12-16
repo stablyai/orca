@@ -1,4 +1,5 @@
 import { z, type RefinementCtx } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import {
   pluginCommandIdSchema,
@@ -27,85 +28,90 @@ export function isPluginWorktreeBadgeSvgIcon(icon: string): boolean {
 
 const badgeSvgIconSchema = pluginRelativePathSchema.regex(/\.svg$/i, 'must end in .svg')
 
-export const pluginWorktreeBadgeContributionSchema = z
-  .object({
-    id: pluginIdSchema.meta(
-      pluginFieldDoc("Badge id, unique among this plugin's worktree badges.", SINCE, [
-        'unity-project'
-      ])
-    ),
-    title: safePluginDisplayText(z.string().min(1).max(256)).meta(
-      pluginFieldDoc('Tooltip, accessible name and menu heading of the badge.', SINCE, [
-        'Unity project'
-      ])
-    ),
-    icon: z
-      .union([z.enum(PLUGIN_PANEL_ICONS), badgeSvgIconSchema])
-      .meta(
-        pluginPathFieldDoc(
-          'A name from the panel icon set, or the path of a monochrome `.svg` (at most 32 KB) that Orca draws in the text color.',
-          SINCE,
-          ['package', 'icons/unity.svg']
-        )
+export const pluginWorktreeBadgeContributionSchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: pluginIdSchema.meta(
+        pluginFieldDoc("Badge id, unique among this plugin's worktree badges.", SINCE, [
+          'unity-project'
+        ])
       ),
-    when: z
-      .object({
-        pathExists: z
-          .array(pluginRelativePathSchema)
-          .min(1)
-          .max(PLUGIN_WORKTREE_BADGE_PATH_LIMIT)
-          .meta(
-            pluginFieldDoc(
-              `The badge shows when the workspace folder holds any of these paths, relative to the folder. At most ${PLUGIN_WORKTREE_BADGE_PATH_LIMIT}.`,
-              SINCE,
-              [['ProjectSettings/ProjectVersion.txt']]
-            )
-          ),
-        searchDepth: z
-          .number()
-          .int()
-          .min(0)
-          .max(PLUGIN_WORKTREE_BADGE_MAX_SEARCH_DEPTH)
-          .default(0)
-          .meta(
-            pluginFieldDoc(
-              `Also look for \`pathExists\` in subfolders this many levels down, and list each folder that holds one; its commands then run on that folder. Hidden folders, \`node_modules\`, symbolic links and folders inside a match are skipped, and the search stops after ${PLUGIN_WORKTREE_BADGE_MAX_SEARCHED_FOLDERS} folders. Defaults to 0, the workspace folder only.`,
-              SINCE,
-              [2]
-            )
-          ),
-        host: z
-          .enum(['local', 'any'])
-          .default('any')
-          .meta(
-            pluginFieldDoc(
-              '`local` leaves out workspaces on SSH hosts, such as for commands that start a desktop app. Defaults to `any`.',
-              SINCE
-            )
+      title: safePluginDisplayText(z.string().min(1).max(256)).meta(
+        pluginFieldDoc('Tooltip, accessible name and menu heading of the badge.', SINCE, [
+          'Unity project'
+        ])
+      ),
+      icon: z
+        .union([z.enum(PLUGIN_PANEL_ICONS), badgeSvgIconSchema])
+        .meta(
+          pluginPathFieldDoc(
+            'A name from the panel icon set, or the path of a monochrome `.svg` (at most 32 KB) that Orca draws in the text color.',
+            SINCE,
+            ['package', 'icons/unity.svg']
           )
-      })
-      .strict()
-      .meta(
-        pluginFieldDoc('When Orca shows the badge. Orca checks it; the plugin is not asked.', SINCE)
-      ),
-    commands: z
-      .array(pluginCommandIdSchema)
-      .min(1)
-      .max(PLUGIN_WORKTREE_BADGE_COMMAND_LIMIT)
-      .meta(
-        pluginFieldDoc(
-          `Ids of this plugin's worker commands with \`when: "workspace"\`, offered from the badge and the workspace's context menu. At most ${PLUGIN_WORKTREE_BADGE_COMMAND_LIMIT}.`,
-          SINCE,
-          [['unity.open']]
+        ),
+      when: z
+        .object({
+          pathExists: z
+            .array(pluginRelativePathSchema)
+            .min(1)
+            .max(PLUGIN_WORKTREE_BADGE_PATH_LIMIT)
+            .meta(
+              pluginFieldDoc(
+                `The badge shows when the workspace folder holds any of these paths, relative to the folder. At most ${PLUGIN_WORKTREE_BADGE_PATH_LIMIT}.`,
+                SINCE,
+                [['ProjectSettings/ProjectVersion.txt']]
+              )
+            ),
+          searchDepth: z
+            .number()
+            .int()
+            .min(0)
+            .max(PLUGIN_WORKTREE_BADGE_MAX_SEARCH_DEPTH)
+            .default(0)
+            .meta(
+              pluginFieldDoc(
+                `Also look for \`pathExists\` in subfolders this many levels down, and list each folder that holds one; its commands then run on that folder. Hidden folders, \`node_modules\`, symbolic links and folders inside a match are skipped, and the search stops after ${PLUGIN_WORKTREE_BADGE_MAX_SEARCHED_FOLDERS} folders. Defaults to 0, the workspace folder only.`,
+                SINCE,
+                [2]
+              )
+            ),
+          host: z
+            .enum(['local', 'any'])
+            .default('any')
+            .meta(
+              pluginFieldDoc(
+                '`local` leaves out workspaces on SSH hosts, such as for commands that start a desktop app. Defaults to `any`.',
+                SINCE
+              )
+            )
+        })
+        .strict()
+        .meta(
+          pluginFieldDoc(
+            'When Orca shows the badge. Orca checks it; the plugin is not asked.',
+            SINCE
+          )
+        ),
+      commands: z
+        .array(pluginCommandIdSchema)
+        .min(1)
+        .max(PLUGIN_WORKTREE_BADGE_COMMAND_LIMIT)
+        .meta(
+          pluginFieldDoc(
+            `Ids of this plugin's worker commands with \`when: "workspace"\`, offered from the badge and the workspace's context menu. At most ${PLUGIN_WORKTREE_BADGE_COMMAND_LIMIT}.`,
+            SINCE,
+            [['unity.open']]
+          )
         )
-      )
-  })
-  .strict()
-  .meta({
-    id: 'WorktreeBadgeContribution',
-    description:
-      'An icon beside the name of each workspace whose folder holds a marker path; it opens a menu of workspace commands. Needs `workspace:read`, since a command run from it receives the folder.'
-  })
+    })
+    .strict()
+    .meta({
+      id: 'WorktreeBadgeContribution',
+      description:
+        'An icon beside the name of each workspace whose folder holds a marker path; it opens a menu of workspace commands. Needs `workspace:read`, since a command run from it receives the folder.'
+    })
+)
 
 export type PluginWorktreeBadgeContribution = z.infer<typeof pluginWorktreeBadgeContributionSchema>
 
