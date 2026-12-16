@@ -16,7 +16,7 @@ import { buildManagedKimiHooksBlock } from './kimi-hook-config-toml'
 import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
 
 // #49505: a re-serialized config holds Orca's hooks as an inline array.
-describe('Kimi hook install beside an inline hooks array', () => {
+describe('Kimi hook config ownership', () => {
   let home: string
   let configPath: string
   let command: string
@@ -38,11 +38,22 @@ describe('Kimi hook install beside an inline hooks array', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  it('writes nothing, locally or remotely', async () => {
+  it('writes nothing beside an inline array, locally or remotely', async () => {
     writeFileSync(configPath, inline)
     expect(kimiHookService.install().state).toBe('error')
     expect((await kimiHookService.installRemote(localDiskSftp(), home)).state).toBe('error')
     expect(readFileSync(configPath, 'utf-8')).toBe(inline)
+    expect(existsSync(join(home, '.orca'))).toBe(false)
+  })
+
+  it('leaves hidden blocks untouched until their TOML boundary is known', async () => {
+    const ambiguous = `notes = """\n${buildManagedKimiHooksBlock(command)}\n`
+    writeFileSync(configPath, ambiguous)
+    expect(kimiHookService.getStatus().state).toBe('error')
+    expect(kimiHookService.remove().state).toBe('error')
+    expect(kimiHookService.install().state).toBe('error')
+    expect((await kimiHookService.installRemote(localDiskSftp(), home)).state).toBe('error')
+    expect(readFileSync(configPath, 'utf-8')).toBe(ambiguous)
     expect(existsSync(join(home, '.orca'))).toBe(false)
   })
 

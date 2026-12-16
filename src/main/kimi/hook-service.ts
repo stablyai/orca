@@ -18,6 +18,11 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import {
+  createTomlLineScanState,
+  isTomlStructuralLine,
+  updateTomlLineScanState
+} from '../codex/configuration/toml/config-toml-line-scan'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
@@ -130,6 +135,32 @@ function readConfigToml(configPath: string): string | null {
   }
 }
 
+// An open value can hide an older block or swallow a new one until the file is repaired.
+function checkedKimiConfig(
+  configPath: string,
+  text: string | null
+): string | AgentHookInstallStatus {
+  if (text !== null) {
+    let state = createTomlLineScanState()
+    for (const line of text.split('\n')) {
+      state = updateTomlLineScanState(state, line)
+    }
+    if (isTomlStructuralLine(state)) {
+      return text
+    }
+  }
+  return {
+    agent: 'kimi',
+    state: 'error',
+    configPath,
+    managedHooksPresent: false,
+    detail:
+      text === null
+        ? 'Could not read Kimi config.toml'
+        : 'Could not verify Kimi hooks. Close the unfinished string or array in config.toml and try again.'
+  }
+}
+
 // Atomic replacement protects interrupted writes; a rolling backup permits recovery.
 function writeConfigToml(configPath: string, text: string): void {
   const dir = dirname(configPath)
@@ -194,30 +225,18 @@ export class KimiHookService {
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const text = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (typeof text !== 'string') {
+      return text
     }
     return buildStatus(readManagedKimiHookEvents(text, isManagedKimiCommand), configPath)
   }
 
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const text = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (typeof text !== 'string') {
+      return text
     }
     const scriptPath = getManagedScriptPath()
     const next = applyManagedKimiHooks(text, getManagedCommand(scriptPath), isManagedKimiCommand)
@@ -255,7 +274,13 @@ export class KimiHookService {
     )
     try {
       // Kimi creates config lazily; a missing remote file starts empty.
-      const text = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+      const text = checkedKimiConfig(
+        remoteConfigPath,
+        (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+      )
+      if (typeof text !== 'string') {
+        return text
+      }
       const next = applyManagedKimiHooks(
         text,
         wrapPosixHookCommand(remoteScriptPath),
@@ -290,15 +315,9 @@ export class KimiHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const text = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (typeof text !== 'string') {
+      return text
     }
     const { text: nextText, changed } = removeManagedKimiHooks(text, isManagedKimiCommand)
     if (changed) {
