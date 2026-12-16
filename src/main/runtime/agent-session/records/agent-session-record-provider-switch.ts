@@ -175,7 +175,7 @@ export function recreateAgentSessionProviderSession(
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
   const nextFence = nextAgentSessionFence(record.lease)
-  const provider = record.provider as StructuredAgentId
+  const provider: StructuredAgentId = record.provider
   // No previous handle chain: switching away and back must not resume the session that failed.
   const handoff: AgentSessionProviderHandoff | undefined = commit.carryContext
     ? {

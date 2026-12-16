@@ -49,7 +49,7 @@ export async function recreateStructuredAgentSessionProviderSession(
   if (!session || !record || ctx.deps.store.isSessionUnreadable?.(sessionId)) {
     return refused('busy')
   }
-  const provider = record.provider as StructuredAgentId
+  const provider: StructuredAgentId = record.provider
   if (
     !agentSessionProviderSessionRecreatable(provider) ||
     !hostSupportsTargetAgent(ctx.deps, record, provider)
