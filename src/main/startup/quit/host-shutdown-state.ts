@@ -1,7 +1,7 @@
 // Set synchronously once the host commits to shutting down (Electron will-quit, orcad shutdown admission).
 let hostShuttingDown = false
 // Reversible quit fence held during vetoable Electron before-quit until quit commits or aborts.
-let hostQuitPending = false
+let hostQuitPending: PromiseWithResolvers<void> | null = null
 // Permanent terminal admission latch once uninstall cleanup is confirmed and committed.
 let hostUninstallFenced = false
 // Temporary refcounted fence held while uninstall revalidates live targets before commit.
@@ -38,15 +38,21 @@ export async function drainHostLaunches(): Promise<void> {
 }
 
 export function markHostQuitPending(): void {
-  hostQuitPending = true
+  hostQuitPending ??= Promise.withResolvers<void>()
 }
 
 export function clearHostQuitPending(): void {
-  hostQuitPending = false
+  hostQuitPending?.resolve()
+  hostQuitPending = null
 }
 
 export function isHostQuitPending(): boolean {
-  return hostQuitPending
+  return hostQuitPending !== null
+}
+
+/** Schedule interrupted work only if this quit attempt is vetoed. */
+export function pendingHostQuitVeto(): Promise<void> | undefined {
+  return hostQuitPending?.promise
 }
 
 export function markHostShuttingDown(): void {
@@ -88,5 +94,5 @@ export function acquireHostUninstallValidationFence(): () => void {
 }
 
 export function isHostStoppingOrShuttingDown(): boolean {
-  return hostShuttingDown || hostQuitPending || isHostUninstallFenced()
+  return hostShuttingDown || isHostQuitPending() || isHostUninstallFenced()
 }

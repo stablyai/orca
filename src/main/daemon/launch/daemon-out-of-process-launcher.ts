@@ -18,6 +18,7 @@ import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startu
 import {
   DaemonEndpointUnavailableError,
   launchDaemonChild,
+  launchedDaemonHandle,
   terminateLaunchedDaemonChild
 } from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
@@ -146,6 +147,7 @@ export function createOutOfProcessLauncher(
           signal
         )
         if (macHandle) {
+          macHandle.launchNonce = targetParams.launchNonce
           return { kind: 'mac' as const, handle: macHandle }
         }
         // Never downgrade a healthy packaged macOS launchd incumbent to an Electron fork during staged handover.
@@ -213,9 +215,7 @@ export function createOutOfProcessLauncher(
                     `macOS launchd staged launch declined: ${staged.reason ?? 'unknown'}`
                   )
                 }
-                return staged.kind === 'mac'
-                  ? staged.handle
-                  : { shutdown: () => terminateLaunchedDaemonChild(staged.launched.child) }
+                return staged.kind === 'mac' ? staged.handle : launchedDaemonHandle(staged.launched)
               }
             })
       signal?.throwIfAborted()
@@ -268,10 +268,9 @@ export function createOutOfProcessLauncher(
       }
 
       try {
-        return await leaseHandle(
-          { shutdown: () => terminateLaunchedDaemonChild(launched.child) },
-          { expectedIdentity: launched.identity }
-        )
+        return await leaseHandle(launchedDaemonHandle(launched), {
+          expectedIdentity: launched.identity
+        })
       } catch (error) {
         if (error instanceof DaemonEndpointOwnershipError) {
           await terminateLaunchedDaemonChild(launched.child)

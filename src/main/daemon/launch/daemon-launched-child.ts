@@ -11,7 +11,7 @@ import {
 } from './daemon-launched-child-spawn'
 import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
-import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
+import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
@@ -34,6 +34,13 @@ class DaemonStartupCleanupError extends AggregateError {}
 export type LaunchedDaemonChild = {
   child: ChildProcess
   identity: DaemonEndpointIdentity
+}
+
+export function launchedDaemonHandle({
+  child,
+  identity
+}: LaunchedDaemonChild): DaemonProcessHandle {
+  return { launchNonce: identity.launchNonce, shutdown: () => terminateLaunchedDaemonChild(child) }
 }
 
 export async function launchDaemonChild(

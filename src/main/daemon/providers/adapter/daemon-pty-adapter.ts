@@ -134,6 +134,13 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
     return this.client.getDaemonIdentity()
   }
 
+  async assertRestartHealth(launchNonce: string): Promise<void> {
+    const health = await this.client.request<{ healthy: true }>('ptySpawnHealth', undefined, 3_000)
+    if (health?.healthy !== true || this.getDaemonIdentity()?.launchNonce !== launchNonce) {
+      throw new Error('Could not verify the restarted terminal daemon')
+    }
+  }
+
   protected setupEventRouting(): void {
     if (this.removeEventListener || !this.removeRecoveryListener) {
       return

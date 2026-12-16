@@ -105,9 +105,12 @@ export async function stopLocalTerminalDaemons(
     throw new Error('A different terminal daemon started. Review the uninstall plan again.')
   }
   for (const { dir, protocol, relay, identity } of live) {
-    await cleanupDaemonForProtocol(dir, protocol, identity, {
-      onShutdownConfirmed: relay ? undefined : () => onPrimaryShutdown?.(protocol, identity)
+    const { cleaned } = await cleanupDaemonForProtocol(dir, protocol, identity, {
+      waitForProcessExit: true
     })
+    if (cleaned && !relay) {
+      onPrimaryShutdown?.(protocol, identity)
+    }
   }
   if (process.platform === 'darwin') {
     await bootOutMacDaemonJobs(userDataPath)

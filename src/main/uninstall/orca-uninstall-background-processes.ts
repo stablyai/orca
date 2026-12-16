@@ -41,17 +41,17 @@ export async function terminalDaemonEntry(
     const targets = await host.listTerminalDaemonTargets()
     return targets.length > 0 ? { targets, location, state: 'present', detail: null } : null
   } catch (error) {
-    if (!(error instanceof UnverifiedTerminalDaemonError)) {
-      throw error
-    }
     return {
       targets: [],
       location,
       state: 'needs-user',
-      detail: translateMain(
-        'settings.uninstall.detail.unverifiedDaemon',
-        'Orca could not verify the process ID. Stop the terminal background process manually.'
-      )
+      detail:
+        error instanceof UnverifiedTerminalDaemonError
+          ? translateMain(
+              'settings.uninstall.detail.unverifiedDaemon',
+              'Orca could not verify the process ID. Stop the terminal background process manually.'
+            )
+          : errorText(error)
     }
   }
 }

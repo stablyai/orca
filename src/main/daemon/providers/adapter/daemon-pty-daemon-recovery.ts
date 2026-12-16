@@ -1,4 +1,5 @@
-import { isDaemonRestartInFlight } from '../lifecycle/daemon-restart-state'
+import { settledDaemonRestart } from '../lifecycle/daemon-restart-state'
+import * as host from '../../../startup/quit/host-shutdown-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
 import { existsSync } from 'node:fs'
@@ -70,12 +71,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       if (this.respawnAdoptionClosed || !this.respawnFn || !isDaemonGoneError(err)) {
         throw err
       }
-      if (!this.respawnPromise) {
-        this.respawnPromise = this.doRespawn().finally(() => {
-          this.respawnPromise = null
-        })
-      }
-      await this.respawnPromise
+      await this.respawnOnce()
       try {
         return await fn()
       } finally {
@@ -89,8 +85,23 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     if (this.writeRecoveryPromise || this.writeRecoveryAttempted) {
       return
     }
-    // Restart owns replacement while it waits for the old endpoint to retire.
-    if (this.respawnAdoptionClosed || !this.respawnFn || isDaemonRestartInFlight()) {
+    if (
+      this.respawnAdoptionClosed ||
+      !this.respawnFn ||
+      host.isHostShuttingDown() ||
+      host.isHostUninstallFenced()
+    ) {
+      return
+    }
+    // Successful restart clears the old sessions. Rollback must recover them without another write.
+    const pending = settledDaemonRestart() ?? host.pendingHostQuitVeto()
+    if (pending) {
+      this.writeRecoveryPromise = pending.then(() => {
+        this.writeRecoveryPromise = null
+        if (this.sessionsAwaitingDaemonRecovery.size > 0) {
+          this.recoverAfterEndpointLoss()
+        }
+      })
       return
     }
     this.writeRecoveryAttempted = true
@@ -189,15 +200,10 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
 
     // Replacement has no exit fanout; notify panes before their PTYs disappear.
     this.fanoutSyntheticExits(-1)
-    if (!this.respawnPromise) {
-      this.respawnPromise = this.doRespawn(
-        '[daemon] macOS system resolver unavailable - respawning daemon',
-        'unhealthy_resolver'
-      ).finally(() => {
-        this.respawnPromise = null
-      })
-    }
-    await this.respawnPromise
+    await this.respawnOnce(
+      '[daemon] macOS system resolver unavailable - respawning daemon',
+      'unhealthy_resolver'
+    )
   }
 
   /** Re-checks a stale daemon kept for its sessions until it drains (DaemonPtyPreservedHostLoss). */
@@ -247,15 +253,10 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
 
     this.fanoutSyntheticExits(-1)
-    if (!this.respawnPromise) {
-      this.respawnPromise = this.doRespawn(
-        '[daemon] Packaged daemon is stale - respawning from the current app bundle',
-        'stale_bundle'
-      ).finally(() => {
-        this.respawnPromise = null
-      })
-    }
-    await this.respawnPromise
+    await this.respawnOnce(
+      '[daemon] Packaged daemon is stale - respawning from the current app bundle',
+      'stale_bundle'
+    )
   }
 
   /** Replace a TCC-severed daemon only after its live sessions drain. */
@@ -287,15 +288,10 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
 
     this.fanoutSyntheticExits(-1)
-    if (!this.respawnPromise) {
-      this.respawnPromise = this.doRespawn(
-        '[daemon] macOS TCC attribution severed - respawning daemon under the current app binary',
-        'severed_tcc_attribution'
-      ).finally(() => {
-        this.respawnPromise = null
-      })
-    }
-    await this.respawnPromise
+    await this.respawnOnce(
+      '[daemon] macOS TCC attribution severed - respawning daemon under the current app binary',
+      'severed_tcc_attribution'
+    )
   }
 
   protected async getDaemonLiveSessionCount(): Promise<number | null> {
@@ -310,6 +306,12 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
 
   protected emitBackgroundStreamEvent(payload: PtyBackgroundStreamEvent): void {
     emitPtyListeners(this.backgroundStreamListeners, (listener) => listener(payload))
+  }
+
+  private respawnOnce(message?: string, reason?: DaemonRespawnReason): Promise<void> {
+    return (this.respawnPromise ??= this.doRespawn(message, reason).finally(() => {
+      this.respawnPromise = null
+    }))
   }
 
   protected async doRespawn(

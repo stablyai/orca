@@ -68,6 +68,7 @@ export function mergeOrcaUninstallStepResult(
     case 'agent-hooks':
       return {
         ...previous,
+        otherOrcaBuildName: next.otherOrcaBuildName ?? previous.otherOrcaBuildName,
         agents: mergeById(previous.agents, next.agents, agentId, only),
         hookScripts:
           previous.hookScripts?.state === 'kept-shared' ? next.hookScripts : previous.hookScripts
@@ -80,7 +81,11 @@ export function mergeOrcaUninstallStepResult(
         backgroundService: mergeSimple(previous.backgroundService, next.backgroundService)
       }
     case 'hook-scripts':
-      return { ...previous, hookScripts: mergeSimple(previous.hookScripts, next.hookScripts) }
+      return {
+        ...previous,
+        otherOrcaBuildName: next.otherOrcaBuildName ?? previous.otherOrcaBuildName,
+        hookScripts: mergeSimple(previous.hookScripts, next.hookScripts)
+      }
     case 'ssh-hosts':
       return { ...previous, hosts: mergeById(previous.hosts, next.hosts, hostId, only) }
     case 'terminal-daemon':

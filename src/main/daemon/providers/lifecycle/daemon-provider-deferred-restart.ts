@@ -16,10 +16,15 @@ import {
 } from '../../../provider-relay/provider-relay-channel'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
+  getDaemonSpawner,
   startDeferredDaemonForManualRestart,
   waitForDrainingDaemonInits
 } from './daemon-provider-state'
 import type { RestartDaemonResult } from './daemon-restart-state'
+import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
+import { hasPendingElevatedTerminalRestart } from '../../../windows/windows-terminal-restart-request'
+import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { getCurrentDaemonAdapter } from './daemon-provider-routing'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && providerRelayChannelBound(client)) {
@@ -55,9 +60,16 @@ export async function cleanupCurrentProtocolRelayDaemon(
   return relayCleanup?.killedRelayCount ?? 0
 }
 
+export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): string {
+  if (!handle?.launchNonce || handle.adopted || handle.mode) {
+    throw new Error('Terminal daemon restart failed to launch a fresh daemon')
+  }
+  return handle.launchNonce
+}
+
 export async function restartDeferredOrRetryableDaemon(
   isRestartCanceled: () => boolean
-): Promise<RestartDaemonResult> {
+): Promise<RestartDaemonResult & { restartAdopted?: true }> {
   // Never drain fallback PTYs or launch a second daemon while a timed-out/aborted launcher is still running.
   if (!(await waitForDrainingDaemonInits())) {
     throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
@@ -90,5 +102,18 @@ export async function restartDeferredOrRetryableDaemon(
   if (!provider) {
     throw new Error('Failed to start terminal daemon')
   }
-  return { killedCount: fallbackKilledCount + killedRelayCount }
+  const killedCount = fallbackKilledCount + killedRelayCount
+  const handle = getDaemonSpawner()?.getHandle() ?? null
+  // The administrator request also covers an incumbent adopted during deferred startup.
+  if (hasPendingElevatedTerminalRestart() && handle?.adopted) {
+    return { killedCount, restartAdopted: true }
+  }
+  if (provider instanceof DegradedDaemonPtyProvider) {
+    throw new Error('The terminal daemon is still in degraded mode')
+  }
+  await getCurrentDaemonAdapter(provider).assertRestartHealth(requireFreshDaemonLaunch(handle))
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
+  return { killedCount }
 }

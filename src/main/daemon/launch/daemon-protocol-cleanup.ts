@@ -68,7 +68,7 @@ export async function cleanupDaemonForProtocol(
   expectedOwner?: number | DaemonEndpointIdentity,
   options?: {
     isCanceled?: () => boolean
-    onShutdownConfirmed?: () => void
+    waitForProcessExit?: boolean
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
@@ -207,7 +207,6 @@ export async function cleanupDaemonForProtocol(
           throw error
         }
       }
-      options?.onShutdownConfirmed?.()
     }
   } catch (error) {
     if (didRequestShutdown || options?.isCanceled?.()) {
@@ -257,24 +256,25 @@ export async function cleanupDaemonForProtocol(
     return { cleaned: provenExited, killedCount: 0 }
   }
 
-  if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-    if (idleOnly) {
-      if (
-        !(await waitForDaemonEndpointAndProcessDead(
-          socketPath,
-          pidPath,
-          observedPid,
-          DAEMON_SELF_SHUTDOWN_WAIT_MS,
-          // Out-of-process daemons must confirm PID exit so disposeResources()/Rust host teardown cannot race replacement.
-          { acceptUnlinkedAfterRetire: observedPid === process.pid }
-        ))
-      ) {
+  if (
+    didRequestShutdown &&
+    (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION || options?.waitForProcessExit)
+  ) {
+    const exited =
+      idleOnly || options?.waitForProcessExit
+        ? await waitForDaemonEndpointAndProcessDead(
+            socketPath,
+            pidPath,
+            observedPid,
+            DAEMON_SELF_SHUTDOWN_WAIT_MS,
+            // An in-process daemon retires without exiting its host.
+            { acceptUnlinkedAfterRetire: observedPid === process.pid }
+          )
+        : await waitForDaemonEndpointExit(socketPath)
+    if (!exited) {
+      if (idleOnly) {
         return { cleaned: false, killedCount: 0 }
       }
-      return { cleaned: true, killedCount, killedRelayCount }
-    }
-    if (!(await waitForDaemonEndpointExit(socketPath))) {
-      // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
       throw new Error('Timed out waiting for daemon self-shutdown')
     }
     return { cleaned: true, killedCount, killedRelayCount }

@@ -40,6 +40,8 @@ export type DaemonProcessHandle = {
   mode?: 'degraded-new-pty-fallback'
   /** Fresh terminals stay off this daemon until a new incarnation replaces it. */
   quarantine?: 'host-image-severed'
+  /** Only a fresh child can inherit the launching desktop's elevated token. */
+  launchNonce?: string
   adopted?: true
   releaseAdoptionLease?: () => void
   shutdown(): Promise<void>

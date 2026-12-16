@@ -284,17 +284,22 @@ async function runSshHosts(
 
 /** Runs one step and returns the whole plan with that step's entries updated. */
 export async function runOrcaUninstallStep(
-  plan: OrcaUninstallPlan,
+  approved: OrcaUninstallPlan,
   step: OrcaUninstallStep,
   host: OrcaUninstallHost,
   only?: readonly string[]
 ): Promise<OrcaUninstallPlan> {
+  // A retry may discover a sibling build, but it cannot expand the approved removals.
+  const plan = {
+    ...approved,
+    otherOrcaBuildName: host.identity.otherOrcaBuildName ?? approved.otherOrcaBuildName
+  }
   const filter = only && only.length > 0 ? new Set(only) : null
   switch (step) {
     case 'agent-hooks': {
       const updated = { ...plan, agents: await runAgentHooks(plan, host, filter) }
       // A retry can release the last reference even if Settings has already closed.
-      if (plan.hookScripts?.state === 'kept-shared' && !plan.otherOrcaBuildName) {
+      if (plan.hookScripts?.state === 'kept-shared') {
         updated.hookScripts = await runHookScripts(updated, host)
       }
       return updated

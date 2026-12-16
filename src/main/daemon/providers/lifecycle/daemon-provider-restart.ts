@@ -2,6 +2,7 @@ import {
   clearElevatedTerminalRestart,
   hasPendingElevatedTerminalRestart
 } from '../../../windows/windows-terminal-restart-request'
+import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
@@ -42,6 +43,7 @@ import {
 import {
   cleanupCurrentProtocolRelayDaemon,
   endProviderRelaysOfStoppedHost,
+  requireFreshDaemonLaunch,
   restartDeferredOrRetryableDaemon
 } from './daemon-provider-deferred-restart'
 import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
@@ -99,12 +101,22 @@ async function runRestartDaemon(
     getDaemonLifecycleEpoch() !== startLifecycleEpoch ||
     getFullDaemonShutdownSeq() !== startShutdownSeq ||
     isHostStoppingOrShuttingDown()
+  const assertActive = (): void => {
+    if (isRestartCanceled()) {
+      throw new Error('Daemon restart canceled during shutdown')
+    }
+  }
+  if (
+    expectedDaemonPid === undefined &&
+    hasPendingElevatedTerminalRestart() &&
+    (await getWindowsAdministratorStatus()) !== true
+  ) {
+    throw new Error('Could not verify administrator privileges for terminal restart')
+  }
   if (!getDaemonProvider()) {
     await getInFlightDaemonProviderInit()
   }
-  if (isRestartCanceled()) {
-    throw new Error('Daemon restart canceled during shutdown')
-  }
+  assertActive()
   let deferredKills = 0
   if (
     !getDaemonProvider() &&
@@ -112,8 +124,7 @@ async function runRestartDaemon(
     canStartDeferredDaemonForManualRestart()
   ) {
     const result = await restartDeferredOrRetryableDaemon(isRestartCanceled)
-    // Only a fresh launch inherits the elevated token. Restart any adopted host here.
-    if (!hasPendingElevatedTerminalRestart() || !getDaemonSpawner()?.getHandle()?.adopted) {
+    if (!result.restartAdopted) {
       return result
     }
     deferredKills = result.killedCount
@@ -137,9 +148,7 @@ async function runRestartDaemon(
     // Verify the target before teardown so a replacement daemon's terminals survive.
     await assertDaemonEndpointOwner(runtimeDir, expectedDaemonPid, endpointMayBeGone)
   }
-  if (isRestartCanceled()) {
-    throw new Error('Daemon restart canceled during shutdown')
-  }
+  assertActive()
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const currentOnly = getCurrentDaemonAdapter(currentAdapter)
@@ -147,9 +156,7 @@ async function runRestartDaemon(
     currentAdapter instanceof DegradedDaemonPtyProvider
       ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
       : 0
-  if (isRestartCanceled()) {
-    throw new Error('Daemon restart canceled during shutdown')
-  }
+  assertActive()
   const currentDaemonSessionIds =
     currentAdapter instanceof DegradedDaemonPtyProvider
       ? currentAdapter.getSessionIdsRoutedTo('current-daemon')
@@ -175,11 +182,6 @@ async function runRestartDaemon(
   let newCurrent: DaemonPtyAdapter | undefined
   let newProvider: DaemonProvider | undefined
   let committed = false
-  const assertActive = (): void => {
-    if (isRestartCanceled()) {
-      throw new Error('Daemon restart canceled during shutdown')
-    }
-  }
   try {
     const primaryRelayHost = getProviderRelayHostClient()
     assertActive()
@@ -205,6 +207,7 @@ async function runRestartDaemon(
     const info = await currentSpawner.ensureRunning()
     launched = true
     assertActive()
+    const launchNonce = requireFreshDaemonLaunch(currentSpawner.getHandle())
     newCurrent = new DaemonPtyAdapter({
       socketPath: info.socketPath,
       tokenPath: info.tokenPath,
@@ -239,6 +242,7 @@ async function runRestartDaemon(
     if (newProvider instanceof DaemonPtyRouter) {
       await newProvider.discoverLegacySessions()
     }
+    await newCurrent.assertRestartHealth(launchNonce)
     assertActive()
     // Keep the original provider and its listeners intact through every vetoable await.
     endCurrentSessions()
