@@ -133,7 +133,7 @@ describe('worktree.ps rows after a fallback read or clear', () => {
 describe('worktree.ps rows with no desktop window', () => {
   function windowlessRow(
     state: RuntimeWorktreeAgentSource['state'],
-    marks: { read?: number; cleared?: number } | null,
+    marks: { read?: number; cleared?: number; manual?: number } | null,
     extra: Partial<RuntimeWorktreeAgentSource> = {}
   ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields row attachment reads.
@@ -160,8 +160,11 @@ describe('worktree.ps rows with no desktop window', () => {
       orchestrationByPaneKey: null,
       getSummary: () => summary,
       agentList: null,
-      readMarks: marks && (marks.read === undefined ? {} : { [PANE]: marks.read }),
-      clearMarks: marks && (marks.cleared === undefined ? {} : { [PANE]: marks.cleared })
+      hostMarks: marks && {
+        acknowledgedAgentsByPaneKey: marks.read === undefined ? {} : { [PANE]: marks.read },
+        activityClearedAtByPaneKey: marks.cleared === undefined ? {} : { [PANE]: marks.cleared },
+        manuallyUnreadTurnsByPaneKey: marks.manual === undefined ? {} : { [PANE]: marks.manual }
+      }
     })
     const row = summary.agents?.[0]
     return { unread: row?.unread, clearable: row?.clearable, cleared: row?.cleared }
@@ -170,6 +173,12 @@ describe('worktree.ps rows with no desktop window', () => {
   it('reads unread from the read cutoff, so dropping it marks the turn unread again', () => {
     expect(windowlessRow('done', { read: 900 }).unread).toBe(false)
     expect(windowlessRow('done', {}).unread).toBe(true)
+  })
+
+  it('reads a manual unread of the current turn, a working one included, until the turn moves on', () => {
+    expect(windowlessRow('working', { manual: 900 }).unread).toBe(true)
+    expect(windowlessRow('done', { read: 950, manual: 900 }).unread).toBe(true)
+    expect(windowlessRow('done', { read: 950, manual: 800 }).unread).toBe(false)
   })
 
   it('claims nothing without the host marks (a window, or a teammate)', () => {

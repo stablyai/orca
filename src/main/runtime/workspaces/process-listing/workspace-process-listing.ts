@@ -134,8 +134,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
       agentList: this.readAgentListPublication(),
       agentListFallbacks: this.readAgentListFallbacks(),
-      readMarks: hostReadMarks ? this.readWindowlessReadMarks() : null,
-      clearMarks: hostReadMarks ? this.readWindowlessClearMarks() : null
+      hostMarks: hostReadMarks ? this.readWindowlessMarks() : null
     })
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).

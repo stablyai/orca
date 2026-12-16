@@ -1,4 +1,5 @@
 import { isAgentTurnUnread } from '../../../../shared/agent-status/presentation/agent-turn-unread'
+import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import {
   isFreshNonDoneAgentStatus,
   isAgentStatusFresh
@@ -114,10 +115,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
   agentList?: AgentListPublication | null
   /** Reads and clears the host took without the window, by pane, newer than its verdicts. */
   agentListFallbacks?: ReadonlyMap<string, AgentListFallbackMarks>
-  /** The host's read marks, given only when there is no `agentList`. */
-  readMarks?: Readonly<Record<string, number>> | null
-  /** The host's Clear cutoffs, given only when there is no `agentList`. */
-  clearMarks?: Readonly<Record<string, number>> | null
+  /** The host's own activity marks, given only when there is no `agentList` and only to the owner. */
+  hostMarks?: ActivityMarks | null
 }): void {
   const { rowSources } = args
   const now = Date.now()
@@ -180,13 +179,17 @@ export function attachRuntimeWorktreeAgentRows(args: {
     }
     // A session-boundary idle keeps the turn it displaced, so a fresh session reads as nothing new.
     const turn = { state: row.state, stateStartedAt: source.attentionTurnAt ?? row.stateStartedAt }
-    if (args.readMarks) {
-      row.unread = isAgentTurnUnread(turn, args.readMarks[row.paneKey])
+    const marks = args.hostMarks
+    if (marks) {
+      // A manual unread holds the turn it marked, as the window's own Mark as unread does.
+      row.unread =
+        isAgentTurnUnread(turn, marks.acknowledgedAgentsByPaneKey[row.paneKey]) ||
+        marks.manuallyUnreadTurnsByPaneKey[row.paneKey] === turn.stateStartedAt
     }
     // As the window clears: only a settled turn, hidden until a newer turn passes the cutoff.
-    if (args.clearMarks && row.state === 'done') {
+    if (marks && row.state === 'done') {
       row.clearable = true
-      if (!isAgentTurnUnread(turn, args.clearMarks[row.paneKey])) {
+      if (!isAgentTurnUnread(turn, marks.activityClearedAtByPaneKey[row.paneKey])) {
         row.cleared = true
       }
     }

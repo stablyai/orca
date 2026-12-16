@@ -16,12 +16,17 @@ import {
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
 import { teammateActivityMarkRegistry } from '../../../client/activity-marks/teammate-activity-marks'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
+import { ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import type {
   ActivityMarkPatch,
   ActivityMarks
 } from '../../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import type { AgentPaneActivityChange } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import {
+  agentAttentionTurnAt,
+  type AgentAttentionTurn
+} from '../../../../../shared/agent-status/presentation/agent-turn-unread'
 
 function requireActivityMarks(runtime: { requireStore: () => RuntimeStore }) {
   const registry = activityMarkRegistryForStore(runtime.requireStore())
@@ -119,11 +124,47 @@ function windowlessReadPatch(
   return { acknowledgedAgentsByPaneKey: acknowledged, manuallyUnreadTurnsByPaneKey: unread }
 }
 
-/** A window's unread: drop the read cutoff, so the pane's latest settled turn reads unread again. */
-function windowlessUnreadPatch(paneKeys: readonly string[]): ActivityMarkPatch {
-  return {
-    acknowledgedAgentsByPaneKey: Object.fromEntries(paneKeys.map((key) => [key, null]))
+/**
+ * A window's unread: drop the read cutoff and hold the pane's current turn as manually unread, so a client
+ * showing the pane doesn't read it straight back and a working turn reads unread too. A read that landed
+ * after the request stays.
+ */
+function windowlessUnreadPatch(
+  paneKeys: readonly string[],
+  requestedAt: number,
+  marks: ActivityMarks,
+  turnOf: (paneKey: string) => number | undefined
+): ActivityMarkPatch {
+  const acknowledged: Record<string, null> = {}
+  const unread: Record<string, number> = {}
+  for (const key of paneKeys) {
+    if ((marks.acknowledgedAgentsByPaneKey[key] ?? 0) > requestedAt) {
+      continue
+    }
+    acknowledged[key] = null
+    const turn = turnOf(key)
+    if (turn !== undefined && turn > 0) {
+      unread[key] = turn
+    }
   }
+  return { acknowledgedAgentsByPaneKey: acknowledged, manuallyUnreadTurnsByPaneKey: unread }
+}
+
+/** Each pane's current turn, as worktree.ps rows compare it. */
+function agentTurnsOf(
+  runtime: {
+    readAgentStatusOfPanes: (
+      paneKeys: readonly string[]
+    ) => (AgentAttentionTurn & { paneKey: string })[]
+  },
+  paneKeys: readonly string[]
+): (paneKey: string) => number | undefined {
+  const turns = new Map(
+    runtime
+      .readAgentStatusOfPanes(paneKeys)
+      .map((status) => [status.paneKey, agentAttentionTurnAt(status)] as const)
+  )
+  return (paneKey) => turns.get(paneKey)
 }
 
 // Desktop Agents-list read and clear for paired clients; the next worktree.ps already reflects them.
@@ -149,9 +190,15 @@ export const AGENT_ACTIVITY_METHODS = [
               Math.min(params.upToTimestamp ?? requestedAt, requestedAt),
               marks
             )
-          : // Only while worktree.ps reads the host's marks: a published verdict would keep the pane read.
-            context.runtime.readWindowlessReadMarks() !== null
-            ? windowlessUnreadPatch(params.paneKeys)
+          : // Only while the owner's worktree.ps reads the host's marks: a published verdict would keep the
+            // pane read, and a teammate's rows carry no read state to show it.
+            ownsHostReadMarks(context.callerScope) && context.runtime.readWindowlessMarks() !== null
+            ? windowlessUnreadPatch(
+                params.paneKeys,
+                requestedAt,
+                marks,
+                agentTurnsOf(context.runtime, params.paneKeys)
+              )
             : null
       )
       return { applied: true }
