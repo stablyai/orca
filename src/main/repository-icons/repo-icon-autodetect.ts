@@ -15,7 +15,7 @@ import {
   resolveGitRouteForHost
 } from '../providers/execution-host-provider-dispatch'
 import { detectGitRemoteIdentity } from '../workspaces/catalog/repo-git-remote-identity'
-import { detectLocalImageIcon } from './repo-icon-file-detection'
+import { detectRepoFileIcon } from './repo-icon-file-detection'
 import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
 
 const WEBSITE_HOSTS_TO_SKIP = new Set([
@@ -95,21 +95,22 @@ export async function detectGitHubAvatarIcon(
   }
 }
 
-async function detectRepoLocalIcon(repoPath: string, executionHostId: ExecutionHostId) {
+async function detectRepoLocalIcon(
+  repoPath: string,
+  executionHostId: ExecutionHostId
+): Promise<RepoIcon | undefined> {
   try {
-    // Remote paths must never resolve to this machine's files.
-    if (resolveFilesystemRouteForHost(executionHostId).kind === 'local') {
-      const { icon, blocked } = await detectLocalImageIcon(repoPath)
-      // A rejected file must not turn a local image into a third-party request.
-      if (icon || blocked) {
-        return { icon, blocked }
-      }
-      return { icon: await detectLocalPackageHomepageIcon(repoPath), blocked: false }
+    const route = resolveFilesystemRouteForHost(executionHostId)
+    const fileIcon = await detectRepoFileIcon(repoPath, route)
+    if (fileIcon) {
+      return fileIcon
     }
+    return (
+      (route.kind === 'local' ? await detectLocalPackageHomepageIcon(repoPath) : null) ?? undefined
+    )
   } catch {
-    return { icon: null, blocked: true }
+    return undefined
   }
-  return { icon: null, blocked: false }
 }
 
 export async function detectRepoIcon({
@@ -123,11 +124,12 @@ export async function detectRepoIcon({
   executionHostId: ExecutionHostId
   upstream?: GitHubRepositoryIdentity | null
 }): Promise<RepoIcon | undefined> {
-  const { icon, blocked } = await detectRepoLocalIcon(repoPath, executionHostId)
-  if (icon || blocked || kind !== 'git') {
-    return icon ?? undefined
-  }
-  return (await detectGitHubAvatarIcon(repoPath, executionHostId, upstream)) ?? undefined
+  return (
+    (await detectRepoLocalIcon(repoPath, executionHostId)) ??
+    (kind === 'git'
+      ? ((await detectGitHubAvatarIcon(repoPath, executionHostId, upstream)) ?? undefined)
+      : undefined)
+  )
 }
 
 export async function detectRepoLocalMetadata({
@@ -143,7 +145,7 @@ export async function detectRepoLocalMetadata({
     kind === 'git'
       ? await detectGitRemoteIdentity(repoPath, executionHostId, { hostGit: true })
       : null
-  const { icon: repoIcon } = await detectRepoLocalIcon(repoPath, executionHostId)
+  const repoIcon = await detectRepoLocalIcon(repoPath, executionHostId)
   return {
     ...(repoIcon ? { repoIcon } : {}),
     ...(gitRemoteIdentity ? { gitRemoteIdentity } : {})

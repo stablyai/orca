@@ -13,7 +13,8 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoDialableSshTargetId,
   getRepoExecutionHostId,
-  getRepoRoutingConnectionId
+  getRepoRoutingConnectionId,
+  LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
@@ -65,13 +66,15 @@ export class RuntimeNestedRepoImport {
       { createNestedProjectGroupResolver, resolveNestedRepoSelection },
       { createNestedRepoImportTargetResolver },
       { inspectGitRepoAccessAsync },
-      { detectNestedRepoMetadata, applyNestedRepoIconRepair }
+      { detectRepoLocalMetadata },
+      { NestedRepoIconRepairs }
     ] = await Promise.all([
       import('../../project-groups/nested-repo-discovery'),
       import('../../project-groups/nested-repo-import'),
       import('../../project-groups/nested-repo-import-target'),
       import('../../git/repositories/discovery/repo-detection'),
-      import('../../project-groups/nested-repo-metadata')
+      import('../../repository-icons/repo-icon-autodetect'),
+      import('../../project-groups/nested-repo-icon-repairs')
     ])
     const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
@@ -120,6 +123,7 @@ export class RuntimeNestedRepoImport {
       })
     )
     const importedProjectIdsByRepoPath = new Map<string, string>()
+    const iconRepairs = new NestedRepoIconRepairs('runtime')
     const importTargetResolver = createNestedRepoImportTargetResolver()
     for (const repoPath of selection.selectedPaths) {
       try {
@@ -167,19 +171,22 @@ export class RuntimeNestedRepoImport {
                   normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
           )
         const group = groupResolver.getGroupForRepo(repoPath)
-        const metadata = await detectNestedRepoMetadata(
-          importRepoPath,
-          canonicalRoot,
-          findExisting(),
-          'runtime'
-        )
+        // This host scanned the folder; runtime: is the paired-client address, not another machine.
+        const detected = findExisting()
+          ? null
+          : await detectRepoLocalMetadata({
+              repoPath: importRepoPath,
+              kind: 'git',
+              executionHostId: LOCAL_EXECUTION_HOST_ID
+            })
+        // Re-read after detection: a concurrent add of the same folder can finish meanwhile.
         const existing = findExisting()
-        applyNestedRepoIconRepair(store, existing, metadata)
         if (existing) {
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
             store.moveProjectToGroup(existing, group.id)
           }
+          iconRepairs.consider(existing, canonicalRoot)
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
           results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
           continue
@@ -189,7 +196,7 @@ export class RuntimeNestedRepoImport {
           path: importRepoPath,
           displayName: getRepoName(importRepoPath),
           badgeColor: DEFAULT_REPO_BADGE_COLOR,
-          ...metadata.detected,
+          ...detected,
           addedAt: Date.now(),
           kind: 'git',
           externalWorktreeVisibilityLegacy: false,
@@ -229,6 +236,7 @@ export class RuntimeNestedRepoImport {
       }
     }
     this.deps.notifyReposChanged()
+    iconRepairs.start(store, () => this.deps.notifyReposChanged())
     const rootGroup = groupResolver.getRootGroup()
     return {
       ...(rootGroup && importedCount + alreadyKnownCount > 0 ? { group: rootGroup } : {}),
