@@ -54,7 +54,7 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
-import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
+import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 // Local browser pages and the Space window have no event source on paired web clients.
@@ -153,7 +153,7 @@ function App(): React.JSX.Element {
       <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <ManagedSignInGate />
+          <ManagedSignInGateHost />
         ) : (
           <>
             <ConfirmationDialogProvider>

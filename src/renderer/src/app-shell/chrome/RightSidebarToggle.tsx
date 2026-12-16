@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -33,6 +34,8 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
         <button
           className="sidebar-toggle relative mr-2"
           onClick={toggleRightSidebar}
+          onPointerEnter={RightSidebar.preload}
+          onFocus={RightSidebar.preload}
           {...keepPaneFocusPressProps}
           aria-label={needsYouLabel ?? t('auto.App.9e0b441a91', 'Toggle right sidebar')}
         >

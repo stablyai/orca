@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
@@ -7,12 +8,20 @@ import {
   botNeedChat,
   botWorkerChatMap
 } from '../../../../shared/bots/bot-group-items-scope'
-import { botItemsByDispatch, botItemsNeedingOwner } from '../../../../shared/bots/bot-item-groups'
+import {
+  botItemsByDispatch,
+  botItemsClosedInTimeOrder,
+  botItemsNeedingOwner
+} from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
 import { botAutomationCardRows, botNextRun } from './bot-automation-card'
-import type { BotItemsShownList, BotItemsShownReadState } from './items/use-bot-items-shown-list'
+import type {
+  BotItemsClosedPage,
+  BotItemsShownList,
+  BotItemsShownReadState
+} from './items/use-bot-items-shown-list'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
@@ -140,4 +149,95 @@ export function useScopedMemberNow(
     }),
     [needs, needChats, stoppedForSignIn, needsYou, working, nextAt, chatReady, state, retry]
   )
+}
+
+type GroupClosedMemberRead = {
+  bot: Bot
+  list: Pick<BotItemsShownList, 'closedEndAt' | 'closedEnded' | 'items' | 'loadMoreClosed'>
+}
+
+export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
+  shownReads: readonly T[],
+  members: readonly Bot[],
+  botByUid: ReadonlyMap<string, Bot>,
+  memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
+): {
+  loadMoreClosed: (() => Promise<BotItemsClosedPage>) | null
+  botOfUid: (uid: string) => Bot | null
+} {
+  // Whose each paged item is, before its member's read reports it: pruned once incorporated into botByUid.
+  const pagedOwners = useRef(new Map<string, Bot>())
+  const memberKeys = useMemo(() => new Set(members.map(botRefKey)), [members])
+  const memberKeysRef = useRef(memberKeys)
+  const loadMoreClosed = useMemo(() => {
+    if (!shownReads.some((read) => read.list.loadMoreClosed)) {
+      return null
+    }
+    return async (): Promise<BotItemsClosedPage> => {
+      const settled = await Promise.allSettled(
+        shownReads.map(async (read) => {
+          const closed = memberClosed(read)
+          if (!read.list.loadMoreClosed) {
+            return { ...closed, bot: read.bot, fetched: null }
+          }
+          const page = await read.list.loadMoreClosed()
+          return {
+            closed: [...closed.closed, ...page.items],
+            more: page.more,
+            endAt: null,
+            bot: read.bot,
+            fetched: page.items
+          }
+        })
+      )
+      // Fail if any still-present member failed (without committing partial ownership); ignore departed members.
+      const activePages: {
+        closed: BotItem[]
+        more: boolean
+        endAt: number | null
+        bot: Bot
+        fetched: readonly BotItem[] | null
+      }[] = []
+      for (let i = 0; i < settled.length; i += 1) {
+        const read = shownReads[i]!
+        const outcome = settled[i]!
+        if (!memberKeysRef.current.has(botRefKey(read.bot))) {
+          continue
+        }
+        if (outcome.status === 'rejected') {
+          throw outcome.reason
+        }
+        activePages.push(outcome.value)
+      }
+      for (const page of activePages) {
+        page.fetched?.forEach((item) => pagedOwners.current.set(item.uid, page.bot))
+      }
+      return {
+        items: botItemsClosedInTimeOrder(activePages),
+        more: activePages.some((member) => member.more)
+      }
+    }
+  }, [shownReads, memberClosed])
+  useEffect(() => {
+    memberKeysRef.current = memberKeys
+    for (const [uid, owner] of pagedOwners.current) {
+      if (botByUid.has(uid) || !memberKeys.has(botRefKey(owner))) {
+        pagedOwners.current.delete(uid)
+      }
+    }
+  }, [botByUid, memberKeys])
+  useEffect(() => {
+    const owners = pagedOwners.current
+    return () => {
+      memberKeysRef.current = new Set()
+      owners.clear()
+    }
+  }, [])
+  return {
+    loadMoreClosed,
+    botOfUid: (uid) => {
+      const paged = pagedOwners.current.get(uid)
+      return botByUid.get(uid) ?? (paged && memberKeys.has(botRefKey(paged)) ? paged : null)
+    }
+  }
 }

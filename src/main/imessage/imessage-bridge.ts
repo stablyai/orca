@@ -11,7 +11,9 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import {
   deliverLocalMessage,
-  localSenderRole
+  localTurnAwayNotice,
+  localSenderRole,
+  takeLocalNotice
 } from '../external-conversations/local-connector-admission'
 import {
   drainLocalReplies,
@@ -78,14 +80,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let active = true
   let pending: ReturnType<typeof choice> = null
   const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
-  const current = () => {
+  const pausedNoticeAt = new Map<string, number>()
+  const bound = () => {
     const bot = deps.bot()
-    if (!active || seam.signal.aborted || !bot || bot.id !== botId || bot.paused) {
-      return
-    }
-    return bot
+    return active && !seam.signal.aborted && bot?.id === botId ? bot : undefined
   }
-  const signature = () => (dedicated ? '' : `[${current()?.name ?? 'Scout'}]`)
+  const current = () => {
+    const bot = bound()
+    return bot?.paused ? undefined : bot
+  }
+  const signature = () => (dedicated ? '' : `[${bound()?.name ?? 'Scout'}]`)
   const same = (c: { source: string; externalId: string }) =>
     c.source === key.source && c.externalId === key.externalId
   const watch: ConversationWatchListener = (event) => {
@@ -113,17 +117,21 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       pending = choice(item.prompt)
     }
   }
-  const release = seam.watch(deps.host(), watch)
+  // A local bridge: it routes prompts by who raised them (asLocalBridge).
+  const release = seam.watch({ ...deps.host(), localBridge: true }, watch)
   const post = async (request: string | undefined, id: string, body: string) => {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
     }
+    return reply(request, id, body)
+  }
+  const reply = async (request: string | undefined, id: string, body: string) => {
     const clean = body.replace(/(?!\t|\r|\n)\p{Cc}/gu, '')
     const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
   async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
-    const bot = current()
+    const bot = bound()
     if (!bot) {
       return
     }
@@ -138,24 +146,34 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const host = deps.host()
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
-    if (control) {
-      const p = pending
-      if (
-        p &&
-        p.code === control[2].toUpperCase() &&
-        p.expires > now() &&
-        row.created >= p.expires - 300_000
-      ) {
+    const open =
+      pending && pending.expires > now() && row.created >= pending.expires - 300_000
+        ? pending
+        : null
+    if (bot.paused) {
+      // Dropped, as Slack drops a paused bot's messages, even when the notice fails; a notice the
+      // send limit held back goes with the next message instead.
+      if (takeLocalNotice(pausedNoticeAt, 'paused', now())) {
+        const notice = localTurnAwayNotice(bot, 'owner')!
+        const sent = await reply(row.key, `paused:${row.key}`, notice).catch((error: unknown) => {
+          console.warn('[imessage] paused notice failed', error)
+        })
+        if (sent === 'deferred') {
+          pausedNoticeAt.delete('paused')
+        }
+      }
+    } else if (control) {
+      if (open && open.code === control[2].toUpperCase()) {
         const result = await seam.answer(
           host,
           key,
-          p.prompt.promptId,
-          p.prompt.options[Number(control[1]) - 1].id
+          open.prompt.promptId,
+          open.prompt.options[Number(control[1]) - 1].id
         )
         if (result.outcome === 'refused') {
           return 'retry'
         }
-        if (pending === p) {
+        if (pending === open) {
           pending = null
         }
       }
@@ -163,7 +181,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
-    } else if (!/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+    } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
       const asker = {
         userId: generation,
         role: 'owner' as const,
@@ -213,12 +231,12 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const journal = deps.journal()
     if (journal) {
       while (pendingReports.length > 0) {
-        try {
-          await enqueueLocalTurnReply(journal, account, pendingReports[0]!)
-          pendingReports.shift()
-        } catch {
+        if (
+          !(await enqueueLocalTurnReply(journal, account, pendingReports[0]!).catch(() => false))
+        ) {
           break
         }
+        pendingReports.shift()
       }
     }
     const chat = seam.linkedChat(key, botId)
@@ -246,7 +264,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!current() || !same(row.conversation)) {
         return false
       }
-      const text = localReplyText(row.fill)
+      const text = localReplyText(row.fill, current()?.name)
       if (text === null) {
         return true
       }
@@ -269,7 +287,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       await call({ kind: 'disconnect', generation })
     },
     async poll() {
-      if (!current()) {
+      if (!bound()) {
         return
       }
       const { rows } = await call({ kind: 'scan', generation, signature: signature() })

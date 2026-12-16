@@ -3,6 +3,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
+import { warnPullAutostashConflict } from './git-pull-autostash-warning'
 import { beginRemoteMutationUpstreamRefresh } from '@/components/right-sidebar/source-control/sync/git-status-refresh-ordering'
 import { localizedDivergedTwinsNextStep } from '@/components/right-sidebar/source-control/review/source-control-primary-action'
 import { translate } from '@/i18n/i18n'
@@ -33,9 +34,10 @@ export function createGitRemoteSync(
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
       const endRemoteOperation = get().beginRemoteOperation('sync', worktreeId)
       let inPushStage = false
+      let autostashConflict = false
       try {
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
-        await fetchRuntimeGit(context, pushTarget)
+        await fetchRuntimeGit(context, pushTarget, true)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
         const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
         if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
@@ -48,7 +50,8 @@ export function createGitRemoteSync(
               : undefined
           )
         }
-        await pullRuntimeGit(context, pushTarget)
+        autostashConflict =
+          (await pullRuntimeGit(context, pushTarget, true)).autostashConflict === true
         // Skip a no-op push after a pure fast-forward; only ahead count is read here.
         const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget, {
           divergedProbeMode: 'fast'
@@ -64,6 +67,10 @@ export function createGitRemoteSync(
         throw inPushStage ? markSyncPushStageError(error) : error
       } finally {
         endRemoteOperation()
+        // The pull already landed, so a later push failure must not hide where the edits went.
+        if (autostashConflict) {
+          warnPullAutostashConflict()
+        }
       }
       void refreshUpstreamAfterRemoteMutation(get, {
         runtimeTarget,

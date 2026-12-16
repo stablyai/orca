@@ -1,3 +1,5 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import { resizeNativePty } from '../../pty/resize-native-pty'
 import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import type * as pty from 'node-pty'
@@ -39,8 +41,11 @@ export function writeLocalPty(id: string, data: string): boolean {
   return true
 }
 
-export function resizeLocalPty(id: string, cols: number, rows: number): void {
-  ptyProcesses.get(id)?.resize(cols, rows)
+export function resizeLocalPty(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
+  const proc = ptyProcesses.get(id)
+  if (proc) {
+    resizeNativePty(proc, cols, rows, cell)
+  }
 }
 
 // Pausing master reads blocks flooding children on kernel writes instead of growing main-process buffers.
