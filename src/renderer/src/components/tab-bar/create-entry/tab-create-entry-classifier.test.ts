@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
 import { getWorkspaceFilePreviewPlan } from '@/lib/browser/documents/file-preview'
 import { useAppStore } from '@/store'
@@ -191,6 +191,17 @@ describe('tab create entry local dev hosts', () => {
         kind: 'host-url',
         address: addressBar.host + addressBar.pathname
       })
+    }
+  })
+
+  it('opens a .localhost or .local host with a path before the suffix parser loads', async () => {
+    vi.resetModules()
+    const urls = await import('./tab-create-entry-url-classification')
+    const { classifyTabEntryQuery: classify } = await import('./tab-create-entry-classifier')
+    expect(urls.isListedDomainParserLoaded()).toBe(false)
+    for (const input of ['my-app.localhost:3000/dashboard', 'raspberrypi.local/admin']) {
+      expect(urls.getHostClassificationReadiness(input), input).toBe('ready')
+      expect(classify(input, EMPTY_FILES).kind, input).toBe('host-url')
     }
   })
 })
