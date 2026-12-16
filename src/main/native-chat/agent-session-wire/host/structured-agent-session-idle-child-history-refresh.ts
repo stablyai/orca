@@ -34,6 +34,7 @@ export async function releaseStaleChild(
   const { deps, sessions, runtimeState, retireIdleChild, signal } = context
   const { child, journal, lastProviderTurnCommit: settlement } = session
   const id = record.sessionId
+  const adapter = deps.agents?.registration(record.provider)?.adapter
   if (
     !child ||
     !retireIdleChild ||
@@ -66,7 +67,9 @@ export async function releaseStaleChild(
       !unchanged() ||
       !quiet() ||
       child.phase !== 'ready' ||
-      deps.agents?.registration(record.provider)?.adapter.liveTurnId?.(id) ||
+      context.clientDelivery?.childWorkOpen(id) ||
+      adapter?.liveTurnId?.(id) ||
+      adapter?.holdsDispatch?.(id) ||
       child.heldSends?.()?.size ||
       session.lastProviderTurnCommit !== settlement ||
       (session.lastEndedChild && sameProviderChild(session.lastEndedChild, child))
@@ -87,6 +90,21 @@ export async function releaseStaleChild(
   if (!current()) {
     return null
   }
+  // Only reuse the preflight journal decision. The post-drain check always reads fresh.
+  const initialCheck = async (idle: () => boolean, read: () => Promise<boolean>) => {
+    const cached = settlement.journalIdle?.()
+    if (cached === false || !idle()) {
+      return false
+    }
+    if (cached === true) {
+      return true
+    }
+    const free = await read()
+    if (idle()) {
+      settlement.journalIdle = () => (unchanged() ? free : undefined)
+    }
+    return free
+  }
   const revalidate = await prove({
     record,
     journal,
@@ -101,8 +119,9 @@ export async function releaseStaleChild(
   })
   if (
     !revalidate ||
+    settlement.dispatchBlocked?.() ||
     !current() ||
-    !(await retireIdleChild(context.tasks, id, current, revalidate)) ||
+    !(await retireIdleChild(context.tasks, id, current, revalidate, initialCheck)) ||
     !quiet()
   ) {
     return null

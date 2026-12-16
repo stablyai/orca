@@ -6,7 +6,10 @@ import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-
 import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
-import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
+import {
+  isClaudeTranscriptErrorRow,
+  isClaudeTranscriptFinalReply
+} from './claude-transcript-turn-end'
 
 export async function proveClaudeExternalHistoryAdvance(
   input: StructuredAgentSessionExternalHistoryAdvanceInput & {
@@ -43,6 +46,7 @@ export async function proveClaudeExternalHistoryAdvance(
   // A late flush or a correction to the saved reply is not a new exchange.
   let prompt: Record<string, unknown> | undefined
   let reply: Record<string, unknown> | undefined
+  let failed = false
   let text: Record<string, unknown> | undefined
   for (let i = 0; i < tail.rows.length; i++) {
     const row = tail.rows[i]!
@@ -55,18 +59,21 @@ export async function proveClaudeExternalHistoryAdvance(
       continue
     }
     if (isClaudeTranscriptRootPrompt(row)) {
-      if (prompt && !reply) {
+      if (prompt && !reply && !failed) {
         return false
       }
+      failed = false
       prompt = isClaudeTaskNotificationTurnStart(row) ? undefined : row
       text = undefined
       reply = undefined
     } else if (row.type === 'assistant') {
+      failed = isClaudeTranscriptErrorRow(row)
       reply = isClaudeTranscriptFinalReply(row) ? row : undefined
       text = reply ?? (isClaudeTranscriptFinalReply(row, true) ? row : undefined)
     } else if (row.type === 'system' && row.subtype === 'turn_duration') {
       reply = text
     } else if (row.type === 'user') {
+      failed = false
       text = undefined
       reply = undefined
     }

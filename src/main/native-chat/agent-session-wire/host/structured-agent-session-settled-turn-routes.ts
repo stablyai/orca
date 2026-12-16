@@ -2,7 +2,10 @@ import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionHostDeps
+} from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 type SettledTurnsListener = (turnItemIds: readonly string[]) => void
@@ -14,7 +17,10 @@ export class StructuredAgentSessionSettledTurnRoutes {
     Set<{ journal: AgentSessionJournal; listener: SettledTurnsListener }>
   >()
 
-  constructor(private readonly logger: StructuredAgentSessionLogger) {}
+  constructor(
+    private readonly logger: StructuredAgentSessionLogger,
+    private readonly agents: () => StructuredAgentSessionHostDeps['agents']
+  ) {}
 
   observe = (
     sessionId: string,
@@ -45,7 +51,11 @@ export class StructuredAgentSessionSettledTurnRoutes {
     now: () => number
   ): void {
     const listeners = this.routes.get(sessionId)
-    const child = session?.child
+    const child =
+      session?.child &&
+      this.agents()?.registration(session.params.provider)?.adapter.proveExternalHistoryAdvance
+        ? session.child
+        : null
     if (!listeners?.size && !child) {
       return
     }

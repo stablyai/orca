@@ -64,6 +64,7 @@ export function buildAtRestAuthorityCheck(
 
 export type RefreshOpenAtRestHistoryContext = {
   tasks?: StructuredAgentSessionTaskQueue
+  clientDelivery?: { childWorkOpen: (id: string) => boolean }
   deps: Pick<StructuredAgentSessionConversationOpenDeps, 'store' | 'logger' | 'agents'>
   sessions: Map<string, StructuredAgentSessionHostSession>
   isStarting: (id: string) => boolean

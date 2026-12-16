@@ -145,14 +145,18 @@ export function createClaudeAtRestHistoryReconciler(options?: {
       try {
         signal.throwIfAborted()
         assertCurrent?.()
+        const advanceBoundary = advance
+          ? JSON.stringify([journal.cursor(), journal.physicalCursor()])
+          : undefined
         const probed = await cache.probe({
+          advanceBoundary,
           sessionId: record.sessionId,
           identityKey,
           signal,
           assertCurrent
         })
         if (
-          probed.kind === 'unchanged' ||
+          (probed.kind === 'unchanged' && probed.status !== 'advanced') ||
           probed.kind === 'cooldown' ||
           probed.kind === 'unavailable'
         ) {
@@ -160,7 +164,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         }
 
         let proof: AtRestHistoryFileProof
-        if (probed.kind === 'changed') {
+        if (probed.kind === 'changed' || probed.kind === 'unchanged') {
           proof = probed.proof
         } else {
           const resolved = await resolveAdmittedClaudeTranscriptPath(
@@ -190,6 +194,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           proof = statted.proof
         }
         if (
+          probed.kind !== 'unchanged' &&
           probed.previousCleanProof &&
           isAtRestHistoryProofRegressed(probed.previousCleanProof, proof)
         ) {
@@ -206,21 +211,26 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           return latest.kind === 'found' && isAtRestHistoryProofEqual(latest.proof, proof)
         }
         if (advance) {
-          const advanced = await proveClaudeExternalHistoryAdvance({
-            ...advance,
-            signal,
-            providerSessionId,
-            leafUuid,
-            proof,
-            maxBytes,
-            maxRecords,
-            validateTail
-          })
+          const advanced =
+            probed.kind === 'unchanged' ||
+            (await proveClaudeExternalHistoryAdvance({
+              ...advance,
+              signal,
+              providerSessionId,
+              leafUuid,
+              proof,
+              maxBytes,
+              maxRecords,
+              validateTail
+            }))
           if (!advanced) {
             if (await current()) {
               cache.recordDeclined(token, { proof, signal, assertCurrent })
             }
             return
+          }
+          if (probed.kind !== 'unchanged' && advanceBoundary) {
+            cache.recordAdvance(token, { proof, boundary: advanceBoundary, signal, assertCurrent })
           }
           return async (interrupt) => {
             const active = interrupt ? AbortSignal.any([signal, interrupt]) : signal

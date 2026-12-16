@@ -263,9 +263,7 @@ export type StructuredAgentSessionHostDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
-  hasOpenDispatch?: (
-    record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>
-  ) => boolean
+  hasOpenDispatch?: OpenTypes.DispatchWorkCheck
   /** Explicit switch admission also includes direct chat assignments, even at rest. */
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
   /** Read-only custody for an agent's queued mail; absent: always owed. */

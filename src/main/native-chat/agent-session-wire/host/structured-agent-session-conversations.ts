@@ -4,7 +4,10 @@ import {
   type JournalWriterCommit
 } from '../../agent-session-journal/journal-writer-changes'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionHostDeps
+} from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import { StructuredAgentSessionSnapshotRoutes } from './structured-agent-session-snapshot-routes'
@@ -39,6 +42,7 @@ export class StructuredAgentSessionConversations extends Map<
 
   constructor(
     private readonly delivery: {
+      agents: () => StructuredAgentSessionHostDeps['agents']
       observe?: (
         sessionId: string,
         journal: AgentSessionJournal,
@@ -60,7 +64,10 @@ export class StructuredAgentSessionConversations extends Map<
     }
   ) {
     super()
-    this.settledTurns = new StructuredAgentSessionSettledTurnRoutes(delivery.logger)
+    this.settledTurns = new StructuredAgentSessionSettledTurnRoutes(
+      delivery.logger,
+      delivery.agents
+    )
     this.snapshots = new StructuredAgentSessionSnapshotRoutes(delivery.logger)
   }
 

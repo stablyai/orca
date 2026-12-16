@@ -149,7 +149,8 @@ export class StructuredAgentSessionIdleSweep {
     tasks: StructuredAgentSessionTaskQueue,
     id: string,
     current: () => boolean,
-    revalidate: (signal?: AbortSignal) => Promise<boolean>
+    revalidate: (signal?: AbortSignal) => Promise<boolean>,
+    initialCheck: (idle: () => boolean, read: () => Promise<boolean>) => Promise<boolean>
   ): Promise<boolean> => {
     const { deps } = this
     const session = deps.sessions.get(id)
@@ -168,7 +169,8 @@ export class StructuredAgentSessionIdleSweep {
       !signal?.aborted &&
       !(await session.journal.reads.pendingSubmissions()).length &&
       idle()
-    const confirmed = (await free()) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
+    const confirmed =
+      (await initialCheck(idle, free)) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
     if (!confirmed || !idle() || !(await revalidate())) {
       return false
     }

@@ -13,12 +13,15 @@ import {
   claudePrompt,
   writeClaudeRows
 } from '../../../claude/transcripts/claude-at-rest-history.test-fixture'
+import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
+import type { DispatchWorkCheck } from './structured-agent-session-conversation-open'
 import { ReaderSlot } from '../../agent-session-journal/journal-sql-reader-slot'
 import { claudeAndCodexAgents } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import {
   collectSubscriber,
   createRestTestRig,
+  foundRestTestChat,
   readerSaw,
   REST_TEST_CALLER,
   restTestSend,
@@ -60,7 +63,7 @@ afterEach(async () => {
   active = undefined
 })
 
-async function warmChat() {
+async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
   const history = createClaudeAtRestHistoryReconciler()
   const agents = claudeAndCodexAgents({
     ...claudeAndCodexAgents().registration('claude')!.adapter,
@@ -69,6 +72,7 @@ async function warmChat() {
   })
   const rig = await createRestTestRig({
     agents,
+    hasOpenDispatch,
     idleSweep: { intervalMs: 60000, idleMs: () => null }
   })
   active = rig
@@ -343,4 +347,112 @@ it('abandons remaining journal and file reads when a read-only operation interru
   expect(requests).not.toHaveBeenCalled()
   expect(io.stat).toBe(stats)
   expect(session.child?.phase).toBe('ready')
+})
+
+it('checks only the file stamp while dispatch custody blocks a proven exchange and retries when released', async () => {
+  let busy = true
+  const dispatch = vi.fn<DispatchWorkCheck>((_, settlement) => {
+    if (busy && settlement) {
+      settlement.dispatchBlocked = () => busy
+    }
+    return busy
+  })
+  const { rig, session, refresh, write } = await warmChat(dispatch)
+  await write(outside)
+  const aliases = vi.spyOn(session.journal.reads, 'claudeHistoryPrompts')
+  await refresh()
+  expect(session.child?.phase).toBe('ready')
+  expect(aliases).toHaveBeenCalledTimes(1)
+  await rig.host.serialize(SESSION, async () => {})
+  await session.activityRead
+  const requests = vi.spyOn(ReaderSlot.prototype, 'request')
+  dispatch.mockClear()
+  Object.assign(io, { stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+  for (let i = 0; i < 100; i++) {
+    await refresh()
+  }
+  expect(io).toEqual({ stat: 100, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+  expect(requests).not.toHaveBeenCalled()
+  expect(dispatch).not.toHaveBeenCalled()
+  expect(rig.adapter.confirmIdle).not.toHaveBeenCalled()
+  busy = false
+  await refresh()
+  expect(session.child).toBeNull()
+  expect(io.open).toBe(1)
+})
+
+it('admits a successful retry after a failed terminal exchange but never the failure by itself', async () => {
+  const { session, refresh, write, rig } = await warmChat()
+  const failure = [
+    claudePrompt('u1', 'd0', 10, 'First try'),
+    { ...claudeReply('a1', 'u1', 11, 'Failed', null), isApiErrorMessage: true },
+    outside[2]!
+  ]
+  await write(failure)
+  await refresh()
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+  const sub = collectSubscriber()
+  const delivered = Promise.withResolvers<void>()
+  const unsubscribe = await rig.host.subscribe({
+    id: 'retry',
+    sessionId: SESSION,
+    emit: (event) => {
+      sub.emit(event)
+      if (readerSaw(sub.events).texts.includes('Success')) {
+        delivered.resolve()
+      }
+    }
+  })
+  try {
+    await write([...failure, ...claudeTurn('2', 'd1', 14, 'Retry', 'Success')])
+    await refresh()
+    expect(session.child).toBeNull()
+    await delivered.promise
+    expect(readerSaw(sub.events).texts.filter((t) => t === 'Success')).toHaveLength(1)
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('skips the publication scan on a provider without warm proofs unless a listener needs it', async () => {
+  const rig = await createRestTestRig()
+  active = rig
+  await foundRestTestChat(rig)
+  const ctx = rig.host.collaboratorsForTests()
+  await ctx.conversationDelivery.loop.wake(SESSION)
+  const session = ctx.sessions.get(SESSION)!
+  expect(session.child?.phase).toBe('ready')
+  // The host's bound sink already listens. Exercise both listener states with the same real commit.
+  const routes = new StructuredAgentSessionSettledTurnRoutes(ctx.deps.logger, () => ctx.deps.agents)
+  let reads = 0
+  const unwatch = session.journal.observeCommits((commit) => {
+    const tracked = {
+      ...commit,
+      get publication() {
+        reads++
+        return commit.publication
+      }
+    }
+    routes.deliver(SESSION, session.journal, tracked, session, ctx.now)
+  })
+  const settle = (turnId: string) =>
+    session.journal.appendItem(
+      { provider: 'orca', clientMessageId: turnId },
+      { kind: 'turn', turnId, state: 'completed', completedAt: rig.clock.now },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await settle('first')
+  expect(reads).toBe(0)
+  expect(session.lastProviderTurnCommit).toBeUndefined()
+  const listener = vi.fn()
+  const unsubscribe = routes.observe(SESSION, session.journal, listener)
+  try {
+    await settle('second')
+    expect(reads).toBe(1)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(session.lastProviderTurnCommit).toBeUndefined()
+  } finally {
+    unwatch()
+    unsubscribe()
+  }
 })
