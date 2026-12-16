@@ -13,7 +13,8 @@ import {
   bunAotRuntimeDownloadUrl,
   bunAotRuntimeInstallPath,
   downloadAndVerifyBunAotBinary,
-  resolveBunAotTarget
+  resolveBunAotTarget,
+  syncBunAotCliMarker
 } from './bun-aot-runtime-download'
 import { BUN_AOT_STALL_TIMEOUT_MS, type BunAotRuntimeManager } from './bun-aot-runtime-manager'
 
@@ -231,6 +232,12 @@ export function createBunAotRuntimeLifecycleController(options: {
     }
     try {
       if (await pathExists(installPath)) {
+        await syncBunAotCliMarker({
+          userDataPath: options.userDataPath,
+          appVersion: nextVersion,
+          enabled: options.isEnabled(),
+          binaryPresent: true
+        })
         return
       }
       if (controller.signal.aborted) {
@@ -244,6 +251,12 @@ export function createBunAotRuntimeLifecycleController(options: {
         signal: controller.signal,
         onProgress: () => armStall(),
         onVerifying: () => armStall()
+      })
+      await syncBunAotCliMarker({
+        userDataPath: options.userDataPath,
+        appVersion: nextVersion,
+        enabled: options.isEnabled(),
+        binaryPresent: true
       })
     } catch {
       // Best-effort pre-stage; boot self-heal handles recovery if offline or unavailable.

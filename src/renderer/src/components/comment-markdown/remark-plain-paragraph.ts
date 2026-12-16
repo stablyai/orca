@@ -1,11 +1,8 @@
 import type { Root } from 'mdast'
 import type { Processor } from 'unified'
+import { plainMarkdownParagraphText } from '../../../../shared/markdown/plain-markdown-paragraph'
 
-const SIMPLE_LINE = /^\p{L}[\p{L}\p{M}\p{N} .,!?'"“”‘’()、。！？，…—–-]*$/u
-
-function plainParagraph(source: string): Root {
-  // Markdown includes trailing spaces in the paragraph position and excludes them from its text.
-  const value = source.endsWith(' ') ? source.trimEnd() : source
+function plainParagraph(source: string, value: string): Root {
   const position = (offset: number) => ({
     start: { line: 1, column: 1, offset: 0 },
     end: { line: 1, column: offset + 1, offset }
@@ -32,10 +29,10 @@ export function remarkPlainParagraph(
   if (!parse) {
     return
   }
-  this.parser = (source, file) =>
-    SIMPLE_LINE.test(source) &&
-    !/www\./i.test(source) &&
-    !options.markers?.some((marker) => source.includes(marker))
-      ? plainParagraph(source)
+  this.parser = (source, file) => {
+    const value = plainMarkdownParagraphText(source)
+    return value !== null && !options.markers?.some((marker) => source.includes(marker))
+      ? plainParagraph(source, value)
       : parse(source, file)
+  }
 }

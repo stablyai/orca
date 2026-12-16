@@ -20,7 +20,6 @@ import { StructuredMailboxParking } from '../structured-mail/structured-mailbox-
 import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
 import { StructuredMailStartRetry } from '../structured-mail/structured-mail-start-retry'
-import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
@@ -66,16 +65,17 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     const recheck = (mailboxHandle: string) => {
       this.settledState.invalidate(mailboxHandle)
       this.deliverForHandle(mailboxHandle)
+      return 'park' as const
     }
     this.overdue = new StructuredMailOverdue(recheck)
-    this.startRetry = new StructuredMailStartRetry(recheck, deps.startRetryDelaysMs)
+    this.startRetry = new StructuredMailStartRetry(recheck, deps.startRetryDelaysMs, deps.host)
     this.admission = {
       deps,
       authority: this.authority,
       replyFollowUp: (db, message, sessionId) =>
         deps.replyFollowUp?.(db, message, sessionId) ?? completionReportFollowUp(db, message),
       redeliver: (mailboxHandle) => this.redeliver(mailboxHandle),
-      invalidate: (mailboxHandle) => this.settledState.invalidate(mailboxHandle),
+      recheck,
       startRetry: this.startRetry,
       onQueued: this.hold.onQueued
     }
@@ -136,7 +136,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
   statusChanged(sessionId: string, status: string | null): boolean {
     const fence = this.deps.host.currentFence(sessionId)
-    return this.settledState.statusChanged(sessionId, status, fence)
+    // Only an agent that actually came up again releases a start that could not succeed.
+    const changed = this.settledState.statusChanged(sessionId, status, fence)
+    this.startRetry.statusEdge(sessionId, changed)
+    return changed
   }
 
   /** Prune only this recorded session; settlement removes resolver identity and transient nulls also affect siblings. */
@@ -225,11 +228,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 cliCommand: this.deps.getCliCommand(),
                 repoint: (row) => this.authority.repointOnce(row),
                 overdue: this.overdue.forMailbox(mailboxHandle, this.deps.host),
-                retryRejected: this.startRetry.forMailbox(
-                  mailboxHandle,
-                  this.deps.host.mailHeld,
-                  restoredMailNeedsRunningAgent(mailboxHandle)
-                ),
+                retryRejected: this.startRetry.forMailbox(mailboxHandle, owner),
                 owed: (sid, ids) =>
                   ownerAdjustedOwed(
                     this.authority.owedTo(sid, mailboxHandle, ids),
@@ -260,8 +259,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         return
       }
-      // Rows sent as one card are made again as one card.
+      // Rows sent as one card are made again as one card. A chat that cannot start, or whose retry
+      // budget is still pending, waits for its next edge.
       if (
+        this.startRetry.held(mailboxHandle, target.sessionId) ||
         (await resendStructuredMailCards(
           this.admission,
           db,
