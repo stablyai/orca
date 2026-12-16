@@ -42,6 +42,7 @@ import type { KeybindingGlobalSettings } from '../keybindings/global-settings'
 import type { FloatingWorkspaceRolloutSettings } from './floating-workspace-settings-types'
 import type { WorkspaceBoardRolloutSettings } from './workspace-board-availability'
 import type { WorkspaceCleanupPolicySettings } from '../workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupScheduleSettings } from '../workspace-cleanup/workspace-cleanup-schedule'
 import type { PRAutoRefreshSettings } from '../source-control/hosted-review/review-refresh-policy'
 import type { GiteaGlobalSettings } from '../source-control/gitea-settings'
 import type { ManagedAccountNameSettings } from '../agent-accounts/managed-account-display-names'
@@ -119,6 +120,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   AgentWorkspaceTrustSettings &
   KeybindingGlobalSettings &
   WorkspaceCleanupPolicySettings &
+  WorkspaceCleanupScheduleSettings &
   PRAutoRefreshSettings &
   GiteaGlobalSettings &
   ManagedAccountNameSettings &

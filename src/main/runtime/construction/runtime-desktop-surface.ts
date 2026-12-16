@@ -36,6 +36,10 @@ export type RuntimeDesktopSurface = {
     worktreeId?: string
     paneKey?: string
   }): boolean
+  /** Unknown or absent on headless hosts; scheduled cleanup must wait rather than infer idle. */
+  isIdleForWorkspaceCleanup?(thresholdSeconds: number): boolean | undefined
+  /** Show a native notification. Returns false when the host cannot, so callers can say so. */
+  showNotification(input: { title: string; body: string }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
   /** Whether this window is open; its renderer may already be gone during teardown. */

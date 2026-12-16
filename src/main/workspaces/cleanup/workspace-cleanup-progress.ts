@@ -69,8 +69,12 @@ export class WorkspaceCleanupProgress {
     return ranMs
   }
 
+  hasBacklog(): boolean {
+    return this.evidence.hasBacklog()
+  }
+
   nextDelayMs(ranMs: number): number {
-    return this.pacer.nextDelayMs(ranMs, this.evidence.hasBacklog())
+    return this.pacer.nextDelayMs(ranMs, this.hasBacklog())
   }
 
   /** A run that ended in an error read only part of the fleet, so it earns no idle time. */
