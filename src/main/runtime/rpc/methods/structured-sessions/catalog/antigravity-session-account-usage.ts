@@ -49,14 +49,17 @@ function usable(reading: ProviderRateLimits | null | undefined) {
 }
 
 async function canReadAccounts(signal: AbortSignal): Promise<boolean> {
-  const vault = await probeAntigravityUsageVault(getAntigravityAccountVaultPath(), () =>
-    getAntigravityAccountService({ runtime: 'host' })
-  )
+  const vault = await probeAntigravityUsageVault(getAntigravityAccountVaultPath())
   if (signal.aborted || vault.status === 'error') {
     return false
   }
+  // Removals keep an empty vault file, which must not read agy's login before agy is found.
   if (vault.status === 'present') {
-    return true
+    const service = await getAntigravityAccountService({ runtime: 'host' })
+    const { accountIds } = await service.readSelection()
+    if (signal.aborted || accountIds.length > 0) {
+      return !signal.aborted
+    }
   }
   const platform = process.platform
   const env = buildAntigravityHostProbeEnv(await hostShellEnvironment(), platform)

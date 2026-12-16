@@ -231,7 +231,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     if (!raw || !isStillValid()) {
       return
     }
-    const antigravity = await this.attributeAntigravityReading(read, raw, options?.origin)
+    const antigravity = await this.attributeAntigravityReading(read, raw, options)
     if (!antigravity || !isStillValid()) {
       return
     }
@@ -278,7 +278,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
   protected async attributeAntigravityReading(
     read: readingFetch.AntigravityAccountRead | null,
     limits: ProviderRateLimits,
-    origin?: Origin
+    options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
     if (!read?.login) {
       return limits
@@ -299,14 +299,14 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
     this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
     if (finish.switched) {
-      // Login changed mid-fetch; drop the stale reading and queue a fresh read for the new login.
+      // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
       this.antigravityFetchGeneration += 1
       const enabled = this.isProviderUsageEnabled('antigravity')
       this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot(enabled) })
-      if (enabled) {
+      if (enabled && !options?.switchRetry) {
         this.antigravityFetchQueued = readingFetch.mergeAntigravityQueuedFetch(
           this.antigravityFetchQueued,
-          { force: true, origin }
+          { force: true, origin: options?.origin, switchRetry: true }
         )
       }
       return null

@@ -5,6 +5,7 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountVault } from './native-account-store'
 import {
+  hasSavedAntigravityAccounts,
   resolvePromptFreeLogin,
   type AntigravityUsageReadDeps
 } from './native-account-usage-reading'
@@ -41,8 +42,7 @@ export async function readInactiveAntigravityAccounts(
   signal?: AbortSignal
 ): Promise<InactiveAntigravityCandidatesSnapshot> {
   const vault = signal?.aborted ? null : await deps.store.read()
-  // No saved accounts means no inactive candidates, so never read agy's login for them.
-  if (!vault || signal?.aborted || vault.accounts.length === 0) {
+  if (!vault || signal?.aborted || !hasSavedAntigravityAccounts(vault)) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)

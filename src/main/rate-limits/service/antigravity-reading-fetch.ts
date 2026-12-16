@@ -22,6 +22,8 @@ export type AntigravityFetchOptions = {
   force?: boolean
   allowDisabled?: boolean
   origin?: AntigravityUsageRefreshOrigin
+  /** Re-read after a mid-fetch login switch; a second switch waits for the next poll. */
+  switchRetry?: boolean
 }
 export type AntigravitySwitchOptions = {
   outgoingAccountId?: string | null
@@ -42,6 +44,7 @@ export function mergeAntigravityQueuedFetch(
   return {
     force: incoming.force || Boolean(existing?.force),
     ...(existing?.allowDisabled || incoming.allowDisabled ? { allowDisabled: true } : {}),
+    ...(incoming.switchRetry ? { switchRetry: true } : {}),
     origin
   }
 }

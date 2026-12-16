@@ -1,12 +1,10 @@
 import type * as FsPromises from 'node:fs/promises'
-import type { runProcess } from '@orca/process-host'
 import {
   fakeCredential,
-  installDirectLogin,
+  createDirectHost,
   SAVED_ACCOUNT,
   START
 } from './service-antigravity-accounts.test-fixture'
-import { okUsageEnvelope } from '../providers/antigravity/antigravity-usage-fetcher.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   ProviderRateLimits,
@@ -22,10 +20,7 @@ import type {
 } from '../../antigravity/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
 import * as usageFetcher from '../providers/antigravity/antigravity-usage-fetcher'
-import {
-  createAntigravityAccountUsageRecorder,
-  createAntigravityAccountUsageRecorderForService
-} from '../providers/antigravity/antigravity-account-usage'
+import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { RateLimitService } from './rate-limit-service'
 
@@ -100,82 +95,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-class UsageService extends RateLimitService {
-  poll(signal = new AbortController().signal) {
-    return this.runAntigravityUsageFetchCycle(signal)
-  }
-
-  supersede() {
-    this.antigravityFetchGeneration++
-  }
-}
-
-async function directHost(platform: NodeJS.Platform = 'darwin') {
-  const events: string[] = []
-  const controls: {
-    email: string
-    version: string
-    available: boolean
-    presence: 'present' | 'absent' | 'locked'
-    running: boolean
-    onEvent: (event: string) => void
-  } = {
-    email: 'alice@example.test',
-    version: '1.5.22',
-    available: true,
-    presence: 'present',
-    running: false,
-    onEvent: (_event: string) => {}
-  }
-  function record(event: string) {
-    events.push(event)
-    controls.onEvent(event)
-  }
-  const { selection, write, saved } = installDirectLogin(controls, record)
-  const runCommand: typeof runProcess = async (spec) => {
-    const version = spec.args?.[0] === '--version'
-    record(version ? 'version' : 'usage')
-    return {
-      code: 0,
-      signal: null,
-      stdout: version ? controls.version : okUsageEnvelope(),
-      stderr: '',
-      timedOut: false
-    }
-  }
-  vi.mocked(fetchAntigravityRateLimits).mockImplementation((options) =>
-    realFetch({
-      ...options,
-      platform,
-      runCommand,
-      resolveEnvironment: async () => ({ PATH: '/bin', HTTPS_PROXY: 'http://proxy.test' }),
-      resolveCommand: async () => {
-        record('resolve')
-        return controls.available ? process.execPath : null
-      },
-      checkCredentialPresence: async () => {
-        record('presence')
-        return controls.presence
-      },
-      isWslDistroRunning: async () => controls.running,
-      runWslCommand: async (spec) => {
-        record(spec.script ? 'guest-file' : 'guest-version')
-        return {
-          code: spec.script ? 0 : 127,
-          environmentResolved: true,
-          stdout: '',
-          stderr: '',
-          timedOut: false
-        }
-      }
-    })
-  )
-  const rate = new UsageService()
-  const recorder = createAntigravityAccountUsageRecorder()
-  rate.setAntigravityAccountUsageRecorder(recorder)
-  await rate.syncAntigravityAccountsSnapshot()
-  return { rate, recorder, controls, events, selection, write, saved }
-}
+const directHost = createDirectHost(fetchAntigravityRateLimits)
 
 it.each(['darwin', 'linux', 'win32'] as const)(
   'avoids all native reads without agy on %s',
@@ -201,7 +121,7 @@ it('preserves the saved selection and skips native login reads on EACCES', async
   await expect(recorder.readSnapshot(HOST)).rejects.toBe(denied)
 })
 
-it('distinguishes EACCES and cancellation from a removed vault at completion', async () => {
+it('checks the unchanged login at completion after its saved accounts are removed', async () => {
   const { recorder, saved, events } = await directHost()
   saved.push({ ...SAVED_ACCOUNT })
   vaultStat.mockResolvedValueOnce(undefined)
@@ -211,10 +131,6 @@ it('distinguishes EACCES and cancellation from a removed vault at completion', a
   const finish = (signal?: AbortSignal) => recorder.finish(HOST, login!, antigravityOk(42), signal)
   vaultStat.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
   expect(await finish()).toBeNull()
-  const gone = { switched: true, account: null, accounts: [] }
-  expect(await finish()).toEqual(gone)
-  vaultStat.mockRejectedValueOnce(Object.assign(new Error('not a directory'), { code: 'ENOTDIR' }))
-  expect(await finish()).toEqual(gone)
   const resolving = new AbortController()
   const pending = finish(resolving.signal)
   resolving.abort()
@@ -226,9 +142,54 @@ it('distinguishes EACCES and cancellation from a removed vault at completion', a
   })
   expect(await finish(checking.signal)).toBeNull()
   expect(events).toEqual([])
+  const kept = { switched: false, account: { id: null, email: alice } }
+  expect(await finish()).toMatchObject(kept)
+  vaultStat.mockRejectedValueOnce(Object.assign(new Error('not a directory'), { code: 'ENOTDIR' }))
+  expect(await finish()).toMatchObject(kept)
   saved.length = 0
   vaultStat.mockResolvedValueOnce(undefined)
-  expect(await finish()).toEqual(gone)
+  expect(await finish()).toMatchObject(kept)
+  expect(events).toEqual(['service', alice, 'service', alice, 'service', alice])
+})
+
+it('decrypts the vault once per read around a saved-login poll', async () => {
+  const { rate, saved, vaultReads } = await directHost()
+  saved.push({ ...SAVED_ACCOUNT })
+  vaultStat.mockResolvedValue(undefined)
+  const before = vaultReads()
+  await rate.refreshAntigravity()
+  expect(vaultReads() - before).toBe(2)
+})
+
+it('keeps a sign-in hold when the last saved account is removed during the read', async () => {
+  const { rate, controls, saved, events } = await directHost()
+  saved.push({ ...SAVED_ACCOUNT })
+  vaultStat.mockResolvedValue(undefined)
+  controls.signInRequired = true
+  controls.onEvent = (event) => {
+    if (event === 'usage') {
+      saved.length = 0
+    }
+  }
+  const { antigravity } = await rate.refreshAntigravity()
+  expect(antigravity?.usageMetadata).toMatchObject({
+    failureKind: 'missing-credentials',
+    retryAtMs: expect.any(Number),
+    account: { id: null, email: alice }
+  })
+  expect(events.filter((event) => event === 'usage')).toHaveLength(1)
+})
+
+it('re-reads a switched login once, then leaves it to the next poll', async () => {
+  const { rate, controls, events } = await directHost()
+  let switches = 0
+  controls.onEvent = (event) => {
+    if (event === 'usage' && switches++ < 3) {
+      controls.email = controls.email === alice ? bob : alice
+    }
+  }
+  await rate.refreshAntigravity()
+  expect(events.filter((event) => event === 'usage')).toHaveLength(2)
 })
 
 it.each([false, true])('treats a vault without saved accounts as missing, agy=%s', async (agy) => {
