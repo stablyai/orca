@@ -23,7 +23,7 @@ import {
 // cloudSignedOut: the bot's host isn't signed in to Orca Cloud (orcaCloudNeedsSignIn), so nothing
 // reaches it through Orca Cloud.
 export type BotConnectors = Pick<Bot, 'name'> &
-  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google'>> & {
+  Partial<Pick<Bot, 'slack' | 'github' | 'linear' | 'google' | 'wechatBots'>> & {
     webhooks?: boolean
     cloudSignedOut?: boolean
     /** Its host is a headless Orca server by this name, whose signed-out copy names it; null on a
@@ -48,6 +48,8 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     github: bot.github,
     linear: bot.linear,
     webhook: bot.webhooks === true,
+    // WeChat answers through the host's own iLink long polling, never Orca Cloud.
+    wechat: bot.wechatBots !== undefined && bot.wechatBots.length > 0,
     // Google events come from this host's own sign-in, once the owner turns Google on for the bot.
     gmail: bot.google === true,
     calendar: bot.google === true
