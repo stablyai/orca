@@ -17,19 +17,22 @@ function parseLine(rawLine: string): SelectionLine {
   }
 }
 
-function measureGutter(lines: readonly SelectionLine[]): number {
-  let gutter = Number.POSITIVE_INFINITY
-  for (const { indent, text } of lines) {
-    // Blank and whitespace-only lines are evidence of nothing either way.
-    if (indent === text.length) {
-      continue
+function measureGutter(selection:string):number {
+  let gutter=Infinity
+  let start=0
+  while(start<selection.length){
+    const newline=selection.indexOf('\n',start)
+    const end=newline<0 ? selection.length : newline
+    const stop=end>start && selection.charCodeAt(end-1)===13 ? end-1 : end
+    let pos=start
+    while(pos<stop && selection.charCodeAt(pos)===32) pos++
+    if(pos<stop){
+      gutter=Math.min(gutter,pos-start)
+      if(!gutter) return 0
     }
-    gutter = Math.min(gutter, indent)
-    if (gutter === 0) {
-      return 0
-    }
+    start=end+1
   }
-  return Number.isFinite(gutter) ? gutter : 0
+  return Number.isFinite(gutter)?gutter:0
 }
 
 export function stripTerminalSelectionGutter(selection: string): string {
@@ -38,12 +41,11 @@ export function stripTerminalSelectionGutter(selection: string): string {
     const {indent,text}=parseLine(selection)
     return indent===text.length ? selection : selection.slice(indent)
   }
-  const lines = selection.split('\n').map(parseLine)
-  const gutter = measureGutter(lines)
+  const gutter = measureGutter(selection)
   if (gutter === 0) {
     return selection
   }
-  return lines
+  return selection.split('\n').map(parseLine)
     .map(({ indent, text, terminator }) => text.slice(Math.min(indent, gutter)) + terminator)
     .join('\n')
 }
