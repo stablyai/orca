@@ -34,6 +34,9 @@ const NAMED_MISSING_COMMAND_PATTERNS = [
 // more below it is likely a running agent quoting it.
 const POSIX_SHELL_REFUSAL = /^-?(?:ba|k|mk)?sh: ([^\s:\uff1a]+)\s?[:\uff1a]/
 const POSIX_SHELL_REFUSAL_TAIL_LINES = 3
+// fish localizes "Unknown command:" but keeps `<shell>: <reason>: <command>` (de, pt_BR, ...); same tail gating.
+const FISH_SHELL_REFUSAL = /^fish: [^:\uff1a]+[:\uff1a]\s+([^\s:\uff1a]+)$/
+const FISH_SHELL_REFUSAL_TAIL_LINES = 3
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
 // bash/sh print `<script>: Permission denied`, zsh `permission denied: <script>`; errors from inside the script do not.
@@ -86,6 +89,8 @@ export function findMissingCommandLine(
         ) ||
         (index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES &&
           names.includes(POSIX_SHELL_REFUSAL.exec(line)?.[1] ?? '')) ||
+        (index >= recent.length - FISH_SHELL_REFUSAL_TAIL_LINES &&
+          names.includes(FISH_SHELL_REFUSAL.exec(line)?.[1] ?? '')) ||
         STAGED_SCRIPT_REFUSAL.test(line)
     ) ?? null
   )

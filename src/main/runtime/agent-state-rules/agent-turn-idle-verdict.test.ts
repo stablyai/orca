@@ -56,7 +56,11 @@ describe('a pane whose localized POSIX shell refused the agent command', () => {
     'bash: claude: comando non trovato',
     'bash: claude: nie znaleziono polecenia',
     '-bash: claude: 未找到命令',
-    'ksh: claude: not found'
+    'ksh: claude: not found',
+    // fish localizes its "Unknown command:" phrase (de "Befehl nicht gefunden:", pt_BR "Comando desconhecido:").
+    'fish: Befehl nicht gefunden: claude',
+    'fish: Comando desconhecido: claude',
+    'fish: Unknown command: claude'
   ])('fails on %s', (refusal) => {
     expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, '$'])).toEqual({
       kind: 'failed',
@@ -66,6 +70,7 @@ describe('a pane whose localized POSIX shell refused the agent command', () => {
 
   it.each([
     'bash: rg: Kommando nicht gefunden',
+    'fish: Befehl nicht gefunden: rg',
     'bash: /home/u/.claude/env: Datei oder Verzeichnis nicht gefunden',
     'bash: cd: claude: Datei oder Verzeichnis nicht gefunden',
     'bash: line 1: claude: Kommando nicht gefunden',
