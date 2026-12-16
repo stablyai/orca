@@ -270,7 +270,7 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
     }
     const handle =
       this.handleByPtyId.get(ptyId) ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
-    const hook = handle && this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+    const hook = handle ? this.getFreshExplicitAgentStatusForPty(handle, ptyId) : null
     if (
       hook?.status === 'working' &&
       hook.turnStartedAt &&
