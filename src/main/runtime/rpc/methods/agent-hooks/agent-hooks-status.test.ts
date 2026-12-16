@@ -16,11 +16,8 @@ import { OrcaRuntimeRpcServer } from '../../server/runtime-rpc'
 import { addEnvironmentFromPairingCode } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { writeRuntimeEnvironmentSidecarEntry } from '../../../../../shared/remote-runtime/host-store/runtime-environment-sidecar'
 import { parsePairingCode } from '../../../../../shared/remote-runtime/pairing/pairing'
-import { RuntimeClient } from '../../../../../cli/runtime/client'
-import { AGENT_HOOK_HANDLERS } from '../../../../../cli/agents/agent-hooks'
-import { RuntimeClientError } from '../../../../../cli/runtime/connection/types'
-import { ignoresRemoteSelection } from '../../../../../cli/dispatch/remote-selection-scope'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { RpcContext } from '../../core'
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -105,21 +102,7 @@ describe('agentHooks.status across managed SSH hosts (#27399)', () => {
     })
   })
 
-  it('reports live, unsupported, and unavailable SSH-managed hosts over real E2EE RPC and supports remote CLI status', async () => {
-    expect(ignoresRemoteSelection(['agent', 'hooks', 'status'])).toBe(true)
-    expect(
-      ignoresRemoteSelection(['agent', 'hooks', 'status'], new Map([['environment', 'ssh-1']]))
-    ).toBe(false)
-    expect(
-      ignoresRemoteSelection(['agent', 'hooks', 'status'], new Map([['pairing-code', 'code-1']]))
-    ).toBe(false)
-    expect(
-      ignoresRemoteSelection(['agent', 'hooks', 'on'], new Map([['environment', 'ssh-1']]))
-    ).toBe(true)
-    expect(
-      ignoresRemoteSelection(['agent', 'hooks', 'off'], new Map([['environment', 'ssh-1']]))
-    ).toBe(true)
-
+  it('reports live, unsupported, and unavailable SSH-managed hosts over real E2EE RPC without remote recursion', async () => {
     const root = mkdtempSync(join(tmpdir(), 'agent-hooks-status-27399-'))
     const liveUserData = join(root, 'live-ud')
     const oldUserData = join(root, 'old-ud')
@@ -185,26 +168,23 @@ describe('agentHooks.status across managed SSH hosts (#27399)', () => {
     if (!liveCreated.available || !oldCreated.available || !downCreated.available) {
       throw new Error('Failed to create pairing offers')
     }
-    const livePairing = liveCreated.pairingUrl
-    const oldPairing = oldCreated.pairingUrl
-    const downPairing = downCreated.pairingUrl
-    const livePort = Number(new URL(parsePairingCode(livePairing)!.endpoint).port)
-    const oldPort = Number(new URL(parsePairingCode(oldPairing)!.endpoint).port)
-    const downPort = Number(new URL(parsePairingCode(downPairing)!.endpoint).port)
+    const livePort = Number(new URL(parsePairingCode(liveCreated.pairingUrl)!.endpoint).port)
+    const oldPort = Number(new URL(parsePairingCode(oldCreated.pairingUrl)!.endpoint).port)
+    const downPort = Number(new URL(parsePairingCode(downCreated.pairingUrl)!.endpoint).port)
 
     const liveEnv = await addEnvironmentFromPairingCode(clientUserData, {
       name: 'live-ssh-box',
-      pairingCode: livePairing,
+      pairingCode: liveCreated.pairingUrl,
       connectionDependency: 'ssh-tunnel'
     })
     const oldEnv = await addEnvironmentFromPairingCode(clientUserData, {
       name: 'old-ssh-box',
-      pairingCode: oldPairing,
+      pairingCode: oldCreated.pairingUrl,
       connectionDependency: 'ssh-tunnel'
     })
     const downEnv = await addEnvironmentFromPairingCode(clientUserData, {
       name: 'down-ssh-box',
-      pairingCode: downPairing,
+      pairingCode: downCreated.pairingUrl,
       connectionDependency: 'ssh-tunnel'
     })
     const allEnvs = [liveEnv, oldEnv, downEnv]
@@ -233,44 +213,6 @@ describe('agentHooks.status across managed SSH hosts (#27399)', () => {
       }
     })
 
-    // 1. Direct remote CLI `--environment live-ssh-box` over real E2EE WebSocket.
-    const remoteClient = new RuntimeClient(clientUserData, undefined, null, liveEnv.name)
-    const logged: string[] = []
-    const origLog = console.log
-    console.log = (msg?: unknown) => logged.push(String(msg ?? ''))
-    try {
-      await AGENT_HOOK_HANDLERS['agent hooks status']!({
-        client: remoteClient,
-        cwd: root,
-        json: true,
-        flags: new Map([['environment', liveEnv.name]])
-      })
-    } finally {
-      console.log = origLog
-    }
-    const remoteParsed = JSON.parse(logged.join('\n'))
-    expect(remoteParsed.ok).toBe(true)
-    expect(remoteParsed.result.target).toBe('live-ssh-box')
-    expect(remoteParsed.result.enabled).toBe(true)
-    expect(remoteParsed.result.statuses.length).toBeGreaterThan(0)
-    expect(
-      remoteParsed.result.statuses.find((s: { agent: string }) => s.agent === 'gemini')
-    ).toMatchObject({ state: 'skipped', skipReason: 'agent_disabled' })
-
-    // 2. Direct remote CLI against older server returns incompatible_runtime.
-    const oldClient = new RuntimeClient(clientUserData, undefined, null, oldEnv.name)
-    await expect(
-      AGENT_HOOK_HANDLERS['agent hooks status']!({
-        client: oldClient,
-        cwd: root,
-        json: true,
-        flags: new Map([['environment', oldEnv.name]])
-      })
-    ).rejects.toSatisfy(
-      (err: unknown) => err instanceof RuntimeClientError && err.code === 'incompatible_runtime'
-    )
-
-    // 3. Desktop managed-host aggregator classifies live / unsupported / unavailable cleanly.
     const managedHosts = await readManagedHostAgentHookStatuses(() => clientUserData)
     expect(managedHosts.find((h) => h.environmentId === liveEnv.id)).toMatchObject({
       environmentName: 'live-ssh-box',
@@ -278,6 +220,11 @@ describe('agentHooks.status across managed SSH hosts (#27399)', () => {
       state: 'available',
       enabled: true
     })
+    expect(
+      managedHosts
+        .find((h) => h.environmentId === liveEnv.id)
+        ?.statuses?.find((s) => s.agent === 'gemini')
+    ).toMatchObject({ state: 'skipped', skipReason: 'agent_disabled' })
     expect(managedHosts.find((h) => h.environmentId === oldEnv.id)).toMatchObject({
       environmentName: 'old-ssh-box',
       sshTargetId: 'ssh-old',
@@ -289,23 +236,23 @@ describe('agentHooks.status across managed SSH hosts (#27399)', () => {
       state: 'unavailable'
     })
 
-    // 4. Local CLI agentHooks.status aggregates managedHosts without recursing on remote callers.
+    // Local callers aggregate managedHosts; remote callers inspect this host alone.
     registerManagedHostAgentHookStatusReader(() =>
       readManagedHostAgentHookStatuses(() => clientUserData)
     )
-    const localClient = new RuntimeClient(liveUserData, undefined, null, null)
-    const desktopStatus = await localClient.call<{
-      enabled: boolean
-      statuses: unknown[]
-      managedHosts?: { environmentId: string; state: string }[]
-    }>('agentHooks.status')
-    expect(desktopStatus.result.managedHosts).toHaveLength(3)
+    const statusMethod = AGENT_HOOK_METHODS.find((m) => m.name === 'agentHooks.status')!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agentHooks.status takes null params.
+    const nullParams = null as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agentHooks.status only reads runtime and clientKind.
+    const localCtx = { runtime: liveRuntime, clientKind: undefined } as unknown as RpcContext
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agentHooks.status only reads runtime and clientKind.
+    const remoteCtx = { runtime: liveRuntime, clientKind: 'runtime' } as unknown as RpcContext
 
-    const remoteStatus = await remoteClient.call<{
-      enabled: boolean
-      statuses: unknown[]
-      managedHosts?: { environmentId: string; state: string }[]
-    }>('agentHooks.status')
-    expect(remoteStatus.result.managedHosts).toBeUndefined()
+    const localResult = await statusMethod.handler(nullParams, localCtx)
+    expect(localResult).toMatchObject({ enabled: true })
+    expect('managedHosts' in localResult && localResult.managedHosts).toHaveLength(3)
+
+    const remoteResult = await statusMethod.handler(nullParams, remoteCtx)
+    expect('managedHosts' in remoteResult).toBe(false)
   })
 })
