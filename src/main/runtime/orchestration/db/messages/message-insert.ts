@@ -15,13 +15,14 @@ import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waite
 import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { callerMailProvenance, type OrcaAuthoredMail } from './message-orca-provenance'
+import { recordWorkerMailCutoff } from './worker-mail-cutoff'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
 const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
 const WORKER_DONE_MESSAGE_SAVEPOINT = 'worker_done_message_commit'
-const OWNED_MESSAGE_SAVEPOINT = 'owned_message_insert'
+const HANDOFF_INSERT_SAVEPOINT = 'handoff_message_insert'
 
 export type MessageInsert = {
   id?: string
@@ -59,10 +60,10 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     (isStructuredWorkerHandle(msg.from) || parseOrcaSessionAddress(msg.from))
       ? msg.senderDispatchId
       : undefined
-  // Outbound worker mail and its cutoff commit together, as do handoffs and their relation.
-  const savepoint = type === 'handoff' || outboundDispatch !== undefined
-  if (savepoint) {
-    this.db.exec(`SAVEPOINT ${OWNED_MESSAGE_SAVEPOINT}`)
+  // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.
+  const handoff = type === 'handoff'
+  if (handoff) {
+    this.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
   }
   let delegated: string | null = null
   try {
@@ -111,29 +112,20 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       handled,
       handled
     )
-    if (outboundDispatch) {
-      // Usage-limit reminders follow up on an existing report and leave its cutoff in place.
-      this.db
-        .prepare(`UPDATE dispatch_contexts SET latest_worker_mail_sequence = ?
-        WHERE id = ? AND CASE WHEN ? AND json_valid(?) THEN json_type(?, '$.stalledSince') IS NULL ELSE 1 END`)
-        .run(
-          lastInsertRowid,
-          outboundDispatch,
-          Number(id.startsWith('msg_stop_')),
-          payload ?? null,
-          payload ?? null
-        )
+    if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
+      // The reader also requires the exact SQLite receipt. An outer rollback leaves no proof.
+      recordWorkerMailCutoff(this, outboundDispatch, { id, sequence: lastInsertRowid })
     }
     // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
     delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)
-    if (savepoint) {
-      this.db.exec(`RELEASE ${OWNED_MESSAGE_SAVEPOINT}`)
+    if (handoff) {
+      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
     }
   } catch (error) {
     // An I/O error can end the whole transaction first; rolling back then would hide it.
-    if (savepoint && this.db.isTransaction) {
-      this.db.exec(`ROLLBACK TO ${OWNED_MESSAGE_SAVEPOINT}`)
-      this.db.exec(`RELEASE ${OWNED_MESSAGE_SAVEPOINT}`)
+    if (handoff && this.db.isTransaction) {
+      this.db.exec(`ROLLBACK TO ${HANDOFF_INSERT_SAVEPOINT}`)
+      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
     }
     throw error
   }
@@ -148,6 +140,18 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
       .get(id) as MessageRow
   )
+}
+
+function isUsageLimitReminder(id: string, payload: string | undefined): boolean {
+  if (!id.startsWith('msg_stop_') || !payload) {
+    return false
+  }
+  try {
+    const facts: unknown = JSON.parse(payload)
+    return typeof facts === 'object' && facts !== null && 'stalledSince' in facts
+  } catch {
+    return false
+  }
 }
 
 export function insertMessages(this: OrchestrationDb, messages: MessageInsert[]): MessageRow[] {

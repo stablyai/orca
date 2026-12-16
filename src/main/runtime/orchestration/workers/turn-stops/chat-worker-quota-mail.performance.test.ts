@@ -83,7 +83,7 @@ it.each([750, 7_500])(
       let visited = 0
       db.db.function('count_candidate', () => ++visited)
       const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql) => {
-        if (!/FROM (messages|worker_presence|dispatch_contexts)\b/.test(sql)) {
+        if (!/FROM (messages|worker_presence)\b/.test(sql)) {
           return prepare(sql)
         }
         statements.push(sql)
@@ -98,12 +98,11 @@ it.each([750, 7_500])(
       } finally {
         spy.mockRestore()
       }
-      expect(statements).toHaveLength(4)
+      expect(statements).toHaveLength(3)
       const plans = [
         prepare(`EXPLAIN QUERY PLAN ${statements[0]}`).all(dispatch.id),
         prepare(`EXPLAIN QUERY PLAN ${statements[1]}`).all(reportId),
-        prepare(`EXPLAIN QUERY PLAN ${statements[2]}`).all(dispatch.id),
-        prepare(`EXPLAIN QUERY PLAN ${statements[3]}`).all(
+        prepare(`EXPLAIN QUERY PLAN ${statements[2]}`).all(
           mailbox,
           report.sequence,
           BACKGROUND_WAKE_SENDER
@@ -112,12 +111,11 @@ it.each([750, 7_500])(
       expect(plans.map((plan) => plan.map(({ detail }) => detail).join(' '))).toEqual([
         expect.stringMatching(/SEARCH worker_presence USING INDEX .* \(dispatch_id=\?\)/),
         expect.stringMatching(/SEARCH messages USING INDEX idx_messages_id \(id=\?\)/),
-        expect.stringMatching(/SEARCH dispatch_contexts USING INDEX .* \(id=\?\)/),
         expect.stringMatching(
           /SEARCH messages USING INDEX idx_messages_to_handle_sequence \(to_handle=\? AND sequence>\?\)/
         )
       ])
-      expect(visited).toBe(23)
+      expect(visited).toBe(22)
 
       const newer = db.insertMessage({ ...workerMail, subject: 'Worker replied' })
       db.db

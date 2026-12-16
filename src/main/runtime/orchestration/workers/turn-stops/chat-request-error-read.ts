@@ -5,6 +5,7 @@ import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agen
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { workerMailCutoff } from '../../db/messages/worker-mail-cutoff'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { presenceReportId } from './worker-turn-stop-report'
@@ -125,10 +126,8 @@ export function lastReportWasSameFailure(
     ) {
       return false
     }
-    const sent = db.db
-      .prepare('SELECT latest_worker_mail_sequence FROM dispatch_contexts WHERE id = ?')
-      .get(dispatch.id)
-    if (sent?.latest_worker_mail_sequence !== report.sequence) {
+    const sent = workerMailCutoff(db, dispatch.id)
+    if (sent?.id !== report.id || sent.sequence !== report.sequence) {
       return false
     }
     cutoff = report.sequence
