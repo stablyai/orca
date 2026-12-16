@@ -86,7 +86,7 @@ export async function startSshApplication({
     portForwardManager ??
       new SshPortForwardManager({}, [
         new Ssh2PortForwardProvider(),
-        new SystemSshPortForwardProvider()
+        new SystemSshPortForwardProvider({ allowMuxedFallback: true })
       ])
   )
   portForwardManager!.setCallbacks({
