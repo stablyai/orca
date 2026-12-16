@@ -1,3 +1,4 @@
+import { createLazyMount, type LazyMount } from './lazy-mount'
 import {
   createElement,
   lazy,
@@ -294,8 +295,13 @@ export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<Com
   preload: () => void
   /** Returns true synchronously once the module has resolved into this loader's cache. */
   isLoaded: () => boolean
+  /** Owns Suspense and releases reload recovery when this consumer goes away. */
+  WithFallback: LazyMount<T>
   /** Shares the in-flight module load; rejects on failure so callers never confuse failure with readiness. */
-  load: () => Promise<T>
+  load: {
+    (canRecover: () => boolean): Promise<T>
+    (): Promise<T>
+  }
 }
 
 /** Preload resolved modules directly so first render avoids React.lazy’s new Suspense reveal delay (up to 300ms). */
@@ -329,8 +335,14 @@ export function lazyWithPreload<T extends AnyComponent>(
     return createElement(Component, props)
   }
   PreloadableComponent.isLoaded = (): boolean => loaded !== null
-  PreloadableComponent.load = (): Promise<T> =>
-    loadLazyWithRetry(loadModule, options).then((module) => module.default)
+  const load = (canRecover?: () => boolean): Promise<{ default: T }> =>
+    loadLazyWithRetry(loadModule, {
+      ...options,
+      canRecover: () => canRecover?.() !== false && options?.canRecover?.() !== false
+    })
+  PreloadableComponent.WithFallback = createLazyMount(() => loaded, load)
+  PreloadableComponent.load = (canRecover?: () => boolean): Promise<T> =>
+    load(canRecover).then((module) => module.default)
   PreloadableComponent.preload = (): void => {
     if (loaded) {
       return

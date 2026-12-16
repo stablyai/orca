@@ -8,7 +8,10 @@ import {
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
-import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import {
+  normalizeSubagentState,
+  subagentWorkStartedAt
+} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryDetail,
   subagentEntryRunsOn,
@@ -75,20 +78,21 @@ function SubagentRow({
     state === 'working'
       ? null
       : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
+  const workStartedAt = subagentWorkStartedAt(agent)
   // A finished agent shows how long it took only when both ends were recorded, and says "done" only
   // when it completed; a stopped, idle or unverified one says its state.
   const value =
     state === 'failed' ? (
       t('chat.eventRow.failedValue', 'failed')
     ) : state === 'working' ? (
-      agent.startedAt !== undefined ? (
-        <MobileNativeChatElapsed startedAt={agent.startedAt} settledAt={null} counting />
+      workStartedAt !== null ? (
+        <MobileNativeChatElapsed startedAt={workStartedAt} settledAt={null} counting />
       ) : null
     ) : state !== 'completed' ? (
       subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
-    ) : agent.startedAt !== undefined && agent.settledAt !== undefined ? (
+    ) : workStartedAt !== null && agent.settledAt !== undefined ? (
       <MobileNativeChatElapsed
-        startedAt={agent.startedAt}
+        startedAt={workStartedAt}
         settledAt={agent.settledAt}
         counting={false}
       />
@@ -125,8 +129,8 @@ function SubagentRow({
                   : sentenceCase(
                       subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
                     ),
-            agent.startedAt !== undefined && agent.settledAt !== undefined
-              ? formatNativeChatDuration((agent.settledAt - agent.startedAt) / 1000, t)
+            workStartedAt !== null && agent.settledAt !== undefined
+              ? formatNativeChatDuration(Math.max(0, (agent.settledAt - workStartedAt) / 1000), t)
               : null
           ]
             .filter(Boolean)

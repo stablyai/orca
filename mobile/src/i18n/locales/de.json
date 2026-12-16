@@ -541,7 +541,8 @@
       "triedSearchWeb": "Websuche versucht",
       "task": "Aufgabe",
       "scheduling": "Wird geplant",
-      "scheduled": "Geplant"
+      "scheduled": "Geplant",
+      "opensDetails": "Öffnet Details"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Ganze Nachricht erneut laden",
@@ -1419,7 +1420,9 @@
     },
     "eventRow": {
       "running": "Wird ausgeführt",
-      "failed": "Fehlgeschlagen"
+      "failed": "Fehlgeschlagen",
+      "failedValue": "fehlgeschlagen",
+      "doneValue": "fertig"
     },
     "workerApproval": {
       "allowFor": "{{tool}} für {{worker}} zulassen?",
@@ -1598,6 +1601,46 @@
       "serverUnsupported": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
       "hostUnreachable": "{{host}} nicht erreichbar",
       "loadFailed": "Agenten konnten nicht geladen werden"
+    },
+    "turnSummary": {
+      "fileEdited": "1 Datei bearbeitet",
+      "filesEdited": "{{value0}} Dateien bearbeitet",
+      "fileRead": "1 Datei gelesen",
+      "filesRead": "{{value0}} Dateien gelesen",
+      "search": "1 Suche",
+      "searches": "{{value0}} Suchen",
+      "folderListed": "1 Ordner aufgelistet",
+      "foldersListed": "{{value0}} Ordner aufgelistet",
+      "command": "1 Befehl",
+      "commands": "{{value0}} Befehle",
+      "webSearch": "1 Websuche",
+      "webSearches": "{{value0}} Websuchen",
+      "browserStep": "1 Browser-Schritt",
+      "browserSteps": "{{value0}} Browser-Schritte",
+      "integrationCall": "1 Integrationsaufruf",
+      "integrationCalls": "{{value0}} Integrationsaufrufe",
+      "agent": "1 Agent",
+      "agents": "{{value0}} Agenten",
+      "planUpdated": "Plan aktualisiert",
+      "tool": "1 Werkzeug",
+      "tools": "{{value0}} Werkzeuge",
+      "failed": "{{value0}} fehlgeschlagen"
+    },
+    "toolSheet": {
+      "failed": "Fehlgeschlagen",
+      "done": "Fertig",
+      "stopped": "Gestoppt",
+      "exitCode": "Exit-Code {{value0}}",
+      "copyFailed": "Kopieren fehlgeschlagen",
+      "copyCommand": "Befehl kopieren",
+      "copyOutput": "Ausgabe kopieren",
+      "command": "Befehl",
+      "output": "Ausgabe",
+      "openFile": "Datei öffnen",
+      "copyAnswer": "Antwort kopieren",
+      "headOnly": "Nur der Anfang wird angezeigt. Zum Laden des Rests erneut öffnen.",
+      "asked": "Gefragt",
+      "answer": "Antwort"
     }
   },
   "common": {
@@ -2167,7 +2210,17 @@
         "model": "Modell auswählen",
         "effort": "Denkaufwand auswählen",
         "planSwitch": "In den Planmodus wechseln",
-        "buildSwitch": "In den Build-Modus wechseln"
+        "buildSwitch": "In den Build-Modus wechseln",
+        "antigravityBoost": "Boost-Multi-Agenten-Orchestrator für komplexe Aufgaben aufrufen",
+        "antigravityBrowser": "Browser-Agenten für Webaufgaben aufrufen",
+        "antigravityCompact": "Gespräch jetzt komprimieren (Verlauf zusammenfassen, um das Kontextfenster freizugeben)",
+        "antigravityGoal": "Ausführen, bis das angegebene Ziel vollständig erreicht ist",
+        "antigravityGrillMe": "Durch Rückfragen gemeinsam einen Plan abstimmen",
+        "antigravityLearn": "Aktuelle Erfolge oder Korrekturen auswerten, um wiederverwendbare Skills oder Regeln festzuhalten",
+        "antigravityPlan": "Vor dem Ausführen einer Aufgabe sorgfältig planen",
+        "antigravitySchedule": "Anweisung nach wiederkehrendem Zeitplan oder als einmaligen Timer ausführen",
+        "antigravityTeamwork": "Ein Agenten-Team aufrufen, um große Projekte eigenständig zu bearbeiten",
+        "antigravityUsage": "Token-Nutzung der Sitzung und Kontokontingent anzeigen"
       },
       "turnDiff": {
         "changed_one": "{{count}} geänderte Datei",
@@ -8791,6 +8844,7 @@
       "groupNameTaken": "{{name}} ist bereits in dieser Gruppe. Mitglieder brauchen unterschiedliche Namen, damit Erwähnungen eindeutig bleiben.",
       "groupPostFromHost": "Um in einer Gruppe mit Bots auf anderen Computern zu posten, verwende {{host}}.",
       "groupPeerTooOld": "Aktualisiere Orca auf {{host}}, um dessen Bots einer Gruppe hinzuzufügen.",
+      "groupRelayedWslHost": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "attachmentUnreadable": "{{name}} kann nicht gelesen werden.",
       "attachmentTooLarge": "{{name}} ist größer als {{maxMb}} MB.",
       "attachmentUploading": "{{name}} wird noch hochgeladen.",
