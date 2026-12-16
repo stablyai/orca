@@ -10,13 +10,17 @@ const ZERO_WIDTH_JOINER = '\u200d'
 // point, where skin-tone modifiers advance and only ZWJ joins glyphs. Post-Unicode-11 emoji stay 2 wide.
 export function terminalDisplayWidth(text: string): number {
   // Box Drawing and ASCII each occupy a single cell under this provider.
-  if(!/[\u0080-\u24ff\u2580-\uffff]/.test(text)) return text.length
+  if (!/[\u0080-\u24ff\u2580-\uffff]/.test(text)) {
+    return text.length
+  }
   let width = 0
   let joinsNext = false
   for (const codePoint of text) {
-    if(codePoint.charCodeAt(0)<128){
-      if(!joinsNext) width++
-      joinsNext=false
+    if (codePoint.charCodeAt(0) < 128) {
+      if (!joinsNext) {
+        width++
+      }
+      joinsNext = false
     } else if (codePoint === ZERO_WIDTH_JOINER) {
       joinsNext = width > 0
     } else if (!ZERO_WIDTH_CODE_POINT.test(codePoint)) {
@@ -29,7 +33,9 @@ export function terminalDisplayWidth(text: string): number {
 
 /** `padEnd` by terminal columns: wide CJK/Hangul cells count as two, combining marks as zero. */
 export function padEndToTerminalWidth(text: string, columns: number): string {
-  if(columns<=0) return text
+  if (columns <= 0) {
+    return text
+  }
   const padding = columns - terminalDisplayWidth(text)
   return padding > 0 ? text + ' '.repeat(padding) : text
 }
