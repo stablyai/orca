@@ -750,8 +750,18 @@ impl PtySession {
                                     revents: 0,
                                 };
                                 // SAFETY: raw_fd is owned by `drain_file` for this entire thread's lifetime.
-                                let _ =
+                                let rc =
                                     unsafe { libc::poll(&mut pfd, 1, WRITE_DRAIN_POLL_TIMEOUT_MS) };
+                                if rc < 0 {
+                                    if io::Error::last_os_error().kind()
+                                        == io::ErrorKind::Interrupted
+                                    {
+                                        continue;
+                                    }
+                                    session.notify_input_closed("write_poll_error");
+                                    session.reset_write_queue();
+                                    return;
+                                }
                                 if (pfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL))
                                     != 0
                                 {
@@ -895,14 +905,20 @@ impl PtySession {
         queue.overflow_warned = false;
     }
 
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+    pub fn resize(&self, cols: u16, rows: u16, pixels: Option<[u16; 2]>) -> Result<(), String> {
         let cols = cols.max(1);
         let rows = rows.max(1);
         let guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
         let Some(master) = guard.as_ref() else {
             return Ok(());
         };
-        master.resize(cols, rows)?;
+        #[cfg(unix)]
+        master.resize(cols, rows, pixels.unwrap_or_default())?;
+        #[cfg(windows)]
+        {
+            let _ = pixels;
+            master.resize(cols, rows)?;
+        }
         let mut size_guard = self.size.lock().unwrap_or_else(|e| e.into_inner());
         *size_guard = (cols, rows);
         Ok(())
@@ -973,11 +989,11 @@ impl PtySession {
                 "WINCH" => {
                     let (cols, rows) = *self.size.lock().unwrap_or_else(|e| e.into_inner());
                     if rows > 1 {
-                        let _ = self.resize(cols, rows - 1);
-                        let _ = self.resize(cols, rows);
+                        let _ = self.resize(cols, rows - 1, None);
+                        let _ = self.resize(cols, rows, None);
                     } else if cols > 1 {
-                        let _ = self.resize(cols - 1, rows);
-                        let _ = self.resize(cols, rows);
+                        let _ = self.resize(cols - 1, rows, None);
+                        let _ = self.resize(cols, rows, None);
                     }
                     Ok(())
                 }

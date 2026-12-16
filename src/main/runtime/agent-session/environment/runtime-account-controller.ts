@@ -120,8 +120,8 @@ export class RuntimeAccountController {
     return this.services?.claudeAccounts.getRuntimeConfigDir(target) ?? null
   }
 
-  getClaudeAccountsSnapshot(): ClaudeRateLimitAccountsState {
-    return this.requireServices().claudeAccounts.listAccounts()
+  getClaudeAccountsSnapshot(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    return this.requireServices().claudeAccounts.listAccounts(mode)
   }
 
   /** Undefined on a host whose desktop manages its Claude accounts. */

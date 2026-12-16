@@ -6,6 +6,7 @@ import {
 } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
+import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
   TerminalArtifactResolveUnavailableError,
   type MobileTerminalArtifactPreviewSource
@@ -56,12 +57,17 @@ type State =
 type Props = {
   media: MobileFileMedia
   client: MobileFilePreviewRpcSender | null
+  connected?: boolean
   title: string
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
     refusal: RpcFailure['error'],
     signal?: AbortSignal
   ) => Promise<MobileTerminalArtifactPreviewSource | null>
+}
+
+function isSettledMediaState(state: State): boolean {
+  return 'uri' in state || 'stream' in state
 }
 
 export function MobileFileMediaPreview(props: Props) {
@@ -85,7 +91,13 @@ export function MobileFileMediaPreview(props: Props) {
   return <MediaDownload key={key} {...props} />
 }
 
-function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: Props) {
+function MediaDownload({
+  media,
+  client,
+  connected = client !== null,
+  title,
+  refreshTerminalArtifactSource
+}: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -95,27 +107,35 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
   const mediaPath = mobileFileMediaPath(media)
   const mediaRef = useRef(media)
   const refreshRef = useRef(refreshTerminalArtifactSource)
-  useEffect(() => {
-    mediaRef.current = media
-    refreshRef.current = refreshTerminalArtifactSource
-  })
+  const clientRef = useRef(client)
+  const connectedRef = useRef(connected)
   const mediaKey = mobileFileMediaIdentityKey(media)
   const [state, setState] = useState<State>({ bytes: 0, total: 0 })
   const [attempt, setAttempt] = useState(0)
   const [fullDownloadKey, setFullDownloadKey] = useState<string | null>(null)
   const fallbackSeedRef = useRef<{
     key: string
-    client: MobileFilePreviewRpcSender
     source: MobileMediaRangeSource
     chunk0: Uint8Array
   } | null>(null)
   const forceFullDownload = fullDownloadKey === mediaKey
   useEffect(() => {
+    mediaRef.current = media
+    refreshRef.current = refreshTerminalArtifactSource
+    clientRef.current = client
+    connectedRef.current = connected
+  })
+  // Keep finished media across drops; retry automatically if the connection returns after an incomplete load.
+  useRetryOnReadyResource(connected ? client : null, isSettledMediaState(state), () =>
+    setAttempt((value) => value + 1)
+  )
+  useEffect(() => {
     const controller = new AbortController()
     let sink: MobileMediaSink | null = null
     let activeStream: MobileProgressiveMediaStream | null = null
     setState({ bytes: 0, total: 0 })
-    if (client) {
+    const activeClient = clientRef.current
+    if (activeClient && connectedRef.current) {
       void (async () => {
         try {
           const buildTarget = () => {
@@ -158,8 +178,11 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
             }
           }
           if (!forceFullDownload && !isImage && isProgressiveMp4Candidate(mimeType)) {
+            const liveClient: MobileFilePreviewRpcSender = {
+              sendRequest: (...args) => (clientRef.current ?? activeClient).sendRequest(...args)
+            }
             const rangeSource = await openMobileFileMediaRangeSource(
-              client,
+              liveClient,
               buildTarget(),
               controller.signal,
               refreshArtifact
@@ -202,7 +225,6 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
             if (stream) {
               fallbackSeedRef.current = {
                 key: mediaKey,
-                client,
                 source: rangeSource,
                 chunk0: chunk0!
               }
@@ -215,7 +237,7 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
           }
           const seed = fallbackSeedRef.current
           fallbackSeedRef.current = null
-          if (forceFullDownload && seed && seed.key === mediaKey && seed.client === client) {
+          if (forceFullDownload && seed && seed.key === mediaKey) {
             await completeFromRangeSource(seed.source, seed.chunk0)
             return
           }
@@ -223,7 +245,7 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
           const header: Uint8Array[] = []
           let headerBytes = 0
           const uri = await downloadMobileFileMedia(
-            client,
+            activeClient,
             buildTarget(),
             sink,
             controller.signal,
@@ -283,8 +305,8 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
       activeStream?.dispose()
       sink?.dispose()
     }
-  }, [client, forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt])
-  if (!client) {
+  }, [forceFullDownload, mediaKey, mediaPath, mimeType, isImage, attempt])
+  if (!isSettledMediaState(state) && (!client || (!connected && !('error' in state)))) {
     return (
       <View style={styles.state}>
         <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
@@ -299,6 +321,7 @@ function MediaDownload({ media, client, title, refreshTerminalArtifactSource }: 
         mimeType={mimeType}
         title={title}
         onStreamFallback={() => setFullDownloadKey(mediaKey)}
+        onStreamError={(error) => setState({ error, retryable: true })}
         onRetry={() => setAttempt((n) => n + 1)}
       />
     )

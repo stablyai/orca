@@ -58,6 +58,9 @@ vi.mock('expo-file-system', () => {
     }
     open() {
       return {
+        writeBytes: async (bytes: Uint8Array) => {
+          fsState.files.get(this.uri)?.push(bytes)
+        },
         writeBytesSync: (bytes: Uint8Array) => {
           fsState.files.get(this.uri)?.push(bytes)
         },

@@ -53,7 +53,10 @@ import {
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
 import { observeInProcessWorkerExits } from './in-process-exit-observer'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
@@ -153,6 +156,9 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
+    awaitLocalPtyProviderStartup: async () => {
+      await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+    },
     listProcesses: (hostId, opts) => listProcessesFromRuntimeController(deps, hostId, opts),
     listLocalProcessesForExitProof: () => listLocalProcessesForExitProofFromRuntimeController(deps),
     listProcessesWithHostScope: (opts) =>

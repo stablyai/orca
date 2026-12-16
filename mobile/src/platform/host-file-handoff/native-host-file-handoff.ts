@@ -64,7 +64,7 @@ async function downloadChatAttachment(
     if (!bytes) {
       throw new Error('the attachment reply was not base64')
     }
-    sink.append(bytes)
+    await sink.append(bytes)
   }
   return sink.finish()
 }
@@ -97,7 +97,7 @@ function cacheFileSink(file: FsFile): MobileMediaSink {
     }
   }
   return {
-    append: (bytes) => handle.writeBytesSync(bytes),
+    append: (bytes) => handle.writeBytes(bytes),
     finish: () => {
       close()
       return filePresentationUri(file)

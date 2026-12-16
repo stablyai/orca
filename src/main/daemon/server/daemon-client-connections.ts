@@ -49,6 +49,7 @@ type DaemonClientConnectionOptions = {
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
   isAcceptingWork: () => boolean
+  isRetainedForChats?: () => boolean
   onTransportChanged: () => void
   onConnectionAccepted: () => void
   onAuthenticatedPair: () => void
@@ -152,10 +153,7 @@ export class DaemonClientConnections {
     const front = this.options.identity.toolRelayFront
     const toolRelay = hello.role === 'tool-relay' && front !== undefined
     if (hello.role !== 'control' && hello.role !== 'stream' && !toolRelay) {
-      this.options.log.log('client-hello-rejected', {
-        reason: 'invalid-role',
-        role: hello.role
-      })
+      this.options.log.log('client-hello-rejected', { reason: 'invalid-role', role: hello.role })
       socket.end(encodeNdjson({ type: 'hello', ok: false, error: 'Invalid role' }))
       return
     }
@@ -199,6 +197,7 @@ export class DaemonClientConnections {
                 ...(identity.providerRelayUnendableCap ? { providerRelayUnendableCap: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
                 ...(windowsReleasableHostJob ? { windowsReleasableHostJob: true } : {}),
+                ...(this.options.isRetainedForChats?.() ? { retainedForChats: true } : {}),
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,

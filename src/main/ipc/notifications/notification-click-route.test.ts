@@ -19,13 +19,13 @@ describe('resolveChatNoticeClickRoute', () => {
     send.mockReset()
   })
 
-  it('opens the notice chat as a user-initiated tab focus and gives item notices no route', () => {
+  it('opens the notice chat as a user-initiated tab focus and gives item notices no route', async () => {
     const worktreeId = 'folder:bot-home'
     const paneKey = chatPaneKey('session-1')
     const route = resolveChatNoticeClickRoute(worktreeId, paneKey)
 
     assert(route, 'chat notices route their click')
-    openNotificationClickRoute(route)
+    await openNotificationClickRoute(route)
     expect(send).toHaveBeenCalledExactlyOnceWith('ui:focusEditorTab', {
       tabId: parsePaneKey(paneKey)?.tabId,
       worktreeId,

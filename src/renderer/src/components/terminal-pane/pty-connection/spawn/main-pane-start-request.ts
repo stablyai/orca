@@ -8,6 +8,7 @@ import {
   adoptMainBinding,
   clearPaneStartFailure,
   showPaneStartFailure,
+  showPaneTerminalEnded,
   waitsForMainPaneStart
 } from './main-pane-start-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
@@ -22,6 +23,8 @@ type MainPaneStartHandlers = {
   today?: () => void
   /** Main refused the start, or showed it failed. */
   refused?: () => void
+  /** Main started nothing: the pane's start ran its course and its terminal ended. */
+  exited?: () => void
 }
 
 /** Ask main and attach after its start; false preserves paired-server ownership for the caller. */
@@ -44,8 +47,12 @@ export function startPaneThroughMain(
     { type: 'startPane', tabId, paneKey: session.cacheKey },
     {
       // Main's reply lands after the frame that shows the pane starting, or bound when it was live.
-      apply: () => {
+      apply: (result) => {
         if (session.disposed || waitsForMainPaneStart(session, handlers.attach, handlers.refused)) {
+          return
+        }
+        if (result.exited && handlers.exited) {
+          handlers.exited()
           return
         }
         adoptMainBinding(session, useAppStore.getState())
@@ -121,6 +128,10 @@ export function startPaneThroughMainThenAttach(
         }, ROUTED_START_WAIT_TIMEOUT_MS)
       }
     }
+    const startToday = (): void => {
+      settlePaneStartOwner(session.cacheKey, 'window')
+      finish(today())
+    }
     const sent = startPaneThroughMain(session, {
       attach: () => {
         if (session.disposed || attached) {
@@ -142,11 +153,17 @@ export function startPaneThroughMainThenAttach(
         }
         finish(ptyId)
       },
-      today: () => {
-        settlePaneStartOwner(session.cacheKey, 'window')
-        finish(today())
-      },
-      refused: teardown
+      today: startToday,
+      refused: teardown,
+      // Main never reruns a spent start: the pane shows it exited, and a user Restart starts in the window.
+      exited: () => {
+        if (session.deps.restartsPane) {
+          startToday()
+          return
+        }
+        showPaneTerminalEnded(session)
+        teardown()
+      }
     })
     if (!sent) {
       finish(today())
@@ -160,6 +177,9 @@ export function startPaneThroughMainThenAttach(
     }
   })
 }
+
+/** Sessions whose sleeping startPane already replied ok without leaving sleeping: never spin. */
+const sleepingStartPaneSettled = new WeakSet<ConnectPanePtySession>()
 
 /** Replace window starts with main-owned starts; sleeping panes wait for first view, while held panes attach and honor refusal. */
 export function defersToMainPaneStart(
@@ -179,6 +199,9 @@ export function defersToMainPaneStart(
   if (useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'sleeping') {
     return false
   }
+  if (sleepingStartPaneSettled.has(session)) {
+    return false
+  }
   const startOnView = (): void => {
     session.mainPaneStartOnReveal = null
     const today = (): void => {
@@ -189,7 +212,20 @@ export function defersToMainPaneStart(
     const refused = (): void => {
       session.mainPaneStartOnReveal = startOnView
     }
-    if (!startPaneThroughMain(session, { attach: connect, today, refused })) {
+    const attach = (): void => {
+      if (
+        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status === 'sleeping'
+      ) {
+        // Main replied ok without leaving sleeping: break the startPane loop instead of recursing.
+        sleepingStartPaneSettled.add(session)
+        if (!session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {
+          showPaneStartFailure(session, 'terminal_not_started')
+          return
+        }
+      }
+      connect()
+    }
+    if (!startPaneThroughMain(session, { attach, today, refused })) {
       today()
     }
   }

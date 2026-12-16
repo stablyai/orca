@@ -14,7 +14,7 @@ import {
 } from './schemas/telemetry-onboarding-language-schemas'
 import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
-import { legacyJournalRetirementSchema } from './schemas/telemetry-legacy-journal-retirement-schema'
+import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import {
   chatHistoryCleanupRunSchema,
   deletedChatsDiscardSchema
@@ -145,7 +145,6 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
-import { workspaceCreateMoreSchema } from './schemas/telemetry-workspace-create-schemas'
 import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
@@ -183,7 +182,6 @@ export const eventSchemas = {
   multi_repo_project_changed: multiRepoProjectChangedSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
-  workspace_create_more: workspaceCreateMoreSchema,
   setup_script_prompt_shown: setupScriptPromptShownSchema,
   setup_script_prompt_action: setupScriptPromptActionSchema,
 
@@ -301,7 +299,7 @@ export const eventSchemas = {
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
-  legacy_journal_retirement: legacyJournalRetirementSchema,
+  legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
   chat_history_cleanup_run: chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChatsDiscardSchema,
 

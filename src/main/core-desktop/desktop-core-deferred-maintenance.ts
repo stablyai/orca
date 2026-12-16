@@ -6,6 +6,7 @@ import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successf
 import { registerWorkspaceCleanupRunnerLoader } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
 
 const STAR_NAG_IPC_CHANNELS = [
   'star-nag:dismiss',
@@ -15,9 +16,9 @@ const STAR_NAG_IPC_CHANNELS = [
   'star-nag:openWeb',
   'star-nag:starOrca',
   'star-nag:forceShow',
+  'star-nag:watchRecorder',
   'star-nag:agentValueMoment',
-  'star-nag:showAgentValueMoment',
-  'star-nag:onboardingCompleted'
+  'star-nag:showAgentValueMoment'
 ] as const
 
 // Headless serve has no first window; timer fallback must still sweep trash.
@@ -98,6 +99,11 @@ export function scheduleDeferredMaintenance(
       })
     worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   })
+  afterFirstWindow(() => {
+    void store.gcStaleWorktreeMeta().catch((error) => {
+      console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
+    })
+  })
   // Defer noncritical plugin-file refresh past first paint.
   afterFirstWindow(() => {
     void import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')
@@ -133,9 +139,14 @@ export function scheduleDeferredMaintenance(
   // The startup pass ran before browser sessions and any window existed, so `browser-cookies` paused.
   if (wslHostsServing()) {
     afterFirstWindow(() => {
-      void import('../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite')
-        .then(({ runGatedWslMoveDesktopRewritePass }) =>
-          runGatedWslMoveDesktopRewritePass({ userDataPath: paths.userData })
+      void hasWslMoveJournalFiles(paths.userData)
+        .then((hasFiles) =>
+          hasFiles
+            ? import('../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite').then(
+                ({ runGatedWslMoveDesktopRewritePass }) =>
+                  runGatedWslMoveDesktopRewritePass({ userDataPath: paths.userData })
+              )
+            : undefined
         )
         .catch((error) => console.warn('[wsl-move] Failed to run deferred desktop rewrite:', error))
     })

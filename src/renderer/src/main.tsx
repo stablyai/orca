@@ -4,7 +4,6 @@ import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/renderer.css'
 
 import { StrictMode } from 'react'
-import { useTranslation } from 'react-i18next'
 import App from './App'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
@@ -71,7 +70,6 @@ if (!rootElement) {
 
 function RendererRoot(): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   return (
     <RecoverableRenderErrorBoundary
       boundaryId="app.root"

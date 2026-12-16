@@ -75,7 +75,7 @@ export type MobileMediaDownloadTarget =
   | { source: 'terminalArtifact'; artifact: MobileTerminalArtifactPreviewSource }
 
 export type MobileMediaSink = {
-  append(bytes: Uint8Array): void
+  append(bytes: Uint8Array): void | Promise<void>
   finish(): string
   dispose(): void
 }
@@ -245,7 +245,7 @@ export async function downloadMobileFileMedia(
         throw new MobileMediaChangedError()
       }
       download.onChunk?.(bytes)
-      activeSink.append(bytes)
+      await activeSink.append(bytes)
       offset += chunk.bytesRead
       onProgress(offset, stat.size)
     }
