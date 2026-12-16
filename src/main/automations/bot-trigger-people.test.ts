@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import { botsCloudClient } from '../connector-cloud/bots-cloud-client'
+import { requestConnector } from '../connector-cloud/connector-cloud-request'
 import {
   assertCloudTakesTriggers,
   CI_FINISHED_TRIGGERS_UNSUPPORTED,
+  cloudTriggerPeopleSearch,
   EXCEPT_TRIGGERS_UNSUPPORTED,
   PROJECT_TRIGGERS_UNSUPPORTED,
   type TriggerPeopleSearch,
@@ -179,5 +182,115 @@ describe('a person every linked Slack workspace lists', () => {
     await expect(withTriggerPeople(search, [fromSam])).rejects.toThrow(
       /pass one of these ids: W0123SAM \(Sam\), U0456SAM \(Sam\)$/
     )
+  })
+})
+
+describe('Slack bots and apps in from= and except=', () => {
+  it('accepts Slack B bot ids directly in from= and except= without searching', async () => {
+    let searched = false
+    const search: TriggerPeopleSearch = async () => {
+      searched = true
+      return []
+    }
+    const rule: AutomationEventTrigger = {
+      id: 'r1',
+      source: 'slack',
+      event: 'mentioned',
+      from: ['B0123BOT'],
+      exceptFrom: ['B0456SKIP']
+    }
+    const [resolved] = (await withTriggerPeople(search, [rule])) ?? []
+    expect(searched).toBe(false)
+    expect(resolved).toMatchObject({
+      from: ['B0123BOT'],
+      exceptFrom: ['B0456SKIP']
+    })
+  })
+
+  it('resolves @Some App to the Slack app labeled "Some App (app)"', async () => {
+    const search: TriggerPeopleSearch = async (_source, query) => {
+      if (query === 'Some App' || query === 'Some App (app)') {
+        return [{ id: 'U0123APP', name: 'Some App (app)' }]
+      }
+      return []
+    }
+    const rules: AutomationEventTrigger[] = [
+      { id: 'r1', source: 'slack', event: 'mentioned', from: ['@Some App'] },
+      { id: 'r2', source: 'slack', event: 'mentioned', from: ['@Some App (app)'] }
+    ]
+    const resolved = await withTriggerPeople(search, rules)
+    expect(resolved).toMatchObject([
+      { from: ['U0123APP'], names: { U0123APP: 'Some App (app)' } },
+      { from: ['U0123APP'], names: { U0123APP: 'Some App (app)' } }
+    ])
+  })
+
+  it('keeps human lookups unchanged and refuses ambiguity between a person and an app', async () => {
+    const search: TriggerPeopleSearch = async () => [
+      { id: 'U0111SAM', name: 'Sam' },
+      { id: 'U0222APP', name: 'Sam (app)' }
+    ]
+    const fromSam: AutomationEventTrigger = {
+      id: 'r1',
+      source: 'slack',
+      event: 'mentioned',
+      from: ['@Sam']
+    }
+    await expect(withTriggerPeople(search, [fromSam])).rejects.toThrow(
+      /pass one of these ids: U0111SAM \(Sam\), U0222APP \(Sam \(app\)\)$/
+    )
+
+    const [explicitApp] =
+      (await withTriggerPeople(search, [{ ...fromSam, from: ['@Sam (app)'] }])) ?? []
+    expect(explicitApp).toMatchObject({
+      from: ['U0222APP'],
+      names: { U0222APP: 'Sam (app)' }
+    })
+
+    // Guest labels on humans are not stripped, and non-Slack sources keep exact matching.
+    await expect(
+      withTriggerPeople(async () => [{ id: 'W0123SAM', name: 'Sam (guest)' }], [fromSam])
+    ).rejects.toThrow(/pass one of these ids: W0123SAM \(Sam \(guest\)\)$/)
+
+    const linearRule: AutomationEventTrigger = {
+      id: 'r2',
+      source: 'linear',
+      event: 'mentioned',
+      from: ['@Some App']
+    }
+    await expect(
+      withTriggerPeople(
+        async () => [{ id: 'aaaaaaaa-0000-4000-8000-000000000009', name: 'Some App (app)' }],
+        [linearRule]
+      )
+    ).rejects.toThrow(/pass one of these ids: aaaaaaaa-0000-4000-8000-000000000009/)
+  })
+})
+
+describe('cloudTriggerPeopleSearch: Slack apps', () => {
+  it('asks the cloud to include other apps only for from= lookups, never for pickers', async () => {
+    const paths: string[] = []
+    const client = botsCloudClient({
+      call: (path, body, schema, options) => {
+        paths.push(path)
+        return requestConnector(
+          {
+            fetchImpl: async () => Response.json({ members: [], complete: true }),
+            url: `https://cloud.test${path}`,
+            body,
+            ...options
+          },
+          schema
+        )
+      }
+    })
+    const slack = { appId: 'A1', teamId: 'T1' }
+    const bot = { id: 'bot-1', slack, slackApps: [slack], linear: null }
+    await cloudTriggerPeopleSearch(client, bot)('slack', 'Scout')
+    await client.slackMembers('bot-1', 'Scout', 'T1')
+    expect(paths).toEqual([
+      '/v1/connector/bots/bot-1/slack/members?q=Scout&team=T1&includeBots=1',
+      '/v1/connector/bots/bot-1/slack/members?q=Scout&team=T1'
+    ])
   })
 })

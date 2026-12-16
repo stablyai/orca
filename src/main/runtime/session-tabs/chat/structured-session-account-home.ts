@@ -5,7 +5,14 @@ import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  isLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  classifyPreparedCodexLaunchAccount,
+  type CodexPreparedLaunchAccount
+} from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
@@ -123,15 +130,28 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
   async prepareStructuredAgentLaunchAccountHome(
     record: AgentSessionRecord,
     launchDirectory: string
-  ): Promise<AgentSessionAccountHome | null> {
+  ): Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null> {
     const { provider, location } = record
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
     const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
     await this.accounts.prepareHostAgentLaunch(provider)
+    const hostIdBefore =
+      provider === 'codex' && location.wslDistro === null
+        ? normalizeCodexRuntimeSelection(this.requireStore().getSettings()).host
+        : undefined
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
-    return (await prepare?.({ launchEnv, location })) ?? null
+    const home = (await prepare?.({ launchEnv, location })) ?? null
+    if (
+      !home ||
+      provider !== 'codex' ||
+      location.wslDistro !== null ||
+      !isLegacyAgentSessionAccountHome(home)
+    ) {
+      return home
+    }
+    return classifyPreparedCodexLaunchAccount(home, hostIdBefore, this.requireStore().getSettings())
   }
 
   /** Prepare the host's selected managed Codex account home for a non-Codex chat; null leaves CODEX_HOME untouched. */

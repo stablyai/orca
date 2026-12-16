@@ -318,13 +318,19 @@ export function routeWorkspaceSelectionToOwner(
   if (isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId)) {
     return false
   }
-  const ref = workspaceRefForRenderer(workspaceKey, executionHostId)
+  selectInOwnerWindow(workspaceRefForRenderer(workspaceKey, executionHostId))
+  return true
+}
+
+/** Raise the window that owns `ref`, on `tabId` when given; false when this client has no ownership api. */
+export function selectInOwnerWindow(ref: WindowWorkspaceRef, tabId?: string | null): boolean {
   const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
-  if (select) {
-    void select(ref, { focus: true }).catch((error: unknown) => {
-      console.warn('[ownership] Failed to route workspace selection to owner window:', error)
-    })
+  if (!select) {
+    return false
   }
+  void select(ref, { focus: true, ...(tabId ? { tabId } : {}) }).catch((error: unknown) => {
+    console.warn('[ownership] Failed to select the owner window:', error)
+  })
   return true
 }
 
