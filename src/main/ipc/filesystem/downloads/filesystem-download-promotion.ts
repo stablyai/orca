@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { link, lstat, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
+import { link, lstat, open, rename, rm, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { serializedParentDirectoryKey } from '../../../filesystem/destination-serialized-local-rename'
@@ -87,8 +87,22 @@ export async function promoteDownloadedFile(
   } finally {
     pendingManualSaves.delete(key)
   }
-  if (cleanupPath) {
+  if (cleanupPath !== tempPath) {
     await cleanupLocalTransferPath(cleanupPath)
+    return
+  }
+
+  // A hidden hard link keeps the saved bytes alive after the user deletes the download.
+  try {
+    await rm(tempPath, { force: true })
+  } catch {
+    try {
+      await unlink(tempPath)
+    } catch (error) {
+      if (!isENOENT(error)) {
+        throw new Error(`Download saved, but a temporary link may remain at ${tempPath}`)
+      }
+    }
   }
 }
 
@@ -119,7 +133,9 @@ async function finishManualSave(
     await rename(destinationPath, backupPath)
     backupCreated = true
     // A directory may have taken the selected file's place after the last lookup.
-    await inspectDownloadDestination(backupPath)
+    if ((await lstat(backupPath)).isDirectory()) {
+      throw new Error('Cannot download to a directory')
+    }
     await rename(tempPath, destinationPath)
     return backupPath
   } catch (error) {
