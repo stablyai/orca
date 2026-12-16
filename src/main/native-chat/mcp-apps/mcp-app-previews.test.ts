@@ -9,7 +9,13 @@ import {
   setAgentSessionAttachmentStore
 } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
-import { captureMcpAppSnapshot, encodeMcpAppCall, readMcpAppSnapshot } from './mcp-app-snapshot'
+import {
+  hasSuccessfulMcpAppResult,
+  finishMcpAppSnapshot,
+  captureMcpAppSnapshot,
+  encodeMcpAppCall,
+  readMcpAppSnapshot
+} from './mcp-app-snapshot'
 import { McpAppPreviews, resolveMcpAppCompletion } from './mcp-app-previews'
 
 it('never attaches a late preview after its row has completed', async () => {
@@ -221,6 +227,13 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     expect(saved.viewId).toBe(fallback.viewId)
     expect(saved.revision).not.toBe(fallback.revision)
     expect((await readMcpAppSnapshot(saved))?.result).toEqual(result)
+    const failed = await finishMcpAppSnapshot(app, { ...result, isError: true })
+    if (!failed) {
+      throw new Error('Missing diagnostic snapshot')
+    }
+    expect(await hasSuccessfulMcpAppResult(app)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(failed)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved)).toBe(true)
   } finally {
     setAgentSessionAttachmentStore(previous, claimer)
     await rm(dir, { recursive: true, force: true })

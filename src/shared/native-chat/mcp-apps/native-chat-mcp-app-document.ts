@@ -204,7 +204,10 @@ export function buildMcpAppDocument(input: {
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(mcpAppContentSecurityPolicy(input.csp))}">`,
     // A meta tag, unlike an inline style, survives the app's own <html style>.
     `<meta name="color-scheme" content="${input.colorScheme}">`,
-    bootstrapScript(input.proof, /\bshadowrootmode\s*=\s*["']?closed\b/i.test(input.html))
+    bootstrapScript(
+      input.proof,
+      /\bshadowrootmode\s*=\s*["']?(?:closed\b|[a-z]*&)/i.test(input.html)
+    )
   ].join('')
   // Ours leads: any character the app puts first, even a no-break space, would start the body and
   // move the policy out of the head, where the browser ignores it. Only the parser's whitespace

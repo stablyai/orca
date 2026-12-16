@@ -19,7 +19,10 @@ import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/a
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
-import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import {
+  hasSuccessfulMcpAppResult,
+  readMcpAppSnapshot
+} from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import {
   claimMobileMcpAppCall,
   McpAppToolOutcomeUnknown
@@ -39,7 +42,16 @@ import {
 async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
   const host = await requireInstalledStructuredHost(ctx, sessionId, true)
   const item = await host.historyItem(sessionId, itemId)
-  return item?.body.kind === 'tool-call' ? journalMcpApp(item.body) : undefined
+  if (item?.body.kind !== 'tool-call') {
+    return undefined
+  }
+  const app = journalMcpApp(item.body)
+  return (
+    app && {
+      ...app,
+      legacyRow: app.viewId ? undefined : JSON.stringify([item.sequence, item.revision])
+    }
+  )
 }
 
 async function appOfRow(
@@ -47,7 +59,7 @@ async function appOfRow(
   sessionId: string,
   itemId: string,
   viewId: string | undefined
-): Promise<AgentJournalMcpApp | null> {
+): Promise<(AgentJournalMcpApp & { legacyRow?: string }) | null> {
   const app = await capturedApp(ctx, sessionId, itemId)
   // Codex reuses item IDs. Never carry an approval or context across two views.
   return app && app.viewId === viewId ? app : null
@@ -61,11 +73,11 @@ async function actionableApp(
 ) {
   const captured = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
   const app = await resolveMcpAppCompletion(captured)
-  if (app.previewState || app.cancelled) {
-    throw new Error('App actions require a completed tool result.')
+  if (app.previewState || app.cancelled || !(await hasSuccessfulMcpAppResult(app))) {
+    throw new Error('App actions require a successful tool result.')
   }
   const agent = await agentOf(ctx, sessionId)
-  return { app, agent }
+  return { app, agent, legacyRow: captured.legacyRow }
 }
 
 async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
@@ -204,7 +216,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
           action.check()
           requireStructuredSessionHost(ctx, sessionId)
-          return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.viewId)
+          return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.viewId, app.legacyRow)
         }
         const text = [
           ...(content ?? []).map((block) => block.text),
@@ -214,12 +226,13 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           throw new Error('The context is too large for the agent.')
         }
         // Only agents that answer app requests carry the context into their turns.
-        const { app } = await actionableApp(ctx, sessionId, itemId, viewId)
+        const { app, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId)
         action.check()
         requireStructuredSessionHost(ctx, sessionId)
         setMcpAppModelContext(sessionId, {
           itemId,
           viewId: app.viewId,
+          legacyRow,
           server: app.server,
           tool: app.tool,
           text

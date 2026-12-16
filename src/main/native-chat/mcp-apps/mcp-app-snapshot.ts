@@ -144,6 +144,33 @@ export async function captureMcpAppSnapshot(
   }
 }
 
+// Authorize from the host's persisted result, including captures made before view IDs.
+export async function hasSuccessfulMcpAppResult(app: AgentJournalMcpApp): Promise<boolean> {
+  const store = getAgentSessionAttachmentStore()
+  if (
+    !store ||
+    parseAgentSessionAttachmentStorePath(store.rootDir, app.snapshotPath)?.name !==
+      `${SNAPSHOT_FILE}.json`
+  ) {
+    return false
+  }
+  try {
+    await store.whenWritten(app.snapshotPath)
+    const call: unknown = JSON.parse(await readFile(app.snapshotPath, 'utf8'))
+    if (!isRecord(call) || call.cancelled) {
+      return false
+    }
+    const { result } = call
+    return (
+      isRecord(result) &&
+      Array.isArray(result.content) &&
+      (result.isError === undefined || result.isError === false)
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Only this app's files inside this host's store; null for any other path or a gone file. */
 export async function readMcpAppSnapshot(
   app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath' | 'cancelled' | 'previewState'>
