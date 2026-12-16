@@ -55,19 +55,28 @@ it('blocks a repeat after process loss before the first reply, even with another
   expect(rows.size).toBe(0)
 })
 
-it('keeps the latest warning across overlapping calls and refuses an unwritten marker', async () => {
+it('blocks overlapping calls and keeps a newer page warning across stale acknowledgements', async () => {
   const rows = new Map<string, string>()
   expect(await mount(rows, false).begin()).toBe('unavailable')
   const view = mount(rows)
   expect(await view.begin()).toBe('started')
-  expect(await view.begin()).toBe('started')
+  expect(await view.begin()).toBe('busy')
   await view.finish(true)
   const earlier = view.snapshot()
   if (!earlier) {
     throw new Error('Missing initial warning')
   }
-  await view.finish(true)
+  const other = mount(rows)
+  expect(await other.begin()).toBe('unknown')
+  const warning = other.snapshot()
+  if (!warning) {
+    throw new Error('Missing shared warning')
+  }
+  await other.acknowledge(warning)
+  expect(await other.begin()).toBe('started')
+  await other.finish(true)
   await view.acknowledge(earlier)
+  expect(rows.size).toBe(1)
   const current = view.snapshot()
   if (!current) {
     throw new Error('A stale acknowledgement allowed a duplicate call')
@@ -98,6 +107,31 @@ it('allows the same page to continue when another page already acknowledged a kn
   await sending.finish(false)
   expect(sending.snapshot()).toBeUndefined()
   expect(await sending.begin()).toBe('started')
+})
+
+it('keeps a lost reply blocked when another page cleared the marker', async () => {
+  const rows = new Map<string, string>()
+  const sender = mount(rows)
+  const other = mount(rows)
+  expect(await sender.begin()).toBe('started')
+  expect(await other.begin()).toBe('unknown')
+  const previous = other.snapshot()
+  if (!previous) {
+    throw new Error('Missing shared warning')
+  }
+  await other.acknowledge(previous)
+  expect(rows.size).toBe(0)
+  await sender.finish(true)
+  const warning = sender.snapshot()
+  if (!warning) {
+    throw new Error('Missing lost reply warning')
+  }
+  expect(await other.begin()).toBe('unknown')
+  rows.clear()
+  expect(await sender.begin()).toBe('unknown')
+  expect(sender.snapshot()).toBe(warning)
+  await sender.acknowledge(warning)
+  expect(await sender.begin()).toBe('started')
 })
 
 it('reconciles a lost deletion reply against the durable row before warning', async () => {
