@@ -63,7 +63,7 @@ type AutomationRunTargetOptions = {
   allowRemoteHostScheduling?: boolean
 }
 
-function getLegacyPrecheckCwd(store: Store, automation: Automation): string | null {
+function automationWorkingDirectory(store: Store, automation: Automation): string | null {
   if (automation.workspaceMode === 'existing') {
     const parsed = automation.workspaceId
       ? splitWorktreeIdForFilesystem(automation.workspaceId)
@@ -99,7 +99,7 @@ function resolveLegacyAutomationRunTarget(
     return { ok: false, ...ownerRefusal }
   }
   const repo = rows[0]
-  const cwd = getLegacyPrecheckCwd(store, automation)
+  const cwd = automationWorkingDirectory(store, automation)
   if (!repo || !cwd) {
     return { ok: false, ...automationRunFailure('targetUnavailable') }
   }
@@ -227,5 +227,9 @@ export function resolveAutomationRunTarget(
     return { ok: false, ...automationRunFailure('projectPathChanged') }
   }
 
-  return { ok: true, cwd: setup.path, repo, setup }
+  // A command runs in the selected checkout, which may differ from the project root.
+  const cwd = automation.command ? automationWorkingDirectory(store, automation) : setup.path
+  return cwd
+    ? { ok: true, cwd, repo, setup }
+    : { ok: false, ...automationRunFailure('targetUnavailable') }
 }

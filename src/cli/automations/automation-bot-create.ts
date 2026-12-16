@@ -270,7 +270,8 @@ export async function createBotAutomation(
   { bot, target }: { bot: Bot; target: AutomationBotTarget },
   schedule: { rrule: string; dtstart: number },
   on: AutomationEventTrigger[] | undefined,
-  once?: AutomationOnce
+  once?: AutomationOnce,
+  command?: Automation['command']
 ) {
   // Checked here too, since an older host saves the rule and it never fires.
   const refusal = botEventTriggerRefusal(bot, on ?? [])
@@ -281,7 +282,8 @@ export async function createBotAutomation(
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call<{ automation: Automation }>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
-    prompt: getPromptFlag(flags),
+    prompt: command ? '' : getPromptFlag(flags),
+    ...(command ? { command } : {}),
     precheck: getPrecheckFlag(flags),
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,

@@ -264,11 +264,13 @@ export class AutomationService {
       runs: this.runs,
       wakeGateDelayMs,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
-      describeRefusal: (target) => {
-        const canDispatch = canDispatchTo(
-          { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
-          target
-        )
+      describeRefusal: (target, automation) => {
+        const canDispatch =
+          Boolean(automation.command) ||
+          canDispatchTo(
+            { repo: Boolean(this.availableLauncher()), bot: Boolean(this.opts.botDispatcher) },
+            target
+          )
         return describeScheduledTickRefusal(this.store, { target, canDispatch })
       },
       resolveTarget: (automation) => this.resolveTarget(automation),
