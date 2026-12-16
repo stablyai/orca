@@ -34,7 +34,7 @@ import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/age
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { migrateJournalDomainSchema } from '../journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
-import { readJournalDomainOutline } from '../journal-domain-outline'
+import { readJournalDomainOutline, saveJournalDomainOutlineCache } from '../journal-domain-outline'
 import { readJournalDomainEarliestAcceptedOperationSequence } from '../journal-domain-send-and-prompt-reads'
 import { sqlJournalStatusItems } from '../journal-sql-status-items'
 import { JournalSqlScope } from '../journal-sql-scope'
@@ -66,6 +66,28 @@ function open(filename: string): Database.Database {
   expect(readOnly).toBe(false)
   return db
 }
+
+it('rebuilds an outline stamped by the restart-folding projection', () => {
+  const db = open(join(directory(), 'outline.db'))
+  db.exec(`
+    INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence)
+      VALUES('s1', 'w1', 'ep1', 0, 1);
+  `)
+  const scope = new JournalSqlScope(db, 's1', 'ep1')
+  const budget = 64 * 1024
+  const initial = readJournalDomainOutline(scope, budget)
+  expect(
+    saveJournalDomainOutlineCache(db, {
+      ...initial.cache!,
+      json: JSON.stringify({ ...initial.outline, cacheVersion: 2 })
+    })
+  ).toBe(true)
+
+  const rebuilt = readJournalDomainOutline(scope, budget)
+  expect(rebuilt).toEqual(initial)
+  expect(saveJournalDomainOutlineCache(db, rebuilt.cache!)).toBe(true)
+  expect(readJournalDomainOutline(scope, budget)).toEqual({ outline: initial.outline })
+})
 
 function legacy(stateDirectory: string): Database.Database {
   const filename = journalDatabasePath(stateDirectory)

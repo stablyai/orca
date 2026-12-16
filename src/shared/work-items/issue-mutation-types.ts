@@ -7,7 +7,8 @@ export type GitHubCreateIssueResult =
   | { ok: true; number: number; url: string; bodySaveWarning?: string }
   | { ok: false; error: string }
 
-export type GitHubIssueCloseReason = 'completed' | 'not_planned' | 'duplicate'
+export const GITHUB_ISSUE_CLOSE_REASONS = ['completed', 'not_planned', 'duplicate'] as const
+export type GitHubIssueCloseReason = (typeof GITHUB_ISSUE_CLOSE_REASONS)[number]
 
 export type GitHubIssueUpdate = {
   state?: 'open' | 'closed'

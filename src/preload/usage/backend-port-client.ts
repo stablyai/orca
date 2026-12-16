@@ -1,18 +1,21 @@
-import { BACKEND_DOCUMENT_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
 import {
   demuxBackendPort,
   isDirectMethod,
   type BackendStreamFrame
 } from '../../shared/backend/backend-terminal-port-contract'
 import { ipcRenderer } from 'electron'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import {
+  BackendPortRpcCore as BackendPortRpc,
+  type BackendPort
+} from '../../shared/backend/backend-port-rpc-core'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_DOCUMENT_RPC_LIMITS,
   BACKEND_STALL_REPORT,
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
   type BackendConnectionListener
-} from '../../shared/backend/backend-service-contract'
+} from '../../shared/backend/backend-service-constants'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
 import { acquireBackendPort } from '../backend/acquire-backend-port'
 

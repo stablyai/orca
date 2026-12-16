@@ -26,14 +26,14 @@ export function CustomAgentCommandField({
             <>
               {t(
                 'auto.components.settings.CommitMessageAiPane.4f722a5f53',
-                'Used by commit-message, pull-request, and branch-name recipes that select Custom command. Use'
+                'For custom commit, pull request and branch naming commands, use'
               )}{' '}
               <code className="font-mono">
                 {t('auto.components.settings.CommitMessageAiPane.b8b6fd55b4', '{prompt}')}
               </code>{' '}
               {t(
                 'auto.components.settings.CommitMessageAiPane.3f1b26cc91',
-                'to pass the command input as an argument; otherwise Orca pipes it on stdin.'
+                'to pass input as an argument or omit it to use stdin.'
               )}
             </>
           )}

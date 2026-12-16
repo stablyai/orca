@@ -160,7 +160,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
       }
       description={t(
         'auto.components.settings.CopilotAccountsSection.subtitle',
-        'Shows AI credit usage for your Copilot CLI sign-in on this computer. Orca never uses or stores your GitHub token.'
+        'Read credits from your local Copilot CLI login. Orca never uses or stores your GitHub token.'
       )}
       action={
         <a
