@@ -1,80 +1,22 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { FakeLarkHttpState } from './fake-lark-http-types'
 
-export type FakeLarkAppConfig = {
-  appId: string
-  appSecret: string
-  botOpenId: string
-  botName: string
-  activateStatus?: number
-  groupMsgMissing?: boolean
-  replyInThreadUnsupported?: boolean
-  recalledMessageIds?: string[]
-  reactionError?: { httpStatus: number; code: number; msg: string }
-  patchError?: { httpStatus: number; code: number; msg: string }
-  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
-  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
-}
+export type {
+  FakeLarkAppConfig,
+  FakeLarkEndpointOverride,
+  FakeLarkHttpState,
+  FakeLarkListedMessage,
+  FakeLarkPushAck,
+  FakeLarkResource,
+  FakeLarkWsClientConfig,
+  RecordedMessageOp
+} from './fake-lark-http-types'
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
 const VALID_LARK_EMOJI_TYPES = new Set(
   'OK THUMBSUP DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
 )
-
-export type RecordedMessageOp = {
-  kind: 'send' | 'reply' | 'patch' | 'delete'
-  messageId: string
-  targetId?: string
-  msgType?: string
-  content?: string
-  replyInThread?: boolean
-  uuid?: string
-}
-
-export type FakeLarkWsClientConfig = {
-  PingInterval: number
-  ReconnectCount: number
-  ReconnectInterval: number
-  ReconnectNonce: number
-}
-
-export type FakeLarkEndpointOverride =
-  | { httpStatus: number; body?: unknown }
-  | { code: number; msg?: string }
-
-export type FakeLarkPushAck = {
-  ackCode: number
-  ackData: unknown
-  latencyMs: number
-  bizRt?: string
-  seqId: bigint
-  logId: bigint
-  payloadEncoding?: string
-  payloadType?: string
-}
-
-export type FakeLarkResource = {
-  bytes: Buffer
-  contentType?: string
-  status?: number
-  headers?: Record<string, string>
-}
-
-export type FakeLarkHttpState = {
-  baseUrl: string
-  port: number
-  apps: Map<string, FakeLarkAppConfig>
-  tokens: Map<string, string>
-  ops: RecordedMessageOp[]
-  reactions: { messageId: string; emojiType: string }[]
-  uploads: { fileName: string; fileKey: string }[]
-  resources: Map<string, FakeLarkResource>
-  resourceRequests: { messageId: string; fileKey: string; type?: string }[]
-  nextMessageId: (prefix: string) => string
-  wsClientConfig: FakeLarkWsClientConfig
-  endpointOverrides: FakeLarkEndpointOverride[]
-  endpointCalls: { appId: string; locale?: string }[]
-}
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -306,7 +248,15 @@ export function handleFakeLarkHttp(
       sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
       return
     }
-    sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
+    const url = new URL(req.url ?? '/', state.baseUrl)
+    const containerId = url.searchParams.get('container_id') ?? ''
+    const pageSize = Number(url.searchParams.get('page_size') ?? '20')
+    const allItems = app.messages?.[containerId] ?? []
+    const items = Number.isFinite(pageSize) && pageSize > 0 ? allItems.slice(0, pageSize) : allItems
+    sendJson(res, 200, {
+      code: 0,
+      data: { items, has_more: items.length < allItems.length }
+    })
     return
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })

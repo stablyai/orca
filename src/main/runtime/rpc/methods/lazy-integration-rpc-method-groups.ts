@@ -37,6 +37,7 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     ])
     return [...CONNECTOR_METHODS, ...CONNECTOR_SLACK_MIRROR_METHODS]
   }),
+  prefixRpcMethodGroup(['lark.'], async () => (await import('./lark/lark-cli')).LARK_CLI_METHODS),
   prefixRpcMethodGroup(['google.'], async () => {
     const [
       { GOOGLE_METHODS },
