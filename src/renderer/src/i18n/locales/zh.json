@@ -172,7 +172,8 @@
           "maximum": "最大值",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "更改此上限会启动终端守护进程"
       },
       "wordSeparators": {
         "description": "双击时，这些字符（包括空格）用于分隔单词。",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "减小字体大小",
         "increase": "增大字体大小"
+      },
+      "manageSessions": {
+        "degraded": "退出 Orca 时，新建的本地 Shell 会话将结束。请重启守护进程，让终端会话在退出 Orca 后仍能继续运行。"
       }
     },
     "appearance": {
@@ -1026,8 +1030,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用这些钩子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它们。",
         "stillInstalledUnits": "仍已安装：{{units}}",
-        "stillUsedByAgents": "仍被 {{names}} 使用。"
-      }
+        "stillUsedByAgents": "仍被 {{names}} 使用。",
+        "unverifiedDaemon": "Orca 无法验证进程 ID。请手动停止终端后台进程。"
+      },
+      "planChanged": "卸载计划已更改。请检查并再次确认。"
     },
     "notifications": {
       "perfNotices": {
@@ -25610,6 +25616,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "无法重新启动终端服务",
+        "serviceChanged": "终端服务已更改。请重新确认是否重启。",
+        "relayDone": "智能体中继已重启。",
+        "relayExpired": "中继重启请求已过期。终端服务已经重启。",
+        "relayFailed": "终端服务已重启，但智能体中继未能重启。",
+        "relayTitle": "要重启智能体中继吗？",
+        "relayRetryFailed": "无法连接到智能体中继。请重试。",
+        "relayReview": "无需重启终端即可再次检查中继。停止任何正在运行的智能体前，Orca 都会先请你确认。",
+        "relayConfirm": "重启中继会停止通过该中继运行的智能体。未保存的工作将会丢失。终端将保持打开状态。",
+        "checkRelay": "检查中继",
+        "restartRelay": "重启中继",
+        "checkingRelay": "正在检查…",
+        "adoptedTitle": "要重启正在运行的终端服务吗？",
+        "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
         "someSessionsUnchecked": "无法检查部分会话。"
       }
