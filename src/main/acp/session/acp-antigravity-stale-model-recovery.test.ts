@@ -681,6 +681,9 @@ it.each(['switch', 'repair', 'joined', 'during preparation'])(
           if (scenario === 'repair') {
             AGY_HOST_SELECTION.prepared({ key: '', target: 'a', failure: 'transient' })
             AGY_HOST_SELECTION.prepared({ key: 'a', target: 'a' })
+          } else if (scenario === 'joined') {
+            select('b')
+            select('a')
           } else if (scenario !== 'during preparation') {
             select('b')
           }
@@ -694,9 +697,7 @@ it.each(['switch', 'repair', 'joined', 'during preparation'])(
           dispatchState: scenario === 'repair' ? 'accepted' : 'rejected'
         })
       })
-      if (scenario !== 'joined') {
-        expect(agents).toHaveLength(scenario === 'repair' ? 2 : 1)
-      }
+      expect(agents).toHaveLength(scenario === 'repair' ? 2 : 1)
     } finally {
       select(null)
     }
