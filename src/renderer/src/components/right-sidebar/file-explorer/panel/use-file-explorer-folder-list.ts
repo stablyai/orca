@@ -70,8 +70,10 @@ export function useFileExplorerFolderList({
 
   useEffect(() => {
     if (!enabled || !worktreeId || !worktreePath || !rootPath) {
-      // Why: a new search session walks again, so deleted or new folders show up.
+      // Why: a new search session walks again, so deleted or new folders show up. Dropping the old
+      // result also makes the next session read as pending until its own walk settles.
       settledKeyRef.current = null
+      setResult(null)
       return
     }
     if (settledKeyRef.current === key) {
@@ -143,9 +145,11 @@ export function useFileExplorerFolderList({
         if (signal.aborted) {
           return
         }
+        // Why: callers still show cached folders, so the failed walk marks that fallback incomplete.
         setResult({
           ...EMPTY_LISTING,
           key,
+          truncated: true,
           error: describeFileExplorerReadError(error)
         })
       }

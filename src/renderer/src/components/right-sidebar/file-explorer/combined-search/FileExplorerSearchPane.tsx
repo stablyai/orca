@@ -38,11 +38,19 @@ export type FileExplorerSearchControl = {
 const IGNORE_CHECK_WINDOW = 50
 const NO_FOLDERS: readonly string[] = []
 
-function collectListedFolders(dirCache: Record<string, DirCache>): string[] {
+function collectListedFolders(
+  dirCache: Record<string, DirCache>,
+  worktreePath: string | null
+): string[] {
   const folders: string[] = []
+  if (!worktreePath) {
+    return folders
+  }
+  // Why: local workspaces share one owner key, so the cache can still hold another workspace's tree.
+  const prefix = worktreePath.endsWith('/') ? worktreePath : `${worktreePath}/`
   for (const cache of Object.values(dirCache)) {
     for (const child of cache.children) {
-      if (child.isDirectory && !child.outsideProject) {
+      if (child.isDirectory && !child.outsideProject && child.path.startsWith(prefix)) {
         folders.push(child.relativePath)
       }
     }
@@ -120,11 +128,17 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     showDotfiles,
     hideGitIgnored: !showGitIgnoredFiles && activeRepoSupportsGit
   })
-  const listedFolders = useMemo(
-    () =>
-      hasQuery ? mergeFolderPaths(folderListing.paths, collectListedFolders(dirCache)) : NO_FOLDERS,
-    [dirCache, folderListing.paths, hasQuery]
-  )
+  // Why: a complete walk already applies the ignore rules and sees deletions, so the tree cache
+  // only fills in while the walk runs, fails, or stops at its cap.
+  const walkComplete = !folderListing.loading && !folderListing.truncated && !folderListing.error
+  const listedFolders = useMemo(() => {
+    if (!hasQuery) {
+      return NO_FOLDERS
+    }
+    return walkComplete
+      ? folderListing.paths
+      : mergeFolderPaths(folderListing.paths, collectListedFolders(dirCache, worktreePath))
+  }, [dirCache, folderListing.paths, hasQuery, walkComplete, worktreePath])
   const {
     nameFilterFiles,
     nameMatches,

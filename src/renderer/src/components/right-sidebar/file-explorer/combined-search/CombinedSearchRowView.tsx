@@ -15,13 +15,9 @@ import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { HighlightedName } from './HighlightedName'
 import { CopyPathMenu } from './combined-search-row-parts'
+import { formatScopeHeadingPath, getFileLineNumberDigits } from './combined-search-row-format'
 import { formatFileOptionAriaLabel } from './combined-search-announcement'
-import {
-  formatScopeHeadingPath,
-  getCombinedSearchOptionId,
-  getFileLineNumberDigits,
-  type CombinedSearchRow
-} from './combined-search-rows'
+import { getCombinedSearchOptionId, type CombinedSearchRow } from './combined-search-rows'
 
 export type ActivateRow = (index: number, permanent: boolean) => void
 export type ToNode = (match: NameMatch) => TreeNode | null
@@ -181,7 +177,11 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
     }
     case 'folder':
       return (
-        <CopyPathMenu copyValue={row.match.relativePath} label={copyPathLabel}>
+        <CopyPathMenu
+          copyValue={row.match.relativePath}
+          label={copyPathLabel}
+          onClosed={onMenuClosed}
+        >
           <div
             {...optionProps}
             title={row.match.relativePath}
