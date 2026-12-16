@@ -1,3 +1,6 @@
+import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-agent-session-input-admission'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
@@ -7,6 +10,8 @@ import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structur
 export type AgentSessionPrependedContext = { blocks: number } | { textChars: number }
 
 export type StructuredAgentSessionDispatchInput = {
+  /** A live batch may only be delivered to this turn. */
+  liveTurnId?: string
   sessionId: string
   clientMessageId: string
   body: AgentJournalMessageItem
@@ -27,4 +32,27 @@ export type StructuredAgentSessionDispatchInput = {
   onInputPreparation?: () => void
   /** Checkpoint between choice application and execution-evidence capture. */
   onExecutionSnapshot?: () => void
+}
+
+export function liveInputNotDelivered() {
+  return {
+    state: 'rejected' as const,
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('notDelivered', { neverReachedAgent: true }),
+      { surface: 'rejection' }
+    )
+  }
+}
+
+export function refuseLiveInput(): never {
+  throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
+}
+
+export function assertLiveInputTurn(
+  expected: string | undefined,
+  active: string | null | undefined
+) {
+  if (expected !== undefined && expected !== active) {
+    refuseLiveInput()
+  }
 }

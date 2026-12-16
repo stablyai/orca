@@ -394,6 +394,8 @@ export type AgentJournalNotAnswered = 'stop' | 'close'
 /** The write-ahead submission row, projected. `unknown` is a displayed state:
  *  the turn reads as delivery unconfirmed, never as sent and never as failed. */
 export type AgentJournalSubmission = {
+  /** A live batch may only be delivered to this turn. */
+  liveTurnId?: string
   clientMessageId: string
   /** Execution fence of the latest dispatch attempt or recovery. */
   fence: number

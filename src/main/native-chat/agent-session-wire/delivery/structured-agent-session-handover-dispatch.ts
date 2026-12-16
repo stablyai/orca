@@ -21,7 +21,10 @@ import {
 /** Adapter throws may be lost replies; never resend. Only explicit rejection proves non-delivery. */
 export async function dispatchSafely(
   ctx: AgentSessionHandoverContext,
-  clientMessageId: string,
+  {
+    clientMessageId,
+    liveTurnId
+  }: Pick<StructuredAgentSessionDispatchInput, 'clientMessageId' | 'liveTurnId'>,
   body: AgentJournalMessageItem,
   own: AgentJournalMessageItem,
   requestedAt: number,
@@ -36,6 +39,7 @@ export async function dispatchSafely(
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
+      ...(liveTurnId !== undefined ? { liveTurnId } : {}),
       ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),

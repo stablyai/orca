@@ -31,12 +31,12 @@ export async function openBatchTurn(
   }
   const placement = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   await current.journal().appendItem(identity, { ...turn, state: 'running' }, placement)
-  return () =>
+  return (outcome: 'success' | 'failure' = 'failure') =>
     current
       .journal()
       .appendItem(
         identity,
-        { ...turn, state: 'completed', completedAt: HOST_TEST_NOW + 1, outcome: 'failure' },
+        { ...turn, state: 'completed', completedAt: HOST_TEST_NOW + 1, outcome },
         placement
       )
 }

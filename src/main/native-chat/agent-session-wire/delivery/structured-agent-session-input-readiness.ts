@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession
@@ -91,6 +92,9 @@ export async function assertStructuredAgentSessionInputReady(input: {
 }): Promise<void> {
   const { deps, sessionId, session, binding, next, disposed, signal } = input
   const work = await deps.currentWork(sessionId)
+  if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+    refuseLiveInput()
+  }
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)
   const stopping = await deps.stopping(sessionId)
   const current = deps.sessions.get(sessionId) === session && session.child === binding

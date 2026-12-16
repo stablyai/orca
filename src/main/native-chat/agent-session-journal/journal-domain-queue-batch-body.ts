@@ -8,7 +8,10 @@ import {
   AgentSessionRefusalError,
   refuseUnclassified
 } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { SendBody } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import {
+  MAX_PROMPT_BYTES,
+  SendBodyStructure
+} from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -21,10 +24,30 @@ export function refuseBatch(block: AgentSessionQueueBatchBlock): never {
   )
 }
 
-export function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMessageItem {
+export function combinedQueueBody(
+  cards: readonly Pick<QueuedMessageRow, 'body'>[]
+): AgentJournalMessageItem {
   const blocks: AgentJournalMessageItem['blocks'] = []
   const skills: NonNullable<AgentJournalMessageItem['skills']> = []
+  let remaining = MAX_PROMPT_BYTES - 2 // Array brackets
+  const spend = (bytes: number) => {
+    remaining -= bytes
+    if (remaining < 0) {
+      refuseBatch('limits')
+    }
+  }
   let text: string[] = []
+  const appendText = (fragment: string) => {
+    if (!text.length) {
+      spend('{"type":"text","text":""}'.length + Number(blocks.length > 0))
+    }
+    if (fragment.length > remaining) {
+      refuseBatch('limits')
+    }
+    // Adjacent message fragments always have a newline between them.
+    spend(Buffer.byteLength(JSON.stringify(fragment)) - 2)
+    text.push(fragment)
+  }
   const flushText = () => {
     if (text.length) {
       blocks.push({ type: 'text', text: text.join('') })
@@ -36,7 +59,7 @@ export function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJour
       /[\r\n]+/g,
       ' '
     )
-    text.push(
+    appendText(
       `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
     )
     let adjacentText = false
@@ -44,13 +67,14 @@ export function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJour
       if (block.type === 'text') {
         if (block.text.length > 0) {
           if (adjacentText) {
-            text.push('\n')
+            appendText('\n')
           }
-          text.push(block.text)
+          appendText(block.text)
           adjacentText = true
         }
       } else {
         flushText()
+        spend(Buffer.byteLength(JSON.stringify(block)) + Number(blocks.length > 0))
         blocks.push(block)
         adjacentText = false
       }
@@ -60,7 +84,7 @@ export function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJour
     }
   }
   flushText()
-  const parsed = SendBody.safeParse({
+  const parsed = SendBodyStructure.safeParse({
     kind: 'message',
     role: 'user',
     blocks,

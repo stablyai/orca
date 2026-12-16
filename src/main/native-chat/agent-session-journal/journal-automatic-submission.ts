@@ -7,7 +7,7 @@ import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
 
 /** Only external owner observations cross the port; SQL derives work and card eligibility. */
-export type JournalLiveSelection = {
+export type JournalAutomaticSelection = {
   authority: JournalCurrentWorkAuthority
   child: {
     fence: number
@@ -17,9 +17,6 @@ export type JournalLiveSelection = {
     stopping: boolean
   } | null
   steering: StructuredMessageSteeringInputs
-}
-
-export type JournalAutomaticSelection = JournalLiveSelection & {
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
   mailJoinsTurn: boolean

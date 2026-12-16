@@ -8,17 +8,25 @@ import {
   type AgentSessionQueuedMessagesSendAllResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { JournalLiveSelection } from '../../agent-session-journal/journal-automatic-submission'
+import type { JournalBatchAuthority } from '../../agent-session-journal/journal-domain-queue-batch'
+import type { JournalAutomaticSelection } from '../../agent-session-journal/journal-automatic-submission'
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import { journalRowReceiptResult } from '../operations/structured-agent-session-mutation-plans'
+import { openForWrite } from '../operations/structured-agent-session-send-preparation'
+import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
+import {
+  mutateStructuredAgentSession,
+  type StructuredAgentSessionMutationContext
+} from '../operations/structured-agent-session-mutation-context'
+import {
+  journalRowReceiptResult,
+  type MutationPlan
+} from '../operations/structured-agent-session-mutation-plans'
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
-import { mutateQueued } from './structured-agent-session-queued-mutations'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -28,7 +36,7 @@ export function captureQueuedLiveSelection(
   journal: StructuredAgentSessionHostSession['journal'],
   stopping: boolean,
   provider: string | undefined
-): JournalLiveSelection {
+): Pick<JournalAutomaticSelection, 'authority' | 'child' | 'steering'> {
   const { sessions } = ctx
   const child = sessions.get(sessionId)?.child
   return {
@@ -74,7 +82,7 @@ export function sendAllQueuedStructuredAgentMessages(
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessagesSendAllResult>> {
   const { envelope, batch } = params
   const clientMessageId = envelope.clientOperationId
-  return mutateQueued(context, caller, envelope, {
+  const plan: MutationPlan<AgentSessionQueuedMessagesSendAllResult> = {
     method: 'agentSession.queuedMessagesSendAll',
     fields: { batch },
     conversationWrite: true,
@@ -87,12 +95,13 @@ export function sendAllQueuedStructuredAgentMessages(
       if (stopping) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.stopping)
       }
-      if (!context.sessions.get(ctx.sessionId)?.child && (await keptAgentPending(ctx.sessionId))) {
-        return invalid(
-          batch.liveTurnId === undefined
-            ? QUEUE_BATCH_BLOCK_COPY.working
-            : QUEUE_BATCH_BLOCK_COPY.unavailable
-        )
+      if (!context.sessions.get(ctx.sessionId)?.child) {
+        if (batch.liveTurnId !== undefined) {
+          return invalid(QUEUE_BATCH_BLOCK_COPY.unavailable)
+        }
+        if (await keptAgentPending(ctx.sessionId)) {
+          return invalid(QUEUE_BATCH_BLOCK_COPY.working)
+        }
       }
       const picksApply =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
@@ -122,15 +131,13 @@ export function sendAllQueuedStructuredAgentMessages(
         batch,
         clientMessageId,
         ctx.fence,
-        () => {
+        (): JournalBatchAuthority => {
           if (batch.liveTurnId === undefined) {
-            return {
-              send: captureHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
-                ctx.sessionId,
-                ctx.journal
-              )
-            }
+            return captureHostStructuredAgentSessionWork(
+              { store: context.deps.store, sessions: context.sessions },
+              ctx.sessionId,
+              ctx.journal
+            )
           }
           const { authority, ...live } = captureQueuedLiveSelection(
             context,
@@ -139,7 +146,7 @@ export function sendAllQueuedStructuredAgentMessages(
             stopping,
             context.deps.store.getRecord(ctx.sessionId)?.provider
           )
-          return { send: authority, live }
+          return { ...authority, live }
         },
         ctx.operationReceipt,
         picksApply
@@ -148,5 +155,22 @@ export function sendAllQueuedStructuredAgentMessages(
     },
     replay: (_ctx, _outcome, receipt) =>
       receipt?.kind === 'journal-row' ? { clientMessageId } : null
-  })
+  }
+  const open = openForWrite(context, envelope)
+  return mutateStructuredAgentSession(
+    context,
+    caller,
+    envelope,
+    { ...plan, run: (ctx) => refusingNewerOrcaJournal(plan.run(ctx)) },
+    async (decision) => {
+      if (
+        decision === 'admit' &&
+        batch.liveTurnId !== undefined &&
+        !context.sessions.get(envelope.sessionId)?.child
+      ) {
+        return invalid(QUEUE_BATCH_BLOCK_COPY.unavailable)
+      }
+      return open()
+    }
+  )
 }

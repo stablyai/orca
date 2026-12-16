@@ -1,3 +1,4 @@
+import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
@@ -137,17 +138,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
+      const steersMail = mail && session.turns.steersMail
       const prepared = await msgOptions.prepareAcpMessageOptions(
         session,
         input.executionOptions,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        msgOptions.mailModelCommand(
-          fallback.command,
-          mail && session.turns.steersMail,
-          session.turns
-        ),
+        msgOptions.mailModelCommand(fallback.command, steersMail, session.turns),
         input.admitFreshInput
           ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
           : undefined
@@ -165,6 +163,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
+        assertLiveInputTurn(input.liveTurnId, session.lane.openTurnId)
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,

@@ -1,5 +1,3 @@
-import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import type { JournalLiveSelection } from './journal-automatic-submission'
 import { decodePersistedAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isReadableAgentSessionStoreRecord } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import type { JournalCurrentWorkAuthority, JournalObserverResult } from './journal-observer-read'
@@ -13,19 +11,6 @@ import {
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlQueueFacts } from './journal-sql-queued-messages'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
-
-export function journalLiveChildReady(
-  { child, authority }: JournalLiveSelection,
-  fence: number
-): boolean {
-  return (
-    !!child?.ready &&
-    !child.closing &&
-    !child.stopping &&
-    child.fence === fence &&
-    authority.child?.fence === child.fence
-  )
-}
 
 const MAX_OWED_MAIL_STEERS = 32
 
@@ -151,7 +136,6 @@ export function selectJournalEligibleQueueCard(
       state.context.inputHead
     ),
     steer,
-    command:
-      state.activeTurnId !== undefined && isStructuredAgentSessionCommandTurnId(state.activeTurnId)
+    command: state.activeTurnId?.startsWith('compact:') === true
   }
 }

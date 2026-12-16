@@ -107,15 +107,21 @@ async function submitPiRpcPrompt(
   prompt: PiRpcPrompt
 ): Promise<AgentSessionDispatchOutcome> {
   let ranOptions: Record<string, string> = {}
+  const before = async () => {
+    await input.beforeDispatch?.()
+    input.onExecutionSnapshot?.()
+    ranOptions = Object.fromEntries(session.optionProof.current)
+  }
+  const { liveTurnId } = input
   const outcome = await session.submit(
     input.clientMessageId,
     input.requestedAt ?? Date.now(),
     { ...prompt },
-    async () => {
-      await input.beforeDispatch?.()
-      input.onExecutionSnapshot?.()
-      ranOptions = Object.fromEntries(session.optionProof.current)
-    }
+    liveTurnId === undefined
+      ? before
+      : Object.assign(before, {
+          canWrite: () => session.turns.working && session.lane.openTurnId === liveTurnId
+        })
   )
   return outcome.state === 'accepted' || outcome.state === 'admitted'
     ? { ...outcome, ranOptions }

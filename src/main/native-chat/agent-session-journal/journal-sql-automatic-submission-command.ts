@@ -1,4 +1,3 @@
-import { journalLiveChildReady } from './journal-domain-input-eligibility'
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
@@ -78,8 +77,12 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   if (
     !card ||
     (steer &&
-      (selected.command ||
-        !journalLiveChildReady(selection, operation.fence) ||
+      (!selection.child?.ready ||
+        selection.child.closing ||
+        selection.child.stopping ||
+        selected.command ||
+        selection.child.fence !== operation.fence ||
+        selection.authority.child?.fence !== selection.child.fence ||
         structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)))
   ) {
     return empty({ kind: 'waiting' })

@@ -1,3 +1,7 @@
+import { dispatchCodexTurn } from '../../../../codex/structured/turns/codex-structured-turn-start'
+import { createCodexDispatchEchoes } from '../../../../codex/structured/turns/codex-structured-dispatch-echo'
+import { createCodexTurnOpenWaits } from '../../../../codex/structured/turns/codex-structured-turn-open-wait'
+import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { queueBatchAttempt } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
@@ -453,3 +457,67 @@ it.each([
   })
   expect(await journal().queuedMessages.list()).toEqual(before)
 })
+
+it.each(['ended', 'changed', 'provider changed', 'replacement', 'refused', 'lost'])(
+  'keeps an admitted batch bound through enqueue when the turn or reply is %s',
+  async (scenario) => {
+    const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
+    const batch = await liveBatch()
+    const id = hostTestOperationId()
+    const writes: unknown[] = []
+    const child = rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child
+    rig!.dispatch.mockImplementationOnce(async (input) => {
+      if (scenario === 'ended') {
+        await finish('success')
+      }
+      if (scenario === 'changed') {
+        await leaveUnfinishedWork(rig!)
+      }
+      if (scenario === 'replacement') {
+        await input.admitFreshInput!(
+          () => ({ kind: 'acquire', reason: 'tools' }),
+          undefined,
+          'steer'
+        )
+      }
+      const activeTurnIds = new Set([scenario === 'provider changed' ? 'B' : batch.liveTurnId])
+      return dispatchCodexTurn(
+        {
+          threadId: 'thread',
+          options: new Map(),
+          activeTurnIds,
+          dispatchEchoes: createCodexDispatchEchoes(),
+          turnOpenWaits: createCodexTurnOpenWaits(),
+          connection: {
+            request: async (method, params) => {
+              writes.push([method, params?.expectedTurnId])
+              activeTurnIds.clear()
+              activeTurnIds.add('B')
+              if (scenario === 'lost') {
+                throw new Error('transport lost')
+              }
+              throw new CodexAppServerRequestError(method, -32600, 'turn replaced', undefined)
+            }
+          }
+        },
+        input,
+        undefined
+      )
+    })
+    expect(await sendAll(batch, id)).toMatchObject({ ok: true })
+    expect(await rig!.submission(id)).toMatchObject({ liveTurnId: batch.liveTurnId })
+    const lost = scenario === 'lost'
+    await eventually(async () =>
+      expect(await rig!.submission(id)).toMatchObject(
+        lost
+          ? { dispatchState: 'unknown' }
+          : { dispatchState: 'rejected', rejection: { neverReachedAgent: true } }
+      )
+    )
+    expect(writes).toEqual(lost || scenario === 'refused' ? [['turn/steer', batch.liveTurnId]] : [])
+    expect(await rig!.drafts()).toEqual(
+      lost ? [] : batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
+    )
+    expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
+  }
+)

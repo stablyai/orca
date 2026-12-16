@@ -1,3 +1,7 @@
+import {
+  assertLiveInputTurn,
+  type StructuredAgentSessionDispatchInput
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
@@ -50,8 +54,7 @@ import {
 } from '../../relay/claude-kept-agent-connection'
 import {
   admitStructuredAgentSessionInput,
-  StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionAdmitFreshInput
+  StructuredAgentSessionInputNotAdmitted
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
@@ -133,14 +136,9 @@ function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchReject
 
 export async function dispatchClaudeTurn(
   session: ClaudeSession,
-  input: {
-    sessionId?: string
-    clientMessageId?: string
+  input: Partial<StructuredAgentSessionDispatchInput> & {
     body: AgentJournalMessageItem
-    requestedAt?: number
     sentUuid?: string
-    signal?: AbortSignal
-    admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   },
   beforeDispatch?: () => Promise<{ steers: boolean }>
 ): Promise<AgentSessionDispatchOutcome> {
@@ -212,6 +210,9 @@ export async function dispatchClaudeTurn(
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
+          const turn = session.translator
+          const active = turn?.openTurnHasInputWork ? turn.currentTurnId : null
+          assertLiveInputTurn(input.liveTurnId, active)
           pending.replay = arm()
           if (steers) {
             // `now` ends the running step at once; its open turn carries on with this message. It

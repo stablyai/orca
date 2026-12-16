@@ -193,6 +193,8 @@ export type JournalResolvedLifecycleBatchInput = Omit<
 }
 
 export type JournalSubmissionInput = {
+  /** A live batch may only be delivered to this turn. */
+  liveTurnId?: string
   clientMessageId: string
   payloadFingerprint: string
   body: AgentJournalMessageItem

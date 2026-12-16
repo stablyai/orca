@@ -94,3 +94,38 @@ it('refuses a closed Pi launch and counts an admitted child until its spawn sett
     await adapter.closeAll()
   }
 })
+
+it('refuses a live batch at the Pi wire when its turn has ended', async () => {
+  bindOrcadStopTerminalAdmission(new TerminalUpdateAdmission(async () => []))
+  const child = piScriptedChild()
+  child.holdHandshakes = false
+  const adapter = new PiRpcSessionAdapter({
+    resolveLaunch: child.deps.resolvePiLaunch!,
+    openConnection: child.deps.openPiConnection!,
+    readProcessStartTime: child.deps.readProcessStartTime,
+    logger: recordingStructuredAgentSessionLogger().logger,
+    onLifecycle: () => {},
+    onSettled: () => {}
+  })
+  try {
+    const { acquisitionGeneration } = await adapter.acquire(input)
+    await adapter.open({
+      sessionId: input.identity.sessionId,
+      fence: 1,
+      acquisitionGeneration,
+      signal: new AbortController().signal
+    })
+    expect(
+      await adapter.dispatch({
+        sessionId: input.identity.sessionId,
+        fence: 1,
+        clientMessageId: 'batch',
+        liveTurnId: 'ended',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'batch' }] }
+      })
+    ).toMatchObject({ state: 'rejected', rejection: { neverReachedAgent: true } })
+    expect(child.prompts()).toEqual([])
+  } finally {
+    await adapter.closeAll()
+  }
+})

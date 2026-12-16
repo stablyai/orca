@@ -8,10 +8,8 @@ import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/str
 import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import { combinedQueueBody, refuseBatch } from './journal-domain-queue-batch-body'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
-import {
-  journalDomainInputEligibility,
-  journalLiveChildReady
-} from './journal-domain-input-eligibility'
+import type { JournalAutomaticSelection } from './journal-automatic-submission'
+import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import {
   readJournalDomainLiveQueueRows,
   readJournalDomainQueuePauses
@@ -58,12 +56,16 @@ export function retainQueueBatchFallback(
   })
 }
 
+export type JournalBatchAuthority = JournalAutomaticSelection['authority'] & {
+  live?: Pick<JournalAutomaticSelection, 'child' | 'steering'>
+}
+
 /** The displayed batch and current-work check share the submission transaction. */
 export function admitJournalQueueBatch(
   db: Database.Database,
   target: JournalWriterTarget,
   operation: Extract<JournalWriterOperation, { kind: 'queue-batch' }>,
-  facts: JournalWriterHostFacts,
+  facts: JournalWriterHostFacts & { send?: JournalBatchAuthority },
   savedAt: number
 ) {
   const { batch } = operation
@@ -73,37 +75,51 @@ export function admitJournalQueueBatch(
   if (isBotGroupMemberSession(target.sessionId)) {
     refuseBatch('separate')
   }
+  const authority = facts.send
+  const readWork = () => {
+    const state = journalDomainInputEligibility(
+      new JournalSqlScope(db, target.sessionId, target.epoch),
+      authority
+    )
+    if (state.blocked || !state.record) {
+      refuseBatch('unavailable')
+    }
+    if (state.prompts.length) {
+      refuseBatch('prompt')
+    }
+    return { ...state, record: state.record }
+  }
+  const liveWork = batch.liveTurnId === undefined ? undefined : readWork()
+  const liveSelection = liveWork && authority.live
+  if (liveWork) {
+    if (!liveWork.activeTurnId || liveWork.activeTurnId !== batch.liveTurnId) {
+      refuseBatch('changed')
+    }
+    const child = liveSelection?.child
+    if (
+      liveWork.pending ||
+      liveWork.handover.length ||
+      isStructuredAgentSessionCommandTurnId(liveWork.activeTurnId) ||
+      !child?.ready ||
+      child.closing ||
+      child.stopping ||
+      child.fence !== operation.fence ||
+      authority.child?.fence !== child.fence
+    ) {
+      refuseBatch('unavailable')
+    }
+  }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
   const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
     refuseBatch('changed')
   }
-  const work = journalDomainInputEligibility(
-    new JournalSqlScope(db, target.sessionId, target.epoch),
-    facts.send
-  )
-  if (work.blocked || !work.record) {
-    refuseBatch('unavailable')
-  }
-  if (work.prompts.length) {
-    refuseBatch('prompt')
-  }
-  const liveSelection = batch.liveTurnId === undefined ? undefined : facts.live
-  if (batch.liveTurnId !== undefined) {
-    if (work.activeTurnId !== batch.liveTurnId) {
-      refuseBatch('changed')
-    }
-    if (
-      work.pending ||
-      work.handover.length ||
-      isStructuredAgentSessionCommandTurnId(work.activeTurnId) ||
-      !liveSelection ||
-      !journalLiveChildReady({ authority: facts.send, ...liveSelection }, operation.fence)
-    ) {
-      refuseBatch('unavailable')
-    }
-  } else if (work.work.working() || work.activeTurnId || work.pending || work.handover.length) {
+  const work = liveWork ?? readWork()
+  if (
+    !liveWork &&
+    (work.work.working() || work.activeTurnId || work.pending || work.handover.length)
+  ) {
     refuseBatch('working')
   }
 
@@ -251,6 +267,7 @@ export function admitJournalQueueBatch(
     clientMessageId,
     fence,
     origin: 'client',
+    ...(batch.liveTurnId !== undefined ? { liveTurnId: batch.liveTurnId } : {}),
     handoverRecorded: true,
     queuedMessageId: firstSingle ? firstRun.cards[0]!.messageId : `queue-batch:${clientMessageId}`,
     body,

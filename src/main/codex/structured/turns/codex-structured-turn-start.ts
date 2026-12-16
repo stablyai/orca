@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
@@ -38,6 +39,17 @@ export async function startCodexTurn(
   // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
+  if (input.liveTurnId !== undefined) {
+    const id = input.liveTurnId
+    if (host.activeTurnIds?.has(id) && steerable(id)) {
+      const steered = await steerCodexTurn(host, id, input)
+      if (steered) {
+        return steered
+      }
+    }
+    host.dispatchEchoes.disarm(input.clientMessageId)
+    refuseLiveInput()
+  }
   let runningTurnId: string | null
   try {
     runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)

@@ -134,6 +134,7 @@ export function applyJournalDomainSubmission(
   const options = readAgentSessionExecutionOptions(input.options)
   const submission: AgentJournalSubmission = {
     clientMessageId: input.clientMessageId,
+    ...(input.liveTurnId !== undefined ? { liveTurnId: input.liveTurnId } : {}),
     fence: input.fence,
     payloadFingerprint: input.payloadFingerprint,
     dispatchState: 'pending',

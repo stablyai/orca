@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -73,7 +74,11 @@ export function createFreshInputAdmission(
       return admission
     })
     try {
-      return await waitForPromiseWithSignal(invoked, signal)
+      const result = await waitForPromiseWithSignal(invoked, signal)
+      if (next.liveTurnId !== undefined && result.kind === 'acquire') {
+        refuseLiveInput()
+      }
+      return result
     } catch (error) {
       // Enqueue is synchronous; Promise delivery must not turn an actual write into a withdrawal.
       if (admission?.kind === 'sent') {
