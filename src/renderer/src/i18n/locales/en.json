@@ -35564,7 +35564,8 @@
     "loadingPanel": "Loading panel…"
   },
   "pullRequestSidebar": {
-    "resolveWithAi": "Resolve with AI",
+    "resolveConflictsWithAi": "Resolve conflicts with AI",
+    "fixChecksWithAi": "Fix checks with AI",
     "fixWithAi": "Fix with AI",
     "addressWithAgent": "Address with agent",
     "updatedAge": "Updated {{time}}",
