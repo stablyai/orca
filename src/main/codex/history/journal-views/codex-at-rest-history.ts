@@ -1,4 +1,6 @@
-import { join } from 'node:path'
+import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { join, dirname } from 'node:path'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import * as handles from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -6,21 +8,19 @@ import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { createAtRestHistorySink } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import * as catchUp from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import type {
-  StructuredAgentSessionGoneRun,
-  StructuredAgentSessionExternalHistoryAdvanceInput as Advance
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import * as source from '../../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { selectCodexHistoryTurn } from '../../structured/threads/codex-structured-thread-history-pages'
+import * as twin from '../rollouts/codex-rollout-compressed-twin'
+import { findSingleHomeRollout } from '../rollouts/codex-store-rollout'
 import { createCodexHistoryImportPlan } from './codex-history-import-plan'
 import { readCodexHistoryJournalView } from './codex-history-journal-view'
-import { createCodexRolloutProofLookup } from './codex-at-rest-history-source'
 import * as rolloutRead from './codex-at-rest-history-read'
 
 const OVER_CAPS = new Set(['history-workspace-too-large', 'too-large'])
 
+type RunCtx = { signal: AbortSignal; assertCurrent?: () => void }
 type Options = {
-  livePath?: (id: string) => string | undefined
   now?: () => number
   maxBytes?: number
   maxRecords?: number
@@ -32,11 +32,66 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
   const { now = Date.now, maxBytes = 8 * 1024 * 1024, maxRecords = 2000 } = options
   const timeoutMs = 10_000
   const cache = source.createAtRestHistorySourceCache({ now })
-  const lookup = createCodexRolloutProofLookup(cache, now)
+  const nextTwinCheck = new WeakMap<source.AtRestHistoryFileProof, number>()
 
-  const rollout = {
-    async run(input: StructuredAgentSessionGoneRun, advance?: Advance): Promise<boolean> {
-      const committedAt = advance?.committedAt
+  const resolveProof = async (
+    sessionsDir: string,
+    threadId: string,
+    token: source.AtRestHistorySourceToken,
+    ctx: RunCtx
+  ) => {
+    const lookup = findSingleHomeRollout(sessionsDir, threadId, { strictErrors: true, ...ctx })
+    const found = await waitForPromiseWithSignal(lookup, ctx.signal).catch((err: unknown) => {
+      ctx.signal.throwIfAborted()
+      ctx.assertCurrent?.()
+      if (err instanceof Error && err.message.startsWith('session-')) {
+        throw err
+      }
+      return undefined
+    })
+    const admitted = found ? await rolloutRead.admitCodexRolloutPath(sessionsDir, found, ctx) : null
+    const statted =
+      admitted?.kind === 'found'
+        ? await cache.statAdmittedFile(admitted.path, ctx.signal, ctx.assertCurrent)
+        : null
+    if (found === null || admitted?.kind === 'missing' || statted?.kind === 'missing') {
+      cache.recordMissing(token, ctx)
+    }
+    return statted?.kind === 'found' ? statted.proof : null
+  }
+
+  const promoteTwin = async (dir: string, cached: source.AtRestHistoryFileProof, ctx: RunCtx) => {
+    const compressed = cached.transcriptPath.endsWith(twin.COMPRESSED_ROLLOUT_SUFFIX)
+    if (
+      !compressed &&
+      (now() < (nextTwinCheck.get(cached) ?? 0) || isLegacySharedCodexHome(dirname(dir)))
+    ) {
+      return null
+    }
+    const twinPath = twin.rolloutTwinPath(cached.transcriptPath)
+    const st = await cache.statAdmittedFile(twinPath, ctx.signal, ctx.assertCurrent)
+    nextTwinCheck.set(cached, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
+    if (
+      st.kind !== 'found' ||
+      (compressed
+        ? cached.size > 0 && st.proof.mtimeMs < cached.mtimeMs
+        : !st.proof.size || st.proof.mtimeMs <= cached.mtimeMs)
+    ) {
+      return null
+    }
+    const admitted = await rolloutRead.admitCodexRolloutPath(dir, twinPath, ctx)
+    if (admitted.kind !== 'found') {
+      return null
+    }
+    const re =
+      admitted.path === twinPath
+        ? st
+        : await cache.statAdmittedFile(admitted.path, ctx.signal, ctx.assertCurrent)
+    return re.kind === 'found' ? re.proof : null
+  }
+
+  return {
+    async reconcile(input: StructuredAgentSessionGoneRun) {
       const { record, journal, logger, assertCurrent } = input
       const head = activeProviderContext(record).head?.handle
       const acct = record.launchedAccount?.accountHome
@@ -62,22 +117,20 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
         rw?.phase === 'provider-succeeded' ||
         pendingAgentSessionRewindFork(rw, head.nativeId)?.replacesSessionId === head.nativeId
       ) {
-        return false
+        return
       }
       const threadId = head.nativeId
       const sessionsDir = join(home, 'sessions')
       const cursor = journal.cursor()
-      const identity = (incarnation: number | string) =>
-        source.buildAtRestHistoryIdentityKey({
-          sessionId: record.sessionId,
-          runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}`,
-          provider: record.provider,
-          home,
-          head: threadId,
-          incarnation,
-          epoch: cursor.epoch
-        })
-      const identityKey = identity(advance ? `idle:${record.currentFence}` : record.currentFence)
+      const identityKey = source.buildAtRestHistoryIdentityKey({
+        sessionId: record.sessionId,
+        runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}`,
+        provider: record.provider,
+        home,
+        head: threadId,
+        incarnation: record.currentFence,
+        epoch: cursor.epoch
+      })
       const deadline = Date.now() + timeoutMs
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(new Error('at-rest-deadline')), timeoutMs)
@@ -90,29 +143,38 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
       try {
         signal.throwIfAborted()
         assertCurrent?.()
-        const proof = await lookup.probe({
-          sessionsDir,
-          threadId,
-          token,
-          ctx,
+        const probed = await cache.probe({
+          sessionId: record.sessionId,
+          identityKey,
           boundary: boundaryOf(cursor),
-          committedAt,
-          maxBytes,
-          hint: advance
-            ? options.livePath?.(record.sessionId)
-            : cache.cachedPath(
-                record.sessionId,
-                identity(`idle:${record.ownerObservation.deathEvidence?.ownerFence}`)
-              )
+          ...ctx
         })
+        const promoted =
+          probed.kind === 'unchanged' ? await promoteTwin(sessionsDir, probed.proof, ctx) : null
+        if (
+          (probed.kind === 'unchanged' && !promoted) ||
+          probed.kind === 'cooldown' ||
+          probed.kind === 'unavailable'
+        ) {
+          return
+        }
+        const proof =
+          promoted ??
+          (probed.kind === 'changed'
+            ? probed.proof
+            : await resolveProof(sessionsDir, threadId, token, ctx))
         if (!proof) {
-          return false
+          return
         }
-        const current = async (s: AbortSignal) => {
-          const re = await cache.statAdmittedFile(proof.transcriptPath, s, assertCurrent)
-          return re.kind === 'found' && source.isAtRestHistoryProofEqual(re.proof, proof)
+        nextTwinCheck.set(proof, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
+        const prevClean = probed.kind === 'unchanged' ? undefined : probed.previousCleanProof
+        const isTwinSwitch =
+          prevClean !== undefined &&
+          twin.rolloutTwinPath(prevClean.transcriptPath) === proof.transcriptPath
+        if (prevClean && !isTwinSwitch && source.isAtRestHistoryProofRegressed(prevClean, proof)) {
+          cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
+          return
         }
-        let advanced = false
         let sourceChanged = false,
           hasParent = false,
           declined = false
@@ -121,7 +183,8 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
           scope: 'codex-at-rest-history',
           sessionId: record.sessionId,
           sink: createAtRestHistorySink(journal, record.currentFence, async () => {
-            const ok = await current(signal)
+            const re = await cache.statAdmittedFile(proof.transcriptPath, ctx.signal, assertCurrent)
+            const ok = re.kind === 'found' && source.isAtRestHistoryProofEqual(re.proof, proof)
             sourceChanged ||= !ok
             return ok
           }),
@@ -159,21 +222,6 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
               declined ||= turns !== null
               return null
             }
-            if (committedAt !== undefined) {
-              // The suffix includes the saved boundary for late items. Only a new turn can retire a lease.
-              advanced = suffix.some(
-                (t) =>
-                  t.id !== view.latest &&
-                  !view.known.has(t.id) &&
-                  t.status === 'completed' &&
-                  t.completedAt !== undefined &&
-                  t.completedAt * 1000 > committedAt &&
-                  selectCodexHistoryTurn(t, view)
-              )
-              if (!advanced) {
-                return []
-              }
-            }
             if (!suffix.length) {
               return []
             }
@@ -200,9 +248,6 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
                 await yieldTurn()
               }
               const plan = staging.finish()
-              if (advance) {
-                return plan ? [] : null
-              }
               return plan ? { ...plan, expectedCursor: view.physicalCursor } : []
             } catch (error) {
               declined ||= error instanceof Error && OVER_CAPS.has(error.message)
@@ -212,30 +257,6 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
             }
           }
         })
-        if (advanced && outcome === 'checked') {
-          if (!(await current(signal)) || !token.isAlive()) {
-            return false
-          }
-          // Reuse only the admitted path after retirement. A proof never certifies an import.
-          cache.recordDeclined(token, { proof, ...ctx })
-          advance?.onRevalidate?.(async (signal) => {
-            if (
-              !(await current(signal)) ||
-              (await lookup.promoteTwin(sessionsDir, proof, { signal, assertCurrent }, true))
-            ) {
-              return false
-            }
-            if (!hasParent) {
-              return true
-            }
-            const again = { ...input, signal }
-            return (
-              (await rollout.run(again, { ...again, committedAt: advance.committedAt })) &&
-              (await current(signal))
-            )
-          })
-          return true
-        }
         if (outcome === 'committed' || outcome === 'checked') {
           const boundary = boundaryOf(journal.cursor())
           cache.commitClean(token, { proof, boundary, offset: proof.size, ...ctx })
@@ -247,21 +268,10 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
             cache.recordDeclined(token, { proof, boundary: boundaryOf(cursor), ...ctx })
           }
         }
-        return false
       } finally {
         token.finish()
         clearTimeout(timer)
       }
-    }
-  }
-  return {
-    async reconcile(input: StructuredAgentSessionGoneRun) {
-      await rollout.run(input)
-    },
-    async proveAdvance(input: Advance) {
-      return (
-        Number.isFinite(input.committedAt) && input.committedAt > 0 && rollout.run(input, input)
-      )
     },
     forget: (sessionId: string) => cache.forget(sessionId),
     clear: () => cache.clear(),

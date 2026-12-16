@@ -50,9 +50,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
-  private readonly atRestHistory = createCodexAtRestHistoryReconciler({
-    livePath: (id) => this.sessions.get(id)?.rolloutPath
-  })
+  private readonly atRestHistory = createCodexAtRestHistoryReconciler()
 
   constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
@@ -97,7 +95,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
   reconcileAtRestHistory = this.atRestHistory.reconcile
-  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   forgetAtRestHistory = this.atRestHistory.forget
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
