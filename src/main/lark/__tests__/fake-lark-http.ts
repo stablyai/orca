@@ -301,7 +301,7 @@ export function handleFakeLarkHttp(
     })
     return
   }
-  if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
+  if ((path === '/open-apis/im/v1/messages' || msgMatch) && req.method === 'GET') {
     if (app.groupMsgMissing) {
       sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
       return
