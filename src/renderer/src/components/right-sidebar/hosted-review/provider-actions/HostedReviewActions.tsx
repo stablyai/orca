@@ -34,6 +34,7 @@ import {
   MergedReviewActions
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
+import { mergedBranchDeleteBase } from './merged-branch-delete-base'
 import { useDeleteMergedBranch } from './use-delete-merged-branch'
 import {
   RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
@@ -189,7 +190,7 @@ export default function HostedReviewActions({
   const { deletingBranch, branchDeleted, handleDeleteBranch } = useDeleteMergedBranch({
     connectionId: repo.connectionId,
     worktree,
-    baseBranch: githubPR?.baseRefName
+    baseBranch: mergedBranchDeleteBase(review, githubPR)
   })
   // Unknown status still offers the action; a known missing upstream leaves nothing to delete.
   const upstreamMissing = useAppStoreKey(

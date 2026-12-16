@@ -1,5 +1,9 @@
 import { normalizeGitErrorMessage } from '../../../shared/git/remotes/git-remote-error'
-import { resolveEffectiveGitUpstream } from '../../../shared/git/remotes/git-effective-upstream'
+import {
+  type EffectiveGitUpstream,
+  resolveEffectiveGitUpstream
+} from '../../../shared/git/remotes/git-effective-upstream'
+import { getConfiguredBranchRemoteUpstream } from '../../../shared/git/remotes/git-configured-branch-target'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import type {
   GitDeleteUpstreamBranchRequest,
@@ -53,6 +57,22 @@ async function readRemoteUrls(
     .sort()
 }
 
+/**
+ * The upstream to delete for the validated branch. Why: after a delete or `fetch --prune`, the
+ * tracking ref is gone but branch.<name>.remote/merge remain; a retry must still find that target
+ * so the live probe can report already-deleted.
+ */
+async function resolveUpstreamToDelete(
+  runGit: (args: string[]) => Promise<{ stdout: string }>,
+  localBranch: string
+): Promise<EffectiveGitUpstream | null> {
+  const effective = await resolveEffectiveGitUpstream(runGit)
+  if (effective?.remoteName) {
+    return effective
+  }
+  return getConfiguredBranchRemoteUpstream(runGit, localBranch, async () => true)
+}
+
 /** Deletes the checked-out branch's upstream on its remote, e.g. after its review merged. */
 export async function gitDeleteUpstreamBranch(
   worktreePath: string,
@@ -61,11 +81,16 @@ export async function gitDeleteUpstreamBranch(
 ): Promise<GitDeleteUpstreamBranchResult> {
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
   const runGit = (args: string[]) => gitExecFileAsync(args, gitOptions)
-  const currentBranch = await getGitCurrentBranchName(runGit)
-  if (!currentBranch || currentBranch !== request.localBranch) {
-    throw new Error('The checked-out branch changed. Refresh and try again.')
+  const assertBranchUnchanged = async () => {
+    const currentBranch = await getGitCurrentBranchName(runGit)
+    if (!currentBranch || currentBranch !== request.localBranch) {
+      throw new UpstreamDeleteRefusal('The checked-out branch changed. Refresh and try again.')
+    }
   }
-  const upstream = await resolveEffectiveGitUpstream(runGit)
+  await assertBranchUnchanged()
+  const upstream = await resolveUpstreamToDelete(runGit, request.localBranch)
+  // Why: the resolver reads HEAD again, so a checkout in between must not pick another upstream.
+  await assertBranchUnchanged()
   if (!upstream?.remoteName) {
     throw new Error('This branch has no remote branch to delete.')
   }
@@ -75,6 +100,12 @@ export async function gitDeleteUpstreamBranch(
     // Why: the checks below read the fetch URL, so a different push URL could delete elsewhere.
     const fetchUrls = await readRemoteUrls(runGit, remoteName, false)
     const pushUrls = await readRemoteUrls(runGit, remoteName, true)
+    // Why: ls-remote reads only the first URL, while a push deletes on every push URL.
+    if (pushUrls.length > 1) {
+      throw new UpstreamDeleteRefusal(
+        `Orca will not delete on ${remoteName}: it pushes to more than one URL.`
+      )
+    }
     if (fetchUrls.join('\n') !== pushUrls.join('\n')) {
       throw new UpstreamDeleteRefusal(
         `Orca will not delete on ${remoteName}: it pushes to a different URL.`
@@ -92,6 +123,7 @@ export async function gitDeleteUpstreamBranch(
     if (!remote.branchExists) {
       return { status: 'already-deleted', remoteName, branchName }
     }
+    await assertBranchUnchanged()
     await runWithGitReadCacheInvalidation(() =>
       gitExecFileAsync(['push', remoteName, '--delete', remoteRef], gitOptions)
     )

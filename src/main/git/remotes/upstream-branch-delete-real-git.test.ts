@@ -93,6 +93,43 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
     expect(originHeads()).toBe('refs/heads/feature\nrefs/heads/main\n')
   })
 
+  it('reports already-deleted on a retry after fetch --prune removed the tracking ref', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature')
+    await gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'main' })
+    git('fetch', '-q', '--prune', 'origin')
+    expect(git('config', 'branch.feature.merge').trim()).toBe('refs/heads/feature')
+
+    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).resolves.toEqual({
+      status: 'already-deleted',
+      remoteName: 'origin',
+      branchName: 'feature'
+    })
+    expect(originHeads()).toBe('refs/heads/main\n')
+  })
+
+  it('refuses a remote that pushes to more than one URL', async () => {
+    const { repoPath, git, originHeads, originPath } = createRepoWithOrigin()
+    const secondPath = join(repoPath, '..', 'second.git')
+    execFileSync('git', ['clone', '-q', '--bare', originPath, secondPath])
+    git('switch', '-q', '-c', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature')
+    git('push', '-q', secondPath, 'feature')
+    // Matching fetch and push lists: [origin, second] for both.
+    git('remote', 'set-url', '--add', 'origin', secondPath)
+    const secondHeads = (): string =>
+      execFileSync('git', ['-C', secondPath, 'for-each-ref', '--format=%(refname)'], {
+        encoding: 'utf8'
+      })
+
+    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).rejects.toThrow(
+      'more than one URL'
+    )
+    expect(originHeads()).toBe('refs/heads/feature\nrefs/heads/main\n')
+    expect(secondHeads()).toBe('refs/heads/feature\nrefs/heads/main\n')
+  })
+
   it('refuses when the checked-out branch is not the one the caller saw', async () => {
     const { repoPath, git, originHeads } = createRepoWithOrigin()
     git('switch', '-q', '-c', 'feature')
