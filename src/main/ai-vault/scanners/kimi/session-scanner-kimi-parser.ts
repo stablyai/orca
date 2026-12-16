@@ -94,7 +94,7 @@ export async function parseKimiSessionFile(
   await consumeKimiWireTranscript(
     accumulator,
     kimiPrimaryAgentWirePath(file.path, stateRecord),
-    file.contentRevision !== undefined,
+    file.wireStamp,
     signal
   )
 
@@ -104,7 +104,7 @@ export async function parseKimiSessionFile(
 async function consumeKimiWireTranscript(
   accumulator: SessionAccumulator,
   wirePath: string,
-  observedWire: boolean,
+  wireStamp: string | undefined,
   signal?: AbortSignal
 ): Promise<void> {
   let pendingAssistantText: string[] = []
@@ -117,7 +117,12 @@ async function consumeKimiWireTranscript(
     }
   }
 
-  const input = openTranscriptReadStream(wirePath, { encoding: 'utf-8' }, 'scan', signal)
+  const input = openTranscriptReadStream(
+    wirePath,
+    { encoding: 'utf-8', expectedStamp: wireStamp },
+    'scan',
+    signal
+  )
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {
     for await (const line of lines) {
@@ -154,7 +159,7 @@ async function consumeKimiWireTranscript(
       throw error
     }
     // A refused wire can still supply a metadata preview, but must not replace indexed turns.
-    if (observedWire || !isMissingTranscriptPathError(error)) {
+    if (wireStamp !== undefined || !isMissingTranscriptPathError(error)) {
       accumulator.messages.markIncomplete?.()
     }
   } finally {

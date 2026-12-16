@@ -12,7 +12,7 @@ export type SessionContentDependencies = {
     path: string,
     sizeBytes: number,
     signal?: AbortSignal
-  ) => Promise<{ manifestDigest: string; contentRevision?: number } | undefined>
+  ) => Promise<{ manifestDigest: string; contentRevision?: number; wireStamp?: string } | undefined>
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
 }
 

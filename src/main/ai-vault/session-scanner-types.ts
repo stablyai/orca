@@ -102,6 +102,7 @@ export type FileWithMtime = {
   // A separate transcript can change independently of its manifest and byte offsets.
   contentRevision?: number
   manifestDigest?: string
+  wireStamp?: string
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
   dev?: number

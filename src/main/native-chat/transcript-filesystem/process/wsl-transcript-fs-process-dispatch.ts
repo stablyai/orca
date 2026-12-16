@@ -1,4 +1,5 @@
-import { open, type FileHandle } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
+import { openLocalTranscriptFile } from '../transcript-file-open'
 import {
   invalidTranscriptHandleError,
   type WslTranscriptFsReusableProcessCall
@@ -51,13 +52,14 @@ export function runWslTranscriptFsProcess<T>(
 export function openWslTranscriptFsProcess(
   path: string,
   signal: AbortSignal,
-  laneKey: string
+  laneKey: string,
+  expectedStamp?: string
 ): Promise<WslTranscriptFsProcessHandle | FileHandle> {
   if (inVitestWorker()) {
     // Test suites use real FileHandles and the native ownership path.
-    return open(path, 'r')
+    return openLocalTranscriptFile(path, expectedStamp)
   }
-  return getLaneClient(laneKey).open(path, signal)
+  return getLaneClient(laneKey).open(path, signal, expectedStamp)
 }
 
 export function readWslTranscriptFsProcess(

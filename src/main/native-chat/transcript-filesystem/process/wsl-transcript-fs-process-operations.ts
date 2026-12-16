@@ -1,4 +1,5 @@
-import { access, lstat, open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
+import { openLocalTranscriptFile } from '../transcript-file-open'
+import { access, lstat, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import {
   invalidTranscriptHandleError,
@@ -38,7 +39,7 @@ export class WslTranscriptFsProcessOperations {
       case 'readfile':
         return readFile(request.path, request.encoding)
       case 'open': {
-        const handle = await open(request.path, 'r')
+        const handle = await openLocalTranscriptFile(request.path, request.expectedStamp)
         const handleId = this.nextHandleId++
         this.handles.set(handleId, handle)
         return handleId

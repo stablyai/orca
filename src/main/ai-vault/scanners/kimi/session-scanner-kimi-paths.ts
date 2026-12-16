@@ -14,6 +14,7 @@ import {
   readTranscriptSlice,
   wslGatedStat
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { transcriptFileStamp } from '../../../native-chat/transcript-filesystem/transcript-file-open'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
@@ -72,7 +73,7 @@ export async function kimiSessionRevision(
   statePath: string,
   sizeBytes: number,
   signal?: AbortSignal
-): Promise<{ manifestDigest: string; contentRevision?: number } | undefined> {
+): Promise<{ manifestDigest: string; contentRevision?: number; wireStamp?: string } | undefined> {
   // Limit discovery work, leaving unusually large manifests to the normal parser.
   if (sizeBytes > MAX_SESSION_TRANSCRIPT_RECORD_BYTES) {
     return undefined
@@ -92,11 +93,9 @@ export async function kimiSessionRevision(
     manifestDigest = hash.copy().digest('hex')
     const wire = kimiPrimaryAgentWirePath(statePath, state)
     const stat = await wslGatedStat(wire, 'scan', signal)
-    const contentRevision = hash
-      .update(JSON.stringify([stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size]))
-      .digest()
-      .readUIntBE(0, 6)
-    return { manifestDigest, contentRevision }
+    const wireStamp = transcriptFileStamp(stat)
+    const contentRevision = hash.update(wireStamp).digest().readUIntBE(0, 6)
+    return { manifestDigest, contentRevision, wireStamp }
   } catch {
     throwIfAiVaultScanCancelled(signal)
     // Even when the wire is unavailable a changed manifest invalidates an old preview.
