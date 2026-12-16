@@ -226,14 +226,17 @@ export function useMascotTileLayers({
     }
   }, [primaryStage, fallbackStage])
 
+  const creditedLayerRef = useRef<VisibleMascotLayer | null>(null)
   useEffect(() => {
     if (!visible) {
       return
     }
-    if (!visible.attempts) {
+    // Activity replays effects on reveal without a new promotion.
+    if (creditedLayerRef.current === visible) {
       touchDecodedMascotLook(visible.look)
       return
     }
+    creditedLayerRef.current = visible
     rememberDecodedMascotLook(visible.look)
     for (const [url, attemptId] of Object.entries(visible.attempts)) {
       reportOutfitSheetPromoted(url, attemptId)
@@ -256,7 +259,7 @@ export function useMascotTileLayers({
     onStageSlotError: (stage, url) => failMascotStage(activeStagesRef, setTileState, stage, url),
     onVisibleSlotError: (activeVisible, url) => {
       evictDecodedMascotLooksForUrl(url)
-      const attemptId = activeVisible.attempts?.[url]
+      const attemptId = activeVisible.attempts[url]
       if (attemptId !== undefined) {
         reportOutfitSheetError(url, attemptId)
       }

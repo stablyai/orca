@@ -219,7 +219,7 @@ export function BotMascotBitmapTile({
   color: string | null | undefined
   /** Retain the last complete look during a resolution upgrade of the same outfit. */
   outfitKey?: BotAvatarOutfit | null
-  /** Bounded cache key for seeding warm remounts without flashing bare base artwork. */
+  /** Cache key for measuring warm remounts before first paint. */
   cacheKey?: string | null
   /** The mascot an outfit redraws (the eyes looking down), baked like the bitmaps here. */
   face?: BotOutfitSprite | null

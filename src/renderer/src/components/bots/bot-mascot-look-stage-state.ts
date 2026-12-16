@@ -1,7 +1,7 @@
 // Pure state types, layer builders, and deduplicated decode helpers for BotMascotBitmapTile staging.
 import type React from 'react'
 import type { BotMascotTileLook } from './bot-mascot-look'
-import { evictDecodedMascotLooksForUrl, peekDecodedMascotLook } from './bot-mascot-look-cache'
+import { evictDecodedMascotLooksForUrl } from './bot-mascot-look-cache'
 import { reportOutfitSheetError } from './bot-mascot-look-sheet'
 import type { BotOutfitSprite } from './bot-outfit-art'
 
@@ -16,8 +16,7 @@ export type VisibleMascotLayer = {
   id: number
   signature: string
   look: BotMascotTileLook
-  // A resident seed has no new attempt to credit.
-  attempts: LayerAttempts | null
+  attempts: LayerAttempts
 }
 
 export type ActiveMascotStage = {
@@ -85,8 +84,7 @@ export function isStageActive(
 
 function promoteStage(
   prev: MascotTileDisplayState,
-  active: ActiveMascotStage,
-  seed: BotMascotTileLook | null = null
+  active: ActiveMascotStage
 ): MascotTileDisplayState {
   const primary = prev.primaryStage?.id === active.id
   if (!primary && prev.fallbackStage?.id !== active.id) {
@@ -99,8 +97,8 @@ function promoteStage(
     visible: {
       id: active.id,
       signature: active.signature,
-      look: seed ?? active.look,
-      attempts: seed ? null : active.attempts
+      look: active.look,
+      attempts: active.attempts
     },
     primaryStage: primary ? null : prev.primaryStage,
     fallbackStage: null
@@ -271,20 +269,7 @@ export function resumeCompleteImages(
     return
   }
   const images = container.querySelectorAll<HTMLImageElement>('img[data-mascot-slot]')
-  const seed = peekDecodedMascotLook(activeStage.look.cacheKey)
-  // A previous decode only counts if every newly mounted slot already has its image.
-  if (
-    seed &&
-    seed.face === activeStage.look.face &&
-    seed.outfit === activeStage.look.outfit &&
-    images.length === mascotRequiredSlots(seed).length &&
-    Array.from(images).every(
-      (img) => img.complete && img.naturalWidth > 0 && !pendingDecodesRef.current.has(img)
-    )
-  ) {
-    setTileState((prev) => promoteStage(prev, activeStage, seed))
-    return
-  }
+  // A complete image can still need decoding after the browser evicts its pixels.
   for (const img of images) {
     if (!img.complete || pendingDecodesRef.current.get(img)?.stageId === activeStage.id) {
       continue
