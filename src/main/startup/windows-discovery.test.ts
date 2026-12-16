@@ -11,19 +11,10 @@ import type {
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
 } from '../worker-thread-child-process/worker-thread-child-process-protocol'
-import {
-  invalidatePersistedWindowsPathCache,
-  readPersistedWindowsPathSegments,
-  readPersistedWindowsPathSegmentsAsync
-} from '../pty/environment/windows-environment-path'
+import * as registry from '../pty/environment/windows-environment-path'
 import { installMainProcessLaunchers } from './main-process-launchers'
-import { captureLoginShellEnvironment } from './shell-environment/login-shell-environment'
-import {
-  configureWindowsShellPathHydration,
-  _resetHydrateShellPathCache,
-  hydrateShellPath,
-  resolveProfileLoadingShell
-} from './shell-environment/hydrate-shell-path'
+import { captureLoginShellEnvironment as loginEnv } from './shell-environment/login-shell-environment'
+import * as shellPath from './shell-environment/hydrate-shell-path'
 import { createWindowsShellPathHydration } from './shell-environment/windows-shell-path-hydration'
 
 vi.mock('../worker-threads/worker-thread-spawn', () => ({ spawnWorkerThread: () => transport }))
@@ -31,6 +22,8 @@ vi.mock('../worker-threads/worker-thread-spawn', () => ({ spawnWorkerThread: () 
 const platform = process.platform
 const program = 'C:\\tools\\probe.exe'
 const messages: WorkerThreadChildRequest[] = []
+const launches = () => messages.filter((m) => m.type === 'spawn')
+const tick = () => vi.advanceTimersByTimeAsync(0)
 const transport = Object.assign(new EventEmitter(), {
   postMessage: (event: WorkerThreadChildRequest) => messages.push(event),
   unref: () => {},
@@ -47,6 +40,10 @@ function latest<T extends WorkerThreadChildRequest['type']>(type: T) {
     throw new Error(`Missing ${type}`)
   }
   return message
+}
+function finishCapture(id: number, path: string, value: string): void {
+  const env = `__ORCA_LOGIN_SHELL_ENV_START__{"V":"${value}"}__ORCA_LOGIN_SHELL_ENV_END__`
+  close(id, `__ORCA_SHELL_PATH__${path}__ORCA_SHELL_PATH__${env}`)
 }
 function close(id: number, stdout = ''): void {
   if (stdout) {
@@ -68,8 +65,8 @@ afterEach(() => {
   setWindowsDiscovery()
   setDefaultWindowsTaskkillLauncher(null)
   setSyncSpawnBoundary()
-  invalidatePersistedWindowsPathCache()
-  _resetHydrateShellPathCache()
+  registry.invalidatePersistedWindowsPathCache()
+  shellPath._resetHydrateShellPathCache()
   Object.defineProperty(process, 'platform', { value: platform })
   vi.unstubAllEnvs()
   vi.useRealTimers()
@@ -90,11 +87,8 @@ it('charges cold start against the deadline and withdraws a launch with no pid',
 
 it('keeps a null deadline until abort and never launches after a cold timeout', async () => {
   const abort = new AbortController()
-  const waiting = readAgentCliVersion({
-    program,
-    timeoutMs: null,
-    operation: { signal: abort.signal }
-  })
+  const operation = { signal: abort.signal }
+  const waiting = readAgentCliVersion({ program, timeoutMs: null, operation })
   const timeout = readAgentCliVersion({ program, timeoutMs: 40 })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await timeout).toEqual({ version: null })
@@ -106,7 +100,7 @@ it('keeps a null deadline until abort and never launches after a cold timeout', 
 
 it('keeps an unavailable worker distinct from proven absence without a local retry', async () => {
   const read = readAgentCliVersion({ program })
-  await vi.advanceTimersByTimeAsync(0)
+  await tick()
   send({ type: 'ready' })
   vi.stubEnv('ORCA_CHILD_PROCESS_WORKER_DISABLED', '1')
   await expect(queryWindowsDiscovery({ kind: 'registry' })).rejects.toThrow()
@@ -125,20 +119,17 @@ it('rejects lost replies and recovers after a worker dies mid-probe', async () =
   const lost = queryWindowsDiscovery({ kind: 'registry' })
   send({ type: 'ready' })
   const read = readAgentCliVersion({ program })
-  await vi.advanceTimersByTimeAsync(0)
+  await tick()
   expect(latest('spawn').spec.program).toBe(program)
   transport.emit('exit', 1)
   await expect(lost).rejects.toThrow()
   expect(await read).toEqual({ version: null })
   const next = readAgentCliVersion({ program })
-  await vi.advanceTimersByTimeAsync(0)
+  await tick()
   send({ type: 'ready' })
-  await vi.advanceTimersByTimeAsync(0)
-  send({
-    type: 'spawn-error',
-    id: latest('spawn').id,
-    error: { message: 'missing', code: 'ENOENT', syscall: 'spawn probe.exe' }
-  })
+  await tick()
+  const error = { message: 'missing', code: 'ENOENT', syscall: 'spawn probe.exe' }
+  send({ type: 'spawn-error', id: latest('spawn').id, error })
   expect(await next).toEqual({ version: null, started: false })
 })
 
@@ -156,98 +147,79 @@ it('expires a missed discovery reply without committing it to the next read', as
 })
 
 it('keeps the previous machine hive when only the user hive is readable', async () => {
-  invalidatePersistedWindowsPathCache()
+  registry.invalidatePersistedWindowsPathCache()
   const first = buildLocalPreflightEnv([])
   const cold = await buildLocalPreflightEnv([], { useCachedWindowsPathOnly: true })
   expect(cold?.PATH).not.toContain('C:\\new-tool')
-  expect(readPersistedWindowsPathSegments()).toEqual([])
-  const read = readPersistedWindowsPathSegmentsAsync()
+  expect(registry.readPersistedWindowsPathSegments()).toEqual([])
+  const read = registry.readPersistedWindowsPathSegmentsAsync()
   function reply(machine: string | null, user: string): void {
     const { id, query } = latest('discover')
     expect(query.kind).toBe('registry')
-    send({
-      type: 'discovered',
-      id,
-      result: {
-        kind: 'registry',
-        reads: [
-          { failed: !machine, segments: machine ? [machine] : [] },
-          { failed: false, segments: [user] }
-        ]
-      }
-    })
+    const hive = (value: string | null) => ({ failed: !value, segments: value ? [value] : [] })
+    const reads = [hive(machine), hive(user)]
+    send({ type: 'discovered', id, result: { kind: 'registry', reads } })
   }
   expect(messages.filter((m) => m.type === 'discover')).toHaveLength(1)
   reply('machine', 'C:\\new-tool')
   expect((await first)?.PATH).toContain('C:\\new-tool')
   expect(await read).toEqual(['machine', 'C:\\new-tool'])
-  const refresh = readPersistedWindowsPathSegmentsAsync({ forceRefresh: true })
+  const refresh = registry.readPersistedWindowsPathSegmentsAsync({ forceRefresh: true })
   reply(null, 'new')
   expect(await refresh).toEqual(['machine', 'new'])
 })
 
-function replyShell(
-  shell: string,
-  id = latest('discover').id,
-  gitBashPath: string | null = null
-): void {
+function replyShell(shell: string, id = latest('discover').id, gitBashPath: string | null = null) {
   send({ type: 'discovered', id, result: { kind: 'shell', shell, gitBashPath, fallback: null } })
 }
 function hydrationOwner() {
-  const merged: string[][] = []
-  const owner = createWindowsShellPathHydration({
-    merge: (segments) => {
-      merged.push(segments)
-      return segments
-    }
-  })
-  return { merged, owner }
+  const merge = vi.fn((segments: string[]) => segments)
+  const owner = createWindowsShellPathHydration({ merge })
+  return { owner, merged: merge.mock.calls }
 }
 it('gates probes on selection alone and drops a late configuration', async () => {
   const { merged, owner } = hydrationOwner()
   owner.configure('git-bash')
   const old = latest('discover').id
-  const login = captureLoginShellEnvironment()
+  const login = loginEnv()
   const path = owner.hydrate('pwsh.exe')
-  expect((await captureLoginShellEnvironment({ cachedOnly: true })).status).toBe('fallback')
+  expect((await loginEnv({ cachedOnly: true })).status).toBe('fallback')
   expect(messages.map((m) => m.type)).toEqual(['discover', 'cancel-discover', 'discover'])
   replyShell('C:\\new\\pwsh.exe')
-  await vi.advanceTimersByTimeAsync(0)
+  await tick()
   replyShell('git-bash', old, 'old')
-  const launches = messages.filter((m) => m.type === 'spawn')
-  expect(launches).toHaveLength(2)
-  for (const { id, spec } of launches) {
+  const spawned = launches()
+  expect(spawned).toHaveLength(2)
+  for (const { id, spec } of spawned) {
     expect(spec.program).toBe('C:\\new\\pwsh.exe')
     expect(spec.env?.ORCA_SHELL_PATH_PROBE).toBe('1')
+    const pathProbe = spec.args.join(' ').includes('__ORCA_SHELL_PATH__')
     close(
       id,
-      spec.args.join(' ').includes('__ORCA_SHELL_PATH__')
+      pathProbe
         ? '__ORCA_SHELL_PATH__new__ORCA_SHELL_PATH__'
         : '__ORCA_LOGIN_SHELL_ENV_START__{"V":"1"}__ORCA_LOGIN_SHELL_ENV_END__'
     )
   }
   await path
   expect((await login).env.V).toBe('1')
-  expect(merged).toEqual([['new']])
-  expect(resolveProfileLoadingShell()).toBe('C:\\new\\pwsh.exe')
+  expect(merged.flat()).toEqual([['new']])
+  expect(shellPath.resolveProfileLoadingShell()).toBe('C:\\new\\pwsh.exe')
 })
 
 it('discards both captures if the configured shell changes while they run', async () => {
   const { merged, owner } = hydrationOwner()
   const path = owner.hydrate('pwsh.exe')
   replyShell('C:\\old\\pwsh.exe')
-  const login = captureLoginShellEnvironment()
-  await vi.advanceTimersByTimeAsync(0)
-  const running = messages.filter((m) => m.type === 'spawn')
+  const login = loginEnv()
+  await tick()
+  const running = launches()
   expect(running).toHaveLength(2)
   owner.configure('cmd.exe')
   replyShell('cmd.exe')
   await owner.whenReady()
   for (const { id } of running) {
-    close(
-      id,
-      '__ORCA_SHELL_PATH__old__ORCA_SHELL_PATH____ORCA_LOGIN_SHELL_ENV_START__{"V":"old"}__ORCA_LOGIN_SHELL_ENV_END__'
-    )
+    finishCapture(id, 'old', 'old')
   }
   await path
   expect((await login).status).toBe('fallback')
@@ -256,7 +228,7 @@ it('discards both captures if the configured shell changes while they run', asyn
 
 it('withdraws slow shell captures and backs off only timed-out login fallbacks', async () => {
   const options = { shellOverride: 'C:\\slow\\pwsh.exe', refreshAfterMs: 10_000 }
-  const first = captureLoginShellEnvironment(options)
+  const first = loginEnv(options)
   const id = latest('spawn').id
   send({ type: 'spawn', id, pid: 42 })
   await vi.advanceTimersByTimeAsync(5000)
@@ -264,14 +236,14 @@ it('withdraws slow shell captures and backs off only timed-out login fallbacks',
   expect(latest('kill')).toMatchObject({ id, signal: 'SIGKILL' })
   close(id)
   await vi.advanceTimersByTimeAsync(54_999)
-  await captureLoginShellEnvironment(options)
+  await loginEnv(options)
   expect(latest('spawn').id).toBe(id)
   await vi.advanceTimersByTimeAsync(1)
-  await captureLoginShellEnvironment(options)
+  await loginEnv(options)
   expect(latest('spawn').id).not.toBe(id)
   close(latest('spawn').id)
-  const path = hydrateShellPath({ shellOverride: options.shellOverride })
-  await vi.advanceTimersByTimeAsync(0)
+  const path = shellPath.hydrateShellPath({ shellOverride: options.shellOverride })
+  await tick()
   send({ type: 'spawn', id: latest('spawn').id, pid: 43 })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await path).toMatchObject({ failureReason: 'timeout' })
@@ -281,22 +253,18 @@ it('withdraws slow shell captures and backs off only timed-out login fallbacks',
 
 it('retries the preferred shell after congestion before either spawn acknowledgement', async () => {
   const preferred = 'C:\\queued\\pwsh.exe'
-  configureWindowsShellPathHydration(preferred, null, 'powershell.exe')
-  const read = () =>
-    Promise.all([captureLoginShellEnvironment({ keepCaptured: true }), hydrateShellPath()])
+  shellPath.configureWindowsShellPathHydration(preferred, null, 'powershell.exe')
+  const read = () => Promise.all([loginEnv({ keepCaptured: true }), shellPath.hydrateShellPath()])
   const first = read()
   await vi.advanceTimersByTimeAsync(10000)
   expect(messages.filter((m) => m.type === 'cancel-spawn')).toHaveLength(2)
   expect((await first)[0].status).toBe('fallback')
   const next = read()
-  await vi.advanceTimersByTimeAsync(0)
-  const launches = messages.filter((m) => m.type === 'spawn')
-  expect(launches.map((m) => m.spec.program)).toEqual(Array(4).fill(preferred))
-  for (const { id } of launches) {
-    close(
-      id,
-      '__ORCA_SHELL_PATH__bin__ORCA_SHELL_PATH____ORCA_LOGIN_SHELL_ENV_START__{"V":"1"}__ORCA_LOGIN_SHELL_ENV_END__'
-    )
+  await tick()
+  const spawned = launches()
+  expect(spawned.map((m) => m.spec.program)).toEqual(Array(4).fill(preferred))
+  for (const { id } of spawned) {
+    finishCapture(id, 'bin', '1')
   }
   expect((await next)[0].status).toBe('captured')
 })

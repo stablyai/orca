@@ -3,9 +3,11 @@ import type { WindowsPowerShellImplementation } from '../providers/shell-launch/
 import type { RegistryPathRead } from '../pty/environment/windows-path-registry-fallback'
 
 export type DiscoveryQuery =
+  | { kind: 'identity'; pid: number }
   | { kind: 'shell'; shell: string; implementation?: WindowsPowerShellImplementation }
   | { kind: 'registry' }
 export type DiscoveryResult =
+  | { kind: 'identity'; born: number | null }
   | { kind: 'shell'; shell: string; gitBashPath: string | null; fallback: string | null }
   | { kind: 'registry'; reads: RegistryPathRead[] }
 
@@ -105,6 +107,12 @@ export function discoveryQueue(port: WorkerThreadChildPort) {
     const run = async (): Promise<DiscoveryResult | undefined> => {
       if (!active()) {
         return
+      }
+      if (query.kind === 'identity') {
+        const table = await import('../windows/windows-process-table.js')
+        return active()
+          ? { kind: 'identity', born: table.readWindowsProcessCreationTime(query.pid) }
+          : undefined
       }
       if (query.kind === 'shell') {
         const { selectWindowsShell } =

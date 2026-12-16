@@ -20,7 +20,7 @@ export type WindowsTreeKill = {
 type Killer = Pick<ChildProcess, 'pid' | 'kill'> &
   NodeJS.EventEmitter & {
     cancelPendingSpawn?: () => void
-    recover?: (error: unknown) => Killer | undefined
+    recover?: (error: unknown) => Promise<(() => Killer | undefined) | undefined>
     fallback?: () => void
   }
 type TaskkillLauncher = (rootPid: number, root: ChildProcess) => Killer
@@ -131,21 +131,25 @@ export function startWindowsTreeKill(
     } else {
       prioritize()
     }
+    const onClose = (code: number | null): void => finish(code === 0 ? 'exited' : 'unverifiable')
+    walk.once('close', onClose)
     walk.once('error', (error) => {
-      if (verdict !== 'live') {
+      walk.off('close', onClose)
+      if (verdict !== 'live' || !walk.recover) {
+        finish('unverifiable')
         return
       }
-      const replacement = walk.recover?.(error)
-      if (replacement) {
-        watch(replacement)
-      } else {
-        finish('unverifiable')
-      }
-    })
-    walk.once('close', (code) => {
-      if (killer === walk) {
-        finish(code === 0 ? 'exited' : 'unverifiable')
-      }
+      void walk
+        .recover(error)
+        .then((retry) => {
+          const replacement = verdict === 'live' ? retry?.() : undefined
+          if (replacement) {
+            watch(replacement)
+          } else {
+            finish('unverifiable')
+          }
+        })
+        .catch(() => finish('unverifiable'))
     })
   }
   watch(killer)

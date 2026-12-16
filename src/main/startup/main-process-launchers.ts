@@ -14,12 +14,14 @@ import {
 } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { waitForSpawnWorkerReady } from '../git/command-runner/process-capture/strict-posix-worker-run'
 import {
+  workerDisabled,
   WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
   canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
+import type { WorkerThreadChildSpec } from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 import {
   childHasExited,
@@ -34,7 +36,7 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   const ready = await waitForSpawnWorkerReady(timeout, spec.signal)
   const remaining = deadline === null ? null : deadline - Date.now()
   if (
-    process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1' ||
+    workerDisabled() ||
     ready !== 'ready' ||
     spec.signal?.aborted ||
     (remaining !== null && remaining <= 0)
@@ -57,7 +59,7 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
 export function installMainProcessLaunchers(): void {
   setSyncSpawnBoundary({ enter: enterSyncCall, exit: exitSyncCall })
   if (process.platform !== 'win32') {
-    if (process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED !== '1') {
+    if (!workerDisabled()) {
       setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
     }
     return
@@ -70,7 +72,7 @@ export function installMainProcessLaunchers(): void {
     runVersion,
     query: queryWindowsDiscovery,
     spawnShell(spec) {
-      if (process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1' || !canSpawnOnWorkerThread()) {
+      if (workerDisabled() || !canSpawnOnWorkerThread()) {
         throw new Error('Shell worker unavailable')
       }
       const child = spawnProcessOnWorkerThread(spec)
@@ -106,6 +108,10 @@ export function installMainProcessLaunchers(): void {
       return child
     }
   })
+  if (workerDisabled()) {
+    setDefaultWindowsTaskkillLauncher(null)
+    return
+  }
   setDefaultWindowsTaskkillLauncher((pid, root) => {
     const handle: unknown = root
     const owned = handle instanceof WorkerThreadChildProcess ? handle : undefined
@@ -114,12 +120,12 @@ export function installMainProcessLaunchers(): void {
     }
     // A native child still holds its PID at admission. Reject any process born since then.
     const creationTimeMs = owned?.creationTimeMs
-    const target = { pid, creationTimeMs, createdBefore: owned ? undefined : Date.now() }
-    const launch = (id?: number) => {
+    const createdBefore = owned ? undefined : Date.now()
+    const launch = (treeRoot: WorkerThreadChildSpec['treeRoot']) => {
       const child = spawnProcessOnWorkerThread({
         program: windowsSystem32Binary('taskkill.exe'),
         args: ['/pid', String(pid), '/t', '/f'],
-        treeRoot: { ...target, id }
+        treeRoot
       })
       child.stdin.end()
       child.discardOutput()
@@ -127,19 +133,27 @@ export function installMainProcessLaunchers(): void {
         fallback: () => killFallbackRoot(root, creationTimeMs == null)
       })
     }
-    const first = launch(owned?.id)
+    const first = launch({ pid, id: owned?.id, creationTimeMs, createdBefore })
     return Object.assign(first, {
-      recover(error: unknown) {
-        if (
-          !first.pid &&
-          isAbandonedWorkerChildError(error) &&
-          creationTimeMs != null &&
-          liveWorkerRootPid(owned) === pid &&
-          canSignalNumericPid(target)
-        ) {
-          return launch()
+      async recover(error: unknown) {
+        if (first.pid || !isAbandonedWorkerChildError(error) || childHasExited(root)) {
+          return
         }
-        return undefined
+        let born = creationTimeMs
+        if (createdBefore !== undefined && root.pid === pid) {
+          const result = await queryWindowsDiscovery({ kind: 'identity', pid })
+          if (result.kind !== 'identity' || result.born === null || result.born >= createdBefore) {
+            return
+          }
+          born = result.born
+        }
+        const target = { pid, creationTimeMs: born }
+        return () => {
+          const live = owned
+            ? liveWorkerRootPid(owned) === pid
+            : root.pid === pid && !childHasExited(root)
+          return live && born != null && canSignalNumericPid(target) ? launch(target) : undefined
+        }
       }
     })
   })
