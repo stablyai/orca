@@ -53,7 +53,7 @@ export async function remoteAlreadyMatchesUrl(
   remoteUrl: string
 ): Promise<boolean> {
   try {
-    const { stdout } = await execGit(['remote', 'get-url', remoteName], repoPath)
+    const { stdout } = await execGit(['remote', 'get-url', '--', remoteName], repoPath)
     return sameGitHubRemoteUrl(stdout.trim(), remoteUrl)
   } catch {
     return false
@@ -151,7 +151,7 @@ export async function prepareWorktreePushTargetWithExec(
       )
       // Restrict branches and tags at creation so even transient config cannot import the whole fork.
       await execGit(
-        ['remote', 'add', '-t', target.branchName, '--no-tags', remoteName, target.remoteUrl],
+        ['remote', 'add', '-t', target.branchName, '--no-tags', '--', remoteName, target.remoteUrl],
         repoPath
       )
       remoteAddedHere = true
@@ -162,7 +162,7 @@ export async function prepareWorktreePushTargetWithExec(
         await execGit(['config', `remote.${remoteName}.orca-created`, 'true'], repoPath)
       } catch (error) {
         // Failed provenance setup must roll back or cleanup cannot reclaim the half-configured remote.
-        await execGit(['remote', 'remove', remoteName], repoPath).catch(() => {})
+        await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
         throw error
       }
       remoteCreated = true
@@ -171,13 +171,18 @@ export async function prepareWorktreePushTargetWithExec(
 
   try {
     await execGit(
-      ['fetch', remoteName, buildNarrowForkFetchRefspec(remoteName, target.branchName)],
+      [
+        'fetch',
+        '--end-of-options',
+        remoteName,
+        buildNarrowForkFetchRefspec(remoteName, target.branchName)
+      ],
       repoPath
     )
   } catch (error) {
     // Failed creation has no future removal event; roll back only this call's remote, preserving reused siblings.
     if (remoteAddedHere) {
-      await execGit(['remote', 'remove', remoteName], repoPath).catch(() => {})
+      await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
     }
     throw error
   }
@@ -212,7 +217,7 @@ export async function configureCreatedWorktreePushTargetWithExec(
 ): Promise<GitPushTarget> {
   try {
     await execGit(
-      ['branch', '--set-upstream-to', `${target.remoteName}/${target.branchName}`, branchName],
+      ['branch', `--set-upstream-to=${target.remoteName}/${target.branchName}`, '--', branchName],
       worktreePath
     )
   } catch (error) {

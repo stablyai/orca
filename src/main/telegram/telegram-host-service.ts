@@ -7,7 +7,6 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
 import { displayNameOf } from './telegram-addressing'
@@ -77,13 +76,6 @@ export class TelegramHostService {
         const cred = this.botsCache.get(id)
         return cred ? findBot(cred.botId) : null
       },
-      saveFile: async (name, bytes) => {
-        const attachments = getAgentSessionAttachmentStore()
-        if (!attachments) {
-          throw new Error('no attachment store')
-        }
-        return await attachments.storeFile(name, bytes)
-      },
       replyJournal:
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
@@ -113,10 +105,16 @@ export class TelegramHostService {
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            await this.clients
+            const sent = await this.clients
               .get(cred.telegramBotId)
               ?.sendMessage(d)
-              .catch(() => undefined)
+              .then(
+                () => true,
+                () => false
+              )
+            if (!sent) {
+              d.unsent?.()
+            }
           }
         } catch (error) {
           const msg = redactTelegramTokenFromText(

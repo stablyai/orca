@@ -1,3 +1,4 @@
+import type { StoreApi } from 'zustand'
 import type { GitHubSourceCollections } from './sources/source-collections'
 import type { GitHubTaskRecordCache } from './task-records/task-record-cache'
 import type { ClassifiedError } from '../../../../shared/errors/classified-error'
@@ -66,8 +67,11 @@ export type GitHubSlice = {
   prRefreshSequences: Record<string, number>
   prRefreshStates: Record<string, PRRefreshState>
   prVisibleRefreshGeneration: number
-  visibleReviewWorktreeIds: readonly string[]
-  visibleReviewCardWorktreeIds: readonly string[]
+  /** Scrolling changes these lists every few frames. Only the review schedulers need to know. */
+  reviewVisibility: StoreApi<{
+    cards: readonly string[]
+    reported: readonly string[]
+  }>
   setVisibleReviewCardWorktreeIds: (ids: readonly string[]) => void
   /** Workspaces whose PRs an open item page shows; refreshed as visible sidebar rows are. */
   visibleItemPageReviewWorktreeIds: readonly string[]

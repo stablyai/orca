@@ -47,7 +47,11 @@ export type AgentCursorController = {
 /** Builds the cursor inside `layer`, which must cover the page exactly. */
 export function createAgentCursor(
   layer: HTMLElement,
-  options: { onArrived: (sequence: number) => void; reducedMotion: () => boolean }
+  options: {
+    onArrived: (sequence: number) => void
+    reducedMotion: () => boolean
+    onHidden?: () => void
+  }
 ): AgentCursorController {
   const { cursor, glyph } = createCursorElement(layer)
 
@@ -68,6 +72,7 @@ export function createAgentCursor(
   let frame: number | null = null
   let lastFrameAt = 0
   let idleTimer: ReturnType<typeof setTimeout> | null = null
+  let notifyHiddenOnSettle = false
   let destroyed = false
 
   const setPosition = (target: CursorPoint): void => {
@@ -198,6 +203,19 @@ export function createAgentCursor(
     wobbleElapsed !== null ||
     springs.some((spring) => !spring.settled() || spring.value !== spring.target)
 
+  const finishHidden = (): void => {
+    motion = null
+    wobbleElapsed = null
+    if (frame !== null) {
+      cancelAnimationFrame(frame)
+      frame = null
+    }
+    if (notifyHiddenOnSettle) {
+      notifyHiddenOnSettle = false
+      options.onHidden?.()
+    }
+  }
+
   const loop = (now: number): void => {
     frame = null
     if (destroyed) {
@@ -210,6 +228,10 @@ export function createAgentCursor(
       remaining -= STEP_S
     }
     render()
+    if (visibility.target === 0 && visibility.value === 0 && visibility.settled()) {
+      finishHidden()
+      return
+    }
     if (isMoving()) {
       frame = requestAnimationFrame(loop)
     }
@@ -233,6 +255,7 @@ export function createAgentCursor(
   return {
     moveTo(target, sequence) {
       markActive()
+      notifyHiddenOnSettle = false
       wobbleElapsed = null
       const hidden = visibility.target === 0 && visibility.value < 0.001
       visibility.target = 1
@@ -263,6 +286,7 @@ export function createAgentCursor(
     },
     setVisible(visible) {
       visibility.target = visible ? 1 : 0
+      notifyHiddenOnSettle = !visible
       if (!visible) {
         markActive()
         if (pendingArrival !== null) {
@@ -272,12 +296,20 @@ export function createAgentCursor(
       if (options.reducedMotion()) {
         visibility.snap(visibility.target)
         render()
+        if (!visible) {
+          finishHidden()
+        }
+        return
+      }
+      if (!visible && visibility.value === 0 && visibility.settled()) {
+        finishHidden()
         return
       }
       start()
     },
     destroy() {
       destroyed = true
+      notifyHiddenOnSettle = false
       if (frame !== null) {
         cancelAnimationFrame(frame)
       }

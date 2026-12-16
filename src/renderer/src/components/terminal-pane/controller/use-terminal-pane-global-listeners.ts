@@ -107,5 +107,5 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneMountedCo
     paneTransportsRef
   })
 
-  useRegularTerminalInputFocus({ containerRef })
+  useRegularTerminalInputFocus({ containerRef, isVisible })
 }

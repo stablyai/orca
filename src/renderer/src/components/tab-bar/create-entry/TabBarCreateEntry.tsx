@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
 import { useRuntimeFileListForWorktree } from '../../file-actions/quick-open/quick-open-file-list'
 import { createTabEntryAllowAbsolutePathsSelector } from './tab-create-entry-local-path'
-import { getTabEntryOptions } from './tab-create-entry-classifier'
+import { useTabCreateEntryOptions } from './use-tab-create-entry-options'
 import { isTabEntryAbsolutePathLike } from './tab-create-entry-path-validation'
 import {
   agentResultSetupOption,
@@ -20,7 +20,6 @@ import {
   RESULT_LISTBOX_ID,
   resultOptionDomId
 } from './TabBarCreateEntryRow'
-import { dropFileEntriesCoveredByTabResults } from './open-tab-entry-dedupe'
 import { placeHistoryRowsInEntryOptions } from './tab-create-entry-history-placement'
 import { useOmniboxBrowserHistory } from './use-omnibox-browser-history'
 import {
@@ -33,6 +32,7 @@ import { DEFAULT_SEARCH_ENGINE } from '../../../../../shared/browser/navigation/
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { isQuickOpenQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
 import { parseForcedSearchQuery } from './tab-create-entry-forced-search'
@@ -111,8 +111,9 @@ function TabBarCreateEntrySession({
   const worktree = useFileListWorktree(menuOpen ? worktreeId : null)
   const worktreePath = workspaceFileRoot(worktree)
   const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
-  const searchEngine = useAppStore(
-    (state) => state.browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
+  const searchEngine = useAppStoreKey(
+    'browserDefaultSearchEngine',
+    (browserDefaultSearchEngine) => browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
   )
 
   useTabEntryMenuReturnFocus(inputRef, menuOpen)
@@ -124,34 +125,18 @@ function TabBarCreateEntrySession({
       terminalQueryMode ? EMPTY_MENU_OPTIONS : findMatchingTabCreateMenuOptions(query, menuOptions),
     [menuOptions, query, terminalQueryMode]
   )
-  const options = useMemo(() => {
-    const entryOptions = dropFileEntriesCoveredByTabResults(
-      getTabEntryOptions(query, fileList, 4, {
-        allowAbsolutePaths,
-        taskMembers:
-          worktreePath === worktree?.taskFolderRoot ? worktree?.taskFolderMembers : undefined,
-        localPlatform,
-        searchEngine
-      }),
-      tabResults,
-      worktreePath
-    )
-    if (matchingMenuOptions.length === 0) {
-      return entryOptions
-    }
-    // Why: a matched create-menu action should win over a generic new-file fallback.
-    return entryOptions.filter((option) => option.classification.kind !== 'new-file')
-  }, [
+  const options = useTabCreateEntryOptions({
     allowAbsolutePaths,
     fileList,
+    hasMatchingMenuOptions: matchingMenuOptions.length > 0,
     localPlatform,
-    matchingMenuOptions.length,
     query,
     searchEngine,
     tabResults,
-    worktree,
+    taskMembers:
+      worktreePath === worktree?.taskFolderRoot ? worktree?.taskFolderMembers : undefined,
     worktreePath
-  ])
+  })
   const historyRows = useOmniboxBrowserHistory({
     enabled: menuOpen && !terminalQueryMode,
     query,
@@ -200,6 +185,28 @@ function TabBarCreateEntrySession({
       ? statusOption.classification.message
       : getTabEntryOmniboxPlaceholder(t)
 
+  const runOpenEntry = (classification?: TabEntryActionClassification): void => {
+    setPending(true)
+    setError(null)
+    const submissionId = ++submissionIdRef.current
+    void onOpenEntry?.({ query, worktreeId, groupId, fileList, classification })
+      .then(() => {
+        if (submissionIdRef.current === submissionId) {
+          onDidOpenEntry?.()
+        }
+      })
+      .catch((caught) => {
+        if (submissionIdRef.current === submissionId) {
+          setError(readIpcErrorDetail(caught) ?? String(caught))
+        }
+      })
+      .finally(() => {
+        if (submissionIdRef.current === submissionId) {
+          setPending(false)
+        }
+      })
+  }
+
   const submitOption = (option?: ActiveOption) => {
     if (disabled || pending) {
       return false
@@ -215,8 +222,8 @@ function TabBarCreateEntrySession({
         setSelectionGuidance(getTabEntryChooseActionMessage())
         return
       }
-      // Empty status is guidance rather than failure; do not turn a bare query marker into an error.
-      if (statusOption?.classification.kind !== 'empty') {
+      // Empty/loading status is transient guidance rather than an error; never bypass network ranking while loading.
+      if (statusOption?.classification.kind !== 'empty' && statusOption?.id !== 'loading') {
         setError(statusMessage)
       }
       return
@@ -254,29 +261,11 @@ function TabBarCreateEntrySession({
       return accepted
     }
     // Route history through typed-URL navigation to preserve workspace targeting and SSH resolution.
-    const classification: TabEntryActionClassification =
+    runOpenEntry(
       selectedOption.kind === 'history'
         ? { kind: 'explicit-url', url: selectedOption.option.entry.url }
         : selectedOption.option.classification
-    setPending(true)
-    setError(null)
-    const submissionId = ++submissionIdRef.current
-    void onOpenEntry({ query, worktreeId, groupId, fileList, classification })
-      .then(() => {
-        if (submissionIdRef.current === submissionId) {
-          onDidOpenEntry?.()
-        }
-      })
-      .catch((caught) => {
-        if (submissionIdRef.current === submissionId) {
-          setError(readIpcErrorDetail(caught) ?? String(caught))
-        }
-      })
-      .finally(() => {
-        if (submissionIdRef.current === submissionId) {
-          setPending(false)
-        }
-      })
+    )
   }
 
   const hasStatusRows = Boolean(
