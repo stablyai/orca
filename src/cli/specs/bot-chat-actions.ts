@@ -21,6 +21,7 @@ export const BOT_CHAT_ACTIONS: CommandSpec[] = [
   },
   {
     path: ['bot', 'chats', 'delete'],
+    destructive: true,
     summary: "Permanently delete one of this bot's inactive side chats with the owner's permission",
     usage: 'orca bot chats delete <chat-id> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'chat'],

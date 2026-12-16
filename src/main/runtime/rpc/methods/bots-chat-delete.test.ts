@@ -107,6 +107,7 @@ async function setupDeletion() {
     bots,
     ensureStructuredAgentSessionHost: async () => {},
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     requireStore: () => profile,
     getExternalConversationSeam: () => null,
     chatTabPeople: () => ['owner'],
@@ -125,8 +126,65 @@ async function setupDeletion() {
       { chatId, callerSessionId, botToken },
       asStub<RpcContext>({ runtime, caller: { kind: 'local-cli' } })
     )
-  return { rig, host, store, items, hooks, remove, token }
+  return { rig, host, store, db, items, hooks, remove, token }
 }
+
+it.each(['chat', 'run'])(
+  'keeps a handoff read via the %s during deletion until the chat answers',
+  async (route) => {
+    const { host, store, db, hooks, remove } = await setupDeletion()
+    await setPermission(true)
+    await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+    await host.releaseIdleSession(TASK_CHAT)
+    const run = db.createRun({
+      objective: 'Handoff',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: route === 'run' ? TASK_CHAT : HOME
+    })
+    let id = ''
+    hooks.duringRead = async () => {
+      const request = {
+        fromBotId: 'asker',
+        toBotId: bot.id,
+        purpose: 'handoff' as const,
+        depth: 1
+      }
+      const admitted = db.admitBotRequest({
+        ...request,
+        rootKey: 'chain',
+        record: JSON.stringify({
+          ...request,
+          fromBotName: 'Asker',
+          toBotName: bot.name,
+          askers: [],
+          request: null,
+          conversation: null,
+          answersRequest: 'msg_parent'
+        }),
+        message: {
+          from: 'orca_session_id:asker',
+          to: route === 'run' ? `run:${run.id}` : `orca_session_id:${TASK_CHAT}`,
+          type: 'handoff',
+          subject: 'Check this',
+          runId: run.id
+        }
+      })
+      if (admitted.kind !== 'sent') {
+        throw new Error('Handoff was not admitted')
+      }
+      id = admitted.message.id
+      db.markAsReadAndDelivered([id], { kind: 'session', sessionId: TASK_CHAT })
+    }
+    await expect(remove()).rejects.toThrow(/inactive/)
+    delete hooks.duringRead
+    expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(false)
+    expect(db.getMessageById(id)?.read).toBe(1)
+    expect(db.getBotRequestOutcome(id)).toBeNull()
+    db.recordBotAnswer(id)
+    expect(await remove()).toEqual({ chatId: TASK_CHAT })
+  }
+)
 
 it('only tombstones an idle side chat while its own bot still has permission', async () => {
   const { host, store, items, hooks, remove, token } = await setupDeletion()

@@ -1,6 +1,7 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
@@ -42,7 +43,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { botHostTarget, botRefKey, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
@@ -213,23 +214,36 @@ export async function createBot(
   return stampBotHost(hostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. */
+const deletionPermissionUpdates = new Map<string, Promise<void>>()
+
+/** Show ordinary edits at once, but only show deletion permission confirmed by the host. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+  const { allowChatDeletion, ...optimistic } = updates
   const { hostId } = target
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
-  const endUpdate = beginBotHostUpdate(hostId)
-  try {
+  const edit = (change: (bot: Bot) => Bot): void =>
+    publish(
+      readHostBots(hostId).map((entry) => (entry.id === target.id ? change(entry) : entry)),
+      undefined,
+      hostId
+    )
+  if (Object.keys(optimistic).length) {
+    edit((entry) => applyBotUpdates(entry, optimistic))
+  }
+  const save = async (): Promise<Bot> => {
     const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
       botId: target.id,
       updates
     })
+    if (allowChatDeletion !== undefined) {
+      edit((entry) => ({ ...entry, allowChatDeletion: bot.allowChatDeletion }))
+    }
     return stampBotHost(hostId, bot)
+  }
+  const endUpdate = beginBotHostUpdate(hostId)
+  try {
+    return allowChatDeletion === undefined
+      ? await save()
+      : await runKeyedSerializedOperation(deletionPermissionUpdates, botRefKey(target), save)
   } finally {
     await endUpdate()
   }

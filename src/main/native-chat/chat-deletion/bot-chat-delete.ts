@@ -10,6 +10,7 @@ import { isBotBackgroundRun } from '../../bots/bot-background-run-records'
 import type { ChatForgetGuard } from '../../runtime/agent-session/records/agent-session-record-forgets'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import { sideChatOwesNothingSync } from '../../bots/bot-finished-chat-close'
+import { chatHandoffTarget } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { botOfToken } from '../../bots/bot-of-caller'
 import {
   conversationRecordReader,
@@ -49,6 +50,17 @@ export function botChatDeletionGuard(
   }
   const stamps = ids.map(store.recordStamp)
   const itemRevision = runtime.botItems.itemWrites.value
+  const owesHandoff = (): boolean => {
+    const db = runtime.getExistingOrchestrationDb()
+    const open = db?.listOpenBotHandoffs(botId)
+    if (!db || !open?.length) {
+      return false
+    }
+    return ids.some((id) => {
+      const matches = chatHandoffTarget(db, id)
+      return open.some(({ message }) => matches(message))
+    })
+  }
   const stillAllowed = (): boolean => {
     const caller = botOfToken(runtime, botToken, undefined)
     const source = store.getRecord(callerSessionId)
@@ -94,7 +106,8 @@ export function botChatDeletionGuard(
           !keptProviderRelay(sessionId)
         )
       }) &&
-      sideChatOwesNothingSync(runtime, botId, ids, targets)
+      sideChatOwesNothingSync(runtime, botId, ids, targets) &&
+      !owesHandoff()
     )
   }
   if (!stillAllowed()) {
