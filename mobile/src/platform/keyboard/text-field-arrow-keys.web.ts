@@ -41,15 +41,14 @@ function contentEditableEdge(field: HTMLElement) {
     return (
       frag !== null &&
       !frag.querySelector('[contenteditable="false"], img') &&
-      frag.querySelectorAll('p, div').length <= 1
+      frag.querySelectorAll('p, div').length <= 1 &&
+      frag.querySelectorAll('br').length <= (before ? 0 : 1)
     )
   }
   const [atStart, atEnd] = [emptySide(true), emptySide(false)]
   const edge = atStart ? field.firstElementChild : field.lastElementChild
   const value =
-    edge?.tagName === 'P' || edge?.tagName === 'DIV'
-      ? (edge.textContent ?? '')
-      : (field.textContent ?? '')
+    (edge?.tagName === 'P' || edge?.tagName === 'DIV' ? edge.textContent : field.textContent) ?? ''
   return atStart || atEnd ? { atStart, atEnd, value } : null
 }
 

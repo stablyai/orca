@@ -40,7 +40,10 @@ function reopenKeyboard(field: HTMLElement): void {
 function isEmptyTextField(field: HTMLElement): boolean {
   return field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement
     ? field.value === ''
-    : field.isContentEditable && field.textContent === ''
+    : field.isContentEditable &&
+        field.textContent === '' &&
+        field.querySelectorAll('p, div').length <= 1 &&
+        field.querySelectorAll('br').length <= 1
 }
 
 function isInteractiveTarget(target: Node): boolean {

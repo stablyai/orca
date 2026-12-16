@@ -3,40 +3,29 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', async () => {
-  const rnw: Record<string, unknown> =
-    // @ts-expect-error TS7016: react-native-web ships no type declarations.
-    await import('react-native-web')
-  return {
-    ...rnw,
-    Platform: { OS: 'web' },
-    useWindowDimensions: () => ({ width: 390, height: 844 })
-  }
-})
+let occlusion = 0
+vi.mock('react-native', async () => ({
+  // @ts-expect-error TS7016: react-native-web ships no type declarations.
+  ...(await import('react-native-web')),
+  Platform: { OS: 'web' },
+  useWindowDimensions: () => ({ width: 390, height: 844 })
+}))
 vi.mock('../../../../theme/use-mobile-color-scheme', () => ({
   useMobileColorScheme: () => 'light',
-  useMobileColors: () => ({
-    textPrimary: '#111',
-    textMuted: '#666',
-    skillToken: '#00f',
-    skillTokenSurface: '#eef',
-    accentBlue: '#06f',
-    surfaceMuted: '#eee',
-    border: '#ccc'
-  })
+  useMobileColors: () => new Proxy({}, { get: () => '#111' })
 }))
 vi.mock('./MobileNativeChatComposerAllocation', () => ({
   useMobileNativeChatComposerAllocation: () => null
 }))
 vi.mock('../../../../platform/keyboard/keyboard-occlusion', () => ({
-  useKeyboardOcclusion: () => 0
+  useKeyboardOcclusion: () => occlusion
 }))
-
 import { Keyboard } from 'react-native'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField.web'
 
 const roots: Root[] = []
 afterEach(() => {
+  occlusion = 0
   while (roots.length > 0) {
     act(() => roots.pop()?.unmount())
   }
@@ -45,65 +34,91 @@ afterEach(() => {
 
 function mount(opts: {
   initialValue?: string
-  onKeyboardSubmit?: () => void
+  onKeyboardSubmit?: (value: string, setValue: (v: string) => void) => void
   onWebPaste?: (event: ClipboardEvent) => void
   onBlur?: () => void
+  rewrite?: (next: string) => { value: string; caret: number } | null
 }) {
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
   roots.push(root)
-  let setVal!: (v: string) => void
-  let setScope!: (s: string) => void
+  let [setVal, setScope, bump] = [(_v: string) => {}, (_s: string) => {}, () => {}]
   function Harness() {
     const [value, setValue] = useState(opts.initialValue ?? '')
     const [scope, setScopeState] = useState('tab-a')
-    setVal = setValue
-    setScope = setScopeState
+    const [selection, setSelection] = useState<{ start: number; end: number } | undefined>()
+    const [, setTick] = useState(0)
+    ;[setVal, setScope, bump] = [setValue, setScopeState, () => setTick((n) => n + 1)]
     return (
       <MobileNativeChatComposerField
         value={value}
+        selection={selection}
         skillToken={null}
         draftScopeKey={scope}
-        onChangeText={setValue}
-        onKeyboardSubmit={opts.onKeyboardSubmit}
+        onChangeText={(next) => {
+          const r = opts.rewrite?.(next)
+          setValue(r ? r.value : next)
+          if (r) {
+            setSelection({ start: r.caret, end: r.caret })
+          }
+        }}
+        onSelectionChange={() => setSelection(undefined)}
+        onKeyboardSubmit={opts.onKeyboardSubmit && (() => opts.onKeyboardSubmit?.(value, setValue))}
         onWebPaste={opts.onWebPaste}
         onBlur={opts.onBlur}
       />
     )
   }
   act(() => root.render(<Harness />))
-  const editor = container.querySelector<HTMLElement>('[contenteditable="true"]')!
   return {
-    editor,
-    setValue: (v: string) => act(() => setVal(v)),
-    setScope: (s: string) => act(() => setScope(s))
+    editor: host.querySelector<HTMLElement>('[contenteditable="true"]')!,
+    setValue: (v: string, s?: string) =>
+      act(() => {
+        if (s !== undefined) {
+          setScope(s)
+        }
+        setVal(v)
+      }),
+    rerender: () => act(() => bump())
   }
 }
 
-function startComposition(editor: HTMLElement, text: string): void {
+function startComp(editor: HTMLElement, text: string): void {
   editor.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
-  const update = new CompositionEvent('compositionupdate', { bubbles: true })
-  Object.defineProperty(update, 'data', { value: text })
-  editor.dispatchEvent(update)
+  const ev = new CompositionEvent('compositionupdate', { bubbles: true })
+  Object.defineProperty(ev, 'data', { value: text })
+  editor.dispatchEvent(ev)
+}
+
+function setCaret(node: Node, offset: number): void {
+  const r = document.createRange()
+  r.setStart(node, offset)
+  r.collapse(true)
+  document.getSelection()!.removeAllRanges()
+  document.getSelection()!.addRange(r)
 }
 
 describe('MobileNativeChatComposerField.web', () => {
-  it('blurs contenteditable on Keyboard.dismiss()', () => {
+  it('handles dismiss, Hangul submit flush, paste, composing sync, pending caret, resize reveal, and undo reset', () => {
     const onBlur = vi.fn()
-    const { editor } = mount({ onBlur })
+    const onWebPaste = vi.fn((e: ClipboardEvent) => e.preventDefault())
+    const submitted: string[] = []
+    const { editor, setValue, rerender } = mount({
+      initialValue: 'abc',
+      onBlur,
+      onWebPaste,
+      rewrite: (next) => (next === '/grill-m /x' ? { value: '/x', caret: 0 } : null),
+      onKeyboardSubmit: (current, clear) => (submitted.push(current), clear(''))
+    })
     editor.focus()
-    expect(document.activeElement).toBe(editor)
-    Keyboard.dismiss()
-    expect(document.activeElement).not.toBe(editor)
-    expect(onBlur).toHaveBeenCalledTimes(1)
-  })
+    startComp(editor, 'に')
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+    editor.dispatchEvent(paste)
+    expect([onWebPaste.mock.calls.length, paste.defaultPrevented]).toEqual([1, true])
 
-  it('handles capture-phase send chord during Hangul composition', () => {
-    const onKeyboardSubmit = vi.fn()
-    const { editor } = mount({ initialValue: '한', onKeyboardSubmit })
-    editor.focus()
-    startComposition(editor, '한')
+    startComp(editor, '한')
+    editor.firstChild!.textContent = 'abc한'
     const chord = new KeyboardEvent('keydown', {
       key: 'Enter',
       keyCode: 13,
@@ -112,53 +127,53 @@ describe('MobileNativeChatComposerField.web', () => {
       bubbles: true,
       cancelable: true
     })
-    editor.dispatchEvent(chord)
-    expect(chord.defaultPrevented).toBe(true)
-    expect(onKeyboardSubmit).toHaveBeenCalledTimes(1)
-  })
+    act(() => void editor.dispatchEvent(chord))
+    expect([chord.defaultPrevented, submitted, editor.textContent]).toEqual([true, ['abc한'], ''])
 
-  it('applies external pick/clear immediately during active composition and keeps focus', () => {
-    const onBlur = vi.fn()
-    const { editor, setValue } = mount({ initialValue: '@nor', onBlur })
-    editor.focus()
-    startComposition(editor, '@nor')
+    startComp(editor, '@nor')
     setValue('[Bot: Nora](bot:b2) ')
-    expect(editor.querySelectorAll('[data-mobile-bot-mention="b2"]')).toHaveLength(1)
-    expect(document.activeElement).toBe(editor)
-    expect(onBlur).not.toHaveBeenCalled()
-
-    startComposition(editor, 'hi')
+    expect(editor.querySelectorAll('[data-mobile-bot-mention="b2"] [role="img"]')).toHaveLength(1)
+    expect([document.activeElement === editor, onBlur.mock.calls.length]).toEqual([true, 0])
+    startComp(editor, 'hi')
     setValue('')
-    expect(editor.textContent).toBe('')
-    expect(document.activeElement).toBe(editor)
-  })
+    expect([editor.textContent, document.activeElement === editor]).toEqual(['', true])
 
-  it('resets undo history when switching draftScopeKey between non-empty drafts', () => {
-    const { editor, setValue, setScope } = mount({ initialValue: 'draft A' })
-    editor.focus()
-    setValue('draft A edited')
-    const undoKey = () =>
+    setValue('/grill-me /x')
+    setCaret(editor.firstChild!.firstChild!, 9)
+    act(() => {
+      editor.firstChild!.textContent = '/grill-m /x'
+      setCaret(editor.firstChild!.firstChild!, 8)
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }))
+    })
+    expect([editor.textContent, document.getSelection()!.anchorOffset]).toEqual(['/x', 0])
+
+    const rect = new DOMRect(0, 260, 2, 20)
+    const rects: DOMRectList = {
+      length: 1,
+      0: rect,
+      item: (i) => (i === 0 ? rect : null),
+      [Symbol.iterator]: () => [rect][Symbol.iterator]()
+    }
+    vi.spyOn(editor, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 0, 300, Number.parseInt(editor.style.maxHeight, 10) || 295)
+    )
+    vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue(rects)
+    occlusion = 450
+    rerender()
+    expect(editor.scrollTop).toBeGreaterThan(0)
+
+    const undo = () =>
       new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
-    act(() => void editor.dispatchEvent(undoKey()))
+    setValue('draft A')
+    setValue('draft A edited')
+    act(() => void editor.dispatchEvent(undo()))
     expect(editor.textContent).toBe('draft A')
     setValue('draft A edited')
-    act(() => {
-      setScope('tab-b')
-      setValue('draft B')
-    })
+    setValue('draft B', 'tab-b')
+    act(() => void editor.dispatchEvent(undo()))
     expect(editor.textContent).toBe('draft B')
-    act(() => void editor.dispatchEvent(undoKey()))
-    expect(editor.textContent).toBe('draft B')
-  })
 
-  it('calls onWebPaste first even during active composition', () => {
-    const onWebPaste = vi.fn((event: ClipboardEvent) => event.preventDefault())
-    const { editor } = mount({ initialValue: 'hi', onWebPaste })
-    editor.focus()
-    startComposition(editor, 'に')
-    const paste = new Event('paste', { bubbles: true, cancelable: true })
-    editor.dispatchEvent(paste)
-    expect(onWebPaste).toHaveBeenCalledTimes(1)
-    expect(paste.defaultPrevented).toBe(true)
+    Keyboard.dismiss()
+    expect([document.activeElement === editor, onBlur.mock.calls.length]).toEqual([false, 1])
   })
 })

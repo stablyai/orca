@@ -28,36 +28,37 @@ describe('startKeepingArrowKeysInTextFields (contenteditable)', () => {
 
   afterEach(() => document.body.replaceChildren())
 
-  it('prevents edge arrows in empty, text, pill, and multi-paragraph contenteditable editors', () => {
+  it('prevents edge arrows in empty, text, pill, leading-<br>, and multi-paragraph editors', () => {
     const field = document.createElement('div')
     field.contentEditable = 'true'
     field.tabIndex = 0
     document.body.append(field)
     field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    const lr = () => [pressArrow(field, 'ArrowLeft'), pressArrow(field, 'ArrowRight')]
 
-    // Empty ProseMirror paragraph with trailing <br>: both edges block.
     field.innerHTML = '<p><br></p>'
     setCaret(field.firstChild!, 0)
-    expect([pressArrow(field, 'ArrowLeft'), pressArrow(field, 'ArrowRight')]).toEqual([true, true])
+    expect(lr()).toEqual([true, true])
 
-    // Pill + text: before pill blocks left only; mid-field allows both; end blocks right only.
     field.innerHTML = '<p><span contenteditable="false">Nora</span> hi</p>'
     const p = field.firstChild!
     setCaret(p, 0)
-    expect([pressArrow(field, 'ArrowLeft'), pressArrow(field, 'ArrowRight')]).toEqual([true, false])
+    expect(lr()).toEqual([true, false])
     setCaret(p.childNodes[1], 0)
-    expect([pressArrow(field, 'ArrowLeft'), pressArrow(field, 'ArrowRight')]).toEqual([
-      false,
-      false
-    ])
+    expect(lr()).toEqual([false, false])
     setCaret(p.childNodes[1], 3)
-    expect([pressArrow(field, 'ArrowLeft'), pressArrow(field, 'ArrowRight')]).toEqual([false, true])
+    expect(lr()).toEqual([false, true])
 
-    // Two empty lines: ArrowRight can move from line 1 to line 2; ArrowLeft back from line 2.
     field.innerHTML = '<p><br></p><p><br></p>'
     setCaret(field.childNodes[0], 0)
-    expect([pressArrow(field, 'ArrowLeft'), pressArrow(field, 'ArrowRight')]).toEqual([true, false])
+    expect(lr()).toEqual([true, false])
     setCaret(field.childNodes[1], 0)
-    expect([pressArrow(field, 'ArrowLeft'), pressArrow(field, 'ArrowRight')]).toEqual([false, true])
+    expect(lr()).toEqual([false, true])
+
+    field.innerHTML = '<p><br>hi</p>'
+    setCaret(field.firstChild!, 0)
+    expect(pressArrow(field, 'ArrowUp')).toBe(true)
+    setCaret(field.firstChild!.childNodes[1], 0)
+    expect(pressArrow(field, 'ArrowUp')).toBe(false)
   })
 })

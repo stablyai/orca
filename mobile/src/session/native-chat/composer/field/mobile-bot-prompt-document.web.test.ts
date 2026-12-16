@@ -5,17 +5,11 @@ import {
   BOT_MENTION_NODE,
   promptDocument
 } from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
-import {
-  createBotPillViews,
-  draftSyncTransaction,
-  mobileBotPromptExtensions,
-  promptSliceText,
-  promptText,
-  promptTextOffset,
-  promptTextPosition
-} from './mobile-bot-prompt-document.web'
+import * as promptDoc from './mobile-bot-prompt-document.web'
 
-const schema = getSchema(mobileBotPromptExtensions(createBotPillViews().nodeView))
+const schema = getSchema(
+  promptDoc.mobileBotPromptExtensions(promptDoc.createBotPillViews().nodeView)
+)
 const docOf = (text: string) => schema.nodeFromJSON(promptDocument(text))
 const pills = (doc: ReturnType<typeof docOf>) => {
   let count = 0
@@ -33,15 +27,10 @@ const TOKENS = [
 const DRAFT = `Ask ${TOKENS[0]} and ${TOKENS[1]} 👋🏽\n@Relay Scout stays text ${TOKENS[2]}${TOKENS[3]}\n\n${TOKENS[4]} [Bot: x](file:y)\n`
 
 describe('mobile bot prompt document', () => {
-  it('reads every token form back as the exact draft, and nothing else as a pill', () => {
+  it('reads every token form back as the exact draft, and maps offsets/positions', () => {
     const doc = docOf(DRAFT)
-    expect(promptText(doc)).toBe(DRAFT)
-    expect(pills(doc)).toBe(TOKENS.length)
-    expect(promptSliceText(doc.slice(0, doc.content.size))).toBe(DRAFT)
-  })
-
-  it('maps each text offset to a position and back, a pill counting as its whole token', () => {
-    const doc = docOf(DRAFT)
+    expect([promptDoc.promptText(doc), pills(doc)]).toEqual([DRAFT, TOKENS.length])
+    expect(promptDoc.promptSliceText(doc.slice(0, doc.content.size))).toBe(DRAFT)
     const inside = (offset: number) =>
       TOKENS.some((token) => {
         for (let at = DRAFT.indexOf(token); at !== -1; at = DRAFT.indexOf(token, at + 1)) {
@@ -52,8 +41,14 @@ describe('mobile bot prompt document', () => {
         return false
       })
     for (let offset = 0; offset <= DRAFT.length; offset++) {
-      const before = promptTextOffset(doc, promptTextPosition(doc, offset, 'before'))
-      const after = promptTextOffset(doc, promptTextPosition(doc, offset, 'after'))
+      const before = promptDoc.promptTextOffset(
+        doc,
+        promptDoc.promptTextPosition(doc, offset, 'before')
+      )
+      const after = promptDoc.promptTextOffset(
+        doc,
+        promptDoc.promptTextPosition(doc, offset, 'after')
+      )
       if (inside(offset)) {
         expect(before).toBeLessThan(offset)
         expect(after).toBeGreaterThan(offset)
@@ -65,26 +60,29 @@ describe('mobile bot prompt document', () => {
 
   it('syncs to a parent draft with the fewest line changes and keeps the caret', () => {
     const typed = `first line\nAsk ${TOKENS[0].slice(0, -1)}`
-    let state = EditorState.create({ schema, doc: docOf(`${typed}`) })
-    expect(draftSyncTransaction(state, typed)).toBeNull()
-    // Typing a token's last character by hand makes it a pill, caret after it.
+    let state = EditorState.create({ schema, doc: docOf(typed) })
+    expect(promptDoc.draftSyncTransaction(state, typed)).toBeNull()
     const closed = state.apply(
       state.tr.setSelection(TextSelection.atEnd(state.doc)).insertText(')')
     )
-    const sync = draftSyncTransaction(closed, `first line\nAsk ${TOKENS[0]}`)
+    const sync = promptDoc.draftSyncTransaction(closed, `first line\nAsk ${TOKENS[0]}`)
     expect(sync).not.toBeNull()
     state = closed.apply(sync!)
-    expect(promptText(state.doc)).toBe(`first line\nAsk ${TOKENS[0]}`)
-    expect(pills(state.doc)).toBe(1)
+    expect([promptDoc.promptText(state.doc), pills(state.doc)]).toEqual([
+      `first line\nAsk ${TOKENS[0]}`,
+      1
+    ])
     expect(state.doc.child(0)).toBe(closed.doc.child(0))
-    expect(promptTextOffset(state.doc, state.selection.head)).toBe(promptText(state.doc).length)
-    // A parent edit elsewhere (a clear, a pick) lands exactly; a caret before it stays put.
+    expect(promptDoc.promptTextOffset(state.doc, state.selection.head)).toBe(
+      promptDoc.promptText(state.doc).length
+    )
     state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 2)))
     const next = `fi${TOKENS[1]} rst line\nAsk ${TOKENS[0]}`
-    state = state.apply(draftSyncTransaction(state, next)!)
-    expect(promptText(state.doc)).toBe(next)
-    expect(pills(state.doc)).toBe(2)
-    expect(promptTextOffset(state.doc, state.selection.head)).toBe(1)
-    expect(promptText(state.apply(draftSyncTransaction(state, '')!).doc)).toBe('')
+    state = state.apply(promptDoc.draftSyncTransaction(state, next)!)
+    expect([promptDoc.promptText(state.doc), pills(state.doc)]).toEqual([next, 2])
+    expect(promptDoc.promptTextOffset(state.doc, state.selection.head)).toBe(1)
+    expect(promptDoc.promptText(state.apply(promptDoc.draftSyncTransaction(state, '')!).doc)).toBe(
+      ''
+    )
   })
 })

@@ -36,6 +36,7 @@ export function MobileBotMentionPill({
     .join(' ')
   return (
     <span
+      role="img"
       aria-label={label}
       title={label}
       data-bot-state={paused ? 'paused' : undefined}
