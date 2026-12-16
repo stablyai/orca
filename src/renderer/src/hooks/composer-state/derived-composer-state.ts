@@ -3,7 +3,7 @@ import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-set
 import type { DerivedComposerStateInput } from './composer-target-input-contracts'
 
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
 import {
   normalizeSparseDirectoryLines,
@@ -143,7 +143,7 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
 
   const setupSupport = useFolderSetupSupport(selectedRepo)
   const setupSupported = setupSupport === 'supported'
-  const allRepos = useAppStore((s) => s.repos)
+  const allRepos = useAppStoreKey('repos')
   // Why: a runtime create ships this desktop's setup script, so the prompt must see it too.
   const setupRepo = useMemo(
     () => withClientSetupSettings(selectedRepo, allRepos),
