@@ -1,4 +1,3 @@
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import {
   UsageLimitSweepSchedule,
   publishScheduledUsageLimits
@@ -35,6 +34,7 @@ import type {
 import {
   activeUsageLimitCut,
   isUsageLimitCutStillBlocked,
+  modelFallbackBlocked,
   openUsageLimitChats,
   readCleanupUsageLimitWaitForController,
   readUsageLimitCutDispositionForController,
@@ -144,16 +144,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private switchingOn = (): boolean =>
     this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true
   private activeCut = (id: string, read: HostUsageLimitCut | null) => {
-    if (read?.signedOut?.cause === 'model-unavailable') {
-      const now = this.deps.now()
-      if (
-        !this.enabled() ||
-        !this.switchingOn() ||
-        !read.turnEndedAt ||
-        cutCooldownResetAt({ turnEndedAt: read.turnEndedAt, resetsAt: read.resetsAt }, now) <= now
-      ) {
-        return null
-      }
+    if (read && modelFallbackBlocked(read, this.deps.host.usageLimitAutoContinue, this.deps.now)) {
+      return null
     }
     return activeUsageLimitCut(
       this.deps.host.store.getRecord(id),

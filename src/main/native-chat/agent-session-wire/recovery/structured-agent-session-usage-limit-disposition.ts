@@ -1,3 +1,4 @@
+import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import type {
   HostUsageLimitCut,
   MigratedUsageLimitCutRead,
@@ -50,6 +51,24 @@ export function activeUsageLimitCut(
   read: HostUsageLimitCut | null
 ): HostUsageLimitCut | null {
   return read && !cutPredatesProviderSwitch(record, read) ? read : null
+}
+
+// Switching can await account preparation past the original reset or a change of consent.
+export function modelFallbackBlocked(
+  cut: HostUsageLimitCut,
+  auto: UsageLimitContinueDeps['host']['usageLimitAutoContinue'],
+  now: () => number
+): boolean {
+  if (cut.signedOut?.cause !== 'model-unavailable') {
+    return false
+  }
+  const at = now()
+  return (
+    !auto?.isEnabled() ||
+    !auto.isAutomaticAccountSwitchingOn?.() ||
+    cut.turnEndedAt === undefined ||
+    cutCooldownResetAt({ turnEndedAt: cut.turnEndedAt, resetsAt: cut.resetsAt }, at) <= at
+  )
 }
 
 /** True when a cut still blocks the chat (no reset time yet, unknown reset, or reset in the future). */
