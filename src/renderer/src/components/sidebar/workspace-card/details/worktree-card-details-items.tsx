@@ -59,7 +59,7 @@ export function renderWorktreeCardIndicators(
         ? showReviewsInBadges
         : item.provider === 'linear'
           ? card.showLinearIssue
-          : item.provider === 'jira'
+          : item.provider === 'jira' || item.provider === 'youtrack'
             ? card.showJiraIssue
             : showIssue
     if (showItem) {

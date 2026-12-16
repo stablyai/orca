@@ -1,6 +1,7 @@
 import { parseJiraIssueUrl, JIRA_ISSUE_KEY_PATTERN } from '../jira/jira-issue-url'
 import { parseLinearIssueInput, parseLinearIssueUrlIntent } from '../linear/links'
 import { getTaskSourceCacheScope } from '../work-items/task-source-context'
+import { parseYouTrackWorkspaceReference } from '../youtrack-issue-reference'
 import type { WorkspaceAttachment } from '../worktree/types'
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import { toGitLabIssueRoutePath } from '../new-workspace/gitlab-links'
@@ -21,6 +22,9 @@ const PUBLIC_REFERENCE_HOSTS = new Set([
 ])
 
 function referenceHostProvider(host: string): WorkspaceAttachment['provider'] | undefined {
+  if (host.endsWith('.youtrack.cloud')) {
+    return 'youtrack'
+  }
   if (host === 'linear.app') {
     return 'linear'
   }
@@ -119,6 +123,9 @@ function parseReferenceRoute(
       url: url.href
     }
   }
+  if (providerHint === 'youtrack') {
+    return parseYouTrackWorkspaceReference(url)
+  }
   // /-/work_items/N is GitLab's newer route for issues.
   const gitlab = /^(\/.+)\/-\/(merge_requests|issues|work_items)\/(\d+)(?:\/.*)?$/.exec(
     toGitLabIssueRoutePath(url.pathname)
@@ -176,8 +183,13 @@ function parseReferenceRoute(
   )
 }
 
-export function getWorkspaceReferenceIdentifier(item: WorkspaceAttachment): string | undefined {
-  return item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier
+export function getWorkspaceReferenceIdentifier(
+  item: Pick<
+    WorkspaceAttachment,
+    'identifier' | 'linearIdentifier' | 'jiraIdentifier' | 'youtrackIdentifier'
+  >
+): string | undefined {
+  return item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.youtrackIdentifier
 }
 
 function externalUrl(item: WorkspaceAttachment): string | undefined {

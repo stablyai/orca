@@ -3,7 +3,8 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import {
   JIRA_INTEGRATION_SECTION_ID,
-  LINEAR_INTEGRATION_SECTION_ID
+  LINEAR_INTEGRATION_SECTION_ID,
+  YOUTRACK_INTEGRATION_SECTION_ID
 } from '../../integrations/task-trackers/task-provider-integration-section-ids'
 
 // Provider rows carry these ids so search results can scroll to and highlight them.
@@ -14,7 +15,8 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
   azuredevops: 'integrations-azure-devops',
   gitea: 'integrations-gitea',
   jira: JIRA_INTEGRATION_SECTION_ID,
-  linear: LINEAR_INTEGRATION_SECTION_ID
+  linear: LINEAR_INTEGRATION_SECTION_ID,
+  youtrack: YOUTRACK_INTEGRATION_SECTION_ID
 } as const
 
 export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
@@ -174,6 +176,22 @@ export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
         'auto.components.settings.integrations.search.2ec2bd328c',
         'api token'
       )
+    ]
+  },
+  {
+    targetSectionId: INTEGRATION_SETTING_TARGET_IDS.youtrack,
+    title: translate('youtrack.search.title', 'YouTrack Integration'),
+    description: translate(
+      'youtrack.search.description',
+      'Connect self-hosted YouTrack or update its permanent token.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('youtrack.search.keyword.youtrack', 'youtrack'),
+      ...translateSearchKeyword('youtrack.search.keyword.jetbrains', 'jetbrains'),
+      ...translateSearchKeyword('youtrack.search.keyword.integration', 'integration'),
+      ...translateSearchKeyword('youtrack.search.keyword.permanentToken', 'permanent token'),
+      ...translateSearchKeyword('youtrack.search.keyword.certificate', 'certificate'),
+      ...translateSearchKeyword('youtrack.search.keyword.tasks', 'tasks')
     ]
   },
   {

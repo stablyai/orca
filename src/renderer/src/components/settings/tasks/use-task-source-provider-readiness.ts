@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkillNames
@@ -16,6 +16,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+import { useYouTrackStore } from '@/components/youtrack/youtrack-store'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
 export function useTaskSourceProviderReadiness(
@@ -34,6 +35,12 @@ export function useTaskSourceProviderReadiness(
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
   const linearConnected = useLinearProviderConnected()
+  const youtrackConnected = useYouTrackStore((s) => s.status.connected)
+  const youtrackChecked = useYouTrackStore((s) => s.statusChecked)
+  const checkYouTrackStatus = useYouTrackStore((s) => s.checkStatus)
+  useEffect(() => {
+    void checkYouTrackStatus()
+  }, [checkYouTrackStatus])
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
@@ -99,6 +106,11 @@ export function useTaskSourceProviderReadiness(
         connected: jiraConnected,
         checking: jiraChecking,
         visible: visible.has('jira')
+      },
+      youtrack: {
+        connected: youtrackConnected,
+        checking: !youtrackChecked,
+        visible: visible.has('youtrack')
       }
     }
   }, [
@@ -114,6 +126,8 @@ export function useTaskSourceProviderReadiness(
     linearSkillUnverifiable,
     reviewChecking,
     reviewUnavailable,
-    visibleProvidersKey
+    visibleProvidersKey,
+    youtrackChecked,
+    youtrackConnected
   ])
 }
