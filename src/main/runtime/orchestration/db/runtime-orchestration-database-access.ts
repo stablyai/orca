@@ -28,6 +28,7 @@ import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/resto
 import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 import { watchSettledWorkerUsage } from '../workers/usage/worker-usage-watch'
+import { federatedWorkerUsageReader } from '../workers/usage/federated-worker-usage'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
@@ -129,7 +130,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.ensureOrchestrationFederationRelay()
       this.scheduleRestoredMessageRepoints()
       this.bindWorkerTerminalAutoRelease(db)
-      watchSettledWorkerUsage(db, () => this.agentUsageClients())
+      watchSettledWorkerUsage(db, () => this.agentUsageClients(), federatedWorkerUsageReader(this))
       // Recover deadlines armed before a restart.
       getWorkerTerminalAutoReleaseScheduler(this).rearm()
       this.continueRestoredWorkerMail(db)

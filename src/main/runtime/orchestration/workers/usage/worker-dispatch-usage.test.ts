@@ -142,3 +142,62 @@ describe('worker Dispatch usage', () => {
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })
 })
+
+describe('paired-server worker Dispatch usage', () => {
+  it("reads a worker that ran on a paired server from that server, never from this host's logs", async () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'remote task' })
+    const { id } = createRootDispatch(db, task.id, 'term_remote')
+    const startedAt = NOW - 20 * MINUTE
+    const completedAt = NOW - 10 * MINUTE
+    db.db
+      .prepare(
+        `UPDATE dispatch_contexts SET status = 'completed', created_at = ?, dispatched_at = ?,
+           completed_at = ? WHERE id = ?`
+      )
+      .run(
+        toSqliteUtcTimestamp(startedAt),
+        new Date(startedAt).toISOString(),
+        new Date(completedAt).toISOString(),
+        id
+      )
+    db.db
+      .prepare(
+        `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, start_options)
+         VALUES (?, 'succeeded', 'accepted', 'wt-remote', ?)`
+      )
+      .run(id, JSON.stringify({ agent: 'claude', on: 'env-a' }))
+    db.db
+      .prepare(
+        `INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name, peer_fingerprint)
+         VALUES (?, 'env-a', 'host-a', 'peer-a')`
+      )
+      .run(id)
+    const local = { getAutomationRunUsage: async () => known('claude', 0) }
+    const asked: unknown[] = []
+    await recordSettledWorkerUsage(
+      db,
+      { claudeUsage: local, codexUsage: local },
+      NOW,
+      async (environmentId, request) => {
+        asked.push({ environmentId, request })
+        return known('claude', 70_000)
+      }
+    )
+    expect(asked).toEqual([
+      {
+        environmentId: 'env-a',
+        request: { dispatchId: id, agent: 'claude', startedAt, completedAt }
+      }
+    ])
+    expect(summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW }))).toEqual([
+      expect.objectContaining({
+        agent: 'claude',
+        summary: expect.objectContaining({
+          first: expect.objectContaining({ cacheReadTokens: 70_000 })
+        })
+      })
+    ])
+  })
+})

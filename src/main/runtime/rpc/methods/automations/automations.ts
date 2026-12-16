@@ -1,7 +1,6 @@
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { recordSettledWorkerUsage } from '../../../orchestration/workers/usage/worker-usage-recorder'
+import { recordAndReadWorkerUsage } from './worker-usage-read'
 import { summarizeWorkerPromptCache } from '../../../orchestration/workers/usage/worker-dispatch-usage'
-import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { WorkerPromptCacheResult } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
@@ -267,18 +266,8 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }): Promise<WorkerPromptCacheResult> => {
-      const db = runtime.getOrchestrationDb()
-      // A failed pass leaves its Dispatches unrecorded, so the client should ask again.
-      const pass = recordSettledWorkerUsage(db, runtime.agentUsageClients()).catch(() => true)
-      // Answer with what is recorded if collecting runs long; `pending` asks the client back.
-      const more = await Promise.race([
-        pass,
-        new Promise<true>((resolve) => setTimeout(() => resolve(true), 2_000).unref?.())
-      ])
-      const recorded = await orchestrationReader().read(db, 'workerDispatchUsage', {
-        now: Date.now()
-      })
-      return { agents: summarizeWorkerPromptCache(recorded), pending: more }
+      const { recorded, pending } = await recordAndReadWorkerUsage(runtime)
+      return { agents: summarizeWorkerPromptCache(recorded), pending }
     }
   })
 ]
