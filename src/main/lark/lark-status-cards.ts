@@ -144,7 +144,6 @@ export async function releaseLarkTurn(
   if (running) {
     turnUi.stopSlot(slot, false)
     running.deliveryIds.push(...slot.deliveryIds)
-    running.acks.push(...slot.acks)
     if (slot.statusRef) {
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
@@ -156,7 +155,7 @@ export async function releaseLarkTurn(
   if (q?.length === 0) {
     turnUi.turns.delete(externalId)
   }
-  await turnUi.retireSlot(slot, true)
+  await turnUi.retireSlot(slot)
 }
 
 function collectAnswered(

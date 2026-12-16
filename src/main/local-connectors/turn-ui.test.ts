@@ -3,35 +3,23 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { LocalTurnUi, type PersistedStatusRef } from './turn-ui'
 
 describe('LocalTurnUi', () => {
-  it('removes ack once even when ackOn resolves after finishSlot settles', async () => {
-    const ack1 = Promise.withResolvers<string>()
-    const removedAcks: string[] = []
+  it('removes status when finishSlot settles', async () => {
     const removedStatuses: string[] = []
     const ui = new LocalTurnUi<{ msg: string }, string>({
-      ackOn: async () => {
-        const handle = await ack1.promise
-        return () => void removedAcks.push(handle)
-      },
       postStatus: async (slot) => `card_${slot.deliveryIds[0]}`,
       removeStatus: async (_acct, ref) => {
         removedStatuses.push(ref)
       }
     })
 
-    const first = await ui.open({
+    await ui.open({
       accountId: 'acc',
       externalId: 'conv:1',
       deliveryId: 'd1',
       meta: { msg: 'm1' }
     })
-    // Settle while ackOn is still pending, then resolve it: cleanup runs once without blocking finishSlot.
     await ui.finishSlot('conv:1')
-    ack1.resolve('rx_1')
-    await Promise.resolve()
-    await Promise.resolve()
-    await ui.clearSlotAcks(first)
     expect(removedStatuses).toEqual(['card_d1'])
-    expect(removedAcks).toEqual(['rx_1'])
   })
 
   it('scopes Stop to the bound turnId and prevents a retired status card from cancelling a newer turn', async () => {

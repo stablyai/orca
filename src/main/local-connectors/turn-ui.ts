@@ -1,9 +1,8 @@
-// Shared desktop connector turn UI: ack on/off, status slots, activity throttle, turn-scoped Stop, persisted refs, and orphan sweep.
+// Shared desktop connector turn UI: status slots, activity throttle, turn-scoped Stop, persisted refs, and orphan sweep.
 import { randomBytes } from 'node:crypto'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 
 const MAX_RETIRED_STOPS = 500
-export type TurnAckCleanup = () => Promise<void> | void
 export type StopTarget = { externalId: string; turnId?: number }
 export type PersistedStatusRef<R = string> = { statusRef: R; deliveryIds: string[] }
 export type ActiveTurnSlot<M, R = string> = {
@@ -12,7 +11,6 @@ export type ActiveTurnSlot<M, R = string> = {
   readonly stopToken: string
   readonly meta: M
   readonly deliveryIds: string[]
-  readonly acks: { cleanup: Promise<TurnAckCleanup | void>; cleared: boolean }[]
   readonly startedAt: number
   statusRef?: R
   turnId?: number
@@ -23,7 +21,6 @@ export type LocalTurnUiOptions<M, R = string> = {
   now?: () => number
   activityThrottleMs?: number
   statusKey?: (accountId: string, ref: R) => string
-  ackOn?: (meta: M) => Promise<TurnAckCleanup | void>
   onSlotStart?: (slot: ActiveTurnSlot<M, R>) => void
   onSlotStop?: (slot: ActiveTurnSlot<M, R>) => void
   postStatus?: (slot: ActiveTurnSlot<M, R>) => Promise<R | undefined>
@@ -56,14 +53,12 @@ export class LocalTurnUi<M, R = string> {
     existingStatusRef?: R
   }): Promise<ActiveTurnSlot<M, R>> {
     const now = this.now()
-    const cleanup = this.opts.ackOn?.(input.meta).catch(() => undefined) ?? Promise.resolve()
     const slot: ActiveTurnSlot<M, R> = {
       accountId: input.accountId,
       externalId: input.externalId,
       stopToken: randomBytes(4).toString('hex'),
       meta: input.meta,
       deliveryIds: [input.deliveryId],
-      acks: [{ cleanup, cleared: false }],
       startedAt: now,
       statusRef: input.existingStatusRef,
       lastUpdatedAt: now,
@@ -77,13 +72,13 @@ export class LocalTurnUi<M, R = string> {
         await this.persist(slot)
       }
     } catch (error) {
-      await this.retireSlot(slot, true)
+      await this.retireSlot(slot)
       throw error
     } finally {
       this.opening.delete(slot)
     }
     if (!slot.active) {
-      await this.retireSlot(slot, false)
+      await this.retireSlot(slot)
       return slot
     }
     const q = this.turns.get(slot.externalId) ?? []
@@ -174,7 +169,7 @@ export class LocalTurnUi<M, R = string> {
   async finishSlot(extId: string, only?: ActiveTurnSlot<M, R>) {
     const slot = this.pop(extId, only)
     if (slot) {
-      await this.retireSlot(slot, true)
+      await this.retireSlot(slot)
     }
     return slot
   }
@@ -186,16 +181,6 @@ export class LocalTurnUi<M, R = string> {
     }
     return ended
   }
-
-  clearSlotAcks = (slot: ActiveTurnSlot<M, R>): Promise<void> =>
-    Promise.all(
-      slot.acks
-        .filter((a) => !a.cleared)
-        .map((a) => {
-          a.cleared = true
-          return a.cleanup.then((fn) => fn?.()).catch(() => undefined)
-        })
-    ).then(() => undefined)
 
   persist = (s: ActiveTurnSlot<M, R>) =>
     s.statusRef !== undefined ? this.opts.persistStatus?.(s, s.statusRef) : undefined
@@ -209,15 +194,12 @@ export class LocalTurnUi<M, R = string> {
     }
   }
 
-  async retireSlot(slot: ActiveTurnSlot<M, R>, clearAcks: boolean): Promise<void> {
+  async retireSlot(slot: ActiveTurnSlot<M, R>): Promise<void> {
     this.stopSlot(slot, true)
     if (slot.statusRef !== undefined) {
       const ref = slot.statusRef
       slot.statusRef = undefined
       await this.opts.removeStatus(slot.accountId, ref, slot.meta)
-    }
-    if (clearAcks) {
-      void this.clearSlotAcks(slot)
     }
   }
 
