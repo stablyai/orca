@@ -79,7 +79,7 @@ export function PRActionsMergeMenu({
       <DropdownMenuContent align="start" className="w-52">
         {mergePresentation.autoMergeAction && (
           <DropdownMenuItem
-            disabled={!canMergeWithRepoContext || mergePending || mergePresentation.checking}
+            disabled={!canMergeWithRepoContext || mergePending}
             onSelect={() => onAutoMerge()}
           >
             <GitMerge className="size-4" />
