@@ -1,4 +1,4 @@
-import { openJiraIssueLink } from '@/lib/browser/navigation/http-link-jira-routing'
+import { openWindowJiraIssueLink } from '@/lib/browser/navigation/app-http-link-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 
 /** Main hands over a Jira issue address clicked in this window; Tasks opens it, otherwise the system browser does, as before. */
@@ -9,12 +9,8 @@ export function registerJiraIssueLinkIpcBridge(unsubs: (() => void)[]): void {
   }
   unsubs.push(
     onJiraIssueLink((url) => {
-      const openInSystemBrowser = (): 'system-browser' => {
+      if (!openWindowJiraIssueLink(url, false)) {
         void openSystemHttpLink(url)
-        return 'system-browser'
-      }
-      if (openJiraIssueLink(url, {}, openInSystemBrowser) === null) {
-        openInSystemBrowser()
       }
     })
   )

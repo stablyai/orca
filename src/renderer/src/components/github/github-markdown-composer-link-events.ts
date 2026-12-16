@@ -1,5 +1,8 @@
 import type { EditorView } from '@tiptap/pm/view'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  openAppHttpLink,
+  openUnhandledJiraIssueAnchor
+} from '@/lib/browser/navigation/app-http-link-open'
 import {
   createMarkdownLinkDomEventHandlers,
   getClickedLinkHref
@@ -30,7 +33,12 @@ export function createGitHubComposerLinkEventHandlers(onCloseLinkBubble: () => v
       }
       const href = getComposerClickedHttpHref(view, event)
       if (!href) {
-        return false
+        // An image that failed to load shows its address as a plain link with no link mark.
+        const anchor = event.target instanceof Element ? event.target.closest('a') : null
+        if (anchor && view.dom.contains(anchor)) {
+          openUnhandledJiraIssueAnchor(event, anchor)
+        }
+        return event.defaultPrevented
       }
       event.preventDefault()
       onCloseLinkBubble()

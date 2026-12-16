@@ -4,11 +4,7 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
-import {
-  isStagedWebRuntimeBrowserTabLive,
-  resolveStagedWebRuntimeBrowserTabGroupId,
-  StagedWebRuntimeBrowserTabCancelledError
-} from './web-runtime-browser-tab-staging'
+import { resolveStagedWebRuntimeBrowserTabGroupId } from './web-runtime-browser-tab-staging'
 import {
   completeWebRuntimeBrowserCreation,
   createWebRuntimeBrowserCreationContext,
@@ -66,7 +62,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
-    assertCurrentNavigationRequest(args)
+    assertCurrentNavigationRequest(args, context)
     if (context.frameDrawn && !context.hostSupportsKnownPageId) {
       // Frames name the tab by its page, so the host must take this desktop's id.
       throw new Error('This host does not support browser panes.')
@@ -101,7 +97,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
-    assertCurrentNavigationRequest(args)
+    assertCurrentNavigationRequest(args, context)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
     const navigateAfterCreate =
@@ -130,30 +126,20 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
-    assertCurrentNavigationRequest(args, { urlSent: !navigateAfterCreate })
-    if (navigateAfterCreate && !args.initialNavigationSignal) {
-      void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
-    }
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
-    const stagedClosedByUser = (): boolean =>
-      context.staged !== null && !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId)
-    if (stagedClosedByUser()) {
-      throw new StagedWebRuntimeBrowserTabCancelledError()
+    assertCurrentNavigationRequest(args, context, navigateAfterCreate ? 'before-url' : 'url-sent')
+    if (navigateAfterCreate && !args.initialNavigationSignal) {
+      void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
     }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
       if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
         await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
-        if (stagedClosedByUser()) {
-          throw new StagedWebRuntimeBrowserTabCancelledError()
-        }
       }
       // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
       await settleFrameDrawnBrowserCreate(context, created, placement.kind === 'client')
-      if (stagedClosedByUser()) {
-        throw new StagedWebRuntimeBrowserTabCancelledError()
-      }
+      assertCurrentNavigationRequest(args, context, 'settled')
     }
     if (context.frameDrawn && placement.kind !== 'client') {
       completeWebRuntimeBrowserCreation(context)
@@ -229,9 +215,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
     }
     // Materialization can see a host-owned row after staged X; recheck staged liveness after the wait or success skips required host cleanup.
-    if (stagedClosedByUser()) {
-      throw new StagedWebRuntimeBrowserTabCancelledError()
-    }
+    assertCurrentNavigationRequest(args, context, 'settled')
     // Materialized rows belong to the snapshot; later failures must not unwind them as staging.
     if (placement.kind === 'client') {
       markDesktopPlacedClientPage(environmentId, created.browserPageId)

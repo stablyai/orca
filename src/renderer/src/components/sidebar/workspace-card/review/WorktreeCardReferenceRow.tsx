@@ -9,7 +9,7 @@ import { HoverScrollText } from '@/components/hover-scroll-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import { openJiraIssueLinkFromAnchorMiddleClick } from '@/lib/browser/navigation/app-http-link-open'
+import { openUnhandledJiraIssueAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import {
   ReviewChecksIndicator,
   reviewStateLabel
@@ -122,10 +122,11 @@ export function WorktreeCardReferenceRow({
             onClick={(event) => {
               event.stopPropagation()
               onOpen(url, event)
+              openUnhandledJiraIssueAnchor(event, event.currentTarget)
             }}
             onAuxClick={(event) => {
               event.stopPropagation()
-              openJiraIssueLinkFromAnchorMiddleClick(event)
+              openUnhandledJiraIssueAnchor(event, event.currentTarget)
             }}
             onKeyDown={(event) => event.stopPropagation()}
           >

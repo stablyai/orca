@@ -1,6 +1,10 @@
 import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
 import type { ParsedJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
-import { beginJiraLinkOpenRequest, isCurrentJiraLinkOpen } from '@/lib/links/link-open-request'
+import {
+  beginJiraLinkOpenRequest,
+  claimLinkOpenRequest,
+  isCurrentJiraLinkOpen
+} from '@/lib/links/link-open-request'
 import type { OpenHttpLinkOptions } from './http-link-destinations'
 import type { HttpLinkDestination } from './http-link-routing'
 
@@ -14,22 +18,16 @@ export function beginJiraIssueLinkOpen(url: string, linkOpen: boolean): JiraIssu
   return issue ? { issue, requestId: beginJiraLinkOpenRequest(linkOpen) } : null
 }
 
-/** A browser the person picked for a Jira issue address supersedes the earlier Jira clicks in this
- *  window and leaves other pending links and line reveals alone. Returns the open's guard, or
- *  undefined for any other address. */
+/** A browser choice for a Jira issue address replaces the pending Jira opens and leaves other links
+ *  and line reveals alone. Returns its guard, or undefined for any other address. */
 export function beginPickedBrowserOpen(url: string): (() => boolean) | undefined {
   const open = beginJiraIssueLinkOpen(url, false)
   return open ? () => isCurrentJiraLinkOpen(open.requestId, false) : undefined
 }
 
-/** Opens a Jira issue address the person clicked, and returns null for any other address so the
- *  caller opens it. The click is this window's latest Jira request, started by the caller as
- *  `jiraIssueOpen` or here, so an earlier Jira click still reading its issue or getting a browser
- *  ready opens nothing. A held modifier or an explicit browser action picked a browser, so the issue
- *  opens there at once. Otherwise Tasks tries the issue first. When Tasks does not open it,
- *  `openInBrowser` opens it where the click would have gone anyway, with the reveal guard
- *  `openJiraIssueLinkInTasks` captured before its read, so a person who moved to another workspace
- *  meanwhile is not taken back. */
+/** Opens a clicked Jira issue address; returns null for any other address so the caller opens it.
+ *  Tasks and the browser share one request, so a newer Jira open stops both. A browser choice opens
+ *  there at once; otherwise Tasks tries first and `openInBrowser` takes what it cannot show. */
 export function openJiraIssueLink(
   url: string,
   opts: OpenHttpLinkOptions,
@@ -42,6 +40,10 @@ export function openJiraIssueLink(
   const open = opts.jiraIssueOpen ?? beginJiraIssueLinkOpen(url, linkOpen)
   if (!open) {
     return null
+  }
+  // A request reserved before a wait (a plugin's consent) takes the link-open place only now.
+  if (opts.jiraIssueOpen && linkOpen) {
+    claimLinkOpenRequest(open.requestId)
   }
   const isCurrentRequest = (): boolean =>
     isCurrentJiraLinkOpen(open.requestId, linkOpen) && linkRequest?.() !== false

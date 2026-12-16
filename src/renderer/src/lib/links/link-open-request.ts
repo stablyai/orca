@@ -31,10 +31,14 @@ function startRequest(linkOpen: boolean, jiraIssue: boolean): number {
   if (jiraIssue) {
     latestJiraOpenId = requestId
   }
+  notifyListeners()
+  return requestId
+}
+
+function notifyListeners(): void {
   for (const listener of listeners) {
     listener()
   }
-  return requestId
 }
 
 /** All link surfaces supersede pending opens and line reveals together. */
@@ -43,11 +47,21 @@ export function beginLinkOpenRequest(): () => boolean {
   return () => requestId === latestLinkOpenId
 }
 
-/** A Jira issue address the person opened supersedes the earlier ones in this window, whether they
- *  are still reading the issue or getting a browser ready. With `linkOpen` the same request also
- *  supersedes other pending links and line reveals. A browser the person picked leaves them alone. */
+/** Every Jira open replaces the pending Jira opens in this window. With `linkOpen` it also replaces
+ *  pending links and line reveals; explicit browser choices replace pending Jira opens without
+ *  cancelling editor navigation. */
 export function beginJiraLinkOpenRequest(linkOpen: boolean): number {
   return startRequest(linkOpen, true)
+}
+
+/** An approved plugin link keeps its click order: its reserved Jira request takes the link-open
+ *  place only while nothing newer started. A late reply must leave newer navigation and independent
+ *  line reveals alone. */
+export function claimLinkOpenRequest(requestId: number): void {
+  if (requestId === latestJiraOpenId && requestId > latestLinkOpenId) {
+    latestLinkOpenId = requestId
+    notifyListeners()
+  }
 }
 
 export function isCurrentJiraLinkOpen(requestId: number, linkOpen: boolean): boolean {

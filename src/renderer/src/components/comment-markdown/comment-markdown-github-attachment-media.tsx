@@ -1,5 +1,6 @@
 import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
 import React from 'react'
+import { openUnhandledJiraIssueAnchor } from '@/lib/browser/navigation/app-http-link-open'
 
 export const InsideMarkdownAnchorContext = React.createContext(false)
 
@@ -58,11 +59,13 @@ export function AttachmentFallbackLink({
       onClick={(e) => {
         e.stopPropagation()
         onLinkClick?.(e, href)
+        openUnhandledJiraIssueAnchor(e, e.currentTarget)
       }}
       onAuxClick={(e) => {
         if (e.button === 1) {
           e.stopPropagation()
           onLinkClick?.(e, href)
+          openUnhandledJiraIssueAnchor(e, e.currentTarget)
         }
       }}
     >

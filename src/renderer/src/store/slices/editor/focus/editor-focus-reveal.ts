@@ -69,3 +69,18 @@ export function scheduleEditorLineReveal(
     })
   })
 }
+
+/** `scheduleEditorLineReveal` bound to a link's request, so a reveal the link scheduled lands only
+ *  while the link is still current. A later open can replace the link without cancelling its frames. */
+export function scheduleEditorLineRevealWhile(
+  isCurrent: (() => boolean) | undefined
+): typeof scheduleEditorLineReveal {
+  if (!isCurrent) {
+    return scheduleEditorLineReveal
+  }
+  return (get, filePath, line, column, fileId, options) =>
+    scheduleEditorLineReveal(get, filePath, line, column, fileId, {
+      ...options,
+      canApply: () => isCurrent() && options?.canApply?.() !== false
+    })
+}

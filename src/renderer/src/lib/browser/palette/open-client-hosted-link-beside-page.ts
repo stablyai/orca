@@ -1,5 +1,8 @@
 import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import { createWebRuntimeSessionBrowserTabOnHost } from '@/runtime/browser/creation/web-runtime-browser-creation'
+import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
+import { isCleanBrowserCreationCancel } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
+import { StagedWebRuntimeBrowserTabCancelledError } from '@/runtime/browser/creation/web-runtime-browser-tab-staging'
 import { useAppStore } from '@/store/index'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { findPage, findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
@@ -45,6 +48,7 @@ export async function createClientHostedTabBesideBrowserPage(args: {
     : (handle?.browserProfileId ?? sourceTab?.sessionProfileId)
   const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(store, args.sourcePageId, worktreeId)
   let materializedPageId: string | null = null
+  let failure: WebRuntimeBrowserCreationFailureInfo | null = null
   const created = await createWebRuntimeSessionBrowserTabOnHost(
     {
       worktreeId,
@@ -61,12 +65,16 @@ export async function createClientHostedTabBesideBrowserPage(args: {
       stagedTitle: redactKagiSessionToken(args.url),
       stagedFocusAddressBar: false,
       failureLogMode: 'operation-only',
-      isCurrentRequest: args.isCurrentRequest
+      isCurrentRequest: args.isCurrentRequest,
+      onFailure: (info) => (failure = info)
     },
     environmentId
   )
   if (!created || !materializedPageId) {
-    throw new Error('Could not open the browser tab on this device.')
+    // A tab closed while it opened ends as the same cancel a close before create throws.
+    throw isCleanBrowserCreationCancel(created, failure)
+      ? new StagedWebRuntimeBrowserTabCancelledError()
+      : new Error('Could not open the browser tab on this device.')
   }
   return { browserPageId: materializedPageId, worktreeId }
 }
@@ -92,8 +100,8 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   // Why not createBrowserTab: that lands in the streamed pane, which a headless runtime cannot show.
   // Omit placementPreference so preparation uses the same auto choice as the new-tab button.
   void createClientHostedTabBesideBrowserPage(args).catch((error: unknown) => {
-    // A tab a newer Jira open stopped is not a failure.
-    if (args.isCurrentRequest?.() !== false) {
+    // A tab a newer Jira open stopped, or one closed while it opened, is not a failure.
+    if (args.isCurrentRequest?.() !== false && !isCleanBrowserCreationCancel(error, null)) {
       showClientCreationActionError(error)
     }
   })

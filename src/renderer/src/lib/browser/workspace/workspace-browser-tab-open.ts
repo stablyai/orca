@@ -12,6 +12,7 @@ import {
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
+import { isCleanBrowserCreationCancel } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import { useAppStore } from '@/store/index'
 import { resolveNewBrowserTabProfile } from '@/store/slices/browser/profiles/browser-new-tab-profile'
@@ -253,44 +254,42 @@ export async function openWorkspaceBrowserTab(
     return placement.status === 'opened' ? placement.result.browserPageId : null
   }
   const targetGroupId = placement.groupId
-  let created = false
   let failure: WebRuntimeBrowserCreationFailureInfo | null = null
-  try {
-    created = await createWebRuntimeSessionBrowserTab({
-      worktreeId: request.workspaceId,
-      environmentId,
-      url: request.url,
-      ...resolveWebRuntimeBrowserClientTargetGroup(
-        state,
-        { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
-        environmentId
-      ),
-      ...(destination ? { profileId: destination.sessionProfileId } : {}),
-      isCurrentRequest: request.linkContext?.isCurrentRequest ?? request.isCurrentRequest,
-      initialNavigationSignal: request.linkContext?.initialNavigationSignal,
-      ...(destination
-        ? {
-            onMaterialized: (pageId: string) =>
-              request.onLinkOutcome?.(materializedBrowserLinkOutcome(request, destination, pageId))
-          }
-        : {}),
-      ...(request.afterTabId ? { clientAfterTabId: request.afterTabId } : {}),
-      // Owner-pinned links need the host tab published before client reconciliation.
-      ...(expectedEnvironmentId !== null ? { waitForRegistration: true } : {}),
-      placementPreference: request.placementPreference,
-      // Tab-bar opens must surface their workspace or background creates appear to do nothing.
-      ...(request.focusOnCreate !== undefined ? { focusOnCreate: request.focusOnCreate } : {}),
-      selectWorktree: request.selectWorktree !== false,
-      stagedTitle: presentation.title,
-      stagedFocusAddressBar: false,
-      failureLogMode: 'operation-only',
-      onFailure: (info) => (failure = info)
-    })
-  } catch (error) {
-    throw remoteOpenFailure(presentation.error, failure, error)
-  }
-  if (!created) {
-    throw remoteOpenFailure(presentation.error, failure, null)
+  const outcome: unknown = await createWebRuntimeSessionBrowserTab({
+    worktreeId: request.workspaceId,
+    environmentId,
+    url: request.url,
+    ...resolveWebRuntimeBrowserClientTargetGroup(
+      state,
+      { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
+      environmentId
+    ),
+    ...(destination ? { profileId: destination.sessionProfileId } : {}),
+    isCurrentRequest: request.linkContext?.isCurrentRequest ?? request.isCurrentRequest,
+    initialNavigationSignal: request.linkContext?.initialNavigationSignal,
+    ...(destination
+      ? {
+          onMaterialized: (pageId: string) =>
+            request.onLinkOutcome?.(materializedBrowserLinkOutcome(request, destination, pageId))
+        }
+      : {}),
+    ...(request.afterTabId ? { clientAfterTabId: request.afterTabId } : {}),
+    // Owner-pinned links need the host tab published before client reconciliation.
+    ...(expectedEnvironmentId !== null ? { waitForRegistration: true } : {}),
+    placementPreference: request.placementPreference,
+    // Tab-bar opens must surface their workspace or background creates appear to do nothing.
+    ...(request.focusOnCreate !== undefined ? { focusOnCreate: request.focusOnCreate } : {}),
+    selectWorktree: request.selectWorktree !== false,
+    stagedTitle: presentation.title,
+    stagedFocusAddressBar: false,
+    failureLogMode: 'operation-only',
+    onFailure: (info) => (failure = info)
+  }).catch((error: unknown) => error)
+  // Closing the staged tab while it opened ends the open quietly, as a newer request does.
+  if (isCleanBrowserCreationCancel(outcome, failure)) {
+    request.onLinkOutcome?.({ status: 'superseded' })
+  } else if (outcome !== true) {
+    throw remoteOpenFailure(presentation.error, failure, outcome === false ? null : outcome)
   }
   return null
 }

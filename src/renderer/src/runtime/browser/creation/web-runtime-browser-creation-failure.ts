@@ -67,6 +67,20 @@ export function prepareWebRuntimeBrowserCreationFailure(
   return { cleanupPageId, createOutcomeUnknown, ownsClientGroupCleanup, recoveryError: null }
 }
 
+/** Whether a create ended as a clean cancel, which is no failure to report: the cancel error thrown
+ *  before create, or `false` with `closed_before_open` once the created page was closed. A cancel
+ *  whose cleanup failed throws a different error and stays a failure. `outcome` is the thrown error,
+ *  or `false` for a false result. */
+export function isCleanBrowserCreationCancel(
+  outcome: unknown,
+  info: WebRuntimeBrowserCreationFailureInfo | null
+): boolean {
+  return (
+    outcome instanceof StagedWebRuntimeBrowserTabCancelledError ||
+    (outcome === false && info?.code === 'closed_before_open')
+  )
+}
+
 export function finishWebRuntimeBrowserCreationFailure(
   context: WebRuntimeBrowserCreationContext,
   failure: WebRuntimeBrowserCreationFailure,

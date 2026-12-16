@@ -7,7 +7,7 @@ import type { PluginLinkClick } from '../../../../../../shared/plugins/view/plug
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
 import type { PluginDeclarativeEmit } from '@/components/plugins/declarative/PluginDeclarativeControls'
 import { callPanelActionViaPreload } from '../../../plugins/frames/plugin-frame-host'
-import { beginAppHttpLinkOpen } from '@/lib/browser/navigation/app-http-link-open'
+import { beginJiraIssueLinkOpen } from '@/lib/browser/navigation/http-link-jira-routing'
 import {
   PluginFrameView,
   pluginFrameWindowOf,
@@ -148,8 +148,8 @@ export function PluginDeclarativePanel({
   const onOpenLink = (href: string, gestureId: string, click: PluginLinkClick): void => {
     const token = sessionTokenRef.current
     if (token && isGestureSettled(gestureId)) {
-      // Started at the click, so main's consent prompt cannot reorder this window's Jira opens.
-      const jiraRequestId = beginAppHttpLinkOpen(href, click)?.requestId
+      // Reserved at the click so the consent prompt keeps the Jira order; other links wait for the reply.
+      const jiraRequestId = beginJiraIssueLinkOpen(href, false)?.requestId
       void callPanelActionViaPreload({
         sessionToken: token,
         action: PLUGIN_FRAME_USER_METHODS.openExternal,

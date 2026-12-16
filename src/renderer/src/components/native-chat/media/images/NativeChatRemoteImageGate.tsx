@@ -7,6 +7,7 @@ import {
   type RemoteChatImageUrl
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
+import { openUnhandledJiraIssueAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
 
 export function NativeChatRemoteImageGate({
@@ -66,6 +67,7 @@ export function NativeChatRemoteImageGate({
     if (onLinkClick) {
       onLinkClick(event, remote.url)
     }
+    openUnhandledJiraIssueAnchor(event, event.currentTarget, true)
   }
 
   const handleCopy = (event: React.MouseEvent): void => {
@@ -119,6 +121,7 @@ export function NativeChatRemoteImageGate({
             target="_blank"
             rel="noreferrer"
             onClick={handleOpenExternal}
+            onAuxClick={(event) => openUnhandledJiraIssueAnchor(event, event.currentTarget, true)}
             className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs font-medium text-chat-foreground no-underline transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ExternalLink className="size-3 shrink-0" aria-hidden="true" />

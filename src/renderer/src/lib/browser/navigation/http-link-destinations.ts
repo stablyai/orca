@@ -2,7 +2,7 @@ import { showLinkOpenInGroupRefusedToast } from '@/components/terminal-pane/link
 import { beginLinkOpenRequest, isCurrentJiraLinkOpen } from '../../links/link-open-request'
 import { translate } from '@/i18n/i18n'
 import {
-  openHttpLink,
+  openOwnedHttpLink,
   captureHttpLinkIntent,
   canHttpLinkOpenInSourceGroup
 } from '@/lib/browser/navigation/http-link-routing'
@@ -33,7 +33,8 @@ export type OpenHttpLinkOptions = {
    *  issue address is read with this host's Jira connection instead. */
   jiraSourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext
-  /** The Jira request the click already started, so a wait before this call keeps its place. */
+  /** The Jira request the click already started, so a wait before this call keeps its place. One
+   *  reserved without a link open takes that place only when this call runs. */
   jiraIssueOpen?: JiraIssueLinkOpen
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
   /** Runs right after a Jira issue address opened in Tasks, so the surface the click came from can close as it does when a browser page opens. Not for a click a newer request replaced, a failed read, or a window other than the main one. */
@@ -217,7 +218,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
   const open = (destination: OpenHttpLinkOptions): void => {
-    openHttpLink(url, {
+    openOwnedHttpLink(url, {
       ...(linkContext ? { linkContext } : {}),
       ...(jiraIssueOpen ? { jiraIssueOpen } : {}),
       ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {}),
@@ -237,7 +238,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
     return
   }
   if (deps.modifierHeld) {
-    // Explicit modifier routing skips the one-time preference prompt; openHttpLink resolves its destination.
+    // Explicit modifier routing skips the one-time preference prompt; openOwnedHttpLink resolves its destination.
     open({ modifierHeld: true })
     return
   }
@@ -252,6 +253,10 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
 
   // Prevent native navigation before awaiting the initial routing-preference dialog.
   void Promise.resolve(preferenceDecision)
-    .then((openInOrca) => open({ forceSystemBrowser: !openInOrca }))
-    .catch(() => open({ forceSystemBrowser: true }))
+    .then((openInOrca) => {
+      open({ forceSystemBrowser: !openInOrca })
+    })
+    .catch(() => {
+      open({ forceSystemBrowser: true })
+    })
 }
