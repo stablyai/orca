@@ -2,6 +2,7 @@ import { constants, type BigIntStats } from 'node:fs'
 import {
   link,
   lstat,
+  mkdir,
   mkdtemp,
   open,
   readdir,
@@ -10,7 +11,8 @@ import {
   rmdir,
   stat,
   symlink,
-  unlink
+  unlink,
+  writeFile
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -18,7 +20,7 @@ import {
   isMirroredProfile,
   publishProfileCopy,
   removeProfileMarker,
-  readCopiedResourceSource
+  resourceCopyDirectory
 } from './codex-managed-home-resource-copy-marker'
 import {
   codexProfileMissingMessage,
@@ -33,6 +35,54 @@ function absent(error: unknown): null {
   return null
 }
 
+const retirementPrefix = 'profile-retired-'
+
+async function restoreRetiredProfile(retired: string, file: string, entry: BigIntStats) {
+  try {
+    // Windows hard links on a symlink can resolve to its target.
+    if (!entry.isFile() && !(entry.isSymbolicLink() && process.platform !== 'win32')) {
+      throw new Error('Cannot safely restore the profile entry')
+    }
+    await link(retired, file)
+  } catch (error) {
+    // A conflicting copy must not reappear after someone deletes the newer profile.
+    await writeFile(join(dirname(retired), '.preserved'), '', { flag: 'wx' }).catch(() => undefined)
+    throw new Error(`Profile replacement preserved at ${retired}`, { cause: error })
+  }
+  await unlink(retired)
+}
+
+async function recoverRetiredProfiles(home: string): Promise<void> {
+  const parent = resourceCopyDirectory(home)
+  if (!(await lstat(parent).catch(absent))?.isDirectory()) {
+    return
+  }
+  const directories = await readdir(parent, { withFileTypes: true })
+  for (const entry of directories) {
+    if (!entry.isDirectory() || !/^profile-retired-[a-zA-Z0-9]{6}$/.test(entry.name)) {
+      continue
+    }
+    const directory = join(parent, entry.name)
+    try {
+      const names = await readdir(directory)
+      const [name] = names
+      if (!name) {
+        await rmdir(directory)
+      } else if (names.length === 1 && codexProfileNameFromFileName(name)) {
+        const retired = join(directory, name)
+        await restoreRetiredProfile(
+          retired,
+          join(home, name),
+          await lstat(retired, { bigint: true })
+        )
+        await rmdir(directory)
+      }
+    } catch (error) {
+      console.warn('[codex-home] Profile recovery failed:', directory, error)
+    }
+  }
+}
+
 async function retireProfile(
   file: string,
   target: BigIntStats,
@@ -41,8 +91,13 @@ async function retireProfile(
   if (target.ino === 0n) {
     return false
   }
+  const parent = resourceCopyDirectory(dirname(file))
+  await mkdir(parent, { recursive: true })
+  if (!(await lstat(parent)).isDirectory()) {
+    return false
+  }
   // Move first so the inode check and deletion only touch Orca's private path.
-  const directory = await mkdtemp(join(dirname(file), '.orca-profile-retired-'))
+  const directory = await mkdtemp(join(parent, retirementPrefix))
   const retired = join(directory, basename(file))
   try {
     await rename(file, retired)
@@ -52,21 +107,14 @@ async function retireProfile(
       entry.ino === target.ino &&
       entry.birthtimeNs === target.birthtimeNs &&
       (linkSource === undefined
-        ? entry.isFile()
+        ? await isMirroredProfile(file, entry)
         : entry.isSymbolicLink() && (await readlink(retired)) === linkSource)
     if (!owned) {
-      try {
-        // Windows hard links on a symlink can resolve to its target.
-        if (process.platform === 'win32' && entry.isSymbolicLink()) {
-          throw new Error('Cannot safely restore the symbolic link')
-        }
-        await link(retired, file)
-      } catch (error) {
-        throw new Error(`Profile replacement preserved at ${retired}`, { cause: error })
-      }
+      await restoreRetiredProfile(retired, file, entry)
+      return false
     }
     await unlink(retired)
-    return owned
+    return true
   } finally {
     // A replacement that could not be restored remains available in this directory.
     await rmdir(directory).catch(() => undefined)
@@ -130,6 +178,9 @@ async function syncProfiles(home: string): Promise<void> {
   if (system === home) {
     return
   }
+  await recoverRetiredProfiles(home).catch((error) =>
+    console.warn('[codex-home] Profile recovery failed:', home, error)
+  )
   const names = await profileCandidates(home, system)
   for (const name of names) {
     if (codexProfileNameFromFileName(name)) {
@@ -232,11 +283,7 @@ export async function copiedCodexProfileSource(
 ): Promise<string | null> {
   const name = basename(file)
   const source = join(homedir(), '.codex', name)
-  if (
-    file === source ||
-    (!(await isMirroredProfile(file)) &&
-      (await readCopiedResourceSource(dirname(file), name)) !== source)
-  ) {
+  if (file === source || !(await isMirroredProfile(file))) {
     return null
   }
   const profile = codexProfileNameFromFileName(name)!

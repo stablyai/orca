@@ -52,7 +52,7 @@ const stubCodexProfiles = (profiles: string[]) => (): void => {
     ...runtime,
     call: (args: Parameters<typeof runtime.call>[0]) =>
       args.method === 'preflight.codexProfiles'
-        ? Promise.resolve({ ok: true, result: { profiles } })
+        ? Promise.resolve({ ok: true, result: { profiles, profileHomeBinding: 'a'.repeat(64) } })
         : runtime.call(args)
   })
 }

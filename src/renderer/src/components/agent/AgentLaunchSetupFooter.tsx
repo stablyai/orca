@@ -124,7 +124,10 @@ export function AgentLaunchSetupFooter({
   const catalog = useCodexProfiles(pickedEntry)
   const needsReselection = Boolean(
     draft?.codexProfile &&
-    (catalog.accountId === undefined || draft.codexProfileAccountId !== catalog.accountId)
+    (catalog.accountId === undefined ||
+      draft.codexProfileAccountId !== catalog.accountId ||
+      !catalog.profileHomeBinding ||
+      draft.codexProfileHomeBinding !== catalog.profileHomeBinding)
   )
   const launchDisabled = disabled || needsReselection
   // A Codex profile applies only to a terminal, so this launch offers only that.

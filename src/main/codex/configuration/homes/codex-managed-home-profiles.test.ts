@@ -155,12 +155,72 @@ it.skipIf(process.platform === 'win32').each(['copy', 'symlink'])(
       expect(readFileSync(target, 'utf8')).toBe('user replacement')
     } else {
       expect(readFileSync(target, 'utf8')).toBe('newer user replacement')
-      const backup = readdirSync(home).find((entry) => entry.startsWith('.orca-profile-retired-'))
+      const markers = join(home, '.orca-resource-copies')
+      const backup = readdirSync(markers).find((entry) => entry.startsWith('profile-retired-'))
       expect(backup).toBeDefined()
-      expect(readFileSync(join(home, backup!, name), 'utf8')).toBe('user replacement')
+      expect(readFileSync(join(markers, backup!, name), 'utf8')).toBe('user replacement')
+
+      rmSync(target)
+      await syncManagedCodexProfiles(home)
+      expect(lstatSync(target, { throwIfNoEntry: false })).toBeUndefined()
     }
   }
 )
+
+it('ignores a copy marker left after the target and source are deleted', async () => {
+  const name = 'work.config.toml'
+  const source = join(root, 'user', '.codex', name)
+  const target = join(root, 'managed', name)
+  writeFileSync(source, 'old')
+  await publishProfileCopy(source, target)
+  rmSync(target)
+  rmSync(source)
+
+  await expect(copiedCodexProfileSource(target)).resolves.toBeNull()
+})
+
+it.each(['legacy copy', 'edited copy', 'edit during retirement'])(
+  'treats a %s as owned by the account',
+  async (kind) => {
+    const home = join(root, 'managed')
+    const name = 'work.config.toml'
+    const target = join(home, name)
+    const source = join(root, 'user', '.codex', name)
+    writeFileSync(source, 'old')
+    await publishProfileCopy(source, target)
+    rmSync(source)
+
+    if (kind === 'legacy copy') {
+      rmSync(join(home, '.orca-resource-copies', `${name}.copy.sha256`))
+    } else if (kind === 'edited copy') {
+      writeFileSync(target, 'edited')
+    } else {
+      beforeRename.mockImplementationOnce((path) => {
+        if (path === target) {
+          writeFileSync(target, 'edited')
+        }
+      })
+    }
+
+    await syncManagedCodexProfiles(home)
+    expect(await listCodexProfileNames(home)).toEqual(['work'])
+    expect(readFileSync(target, 'utf8')).toBe(kind === 'legacy copy' ? 'old' : 'edited')
+    await expect(copiedCodexProfileSource(target)).resolves.toBeNull()
+  }
+)
+
+it('restores a profile after an interruption between retirement and ownership validation', async () => {
+  const home = join(root, 'managed')
+  const target = join(home, 'work.config.toml')
+  const markers = join(home, '.orca-resource-copies')
+  mkdirSync(markers)
+  const directory = mkdtempSync(join(markers, 'profile-retired-'))
+  writeFileSync(join(directory, 'work.config.toml'), 'account profile')
+
+  await syncManagedCodexProfiles(home)
+  expect(readFileSync(target, 'utf8')).toBe('account profile')
+  expect(readdirSync(markers)).toEqual([])
+})
 
 it('lists the same profiles before and after account preparation without modifying the home', async () => {
   const system = join(root, 'user', '.codex')
