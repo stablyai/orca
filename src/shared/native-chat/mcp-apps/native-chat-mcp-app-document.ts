@@ -77,9 +77,10 @@ window.addEventListener('click',function(event){
 if(!event.isTrusted)return;
 var id=++click, current=anchor={url:null};
 sendToHost({anchorStart:id,proof:${JSON.stringify(proof)}},"*");
-afterInput(function(){
+// Give a handler that defers its explicit request by one task the same priority.
+afterInput(function(){afterInput(function(){
 if(live)sendToHost({anchorEnd:id,proof:${JSON.stringify(proof)},url:current.url},"*");
-},0);
+},0)},0);
 },true);
 document.addEventListener('click',function(event){
 if(!event.isTrusted||event.defaultPrevented)return;
