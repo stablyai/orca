@@ -110,8 +110,14 @@ export function createNearMissMatcher<T>(
     }
     // Short words ("I", "a") and the misheard words say little about the language; two thirds of the rest must
     // be English, since other languages share a few words with it ("den", "part").
-    const rest = keys.filter((key, index) => key.length > 2 && !found[index])
-    const english = rest.filter(isCommon).length
-    return rest.length > 0 && english * 3 >= rest.length * 2 ? found : null
+    let rest = 0
+    let english = 0
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].length > 2 && !found[i]) {
+        rest++
+        if (isCommon(keys[i])) english++
+      }
+    }
+    return rest > 0 && english * 3 >= rest * 2 ? found : null
   }
 }
