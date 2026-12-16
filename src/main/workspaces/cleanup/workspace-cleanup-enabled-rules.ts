@@ -1,7 +1,13 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import { readWorkspaceSpaceAnalysisSnapshot } from '../space-analysis/workspace-space-analysis-snapshot'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import { isHostOwnedWorkspaceSpaceRow } from '../../../shared/workspace-disk-space/workspace-space-host-scope'
+import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { readWorkspaceSpaceAnalysisSnapshots } from '../space-analysis/workspace-space-analysis-snapshot'
 import {
   getDefaultWorkspaceCleanupRules,
   hasEnabledGeneralWorkspaceCleanupRule,
@@ -107,7 +113,10 @@ export async function evaluateWorkspaceCleanupPass(args: {
       (args.gitEvidenceReuse?.reusesEvidence === false ? Number.POSITIVE_INFINITY : undefined)
   })
   return workspaces.map((workspace, index) => {
-    const sizeBytes = sizes.get(workspace.ref.worktreeId)
+    const executionHostId = workspace.ref.executionHostId ?? getRepoExecutionHostId(workspace.repo)
+    const sizeBytes = sizes.get(
+      composeWorktreeHostIdentity(executionHostId, workspace.ref.worktreeId)
+    )
     return {
       workspace,
       ref: {
@@ -223,11 +232,24 @@ export function createWorkspaceCleanupRunRecorder(
 export async function readWorkspaceCleanupSizes(
   historyDirectory: string
 ): Promise<Map<string, number>> {
-  const analysis = await readWorkspaceSpaceAnalysisSnapshot(historyDirectory)
+  const { full, hostOwned } = await readWorkspaceSpaceAnalysisSnapshots(historyDirectory)
   const sizes = new Map<string, number>()
-  for (const row of analysis?.worktrees ?? []) {
+  const useNewerHostOwned = hostOwned !== null && (!full || hostOwned.scannedAt >= full.scannedAt)
+  for (const row of full?.worktrees ?? []) {
+    if (useNewerHostOwned && isHostOwnedWorkspaceSpaceRow(row)) {
+      continue
+    }
     if (row.status === 'ok') {
-      sizes.set(row.worktreeId, row.sizeBytes)
+      const hostId = row.executionHostId ?? (row.isRemote ? undefined : LOCAL_EXECUTION_HOST_ID)
+      sizes.set(composeWorktreeHostIdentity(hostId, row.worktreeId), row.sizeBytes)
+    }
+  }
+  if (useNewerHostOwned) {
+    for (const row of hostOwned.worktrees) {
+      if (row.status === 'ok') {
+        const hostId = row.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+        sizes.set(composeWorktreeHostIdentity(hostId, row.worktreeId), row.sizeBytes)
+      }
     }
   }
   return sizes

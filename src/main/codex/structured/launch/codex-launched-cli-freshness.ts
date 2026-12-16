@@ -6,6 +6,8 @@ import { resolveProviderChildEnv } from '../../../provider-process/provider-proc
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexErrorInfo } from '../../app-server/codex-structured-thread-facts'
 import {
+  checkCodexManagedFreshness,
+  classifyCodexManagedLaunch,
   CodexCliFreshnessProbeCache,
   codexFreshnessScopeKey,
   parseCodexInitializeVersion,
@@ -28,6 +30,9 @@ export type CodexCliFreshnessSnapshot = {
   readonly updateEpoch: number
 }
 export type CodexLaunchedCli = CodexFreshnessProbeTarget & {
+  readonly resolvedCommand: string
+  readonly managed: boolean
+  readonly codexAppFallback: boolean
   readonly stamp: string | null
   readonly runningVersion: string | null
   readonly versionBaseline: string | null
@@ -71,6 +76,9 @@ export class CodexCliFreshnessTracker {
     this.epoch += 1
     this.probes.clear()
   }
+  noteManagedRuntimeChanged(): void {
+    this.probes.clear()
+  }
   noteRelayRetired(sessionId: string, relayId: string | undefined): void {
     if (relayId) {
       this.retiredRelays.set(sessionId, relayId)
@@ -80,7 +88,7 @@ export class CodexCliFreshnessTracker {
   async captureLaunched(
     launch: Pick<
       CodexStructuredLaunch,
-      'prefixArgs' | 'cwd' | 'env' | 'envToDelete' | 'codexVersion'
+      'prefixArgs' | 'cwd' | 'env' | 'envToDelete' | 'codexVersion' | 'customCommand'
     > & { command?: string },
     initializeResult: unknown,
     options: {
@@ -93,13 +101,15 @@ export class CodexCliFreshnessTracker {
     const { observedSequenceAtLaunch, updateEpoch } = options.snapshot ?? this.snapshot()
     const command = launch.command ?? ''
     const prefixArgs = launch.prefixArgs ? [...launch.prefixArgs] : []
-    const target = {
+    const target: CodexFreshnessProbeTarget = {
       scopeKey: codexFreshnessScopeKey({ command, prefixArgs, cwd: launch.cwd }),
       command,
       prefixArgs,
       cwd: launch.cwd,
-      env: resolveProviderChildEnv(launch, process.env)
+      env: resolveProviderChildEnv(launch, process.env),
+      ...(launch.customCommand ? { customCommand: true } : {})
     }
+    const { managedVersion, ...managedMeta } = classifyCodexManagedLaunch(target)
     const stamp = await this.probes.readStamp(target)
     const rawReattached = options.reattached === true
     // Reopen landing back on the exact relay we just tried to retire (unproven shared workload) must not loop.
@@ -113,10 +123,11 @@ export class CodexCliFreshnessTracker {
     }
     const reattached = rawReattached && !stuckSameRelay
     const initVer = parseCodexInitializeVersion(initializeResult)
-    const diskVer = launch.codexVersion ?? null
+    const diskVer = launch.codexVersion ?? managedVersion
     const runningVersion = rawReattached ? initVer : (initVer ?? diskVer)
     return {
       ...target,
+      ...managedMeta,
       stamp,
       runningVersion,
       versionBaseline: runningVersion ?? diskVer,
@@ -135,11 +146,17 @@ export class CodexCliFreshnessTracker {
       return true
     }
     const confirm = (): true => ((l.confirmedOutdated = true), true)
+    const managedStatus = checkCodexManagedFreshness(l)
+    if (managedStatus.kind === 'outdated') {
+      return confirm()
+    }
+    let stampUnchanged = false
     if (l.stamp !== null) {
       const currentStamp = await this.probes.readStamp(l)
       if (currentStamp !== null && currentStamp !== l.stamp) {
         return confirm()
       }
+      stampUnchanged = currentStamp === l.stamp
     }
     const consumeFailure = (bucket: number): boolean => {
       const now = this.now()
@@ -184,7 +201,10 @@ export class CodexCliFreshnessTracker {
       l.updateEpoch = epoch
       return false
     }
-    const currentVer = await this.probes.readVersion(l, epoch, recheckDue)
+    const currentVer =
+      managedStatus.kind === 'current-managed' && stampUnchanged && managedStatus.version !== null
+        ? managedStatus.version
+        : await this.probes.readVersion(l, epoch, recheckDue)
     if (currentVer !== null && currentVer !== l.versionBaseline) {
       return confirm()
     }
@@ -213,7 +233,7 @@ function ensureUpdateListeners(): void {
   })
   onManagedRuntimeReleasesChanged((a, changed) => {
     if (a === 'codex' && changed) {
-      tracker.noteCliUpdateFinished()
+      tracker.noteManagedRuntimeChanged()
     }
   })
 }

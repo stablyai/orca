@@ -138,7 +138,13 @@ export async function prepareTeammateViewBrowserPlacement(
     preference: args.preference,
     enabled: args.enabled,
     resolveEnvironment: () => environment,
-    getStatus: () => answerTeammateViewStatus(args.selector, fromWindow),
+    getStatus: async () => {
+      const probe = await answerTeammateViewStatus(args.selector, fromWindow)
+      if (args.requireStatus && !probe.ok) {
+        throw new Error(probe.error.message)
+      }
+      return probe
+    },
     startHost: startPairedRuntimeBrowserClientHost,
     closeHost: closePairedRuntimeBrowserClientHostEnvironment
   })

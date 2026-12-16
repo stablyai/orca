@@ -237,6 +237,10 @@ class OrchestrationDbCore {
     })
   }
 
+  get isClosed(): boolean {
+    return this.closed
+  }
+
   /** Runs once, just before the connection closes; returns its removal. */
   onClose(listener: () => void): () => void {
     this.closeListeners.add(listener)
