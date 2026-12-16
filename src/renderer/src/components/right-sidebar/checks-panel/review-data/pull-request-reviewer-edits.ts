@@ -49,8 +49,8 @@ export class PullRequestReviewerEdits {
   constructor(
     private deps: {
       write: (change: ReviewerChange) => Promise<void>
-      /** Hands over the pending changes, so the owner keeps them in React state. */
-      onChange: (state: { changes: ReviewerChange[]; busy: boolean }) => void
+      /** Hands over the pending changes and who is being written, so the owner keeps them in React state. */
+      onChange: (state: { changes: ReviewerChange[]; sending: ReviewerKey[] }) => void
       onSettled: () => void
       onFailed: (retry: () => void, failure: { message: string | null; errorCode?: string }) => void
       /** Current access; a Retry offered earlier does nothing once the change is no longer allowed. */
@@ -80,7 +80,7 @@ export class PullRequestReviewerEdits {
   }
 
   private notify(): void {
-    this.deps.onChange({ changes: this.changes(), busy: this.pending.length > 0 })
+    this.deps.onChange({ changes: this.changes(), sending: this.pending.map((c) => c.key) })
   }
 
   toggle(reviewer: HostedReviewReviewer, shown: readonly HostedReviewReviewer[]): void {

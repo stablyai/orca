@@ -111,6 +111,8 @@ type PickerBodyProps = Omit<Parameters<typeof ReviewerPicker>[0], 'onOpenChange'
   showSuggestionReason?: boolean
   /** Rows wait while a write is out; the search box stays usable and keeps focus. */
   rowsBusy?: boolean
+  /** Rows whose write is out show a spinner in place of their check. */
+  sendingLogins?: Set<string>
 }
 
 /** Search plus Suggestions and Everyone else; hosted by the dialog's popover or the sidebar grid. */
@@ -133,6 +135,7 @@ export function ReviewerPickerBody({
   addDisabled,
   showSuggestionReason = true,
   rowsBusy = false,
+  sendingLogins,
   onOpenChange,
   onInputChange,
   onActiveIndexChange,
@@ -216,6 +219,7 @@ export function ReviewerPickerBody({
                     locked={Boolean(lockedLogins?.has(reviewer.login.toLowerCase()))}
                     active={actionableReviewerRows[activeReviewerIndex]?.login === reviewer.login}
                     selected={selectedReviewerLogins.has(reviewer.login.toLowerCase())}
+                    sending={Boolean(sendingLogins?.has(reviewer.login.toLowerCase()))}
                     activeIndex={index}
                     disabled={rowDisabled(reviewer.login)}
                     onHover={onActiveIndexChange}
@@ -236,6 +240,7 @@ export function ReviewerPickerBody({
                   suggested={false}
                   active={actionableReviewerRows[activeReviewerIndex]?.login === reviewer.login}
                   selected={selectedReviewerLogins.has(reviewer.login.toLowerCase())}
+                  sending={Boolean(sendingLogins?.has(reviewer.login.toLowerCase()))}
                   activeIndex={suggestedReviewerRows.length + index}
                   disabled={rowDisabled(reviewer.login)}
                   onHover={onActiveIndexChange}

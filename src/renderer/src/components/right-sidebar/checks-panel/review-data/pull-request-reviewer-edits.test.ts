@@ -19,17 +19,20 @@ function harness() {
   const writes: { change: ReviewerChange; resolve: () => void; reject: () => void }[] = []
   const failures: (() => void)[] = []
   let settled = 0
+  let sending: string[] = []
   const edits = new PullRequestReviewerEdits({
     write: (change) =>
       new Promise<void>((resolve, reject) => writes.push({ change, resolve, reject })),
-    onChange: () => {},
+    onChange: (state) => {
+      sending = state.sending
+    },
     onSettled: () => {
       settled += 1
     },
     onFailed: (retry) => failures.push(retry)
   })
   const tick = () => new Promise((r) => setTimeout(r, 0))
-  return { edits, writes, failures, tick, settled: () => settled }
+  return { edits, writes, failures, tick, settled: () => settled, sending: () => sending }
 }
 
 it('sends one write at a time and shows each change at once', async () => {
@@ -39,15 +42,18 @@ it('sends one write at a time and shows each change at once', async () => {
   h.edits.toggle(user('maya'), h.edits.view(confirmed))
   expect(h.edits.view(confirmed).map((r) => r.kind === 'user' && r.login)).toEqual(['li'])
   expect(h.writes.map((w) => [w.change.key, w.change.on])).toEqual([['user:li', true]])
+  expect(h.sending()).toEqual(['user:li', 'user:maya'])
   h.writes[0].resolve()
   await h.tick()
   expect(h.writes.map((w) => [w.change.key, w.change.on])).toEqual([
     ['user:li', true],
     ['user:maya', false]
   ])
+  expect(h.sending()).toEqual(['user:maya'])
   h.writes[1].resolve()
   await h.tick()
   expect(h.settled()).toBe(1)
+  expect(h.sending()).toEqual([])
 })
 
 it('never withdraws a submitted review and keeps its badge when only the request goes', () => {

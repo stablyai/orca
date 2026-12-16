@@ -53,7 +53,7 @@ function BranchRow({ model, details, detailsLoading }: Props) {
   const onCopy = () => copyText(head, t('pullRequestSidebar.branchCopied', 'Branch copied'))
   return (
     <PropertyRow icon={<GitBranch />} label={t('pullRequestSidebar.branchLabel', 'Branch')}>
-      {/* One line: the head truncates, the base and stats keep their width. */}
+      {/* One line: the head truncates first; the base truncates past 45% so the head keeps room. */}
       <span className="flex h-6 min-w-0 flex-1 items-center gap-1.5">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -71,10 +71,19 @@ function BranchRow({ model, details, detailsLoading }: Props) {
           </TooltipContent>
         </Tooltip>
         {base && (
-          <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${MONO}`}>
-            <ArrowRight className="size-3" />
-            {base}
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                className={`inline-flex max-w-[45%] shrink-0 items-center gap-1 whitespace-nowrap ${MONO}`}
+              >
+                <ArrowRight className="size-3 shrink-0" />
+                <span className="truncate">{base}</span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4} className="max-w-72 break-all">
+              {base}
+            </TooltipContent>
+          </Tooltip>
         )}
         {changedFiles != null ? (
           <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums">
