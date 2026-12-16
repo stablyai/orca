@@ -18,6 +18,7 @@ export function MobileNativeChatUserMessageFold({
   onToggle,
   recovery,
   status,
+  foldLines,
   children
 }: {
   text: string
@@ -27,31 +28,34 @@ export function MobileNativeChatUserMessageFold({
   onToggle: () => void
   recovery?: ReturnType<typeof useMobileNativeChatFullMessage>['recovery']
   status?: React.ReactNode
+  /** Folds at this many lines instead of the chat's; measured, so short text never folds. */
+  foldLines?: number
   children: React.ReactNode
 }): React.JSX.Element {
   const markdownStyles = useThemedStyles(chatStylesSheet)
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const longText = useMemo(() => nativeChatUserMessageFolds(text), [text])
+  const measured = longText || foldLines !== undefined
   const [height, setHeight] = useState<number | null>(null)
   const { textScale, lineSpacing } = useNativeChatProseText(fontScale, true)
   const clip =
-    NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES *
+    (foldLines ?? NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES) *
     markdownStyles.paragraph.lineHeight *
     textScale *
     lineSpacing
   // Native clips measure at the folded height; use >= with rounding tolerance or expanding to measure would loop.
-  const folds = longText && (height === null || height >= clip - 1)
+  const folds = measured && (height === null || height >= clip - 1)
   return (
     <>
-      {longText ? (
+      {measured ? (
         <View style={folds && !open ? { maxHeight: clip, overflow: 'hidden' } : undefined}>
           <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
         </View>
       ) : (
         children
       )}
-      {(!longText || height !== null) && (folds || recovery) ? (
+      {(!measured || height !== null) && (folds || recovery) ? (
         <Pressable
           style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
           onPress={() => {

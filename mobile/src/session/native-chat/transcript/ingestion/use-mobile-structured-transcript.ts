@@ -17,6 +17,7 @@ import {
   projectAutomationSavedItem,
   projectBotItemNoteItem
 } from '../../../../../../src/shared/structured-automation-saved-projection'
+import { useMobileStructuredSubagentRows } from '../../agent-session/use-mobile-structured-subagent-rows'
 
 const mobileStructuredTranscript = createStructuredQuestionProjection(
   (item) =>
@@ -31,7 +32,7 @@ const mobileStructuredTranscript = createStructuredQuestionProjection(
  * the host stops the old agent before it writes the divider. */
 export function useMobileStructuredTranscript(
   agent: string | null,
-  state: Pick<StructuredAgentSessionState, 'epoch' | 'items' | 'submissions'>,
+  state: Pick<StructuredAgentSessionState, 'epoch' | 'items' | 'submissions' | 'subagentRoster'>,
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   sessionKey: string
 ) {
@@ -82,11 +83,18 @@ export function useMobileStructuredTranscript(
       omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
     [transcriptItems, optimistic, state.submissions, projectMessages]
   )
+  const turnJournal = useMemo(
+    () => ({ items: transcriptItems, submissions: state.submissions }),
+    [transcriptItems, state.submissions]
+  )
+  const subagentRows = useMobileStructuredSubagentRows(agent, messages, turnJournal)
   return {
     clearing,
     onClearSent,
     transcriptItems,
     messages,
+    subagentRows,
+    subagentRoster: state.subagentRoster,
     receipts: questionTranscript(transcriptItems).receipts
   }
 }

@@ -72,7 +72,7 @@ export function useMobileStructuredAgentSession(
     })
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
+  const sessionState = useMobileStructuredAgentState(stateArgs, args)
   const { state, stateRef, queuedMessages, savedAt } = sessionState
   const common = { ...stateArgs, stateRef, onSendError, hostSupport }
   const agentName = effectiveAgent
@@ -118,7 +118,7 @@ export function useMobileStructuredAgentSession(
   })
   const optimistic = sends.optimistic
   const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
-  const { clearing, transcriptItems, messages, receipts } = transcript
+  const { clearing, transcriptItems, messages, receipts, subagentRows } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
   const queueSendsNext = structuredAgentSessionQueueSendsNext(state.nextQueuedMessageId, isWorking)
@@ -234,7 +234,7 @@ export function useMobileStructuredAgentSession(
 
   return {
     ...optionFields,
-    journal: { items: state.items, submissions: state.submissions },
+    journal: { items: state.items, submissions: state.submissions, epoch: state.epoch },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
     ...useMobileStructuredAsyncQuestions(args, state.epoch),
@@ -262,8 +262,7 @@ export function useMobileStructuredAgentSession(
     ...rewindState,
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
-    cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
-      requestCancel(prompt ?? linked.promptIdentity),
+    cancelPrompt: (prompt) => requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
     permission: useMobileStructuredPermission(approvalPrompt, args),
@@ -295,6 +294,8 @@ export function useMobileStructuredAgentSession(
     harnessSwitch: {
       ...harnessSwitchBase,
       queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
-    }
+    },
+    subagentRows,
+    subagentRoster: transcript.subagentRoster
   }
 }

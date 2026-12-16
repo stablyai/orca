@@ -40,10 +40,7 @@ import { radii, spacing, typography, type MobilePalette } from '../../../../them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
-import {
-  useMobileBackgroundTaskStops,
-  type MobileBackgroundTaskStopping as Stopping
-} from './use-mobile-background-task-stops'
+import type { MobileBackgroundTaskStopping as Stopping } from './use-mobile-background-task-stops'
 import {
   mobileAgentChildRowName,
   mobileAgentChildRowText
@@ -176,7 +173,7 @@ function MobileNativeChatBackgroundTasksImpl({
   const [narrow, setNarrow] = useState(
     () => Dimensions.get('window').width - 2 * spacing.lg < NARROW_STRIP_WIDTH
   )
-  const { stopping, onStop } = useMobileBackgroundTaskStops(tasks)
+  const { stopping, onStop } = tasks
   const groups = useMemo(
     () =>
       view.children !== undefined

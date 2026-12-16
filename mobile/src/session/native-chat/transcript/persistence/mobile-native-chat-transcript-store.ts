@@ -12,7 +12,8 @@ import {
 } from '../../conversation/mobile-native-chat-eligibility'
 
 // Bump when a stored shape changes: other versions read as a miss.
-export const STORED_TRANSCRIPT_VERSION = 1
+// 2: structured copies hold subagents' rows; a v1 copy holds the chat agent's own, and resuming at its cursor would never fetch the rest.
+export const STORED_TRANSCRIPT_VERSION = 2
 // Decoded copies this document keeps of what the store holds, so a remount skips the read.
 const MAX_KNOWN_TRANSCRIPTS = 8
 
@@ -34,6 +35,8 @@ export type StoredStructuredChatTranscript = {
   kind: 'structured'
   savedAt: number
   journal: StoredStructuredJournal
+  /** The host sent every agent's rows; without it the copy may lack subagents' rows below its cursor. */
+  allAgentRows?: true
 }
 
 export type StoredChatTranscript = StoredTerminalChatTranscript | StoredStructuredChatTranscript

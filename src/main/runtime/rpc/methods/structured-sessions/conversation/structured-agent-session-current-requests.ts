@@ -14,6 +14,18 @@ export function clientReadsCurrentRequests(
   )
 }
 
+/** A phone that reads current requests gets only the chat agent's own rows, unless its read draws subagents' own transcripts. */
+export function phoneAgentSessionReadScope(
+  context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>,
+  subagentRows: 1 | undefined
+): 'own-agent' | undefined {
+  return context.clientKind === 'mobile' &&
+    clientReadsCurrentRequests(context) &&
+    subagentRows !== 1
+    ? 'own-agent'
+    : undefined
+}
+
 export const STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS = [
   defineMethod({
     name: 'agentSession.currentRequests',

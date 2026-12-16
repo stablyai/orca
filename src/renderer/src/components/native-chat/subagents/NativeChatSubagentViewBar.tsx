@@ -21,7 +21,8 @@ import { NativeChatSubagentChip } from './NativeChatSubagentChip'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 import { sayNativeChatSubagentStateHeading } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
-import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher-items'
+import { nativeChatSubagentSwitcherItems } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import { nativeChatSubagentChain } from './native-chat-subagent-scope'
 
 const MAIN = ''
 
@@ -43,7 +44,13 @@ export function NativeChatSubagentViewBar({
   const unnamed = t('components.native-chat.subagents.unnamed', 'Subagent')
   const mainAgent = t('components.native-chat.subagents.mainAgent', 'Main agent')
   const items = useMemo(
-    () => nativeChatSubagentSwitcherItems(entries, subagentRows, unnamed),
+    () =>
+      nativeChatSubagentSwitcherItems(
+        entries,
+        new Set([...entries.keys(), ...subagentRows.keys()]),
+        (id) => nativeChatSubagentChain(id, subagentRows),
+        unnamed
+      ),
     [entries, subagentRows, unnamed]
   )
   const labels = useMemo(() => new Map(items.map((item) => [item.id, item.label])), [items])

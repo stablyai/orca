@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { View } from 'react-native'
-import { Bot } from 'lucide-react-native'
+import { Pressable, View } from 'react-native'
+import { ArrowUpRight, Bot } from 'lucide-react-native'
+import { useMobileNativeChatOpenSubagent } from './mobile-native-chat-open-subagent'
 import {
   nativeChatSubagentGroupHeader,
   subagentStateLabel
@@ -59,7 +60,8 @@ function subagentDetails(
 }
 
 /** One subagent as one line: its name, its result muted beside it once it finished, and its running time
- *  or state at the row's end. Tapping opens its whole answer in a sheet, as a step's details do. */
+ *  or state at the row's end. Tapping opens its whole answer in a sheet, as a step's details do; its
+ *  open button opens its own transcript when this chat holds the child's rows. */
 function SubagentRow({
   agent,
   groupId,
@@ -71,6 +73,9 @@ function SubagentRow({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const openSubagent = useMobileNativeChatOpenSubagent()
+  const canOpen = openSubagent?.available.has(agent.id) === true
   const [sheetOpen, setSheetOpen] = useState(false)
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
@@ -108,6 +113,20 @@ function SubagentRow({
         preview={result}
         value={value}
         valueTone={state === 'failed' ? 'failed' : undefined}
+        action={
+          canOpen && openSubagent ? (
+            <Pressable
+              testID="subagent-open"
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.subagentGroup.openTranscript', 'Open transcript')}
+              hitSlop={{ left: 15, right: 15, top: 5, bottom: 5 }}
+              onPress={() => openSubagent.open(agent.id)}
+              style={({ pressed }) => pressed && styles.openPressed}
+            >
+              <ArrowUpRight size={14} color={colors.textMuted} strokeWidth={2} />
+            </Pressable>
+          ) : undefined
+        }
         disclosureKey={`subagent:${groupId}:${agent.id}`}
         fontScale={fontScale}
         onOpen={details ? () => setSheetOpen(true) : undefined}
@@ -205,7 +224,8 @@ export function MobileNativeChatSubagentGroup({
 
 // One-line rows stack on their own 32 pt pitch.
 const stylesSheet = themedStyleSheet(() => ({
-  group: {}
+  group: {},
+  openPressed: { opacity: 0.6 }
 }))
 
 function sentenceCase(text: string): string {

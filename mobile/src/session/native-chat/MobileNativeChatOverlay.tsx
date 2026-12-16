@@ -331,6 +331,7 @@ export function MobileNativeChatOverlayContent({
                       onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
                       questionAttachTo={controller.nativeChatQuestionAttachTo}
                       permission={controller.nativeChatPermission}
+                      subagentScope={controller}
                       workerDock={dockWorkers}
                       workerApprovals={controller.nativeChatWorkerApprovals}
                       onRespondPermission={controller.handleNativeChatRespondPermission}
