@@ -127,6 +127,11 @@ describe('useEditorContentChangeHandler line endings', () => {
     expect(undone).toEqual({ dirty: true, draft: 'opened\n' })
     change('external\n')
     expect(tabState().dirty).toBe(false)
+
+    const failed = withDiffDiskText(diffContents, 'a', undefined, 'keep')
+    const afterFailure = mountHandler(editTab('plaintext', 'diff'), { diffContents: failed })
+    const retry = typeAndUndo(afterFailure, loadModel('external\n'))
+    expect(retry.undone).toEqual({ dirty: true, draft: 'external\n' })
   })
 
   it('returns a mixed file in the diff view to clean after typing and undoing', () => {

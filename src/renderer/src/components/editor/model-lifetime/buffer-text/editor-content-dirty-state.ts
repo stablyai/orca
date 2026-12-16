@@ -170,6 +170,9 @@ export function isEditorContentAtBaseline(
   baseline: EditorContentBaseline | undefined,
   ignoreTrailingWhitespace: boolean
 ): boolean {
+  if (baseline?.keepReadFailed) {
+    return false
+  }
   const original = baseline ? getBaselineText(baseline) : ''
   if (isEditorContentUnchanged(content, original, ignoreTrailingWhitespace)) {
     return true

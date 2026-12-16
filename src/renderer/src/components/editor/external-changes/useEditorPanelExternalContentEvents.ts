@@ -209,7 +209,10 @@ export function useEditorPanelExternalContentEvents({
         const fileId: string = event.detail.fileId
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         const content: string | undefined = event.detail.savedContent
-        if (file?.mode === 'diff' && typeof content === 'string') {
+        if (
+          file?.mode === 'diff' &&
+          (event.detail.reason === 'keep' || typeof content === 'string')
+        ) {
           setDiffContents((prev) => withDiffDiskText(prev, fileId, content, 'keep'))
           return
         }
@@ -217,7 +220,6 @@ export function useEditorPanelExternalContentEvents({
         if (
           file?.mode === 'edit' &&
           event.detail.reason === 'keep' &&
-          typeof content === 'string' &&
           useAppStore.getState().editorDrafts[fileId] !== undefined
         ) {
           setFileContents((prev) => withKeptEditorText(prev, fileId, content))

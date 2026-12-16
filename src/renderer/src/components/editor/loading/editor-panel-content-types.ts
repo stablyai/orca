@@ -35,6 +35,8 @@ export const USER_RETRY: ReloadContentOptions = { wakeWslDistro: true }
 export const HOST_STARTED: ReloadContentOptions = { onlyIfFailed: true }
 
 export type FileContent = {
+  /** A failed Keep read means the previous comparison can no longer prove a draft clean. */
+  keepReadFailed?: true
   mediaUrl?: string
   size?: number
   csvPreview?: CsvFilePreview
@@ -59,6 +61,7 @@ export type FileContent = {
 export type DiffContent = GitDiffResult & {
   /** Keep My Edits advances disk text without replacing the model that owns undo history. */
   keptDiskText?: string
+  keepReadFailed?: true
   encodingKey?: string
   /** Set when the diff read failed; the cache must not keep it. */
   loadError?: string

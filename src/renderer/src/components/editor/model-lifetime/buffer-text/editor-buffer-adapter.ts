@@ -60,7 +60,9 @@ function savedEditorText(
   if (!loaded || loaded.isBinary || loaded.loadError || loaded.csvPreview) {
     return undefined
   }
-  return loaded.content === content ? loaded : { ...loaded, content }
+  return loaded.content === content && !loaded.keepReadFailed
+    ? loaded
+    : { ...loaded, content, keepReadFailed: undefined }
 }
 
 /** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */
@@ -86,12 +88,23 @@ export function updateStaleEditorText(
   return next
 }
 
+function withFailedKeepRead<T extends FileContent | DiffContent>(
+  cache: Record<string, T>,
+  fileId: string
+): Record<string, T> {
+  const loaded = cache[fileId]
+  return loaded ? { ...cache, [fileId]: { ...loaded, keepReadFailed: true } } : cache
+}
+
 /** Keep supplies fresh disk text even for a shared view whose last read failed. */
 export function withKeptEditorText(
   cache: Record<string, FileContent>,
   fileId: string,
-  content: string
+  content: string | undefined
 ): Record<string, FileContent> {
+  if (content === undefined) {
+    return withFailedKeepRead(cache, fileId)
+  }
   const loaded = cache[fileId]
   const entry = savedEditorText(loaded, content) ?? {
     content,
@@ -104,9 +117,12 @@ export function withKeptEditorText(
 export function withDiffDiskText(
   cache: Record<string, DiffContent>,
   fileId: string,
-  content: string,
+  content: string | undefined,
   reason: 'keep' | 'save'
 ): Record<string, DiffContent> {
+  if (content === undefined) {
+    return withFailedKeepRead(cache, fileId)
+  }
   const existing = cache[fileId]
   if (existing?.kind !== 'text') {
     return cache
@@ -115,7 +131,7 @@ export function withDiffDiskText(
     reason === 'keep'
       ? { ...existing, keptDiskText: content }
       : { ...existing, modifiedContent: content, keptDiskText: undefined }
-  return { ...cache, [fileId]: text }
+  return { ...cache, [fileId]: { ...text, keepReadFailed: undefined } }
 }
 
 /** Advance loaded disk text for sibling views after saves so dirty comparisons cannot use stale baselines to clear unsaved edits. */
