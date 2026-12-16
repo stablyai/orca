@@ -103,6 +103,8 @@ export type AgentPickerDraft = {
   prompt?: string
   /** Codex only: the `--profile` this one launch starts with; a host without profile chats opens a terminal. */
   codexProfile?: string
+  /** Account that owned the profile when picked; null names the system default. */
+  codexProfileAccountId?: string | null
 }
 
 export function agentPickerDraft(

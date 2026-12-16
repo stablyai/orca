@@ -18,7 +18,8 @@ import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-st
 import {
   resolveSetupAgentSequenceLaunchCommand,
   SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV,
-  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
+  SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
@@ -44,37 +45,50 @@ export async function assertCodexProfileFileForLaunch(args: {
   const launchHome =
     args.selectedCodexHomePath ??
     (getLocalOrcaCodexHomeEnvKeysToDelete(args.env ?? {}).includes('CODEX_HOME')
-      ? ''
-      : (args.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? ''))
+      ? undefined
+      : (args.env?.CODEX_HOME ?? process.env.CODEX_HOME))
   const checks = new Map<string, string>()
-  for (const codex of command ? codexCommandArgs(command, args.shell) : []) {
-    const profiles = codexProfilesInArgs(codex.args, codex.expanded)
+  for (const codex of command ? codexCommandArgs(command, args.shell, launchHome) : []) {
+    const profiles = codexProfilesInArgs(codex.args)
+    if (!profiles.length) {
+      continue
+    }
     const invalid = profiles.find((profile) => !isCodexProfileName(profile))
     if (invalid !== undefined) {
       throw new Error(codexProfileInvalidMessage(invalid))
     }
     const home = inlineCodexHome(
-      codex.codexHome === undefined ? launchHome : codex.codexHome,
+      codex.codexHome === undefined ? '' : codex.codexHome,
       codex.cwdChanged ? undefined : args.cwd,
       codex.home === undefined ? args.env?.HOME : codex.home
     )
     if (home === null) {
-      continue
+      throw new Error(
+        'Orca cannot verify the Codex profile because the shell determines its home. Set CODEX_HOME to an absolute path or run Codex directly.'
+      )
     }
     for (const profile of profiles) {
       checks.set(join(home, codexProfileFileName(profile)), profile)
     }
   }
+  const sequenced =
+    args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]?.trim() &&
+    args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]?.includes(
+      SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV
+    )
   const recheck: Record<string, string> = {}
   let index = 0
   for (const [file, profile] of checks) {
-    await assertCodexProfileFile(profile, file)
+    // Setup can supply the profile. Only defer to a wrapper that performs the final check.
+    if (!sequenced) {
+      await assertCodexProfileFile(profile, file)
+    }
     const source = await copiedCodexProfileSource(file)
     recheck[`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_${index}`] = file
     recheck[`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_${index}`] = source ?? ''
     index++
   }
-  return index && args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] ? recheck : undefined
+  return index && sequenced ? recheck : undefined
 }
 
 /** The home an inline `CODEX_HOME=` gives Codex, or null when this host cannot know it. */
@@ -90,8 +104,6 @@ function inlineCodexHome(
     }
     value = userHome ? join(userHome, '.codex') : null
   }
-  // shortcut: a home the shell expands, or a Git Bash `/c/...` one, is not checked; check it once
-  // Orca resolves the spawn's shell paths.
   if (value === null || (process.platform === 'win32' && /^[\\/](?![\\/])/.test(value))) {
     return null
   }
@@ -130,9 +142,7 @@ export async function codexProfileLaunchEnv(
     const command = resolveSetupAgentSequenceLaunchCommand(env ?? {}, launchCommand)
     if (
       command &&
-      codexCommandArgs(command, 'posix').some(
-        (codex) => codexProfilesInArgs(codex.args, codex.expanded).length > 0
-      )
+      codexCommandArgs(command, 'posix').some((codex) => codexProfilesInArgs(codex.args).length > 0)
     ) {
       const host = args.agentRunsOnThisHost ? 'WSL' : 'SSH'
       throw new Error(

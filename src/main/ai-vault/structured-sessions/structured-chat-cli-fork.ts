@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { readCodexProfileThreadConfig } from '../../codex/structured/launch/codex-profile-thread-config'
 import {
   agentForksConversations,
   agentForksThroughChat
@@ -184,10 +185,14 @@ export async function prepareStructuredChatCliFork(
     if (!relativePath) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
-    filePath = join(preparedHome ?? getSystemCodexHomePath(), 'sessions', relativePath)
+    const targetHome = preparedHome ?? getSystemCodexHomePath()
+    filePath = join(targetHome, 'sessions', relativePath)
     const preparedFile = await stat(filePath)
     if (!preparedFile.isFile() || preparedFile.size === 0) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
+    }
+    if (profile && isCodexProfileName(profile)) {
+      await readCodexProfileThreadConfig(targetHome, profile, codexHome)
     }
   }
   return {

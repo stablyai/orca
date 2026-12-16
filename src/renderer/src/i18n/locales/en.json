@@ -30126,7 +30126,8 @@
     "surfaceChat": "Chat",
     "surfaceTerminal": "Terminal",
     "codexProfile": "Profile",
-    "codexNoProfile": "No profile"
+    "codexNoProfile": "No profile",
+    "codexProfileAccountChanged": "Choose a profile for the current Codex account or select No profile."
   },
   "automations": {
     "externalManagers": {

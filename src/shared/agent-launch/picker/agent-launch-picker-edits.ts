@@ -27,7 +27,8 @@ export type AgentPickerEdit =
   | { kind: 'arguments'; text: string; model?: string }
   | { kind: 'accept-arguments' }
   | { kind: 'remove-chip'; key: string; model?: string }
-  | { kind: 'codex-profile'; value: string | undefined }
+  | { kind: 'codex-profile'; value: string; accountId: string | null }
+  | { kind: 'codex-profile'; value: undefined }
 
 /** Accept the latest complete buffer once; earlier keystrokes have no semantic receipt. */
 export function acceptAgentPickerArguments(
@@ -147,9 +148,11 @@ export function applyAgentPickerEdit(
   edit: AgentPickerEdit
 ): AgentPickerDraft {
   if (edit.kind === 'codex-profile') {
-    const { codexProfile: _previous, ...rest } = draft
+    const { codexProfile: _previous, codexProfileAccountId: _accountId, ...rest } = draft
     // The surface stays: a launch opens a terminal only where the host has no profile chats.
-    return edit.value ? { ...rest, codexProfile: edit.value } : rest
+    return edit.value === undefined
+      ? rest
+      : { ...rest, codexProfile: edit.value, codexProfileAccountId: edit.accountId }
   }
   if (entry.textGeneration && edit.kind === 'choice') {
     const choices = { ...draft.choices, options: { ...draft.choices.options } }

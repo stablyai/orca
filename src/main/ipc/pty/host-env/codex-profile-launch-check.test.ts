@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  createSequencedSetupAgentCommands,
+  SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV
+} from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import {
   quoteStartupArg,
   type AgentStartupShell
 } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -92,6 +96,14 @@ it.skipIf(process.platform === 'win32')(
         `export CODEX_HOME=${quoteStartupArg(otherHome, 'posix')}; CODEX_HOME=${quoteStartupArg(home, 'posix')} codex --profile work`
       )
     ).rejects.toThrow(/was not found/)
+    await expect(
+      check(
+        `CODEX_HOME=${quoteStartupArg(otherHome, 'posix')}; unset -f CODEX_HOME; codex --profile work`
+      )
+    ).resolves.toBeUndefined()
+    await expect(
+      check(`CODEX_HOME=${quoteStartupArg(otherHome, 'posix')}; codex --profile missing`)
+    ).rejects.toThrow('missing.config.toml')
     await expect(check('codex --profile work')).rejects.toThrow(
       /Codex profile "work" was not found/
     )
@@ -123,7 +135,7 @@ it.skipIf(process.platform === 'win32')(
     await mkdir(join(otherHome, 'rel'))
     await writeFile(join(otherHome, 'rel', 'work.config.toml'), 'model = "m"\n')
     await expect(check('CODEX_HOME=rel codex --profile work')).resolves.toBeUndefined()
-    // A home the shell expands is not checked, but the name still is.
+    // Validate the name before resolving a shell-expanded home.
     await expect(check('CODEX_HOME=$X codex --profile ../bad')).rejects.toThrow(
       /Codex profile "..\/bad" is not a valid profile name/
     )
@@ -136,8 +148,10 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32').each([
   ['HOME=/other CODEX_HOME= codex --profile work', 'missing'],
   ['codex # ignored\ncodex --profile work', 'missing'],
-  ['cd subdir; CODEX_HOME=rel codex --profile work', 'defer'],
-  ['CODEX_HOME=$HOME/.codex codex --profile "$PROFILE"', 'defer'],
+  ['cd subdir; CODEX_HOME=rel codex --profile work', 'unknown'],
+  ['CODEX_HOME=$X codex --profile work', 'unknown'],
+  ['CODEX_HOME=$X codex resume', 'defer'],
+  ['CODEX_HOME=$HOME/.codex codex --profile "$PROFILE"', 'invalid'],
   ["codex --profile '$PROFILE'", 'invalid']
 ])('checks the effective profile in %s', async (launchCommand, expected) => {
   home = await mkdtemp(join(tmpdir(), 'codex-profile-launch-'))
@@ -154,6 +168,10 @@ it.skipIf(process.platform === 'win32').each([
     shell: 'posix',
     cwd: home
   })
+  if (expected === 'unknown') {
+    await expect(check).rejects.toThrow(/cannot verify/)
+    return
+  }
   if (expected === 'defer') {
     await expect(check).resolves.toBeUndefined()
     return
@@ -206,4 +224,29 @@ it.each(['SSH', 'WSL'])('blocks only explicit unverified Codex profiles on %s', 
   ).rejects.toThrow(host)
   await expect(launch('codex -- --profile work')).resolves.toEqual({})
   await expect(launch('codex -p work', {}, true)).resolves.toEqual({})
+})
+
+it('defers a missing profile only to a setup wrapper with a final file check', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'codex-profile-setup-'))
+  home = root
+  const sequence = createSequencedSetupAgentCommands({
+    runnerScriptPath: join(root, 'setup.sh'),
+    startupCommand: 'codex --profile work',
+    platform: 'posix',
+    nonce: 'check'
+  })
+  const check = (env: Record<string, string> | undefined) =>
+    assertCodexProfileFileForLaunch({
+      launchCommand: sequence.startupCommand,
+      env,
+      selectedCodexHomePath: root,
+      shell: 'posix',
+      cwd: root
+    })
+  await expect(check(sequence.startupEnv)).resolves.toMatchObject({
+    [`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_0`]: join(root, 'work.config.toml')
+  })
+  await expect(check({ ORCA_SEQUENCED_STARTUP_COMMAND: 'codex --profile work' })).rejects.toThrow(
+    /was not found/
+  )
 })

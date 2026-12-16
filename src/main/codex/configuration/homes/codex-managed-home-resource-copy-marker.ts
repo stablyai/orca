@@ -38,7 +38,7 @@ function sameFile(a: BigIntStats, b: BigIntStats): boolean {
   return a.isFile() && b.isFile() && a.ino !== 0n && a.ino === b.ino && a.dev === b.dev
 }
 
-export async function isMirroredProfile(file: string): Promise<boolean> {
+export async function isMirroredProfile(file: string, target?: BigIntStats): Promise<boolean> {
   const marker = await lstat(profileMarker(file), { bigint: true }).catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
@@ -47,7 +47,7 @@ export async function isMirroredProfile(file: string): Promise<boolean> {
       return null
     }
   )
-  return marker !== null && sameFile(marker, await lstat(file, { bigint: true }))
+  return marker !== null && sameFile(marker, target ?? (await lstat(file, { bigint: true })))
 }
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
