@@ -1,5 +1,6 @@
 import { ScrollView, Text, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { MobileNativeChatSheetLinks } from '../message-actions/MobileNativeChatSheetLinks'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -30,20 +31,22 @@ export function MobileNativeChatSubagentSheet({
   const styles = useThemedStyles(stylesSheet)
   const prose = useNativeChatProseText(fontScale)
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
-      <SheetHeader title={title} subtitle={subtitle || undefined} onClose={onClose} />
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        {text && markdown ? (
-          <MobileNativeChatMarkdown {...prose} content={text} tone="reply" rangeSelectable />
-        ) : text ? (
-          <Text selectable style={styles.text}>
-            {text}
-          </Text>
-        ) : null}
-        {facts ? <Text style={styles.facts}>{facts}</Text> : null}
-        <View style={styles.end} />
-      </ScrollView>
-    </BottomDrawer>
+    <MobileNativeChatSheetLinks>
+      <BottomDrawer visible={visible} onClose={onClose}>
+        <SheetHeader title={title} subtitle={subtitle || undefined} onClose={onClose} />
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+          {text && markdown ? (
+            <MobileNativeChatMarkdown {...prose} content={text} tone="reply" rangeSelectable />
+          ) : text ? (
+            <Text selectable style={styles.text}>
+              {text}
+            </Text>
+          ) : null}
+          {facts ? <Text style={styles.facts}>{facts}</Text> : null}
+          <View style={styles.end} />
+        </ScrollView>
+      </BottomDrawer>
+    </MobileNativeChatSheetLinks>
   )
 }
 

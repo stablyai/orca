@@ -349,6 +349,7 @@ export function MobileNativeChatToolLine({
           exitCode={call?.exitCode}
           command={commandDetail}
           output={subagent ? subagent.answer : sheetOutput.text}
+          outputLoading={sheetOutput.loading}
           openFile={openFile}
           copyOutputLabel={subagent ? t('chat.toolSheet.copyAnswer', 'Copy answer') : undefined}
         >

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { MobileNativeChatSheetLinks } from '../message-actions/MobileNativeChatSheetLinks'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { Check, Copy } from 'lucide-react-native'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
@@ -25,6 +26,7 @@ export function MobileNativeChatToolLineSheet({
   exitCode,
   command,
   output,
+  outputLoading = false,
   openFile,
   copyOutputLabel,
   children
@@ -38,6 +40,8 @@ export function MobileNativeChatToolLineSheet({
   exitCode: number | undefined
   command: string | null
   output: string | null
+  /** Copy waits while the whole output is still being read. */
+  outputLoading?: boolean
   openFile?: () => void
   /** "Copy output" by default; a subagent's sheet copies its answer. */
   copyOutputLabel?: string
@@ -99,54 +103,57 @@ export function MobileNativeChatToolLineSheet({
     )
   }
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
-      <SheetHeader title={title} subtitle={subtitle} onClose={onClose} />
-      {children}
-      {openFile ? (
-        <View style={styles.actions}>
-          <View style={styles.action}>
-            <SheetPrimaryButton
-              label={t('chat.toolSheet.openFile', 'Open file')}
-              onPress={() => {
-                onClose()
-                openFile()
-              }}
-            />
+    <MobileNativeChatSheetLinks>
+      <BottomDrawer visible={visible} onClose={onClose}>
+        <SheetHeader title={title} subtitle={subtitle} onClose={onClose} />
+        {children}
+        {openFile ? (
+          <View style={styles.actions}>
+            <View style={styles.action}>
+              <SheetPrimaryButton
+                label={t('chat.toolSheet.openFile', 'Open file')}
+                onPress={() => {
+                  onClose()
+                  openFile()
+                }}
+              />
+            </View>
           </View>
-        </View>
-      ) : command || output ? (
-        <View style={styles.actions}>
-          {command ? (
-            <View style={styles.action}>
-              <SheetSecondaryButton
-                icon={copied === 'command' ? Check : Copy}
-                iconColor={copied === 'command' ? colors.statusGreen : undefined}
-                label={
-                  copied === 'command'
-                    ? t('common.copied', 'Copied')
-                    : t('chat.toolSheet.copyCommand', 'Copy command')
-                }
-                onPress={() => copy('command', command)}
-              />
-            </View>
-          ) : null}
-          {output ? (
-            <View style={styles.action}>
-              <SheetSecondaryButton
-                icon={copied === 'output' ? Check : Copy}
-                iconColor={copied === 'output' ? colors.statusGreen : undefined}
-                label={
-                  copied === 'output'
-                    ? t('common.copied', 'Copied')
-                    : (copyOutputLabel ?? t('chat.toolSheet.copyOutput', 'Copy output'))
-                }
-                onPress={() => copy('output', output)}
-              />
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-    </BottomDrawer>
+        ) : command || output ? (
+          <View style={styles.actions}>
+            {command ? (
+              <View style={styles.action}>
+                <SheetSecondaryButton
+                  icon={copied === 'command' ? Check : Copy}
+                  iconColor={copied === 'command' ? colors.statusGreen : undefined}
+                  label={
+                    copied === 'command'
+                      ? t('common.copied', 'Copied')
+                      : t('chat.toolSheet.copyCommand', 'Copy command')
+                  }
+                  onPress={() => copy('command', command)}
+                />
+              </View>
+            ) : null}
+            {output ? (
+              <View style={styles.action}>
+                <SheetSecondaryButton
+                  icon={copied === 'output' ? Check : Copy}
+                  iconColor={copied === 'output' ? colors.statusGreen : undefined}
+                  label={
+                    copied === 'output'
+                      ? t('common.copied', 'Copied')
+                      : (copyOutputLabel ?? t('chat.toolSheet.copyOutput', 'Copy output'))
+                  }
+                  busy={outputLoading}
+                  onPress={() => copy('output', output)}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </BottomDrawer>
+    </MobileNativeChatSheetLinks>
   )
 }
 

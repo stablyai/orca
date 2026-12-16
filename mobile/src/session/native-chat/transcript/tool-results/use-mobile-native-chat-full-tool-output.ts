@@ -14,6 +14,8 @@ export type MobileNativeChatFullToolOutput = {
   text: string | null
   /** Set when even the host's reply was cut, so the sheet can say how much it shows. */
   partial: { shown: string; total: string } | null
+  /** The whole output is still on its way; until then `text` is the clipped head. */
+  loading: boolean
 }
 
 /** A step's whole output once its sheet opens: the transcript keeps only a clipped head of long ones. */
@@ -22,37 +24,44 @@ export function useMobileNativeChatFullToolOutput(
   open: boolean
 ): MobileNativeChatFullToolOutput {
   const source = useContext(MobileNativeChatItemSourceContext)
-  const [full, setFull] = useState<{
+  const [read, setRead] = useState<{
     body: NativeChatToolResultBlock
-    output: MobileNativeChatFullToolOutput
+    full: { text: string; partial: MobileNativeChatFullToolOutput['partial'] } | null
   } | null>(null)
   const itemId = body?.fullOutputItemId
+  const wanted =
+    open &&
+    body !== undefined &&
+    itemId !== undefined &&
+    source !== null &&
+    isNativeChatToolOutputClipped(body, { expanded: false, fullLoaded: false })
   useEffect(() => {
-    if (
-      !open ||
-      !body ||
-      itemId === undefined ||
-      source === null ||
-      !isNativeChatToolOutputClipped(body, { expanded: false, fullLoaded: false })
-    ) {
+    if (!wanted || !body || itemId === undefined || source === null) {
       return
     }
     let current = true
+    const settle = (full: NonNullable<typeof read>['full']): void => {
+      if (current) {
+        setRead({ body, full })
+      }
+    }
     readMobileNativeChatItem(source, itemId)
       .then((item) => {
         const payload = item?.itemId === itemId ? nativeChatToolFullPayload(item.body) : null
-        if (current && payload) {
-          setFull({
-            body,
-            output: { text: payload.head, partial: nativeChatToolOutputPartialSizes(payload) }
-          })
-        }
+        settle(
+          payload
+            ? { text: payload.head, partial: nativeChatToolOutputPartialSizes(payload) }
+            : null
+        )
       })
       // The clipped head stays shown; the sheet still says the rest exists.
-      .catch(() => {})
+      .catch(() => settle(null))
     return () => {
       current = false
     }
-  }, [open, body, itemId, source])
-  return full && full.body === body ? full.output : { text: body?.output ?? null, partial: null }
+  }, [wanted, body, itemId, source])
+  const held = read?.body === body ? read : null
+  return held?.full
+    ? { ...held.full, loading: false }
+    : { text: body?.output ?? null, partial: null, loading: wanted && held === null }
 }
