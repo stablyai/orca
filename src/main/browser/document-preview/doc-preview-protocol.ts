@@ -42,17 +42,22 @@ export function isDocPreviewSession(candidate: Electron.Session): boolean {
 
 // Block outbound requests that could exfiltrate grant-readable files.
 // DNS prefetch bypasses these hooks; the guest renderer disables it.
-const DOC_PREVIEW_CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "frame-src 'self'",
-  "object-src 'none'"
-  // Electron 43 ignores WebRTC CSP; installDocPreviewGuestPolicy enforces IP handling.
-].join('; ')
+function docPreviewContentSecurityPolicy(embeddedImagesOnly: boolean): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    embeddedImagesOnly ? 'img-src data:' : "img-src 'self' data:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "object-src 'none'"
+    // Electron 43 ignores WebRTC CSP; installDocPreviewGuestPolicy enforces IP handling.
+  ].join('; ')
+}
+
+const DOC_PREVIEW_CONTENT_SECURITY_POLICY = docPreviewContentSecurityPolicy(false)
+const VISUAL_PREVIEW_CONTENT_SECURITY_POLICY = docPreviewContentSecurityPolicy(true)
 
 function notFound(message: string): Response {
   return new Response(message, {
@@ -126,6 +131,16 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     return new Response(body, {
       headers: { ...headers, 'Content-Length': String(outcome.html.size) }
     })
+  }
+  if (relativePath === grant.entryRelativePath && outcome.contentType.startsWith('text/html')) {
+    const { nativeChatVisualPreviewResponse } = await import('./doc-preview-visual')
+    const visual = await nativeChatVisualPreviewResponse(grant, outcome.bytes, request.signal, {
+      ...headers,
+      'Content-Security-Policy': VISUAL_PREVIEW_CONTENT_SECURITY_POLICY
+    })
+    if (visual) {
+      return visual
+    }
   }
   const bytes = outcome.bytes
   const body =

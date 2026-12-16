@@ -1,4 +1,5 @@
 import {
+  noteBrowserGuestIdleDiscard,
   setBrowserGuestSemanticVisibility,
   readBrowserGuestDiscardAdmission
 } from '../../browser/guest-lifecycle/manager/registration/browser-guest-discard-protection'
@@ -45,9 +46,14 @@ export function registerBrowserGuestDiscardHandlers(): void {
     const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
     if (guest?.id === report.webContentsId) {
       if (
-        scheduler.report(report, event.sender.id, (request) =>
+        scheduler.report(report, event.sender.id, (request) => {
+          // A cached frame veto can refuse the request in the renderer before reservation.
+          const current = browserManager.getAuthorizedGuest(request.browserPageId, event.sender.id)
+          if (current?.id === request.webContentsId) {
+            noteBrowserGuestIdleDiscard(current)
+          }
           event.sender.send('browser:guest-idle-discard-due', request)
-        )
+        })
       ) {
         setBrowserGuestSemanticVisibility(guest, report.visible)
       }
@@ -134,13 +140,18 @@ export function registerBrowserGuestDiscardHandlers(): void {
           return false
         }
         const { browserPageId, policyToken, webContentsId } = args
+        const admitIdle = (): boolean => {
+          const protection = readBrowserGuestDiscardAdmission(guest, true)
+          noteBrowserGuestIdleDiscard(guest, protection)
+          return protection.protection === 'discardable'
+        }
         const admitted = (): boolean =>
           !event.sender.isDestroyed() &&
           browserManager.getAuthorizedGuest(browserPageId, event.sender.id) === guest &&
           (!policyToken ||
             (policyToken.rendererId === event.sender.id &&
               scheduler.admit(browserPageId, guest.id, policyToken) &&
-              readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable')) &&
+              admitIdle())) &&
           !browserManager.isGuestMemoryProtected(browserPageId)
         committed =
           admitted() &&

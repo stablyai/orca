@@ -105,10 +105,16 @@ export class TelegramHostService {
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            await this.clients
+            const sent = await this.clients
               .get(cred.telegramBotId)
               ?.sendMessage(d)
-              .catch(() => undefined)
+              .then(
+                () => true,
+                () => false
+              )
+            if (!sent) {
+              d.unsent?.()
+            }
           }
         } catch (error) {
           const msg = redactTelegramTokenFromText(

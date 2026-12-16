@@ -16,7 +16,7 @@
 //     your team, installed, blocked, running;
 //   - what a plugin adds, can reach or does, and plugin policy — consent and
 //     capability copy, code-running contribution types, auto-update, the
-//     development-folder rules, the alpha notice. Swapping any of these for
+//     development-folder rules. Swapping any of these for
 //     reassuring text is the attack;
 //   - failure and trust-event copy. Every `*Failed`, crash, stale or
 //     "changed while you were here" string stays protected, so the boundary is
@@ -75,6 +75,8 @@ const TRANSLATABLE_PLUGIN_CHROME = new Set([
   'auto.components.settings.PluginManager.shownOf',
   'auto.components.settings.PluginManager.sources',
   'auto.components.settings.PluginManager.updatesTitle',
+  'auto.components.settings.PluginManager.results',
+  'auto.components.settings.PluginManager.allPlugins',
   'auto.components.settings.PluginFilterPopover.catalog',
   'auto.components.settings.PluginFilterPopover.catalogLabel',
   'auto.components.settings.PluginFilterPopover.clear',

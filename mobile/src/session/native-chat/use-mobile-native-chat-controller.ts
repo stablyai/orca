@@ -255,6 +255,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     showNativeChat,
     showNativeChatRef,
     nativeChatAgent: activeChatResolution?.agent ?? null,
+    nativeChatPreWorkAgent:
+      activeChatStructured && inputSendable && !args.botChat && placedChatPending.length === 0
+        ? structuredNativeChat.preWorkAgent
+        : null,
     nativeChatSessionLive: activeChatResolution?.sessionLive === true,
     chatDraftKey,
     setChatComposerText,
