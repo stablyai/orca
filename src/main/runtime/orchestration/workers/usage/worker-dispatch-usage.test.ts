@@ -85,6 +85,9 @@ describe('worker Dispatch usage', () => {
     dispatch('term_e', 12, 10, { agent: 'claude' })
     const flakyStart = NOW - 12 * MINUTE
     let flaked = false
+    // A follow-up to this one is admitted while its usage is being read.
+    const raced = dispatch('term_f', 8, 7, { agent: 'claude' })
+    const racedStart = NOW - 8 * MINUTE
 
     const inputs: AutomationUsageInput[] = []
     const client = (provider: 'claude' | 'codex') => ({
@@ -94,6 +97,9 @@ describe('worker Dispatch usage', () => {
           flaked = true
           throw new Error('usage scan failed')
         }
+        if (input.startedAt === racedStart) {
+          dispatch('term_f', 6, 5, null, raced)
+        }
         return known(provider, 60_000)
       }
     })
@@ -101,9 +107,9 @@ describe('worker Dispatch usage', () => {
     await recordSettledWorkerUsage(db, clients, NOW)
     await recordSettledWorkerUsage(db, clients, NOW)
 
-    // Only the first Dispatch, the reuse start and the retried one had a session to themselves.
+    // Read: the first Dispatch, the reuse start, the retried one (twice) and the raced one.
     expect(inputs.filter((input) => input.startedAt === flakyStart)).toHaveLength(2)
-    expect(inputs).toHaveLength(4)
+    expect(inputs).toHaveLength(5)
     const byAgent = new Map(
       summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW })).map((entry) => [
         entry.agent,
@@ -113,7 +119,8 @@ describe('worker Dispatch usage', () => {
     expect(byAgent.get('claude')).toMatchObject({
       first: { runs: 2, cacheReadTokens: 120_000 },
       resumed: { runs: 0 },
-      unknownRuns: 3
+      // The three that shared a session, the raced one and its follow-up.
+      unknownRuns: 5
     })
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })
