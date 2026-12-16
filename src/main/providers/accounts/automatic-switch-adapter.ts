@@ -63,9 +63,9 @@ export function provenManagedSwitchCooldown(
   now: number,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
   sourceKey: () => string
-): { sourceKey: string | undefined; resetAt: number } {
+): { sourceKey: string | undefined; resetAt: number; guessed: boolean } {
   if (onward) {
-    return { sourceKey: undefined, resetAt: 0 }
+    return { sourceKey: undefined, resetAt: 0, guessed: false }
   }
   const proven = affected.filter(isProvenChargeCut)
   const resetSource = proven.length > 0 ? proven : affected
@@ -77,7 +77,9 @@ export function provenManagedSwitchCooldown(
         : allSystem
           ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
           : sourceKey(),
-    resetAt: Math.max(0, ...resetSource.map((e) => cutResetAt(e.cut, now)))
+    resetAt: Math.max(0, ...resetSource.map((e) => cutResetAt(e.cut, now))),
+    // Why: judged on the cuts that set resetAt, so an excluded cut's reset cannot unmark a guess.
+    guessed: resetSource.every((e) => e.cut.resetsAt === undefined)
   }
 }
 

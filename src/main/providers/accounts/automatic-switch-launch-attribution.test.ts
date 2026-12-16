@@ -44,7 +44,12 @@ import { agyCooldownKey } from '../../antigravity/agy-quota-group'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { agyCutAccount } from './automatic-antigravity-quota-cuts'
-import type { AutomaticAccountSwitchCut, AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import {
+  provenManagedSwitchCooldown,
+  type AutomaticAccountSwitchCut,
+  type AutomaticSwitchAdapter
+} from './automatic-switch-adapter'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../shared/settings/account-fallback-cooldowns'
 import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
 
 const NOW = 1_800_000_000_000
@@ -667,5 +672,63 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       [HOST_SYSTEM_DEFAULT_USAGE_IDS.codex]: NOW + HOUR,
       'acct-b': NOW + HOUR
     })
+  })
+
+  it('marks a guessed source cooldown as a guess, but not one a provider reset set', async () => {
+    const accounts: CodexManagedAccount[] = ['acct-a', 'acct-b'].map((id) => ({
+      id,
+      email: `${id}@example.test`,
+      managedHomePath: id === 'acct-a' ? CODEX_HOME_A.path : CODEX_HOME_B.path,
+      createdAt: NOW,
+      updatedAt: NOW,
+      lastAuthenticatedAt: NOW
+    }))
+    let state: AutomaticAccountSwitchSettings = { automaticAccountSwitching: true }
+    const deps = {
+      settings: () => state,
+      saveState: (patch: AccountSwitchStatePatch) => {
+        state = { ...state, ...patch }
+      }
+    }
+    const cutOf = (accountId: string, resetsAt?: number): AutomaticAccountSwitchCut => ({
+      id: `chat-${accountId}`,
+      home: accountId === 'acct-a' ? CODEX_HOME_A : CODEX_HOME_B,
+      sourceProof: { kind: 'managed', accountId },
+      launchedAccountId: accountId,
+      cut: {
+        turnItemId: accountId,
+        chain: 0,
+        fence: 1,
+        ...(resetsAt === undefined ? {} : { resetsAt }),
+        turnEndedAt: NOW + 1_000
+      }
+    })
+    // No switch follows this write, so the guess must carry its mark from here.
+    await recordManagedSourceCooldowns(
+      'codex',
+      [cutOf('acct-a'), cutOf('acct-b', NOW + HOUR)],
+      0,
+      NOW + 2_000,
+      accounts,
+      () => true,
+      deps
+    )
+    const guess = NOW + 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS
+    expect(state.accountCooldowns?.codex).toEqual({ 'acct-a': guess, 'acct-b': NOW + HOUR })
+    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': guess })
+
+    // A legacy cut's reset does not set the deadline, so it cannot unmark the managed cut's guess.
+    const legacy: AutomaticAccountSwitchCut = { ...cutOf('acct-b', NOW + HOUR) }
+    legacy.sourceProof = { kind: 'legacy' }
+    expect(
+      provenManagedSwitchCooldown(
+        'codex',
+        [cutOf('acct-a'), legacy],
+        false,
+        NOW + 2_000,
+        cutCooldownResetAt,
+        () => 'acct-a'
+      )
+    ).toEqual({ sourceKey: 'acct-a', resetAt: guess, guessed: true })
   })
 })

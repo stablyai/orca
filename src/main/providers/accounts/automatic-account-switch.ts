@@ -236,7 +236,7 @@ export async function switchAccountAfterLimit(
     if ('reason' in next) {
       return reasonResult(next.reason)
     }
-    const { sourceKey, resetAt } = provenManagedSwitchCooldown(
+    const { sourceKey, resetAt, guessed } = provenManagedSwitchCooldown(
       provider,
       affected,
       onward,
@@ -258,7 +258,7 @@ export async function switchAccountAfterLimit(
         () => current() && deps.now() < deadlineAt,
         superseded,
         // No cut named a reset, so the cooldown is a guess that fresher evidence of room may end.
-        !onward && affected.every((e) => e.cut.resetsAt === undefined)
+        guessed
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

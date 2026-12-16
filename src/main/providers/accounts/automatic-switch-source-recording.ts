@@ -20,6 +20,7 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
+import { nextFallbackCooldownMarks } from '../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -87,6 +88,8 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
 ): Promise<T> {
   const existing = deps.settings().accountCooldowns?.[provider]
   const updates: Record<string, number> = {}
+  // Accounts a current cut named a provider reset for; their deadlines are never guesses.
+  const provided = new Set<string>()
   const skippedHomes = new Map<string, boolean>()
   for (const entry of cuts) {
     if (
@@ -110,14 +113,18 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     if (!key) {
       continue
     }
+    if (entry.cut.resetsAt !== undefined) {
+      provided.add(key)
+    }
     const until = cutCooldownResetAt(entry.cut, now)
     if (Number.isFinite(until) && until > Math.max(now, existing?.[key] ?? 0, updates[key] ?? 0)) {
       updates[key] = until
     }
   }
   if (Object.keys(updates).length > 0) {
+    const before = deps.settings()
     const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      deps.settings(),
+      before,
       provider,
       undefined,
       0,
@@ -125,7 +132,21 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
       now,
       updates
     )
-    deps.saveState({ accountCooldowns })
+    // Why: a guessed deadline carries its mark from the write that sets it, so room or a
+    // successful turn can end it even when no switch commits after this.
+    let marks: Pick<AccountSwitchStatePatch, 'accountFallbackCooldowns'> = before
+    for (const [key, until] of Object.entries(updates)) {
+      marks = {
+        accountFallbackCooldowns: nextFallbackCooldownMarks(
+          marks,
+          provider,
+          accountCooldowns?.[provider],
+          key,
+          provided.has(key) ? undefined : until
+        )
+      }
+    }
+    deps.saveState({ accountCooldowns, ...marks })
   }
   return deps.settings()
 }
