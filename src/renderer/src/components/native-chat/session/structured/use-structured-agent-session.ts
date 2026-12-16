@@ -154,7 +154,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     state,
     contextFloor,
-    enabled: providerVisible
+    enabled: providerVisible && args.readRailOutline !== false
   })
 
   const agentName = structuredAgentLabel(agent)
