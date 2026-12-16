@@ -61,5 +61,5 @@ export function agentCliUpdateCommand(
   if (!link || !(plan.runnable || command.startsWith('npm '))) {
     return command
   }
-  return `PATH="${dirname(link).replace(/["$`\\]/g, '\\$&')}:$PATH" ${command}`
+  return `PATH=${quotePosixShellUnlessPlain(dirname(link))}:"$PATH" ${command}`
 }

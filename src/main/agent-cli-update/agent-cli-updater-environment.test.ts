@@ -34,12 +34,12 @@ describe('agentCliUpdaterEnvironment', () => {
 })
 
 describe("the command shown for a CLI behind the user's own link", () => {
-  const cli = { command: 'omp', packageManagerLink: '/opt/a "$b"/bin/omp' }
+  const cli = { command: 'omp', packageManagerLink: '/opt/a "$b"!/bin/omp' }
   it.each([
-    [{ runnable: true, args: ['update'] }, 'PATH="/opt/a \\"\\$b\\"/bin:$PATH" omp update'],
+    [{ runnable: true, args: ['update'] }, `PATH='/opt/a "$b"!/bin':"$PATH" omp update`],
     [
       { runnable: false, command: 'npm install -g omp@latest' },
-      'PATH="/opt/a \\"\\$b\\"/bin:$PATH" npm install -g omp@latest'
+      `PATH='/opt/a "$b"!/bin':"$PATH" npm install -g omp@latest`
     ],
     [{ runnable: false, command: 'https://example.com' }, 'https://example.com']
   ] as const)('%j', (plan, command) => {
@@ -49,7 +49,7 @@ describe("the command shown for a CLI behind the user's own link", () => {
   it('quotes a link name the shell would split', () => {
     const named = { command: 'omp', packageManagerLink: '/opt/bin/omp; x' }
     expect(agentCliUpdateCommand(named, { runnable: true, args: ['update'] })).toBe(
-      `PATH="/opt/bin:$PATH" 'omp; x' update`
+      `PATH=/opt/bin:"$PATH" 'omp; x' update`
     )
   })
 })

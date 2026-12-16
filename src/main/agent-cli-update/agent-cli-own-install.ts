@@ -55,9 +55,10 @@ async function installedFile(program: string): Promise<string | null> {
   return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
 }
 
-const NODE_MODULES = /[/\\]node_modules[/\\]/
-// A link inside a package folder or Homebrew's or Nix's store belongs to what is installed there.
-const INSIDE_AN_INSTALL = /[/\\](?:node_modules|Cellar|Caskroom|(?:nix|gnu)[/\\]store)[/\\]/
+// Where npm and bun keep global packages, from the bin folder they link commands into.
+const GLOBAL_PACKAGES = ['../lib/node_modules', '../install/global/node_modules']
+// A Homebrew keg or Nix package can hold an npm prefix of its own, which npm doesn't update.
+const PACKAGED_PREFIX = /[/\\](?:Cellar|Caskroom|(?:nix|gnu)[/\\]store)[/\\]/
 
 // Named by its real folder, so a linked folder (Homebrew's opt/) can't hide where the target is.
 async function linkTarget(link: string): Promise<string> {
@@ -67,9 +68,16 @@ async function linkTarget(link: string): Promise<string> {
   return join(await realpath(dirname(target)), basename(target))
 }
 
+function isPackageManagerLink(link: string, realPath: string): boolean {
+  return (
+    !PACKAGED_PREFIX.test(link) &&
+    GLOBAL_PACKAGES.some((dir) => isPathInsideOrEqual(join(dirname(link), dir), realPath))
+  )
+}
+
 // ~/.local/bin/omp -> <prefix>/bin/omp -> the installed file: the last link is npm's or bun's own.
 async function packageManagerLink(program: string, realPath: string): Promise<string | undefined> {
-  if (!NODE_MODULES.test(realPath)) {
+  if (!/[/\\]node_modules[/\\]/.test(realPath)) {
     return undefined
   }
   try {
@@ -77,7 +85,7 @@ async function packageManagerLink(program: string, realPath: string): Promise<st
     for (let hops = 0; hops < 8; hops++) {
       const target = await linkTarget(link)
       if (target === realPath) {
-        return link !== program && !INSIDE_AN_INSTALL.test(link) ? link : undefined
+        return link !== program && isPackageManagerLink(link, realPath) ? link : undefined
       }
       link = target
     }
