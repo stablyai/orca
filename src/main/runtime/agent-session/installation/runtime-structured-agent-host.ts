@@ -198,6 +198,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
       requireStore: () => this.requireStore(),
       onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change),
+      ptyAddedVersion: this.terminalIdentity.ptyAddedVersion,
       terminalRuntime: {
         ptysById: this.ptysById,
         ptyController: () => this.ptyController,

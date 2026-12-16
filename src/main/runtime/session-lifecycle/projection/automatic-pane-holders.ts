@@ -6,6 +6,7 @@ import type {
 
 export type AutomaticPaneHolderSnapshot = {
   target: string | null
+  ptyAddedVersion?: number
   ptyIds: Set<string>
   paneKeyByPty: Map<string, string>
   sessionByPty: Map<string, string | null>
@@ -51,10 +52,12 @@ export async function scanAutomaticPaneHolders(
   panes: readonly AutomaticSwitchTerminalPane[]
   snapshot: AutomaticPaneHolderSnapshot
 }> {
+  const ptyAddedVersion = terminal.ptyAddedVersion?.()
   const ptyIds = new Set(terminal.ptyIds?.())
   const panes = await terminal.panes()
   const snapshot: AutomaticPaneHolderSnapshot = {
     target,
+    ptyAddedVersion,
     ptyIds,
     paneKeyByPty: new Map(),
     sessionByPty: new Map(),
@@ -78,7 +81,7 @@ export function classifySnapshotShared(
   terminal: AutomaticSwitchTerminalAdapter,
   pane: AutomaticSwitchTerminalPane,
   target: string | null
-): 'shared' | 'unique' | 'rescan' {
+): 'shared' | 'unique' | 'rescan' | 'census' {
   const sessionId = pane.session?.id
   if (!sessionId) {
     return 'unique'
@@ -106,17 +109,25 @@ export function classifySnapshotShared(
   ) {
     return 'rescan'
   }
-  for (const id of terminal.ptyIds()) {
-    if (!snapshot.ptyIds.has(id)) {
-      return 'rescan'
-    }
-  }
   for (const key of terminal.sessionRowPaneKeys(sessionId)) {
     if (key !== pane.paneKey) {
       return 'rescan'
     }
   }
-  return 'unique'
+  const added = terminal.ptyAddedVersion?.()
+  return added === undefined ? 'census' : added === snapshot.ptyAddedVersion ? 'unique' : 'rescan'
+}
+
+function hasUnseenPty(
+  snapshot: AutomaticPaneHolderSnapshot,
+  terminal: AutomaticSwitchTerminalAdapter
+): boolean {
+  for (const id of terminal.ptyIds?.() ?? []) {
+    if (!snapshot.ptyIds.has(id)) {
+      return true
+    }
+  }
+  return false
 }
 
 export function noteHolderSnapshotRestarted(
@@ -124,12 +135,16 @@ export function noteHolderSnapshotRestarted(
   previousPtyId: string,
   nextPtyId: string,
   paneKey: string,
-  sessionId: string | null
+  sessionId: string | null,
+  addedVersion?: number
 ): void {
   if (!snapshot) {
     return
   }
   const hadPrevious = snapshot.sessionByPty.has(previousPtyId)
+  if (snapshot.ptyAddedVersion !== undefined && addedVersion === snapshot.ptyAddedVersion + 1) {
+    snapshot.ptyAddedVersion = addedVersion
+  }
   snapshot.ptyIds.delete(previousPtyId)
   snapshot.ptyIds.add(nextPtyId)
   snapshot.sessionByPty.delete(previousPtyId)
@@ -163,6 +178,7 @@ export class AutomaticPaneHolderStore {
     AutomaticSwitchProvider,
     { target: string | null; promise: ReturnType<typeof scanAutomaticPaneHolders> }
   >()
+  private readonly censuses = new WeakMap<AutomaticPaneHolderSnapshot, Promise<boolean>>()
   private activeScans = 0
   private readonly exitedDuringScan = new Set<string>()
 
@@ -192,14 +208,16 @@ export class AutomaticPaneHolderStore {
     previousPtyId: string,
     nextPtyId: string,
     paneKey: string,
-    sessionId: string | null
+    sessionId: string | null,
+    addedVersion?: number
   ): void {
     noteHolderSnapshotRestarted(
       this.byProvider.get(provider),
       previousPtyId,
       nextPtyId,
       paneKey,
-      sessionId
+      sessionId,
+      addedVersion
     )
   }
 
@@ -250,11 +268,43 @@ export class AutomaticPaneHolderStore {
     if (!sessionId) {
       return false
     }
-    const verdict = classifySnapshotShared(this.byProvider.get(provider), terminal, pane, target)
-    if (verdict !== 'rescan') {
+    const current = this.byProvider.get(provider)
+    const verdict = classifySnapshotShared(current, terminal, pane, target)
+    if (verdict === 'shared' || verdict === 'unique') {
       return verdict === 'shared'
+    }
+    if (verdict === 'census' && current) {
+      let census = this.censuses.get(current)
+      if (!census) {
+        census = Promise.resolve().then(() => {
+          this.censuses.delete(current)
+          return hasUnseenPty(current, terminal)
+        })
+        this.censuses.set(current, census)
+      }
+      if (!(await census) && this.byProvider.get(provider) === current) {
+        return false
+      }
     }
     const { snapshot } = await this.scan(provider, terminal, target)
     return (snapshot.holders.get(sessionId) ?? 0) > 1
+  }
+
+  canStop(
+    provider: AutomaticSwitchProvider,
+    terminal: AutomaticSwitchTerminalAdapter,
+    pane: AutomaticSwitchTerminalPane,
+    target: string | null
+  ): boolean {
+    if (!pane.session || !terminal.ptyIds || !terminal.sessionRowPaneKeys) {
+      return true
+    }
+    const snapshot = this.byProvider.get(provider)
+    const verdict = classifySnapshotShared(snapshot, terminal, pane, target)
+    // The admission census cannot authorize a stop across the restart's asynchronous preparation.
+    return (
+      verdict === 'unique' ||
+      (verdict === 'census' && !!snapshot && !hasUnseenPty(snapshot, terminal))
+    )
   }
 }

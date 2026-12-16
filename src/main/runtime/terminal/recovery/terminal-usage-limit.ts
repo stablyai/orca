@@ -82,7 +82,7 @@ export class TerminalUsageLimit {
       this.pendingOnwardByPane.delete(change.paneKey)
     }
     if (!isTurnEnd && !isRestored) {
-      return
+      return this.waiting.observe(change)
     }
     const row = this.deps.readHookRow(change.paneKey)
     const eligibleRow =

@@ -8,10 +8,14 @@ import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
+import { isAgentPaneIdlePhase } from '../../session-lifecycle/projection/automatic-pane-move'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import type {
-  TerminalLimitSwitchOutcome,
-  TerminalUsageLimitDeps
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { scopeProvider } from './terminal-limit-eligibility'
+import {
+  isTerminalPaneCurrent,
+  type TerminalLimitSwitchOutcome,
+  type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
@@ -70,6 +74,41 @@ export function retryAfterTerminalWarm(
   void warm?.then((ready) => ready === true && retry?.()).catch(() => undefined)
 }
 
+export function matchesTerminalStop(
+  stop: WaitingStop,
+  row: AgentStatusIpcPayload | null
+): row is AgentStatusIpcPayload {
+  return (
+    !!row &&
+    !row.structuredHost &&
+    !row.providerSessionOnly &&
+    row.agentType === stop.row.agentType &&
+    row.providerSession?.id === stop.row.providerSession?.id &&
+    terminalRowTurnEndedAt(row) === stop.entry.turnEndedAt
+  )
+}
+
+export function syncTerminalStopObservation(
+  stop: WaitingStop,
+  deps: TerminalUsageLimitDeps,
+  phase: AgentPhase
+): boolean {
+  const row = deps.readHookRow(stop.row.paneKey)
+  const terminal = deps.adapters().get(scopeProvider(stop.scope))?.terminal
+  const { pane, entry } = stop
+  if (
+    !isAgentPaneIdlePhase(phase) ||
+    !matchesTerminalStop(stop, row) ||
+    !terminal?.resumes ||
+    !pane ||
+    !isTerminalPaneCurrent(deps, terminal, pane, row.stateStartedAt, true)
+  ) {
+    return false
+  }
+  entry.stateStartedAt = Math.max(entry.stateStartedAt, row.stateStartedAt)
+  return true
+}
+
 export function bindTerminalAttemptPane(
   queue: TerminalWaitingQueue,
   stop: WaitingStop | undefined,
@@ -79,7 +118,13 @@ export function bindTerminalAttemptPane(
   if (!stop) {
     return true
   }
-  if (stop.pane && !isCurrent(stop.pane)) {
+  if (
+    stop.pane &&
+    (stop.pane.pty.ptyId !== pane.pty.ptyId ||
+      stop.pane.pty.incarnationId !== pane.pty.incarnationId ||
+      stop.pane.session?.id !== pane.session?.id ||
+      !isCurrent(stop.pane))
+  ) {
     queue.remove(stop)
     return false
   }

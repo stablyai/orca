@@ -1,4 +1,5 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { KeyedDeadlines } from '../../../../shared/collections/keyed-deadlines'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type {
@@ -16,7 +17,8 @@ import {
 } from './terminal-limit-eligibility'
 import {
   settleTerminalOutcomeKey,
-  terminalRowTurnEndedAt,
+  matchesTerminalStop,
+  syncTerminalStopObservation,
   type TerminalOutcomeEntry
 } from './terminal-outcome-tracking'
 import type { TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
@@ -44,8 +46,7 @@ export type WaitingStop = {
 }
 
 const setTimer = (run: () => void, delay: number) => {
-  const timer = setTimeout(run, delay)
-  timer.unref?.()
+  const timer = setTimeout(run, delay).unref()
   return { cancel: () => clearTimeout(timer) }
 }
 
@@ -108,7 +109,7 @@ export class TerminalWaitingQueue {
 
   bindPane(stop: WaitingStop, pane: WaitingStop['pane']): void {
     if (pane && !stop.pane) {
-      stop.pane = pane
+      stop.pane = { ...pane, pty: { ...pane.pty } }
       this.ptys.set(pane.pty.ptyId, stop)
     }
   }
@@ -151,16 +152,20 @@ export class TerminalWaitingQueue {
     }
   }
 
+  observe(change: AgentPaneChange): void {
+    const stop = change.kind === 'observed' ? this.panes.get(change.paneKey) : undefined
+    if (
+      change.kind === 'observed' &&
+      stop?.entry.waiting &&
+      !syncTerminalStopObservation(stop, this.deps, change.phase)
+    ) {
+      this.sync(change.paneKey, null)
+    }
+  }
+
   sync(paneKey: string, row: AgentStatusIpcPayload | null): void {
     const stop = this.panes.get(paneKey)
-    if (!stop) {
-      return
-    }
-    if (
-      !row ||
-      terminalRowTurnEndedAt(row) !== stop.entry.turnEndedAt ||
-      row.providerSession?.id !== stop.row.providerSession?.id
-    ) {
+    if (stop && !matchesTerminalStop(stop, row)) {
       stop.entry.superseded = true
       this.remove(stop)
     }

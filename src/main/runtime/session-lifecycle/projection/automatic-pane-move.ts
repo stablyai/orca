@@ -156,7 +156,9 @@ export class AutomaticPaneMover {
           const result = await awaitWithinDeadline(check, deadline, now)
           return result.ok && result.value
         },
-        canMoveNow
+        () =>
+          canMoveNow() &&
+          (account !== target || this.holders.canStop(provider, terminal, pane, target))
       )
       if (!result.ok || result.keptOldAccount) {
         return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
@@ -173,7 +175,8 @@ export class AutomaticPaneMover {
         pane.pty.ptyId,
         result.ptyId,
         pane.paneKey,
-        pane.session?.id ?? null
+        pane.session?.id ?? null,
+        terminal.ptyAddedVersion?.(result.ptyId)
       )
       return { moved: true, ptyId: result.ptyId, followupAccepted: result.followupAccepted }
     } catch (error) {

@@ -132,6 +132,7 @@ function harness(count: number, warm?: () => Promise<boolean>, now = () => NOW, 
   const account = (i: number) => adapter.terminal!.paneAccount(panes[i])
   return {
     stop,
+    rows,
     slowFirst,
     restarted,
     switchAccount,
@@ -205,22 +206,34 @@ const blocked: AutomaticSwitchAdapter['switch'] = async ({ cuts: [cut] }) => ({
   reasons: [{ cut, reason: 'all-cooling-down' }]
 })
 
-it('keeps the stopped turn through an exact reset and drops retired PTYs', async () => {
+it('resumes an observed same turn through reset while dropping changed or retired stops', async () => {
   vi.useFakeTimers({ now: NOW })
-  const h = harness(3, undefined, Date.now, true)
+  const h = harness(4, undefined, Date.now, true)
   h.switchAccount.mockImplementation(blocked)
   const reset = NOW + 1000
   h.cooldowns.a = reset
-  const outcomes = await Promise.all([
-    h.stop(0, undefined, true, false, reset),
-    h.stop(1, undefined, true, false, reset)
-  ])
-  expect(outcomes).toEqual(
-    Array.from({ length: 2 }, () => ({
+  for (let i = 0; i < 4; i++) {
+    expect(await h.stop(i, undefined, true, false, reset)).toMatchObject({
       outcome: 'unmoved',
       reasonText: expect.any(String)
-    }))
-  )
+    })
+  }
+  for (const paneKey of ['t:0', 't:2', 't:3']) {
+    const row = h.rows.get(paneKey)!
+    const stateStartedAt = row.stateStartedAt + 1
+    h.rows.set(paneKey, {
+      ...row,
+      stateStartedAt,
+      ...(paneKey === 't:2' && { providerSession: { key: 'session_id', id: 'changed' } }),
+      ...(paneKey === 't:3' && { mainAgent: { ...row.mainAgent!, stateStartedAt } })
+    })
+    h.trigger.observe({ kind: 'observed', paneKey, phase: 'done', at: NOW + 1, workspace: null })
+    if (paneKey !== 't:0') {
+      expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toEqual({
+        outcome: 'superseded'
+      })
+    }
+  }
   h.trigger.notePtyExited('pty-1')
   h.slowFirst.resolve()
   await vi.advanceTimersByTimeAsync(999)
