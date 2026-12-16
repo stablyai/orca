@@ -1,6 +1,7 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
+import { preserveSnapshotSelection } from '../../input/selection/terminal-snapshot-selection'
 import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import {
   POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
@@ -100,6 +101,11 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
       started: false
     }
     session.hiddenOutputSnapshotScrollRestore = scrollRestore
+    const isCurrentRestore = (): boolean =>
+      scrollRestore.valid &&
+      !session.disposed &&
+      session.transport.getPtyId() === scrollRestore.ptyId &&
+      session.hiddenOutputRestoreGeneration === scrollRestore.generation
     const colsBeforeReplay = session.pane.terminal.cols
     const rowsBeforeReplay = session.pane.terminal.rows
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
@@ -107,12 +113,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
-          if (
-            !scrollRestore.valid ||
-            session.disposed ||
-            session.transport.getPtyId() !== scrollRestore.ptyId ||
-            session.hiddenOutputRestoreGeneration !== scrollRestore.generation
-          ) {
+          if (!isCurrentRestore()) {
             return
           }
           scrollRestore.started = true
@@ -161,6 +162,13 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           // Why: an imageless success is not proof the pane is empty; normal replay clears screen and scrollback.
           const snapshotCarriesNoImage =
             snapshot.alternateScreen !== true && snapshot.data === '' && !snapshot.scrollbackAnsi
+          const restoreSelection =
+            !snapshotCarriesNoImage &&
+            !snapshot.alternateScreen &&
+            snapshot.cols === colsBeforeReplay &&
+            snapshot.rows === rowsBeforeReplay
+              ? preserveSnapshotSelection(session.pane.terminal)
+              : undefined
           if (snapshotCarriesNoImage) {
             // An imageless result still follows a byte gap; ground its pen with the live profile because no repaint resets it.
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
@@ -206,6 +214,9 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
+          if (isCurrentRestore()) {
+            restoreSelection?.()
+          }
           if (session.deps.isVisibleRef.current) {
             presentPaneViewport(session.pane)
             recordTerminalFreezeBreadcrumb('stale-pixel-restore-present', {
@@ -214,17 +225,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           }
         },
         {
-          shouldRestore: () =>
-            scrollRestore.valid &&
-            !session.disposed &&
-            session.transport.getPtyId() === scrollRestore.ptyId &&
-            session.hiddenOutputRestoreGeneration === scrollRestore.generation,
+          shouldRestore: isCurrentRestore,
           afterRestore: async () => {
-            const isCurrentRestore = (): boolean =>
-              scrollRestore.valid &&
-              !session.disposed &&
-              session.transport.getPtyId() === scrollRestore.ptyId &&
-              session.hiddenOutputRestoreGeneration === scrollRestore.generation
             if (!isCurrentRestore()) {
               return
             }
