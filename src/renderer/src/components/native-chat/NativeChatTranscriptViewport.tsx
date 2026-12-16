@@ -100,11 +100,12 @@ export function NativeChatTranscriptViewport({
               {children}
             </NativeChatTranscriptScrollContext.Provider>
             {extendBehindDock ? (
-              // Sticks under the dock over the masked end, inside the end padding (no extra scroll).
+              // Sticks under the dock over the masked end, inside the end padding (no extra scroll), above
+              // raised transcript content; the masked scroller is its own stacking context.
               <div
                 aria-hidden
                 {...{ [NATIVE_CHAT_DOCK_SHIELD_ATTR]: '' }}
-                className="pointer-events-auto sticky bottom-0 -mt-[var(--native-chat-viewport-bottom-inset,0px)] h-[var(--native-chat-viewport-bottom-inset,0px)]"
+                className="pointer-events-auto sticky bottom-0 z-10 -mt-[var(--native-chat-viewport-bottom-inset,0px)] h-[var(--native-chat-viewport-bottom-inset,0px)]"
               />
             ) : null}
           </div>
