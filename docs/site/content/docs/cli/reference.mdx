@@ -87,16 +87,16 @@ fish loads a completions file only for the command it is named after, so on Linu
 
 The fish file keeps the script from when you wrote it, so write it again after you update Orca.
 
-On an [SSH host](/docs/ssh), Orca's terminals put `orca-ide` on `PATH` only after your startup files run, and some systems reset `PATH` in them, such as `/etc/profile` on Debian, Alpine, and openSUSE. There, load the script by its full path. bash, in `~/.bashrc`:
+On an [SSH host](/docs/ssh), Orca's terminals put the CLI on `PATH` only after your startup files run, and some systems reset `PATH` in them, such as `/etc/profile` on Debian, Alpine, and openSUSE. There, load the script by its full path. bash, in `~/.bashrc`:
 
 ```bash
-if [ -n "${ORCA_CLI_BIN_DIR:-}" ]; then eval "$("$ORCA_CLI_BIN_DIR/orca-ide" completion bash)"; fi
+if [ -n "${ORCA_CLI_BIN_DIR:-}" ]; then eval "$("$ORCA_CLI_BIN_DIR/orca" completion bash)"; fi
 ```
 
 zsh, in `~/.zshrc` after `compinit`:
 
 ```bash
-if [ -n "${ORCA_CLI_BIN_DIR:-}" ]; then eval "$("$ORCA_CLI_BIN_DIR/orca-ide" completion zsh)"; fi
+if [ -n "${ORCA_CLI_BIN_DIR:-}" ]; then eval "$("$ORCA_CLI_BIN_DIR/orca" completion zsh)"; fi
 ```
 
 bash 3.2, the version macOS ships, also offers file names where Orca expects none and lists candidates without descriptions. In PowerShell before 7.7, including Windows PowerShell 5.1, a Tab that offers nothing adds an entry to `$Error`.

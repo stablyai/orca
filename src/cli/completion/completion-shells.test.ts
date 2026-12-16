@@ -34,4 +34,21 @@ describe('renderCompletionScript', () => {
   it('powershell does not complete orca for another command name', () => {
     expect(renderCompletionScript('powershell', 'orca-ide')).not.toMatch(/'orca(\.cmd|\.exe)?'/)
   })
+
+  // cmd.exe would parse the words being typed again.
+  it('powershell never passes the typed words to a batch file', () => {
+    expect(renderCompletionScript('powershell', 'orca')).toContain(
+      "Where-Object { $_.Source -notmatch '\\.(cmd|bat)$' }"
+    )
+  })
+
+  it('fish completes only the process the cursor is in', () => {
+    const tokenCalls = renderCompletionScript('fish', 'orca').match(
+      /commandline --[^);]*?--cut-at-cursor/g
+    )
+    expect(tokenCalls?.filter((call) => !call.includes('--current-token'))).toEqual([
+      'commandline --current-process --tokens-expanded --cut-at-cursor',
+      'commandline --current-process --tokenize --cut-at-cursor'
+    ])
+  })
 })

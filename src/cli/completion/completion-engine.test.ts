@@ -16,7 +16,9 @@ describe('completeCommandLine', () => {
     [['help', 'worktree', 'li'], ['list']],
     [['--vers'], ['--version']],
     [['worktree', '--vers'], []],
-    [['worktree', 'list', '--help', '--'], []]
+    [['worktree', 'list', '--help', '--'], []],
+    [['--help=false', 'worktree', 'li'], ['list']],
+    [['--help=false', '--help', 'worktree', 'li'], []]
   ])('completes %j', (words, expected) => {
     expect(offered(words)).toEqual(expected)
   })

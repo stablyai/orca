@@ -1,7 +1,19 @@
-import { effectiveAllowedFlags, isBooleanFlag, matches, specForPathPrefix } from '../arguments/args'
+import {
+  effectiveAllowedFlags,
+  isBooleanFlag,
+  LOCAL_COMMAND_FLAGS,
+  matches,
+  specForPathPrefix
+} from '../arguments/args'
 import { specPaths, type CommandSpec } from '../discovery/command-spec'
 import { formatCommandFlagHelp } from '../discovery/help'
-import { CLI_GLOBAL_FLAGS, findCliCommandIndex } from '../../shared/cli/cli-argument-boundary'
+import {
+  CLI_GLOBAL_FLAGS,
+  findCliCommandIndex,
+  isCliSwitchValueOn
+} from '../../shared/cli/cli-argument-boundary'
+
+const GLOBAL_SWITCHES = new Set(LOCAL_COMMAND_FLAGS)
 
 export type CompletionCandidate = { value: string; description: string }
 
@@ -43,7 +55,16 @@ function walkCompletedWords(specs: readonly CommandSpec[], allWords: readonly st
     const assignment = word.slice(2)
     const equalsIndex = assignment.indexOf('=')
     const flag = equalsIndex === -1 ? assignment : assignment.slice(0, equalsIndex)
-    usedFlags.add(flag)
+    // As in parseArgs, `--help=false` turns a global switch off and a later `--help` turns it back on.
+    if (
+      equalsIndex !== -1 &&
+      GLOBAL_SWITCHES.has(flag) &&
+      !isCliSwitchValueOn(assignment.slice(equalsIndex + 1))
+    ) {
+      usedFlags.delete(flag)
+    } else {
+      usedFlags.add(flag)
+    }
     if (
       equalsIndex !== -1 ||
       isBooleanFlag(flag, specForPathPrefix(specs, commandPath)) ||

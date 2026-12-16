@@ -178,7 +178,7 @@ function fishScript(name: string, fn: string): string {
   return `# fish completion for ${name}
 function ${fn}
     # fish 4 deprecates --tokenize in favor of --tokens-expanded, which fish 3 lacks.
-    set -l tokens (commandline --tokens-expanded --cut-at-cursor 2>/dev/null; or commandline --tokenize --cut-at-cursor)
+    set -l tokens (commandline --current-process --tokens-expanded --cut-at-cursor 2>/dev/null; or commandline --current-process --tokenize --cut-at-cursor)
     set -l current (string replace -r '^["\\']' '' -- (commandline --current-token --cut-at-cursor))
     set -l cli ${name}${
       name === 'orca'
@@ -231,11 +231,12 @@ function powershellScript(name: string, fn: string): string {
         $words += if ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $element.Value } else { $element.Extent.Text }
     }
     $words += $wordToComplete.Trim([char[]]@("'", '"'))
-    $cli = Get-Command -Name '${name}' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    # cmd.exe parses a batch file's arguments again, so the words being typed are passed only to a native executable.
+    $cli = Get-Command -Name '${base}' -CommandType Application -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source -notmatch '\\.(cmd|bat)$' } | Select-Object -First 1
     if (-not $cli) { return }
-    # Older PowerShell, and batch files on Windows, drop empty native arguments unless quoted.
-    $legacy = $PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy' -or
-        ($PSNativeCommandArgumentPassing -eq 'Windows' -and $cli.Source -match '\\.(cmd|bat)$')
+    # Older PowerShell drops empty native arguments unless quoted.
+    $legacy = $PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy'
     if ($legacy) { $words = @($words | ForEach-Object { if ($_ -eq '') { '""' } else { $_ } }) }
     $encoding = [Console]::OutputEncoding
     try {
