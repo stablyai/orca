@@ -115,8 +115,11 @@ export class FakeLarkServer {
 
   async close(): Promise<void> {
     this.wss.clients.forEach((client) => client.terminate())
-    await new Promise<void>((r) => this.wss.close(() => r()))
-    await new Promise<void>((r) => this.server.close(() => r()))
+    this.server.closeAllConnections?.()
+    await Promise.all([
+      new Promise<void>((r) => this.wss.close(() => r())),
+      new Promise<void>((r) => this.server.close(() => r()))
+    ])
   }
 
   waitForClient(appId: string, timeoutMs = 5_000): Promise<void> {
@@ -143,11 +146,7 @@ export class FakeLarkServer {
     const socket = this.socketsByApp.get(appId)
     if (socket) {
       this.socketsByApp.delete(appId)
-      if (code === 1006) {
-        socket.terminate()
-      } else {
-        socket.close(code)
-      }
+      void (code === 1006 ? socket.terminate() : socket.close(code))
     }
   }
 

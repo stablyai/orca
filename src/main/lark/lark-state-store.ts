@@ -6,7 +6,6 @@ import {
   pairKey,
   readSnapshotFile,
   serializeSnapshot,
-  withThreadHandled,
   writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
@@ -166,33 +165,32 @@ export class LarkStateStore {
     botId: string
     now?: number
   }): void {
-    const now = input.now ?? Date.now()
-    const key = pairKey(input.appId, input.threadId)
+    const { now = Date.now(), ...fields } = input
+    const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)
     this.threads.set(key, {
       ...existing,
-      ...input,
+      ...fields,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
-    capForApp(this.threads, input.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    capForApp(this.threads, fields.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
     this.schedulePersist()
   }
 
   recordThreadHandled(
     appId: string,
     threadId: string,
-    messageId: string,
-    createTime?: string,
+    createTime: string | undefined,
     now = Date.now()
   ): void {
     const key = pairKey(appId, threadId)
     const existing = this.threads.get(key)
-    const updated = existing && withThreadHandled(existing, messageId, createTime, now)
-    if (updated) {
-      this.threads.set(key, updated)
-      this.schedulePersist()
+    if (!existing || !createTime) {
+      return
     }
+    this.threads.set(key, { ...existing, updatedAt: now, lastHandledCreateTime: createTime })
+    this.schedulePersist()
   }
 
   findThread(

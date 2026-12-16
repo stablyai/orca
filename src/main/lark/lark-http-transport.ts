@@ -24,12 +24,6 @@ const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
 
-export type LarkRequestOptions = {
-  signal?: AbortSignal
-  timeoutMs?: number
-  maxRateLimitRetries?: number
-}
-
 export type LarkApiErrorRecord = {
   at: number
   path: string
@@ -165,7 +159,7 @@ export class LarkHttpTransport {
     method: string,
     path: string,
     body?: unknown,
-    options?: LarkRequestOptions
+    options?: { maxRateLimitRetries?: number }
   ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
@@ -177,8 +171,8 @@ export class LarkHttpTransport {
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response), options)
-    }, options)
+      return this.request(path, init, (response) => this.readJsonResponse(path, response))
+    }, options?.maxRateLimitRetries)
   }
 
   authedMultipart(path: string, form: FormData): Promise<LarkRawRecord> {
@@ -238,12 +232,10 @@ export class LarkHttpTransport {
 
   private async executeWithAuthRetry<T>(
     work: (token: string) => Promise<T>,
-    options?: { signal?: AbortSignal; maxRateLimitRetries?: number }
+    maxRateLimitRetries: number = this.maxRateLimitRetries
   ): Promise<T> {
-    const maxRateLimitRetries = options?.maxRateLimitRetries ?? this.maxRateLimitRetries
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
-      options?.signal?.throwIfAborted()
       try {
         return await work(await this.getTenantAccessToken())
       } catch (error) {

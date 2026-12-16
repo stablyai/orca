@@ -97,7 +97,7 @@ export class LarkBridge {
     this.unwatch?.()
     this.unwatch = null
     this.turns.clear()
-    clearLarkTopicState(this.deps.stateStore)
+    clearLarkTopicState()
     this.drainer.stop()
   }
 
@@ -110,7 +110,7 @@ export class LarkBridge {
         }
       }
     })
-    clearLarkTopicState(this.deps.stateStore, appId)
+    clearLarkTopicState(appId)
     this.drainer.clearApp(appId)
   }
 

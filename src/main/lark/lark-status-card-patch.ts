@@ -294,6 +294,6 @@ export async function settleTurnEndStatusCard(params: {
         }
       : {})
   })
-    .then((sentId) => recordLarkSentReply(stateStore, turn.appId, sentId, markdown))
+    .then((sentId) => recordLarkSentReply(sentId, markdown))
     .catch((error: unknown) => console.warn('[lark-bridge] direct turn-end delivery failed', error))
 }

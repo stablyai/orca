@@ -8,7 +8,6 @@ import {
   LarkHttpTransport,
   type LarkApiErrorRecord,
   type LarkRawRecord,
-  type LarkRequestOptions,
   type LarkRestClientOptions
 } from './lark-http-transport'
 import { probeLarkAccess } from './lark-probe-error'
@@ -41,7 +40,6 @@ export type LarkListedMessage = {
   createTime?: string
   deleted?: boolean
   senderId?: string
-  senderIdType?: string
   senderType?: string
   bodyContent?: string
   mentions?: LarkMessageMention[]
@@ -172,15 +170,14 @@ export class LarkRestClient {
     await this.transport.authedJson('DELETE', `/open-apis/im/v1/messages/${enc(messageId)}`)
   }
 
-  async listMessages(
-    input: {
-      containerId: string
-      containerIdType?: 'chat' | 'thread'
-      sortType?: 'ByCreateTimeAsc' | 'ByCreateTimeDesc'
-      pageSize?: number
-      pageToken?: string
-    } & LarkRequestOptions
-  ): Promise<PageResult<LarkListedMessage>> {
+  async listMessages(input: {
+    containerId: string
+    containerIdType?: 'chat' | 'thread'
+    sortType?: 'ByCreateTimeAsc' | 'ByCreateTimeDesc'
+    pageSize?: number
+    pageToken?: string
+    maxRateLimitRetries?: number
+  }): Promise<PageResult<LarkListedMessage>> {
     const q = pageQuery(
       {
         container_id_type: input.containerIdType ?? 'chat',
@@ -213,7 +210,6 @@ export class LarkRestClient {
         createTime: asLarkString(rec.create_time),
         ...(rec.deleted === true ? { deleted: true } : {}),
         senderId: asLarkString(sender?.id),
-        senderIdType: asLarkString(sender?.id_type),
         senderType: asLarkString(sender?.sender_type),
         bodyContent: asLarkString(asLarkRecord(rec.body)?.content),
         ...(mentions.length > 0 ? { mentions } : {})
@@ -280,7 +276,7 @@ export class LarkRestClient {
 
   async listChatMembers(
     chatId: string,
-    options: { pageSize?: number; pageToken?: string } & LarkRequestOptions = {}
+    options: { pageSize?: number; pageToken?: string; maxRateLimitRetries?: number } = {}
   ): Promise<PageResult<LarkChatMember>> {
     const q = pageQuery(
       { member_id_type: 'open_id', page_size: String(options.pageSize ?? 100) },

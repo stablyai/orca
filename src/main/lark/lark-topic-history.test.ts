@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -581,7 +581,7 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     expect(fake.turns[1]!.asker?.context).toEqual([{ kind: 'bot', text: 'Step 2 complete' }])
   })
 
-  it('handles a bare @mention in a topic without starting an empty turn', async () => {
+  it('handles bare @mentions in a topic and at top level without starting an empty turn', async () => {
     const threadMessages: Record<string, Record<string, unknown>[]> = {
       omt_bare: [
         historyTextMsg({
@@ -603,8 +603,9 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
         })
       ]
     }
-    const { fake, push } = await createHarness({ threadMessages })
+    const { server, fake, push } = await createHarness({ threadMessages })
 
+    // 1) Bare @mention inside a topic answers from the topic context.
     await push(APP_SCOUT, {
       id: 'om_bare_mention',
       threadId: 'omt_bare',
@@ -613,17 +614,31 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
       text: '@_user_1'
     })
     await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
-    const turn = fake.turns[0]!
-    expect(turn.prompt).toBe('@Scout')
-    expect(turn.asker?.text).toBe('@Scout')
-    expect(turn.asker?.note).toContain('Respond to the topic context above')
-    expect(turn.asker?.context).toEqual([
+    const topicTurn = fake.turns[0]!
+    expect(topicTurn.prompt).toBe('@Scout')
+    expect(topicTurn.asker?.text).toBe('@Scout')
+    expect(topicTurn.asker?.note).toContain('Respond to the topic context above')
+    expect(topicTurn.asker?.context).toEqual([
       { kind: 'earlier', userId: 'ou_member_sam', name: 'Sam', text: 'Should we bump Node to 22?' }
     ])
-    expect(connectorMessageShownText(connectorAskerPrompt('lark', turn.asker!).text)).toBe('@Scout')
+    expect(connectorMessageShownText(connectorAskerPrompt('lark', topicTurn.asker!).text)).toBe(
+      '@Scout'
+    )
+
+    // 2) Bare @mention at the top level of a group (no thread_id) also avoids an empty turn and skips history reads.
+    const callsBefore = server.listMessagesRequests.length
+    await push(APP_SCOUT, { id: 'om_bare_top', createTime: '1700000022000', text: '@_user_1' })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+    const topTurn = fake.turns[1]!
+    expect(topTurn.prompt).toBe('@Scout')
+    expect(topTurn.asker?.text).toBe('@Scout')
+    expect(topTurn.asker?.note).toContain('Reply briefly and ask how you can help.')
+    expect(topTurn.asker?.note).not.toContain('in this topic')
+    expect(topTurn.asker?.context).toEqual([])
+    expect(server.listMessagesRequests).toHaveLength(callsBefore)
   })
 
-  it('still replies when history read fails (permission, 429 rate limit, or timeout) and logs each failure kind once', async () => {
+  it('still replies when history read fails (permission, 429 rate limit, or timeout) and logs once per failure streak', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { fake, scoutCfg, push } = await createHarness({
       groupMsgMissing: true,
@@ -662,14 +677,9 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     })
     await vi.waitFor(() => expect(fake.turns).toHaveLength(4))
     expect(fake.turns[3]!.prompt).toBe('after timeout')
-    const failureReasons = warnSpy.mock.calls
-      .filter(([msg]) => String(msg).includes('topic history read failed'))
-      .map(([, details]) =>
-        typeof details === 'object' && details !== null && 'reason' in details
-          ? details.reason
-          : undefined
-      )
-    expect(failureReasons).toEqual(['permission', 'rate_limit', 'timeout'])
+    expect(
+      warnSpy.mock.calls.filter(([msg]) => String(msg).includes('topic history read failed'))
+    ).toHaveLength(1)
   })
 
   it('persists watermark across restart, handles old v1 state with root+19 cap, and leaves DMs/non-topic group messages unchanged', async () => {
@@ -765,6 +775,7 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     expect(h1.server.listMessagesRequests).toHaveLength(2)
 
     await h1.stateStore.flush()
+    expect(readFileSync(stateFile, 'utf8')).not.toContain('"now":')
     h1.service.stop()
 
     oldHistory.push(

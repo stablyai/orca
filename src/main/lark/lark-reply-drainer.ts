@@ -250,7 +250,7 @@ export class LarkReplyDrainer {
         updateStatusCard,
         statusCardMessageId: claimed?.messageId
       })
-      recordLarkSentReply(this.deps.stateStore, appId, sentId, markdown)
+      recordLarkSentReply(sentId, markdown)
     } finally {
       claimed?.release()
     }
@@ -298,7 +298,7 @@ export class LarkReplyDrainer {
       replyInThreadDisabled,
       uuid: localTurnReplyDeliveryId(externalId, event.turnId, event.at, markdown)
     })
-      .then((sentId) => recordLarkSentReply(stateStore, appId, sentId, markdown))
+      .then((sentId) => recordLarkSentReply(sentId, markdown))
       .catch((error: unknown) =>
         console.warn('[lark-bridge] direct turn-end delivery failed', error)
       )
