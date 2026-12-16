@@ -36,7 +36,6 @@ export function createOpenFileAction(
     const scratch: OpenFileApplyScratch = {
       editorItemFileId: file.filePath,
       editorItemTargetGroupId: options?.targetGroupId,
-      editorItemSplit: undefined,
       editorItemIsPreview: false,
       refused: false
     }

@@ -85,6 +85,24 @@ export function pendingTabGroupId(tabId: string): string | undefined {
   return ask?.kind === 'open' ? ask.groupId : undefined
 }
 
+/** A group a pending open in this workspace asked the layout owner to create (not yet live). */
+export function pendingNewGroupId(
+  worktreeId: string,
+  liveGroupIds: ReadonlySet<string>
+): string | undefined {
+  for (const entry of pending.values()) {
+    if (
+      entry.worktreeId === worktreeId &&
+      entry.ask.kind === 'open' &&
+      entry.ask.groupId &&
+      !liveGroupIds.has(entry.ask.groupId)
+    ) {
+      return entry.ask.groupId
+    }
+  }
+  return undefined
+}
+
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */
 export function isTabClosePending(tabId: string): boolean {
   return pending.get(tabId)?.ask.kind === 'close'

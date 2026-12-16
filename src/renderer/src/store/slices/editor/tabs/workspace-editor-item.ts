@@ -80,11 +80,7 @@ export function openWorkspaceEditorItem(
       ...(file?.worktreeId === worktreeId
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
-      ...(split
-        ? { split: selection === 'none' ? { ...split, activate: false } : split }
-        : resolvedGroupId
-          ? { targetGroupId: resolvedGroupId }
-          : {}),
+      ...(split ? { split } : resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
       ...(selection === 'none' ? { activate: false } : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })

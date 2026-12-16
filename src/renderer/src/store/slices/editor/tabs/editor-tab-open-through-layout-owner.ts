@@ -8,7 +8,8 @@ import {
 } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
   beginPendingTab,
-  isPendingTab
+  isPendingTab,
+  pendingNewGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { contentTabOpenPlacement } from '../../tabs/content-tab-open-placement'
@@ -94,7 +95,12 @@ export function openEditorTabThroughLayoutOwner(
   const splitPlacement = open.split
     ? contentTabOpenPlacement(state, worktreeId, tabId, { split: open.split })
     : null
-  const groupId = splitPlacement?.groupId ?? placementGroupId(state, worktreeId, open.groupId)
+  const groupId = splitPlacement
+    ? (pendingNewGroupId(
+        worktreeId,
+        new Set((state.groupsByWorktree[worktreeId] ?? []).map((group) => group.id))
+      ) ?? splitPlacement.groupId)
+    : placementGroupId(state, worktreeId, open.groupId)
   const split = splitPlacement?.split
     ? { split: splitPlacement.split }
     : groupId
