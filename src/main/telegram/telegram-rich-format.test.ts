@@ -171,6 +171,150 @@ describe('telegram-rich-format centralized routing policy', () => {
       useRich: false,
       reason: 'exceeds_depth_limit'
     })
+
+    const overflowRow = '| A | B |\n| --- | --- |\n| 1 | 2 | EXTRA |'
+    expect(evaluateTelegramRichMessage(overflowRow)).toEqual({
+      useRich: false,
+      reason: 'table_row_overflow'
+    })
+    expect(buildTelegramRichMessage(overflowRow)).toBeNull()
+  })
+
+  it('stops table rows at block-start lines without swallowing headings, quotes, lists, or fences', () => {
+    const md = [
+      '| Key | Value |',
+      '| --- | --- |',
+      '| a | 1 |',
+      '# Result | important | KEEP',
+      '> Quoted | x | y',
+      '- Bullet | p | q',
+      '```txt',
+      'code | m | n',
+      '```'
+    ].join('\n')
+
+    const rich = buildTelegramRichMessage(md)
+    expect(rich?.blocks).toEqual([
+      {
+        type: 'table',
+        is_bordered: true,
+        is_striped: true,
+        cells: [
+          [
+            { text: 'Key', is_header: true, align: 'left', valign: 'middle' },
+            { text: 'Value', is_header: true, align: 'left', valign: 'middle' }
+          ],
+          [
+            { text: 'a', align: 'left', valign: 'middle' },
+            { text: '1', align: 'left', valign: 'middle' }
+          ]
+        ]
+      },
+      { type: 'heading', size: 1, text: 'Result | important | KEEP' },
+      { type: 'blockquote', blocks: [{ type: 'paragraph', text: 'Quoted | x | y' }] },
+      { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'Bullet | p | q' }] }] },
+      { type: 'pre', text: 'code | m | n', language: 'txt' }
+    ])
+  })
+
+  it('keeps indented continuation lines and blank-line nested children inside their list item', () => {
+    const md = [
+      '| H1 | H2 |',
+      '| --- | --- |',
+      '| v1 | v2 |',
+      '',
+      '- parent',
+      '  continued',
+      '  - nested',
+      '- sibling',
+      '',
+      '- with gap',
+      '',
+      '  - gap child',
+      '',
+      '  ```ts',
+      '  const x = 1',
+      '  ```',
+      '',
+      'Top level after list.'
+    ].join('\n')
+
+    const rich = buildTelegramRichMessage(md)
+    expect(rich?.blocks.slice(1)).toEqual([
+      {
+        type: 'list',
+        items: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'parent\ncontinued' },
+              { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'nested' }] }] }
+            ]
+          },
+          { blocks: [{ type: 'paragraph', text: 'sibling' }] }
+        ]
+      },
+      {
+        type: 'list',
+        items: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'with gap' },
+              { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'gap child' }] }] },
+              { type: 'pre', text: 'const x = 1', language: 'ts' }
+            ]
+          }
+        ]
+      },
+      { type: 'paragraph', text: 'Top level after list.' }
+    ])
+  })
+
+  it('preserves nested emphasis and handles large repeated emphasis whose raw Markdown exceeds 32 KB', () => {
+    const nested = buildTelegramRichMessage(
+      '| K | V |\n| --- | --- |\n| a | **bold _italic_ ~~strike~~** and *one* *two* (*three*) |'
+    )
+    expect(nested?.blocks[0]).toMatchObject({
+      type: 'table',
+      cells: [
+        [
+          { text: 'K', is_header: true },
+          { text: 'V', is_header: true }
+        ],
+        [
+          { text: 'a' },
+          {
+            text: [
+              {
+                type: 'bold',
+                text: [
+                  'bold ',
+                  { type: 'italic', text: 'italic' },
+                  ' ',
+                  { type: 'strikethrough', text: 'strike' }
+                ]
+              },
+              ' and ',
+              { type: 'italic', text: 'one' },
+              ' ',
+              { type: 'italic', text: 'two' },
+              ' (',
+              { type: 'italic', text: 'three' },
+              ')'
+            ]
+          }
+        ]
+      ]
+    })
+
+    // 8,000 repeated `**x** ` tokens = 48,009 raw Markdown chars, 16,005 rendered text chars (<= 32,768).
+    const repeated = `# Digest\n\n${'**x** '.repeat(8000)}`
+    expect(repeated.length).toBeGreaterThan(TELEGRAM_RICH_MAX_CHARS)
+    const decision = evaluateTelegramRichMessage(repeated)
+    expect(decision.useRich).toBe(true)
+    if (decision.useRich) {
+      expect(decision.reason).toBe('long_structured_reply')
+      expect(decision.stats.textChars).toBeLessThanOrEqual(TELEGRAM_RICH_MAX_CHARS)
+    }
   })
 
   it('handles escaped pipes, nested inline code/links, unsafe schemes, lists, headings, and dividers', () => {

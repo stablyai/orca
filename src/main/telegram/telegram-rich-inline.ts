@@ -7,17 +7,23 @@ const SAFE_LINK_PROTOCOL = /^(?:https?:|tg:)/i
 const PLACEHOLDER_RE = /\uE000([CL])(\d+)\uE001/g
 const MAX_INLINE_PARSE_DEPTH = 12
 
-// Ordered patterns; each matches a single inline emphasis token without nested quantifiers.
-const BOLD_ITALIC_RE = /\*\*\*(?=[^\s*])([^*\n]+?)(?<=\S)\*\*\*/
-const BOLD_RE = /\*\*(?=[^\s*])((?:(?!\*\*).)+?)(?<=\S)\*\*/
-const STRIKE_RE = /~~(?=\S)((?:(?!~~).)+?)(?<=\S)~~/
-const ITALIC_STAR_RE = /(^|[\s(])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s).,!?:;])/
-const ITALIC_UNDER_RE = /(^|[\s(])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s).,!?:;])/
+// Global patterns scanned with cached next-match positions so unmatched tokens stay O(n).
+const EMPHASIS_PATTERNS: readonly {
+  re: RegExp
+  kind: 'bold_italic' | 'bold' | 'strike' | 'italic'
+  hasPrefix: boolean
+}[] = [
+  { re: /\*\*\*(?=[^\s*])([^*\n]+?)(?<=\S)\*\*\*/g, kind: 'bold_italic', hasPrefix: false },
+  { re: /\*\*(?=[^\s*])((?:(?!\*\*).)+?)(?<=\S)\*\*/g, kind: 'bold', hasPrefix: false },
+  { re: /~~(?=\S)((?:(?!~~).)+?)(?<=\S)~~/g, kind: 'strike', hasPrefix: false },
+  { re: /(^|[\s(])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s).,!?:;])/g, kind: 'italic', hasPrefix: true },
+  { re: /(^|[\s(])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s).,!?:;])/g, kind: 'italic', hasPrefix: true }
+]
 
 type EmphasisMatch = {
   start: number
   end: number
-  prefix: string
+  prefixLen: number
   inner: string
   kind: 'bold_italic' | 'bold' | 'strike' | 'italic'
 }
@@ -27,36 +33,43 @@ type Placeholders = {
   links: TelegramRichText[]
 }
 
-function findNextEmphasis(text: string): EmphasisMatch | null {
-  const candidates: EmphasisMatch[] = []
-  const push = (re: RegExp, kind: EmphasisMatch['kind'], hasPrefix: boolean): void => {
-    const m = re.exec(text)
-    if (!m) {
-      return
+function nextEmphasisMatch(
+  text: string,
+  cursor: number,
+  cache: (EmphasisMatch | null | undefined)[]
+): EmphasisMatch | null {
+  let best: EmphasisMatch | null = null
+  for (let i = 0; i < EMPHASIS_PATTERNS.length; i += 1) {
+    let hit = cache[i]
+    if (hit === null) {
+      continue
     }
-    const prefix = hasPrefix ? (m[1] ?? '') : ''
-    const inner = hasPrefix ? (m[2] ?? '') : (m[1] ?? '')
-    candidates.push({
-      start: m.index,
-      end: m.index + m[0].length,
-      prefix,
-      inner,
-      kind
-    })
+    if (hit === undefined || hit.start < cursor) {
+      const spec = EMPHASIS_PATTERNS[i]!
+      spec.re.lastIndex = cursor
+      const m = spec.re.exec(text)
+      hit = m
+        ? {
+            start: m.index,
+            end: m.index + m[0].length,
+            prefixLen: spec.hasPrefix ? (m[1] ?? '').length : 0,
+            inner: spec.hasPrefix ? (m[2] ?? '') : (m[1] ?? ''),
+            kind: spec.kind
+          }
+        : null
+      cache[i] = hit
+    }
+    if (!hit) {
+      continue
+    }
+    const tokenPos = hit.start + hit.prefixLen
+    const bestPos = best ? best.start + best.prefixLen : Infinity
+    // Earliest token wins; on ties at the same start index, longer delimiter (bold_italic > bold > italic) wins.
+    if (tokenPos < bestPos || (tokenPos === bestPos && hit.end > (best?.end ?? -1))) {
+      best = hit
+    }
   }
-  push(BOLD_ITALIC_RE, 'bold_italic', false)
-  push(BOLD_RE, 'bold', false)
-  push(STRIKE_RE, 'strike', false)
-  push(ITALIC_STAR_RE, 'italic', true)
-  push(ITALIC_UNDER_RE, 'italic', true)
-  if (candidates.length === 0) {
-    return null
-  }
-  // Earliest token wins; on ties at the same start index, longer delimiter (bold_italic > bold > italic) wins.
-  candidates.sort(
-    (a, b) => a.start + a.prefix.length - (b.start + b.prefix.length) || b.end - a.end
-  )
-  return candidates[0] ?? null
+  return best
 }
 
 function normalizeParts(parts: TelegramRichText[]): TelegramRichText {
@@ -120,16 +133,17 @@ function parseEmphasis(text: string, placeholders: Placeholders, depth: number):
     return normalizeParts(expandPlaceholders(text, placeholders))
   }
   const parts: TelegramRichText[] = []
-  let remaining = text
-  while (remaining.length > 0) {
-    const match = findNextEmphasis(remaining)
+  const cache: (EmphasisMatch | null | undefined)[] = Array(EMPHASIS_PATTERNS.length)
+  let cursor = 0
+  while (cursor < text.length) {
+    const match = nextEmphasisMatch(text, cursor, cache)
     if (!match) {
-      parts.push(...expandPlaceholders(remaining, placeholders))
+      parts.push(...expandPlaceholders(text.slice(cursor), placeholders))
       break
     }
-    const before = remaining.slice(0, match.start + match.prefix.length)
-    if (before) {
-      parts.push(...expandPlaceholders(before, placeholders))
+    const tokenStart = match.start + match.prefixLen
+    if (tokenStart > cursor) {
+      parts.push(...expandPlaceholders(text.slice(cursor, tokenStart), placeholders))
     }
     const child = parseEmphasis(match.inner, placeholders, depth + 1)
     if (match.kind === 'bold_italic') {
@@ -141,7 +155,7 @@ function parseEmphasis(text: string, placeholders: Placeholders, depth: number):
     } else {
       parts.push({ type: 'italic', text: child })
     }
-    remaining = remaining.slice(match.end)
+    cursor = match.end
   }
   return normalizeParts(parts)
 }

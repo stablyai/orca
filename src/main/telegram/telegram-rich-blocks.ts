@@ -1,7 +1,11 @@
 // Markdown -> Telegram InputRichBlock[] parser (headings, lists, tables, code, quotes, dividers).
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import { parseInlineRichText } from './telegram-rich-inline'
-import { parseTableAlignments, readMarkdownTableBlock } from './telegram-rich-tables'
+import {
+  isTableBodyLine,
+  parseTableAlignments,
+  readMarkdownTableBlock
+} from './telegram-rich-tables'
 import type {
   TelegramInputRichBlock,
   TelegramInputRichBlockListItem,
@@ -17,6 +21,7 @@ export const TELEGRAM_RICH_COLLAPSIBLE_QUOTE_MIN_CHARS = 400
 export type RichBlockParseFeatures = {
   hasTable: boolean
   hasOversizedTable: boolean
+  hasLossyTable: boolean
   hasCollapsibleBlock: boolean
   hasStructure: boolean
   exceededParseDepth: boolean
@@ -53,7 +58,7 @@ function isBlockStart(lines: readonly string[], i: number): boolean {
     QUOTE_RE.test(line) ||
     matchListLine(line) !== null ||
     readFencedCodeBlock(lines, i) !== null ||
-    (parseTableAlignments(line, lines[i + 1] ?? '') !== null && (lines[i + 2] ?? '').includes('|'))
+    (parseTableAlignments(line, lines[i + 1] ?? '') !== null && isTableBodyLine(lines[i + 2] ?? ''))
   )
 }
 
@@ -99,18 +104,47 @@ function parseList(
     }
     const task = ordered ? null : TASK_ITEM_RE.exec(item.content.trim())
     const content = (task ? (task[2] ?? '') : item.content).trim()
-    const itemBlocks: TelegramInputRichBlock[] = content
-      ? [{ type: 'paragraph', text: parseInlineRichText(content) }]
-      : []
+    const itemBlocks: TelegramInputRichBlock[] = []
+    const paraLines: string[] = content ? [content] : []
+    const flushPara = (): void => {
+      if (paraLines.length === 0) {
+        return
+      }
+      itemBlocks.push({ type: 'paragraph', text: parseInlineRichText(paraLines.join('\n')) })
+      paraLines.length = 0
+    }
     i += 1
     while (i < lines.length) {
       const next = lines[i] ?? ''
+      if (!next.trim()) {
+        let k = i + 1
+        while (k < lines.length && !(lines[k] ?? '').trim()) {
+          k += 1
+        }
+        const peek = lines[k] ?? ''
+        const peekIndent = peek.search(/[^ ]/)
+        if (
+          k < lines.length &&
+          peekIndent > baseIndent &&
+          (matchListLine(peek) !== null || readFencedCodeBlock(lines, k) !== null)
+        ) {
+          flushPara()
+          i = k
+          continue
+        }
+        break
+      }
+      const nextIndent = next.search(/[^ ]/)
+      if (nextIndent <= baseIndent) {
+        break
+      }
       const nested = matchListLine(next)
-      if (nested && nested.indent > baseIndent) {
+      if (nested) {
         if (depth >= TELEGRAM_RICH_MAX_NESTING_DEPTH) {
           features.exceededParseDepth = true
           return { items, nextLine: lines.length }
         }
+        flushPara()
         const sub = parseList(lines, i, nested.indent, nested.ordered, depth + 1, features)
         if (sub.items.length > 0) {
           itemBlocks.push({ type: 'list', items: sub.items })
@@ -118,8 +152,9 @@ function parseList(
         i = sub.nextLine
         continue
       }
-      const fenced = next.search(/[^ ]/) > baseIndent ? readFencedCodeBlock(lines, i) : null
+      const fenced = readFencedCodeBlock(lines, i)
       if (fenced) {
+        flushPara()
         const codeBlock = makeCodeBlock(fenced.lang, fenced.codeLines, features)
         if (codeBlock) {
           itemBlocks.push(codeBlock)
@@ -127,8 +162,14 @@ function parseList(
         i = fenced.nextLine
         continue
       }
+      if (!isBlockStart(lines, i)) {
+        paraLines.push(next.trim())
+        i += 1
+        continue
+      }
       break
     }
+    flushPara()
     if (itemBlocks.length > 0) {
       const checked = task !== null && (task[1] ?? '').toLowerCase() === 'x'
       items.push({
@@ -172,6 +213,8 @@ function parseLines(
     if (table) {
       if (table.kind === 'oversized') {
         features.hasOversizedTable = true
+      } else if (table.kind === 'lossy_row') {
+        features.hasLossyTable = true
       } else {
         features.hasTable = true
         features.hasStructure = true
@@ -248,6 +291,7 @@ export function parseMarkdownToRichBlocks(normalizedMarkdown: string): {
   const features: RichBlockParseFeatures = {
     hasTable: false,
     hasOversizedTable: false,
+    hasLossyTable: false,
     hasCollapsibleBlock: false,
     hasStructure: false,
     exceededParseDepth: false
