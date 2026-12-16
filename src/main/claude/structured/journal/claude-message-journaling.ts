@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
-import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
+import { journalClaudeToolUse } from './claude-tool-use-journaling'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -213,34 +213,7 @@ export function journalClaudeMessage(
   }
   for (const tool of claudeToolUses(outputEnvelope)) {
     ctx.turn.ensureOpen(message, source, observedAt)
-    ctx.tools.set(tool.id, tool)
-    // Record child-owned calls here: grandchild frames name their tool IDs, absent from the root transcript.
-    if (envelope.parentToolUseId) {
-      ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
-    } else {
-      ctx.toolOrigins.recordTopLevel(
-        tool.id,
-        ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
-          ? agentJournalItemKey(ctx.turn.identity)
-          : undefined
-      )
-    }
-    const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
-    const toolBody = claudeToolBody({ tool })
-    const toolOptions = stamp(toolIdentity, toolBody)
-    ctx.sink.appendItem(toolIdentity, toolBody, { ...toolOptions, lifecycle: true })
-    ctx.mcpApps?.start(tool, envelope.parentToolUseId, (mcpApp, prior) => {
-      if (ctx.tools.get(tool.id) !== tool) {
-        return
-      }
-      const body = {
-        ...toolBody,
-        mcpAppView: mcpApp,
-        ...(mcpApp.cancelled && toolBody.kind === 'tool-call' ? { state: 'failed' as const } : {})
-      }
-      const options = stamp(toolIdentity, body, toolOptions.turnScope)
-      writeMcpAppRow(ctx.sink, toolIdentity, body, options, prior)
-    })
+    journalClaudeToolUse(ctx, tool, envelope, stamp)
     changed = true
   }
   for (const result of results) {
