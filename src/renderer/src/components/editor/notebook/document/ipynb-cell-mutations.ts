@@ -47,9 +47,21 @@ function serializeNotebook(content: string, root: Record<string, unknown>): stri
   return withByteOrderMarkOf(content, `${JSON.stringify(root, null, 1)}\n`)
 }
 
+// Why: nbformat treats cell.metadata.editable/deletable as allowed unless explicitly false.
+function isCellMetadataFlagAllowed(
+  cell: Record<string, unknown>,
+  flag: 'editable' | 'deletable'
+): boolean {
+  return !isRecord(cell.metadata) || cell.metadata[flag] !== false
+}
+
 export function updateIpynbCellSource(content: string, index: number, source: string): string {
   const root = parseNotebookRoot(content)
-  ensureCell(root, index).source = splitIpynbSource(source)
+  const cell = ensureCell(root, index)
+  if (!isCellMetadataFlagAllowed(cell, 'editable')) {
+    return content
+  }
+  cell.source = splitIpynbSource(source)
   return serializeNotebook(content, root)
 }
 
@@ -61,10 +73,16 @@ export function updateIpynbCellSources(
     return content
   }
   const root = parseNotebookRoot(content)
+  let changed = false
   for (const update of updates) {
-    ensureCell(root, update.index).source = splitIpynbSource(update.source)
+    const cell = ensureCell(root, update.index)
+    if (!isCellMetadataFlagAllowed(cell, 'editable')) {
+      continue
+    }
+    cell.source = splitIpynbSource(update.source)
+    changed = true
   }
-  return serializeNotebook(content, root)
+  return changed ? serializeNotebook(content, root) : content
 }
 
 // Why: like VS Code's serializer, a cell in the notebook's own language carries no
@@ -87,6 +105,10 @@ function clearVscodeLanguageId(cell: Record<string, unknown>): void {
 export function updateIpynbCellKind(content: string, index: number, kind: IpynbCellKind): string {
   const root = parseNotebookRoot(content)
   const cell = ensureCell(root, index)
+  // Why: converting a cell's type mutates its content and metadata, so it requires editable permission.
+  if (!isCellMetadataFlagAllowed(cell, 'editable')) {
+    return content
+  }
   cell.cell_type = kind
   if (kind === 'code') {
     cell.outputs = Array.isArray(cell.outputs) ? cell.outputs : []
@@ -128,6 +150,11 @@ export function insertIpynbCell(content: string, index: number, kind: IpynbCellK
 export function deleteIpynbCell(content: string, index: number): string {
   const root = parseNotebookRoot(content)
   const cells = root.cells as unknown[]
+  const target = cells[index]
+  // Why: a protected sole cell must stay untouched instead of triggering the empty-notebook fallback.
+  if (isRecord(target) && !isCellMetadataFlagAllowed(target, 'deletable')) {
+    return content
+  }
   if (cells.length <= 1) {
     cells.splice(0, cells.length, {
       cell_type: 'code',
