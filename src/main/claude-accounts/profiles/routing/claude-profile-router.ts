@@ -234,6 +234,11 @@ export class ClaudeProfileRouter {
     return this.preparation()
   }
 
+  /** Whether `accountId`'s removal was running when this was asked, or has started since. */
+  removedSince(accountId: string): () => boolean {
+    return this.setup.removedSince(accountId)
+  }
+
   prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false, refreshWaitMs?: number) {
     const wait = explicit ? null : (refreshWaitMs ?? this.args.refreshWaitMs)
     return this.setup.prepareLaunch(profile, wait)

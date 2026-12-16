@@ -88,7 +88,7 @@ it("does not set a pinned account up again once that account's removal has begun
   const { router, runSetup, home } = await routerFor(false)
   const launch = preparePinnedClaudeLaunch(router, 'work', 1)
   const removal = router.removeAccount('work')
-  await expect(launch).rejects.toThrow()
+  await expect(launch).rejects.toMatchObject({ reason: 'claudeBotAccountUnavailable' })
   await removal
   expect(runSetup).not.toHaveBeenCalled()
   expect(await exists(home)).toBe(false)
@@ -101,11 +101,35 @@ it('refuses a launch whose refresh was still running when the account removal be
   })
   const { router, runSetup, home } = await routerFor(true, gate, 1_000)
   const launch = router.prepareLaunch()
-  await vi.waitFor(() => expect(runSetup).toHaveBeenCalled(), { interval: 1 })
-  // Removal waits for the refresh; the launch stops waiting for it first.
-  const removal = router.removeAccount('work')
-  await expect(launch).rejects.toThrow()
-  finishSetup()
-  await removal
+  let removal: Promise<void> | undefined
+  try {
+    await vi.waitFor(() => expect(runSetup).toHaveBeenCalled(), { interval: 1 })
+    // Removal waits for the refresh; the launch stops waiting for it first.
+    removal = router.removeAccount('work')
+    await expect(launch).rejects.toThrow()
+  } finally {
+    finishSetup()
+    await Promise.allSettled([launch, removal])
+  }
+  expect(await exists(home)).toBe(false)
+})
+
+it("refuses a pinned launch as its account unavailable when the account's removal began during its refresh", async () => {
+  let finishSetup = (): void => {}
+  const gate = new Promise<void>((done) => {
+    finishSetup = done
+  })
+  const { router, runSetup, home } = await routerFor(true, gate)
+  const launch = preparePinnedClaudeLaunch(router, 'work', 1_000)
+  let removal: Promise<void> | undefined
+  try {
+    await vi.waitFor(() => expect(runSetup).toHaveBeenCalled(), { interval: 1 })
+    // Removal waits for the refresh; the launch stops waiting for it first.
+    removal = router.removeAccount('work')
+    await expect(launch).rejects.toMatchObject({ reason: 'claudeBotAccountUnavailable' })
+  } finally {
+    finishSetup()
+    await Promise.allSettled([launch, removal])
+  }
   expect(await exists(home)).toBe(false)
 })

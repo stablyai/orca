@@ -15,7 +15,12 @@ import { isClaudeProfileHomeDirectory } from '../claude-profile-homes'
 
 type PinRouter = Pick<
   ClaudeProfileRouter,
-  'savedAccount' | 'savedAccounts' | 'describe' | 'accountLogin' | 'prepareManagedLaunch'
+  | 'savedAccount'
+  | 'savedAccounts'
+  | 'describe'
+  | 'accountLogin'
+  | 'prepareManagedLaunch'
+  | 'removedSince'
 >
 
 /** A confirmed sign-out holds until Orca signs the account in again. */
@@ -71,12 +76,20 @@ export async function preparePinnedClaudeLaunch(
 ): Promise<ClaudeRuntimeAuthPreparation> {
   assertPinnedClaudeAccountSignedIn(router, accountId, router.accountLogin(accountId))
   const profile = router.describe(accountId)
-  await router.prepareManagedLaunch(profile, false, refreshWaitMs)
-  // The login can go while the refresh runs; refuse rather than start Claude signed out.
-  assertPinnedClaudeAccountSignedIn(router, accountId, router.accountLogin(accountId))
-  if (!(await isClaudeProfileHomeDirectory(profile.home))) {
+  const removed = router.removedSince(accountId)
+  await router
+    .prepareManagedLaunch(profile, false, refreshWaitMs)
+    // An account removed meanwhile is unavailable, not a setup problem.
+    .catch((error: unknown) => {
+      throw removed() ? claudeBotAccountUnavailable() : error
+    })
+  const folder = await isClaudeProfileHomeDirectory(profile.home)
+  // Its removal can also begin during this check, waiting on a refresh that is still running.
+  if (removed() || !folder) {
     throw claudeBotAccountUnavailable()
   }
+  // The login can go while the refresh runs; refuse rather than start Claude signed out.
+  assertPinnedClaudeAccountSignedIn(router, accountId, router.accountLogin(accountId))
   return {
     configDir: profile.home,
     runtime: 'host',
