@@ -18926,6 +18926,7 @@
           "reconnectTitle": "Die Sitzung des Orca-Kontos ist abgelaufen.",
           "reconnectBody": "Erneut anmelden, um Orca Relay zu nutzen, oder LAN verwenden, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "notEntitledTitle": "Orca Relay ist in diesem Orca-Konto nicht enthalten.",
+          "certificateBody": "Orca konnte das Serverzertifikat nicht überprüfen. Versuche es mit einem anderen Netzwerk oder verwende LAN, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "rateLimitedBody": "Orca Relay ist ausgelastet. Eine Minute warten und erneut versuchen oder LAN verwenden, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "signInTitle": "Orca Relay erfordert ein Orca-Konto.",
           "signInBody": "Melde dich unter Einstellungen > Orca-Konto an, um Orca Relay zu nutzen, oder nutze LAN zum Koppeln über Tailscale oder dasselbe WLAN."
@@ -35473,6 +35474,7 @@
     "antigravityKeychainUnanswered": "Der Schlüsselbund hat nicht geantwortet. Entsperre ihn und versuche es erneut.",
     "antigravityKeychainDenied": "Orca wurde der Zugriff auf die agy-Anmeldung im Schlüsselbund verweigert. Erlaube den Zugriff bei Nachfrage, um Konten anzuzeigen oder zu wechseln.",
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanfrage gestartet.",
+    "orcaAccountCertificateFailed": "Orca konnte das Zertifikat des Anmeldeservers nicht überprüfen ({{code}}). Prüfe deine Netzwerk- oder Proxy-Einstellungen.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",

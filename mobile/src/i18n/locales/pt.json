@@ -549,7 +549,8 @@
       "triedSearchWeb": "Tentou buscar na web",
       "task": "Tarefa",
       "scheduling": "Agendando",
-      "scheduled": "Agendado"
+      "scheduled": "Agendado",
+      "opensDetails": "Abre os detalhes"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tentar carregar mensagem completa",
@@ -1461,7 +1462,9 @@
     },
     "eventRow": {
       "running": "Em execução",
-      "failed": "Falhou"
+      "failed": "Falhou",
+      "failedValue": "falhou",
+      "doneValue": "concluído"
     },
     "workerApproval": {
       "allowFor": "Permitir {{tool}} para {{worker}}?",
@@ -1644,6 +1647,46 @@
       "serverUnsupported": "Este servidor ainda não pode trocar de agente",
       "hostUnreachable": "Não é possível alcançar {{host}}",
       "loadFailed": "Não foi possível carregar os agentes"
+    },
+    "turnSummary": {
+      "fileEdited": "1 arquivo editado",
+      "filesEdited": "{{value0}} arquivos editados",
+      "fileRead": "1 arquivo lido",
+      "filesRead": "{{value0}} arquivos lidos",
+      "search": "1 busca",
+      "searches": "{{value0}} buscas",
+      "folderListed": "1 pasta listada",
+      "foldersListed": "{{value0}} pastas listadas",
+      "command": "1 comando",
+      "commands": "{{value0}} comandos",
+      "webSearch": "1 busca na web",
+      "webSearches": "{{value0}} buscas na web",
+      "browserStep": "1 etapa do navegador",
+      "browserSteps": "{{value0}} etapas do navegador",
+      "integrationCall": "1 chamada de integração",
+      "integrationCalls": "{{value0}} chamadas de integração",
+      "agent": "1 agente",
+      "agents": "{{value0}} agentes",
+      "planUpdated": "plano atualizado",
+      "tool": "1 ferramenta",
+      "tools": "{{value0}} ferramentas",
+      "failed": "{{value0}} com falha"
+    },
+    "toolSheet": {
+      "failed": "Falhou",
+      "done": "Concluído",
+      "stopped": "Parado",
+      "exitCode": "saída {{value0}}",
+      "copyFailed": "Falha ao copiar",
+      "copyCommand": "Copiar comando",
+      "copyOutput": "Copiar saída",
+      "command": "Comando",
+      "output": "Saída",
+      "openFile": "Abrir arquivo",
+      "copyAnswer": "Copiar resposta",
+      "headOnly": "Mostrando apenas o início. Reabra para carregar o restante.",
+      "asked": "Pedido",
+      "answer": "Resposta"
     }
   },
   "common": {

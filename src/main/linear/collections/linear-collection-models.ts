@@ -51,11 +51,11 @@ export function coalesce<T>(
 }
 
 export function normalizeConcreteWorkspaceId(workspaceId: unknown): LinearConcreteWorkspaceId {
-  const normalized = typeof workspaceId === 'string' ? workspaceId.trim() : ''
-  if (!normalized || normalized === 'all') {
+  const id = typeof workspaceId === 'string' ? workspaceId.trim() : ''
+  if (!id || id === 'all') {
     throw new Error('Concrete Linear workspace ID is required')
   }
-  return normalized
+  return id
 }
 
 export function workspaceError(

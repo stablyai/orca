@@ -44,10 +44,13 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
+  mobileNativeChatStepCommandDetail,
   mobileNativeChatStepDescription,
+  mobileNativeChatStepDuration,
+  mobileNativeChatStepExitCode,
+  mobileNativeChatStepHasHiddenCommand,
   mobileNativeChatSubagentReport,
-  mobileNativeChatTidyCommand,
-  mobileNativeChatStepDuration
+  mobileNativeChatTidyCommand
 } from './mobile-native-chat-step-words'
 
 function subagentPrompt(input: unknown): string | null {
@@ -226,8 +229,8 @@ export function MobileNativeChatToolLine({
     () => nativeChatToolLineView(block, result),
     [block, result]
   )
-  // The row says what the step was for, so its sheet always carries the command itself.
-  const commandDetail = label?.commandDetail ?? (label?.command ? label.target : null)
+  // The row says what the step was for, so its sheet always carries the full command itself.
+  const commandDetail = mobileNativeChatStepCommandDetail(label)
   // Only a command written as one string is copied: an argv joined for show would lose its boundaries.
   const plainCommand = call && label?.command ? nativeChatPlainCommandInput(call.input) : null
   // As written: a trailing escaped space is part of the command.
@@ -250,6 +253,11 @@ export function MobileNativeChatToolLine({
         ? mobileNativeChatTidyCommand(label.target)
         : label.target
       : resultPreview
+  // Mobile swaps a shell command for its description or tidied line, so keep the sheet openable
+  // whenever the collapsed row doesn't already show the whole command.
+  const canOpenDetail =
+    hasDetail || mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
+  const exitCode = mobileNativeChatStepExitCode(call?.exitCode)
   const filePath = label?.filePath ?? null
   // One target per row: the file opens from the step's sheet, or from the row when it has nothing else.
   const openFile = filePath && onOpenFile ? () => onOpenFile(filePath) : undefined
@@ -294,11 +302,13 @@ export function MobileNativeChatToolLine({
         <Pressable
           style={({ pressed }) => [styles.line, styles.cardToggle, pressed && pressedStyle]}
           // A step's command and output open in a sheet: one scroll per gesture, none in the chat.
-          onPress={() => (hasDetail ? setSheetOpen(true) : openFile ? openFile() : undefined)}
-          disabled={!hasDetail && !openFile}
+          onPress={() => (canOpenDetail ? setSheetOpen(true) : openFile ? openFile() : undefined)}
+          disabled={!canOpenDetail && !openFile}
           accessibilityRole="button"
           accessibilityHint={
-            hasDetail ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details') : undefined
+            canOpenDetail
+              ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details')
+              : undefined
           }
         >
           <View style={styles.iconSlot}>
@@ -331,14 +341,16 @@ export function MobileNativeChatToolLine({
           ) : null}
           {/* Held at the row's right edge, so the carets of a run line up in one column. */}
           <View style={styles.lineTrailing}>
-            {failed ? (
+            {failed || (exitCode !== undefined && lifecycle !== 'interrupted') ? (
               <Text style={[styles.lineMeta, valueType, styles.errorText]}>
-                {t('chat.eventRow.failedValue', 'failed')}
+                {exitCode !== undefined
+                  ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: exitCode })
+                  : t('chat.eventRow.failedValue', 'failed')}
               </Text>
             ) : duration ? (
               <Text style={[styles.lineMeta, valueType]}>{duration}</Text>
             ) : null}
-            {hasDetail ? (
+            {canOpenDetail ? (
               <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
             ) : null}
           </View>
@@ -349,7 +361,7 @@ export function MobileNativeChatToolLine({
           {failure}
         </Text>
       ) : null}
-      {hasDetail ? (
+      {canOpenDetail ? (
         <MobileNativeChatToolLineSheet
           visible={sheetOpen}
           onClose={() => setSheetOpen(false)}
