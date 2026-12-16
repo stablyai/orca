@@ -518,8 +518,49 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(expected)).toBe(expected)
   })
 
-  it('leaves remote URLs containing wsl$ segments and lookalike UNC hosts alone', () => {
-    const text = String.raw`See https://cdn.orca.dev//wsl$/Ubuntu/home/a/x, \\wsl.localhost.example.com\Ubuntu\a.txt, and wsl.localhost/Ubuntu/a.txt.`
+  it('leaves remote URLs containing wsl$ segments and bare wsl.localhost text alone', () => {
+    const text = 'See https://cdn.orca.dev//wsl$/Ubuntu/home/a/x and wsl.localhost/Ubuntu/a.txt.'
     expect(redactLocalPaths(text)).toBe(text)
   })
+
+  it.each([
+    ['/c/Users/morgan/repo/a.ts', 'a.ts'],
+    ['in /c/Users/morgan', 'in ~'],
+    ['/cygdrive/c/Users/morgan/a.ts', 'a.ts'],
+    ['in /cygdrive/c/Users/morgan', 'in ~'],
+    [String.raw`c:\users\morgan\a.ts`, 'a.ts'],
+    [String.raw`in c:\users\morgan`, 'in ~'],
+    ['/users/morgan/a.ts', 'a.ts'],
+    ['in /users/morgan', 'in ~'],
+    ['file://localhost/Users/morgan/a.ts', 'a.ts'],
+    ['in file://localhost/Users/morgan', 'in ~'],
+    ['file://localhost/C:/Users/morgan/a.ts', 'a.ts'],
+    ['file:/Users/morgan/a.ts', 'a.ts'],
+    ['in file:/Users/morgan', 'in ~'],
+    ['cmd -I/Users/morgan/include', 'cmd -Iinclude'],
+    ['cc -o/Users/morgan/out a.c', 'cc -oout a.c'],
+    [String.raw`cl -IC:\Users\morgan\include`, 'cl -Iinclude'],
+    ['gcc -I~/include -L/opt/morgan/lib', 'gcc -Iinclude -Llib'],
+    [String.raw`\\fileserver\share\morgan\a.ts`, 'a.ts'],
+    ['//fileserver/share/morgan/a.ts', 'a.ts'],
+    ['file://fileserver/share/morgan/a.ts', 'a.ts'],
+    [String.raw`\\wsl.localhost.example.com\Ubuntu\a.txt`, 'a.txt'],
+    [String.raw`D:\work\morgan\repo\a.ts`, 'a.ts'],
+    ['D:/work/morgan/repo/a.ts', 'a.ts'],
+    ['/mnt/d/work/morgan/a.ts', 'a.ts'],
+    ['/opt/morgan/app/config.yaml', 'config.yaml'],
+    ['/Volumes/Work/morgan/a.ts', 'a.ts'],
+    ['/var/www/morgan/index.html', 'index.html'],
+    ['~morgan/a.ts', 'a.ts'],
+    ['in ~morgan/', 'in ~'],
+    [String.raw`C:\Documents and Settings\morgan\a.ts`, 'a.ts'],
+    [String.raw`in C:\Documents and Settings\morgan`, 'in ~']
+  ])(
+    'redacts Git Bash, lowercase, localhost file URL, glued-flag, UNC, and non-home roots %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+      expect(expected).not.toContain('morgan')
+    }
+  )
 })

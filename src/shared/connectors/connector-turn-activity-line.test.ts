@@ -28,10 +28,28 @@ describe('connectorTurnActivityLine', () => {
     ['List', '~/', 'Listing ~'],
     ['Read', '$HOME/workspace/orca/src/config.ts', 'Reading config.ts'],
     ['Read', 'file:///Users/morgan/docs/guide.html', 'Reading guide.html'],
+    ['Read', 'file://localhost/Users/morgan/docs/guide.html', 'Reading guide.html'],
+    ['List', 'file://localhost/Users/morgan', 'Listing ~'],
     ['Read', 'file:///C:/Users/morgan/docs/report.pdf', 'Reading report.pdf'],
+    ['Read', 'file://localhost/C:/Users/morgan/docs/report.pdf', 'Reading report.pdf'],
+    ['Read', 'file:/Users/morgan/docs/guide.html', 'Reading guide.html'],
     ['Read', 'file:///mnt/c/Users/morgan/docs/spec.md', 'Reading spec.md'],
     ['Read', 'file://wsl.localhost/Ubuntu/home/morgan/docs/notes.txt', 'Reading notes.txt'],
-    ['Read', 'file:///Users/morgan', 'Reading ~']
+    ['Read', 'file:///Users/morgan', 'Reading ~'],
+    ['Read', '/c/Users/morgan/repo/a.ts', 'Reading a.ts'],
+    ['List', '/c/Users/morgan', 'Listing ~'],
+    ['Read', '/cygdrive/c/Users/morgan/a.ts', 'Reading a.ts'],
+    ['Read', 'c:\\users\\morgan\\a.ts', 'Reading a.ts'],
+    ['List', 'c:\\users\\morgan', 'Listing ~'],
+    ['Read', '/users/morgan/a.ts', 'Reading a.ts'],
+    ['Read', '\\\\fileserver\\share\\morgan\\a.ts', 'Reading a.ts'],
+    ['Read', '//fileserver/share/morgan/a.ts', 'Reading a.ts'],
+    ['Read', 'D:\\work\\morgan\\repo\\a.ts', 'Reading a.ts'],
+    ['Read', '/opt/morgan/app/config.yaml', 'Reading config.yaml'],
+    ['Read', '/mnt/d/work/morgan/a.ts', 'Reading a.ts'],
+    ['Read', '/Volumes/Work/morgan/a.ts', 'Reading a.ts'],
+    ['Read', '~morgan/a.ts', 'Reading a.ts'],
+    ['Read', 'C:\\Documents and Settings\\morgan\\a.ts', 'Reading a.ts']
   ])('shortens local paths to file names for %s (%s)', (toolName, toolInput, expected) => {
     const line = connectorTurnActivityLine(toolName, toolInput)
     expect(line).toBe(expected)
@@ -53,8 +71,14 @@ describe('connectorTurnActivityLine', () => {
       'Running Get-Content config.json'
     ],
     ['Bash', 'cat /mnt/c/Users/morgan/repo/data.json', 'Running cat data.json'],
+    ['Bash', 'cat /c/Users/morgan/repo/data.json', 'Running cat data.json'],
     ['Bash', 'cat ~/notes/todo.md', 'Running cat todo.md'],
-    ['Bash', 'open file:///Users/morgan/docs/guide.html', 'Running open guide.html'],
+    ['Bash', 'open file://localhost/Users/morgan/docs/guide.html', 'Running open guide.html'],
+    ['Bash', 'cmd -I/Users/morgan/include', 'Running cmd -Iinclude'],
+    ['Bash', 'cc -o/Users/morgan/out a.c', 'Running cc -oout a.c'],
+    ['Bash', 'gcc -I~/include -L/opt/morgan/lib', 'Running gcc -Iinclude -Llib'],
+    ['powershell', 'type \\\\fileserver\\share\\morgan\\a.ts', 'Running type a.ts'],
+    ['powershell', 'type D:\\work\\morgan\\repo\\a.ts', 'Running type a.ts'],
     [
       'Bash',
       'cat /Users/morgan/very/deep/nested/directory/structure/that/exceeds/eighty/chars/report.json',
