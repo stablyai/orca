@@ -12,7 +12,11 @@ import {
   isDesktopBrowserBridgeMethod
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser/client-hosting/browser-expected-url'
-import { browserWaitRequestTimeoutMs } from '../../../shared/browser/automation/browser-wait-timeout'
+import {
+  BROWSER_WAIT_REQUEST_MARGIN_MS,
+  browserWaitRequestTimeoutMs,
+  isBrowserWaitPause
+} from '../../../shared/browser/automation/browser-wait-timeout'
 import type { RpcCallerIdentity } from '../rpc/callers/rpc-caller-identity'
 import { assertClientOpenableUrl } from '../browser/client-pages/browser-client-page-opening'
 import type { DesktopBrowserBridgeRegistry } from './desktop-browser-bridge-registry'
@@ -68,6 +72,17 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     )
   }
   const params: Record<string, unknown> = isRecord(options.params) ? { ...options.params } : {}
+  // A pause cannot finish early, so one longer than the forward deadline would leave the desktop page busy after we give up.
+  if (
+    forwardedMethod === 'browser.wait' &&
+    isBrowserWaitPause(params) &&
+    browserWaitRequestTimeoutMs(params.timeout) > MAX_TIMEOUT_MS
+  ) {
+    throw new BrowserError(
+      'invalid_argument',
+      `wait --timeout ${String(params.timeout)} is too long for a desktop browser shared with an SSH host; the longest pause it can forward is --timeout ${MAX_TIMEOUT_MS - BROWSER_WAIT_REQUEST_MARGIN_MS}. Split it into shorter waits.`
+    )
+  }
   if (forwardedMethod === 'browser.tabCreate' && params.profileId !== undefined) {
     throw new BrowserError(
       'invalid_argument',

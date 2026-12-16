@@ -27,6 +27,7 @@ const PARKED_AS: Record<WslMoveOrchestratorParkReason, WslUsageBridgeMoveState> 
   'manifest-too-large': 'failed',
   'host-update-required': 'failed',
   'attempts-exhausted': 'failed',
+  'path-conflict': 'failed',
   stuck: 'failed'
 }
 
@@ -55,7 +56,7 @@ export function wslUsageBridgeMoveState(
     case 'waiting-for-host':
       return 'in_progress'
     case 'backoff':
-    case 'restore-offered':
+    case 'distro-replaced':
       return 'failed'
     case 'parked':
       // A hold Orca set after losing a record is its guess, not the user's decline.

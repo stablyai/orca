@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
@@ -26,6 +27,7 @@ export type RustPtySubprocessMeta = {
   readonly shellPathEnv?: string
   readonly reportsChildExitStatus: boolean
   readonly startupCommandDeliveredInShellArgs: boolean
+  readonly getCellSize?: () => PtyCellSize | undefined
   readonly getUtf8Carry: () => Buffer
   readonly getForegroundProcessGroup: () => number | null | undefined
   readonly detachLocally: () => void
@@ -53,13 +55,15 @@ export type SubprocessHandle = {
   /** Await process-table evidence captured after this confirmation request. */
   confirmForegroundProcess?(context?: { decision?: boolean }): Promise<string | null>
   /** Proves a fresh post-boundary PTY process tree contains only the shell. */
-  confirmShellForeground?(): Promise<boolean>
+  confirmShellForeground?(context?: 'idle'): Promise<boolean>
   /** The cached foreground agent with its proven pid, read together so a later lookup cannot pair one's name with another's pid (Windows keeps one; POSIX reads carry it in evidence). */
   foregroundAgent?(): ForegroundAgentIdentity | null
   /** The foreground identity lookup in flight, if any. */
   pendingForegroundRefresh?(): Promise<unknown> | null
   /** Skip stdin command delivery when shell arguments already delivered it. */
   startupCommandDeliveredInShellArgs?: boolean
+  /** Replaces the requested startup line when the spawned fallback shell needs its own quoting. */
+  startupCommand?: string
   /** Report the actual fallback shell so unsupported readiness markers cannot stall startup. */
   shellPath?: string
   shellCwd?: string
@@ -77,7 +81,7 @@ export type SubprocessHandle = {
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */
   onInputClosed?(cb: (reason: string) => void): void
-  resize(cols: number, rows: number): void
+  resize(cols: number, rows: number, cell?: PtyCellSize): void
   /** WinPTY scrapes the console and redraws it itself on a resize, so no repaint there is the program's. */
   resizeRedrawsOwnScreen?: true
   /** Omit pause when the handle cannot apply PTY backpressure. */

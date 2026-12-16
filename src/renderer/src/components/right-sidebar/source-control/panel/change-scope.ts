@@ -4,6 +4,10 @@ import type {
 } from '../../../../../../shared/git/history/git-history-types'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 /** Which changes the Source Control list shows; Staged/Changes/Committed on Branch is `all`. */
 export type SourceControlChangeScope =
@@ -109,6 +113,24 @@ export function provesPickedCommitGone(
   return page.branch
     ? scope.pickedFromBranchPage && page.branch.baseRef.revision === scope.pickedBaseOid
     : !scope.pickedFromBranchPage
+}
+
+/** Subjects, authors or pasted queries can be NFD (macOS file names); match either spelling. */
+export function filterHistoryCommits(
+  items: readonly GitHistoryItem[],
+  rawQuery: string
+): readonly GitHistoryItem[] {
+  const query = rawQuery.trim()
+  if (!query) {
+    return items
+  }
+  const folded = toComposedSearchQuery(query)
+  return items.filter(
+    (item) =>
+      includesComposedSearchText(item.subject.toLowerCase(), folded) ||
+      item.id.startsWith(folded.lower) ||
+      (item.author !== undefined && includesComposedSearchText(item.author.toLowerCase(), folded))
+  )
 }
 
 export function shortCommitId(item: GitHistoryItem): string {

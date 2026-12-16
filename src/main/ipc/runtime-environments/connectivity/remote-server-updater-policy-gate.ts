@@ -1,19 +1,11 @@
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
-import {
-  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY,
-  type RemoteServerUpdaterSnapshot
-} from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   UpdaterCheckParams,
   UpdaterInstallParams
 } from '../../../../shared/rpc-contract/updater/updater-params'
-import {
-  updaterCodedMessage,
-  updaterFailureText
-} from '../../../../shared/updater/updater-failure-copy'
-import type { UpdateStatus } from '../../../../shared/updater/update-status-types'
+import { updaterCodedMessage } from '../../../../shared/updater/updater-failure-copy'
 import { isValidVersion } from '../../../updater/releases/updater-fallback'
 import { isPerfPrereleaseTag } from '../../../updater/releases/updater-prerelease-feed'
 import {
@@ -31,56 +23,26 @@ import {
   type RemoteServerReleaseDeps
 } from '../../../updater/releases/remote-server-release-policy'
 import { isPinnedInstallAllowedByDelay } from '../../../updater/releases/updater-pinned-remote-target'
+import {
+  hasReachedRequestedTarget,
+  validateRemoteServerReleaseTarget
+} from '../../../updater/releases/remote-server-release-target'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
+import {
+  blockedByPolicy,
+  cancelled,
+  carriesTargetTag,
+  fail,
+  requestedVersionUnavailable,
+  snap,
+  type RemoteServerUpdaterPolicyDecision
+} from './remote-server-updater-policy-responses'
 
 export type RemoteServerUpdaterPolicyMethod =
   | 'updater.check'
   | 'updater.download'
   | 'updater.install'
-
-export type RemoteServerUpdaterPolicyDecision =
-  | { kind: 'forward'; params: unknown; validatedRuntimeId?: string }
-  | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }
-
-const fail = (
-  method: string,
-  code: string,
-  message: string,
-  runtimeId: string | null
-): RemoteServerUpdaterPolicyDecision => ({
-  kind: 'respond',
-  response: { id: method, ok: false, error: { code, message }, _meta: { runtimeId } }
-})
-
-const blockedByPolicy = (method: string, runtimeId: string | null) =>
-  fail(method, 'remote_update_policy_blocked', updaterFailureText('teamUpdatePolicy'), runtimeId)
-
-const cancelled = (method: string, runtimeId: string | null) =>
-  fail(method, 'remote_runtime_unavailable', 'The update request was cancelled.', runtimeId)
-
-const snap = (
-  method: string,
-  status: RuntimeStatus,
-  updaterStatus: UpdateStatus
-): RemoteServerUpdaterPolicyDecision => ({
-  kind: 'respond',
-  response: {
-    id: method,
-    ok: true,
-    result: {
-      appVersion: status.appVersion?.trim() ?? '',
-      runtimeId: status.runtimeId,
-      support: status.remoteUpdateSupport ?? {
-        installMode: 'interactive',
-        automatic: true,
-        reason: 'available'
-      },
-      status: updaterStatus
-    } satisfies RemoteServerUpdaterSnapshot,
-    _meta: { runtimeId: status.runtimeId }
-  }
-})
 
 /** Client-held policy gate shared by desktop IPC and phone-relayed updates. Holds zero state. */
 export async function enforceRemoteServerUpdaterPolicy(options: {
@@ -97,6 +59,8 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   if (signal?.aborted) {
     return cancelled(method, runtimeId)
   }
+  // An exact target is honored only where it can be validated; otherwise the host would pick its own.
+  const requestsExactTarget = method === 'updater.check' && carriesTargetTag(options.params)
   const policyContext = options.getPolicyContext()
   const hostStatus = await options.getHostStatus()
   if (signal?.aborted) {
@@ -114,7 +78,9 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
           'Could not verify server update policy support.',
           runtimeId
         )
-      : { kind: 'forward', params: options.params }
+      : requestsExactTarget
+        ? requestedVersionUnavailable(method, runtimeId)
+        : { kind: 'forward', params: options.params }
   }
 
   const currentVersion = hostStatus.appVersion?.trim() ?? ''
@@ -125,7 +91,16 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const hostRuntimeId = hostStatus.runtimeId
 
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
-    return blockedByPolicy(method, hostRuntimeId)
+    // A server already on the requested release needs no update, so it is current, not blocked.
+    const checked =
+      requestsExactTarget && supportsPinned
+        ? getCompiledSchema(UpdaterCheckParams).safeParse(options.params)
+        : null
+    return checked?.success &&
+      checked.data.targetTag &&
+      hasReachedRequestedTarget(checked.data.targetTag, currentVersion)
+      ? snap(method, hostStatus, { state: 'not-available', userInitiated: true })
+      : blockedByPolicy(method, hostRuntimeId)
   }
   if (!supportsPinned) {
     return teamManaged
@@ -135,7 +110,9 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
           'This server is too old to enforce your team’s update policy. Update Orca on the server manually.',
           hostRuntimeId
         )
-      : { kind: 'forward', params: options.params, validatedRuntimeId: hostRuntimeId }
+      : requestsExactTarget
+        ? requestedVersionUnavailable(method, hostRuntimeId)
+        : { kind: 'forward', params: options.params, validatedRuntimeId: hostRuntimeId }
   }
 
   if (method === 'updater.download') {
@@ -186,25 +163,35 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     )
   }
 
-  const resolveTarget = options.resolveTarget ?? resolveRemoteServerReleaseTarget
-  const resolved = await resolveTarget(
-    {
-      currentVersion,
-      hostPlatform: hostStatus.hostPlatform,
-      installMode: hostStatus.remoteUpdateSupport?.installMode
-    },
-    {
-      includePrerelease: parsed.data.includePrerelease,
-      includePerfPrerelease: parsed.data.includePerfPrerelease,
-      ignoreUpdateDelay: parsed.data.ignoreUpdateDelay
-    },
-    policyContext,
-    { ...options.deps, signal }
-  )
+  const target = {
+    currentVersion,
+    hostPlatform: hostStatus.hostPlatform,
+    installMode: hostStatus.remoteUpdateSupport?.installMode
+  }
+  const checkOptions = {
+    includePrerelease: parsed.data.includePrerelease,
+    includePerfPrerelease: parsed.data.includePerfPrerelease,
+    ignoreUpdateDelay: parsed.data.ignoreUpdateDelay
+  }
+  const deps = { ...options.deps, signal }
+  const { targetTag } = parsed.data
+  const resolved = targetTag
+    ? await validateRemoteServerReleaseTarget(targetTag, target, checkOptions, policyContext, deps)
+    : await (options.resolveTarget ?? resolveRemoteServerReleaseTarget)(
+        target,
+        checkOptions,
+        policyContext,
+        deps
+      )
   if (signal?.aborted) {
     return cancelled(method, hostRuntimeId)
   }
 
+  if (resolved.kind === 'refused') {
+    return resolved.code === 'remote_update_policy_blocked'
+      ? blockedByPolicy(method, hostRuntimeId)
+      : requestedVersionUnavailable(method, hostRuntimeId)
+  }
   if (resolved.kind === 'disabled') {
     return blockedByPolicy(method, hostRuntimeId)
   }
@@ -217,11 +204,9 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   }
   if (resolved.kind === 'not-ready' || resolved.kind === 'unavailable') {
     const code = resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
-    return snap(method, hostStatus, {
-      state: 'error',
-      ...updaterCodedMessage(code),
-      userInitiated: true
-    })
+    const coded =
+      (resolved.kind === 'unavailable' && resolved.codedFailure) || updaterCodedMessage(code)
+    return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
   }
   return {
     kind: 'forward',

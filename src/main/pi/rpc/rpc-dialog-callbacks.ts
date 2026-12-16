@@ -1,10 +1,12 @@
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { HOST_COPY } from '../../../shared/host-copy/host-copy'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   AgentSessionPromptAnswerRejectedError,
   AgentSessionPromptUnavailableError
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import type { ProviderTimelineWithdrawalCause } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { piRpcDialogPresentation, type PiRpcDialogPresentation } from './rpc-extension-dialogs'
 import { PiRpcBackgroundWork } from './background-work/rpc-background-work'
@@ -63,7 +65,7 @@ export class PiRpcDialogCallbacks {
 
   /** The child exited: its dialogs and any probe awaiting an answer can never be answered. */
   close(): void {
-    this.cancelAll()
+    this.cancelAll('agentEnded')
     this.backgroundWork.end()
     let hadLive = false
     for (const roster of this.childWork) {
@@ -142,7 +144,7 @@ export class PiRpcDialogCallbacks {
           body: {
             kind: 'status',
             tone: 'warning',
-            text: 'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.'
+            text: HOST_COPY.piDialogTooLarge
           }
         }
       ])
@@ -177,17 +179,21 @@ export class PiRpcDialogCallbacks {
       if (answer) {
         await this.send({ type: 'extension_ui_response', id: callback.presentation.id, ...reply })
       }
-      this.pending.delete(key)
-      this.pendingBytes -= callback.bytes
+      // cancelAll() during send already dropped this callback; key may now hold a new dialog.
+      if (this.pending.get(key) === callback) {
+        this.pending.delete(key)
+        this.pendingBytes -= callback.bytes
+      }
     } catch (error) {
       callback.claimed = false
       throw error
     }
   }
 
-  cancelAll(): void {
+  /** No `cause` when Orca cannot yet tell why the dialogs end: they record `aborted`. */
+  cancelAll(cause?: ProviderTimelineWithdrawalCause): void {
     for (const [key, callback] of this.pending) {
-      this.lane.apply([{ type: 'request.withdrawn', request: key }])
+      this.lane.apply([{ type: 'request.withdrawn', request: key, ...(cause ? { cause } : {}) }])
       void this.send({
         type: 'extension_ui_response',
         id: callback.presentation.id,

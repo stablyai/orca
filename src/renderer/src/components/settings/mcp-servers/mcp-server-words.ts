@@ -58,9 +58,22 @@ export type McpRowStatus = {
   replacesLine: boolean
 }
 
+/**
+ * Its saved key is missing or doesn't open, and its server offers no sign-in. Only the host says so:
+ * an older host's unreadable entry with a lost-login problem may still be an OAuth sign-in whose
+ * probe didn't answer, so it keeps Sign in again.
+ */
+export function mcpServerKeyMissing(server: McpServer): boolean {
+  return server.keyMissing === true
+}
+
 /** Orca's own sign-in that the user must (re)do: the row offers Sign in. */
 export function mcpServerNeedsSignIn(server: McpServer): boolean {
-  return server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  return (
+    !mcpServerKeyMissing(server) &&
+    server.signIn !== undefined &&
+    server.signIn.state !== 'signed-in'
+  )
 }
 
 export function mcpServerUnreadable(server: McpServer): boolean {
@@ -73,7 +86,14 @@ export function mcpServerStatus(
   hostName: string,
   t: Translate
 ): McpRowStatus | null {
-  if (mcpServerUnreadable(server)) {
+  if (mcpServerKeyMissing(server)) {
+    return {
+      label: t('bots.toolApp.keyMissing', 'Saved key is missing'),
+      tone: 'attention',
+      replacesLine: false
+    }
+  }
+  if (server.signIn?.state === 'lost') {
     return {
       label: t('settings.mcpServers.signInAgain', 'Sign in again'),
       tone: 'attention',

@@ -52,10 +52,9 @@ afterEach(() => {
   os.table = null
 })
 
-// #58044: a daemon kept across an app update lists the agent it force-closed as exited but
-// `treeCloseUnproven` for its whole life, and every later send was refused as "may still be running".
-it('ends an exited run its daemon can never prove only once nothing the agent started still runs', async () => {
-  // What a pre-fix daemon answers after its taskkill failed: exited, unproven, close never proves.
+// Exited relays with `treeCloseUnproven` (even `treeCloseRetryable: true`) settle as gone in the
+// run gate so chats are never wedged, while live relays (`exit: null`) still stay `kept`.
+it('treats exited relays with treeCloseUnproven as gone in the run gate while keeping live relays kept', async () => {
   let listed: ProviderRelayInfo = {
     relayId: 'r-evicted',
     chatKey: 'chat-evicted',
@@ -63,13 +62,15 @@ it('ends an exited run its daemon can never prove only once nothing the agent st
     pid: AGENT_PID,
     spawnedAtMs: AGENT_BORN,
     attached: false,
-    exit: { code: null, signal: 'SIGTERM' },
+    exit: { code: 0, signal: null },
     nextSeq: 10,
     ackedSeq: 9,
     pendingCount: 0,
     outputEnded: true,
-    treeCloseUnproven: true
+    treeCloseUnproven: true,
+    treeCloseRetryable: true
   }
+  const closeCalls: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements only the DaemonClient calls a liveness ask makes.
   const client = {
     protocolVersion: PROTOCOL_VERSION,
@@ -85,8 +86,15 @@ it('ends an exited run its daemon can never prove only once nothing the agent st
     onEvent: () => () => {},
     onConnectionClosed: () => () => {},
     connectedListeners: new DaemonClientListeners<() => void>(),
-    request: async (type: string) =>
-      type === 'relayList' ? { daemonInstance: INSTANCE, relays: [listed] } : { closed: false },
+    request: async (type: string, payload?: { relayId?: string }) => {
+      if (type === 'relayList') {
+        return { daemonInstance: INSTANCE, relays: [listed] }
+      }
+      if (type === 'relayClose' && payload?.relayId) {
+        closeCalls.push(payload.relayId)
+      }
+      return { closed: false }
+    },
     disconnect: () => {}
   } as unknown as DaemonClient
 
@@ -116,45 +124,55 @@ it('ends an exited run its daemon can never prove only once nothing the agent st
       }
     }
   }
-  const verdict = async (platform: NodeJS.Platform, table: Row[] | null): Promise<string> => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+
+  // Exited relay with treeCloseUnproven + treeCloseRetryable settles as gone immediately.
+  expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
+  expect(closeCalls).toContain('r-evicted')
+
+  // Exited relay with treeCloseUnproven and non-retryable also settles as gone.
+  listed = { ...listed, exit: { code: null, signal: 'SIGTERM' }, treeCloseRetryable: undefined }
+  expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
+
+  // Live relay (`exit: null`) still blocks as `kept` (single-writer root guard).
+  listed = { ...listed, exit: null, treeCloseUnproven: undefined, treeCloseRetryable: undefined }
+  expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
+
+  // Direct Windows process-tree proof helper still distinguishes live descendants from exited ones.
+  const unproven: ProviderRelayInfo = {
+    ...listed,
+    exit: { code: null, signal: 'SIGTERM' },
+    treeCloseUnproven: true
+  }
+  const proveWindows = async (table: Row[] | null): Promise<boolean> => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     os.table = table
-    return relays.providerRelayRunLiveness(record, { fresh: true })
+    const settled = await settleEndedProviderRelayTree(
+      unproven,
+      record.lastRunPlacement.agent,
+      1_000
+    )
+    return settled.treeCloseUnproven === true
   }
   const child: Row = { pid: 9_001, ppid: AGENT_PID, name: 'node.exe', creationTimeMs: 1_001 }
-  // A later process took the agent's pid and started a child of its own.
   const reused: Row[] = [
     { pid: AGENT_PID, ppid: 4, name: 'svchost.exe', creationTimeMs: 6_000 },
     { pid: 9_002, ppid: AGENT_PID, name: 'conhost.exe', creationTimeMs: 6_001 }
   ]
-
   expect({
-    'the agent itself still runs': await verdict('win32', [SELF, AGENT]),
-    'a process it started still runs': await verdict('win32', [SELF, child]),
-    'a child of unknown age': await verdict('win32', [
-      SELF,
-      { ...child, creationTimeMs: undefined }
-    ]),
-    'the table is unreadable': await verdict('win32', null),
-    'the answering daemon is outside the local PID view': await verdict('linux', [SELF]),
-    'nothing of it runs': await verdict('win32', [SELF]),
-    'only a later holder of its pid runs': await verdict('win32', [SELF, ...reused])
+    'the agent itself still runs': await proveWindows([SELF, AGENT]),
+    'a process it started still runs': await proveWindows([SELF, child]),
+    'a child of unknown age': await proveWindows([SELF, { ...child, creationTimeMs: undefined }]),
+    'the table is unreadable': await proveWindows(null),
+    'nothing of it runs': await proveWindows([SELF]),
+    'only a later holder of its pid runs': await proveWindows([SELF, ...reused])
   }).toEqual({
-    'the agent itself still runs': 'kept',
-    'a process it started still runs': 'kept',
-    'a child of unknown age': 'kept',
-    'the table is unreadable': 'kept',
-    'the answering daemon is outside the local PID view': 'kept',
-    'nothing of it runs': 'gone',
-    'only a later holder of its pid runs': 'gone'
+    'the agent itself still runs': true,
+    'a process it started still runs': true,
+    'a child of unknown age': true,
+    'the table is unreadable': true,
+    'nothing of it runs': false,
+    'only a later holder of its pid runs': false
   })
-
-  // A daemon that still watches the tree's processes decides alone, whatever this host shows.
-  listed = { ...listed, treeCloseRetryable: true }
-  expect(await verdict('win32', [SELF])).toBe('kept')
-  // And an agent its daemon still runs is never this check's to end.
-  listed = { ...listed, exit: null, treeCloseUnproven: undefined, treeCloseRetryable: undefined }
-  expect(await verdict('win32', [SELF])).toBe('kept')
 })
 
 it.skipIf(

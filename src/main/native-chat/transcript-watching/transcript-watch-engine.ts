@@ -242,7 +242,7 @@ export async function installTranscriptWatcher(
             initialDrain &&
             emitTranscriptUnavailableSnapshot(
               onInitialSnapshot,
-              error instanceof WslTranscriptFsError ? error.message : 'Transcript unavailable'
+              error instanceof WslTranscriptFsError ? error.message : undefined
             )
           if (!isWslPath && !skipRetry) {
             scheduleRotationRetry()

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 
 type UseFileExplorerAutoRevealParams = {
@@ -11,7 +10,6 @@ type UseFileExplorerAutoRevealParams = {
   worktreePath: string | null
   displayRootPath?: string | null
   pendingExplorerReveal: { worktreeId: string; filePath: string; requestId: number } | null
-  openFiles: OpenFile[]
   hasNameFilterQuery: boolean
   rowProjection: FileExplorerRowProjection
   selectedPath: string | null
@@ -26,7 +24,6 @@ export function useFileExplorerAutoReveal({
   worktreePath,
   displayRootPath = worktreePath,
   pendingExplorerReveal,
-  openFiles,
   hasNameFilterQuery,
   rowProjection,
   selectedPath,
@@ -86,7 +83,7 @@ export function useFileExplorerAutoReveal({
     }
 
     // Markdown previews own concrete files and sync selection; diff/conflict surfaces do not.
-    const activeFile = openFiles.find((f) => f.id === activeFileId)
+    const activeFile = useAppStore.getState().openFiles.find((f) => f.id === activeFileId)
     if (
       !activeFile ||
       activeFile.worktreeId !== activeWorktreeId ||
@@ -141,7 +138,6 @@ export function useFileExplorerAutoReveal({
     worktreePath,
     displayRootPath,
     pendingExplorerReveal,
-    openFiles,
     hasNameFilterQuery,
     rowProjection,
     selectedPath,

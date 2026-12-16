@@ -39,6 +39,23 @@ describe('idle compaction timing from the prompt cache Claude reports', () => {
     expect(observe(clock, { at: 4_000_000, read: 0, written: 0 })).toBeNull()
   })
 
+  it('forgets the measured context once a compaction or /clear replaces the history', () => {
+    for (const reset of [
+      {
+        type: 'system',
+        subtype: 'compact_boundary',
+        compact_metadata: { trigger: 'manual', pre_tokens: 352_000, post_tokens: 23_500 }
+      },
+      { type: 'conversation_reset', trigger: 'clear' }
+    ]) {
+      const clock = new ClaudePromptCacheClock()
+      observe(clock, { at: 0, read: 340_000, written: 12_000, ttl: '1h' })
+      expect(idleCompactionDue(clock.current)).not.toBeNull()
+      clock.observe({ message: reset, observedAt: 9_000 })
+      expect(clock.current).toBeNull()
+    }
+  })
+
   it('leaves five-minute caches and contexts under 200k tokens alone', () => {
     const fresh = (request: Request) => observe(new ClaudePromptCacheClock(), request)
     expect(fresh({ at: 0, read: 250_000, written: 1_000, ttl: '5m' })).toBeNull()

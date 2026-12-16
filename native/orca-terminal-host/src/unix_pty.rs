@@ -32,12 +32,12 @@ impl UnixPtyMaster {
         self.fd.as_raw_fd()
     }
 
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+    pub fn resize(&self, cols: u16, rows: u16, pixels: [u16; 2]) -> Result<(), String> {
         let ws = libc::winsize {
             ws_row: rows.max(1),
             ws_col: cols.max(1),
-            ws_xpixel: 0,
-            ws_ypixel: 0,
+            ws_xpixel: pixels[0],
+            ws_ypixel: pixels[1],
         };
         // SAFETY: `self.fd` is a live PTY master descriptor owned by self, and `ws` is a valid winsize.
         #[allow(clippy::cast_lossless)]

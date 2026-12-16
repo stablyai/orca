@@ -27,6 +27,7 @@ export function useWorktreeJumpPaletteCreateAction({
   visible,
   hasQuery,
   query,
+  scope,
   handleSelectItem,
   inputRef,
   setDialogElement,
@@ -40,7 +41,8 @@ export function useWorktreeJumpPaletteCreateAction({
     digitShortcutItemsRef.current = paletteSections.visibleOpenTabItems
   }, [digitShortcutItemsRef, paletteSections])
   useEffect(() => {
-    if (!visible || hasQuery || query.length > 0) {
+    if (!visible || hasQuery || query.length > 0 || scope === 'bots') {
+      pendingRowJumpRef.current = null
       return
     }
     return subscribeCmdJRowIndexJump((index) => {
@@ -61,9 +63,14 @@ export function useWorktreeJumpPaletteCreateAction({
     query.length,
     resultsReady,
     revealResultsNow,
+    scope,
     visible
   ])
   useEffect(() => {
+    if (!visible || hasQuery || query.length > 0 || scope === 'bots') {
+      pendingRowJumpRef.current = null
+      return
+    }
     const index = pendingRowJumpRef.current
     if (!resultsReady || index === null) {
       return
@@ -73,7 +80,15 @@ export function useWorktreeJumpPaletteCreateAction({
     if (item) {
       handleSelectItem(item)
     }
-  }, [digitShortcutItemsRef, handleSelectItem, resultsReady])
+  }, [
+    digitShortcutItemsRef,
+    handleSelectItem,
+    hasQuery,
+    query.length,
+    resultsReady,
+    scope,
+    visible
+  ])
 
   const handleCreateWorktree = createWorktreeJumpPaletteWorktreeHandler(createWorktreeInput)
 

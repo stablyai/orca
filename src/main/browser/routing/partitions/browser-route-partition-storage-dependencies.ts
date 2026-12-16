@@ -35,6 +35,9 @@ export function browserRoutePartitionStorageDependencies(
     isPartitionLive,
     clearPartitionStorage: async (partition) => {
       await forgetBrowserRoutePartitionSessionCookies(partition)
+      await import('../../cookies/refresh/browser-cookie-import-record')
+        .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(partition))
+        .catch(() => {})
       if (isPartitionLive(partition)) {
         return
       }
@@ -50,6 +53,9 @@ export function browserRoutePartitionStorageDependencies(
         await partitionSession.clearCache()
         browserSessionRegistry.clearRoutePartitionPolicies(partition)
       }
+      void import('../../cookies/sign-in-import/browser-sign-in-import-memory')
+        .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, true))
+        .catch(() => {})
     },
     releaseRetiredPartitions: releaseRetiredRoutePartitions,
     removePartitionDirectory: async (directory) => {

@@ -1,14 +1,17 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import {
   getBrowserSshWorkspaceRoutingDescription,
   getBrowserSshWorkspaceRoutingTitle
 } from './browser-ssh-workspace-routing-copy'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 
 type BrowserSshWorkspaceRoutingSettingProps = {
   settings: Pick<
@@ -25,7 +28,7 @@ export function BrowserSshWorkspaceRoutingSetting({
   const t = useTranslate()
   const title = getBrowserSshWorkspaceRoutingTitle(t)
   const description = getBrowserSshWorkspaceRoutingDescription(t)
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const disabledTargetIds = settings.browserSshWorkspaceRoutingDisabledTargetIds ?? []
 
   return (
@@ -33,18 +36,7 @@ export function BrowserSshWorkspaceRoutingSetting({
       id={BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={[
-        'browser',
-        'ssh',
-        'remote',
-        'proxy',
-        'tunnel',
-        'routing',
-        'host',
-        'network',
-        'egress',
-        'traffic'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('sshWorkspaceRouting')}
     >
       <SettingsRow
         label={title}
@@ -87,26 +79,37 @@ export function BrowserSshWorkspaceRoutingSetting({
               'Hosts browsing from this device instead:'
             )}
           </div>
-          {disabledTargetIds.map((targetId) => (
-            <div key={targetId} className="flex items-center gap-2 text-xs text-foreground">
-              <span className="min-w-0 truncate">{sshTargetLabels.get(targetId) ?? targetId}</span>
-              <Button
-                type="button"
-                variant="link"
-                size="xs"
-                className="h-auto px-0"
-                onClick={() =>
-                  updateSettings({
-                    browserSshWorkspaceRoutingDisabledTargetIds: disabledTargetIds.filter(
-                      (id) => id !== targetId
-                    )
-                  })
-                }
-              >
-                {t('settings.browser.sshWorkspaceRouting.useHost', 'Use SSH host')}
-              </Button>
-            </div>
-          ))}
+          {/* Past five hosts they scroll under the label, at about five and a half rows. */}
+          <div
+            className={cn(
+              'flex flex-col gap-1.5',
+              disabledTargetIds.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+                'max-h-[7.5rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+            )}
+          >
+            {disabledTargetIds.map((targetId) => (
+              <div key={targetId} className="flex items-center gap-2 text-xs text-foreground">
+                <span className="min-w-0 truncate">
+                  {sshTargetLabels.get(targetId) ?? targetId}
+                </span>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  className="h-auto px-0"
+                  onClick={() =>
+                    updateSettings({
+                      browserSshWorkspaceRoutingDisabledTargetIds: disabledTargetIds.filter(
+                        (id) => id !== targetId
+                      )
+                    })
+                  }
+                >
+                  {t('settings.browser.sshWorkspaceRouting.useHost', 'Use SSH host')}
+                </Button>
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
     </SearchableSetting>

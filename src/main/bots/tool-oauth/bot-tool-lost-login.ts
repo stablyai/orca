@@ -11,9 +11,11 @@ import {
   type BotToolCredentialsReader
 } from '../bot-tool-credentials'
 import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
+import { botToolUrlOf } from '../bot-tools-path'
 import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
+import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
 export type BotToolLostLogin = 'missing' | 'unreadable'
 
@@ -74,6 +76,14 @@ async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFi
   }
 }
 
+function isInsecureOAuthUrl(url: string): boolean {
+  try {
+    return !isSecureOAuthEndpoint(new URL(url))
+  } catch {
+    return false
+  }
+}
+
 function cachedFix(url: string): CachedFix {
   const kept = fixes.get(url)
   if (kept && now() - kept.at < kept.ttl) {
@@ -96,8 +106,11 @@ function cachedFix(url: string): CachedFix {
       entry.ttl = FAILURE_TTL_MS
     }
     if (answer !== shown) {
-      for (const folder of entry.listed) {
-        announceBotToolSignInChanged(folder)
+      // Folders still showing this lost login re-register on the re-read this triggers.
+      const folders = [...entry.listed]
+      entry.listed.clear()
+      for (const folder of folders) {
+        announceBotToolSignInChanged(folder, { displayOnly: true })
       }
     }
   })
@@ -105,6 +118,9 @@ function cachedFix(url: string): CachedFix {
 }
 
 export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+  if (isInsecureOAuthUrl(url)) {
+    return Promise.resolve('key')
+  }
   return cachedFix(url).fix
 }
 
@@ -144,6 +160,9 @@ export function knownLostBotToolLogins(
 ): Map<string, BotToolLostLoginFix> {
   return new Map(
     lostLogins(reader, servers).map(([id, url]) => {
+      if (isInsecureOAuthUrl(url)) {
+        return [id, 'key' as const]
+      }
       const entry = cachedFix(url)
       entry.listed.add(folder)
       return [id, entry.answer !== undefined ? entry.answer : entry.shown]
@@ -190,14 +209,18 @@ export async function adoptLostBotToolSignIn(
   if (need.kind !== 'oauth') {
     throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
   }
-  const adopted = await botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuthAsync(
+  const adopted = await botToolCredentialsTransaction(folder, async () => {
+    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
+    if ((await botToolUrlOf(folder, credentialId)) !== url) {
+      return undefined
+    }
+    return commitBotToolOAuthAsync(
       folder,
       credentialId,
       (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),
       { replaceUnreadable: lost === 'unreadable' }
     )
-  )
+  })
   return Boolean(adopted)
 }
 

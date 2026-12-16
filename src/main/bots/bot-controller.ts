@@ -1,11 +1,18 @@
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
+  type BotHomeAgentUpdate,
   type BotStore,
+  findBotDeleteWorkspace,
   persistBotStore,
   requireBotStore,
-  requireStoredBot
+  type BotHomeFollowChanges,
+  type BotHomeSave,
+  saveHomePermissionFollowed,
+  requireStoredBot,
+  saveBotHomeChange
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
@@ -37,7 +44,7 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { botHome, withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -283,27 +290,24 @@ export class BotController {
     )
   }
 
-  /** Not a user edit: the Chat module names which session is that person's Home Chat. Throws
+  /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, sessionId: string): Promise<Bot> {
+  setHome(id: string, of: BotHomeOf, home: BotHomeSave, agent?: BotHomeAgentUpdate): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
-      const previous = botHome(bot, of)
-      const next: Bot = { ...bot, ...withBotHome(bot, of, sessionId), updatedAt: Date.now() }
-      store.saveBot(next)
-      // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-      if ((bot.remoteOfferKickoff && bot.firstRun) || previous !== sessionId) {
-        await persistBotStore(store).catch(async (error: unknown) => {
-          store.saveBot(bot)
-          await persistBotStore(store).catch(() => undefined)
-          throw error
-        })
-      }
-      this.shareNames.saved(bot, next)
+      const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
+      this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
+      if (next.agent !== previous.agent) {
+        this.deps.botAgentChanged?.(next)
+      }
       return next
     })
+  }
+
+  /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
+  setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
+    return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
@@ -333,12 +337,7 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspaces = store.getFolderWorkspaces()
-      const workspace =
-        workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
-        (includePending && bot.folderWorkspaceId === bot.id
-          ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
-          : undefined)
+      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
       if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
@@ -349,6 +348,7 @@ export class BotController {
       }
       store.removeBot(bot)
       await persistBotStore(store)
+      notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }

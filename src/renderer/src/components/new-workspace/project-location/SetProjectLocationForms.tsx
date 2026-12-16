@@ -29,7 +29,7 @@ export function ExistingFolderForm({
   isSubmitting: boolean
   onBack: () => void
   onPathChange: (value: string) => void
-  onKindChange: (value: RepoKind) => void
+  onKindChange?: (value: RepoKind) => void
   onBrowse: () => void
   onSubmit: () => void
 }): React.JSX.Element {
@@ -44,6 +44,10 @@ export function ExistingFolderForm({
         <Input
           value={setupPath}
           onChange={(event) => onPathChange(event.target.value)}
+          aria-label={t(
+            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.folderPathOnly',
+            'Folder path'
+          )}
           placeholder={t(
             'auto.components.settings.RepositoryPane.setupExistingFolderPathPlaceholder',
             '/path/to/project/on/host'
@@ -65,19 +69,28 @@ export function ExistingFolderForm({
           <FolderOpen className="size-4" />
         </Button>
       </div>
-      <Select value={setupKind} onValueChange={(value) => onKindChange(value as RepoKind)}>
-        <SelectTrigger className="h-9 text-xs">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="git">
-            {t('auto.components.settings.RepositoryPane.setupKindGit', 'Git repo')}
-          </SelectItem>
-          <SelectItem value="folder">
-            {t('auto.components.settings.RepositoryPane.setupKindFolder', 'Folder')}
-          </SelectItem>
-        </SelectContent>
-      </Select>
+      {onKindChange ? (
+        <Select value={setupKind} onValueChange={(value) => onKindChange(value as RepoKind)}>
+          <SelectTrigger
+            density="compact"
+            className="h-9"
+            aria-label={t(
+              'auto.components.new.workspace.SetProjectLocationDialog.projectType',
+              'Project type'
+            )}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="git">
+              {t('auto.components.settings.RepositoryPane.setupKindGit', 'Git repo')}
+            </SelectItem>
+            <SelectItem value="folder">
+              {t('auto.components.settings.RepositoryPane.setupKindFolder', 'Folder')}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      ) : null}
       <div className="flex justify-end">
         <Button
           type="button"
@@ -122,6 +135,10 @@ export function CloneForm({
   onSubmit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const cloneUrlLabel = t(
+    'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
+    'Repository URL'
+  )
   return (
     <div className="space-y-3">
       <StepBackButton
@@ -131,10 +148,8 @@ export function CloneForm({
       <Input
         value={cloneUrl}
         onChange={(event) => onCloneUrlChange(event.target.value)}
-        placeholder={t(
-          'auto.components.settings.RepositoryPane.cloneUrlPlaceholder',
-          'Repository URL'
-        )}
+        aria-label={cloneUrlLabel}
+        placeholder={cloneUrlLabel}
         className="h-9 min-w-0"
         spellCheck={false}
       />
@@ -142,6 +157,7 @@ export function CloneForm({
         <Input
           value={cloneDestination}
           onChange={(event) => onCloneDestinationChange(event.target.value)}
+          aria-label={t('auto.components.sidebar.AddRepoSteps.cloneParentFolder', 'Parent folder')}
           placeholder={t(
             'auto.components.settings.RepositoryPane.cloneDestinationPlaceholder',
             '/destination/on/host'

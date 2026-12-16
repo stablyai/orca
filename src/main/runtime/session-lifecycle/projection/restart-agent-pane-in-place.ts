@@ -1,5 +1,6 @@
 import { OrcaRuntimeWithResumeAgentSessionInWorkspace } from './resume-agent-session-in-workspace'
 import { retireReplacedPaneBinding } from '../../../ipc/pty/pane/pane-owner-replacement'
+import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -11,38 +12,35 @@ import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
 
-export type AgentPaneRestartRefusal =
-  /** Not a live terminal of this host's own (an SSH relay or another server's pane). */
-  | 'not_local'
-  /** A client viewing the pane would be left on a dead pane by an older Orca. */
-  | 'viewer_cannot_follow'
-  | 'no_resume_command'
-  | 'busy'
-  /** The saved layout gives the pane to another terminal or lacks its tab: the binding retire after
-   *  the stop would refuse, leaving no replacement. */
-  | 'saved_layout_differs'
-  /** The stop was sent but its exit unconfirmed: the terminal may still end, with no replacement. */
-  | 'stop_failed'
-  /** Stopped, but no new terminal took the pane: it is left as a slept pane, so its next view
-   *  starts it afresh and resumes the conversation. */
-  | 'create_failed'
-
-export type AgentPaneRestartResult =
-  | { ok: true; ptyId: string }
-  | { ok: false; reason: AgentPaneRestartRefusal }
+export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
   private readonly agentPaneRestartsByPaneKey = new Set<string>()
   protected abstract readonly sleepResumeRecords: WorktreeSleepResumeRecorder
+  protected abstract captureAgentRestartHistorySeed(
+    ptyId: string
+  ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
 
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
-   *  applies whatever account is selected now. Refusals other than `stop_failed` and
-   *  `create_failed` stop nothing. `stillCurrent` confirms, last before the stop, that the pane still
-   *  runs `session` and should move. A null `providerSession` starts the agent afresh. */
+   *  applies whatever account is selected now, and `claudeResumeFolder` moves only the Claude
+   *  resume itself elsewhere. Refusals other than `stop_failed` and `create_failed` stop nothing.
+   *  `stillCurrent` confirms, last before the stop, that the pane still runs `session` and should
+   *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata | null },
+    session: {
+      agent: TuiAgent
+      providerSession: AgentProviderSessionMetadata | null
+      followupPrompt?: string
+      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
+      alreadyAtRest?: boolean
+      useSelectedAccount?: true
+      claudeResumeFolder?: ClaudeResumeFolder
+    },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -114,17 +112,22 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         this.mobileSessionTabsByWorktree
           .get(pty.worktreeId)
           ?.tabs.some(
-            (tab) =>
-              tab.type === 'terminal' &&
-              tab.parentTabId === tabId &&
-              tab.leafId === pane.leafId &&
-              tab.isActive
+            (t) =>
+              t.type === 'terminal' &&
+              t.parentTabId === tabId &&
+              t.leafId === pane.leafId &&
+              t.isActive
           ) === true
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await this.sleepResumeRecords
         .capture(pty.worktreeId, new Set([ptyId]))
         .catch(() => null)
+      const seedCapture = await this.captureAgentRestartHistorySeed(ptyId)
+      if (seedCapture.busy) {
+        return refuse('busy')
+      }
+      const { historySeed } = seedCapture
       if (
         !(await Promise.resolve()
           .then(stillCurrent)
@@ -136,32 +139,23 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (await liveElsewhere()) {
         return refuse('busy')
       }
-      // The awaits above let the pane move, change process or gain a viewer: checked again with no
-      // await before the stop.
-      const current = this.ptysById.get(ptyId)
-      if (
-        !current?.connected ||
-        (current.incarnationId ?? null) !== (pty.incarnationId ?? null) ||
-        this.paneOfPty(current).paneKey !== recorded.paneKey
-      ) {
-        return refuse('not_local')
-      }
-      const refusalBeforeStop = this.restartRefusalBeforeStop(current)
-      if (refusalBeforeStop) {
-        return refuse(refusalBeforeStop)
-      }
-      if (!beforeStop(current)) {
-        return refuse('busy')
+      const checkBeforeStop = (): AgentPaneRestartRefusal | null => {
+        const current = this.ptysById.get(ptyId)
+        if (
+          !current?.connected ||
+          (current.incarnationId ?? null) !== (pty.incarnationId ?? null) ||
+          this.paneOfPty(current).paneKey !== recorded.paneKey
+        ) {
+          return 'not_local'
+        }
+        return this.restartRefusalBeforeStop(current) ?? (beforeStop(current) ? null : 'busy')
       }
       let stopped = false
+      const paneRef = { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId }
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
       const failedStart = async (): Promise<AgentPaneRestartResult> => {
         // A closed tab or a successor terminal owns the pane now: its saved state stays theirs.
-        const bound = this.storedPaneBinding({
-          worktreeId: pty.worktreeId,
-          tabId,
-          leafId: pane.leafId
-        })
+        const bound = this.storedPaneBinding(paneRef)
         if (bound === null || (bound !== undefined && bound !== ptyId)) {
           return { ok: false, reason: 'create_failed' }
         }
@@ -171,36 +165,41 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, pane.leafId, ptyId)
         return { ok: false, reason: 'create_failed' }
       }
+      let releaseRestart: (() => void) | undefined
       try {
-        // 'replaced-resume' also holds an active worker Dispatch while its resumed agent starts.
-        const settleStop = this.intentionalPtyStops.mark(
-          ptyId,
-          resumed ? 'replaced-resume' : 'replaced',
-          pty.incarnationId ?? null
-        )
-        try {
-          stopped = await this.ptyController.stopAndWait(ptyId)
-        } finally {
-          settleStop(stopped)
+        const stopResult = await stopAgentPaneWithOptionalCodexAccountPrep({
+          ptyController: this.ptyController,
+          useCodexAccountPrep: Boolean(session.useSelectedAccount && session.agent === 'codex'),
+          intentionalPtyStops: this.intentionalPtyStops,
+          pty,
+          tabId,
+          leafId: pane.leafId,
+          paneKey: ownPaneKey,
+          providerSession,
+          command: resume.command,
+          launchEnv: resume.env,
+          checkBeforeStop
+        })
+        releaseRestart = stopResult.release
+        stopped = stopResult.stopped
+        if (!stopResult.ok) {
+          claim.settleFailure(false)
+          return stopped ? await failedStart() : { ok: false, reason: stopResult.refusal }
         }
-        if (!stopped) {
-          return refuse('stop_failed')
+        if (session.alreadyAtRest) {
+          this.terminalWorkerRestartResume.skipContinueForHeldPane(ownPaneKey)
         }
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(this.store, {
           ptyId,
-          pane: {
-            worktreeId: pty.worktreeId,
-            tabId,
-            leafId: pane.leafId,
-            // A teammate's pane is saved in their lists' partition.
-            hostId: personWorkspacePartition(pty.worktreeId) ?? undefined
-          }
+          pane: { ...paneRef, hostId: personWorkspacePartition(pty.worktreeId) ?? undefined }
         })
         if (!released) {
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
           return refuse('create_failed')
         }
+        const prompt = stopResult.keptOldAccount ? undefined : session.followupPrompt
+        const followup = prompt ? Promise.withResolvers<boolean>() : undefined
         const created = await this.createRuntimeOwnedMobileSessionTerminal(
           pty.worktreeId,
           wasActive,
@@ -209,14 +208,23 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             command: resume.command,
             env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
+            ...(prompt &&
+              followup && {
+                startupFollowup: {
+                  agent: session.agent,
+                  prompt,
+                  beforePaste: session.followupBeforePaste,
+                  onSettled: followup.resolve
+                }
+              }),
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,
             launchRuntime: resume.launchRuntime,
             ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
             spawnIntent: 'user-resume',
-            // A desktop window that didn't hold the pane isn't shown or focused to the new terminal.
             presentation: 'background',
             identity: { tabId, leafId: pane.leafId },
+            ...(historySeed ? { historySeed } : {}),
             reopensPane: true,
             onPtySpawnDispatched: () => {
               dispatched = true
@@ -225,22 +233,26 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           }
         )
         if (created.tab.status === 'ready' && created.tab.ptyId) {
-          return { ok: true, ptyId: created.tab.ptyId }
+          return {
+            ok: true,
+            ptyId: created.tab.ptyId,
+            ...(stopResult.keptOldAccount && { keptOldAccount: true }),
+            ...(followup && { followupAccepted: followup.promise })
+          }
         }
-        // A dispatched spawn may still run an agent: its share stays held, as resume's does.
         claim.settleFailure(dispatched)
         return await failedStart()
       } catch (error) {
-        // Admission refusing the pane (its tab closed meanwhile) proves no spawn ran.
         const refusedBeforeSpawn =
           error instanceof Error &&
           (error.message === 'tab_not_found' || error.message === 'terminal_split_source_not_found')
         claim.settleFailure(dispatched && !refusedBeforeSpawn, error)
         console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
+      } finally {
+        releaseRestart?.()
       }
     } catch (error) {
-      // A throw outside the stop and create must not leave the conversation held with no terminal.
       held?.settleFailure(dispatched, error)
       console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
       return { ok: false, reason: 'create_failed' }
@@ -249,9 +261,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     }
   }
 
-  /** What a restart refuses last, with no await before its stop: a viewer an older Orca would
-   *  leave on a dead pane, or a saved layout that gives the pane to another terminal or lacks its
-   *  tab, so the binding retire after the stop would refuse. Reads the partition the retire reads. */
   protected restartRefusalBeforeStop(
     pty: RuntimePtyWorktreeRecord
   ): 'viewer_cannot_follow' | 'saved_layout_differs' | null {

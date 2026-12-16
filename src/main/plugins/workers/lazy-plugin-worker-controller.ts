@@ -11,6 +11,7 @@ import type { PluginRunState } from './worker-supervision/plugin-supervisor'
 export class LazyPluginWorkerController {
   private controller: PluginWorkerController | null = null
   private loading: Promise<PluginWorkerController> | null = null
+  private disposed = false
 
   constructor(private readonly options: PluginWorkerControllerOptions) {}
 
@@ -19,17 +20,22 @@ export class LazyPluginWorkerController {
       return Promise.resolve(this.controller)
     }
     if (!this.loading) {
-      const pending = import('./plugin-worker-controller').then(({ PluginWorkerController }) => {
-        const instance = new PluginWorkerController(this.options)
-        this.controller = instance
-        return instance
-      })
-      this.loading = pending.catch((error: unknown) => {
-        if (this.loading === pending) {
-          this.loading = null
-        }
-        throw error
-      })
+      const pending = import('./plugin-worker-controller')
+        .then(async ({ PluginWorkerController }) => {
+          const instance = new PluginWorkerController(this.options)
+          this.controller = instance
+          if (this.disposed) {
+            await instance.dispose()
+          }
+          return instance
+        })
+        .catch((error: unknown) => {
+          if (this.loading === pending) {
+            this.loading = null
+          }
+          throw error
+        })
+      this.loading = pending
     }
     return this.loading
   }
@@ -47,6 +53,9 @@ export class LazyPluginWorkerController {
   }
 
   async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
+    if (this.disposed) {
+      throw new Error('plugin workers are shut down')
+    }
     return (await this.load()).ensure(plugin)
   }
 
@@ -54,7 +63,7 @@ export class LazyPluginWorkerController {
     nextSpecs: ReadonlyMap<string, PluginWorkerSpawnSpec>,
     findPlugin?: (pluginKey: string) => ValidDiscoveredPlugin | null
   ): Promise<void> {
-    if (nextSpecs.size === 0 && !this.controller && !this.loading) {
+    if (this.disposed || (nextSpecs.size === 0 && !this.controller && !this.loading)) {
       return
     }
     await (await this.load()).reconcile(nextSpecs, findPlugin)
@@ -78,15 +87,12 @@ export class LazyPluginWorkerController {
   }
 
   async dispose(): Promise<void> {
+    this.disposed = true
     if (this.controller) {
       await this.controller.dispose()
       return
     }
-    if (this.loading) {
-      await this.loading.then(
-        (controller) => controller.dispose(),
-        () => undefined
-      )
-    }
+    // An in-flight load disposes its controller itself once it sees `disposed`.
+    await this.loading?.catch(() => undefined)
   }
 }

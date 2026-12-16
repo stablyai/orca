@@ -51,7 +51,8 @@ function relayedServer(capabilities: string[]) {
       watches.push(callbacks)
       return { close: () => {}, current: () => true }
     },
-    onStatusChanged: () => () => {}
+    onStatusChanged: () => () => {},
+    onEnvironmentRetired: () => () => {}
   } as unknown as MobileDesktopRelayHosts
   const catalog = new MobileRelayHostCatalog({
     hosts,

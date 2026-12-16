@@ -3,6 +3,7 @@ import {
   agentSessionPromptQuestions,
   isValidAgentSessionQuestionAnswers
 } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { structuredQuestionCard } from '../../../../shared/native-chat/input/questions/structured-agent-question-card'
 import { CODEX_USER_INPUT_METHOD, CodexPromptRegistry } from './codex-prompt-registry'
 import { codexQuestionItems } from './codex-structured-prompt-items'
 import { applyCodexPromptAnswer, prepareCodexPromptAnswer } from './codex-structured-prompt-replies'
@@ -60,5 +61,31 @@ describe('a Codex request_user_input question', () => {
     const [item] = codexQuestionItems({ threadId: 'thread-1', promptKey: 'item-1', params })
     expect(item!.body.options.map((option) => option.label)).toEqual(['SQLite', 'Postgres'])
     expect(item!.body.freeTextQuestionId).toBeUndefined()
+  })
+
+  it('shows each option description on the ask card, bounded like its label', () => {
+    const long = 'x'.repeat(5000)
+    const params = {
+      questions: [
+        {
+          id: 'database',
+          question: 'Which database?',
+          options: [
+            { label: 'SQLite', description: 'Embedded, one file' },
+            { label: 'Postgres', description: long },
+            { label: 'DuckDB', description: '' },
+            { label: 'MySQL' }
+          ]
+        }
+      ]
+    }
+    const [item] = codexQuestionItems({ threadId: 'thread-1', promptKey: 'item-1', params })
+    const card = structuredQuestionCard(agentSessionPromptQuestions(item!.body))
+    const [sqlite, postgres, duckdb, mysql] = card.prompt.questions[0]!.options
+    expect(sqlite).toEqual({ label: 'SQLite', description: 'Embedded, one file' })
+    expect(postgres!.description!.startsWith('x'.repeat(1024))).toBe(true)
+    expect(Buffer.byteLength(postgres!.description!)).toBeLessThan(2048)
+    expect(duckdb).toEqual({ label: 'DuckDB' })
+    expect(mysql).toEqual({ label: 'MySQL' })
   })
 })
