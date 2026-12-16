@@ -172,7 +172,8 @@
           "maximum": "máximo",
           "pty": "pty",
           "capacity": "capacidad"
-        }
+        },
+        "deferred": "Al cambiar este límite, se inicia el servicio del terminal."
       },
       "wordSeparators": {
         "description": "Estos caracteres, incluidos los espacios, separan palabras al hacer doble clic.",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "Reducir el tamaño de fuente",
         "increase": "Aumentar el tamaño de fuente"
+      },
+      "manageSessions": {
+        "degraded": "Las nuevas sesiones de shell locales se cerrarán cuando salgas de Orca. Reinicia el servicio para volver a tener terminales persistentes."
       }
     },
     "appearance": {
@@ -1056,8 +1060,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} todavía usa estos hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} todavía los usa.",
         "stillInstalledUnits": "Todavía instalado: {{units}}",
-        "stillUsedByAgents": "Todavía en uso por {{names}}."
-      }
+        "stillUsedByAgents": "Todavía en uso por {{names}}.",
+        "unverifiedDaemon": "Orca no pudo verificar el ID del proceso. Detén manualmente el proceso en segundo plano del terminal."
+      },
+      "planChanged": "El plan de desinstalación ha cambiado. Revísalo y vuelve a confirmarlo."
     },
     "notifications": {
       "perfNotices": {
@@ -23513,7 +23519,17 @@
         "renameSessionTerminal": "Renombrar la sesión en la terminal",
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
         "exportTerminal": "Exportar la sesión en la terminal",
-        "buildSwitch": "Cambiar al modo Build"
+        "buildSwitch": "Cambiar al modo Build",
+        "antigravityBoost": "Invocar al orquestador multiagente Boost para tareas complejas",
+        "antigravityBrowser": "Invocar a un agente de navegador para tareas web",
+        "antigravityCompact": "Compactar la conversación ahora (resumir el historial para liberar la ventana de contexto)",
+        "antigravityGoal": "Ejecutar hasta completar totalmente el objetivo indicado",
+        "antigravityGrillMe": "Entrevistarme para acordar un plan",
+        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar skills o reglas reutilizables",
+        "antigravityPlan": "Planificar con cuidado antes de ejecutar una tarea",
+        "antigravitySchedule": "Ejecutar una instrucción según una programación periódica o un temporizador único",
+        "antigravityTeamwork": "Invocar a un equipo de agentes para abordar proyectos grandes de forma autónoma",
+        "antigravityUsage": "Mostrar el uso de tokens de la sesión y la cuota de la cuenta"
       },
       "transcript": {
         "imageFallback": "Imagen"
@@ -26059,6 +26075,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "No se pudo reiniciar el servicio de terminal.",
+        "serviceChanged": "El servicio de terminal ha cambiado. Revisa de nuevo la solicitud de reinicio.",
+        "relayDone": "Se ha reiniciado el relé de agentes.",
+        "relayExpired": "La solicitud de reinicio del relé ha caducado. El servicio de terminal ya se ha reiniciado.",
+        "relayFailed": "El servicio de terminal se ha reiniciado, pero el relé de agentes no.",
+        "relayTitle": "¿Reiniciar el relé de agentes?",
+        "relayRetryFailed": "No se pudo contactar con el relé de agentes. Vuelve a intentarlo.",
+        "relayReview": "Vuelve a comprobar el relé sin reiniciar tus terminales. Orca te pedirá confirmación antes de detener a los agentes en ejecución.",
+        "relayConfirm": "Al reiniciar el relé se detendrán los agentes que se ejecutan en él. Se perderá el trabajo sin guardar. Tus terminales seguirán abiertos.",
+        "checkRelay": "Comprobar relé",
+        "restartRelay": "Reiniciar relé",
+        "checkingRelay": "Comprobando…",
+        "adoptedTitle": "¿Reiniciar el servicio de terminal en ejecución?",
+        "adoptedDescription": "Orca se ha conectado a un servicio de terminal existente. Al reiniciarlo se cerrarán sus terminales y se detendrán sus agentes, incluso los que no tengan una pestaña abierta. Se perderá el trabajo sin guardar.",
         "killAllSessionsDescription": "Termina todas las sesiones de terminal y sus agentes, incluidas las que no tienen una pestaña abierta. Se pierde el trabajo sin guardar.",
         "someSessionsUnchecked": "No se pudieron comprobar algunas sesiones."
       }

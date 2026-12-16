@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
@@ -109,12 +109,13 @@ export function RightSidebarLoadingFallback({
     selectWorktreeCreationSurfaceShown
   )
   const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
+  const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
-    if (panel && !onRetry) {
+    if (panel && !onRetry && (panel !== 'explorer' || hasWorkspace)) {
       preloadRightSidebarPanel(panel, isFolderWorkspace)
     }
-  }, [isFolderWorkspace, onRetry, panel])
+  }, [hasWorkspace, isFolderWorkspace, onRetry, panel])
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
@@ -240,12 +241,12 @@ export function RightSidebarLazyHost({
   )
   const [isFallbackResizing, setIsFallbackResizing] = useState(false)
 
-  useEffect(() => {
-    if (status !== 'loading') {
+  useLayoutEffect(() => {
+    if (status !== 'loading' || !layout.rightSidebarOpen) {
       return
     }
     let active = true
-    void RightSidebar.load().then(
+    void RightSidebar.load(() => active).then(
       () => {
         if (active) {
           setStatus('ready')
@@ -260,7 +261,7 @@ export function RightSidebarLazyHost({
     return () => {
       active = false
     }
-  }, [status])
+  }, [layout.rightSidebarOpen, status])
 
   if (status !== 'ready' || isFallbackResizing) {
     return layout.rightSidebarOpen ? (
