@@ -26667,6 +26667,18 @@
       "existingWhy": "{{distro}} 已作为主机运行，因此 Git、文件和终端将在 Linux 中原生运行，而不是通过 Windows 文件共享",
       "existingAccept": "添加到主机"
     },
+    "importedChats": {
+      "import": "导入本机对话",
+      "title": "已导入的对话",
+      "hint": "按项目显示本机 Codex、Claude Code 和 Antigravity 的对话。点击对话即可继续。",
+      "refresh": "刷新已导入的对话",
+      "loading": "正在查找本机对话…",
+      "empty": "未找到本机 Codex、Claude Code 或 Antigravity 对话。",
+      "moreChats": "显示更多对话",
+      "moreProjects": "显示更多项目",
+      "newCli": "新 CLI 对话",
+      "unavailable": "原工作区不可用。请先在 Orca 中打开原工作区，再继续此对话。"
+    },
     "hiddenProjects": {
       "hidden": "已隐藏 {{name}}",
       "hiddenDescription": "其终端和智能体会继续运行，可在列表下方的“已隐藏的项目”中重新显示",
