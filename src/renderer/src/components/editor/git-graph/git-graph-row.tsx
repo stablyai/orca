@@ -86,8 +86,11 @@ export const GitGraphRow = React.memo(function GitGraphRow({
             {item.subject}
           </button>
           <span className="truncate pr-2 text-muted-foreground">{item.author}</span>
-          <span className="truncate text-2xs text-muted-foreground">
-            {formatGitHistoryTimestamp(item.timestamp, intlLocale)}
+          <span
+            className="truncate text-2xs text-muted-foreground"
+            title={formatGitHistoryTimestamp(item.timestamp, intlLocale)}
+          >
+            {formatGitHistoryTimestamp(item.timestamp, intlLocale, 'compact')}
           </span>
         </div>
       </ContextMenuTrigger>

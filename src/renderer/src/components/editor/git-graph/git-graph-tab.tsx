@@ -154,7 +154,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             style={{
               height: GIT_GRAPH_HEADER_HEIGHT,
               gridTemplateColumns: columns,
-              minWidth: draftGraphWidth + 604
+              minWidth: draftGraphWidth + 632
             }}
           >
             <span>{t('gitGraph.branchTag', 'Branch / Tag')}</span>
@@ -196,7 +196,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
           </div>
           <div
             className="relative min-w-max"
-            style={{ height: virtualHeight, minWidth: draftGraphWidth + 604 }}
+            style={{ height: virtualHeight, minWidth: draftGraphWidth + 632 }}
           >
             {virtualRows.map((virtualRow) => {
               const viewModel = rows[virtualRow.index]!
