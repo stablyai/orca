@@ -1,10 +1,12 @@
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
+import { terminalChatAgent } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import { buildWorktreeCreationStartupOpt } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
@@ -37,6 +39,10 @@ export function openBackgroundDeclinedTerminal(
   heldChatMessage: string | undefined,
   signal?: AbortSignal
 ): StructuredLaunchTerminal {
+  // A custom ACP agent is only a chat; its declined chat has no terminal to fall back to.
+  if (args.request.agent && !isTuiAgent(args.request.agent)) {
+    return { opened: false }
+  }
   const built = buildWorktreeCreationStartupOpt(args.request, false)
   // The submit-time plan never saw a message sent while the worktree was created; leave it unsent in the agent's input.
   const startup =
@@ -142,7 +148,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     try {
       ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
         startup: startupOpt,
-        agent: windowStartup.agent,
+        agent: terminalChatAgent(windowStartup.agent),
         activate: false,
         // Why: this client just created the workspace, so it starts empty.
         unknownHostCountIsEmpty: true

@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
@@ -15,7 +16,7 @@ type SmartCreateNames = {
 
 export type QuickSubmitSource = {
   submitLinkedWorkItem: LinkedWorkItemSummary | null
-  agent: TuiAgent | null
+  agent: ChatAgentId | null
   submitLinkedIssueNumber: number | null
   submitLinkedPR: number | null
   submitTitleName: WorkspaceIntentName | null
@@ -46,7 +47,7 @@ export type PreparedQuickSubmit = QuickSubmitSource & {
 export type ComposerSubmitModel = {
   executeQuickCreation: (
     resolution: PendingSmartGitHubSubmitResolution,
-    requestedAgent: TuiAgent | null,
+    requestedAgent: ChatAgentId | null,
     workspaceNameSeed: string,
     workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
     repoId: string,
@@ -56,16 +57,16 @@ export type ComposerSubmitModel = {
   ) => Promise<void>
   prepareQuickSubmit: (
     resolution: PendingSmartGitHubSubmitResolution,
-    requestedAgent: TuiAgent | null,
+    requestedAgent: ChatAgentId | null,
     workspaceNameSeed: string
   ) => Promise<PreparedQuickSubmit | null>
   prepareQuickSubmitSource: (
     resolution: PendingSmartGitHubSubmitResolution,
-    requestedAgent: TuiAgent | null,
+    requestedAgent: ChatAgentId | null,
     workspaceNameSeed: string
   ) => QuickSubmitSource | null
   resetForNextCreate: () => void
-  submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
+  submitQuick: (agent: ChatAgentId | null, options?: QuickSubmitOptions) => Promise<void>
   submitFolderTarget: (
     requestedAgent: TuiAgent | null,
     options?: QuickSubmitOptions

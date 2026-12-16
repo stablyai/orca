@@ -21,7 +21,10 @@ import { useCallback } from 'react'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  isCustomAcpAgentId,
+  type ChatAgentId
+} from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
 export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparationInput) {
@@ -45,7 +48,7 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
   const prepareQuickSubmitSource = useCallback(
     (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: ChatAgentId | null,
       workspaceNameSeed: string
     ) => {
       const submitLinkedWorkItem =
@@ -54,7 +57,9 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
           : smartGitHubResolution.linkedWorkItem
 
       const agent =
-        requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
+        requestedAgent &&
+        // A custom agent's own switch already kept it out of the picker when off.
+        (isCustomAcpAgentId(requestedAgent) || isTuiAgentEnabled(requestedAgent, disabledTuiAgents))
           ? requestedAgent
           : null
 

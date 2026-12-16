@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { terminalChatAgent } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
@@ -140,7 +141,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: terminalChatAgent(opts?.agent)
     })
   }
   recordShownTabFocus(useAppStore.getState(), workspaceKey, isPlainAlreadyActiveFolder)

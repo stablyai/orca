@@ -67,7 +67,12 @@ export function acpExtensionSideEvents(
   const events: ProviderTimelineEvent[] = []
   if (extension?.backgroundTasks) {
     const tasks = extension.backgroundTasks.filter((task) => !context.subagents.has(task.taskId))
-    events.push(...context.backgroundTasks.translate(tasks, join, at))
+    const roster = extension.backgroundTaskRoster
+    events.push(
+      ...(roster
+        ? context.backgroundTasks.translateRoster(tasks, join, at, roster)
+        : context.backgroundTasks.translate(tasks, join, at))
+    )
   }
   if (extension?.subagents) {
     events.push(...context.subagents.translate(extension.subagents, join, at))

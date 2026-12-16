@@ -1,4 +1,5 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { terminalChatAgent } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
@@ -180,7 +181,7 @@ export function activateAndRevealWorktreeWithOutcome(
         ? { runtimeEnvironmentId: ownerRuntimeEnvironmentId }
         : {}),
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: terminalChatAgent(opts?.agent)
     })
   recordShownTabFocus(useAppStore.getState(), worktreeId, isPlainAlreadyActiveTerminal)
 

@@ -16,6 +16,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'agentSurfaceRows'
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
+  | 'customAgentChoices'
+  | 'customAgentLabel'
   | 'onQuickAgentChange'
   | 'detectedAgentIds'
   | 'disabledTuiAgents'
@@ -37,6 +39,8 @@ export function NewWorkspaceComposerAgentSection({
   disabledTuiAgents,
   agentPickerDraft,
   agentSetupDisabled,
+  customAgentChoices,
+  customAgentLabel,
   onQuickAgentChange,
   onOpenAgentSettings,
   createDisabled,
@@ -100,7 +104,9 @@ export function NewWorkspaceComposerAgentSection({
         </div>
         <AgentLaunchPicker
           model={agentSurfaceRows?.model ?? { state: 'loading', placeholderCount: 2 }}
-          agent={quickAgent}
+          agent={customAgentLabel ? null : quickAgent}
+          triggerLabel={customAgentLabel}
+          choices={customAgentChoices}
           value={agentPickerDraft}
           cli={agentSurfaceRows?.selection.cli === true}
           getPendingEntries={pending ? getPendingEntries : undefined}

@@ -6,6 +6,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 
 type AppStoreSnapshot = ReturnType<typeof useAppStore.getState>
 
@@ -76,7 +77,8 @@ export function seedAgentTabStateAfterWorktreeCreate(args: {
 }): void {
   const { request, worktreeId, backendSpawned } = args
   const agent = args.startupAgent ?? request.agent
-  if (!agent) {
+  // Only an agent CLI runs in a tab these seeds address; a custom ACP agent is a chat only.
+  if (!agent || !isTuiAgent(agent)) {
     return
   }
   const state = useAppStore.getState()

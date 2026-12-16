@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
 import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
+import { isBuiltinAcpAgent } from '../../../../acp/launch/acp-agent-id'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -127,7 +128,8 @@ function acpInstallation(
   revisions: RevisionClock
 ): ManagedRuntimeInstallation {
   const spec = acpLaunchSpecFor(agent)
-  if (!spec?.managedRuntime) {
+  // Only built-in agents ship a managed runtime.
+  if (!spec?.managedRuntime || !isBuiltinAcpAgent(spec.agent)) {
     throw noRuntimeError(agent)
   }
   const dataDirectory = getProfileUserDataPath()

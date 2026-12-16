@@ -99,9 +99,13 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
   const [searchPick, setSearchPick] = useState<AgentPickerDraft>()
   const railPane = useAgentPickerRailPane()
-  // A typed-in query opens on an agent's search instead.
+  // A typed-in query opens on an agent's search instead, and a checked choice holds the form.
   const [terminalPane, setTerminalPane] = useState(
-    () => Boolean(blankTerminal) && agent === null && !props.initialQuery
+    () =>
+      Boolean(blankTerminal) &&
+      agent === null &&
+      !props.initialQuery &&
+      !props.choices?.some((choice) => choice.checked)
   )
   // A typed-in query seeds only the first pane; switching agents starts a clean search.
   const [switched, setSwitched] = useState(false)

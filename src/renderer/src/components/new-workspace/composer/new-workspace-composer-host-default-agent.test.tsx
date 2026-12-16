@@ -187,9 +187,11 @@ it("marks and saves this computer's default while the server's preferences are i
     'claude'
   )
   fireEvent.click(screen.getByRole('button', { name: 'Set as default' }))
+  // A built-in default replaces a custom ACP default.
   expect(host.updateSettings).toHaveBeenCalledWith({
     defaultTuiAgent: 'claude',
-    newWorkspaceSetupOnly: false
+    newWorkspaceSetupOnly: false,
+    defaultCustomAcpAgent: null
   })
   expect(host.mutateHostSettings).not.toHaveBeenCalled()
 })

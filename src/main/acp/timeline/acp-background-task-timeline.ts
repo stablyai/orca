@@ -130,6 +130,28 @@ export class AcpBackgroundTaskTimeline {
     return this.translate([{ taskId, state: 'unverifiable', summary: '', error: '' }], { thread })
   }
 
+  /** `listed` names every task the agent runs in `roster.sessionId`: running ones it leaves out
+   *  settle, and another session's list changes nothing. Calls Orca itself backgrounded are not
+   *  the agent's to list. */
+  translateRoster(
+    listed: AcpBackgroundTaskUpdate[],
+    join: ProviderTimelineJoin,
+    at: number,
+    roster: { sessionId: string }
+  ): ProviderTimelineEvent[] {
+    if (roster.sessionId !== join.thread) {
+      return []
+    }
+    const ids = new Set(listed.map(({ taskId }) => this.tools.backgrounded.alias(taskId) ?? taskId))
+    const unlisted = this.runningIds.filter(
+      (taskId) => !ids.has(taskId) && !this.tools.backgrounded.has(taskId)
+    )
+    return [
+      ...this.translate(listed, join, at),
+      ...unlisted.flatMap((taskId) => this.reconcile(taskId, roster.sessionId))
+    ]
+  }
+
   /** Translate a handed-off call's task update plus any independent shell metadata it carried. */
   translateBackgrounded(
     backgrounded: AcpBackgroundTaskUpdate,

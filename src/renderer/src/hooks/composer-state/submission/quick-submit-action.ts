@@ -4,7 +4,10 @@ import {
 } from '@/lib/workspace/creation/project-host-workspace-target'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import { useCallback } from 'react'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  terminalChatAgent,
+  type ChatAgentId
+} from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import { findPendingLinkedWorkItemCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -84,9 +87,10 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
   } = input
 
   const submitQuick = useCallback(
-    async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
+    async (requestedAgent: ChatAgentId | null, options?: QuickSubmitOptions): Promise<void> => {
       if (isProjectGroupTarget) {
-        await submitFolderTarget(requestedAgent, options)
+        // Folder workspaces start agent CLIs only; the composer offers custom agents for repos.
+        await submitFolderTarget(terminalChatAgent(requestedAgent), options)
         return
       }
 

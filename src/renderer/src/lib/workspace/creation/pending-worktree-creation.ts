@@ -9,6 +9,7 @@ import type {
   WorkspaceStatus
 } from '../../../../../shared/worktree/types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type {
   CreateSparseCheckoutRequest,
@@ -91,7 +92,7 @@ export type WorktreeCreationRequest = {
   linkedIssue?: number
   linkedPR?: number
   pushTarget?: GitPushTarget
-  agent: TuiAgent | null
+  agent: ChatAgentId | null
   /** Renderer-owned route decision captured at submit time and reused on retry. */
   agentLaunchRoute?: AgentLaunchRoute
   launchInputs?: ReturnType<typeof agentPickerLaunchInputs>
@@ -245,7 +246,7 @@ export function withPendingChatInput(
 /** Effective agent for a pending native chat creation, following any pre-launch harness pick. */
 export function pendingCreationChatAgent(
   entry: Pick<PendingWorktreeCreation, 'chatLaunchPick' | 'request'> | undefined
-): TuiAgent | null {
+): ChatAgentId | null {
   return entry?.chatLaunchPick?.agent ?? entry?.request.agent ?? null
 }
 

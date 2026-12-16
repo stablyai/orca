@@ -1,5 +1,6 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
@@ -14,7 +15,9 @@ export function buildWorktreeCreationStartupOpt(
   backendSpawned: boolean
 ): WorktreeStartupPayload | undefined {
   const plan = request.startupPlan
-  if ((!plan && !request.creationStartup) || !request.agent || backendSpawned) {
+  const { agent } = request
+  // Only an agent CLI has a startup terminal; a custom ACP agent opens as a chat.
+  if ((!plan && !request.creationStartup) || !agent || !isTuiAgent(agent) || backendSpawned) {
     return undefined
   }
   const intent = request.creationStartup
@@ -39,15 +42,15 @@ export function buildWorktreeCreationStartupOpt(
     ...(plan?.env ? { env: plan?.env } : {}),
     launchConfig: plan?.launchConfig,
     ...(launchToken ? { launchToken } : {}),
-    ...(request.agent ? { launchAgent: request.agent } : {}),
+    launchAgent: agent,
     ...(plan?.draftPrompt ? { draftPrompt: plan?.draftPrompt } : {}),
     // This view-only marker identifies unsent TUI context even for argv-prefill plans without draftPrompt.
     ...(plan?.startupCommandDelivery
       ? { startupCommandDelivery: plan?.startupCommandDelivery }
       : {}),
     // Command Code needs prompt status before its first hook; carry it through startup.
-    ...(request.agent === 'command-code' && request.quickPrompt.trim().length > 0
-      ? { initialAgentStatus: { agent: request.agent, prompt: request.quickPrompt.trim() } }
+    ...(agent === 'command-code' && request.quickPrompt.trim().length > 0
+      ? { initialAgentStatus: { agent, prompt: request.quickPrompt.trim() } }
       : {}),
     ...(request.quickTelemetry ? { telemetry: request.quickTelemetry } : {})
   }

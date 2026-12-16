@@ -1,4 +1,9 @@
 import { useAppStore } from '@/store/index'
+import {
+  terminalChatAgent,
+  type ChatAgentId
+} from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
@@ -97,7 +102,7 @@ export async function launchCreatedWorktreeInWindow(args: {
         try {
           ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
             startup: startupOpt,
-            agent: windowStartup.agent,
+            agent: terminalChatAgent(windowStartup.agent),
             unknownHostCountIsEmpty: true
           })
         } catch (recoveryError) {
@@ -236,7 +241,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
       isPinned: false,
       sortOrder: 0,
       lastActivityAt: 0,
-      ...(payload.agent ? { createdWithAgent: payload.agent } : {})
+      ...createdWithTerminalAgent(payload.agent)
     },
     ...(payload.setup ? { setup: payload.setup } : {}),
     ...(payload.defaultTabs ? { defaultTabs: payload.defaultTabs } : {})
@@ -257,4 +262,10 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
       inputStagedAttachmentPaths: payload.inputStagedAttachmentPaths
     }
   })
+}
+
+/** Worktree metadata names only an agent CLI; a custom ACP agent's chat is recorded by its tab. */
+function createdWithTerminalAgent(agent: ChatAgentId | null): { createdWithAgent?: TuiAgent } {
+  const terminal = terminalChatAgent(agent)
+  return terminal ? { createdWithAgent: terminal } : {}
 }

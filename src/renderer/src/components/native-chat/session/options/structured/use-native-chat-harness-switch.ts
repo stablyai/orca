@@ -1,3 +1,4 @@
+import { isCustomAcpAgentId } from '../../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -240,6 +241,10 @@ export function useNativeChatHarnessSwitch(args: {
   const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
 
   return useMemo(() => {
+    // A custom ACP agent's chat lists its own models; the switcher offers only built-in agents.
+    if (isCustomAcpAgentId(activeAgent)) {
+      return null
+    }
     if (unavailable) {
       return {
         activeAgent,

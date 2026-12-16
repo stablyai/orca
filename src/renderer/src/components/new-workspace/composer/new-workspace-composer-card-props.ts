@@ -1,3 +1,4 @@
+import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -55,6 +56,10 @@ export type NewWorkspaceComposerCardProps = {
   onSetDefaultAgent: (next: TuiAgent | 'blank') => void
   agentPickerDraft?: AgentPickerDraft
   agentSetupDisabled?: boolean
+  /** Custom ACP agents, listed under the built-in agents; each opens only as a chat. */
+  customAgentChoices?: readonly AgentPickerChoice[]
+  /** The picked custom agent's name, shown in place of `quickAgent`. */
+  customAgentLabel?: string
   onQuickAgentChange: (
     agent: TuiAgent | null,
     surface?: AgentComboboxSurfaceRows['surface'],

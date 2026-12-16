@@ -8,7 +8,7 @@ import type { SessionOptionValue } from '../../shared/native-chat/input/native-c
 import { botSessionHooks } from '../bots/bot-turn-ended'
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
-import { publishNativeChatPreferenceChanges } from './agent-session/launch/runtime-native-chat-preference-events'
+import { installRuntimeChatSettings } from './agent-session/launch/runtime-chat-settings'
 import { publishSettingsChanges } from './client/settings/runtime-settings-change-events'
 import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace-view-change-events'
 import { publishBotViewChanges } from '../bots/bot-view-change-publication'
@@ -208,7 +208,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     registerWorktreeCatalogRoutes(this.store)
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
     publishBotViewChanges(this.store, this)
-    publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
+    installRuntimeChatSettings(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
     publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))

@@ -32,6 +32,7 @@ import type {
   AcpHostBackendSettings,
   AcpLaunchSpec
 } from './acp-launch-contract'
+import { isBuiltinAcpAgent } from './acp-agent-id'
 
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH. */
 export function resolveAcpLaunchCommand(
@@ -60,7 +61,10 @@ export function resolveAcpLaunchCommand(
       }
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+  if (
+    !managedRuntime ||
+    (isBuiltinAcpAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent))
+  ) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -101,7 +105,12 @@ export async function resolveAcpLaunchCommandAsync(
       }
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+  // Only a built-in agent has a managed runtime or a Command setting.
+  if (
+    !managedRuntime ||
+    !isBuiltinAcpAgent(spec.agent) ||
+    hasExplicitTuiLaunchCommand(settings, spec.agent)
+  ) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()

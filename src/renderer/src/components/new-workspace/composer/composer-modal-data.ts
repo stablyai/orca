@@ -7,6 +7,7 @@ import type { DirectWorkItemSetupRequest } from '@/lib/workspace/creation/work-i
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { CustomAcpAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -16,6 +17,8 @@ export type ComposerModalData = {
   recovery?: {
     note: string
     agent: TuiAgent | null
+    /** A custom ACP agent picked instead of `agent`. */
+    customAgent?: CustomAcpAgentId
     surface?: AgentLaunchSurface
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry

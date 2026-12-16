@@ -1,13 +1,14 @@
 import type { StructuredAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { agentHostName } from '../../../shared/agent-launch/catalog/agent-host-name'
+import { customAcpAgentName } from '../custom/custom-acp-agent-registry'
 import {
   isManagedAgentCli,
   managedAgentCli
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export function acpAgentName(agent: string): string {
-  return agentHostName(agent)
+  return customAcpAgentName(agent) ?? agentHostName(agent)
 }
 
 export const ACP_HANDLE_TRANSPORT = 'acp'

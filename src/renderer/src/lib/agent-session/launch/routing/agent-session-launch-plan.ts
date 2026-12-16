@@ -35,7 +35,10 @@ import type {
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
 } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  isCustomAcpAgentId,
+  type ChatAgentId
+} from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { NativeChatLaunchPromptDelivery } from '../prompt/native-chat-launch-prompt-delivery'
 import type { StructuredAgentLaunchOptions } from '../structured-agent-session-launch-callers'
 
@@ -63,7 +66,7 @@ export type AgentSessionLaunchVerdict = Pick<
   route: AgentLaunchRoute
   requestedSurface?: AgentLaunchSurface
   requestId: string
-  agent: TuiAgent
+  agent: ChatAgentId
   worktreeId?: string
   executionHostId?: ExecutionHostId
   prompt?: string
@@ -188,9 +191,13 @@ export function structuredAgentSessionLaunchFeasible(
 
 export function resolveAgentSessionLaunchRoute(
   store: AgentLaunchRouteStore,
-  request: AgentLaunchRouteArgs
+  request: Omit<AgentLaunchRouteArgs, 'agent'> & { agent: ChatAgentId }
 ): AgentLaunchRoute {
-  return resolveAgentLaunchRoute(buildAgentLaunchRouteInput(store, request))
+  const { agent } = request
+  // A custom ACP agent runs only as a chat.
+  return isCustomAcpAgentId(agent)
+    ? 'structured-native-chat'
+    : resolveAgentLaunchRoute(buildAgentLaunchRouteInput(store, { ...request, agent }))
 }
 
 /** Log chat-to-terminal fallback and re-ask missing host agent lists for future launches. */

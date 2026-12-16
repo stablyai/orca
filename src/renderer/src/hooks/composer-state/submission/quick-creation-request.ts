@@ -3,7 +3,7 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
@@ -33,7 +33,7 @@ export type QuickCreationRequestInput = {
   linkedIssue: number | null
   linkedPR: number | null
   pushTarget: GitPushTarget | undefined
-  agent: TuiAgent | null
+  agent: ChatAgentId | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']

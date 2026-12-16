@@ -6,7 +6,8 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import { buildWorktreeCreationStartupOpt } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { agentLaunchPaneNoticeText } from '@/components/terminal-pane/launch-outcome/agent-launch-pane-notice-text'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { InitialTerminalOptions } from '@/lib/workspace/activation/worktree-activation-store-contract'
 import type {
   CreateWorktreeCallOptions,
@@ -20,6 +21,7 @@ export function hostPlannableAgentLaunch(
 ): HostAgentLaunch | undefined {
   if (
     !request.agent ||
+    !isTuiAgent(request.agent) ||
     request.launchInputs !== undefined ||
     !request.startupPlan ||
     request.launchDraftPrompt ||
@@ -48,7 +50,7 @@ export function windowStartupAfterCreate(
   result: CreatedWorktreeResult
 ): {
   startup?: WorktreeStartupPayload
-  agent: TuiAgent | null
+  agent: ChatAgentId | null
   terminalOptions: CreationTerminalOptions
 } {
   const backendSpawned = result.startupTerminal?.spawned === true
@@ -68,7 +70,7 @@ function planWindowStartup(
   request: WorktreeCreationRequest,
   result: CreatedWorktreeResult,
   backendSpawned: boolean
-): { startup?: WorktreeStartupPayload; agent: TuiAgent | null } {
+): { startup?: WorktreeStartupPayload; agent: ChatAgentId | null } {
   if (result.hostPlannedStartup) {
     if (!backendSpawned) {
       // No reported terminal does not prove the host window started no agent.
@@ -102,6 +104,7 @@ export function worktreeCreationAgentLaunchOptions(
     request.ephemeralVmCheckoutMode === 'provisioned-root' ||
     request.ephemeralVmRecipe ||
     !request.agent ||
+    !isTuiAgent(request.agent) ||
     (request.launchInputs === undefined && !request.launchDraftPrompt)
   ) {
     return {}
