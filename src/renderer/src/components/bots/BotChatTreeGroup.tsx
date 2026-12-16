@@ -343,7 +343,7 @@ export function BotChatTreeGroup({
             onFewer={
               limit > CHATS_TAB_FIRST_WORKERS ? () => onFold(true, CHATS_TAB_FIRST_WORKERS) : null
             }
-            className="py-1 pl-7 text-xs"
+            className="py-1 pl-8 text-xs @max-[240px]:pl-6.5"
           />
         </div>
       ) : null}
