@@ -10,6 +10,7 @@ import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-
 import type { NativeChatTurnEvidence } from '../../native-chat/transcript-decoding/transcript-turn-evidence'
 import { readWorkerTranscript } from '../orchestration/workers/transcripts/worker-transcript-read'
 import { UNREADABLE_RECORD_PRESENTATION } from '../orchestration/workers/transcripts/worker-transcript-local-tail-read'
+import { transcriptEntryBlocks } from '../orchestration/workers/transcripts/worker-transcript-payload'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 import { MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES } from '../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import {
@@ -88,7 +89,12 @@ export async function readTerminalAgentPage(args: {
   const older = transcript.older ?? null
   return {
     entries,
-    limited: transcript.limited || entries.some((entry) => entry.shortened || entry.unreadable),
+    // Content no entry shows never limits a page.
+    limited:
+      older !== null ||
+      // A compressed transcript's record over the record cap leaves no entry, only this sign.
+      transcript.clipping.includes('message_limit_or_scan_window') ||
+      entries.some((entry) => entry.shortened || entry.unreadable),
     nextCursor: older
       ? encodeTerminalAgentReadCursor(
           orcaSessionId,
@@ -131,15 +137,13 @@ function transcriptTurnState(
 /** A transcript message's one entry, its tool calls folded in, so `limit` messages are at most
  *  `limit` entries. */
 function transcriptEntry(message: NativeChatMessage): AgentReadEntry | null {
-  if (message.role === 'reasoning' || message.role === 'tool') {
-    return null
-  }
-  const text = message.blocks
+  const blocks = transcriptEntryBlocks(message)
+  const text = blocks
     .map((block) => (block.type === 'text' ? block.text : ''))
     .filter((part) => part.length > 0)
     .join('\n')
     .trim()
-  const tools = message.blocks.flatMap((block) =>
+  const tools = blocks.flatMap((block) =>
     block.type === 'tool-call'
       ? [{ name: block.name, ...(block.state ? { state: block.state } : {}) }]
       : []
