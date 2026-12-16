@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -79,18 +79,38 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     listBackgroundSessionIds: () => []
   }
   const onRecovered = vi.fn()
+  const reconcileLeases = vi.fn(async () => true)
+  const sessions = new Map<string, unknown>()
   const recovery = createUnopenedRootRecovery({
     openDeps: { journalDatabase, logger, store },
     store,
-    sessions: new Map(),
+    sessions,
     serialize: (_id, work) => work(),
-    reconcileLeases: async () => true,
+    reconcileLeases,
     onRecovered,
     logger
   })
-  cleanup(async () => recovery.dispose())
+  const unsubscribe = journalDatabase.onSessionCommit(recovery.committed)
+  cleanup(async () => {
+    unsubscribe()
+    recovery.dispose()
+  })
   const reads = journalSqlReads(journalDatabase.readers, SESSION)
-  return { recovery, readTurn: () => reads.itemBody(turn.itemId), reads, onRecovered, entries }
+  return {
+    recovery,
+    readTurn: () => reads.itemBody(turn.itemId),
+    reads,
+    onRecovered,
+    entries,
+    journalDatabase,
+    reconcileLeases,
+    sessions,
+    view,
+    open: () =>
+      openStructuredAgentSessionConversationJournal({ journalDatabase, logger }, view, {
+        acquisition: true
+      })
+  }
 }
 
 it('recovers a running root after an idle empty schedule', async ({ onTestFinished }) => {
@@ -163,4 +183,76 @@ it('notifies only committed recovery when releasing the journal owner fails', as
   expect(errors).toHaveLength(2)
   expect(errors[0]?.fields.error).toBe(closeError)
   expect(errors[1]?.fields.error).toBe(closeError)
+})
+
+it.each(['own', 'concurrent', 'tokenless'] as const)(
+  'classifies only dirty chats after recovery observes %s commits',
+  async (notification) => {
+    const { recovery, journalDatabase, reconcileLeases, reads, open, sessions } =
+      await seedRunningRoot(onTestFinished)
+    const close = SqlAgentSessionJournal.prototype.close
+    using _interleave = vi
+      .spyOn(SqlAgentSessionJournal.prototype, 'close')
+      .mockImplementationOnce(async function (this: SqlAgentSessionJournal) {
+        if (notification !== 'own') {
+          recovery.committed({
+            sessionId: SESSION,
+            ownerToken: notification === 'tokenless' ? undefined : 'another-owner'
+          })
+        }
+        await close.call(this)
+      })
+    using requests = vi.spyOn(journalDatabase.readers, 'database')
+    const probes = () =>
+      requests.mock.calls.filter(([operation]) => operation.kind === 'running-root-chats')
+    const tick = async () => {
+      recovery.tick()
+      await recovery.recoverNow([])
+    }
+    recovery.mark(SESSION)
+    await tick()
+    await tick()
+    expect(probes()).toHaveLength(notification === 'own' ? 1 : 2)
+    expect(reconcileLeases).toHaveBeenCalledTimes(notification === 'own' ? 1 : 2)
+
+    const { session } = await open()
+    const appendRoot = (id: string) =>
+      session.journal.appendItem(
+        { provider: 'orca', clientMessageId: id },
+        { kind: 'turn', turnId: id, state: 'running', startedAt: NOW },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    const committed = await appendRoot('committed-while-unloaded')
+    await tick()
+    expect(await reads.itemBody(committed.itemId)).toMatchObject({ state: 'interrupted' })
+
+    sessions.set(SESSION, session)
+    const evicted = await appendRoot('committed-while-loaded')
+    await session.journal.close()
+    sessions.delete(SESSION)
+    await tick()
+    expect(await reads.itemBody(evicted.itemId)).toMatchObject({ state: 'running' })
+    recovery.mark(SESSION)
+    await tick()
+    expect(await reads.itemBody(evicted.itemId)).toMatchObject({ state: 'interrupted' })
+  }
+)
+
+it('marks the imported conversation when an epoch first becomes readable', async ({
+  onTestFinished
+}) => {
+  const { journalDatabase, view } = await seedRunningRoot(onTestFinished)
+  const committed = vi.fn()
+  onTestFinished(journalDatabase.onSessionCommit(committed))
+  const sessionId = `${SESSION}-import`
+  const original = view.location
+  const { target } = await journalDatabase.openSession({
+    sessionId,
+    workspaceId: original.workspaceId,
+    hostId: original.executionHostId ?? 'local',
+    agent: view.provider,
+    providerHandle: null
+  })
+  expect(await journalDatabase.sessionEpoch(sessionId)).toBe(target.epoch)
+  expect(committed.mock.calls).toEqual([[{ sessionId }]])
 })

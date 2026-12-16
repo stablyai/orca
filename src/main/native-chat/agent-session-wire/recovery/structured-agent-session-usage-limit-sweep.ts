@@ -112,13 +112,22 @@ export function subscribeUsageLimitSettings(args: {
 export function retainUsageLimitShown(args: {
   visible: readonly string[]
   prevShown: ReadonlySet<string>
+  onShown?: (id: string) => void
+  onHidden?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
   attempts: Map<string, Attempt>
   retainables: readonly ({ retain(shown: ReadonlySet<string>): void } | undefined)[]
 }): Set<string> {
-  const shown = new Set(args.visible)
+  const shown = new Set<string>()
+  for (const id of args.visible) {
+    shown.add(id)
+    if (!args.prevShown.has(id)) {
+      args.onShown?.(id)
+    }
+  }
   for (const id of args.prevShown) {
     if (!shown.has(id)) {
+      args.onHidden?.(id)
       args.told.forEach((listener) => listener(id))
     }
   }
@@ -129,19 +138,6 @@ export function retainUsageLimitShown(args: {
   }
   args.retainables.forEach((c) => c?.retain(shown))
   return shown
-}
-
-export async function publishScheduledUsageLimits(
-  deps: UsageLimitSweepDeps,
-  cold: UsageLimitColdCuts,
-  activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
-): Promise<void> {
-  for (const id of deps.sessions.keys()) {
-    const cut = await cold.readForSweep(id)
-    if (cut !== 'unreadable' && activeCut(id, cut)) {
-      deps.publish(id)
-    }
-  }
 }
 
 export function sendSwitchedUsageLimitContinue(args: {
@@ -176,6 +172,7 @@ export async function runUsageLimitContinueSweep(args: {
   restarts: Map<string, Restart>
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
+  onSwept?: (id: string) => void
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
   noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
   noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
@@ -219,6 +216,7 @@ export async function runUsageLimitContinueSweep(args: {
     if (rawRead === 'unreadable') {
       continue
     }
+    args.onSwept?.(id)
     const read = activeCut(id, rawRead)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
