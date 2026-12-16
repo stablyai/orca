@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { BotUpdate } from '../../../../shared/rpc-contract/bots-params'
 import { BotController, type BotControllerDependencies } from '../../../bots/bot-controller'
 import {
@@ -27,8 +28,10 @@ import { eventually } from '../../../native-chat/agent-session-wire/host/testing
 import {
   closeTestStores,
   createStore,
-  testState
+  testState,
+  writeDataFile
 } from '../../../persistence/persistence-test-harness'
+import { fixture as delayedProfile } from '../../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../core'
 import { updateBot } from './bots-update'
@@ -51,17 +54,17 @@ function setPermission(allowChatDeletion: boolean, context: Partial<RpcContext> 
   )
 }
 
-function setupProfile(): void {
+function setupProfile(initial = bot): void {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-bot-delete-'))
+  writeDataFile({ ...getDefaultPersistedState(testState.dir), bots: [initial] })
   profile = createStore()
-  profile.saveBot(bot)
   onTestFinished(async () => {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
   })
 }
 
-it('only lets the owner grant deletion and persists both the grant and its revocation', async () => {
+it('only lets the owner grant deletion', async () => {
   setupProfile()
   for (const context of [
     { caller: { kind: 'local-cli' as const } },
@@ -72,13 +75,46 @@ it('only lets the owner grant deletion and persists both the grant and its revoc
     await expect(setPermission(true, context)).rejects.toThrow(/owner/)
   }
   expect(bots.list()[0]?.allowChatDeletion).toBeUndefined()
-  for (const enabled of [true, false]) {
+})
+
+it.each([true, false])(
+  'persists allowChatDeletion=%s before acknowledging the edit',
+  async (enabled) => {
+    setupProfile({ ...bot, allowChatDeletion: !enabled })
+    expect(bots.list()[0]?.allowChatDeletion).toBe(!enabled)
     await setPermission(enabled)
-    await profile.flushAsync()
     await closeTestStores()
     profile = createStore()
     expect(bots.list()[0]?.allowChatDeletion).toBe(enabled)
   }
+)
+
+it('never exposes an uncommitted grant and reports failed permission writes', async () => {
+  const { store, authority, readState } = await delayedProfile()
+  profile = store
+  testState.dir = store.getProfileStorageDirectory()
+  profile.saveBot(bot)
+  await setPermission(false)
+  const gate = authority.pause()
+  authority.failNextWrite()
+  const grant = setPermission(true)
+  try {
+    await Promise.race([gate.started.promise, grant])
+    expect(bots.list()[0]?.allowChatDeletion).toBe(false)
+  } finally {
+    gate.finish.resolve()
+  }
+  await expect(grant).rejects.toThrow('profile_state_write_failed')
+  expect(bots.list()[0]?.allowChatDeletion).toBe(false)
+  expect(readState().bots[0].allowChatDeletion).toBe(false)
+
+  await setPermission(true)
+  authority.failNextWrite()
+  await expect(setPermission(false)).rejects.toThrow('profile_state_write_failed')
+  expect(bots.list()[0]?.allowChatDeletion).toBe(true)
+  expect(readState().bots[0].allowChatDeletion).toBe(true)
+  await setPermission(false)
+  expect(readState().bots[0].allowChatDeletion).toBe(false)
 })
 
 async function setupDeletion() {

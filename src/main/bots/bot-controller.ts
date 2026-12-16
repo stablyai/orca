@@ -3,6 +3,7 @@ import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
+  BotRecordEdits,
   type BotHomeAgentUpdate,
   type BotStore,
   findBotDeleteWorkspace,
@@ -78,6 +79,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly edits = new BotRecordEdits()
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
@@ -102,7 +104,7 @@ export class BotController {
   }
 
   list(): Bot[] {
-    return this.deps.getStore()?.getBots?.() ?? []
+    return this.edits.visible(this.deps.getStore()?.getBots?.() ?? [])
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -240,10 +242,7 @@ export class BotController {
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
-      if (next.name !== bot.name) {
-        store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
-      }
-      store.saveBot(next)
+      await this.edits.save(store, bot, next, updates)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {

@@ -12,7 +12,10 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
+import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -34,6 +37,7 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { keepBotHostList, readKeptBotHostList } from './bot-host-kept-lists'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -220,22 +224,47 @@ const deletionPermissionUpdates = new Map<string, Promise<void>>()
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { allowChatDeletion, ...optimistic } = updates
   const { hostId } = target
-  const edit = (change: (bot: Bot) => Bot): void =>
+  const host = botHostTarget(hostId)
+  const environmentId =
+    allowChatDeletion !== undefined && host.kind === 'environment'
+      ? pairingEnvironmentId(host.environmentId)
+      : undefined
+  const registration = environmentId && getRuntimeEnvironmentRegistration(environmentId)
+  const checkPairing = () => {
+    if (
+      environmentId &&
+      (!registration || getRuntimeEnvironmentRegistration(environmentId) !== registration)
+    ) {
+      throw runtimeEnvironmentPairingChangedError()
+    }
+  }
+  const edit = (bots: readonly Bot[], change: (bot: Bot) => Bot) =>
+    bots.map((entry) => (entry.id === target.id ? change(entry) : entry))
+  if (Object.keys(optimistic).length) {
     publish(
-      readHostBots(hostId).map((entry) => (entry.id === target.id ? change(entry) : entry)),
+      edit(readHostBots(hostId), (entry) => applyBotUpdates(entry, optimistic)),
       undefined,
       hostId
     )
-  if (Object.keys(optimistic).length) {
-    edit((entry) => applyBotUpdates(entry, optimistic))
   }
   const save = async (): Promise<Bot> => {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
-      botId: target.id,
-      updates
-    })
+    checkPairing()
+    const { bot } = await callBotRpc<{ bot: Bot }>(
+      target,
+      'bots.update',
+      { botId: target.id, updates },
+      registration
+        ? { expectedEnvironmentPairingRevision: registration.revision, beforeSend: checkPairing }
+        : undefined
+    )
     if (allowChatDeletion !== undefined) {
-      edit((entry) => ({ ...entry, allowChatDeletion: bot.allowChatDeletion }))
+      checkPairing()
+      const confirmed = (entry: Bot) => ({ ...entry, allowChatDeletion: bot.allowChatDeletion })
+      const kept = environmentId && readKeptBotHostList(hostId)
+      if (kept) {
+        keepBotHostList(hostId, { bots: edit(kept.bots, confirmed) })
+      }
+      publish(edit(readHostBots(hostId), confirmed), undefined, hostId)
     }
     return stampBotHost(hostId, bot)
   }

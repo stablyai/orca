@@ -38,7 +38,8 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
-  OfferStorage
+  OfferStorage &
+  Pick<RuntimeStore, 'runDurableMutation'>
 
 export type BotOfferStore = BotStore & Required<OfferStorage>
 
@@ -77,6 +78,48 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
     throw new Error('runtime_unavailable')
   }
   return store
+}
+
+export class BotRecordEdits {
+  // The controller serializes edits, but token checks can read the list during a save.
+  private beforeGrant?: Bot
+
+  visible(bots: Bot[]): Bot[] {
+    const prior = this.beforeGrant
+    return prior ? bots.map((bot) => (bot.id === prior.id ? prior : bot)) : bots
+  }
+
+  async save(store: BotStore, prior: Bot, next: Bot, updates: BotHostUpdates): Promise<void> {
+    const write = (record: Bot) => {
+      if (next.name !== prior.name) {
+        store.updateFolderWorkspace(record.folderWorkspaceId, { name: record.name })
+      }
+      store.saveBot(record)
+    }
+    if (updates.allowChatDeletion === undefined) {
+      write(next)
+      return
+    }
+    if (!store.runDurableMutation) {
+      throw new Error('runtime_unavailable')
+    }
+    if (updates.allowChatDeletion) {
+      this.beforeGrant = prior
+    }
+    try {
+      await store.runDurableMutation(() => {
+        write(next)
+        return {
+          value: undefined,
+          writtenHostIds: [],
+          rollbackOnIndeterminate: true,
+          rollback: () => write(prior)
+        }
+      })
+    } finally {
+      this.beforeGrant = undefined
+    }
+  }
 }
 
 export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }
