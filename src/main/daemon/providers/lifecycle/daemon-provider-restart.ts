@@ -159,21 +159,22 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     assertActive()
     return { status: failure ?? 'restarted', killedCount: deferredKills }
   }
-  const ownedLaunchNonce =
-    !targeted && !elevated && !adopted && !handle?.inheritedSessions && pinned
-      ? handle?.launchNonce
+  const sharedPrimary = adopted || handle?.inheritedSessions
+  const recoveryNonce =
+    !targeted && !elevated && (!sharedPrimary || options.confirmedDaemon)
+      ? pinned?.launchNonce
       : undefined
   // Cleanup can perform the only hello for our own launch unless other sessions must stop first.
   if (
     targeted ||
-    (options.confirmedDaemon && (!ownedLaunchNonce || options.confirmedRetired)) ||
+    (options.confirmedDaemon && (sharedPrimary || !recoveryNonce || options.confirmedRetired)) ||
     currentAdapter instanceof DegradedDaemonPtyProvider
   ) {
     await verifyRestartPrimary(
       runtimeDir,
       expectedOwner,
       options.endpointMayBeGone === true || !connected,
-      ownedLaunchNonce
+      recoveryNonce
     )
   }
   assertActive()
@@ -221,7 +222,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       runtimeDir,
       PROTOCOL_VERSION,
       expectedOwner,
-      { isCanceled: isRestartCanceled, ownedLaunchNonce }
+      { isCanceled: isRestartCanceled, ownedLaunchNonce: recoveryNonce }
     )
     if (primaryCleanup.cleaned) {
       // A shutdown reply alone does not prove the endpoint retired.

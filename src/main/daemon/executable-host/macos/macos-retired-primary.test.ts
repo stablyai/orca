@@ -1,5 +1,6 @@
 import * as processHost from '@orca/process-host'
 import { expect, it, vi } from 'vitest'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import * as processIdentity from '../../endpoint/identity/daemon-process-identity-query'
 import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
 import {
@@ -10,6 +11,7 @@ import {
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import * as recovery from './macos-retired-daemon-recovery'
 import {
+  discoverRetiredMacPrimaries,
   recoverConfirmedMacPrimaries,
   RetiredMacPrimaryBlockedError
 } from './macos-retired-primary'
@@ -29,6 +31,8 @@ it.skipIf(process.platform === 'win32')(
     const confirmed = [{ protocol: PROTOCOL_VERSION, suffix: undefined, owner: retired }]
     let standby = 'running'
     try {
+      vi.stubGlobal('process', { ...process, platform: 'darwin', type: 'browser' })
+      vi.spyOn(getAppEnvironment(), 'isPackaged').mockReturnValue(true)
       vi.spyOn(recovery, 'recoverRetiredMacDaemonJob').mockResolvedValue(false)
       vi.spyOn(processIdentity, 'getPsProcessIdentityAsync').mockResolvedValue({
         startedAtMs: start,
@@ -36,6 +40,9 @@ it.skipIf(process.platform === 'win32')(
       })
       vi.mocked(processHost.runProcess).mockImplementation(async ({ args }) => {
         const result = { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+        if (args?.[0] === 'list') {
+          return { ...result, outputTruncated: true }
+        }
         const isStandby = args?.[1]?.endsWith('.primary-ho')
         if (isStandby && args?.[0] === 'bootout' && standby === 'not running') {
           standby = 'missing'
@@ -61,6 +68,14 @@ it.skipIf(process.platform === 'win32')(
           stdout: `\tstate = ${isStandby ? standby : 'running'}\n\tpid = ${owner.pid}\n\targuments = {\n\t\t${argv.join('\n\t\t')}\n\t}\n`
         }
       })
+      await expect(discoverRetiredMacPrimaries()).resolves.toEqual([
+        ...confirmed,
+        {
+          protocol: PROTOCOL_VERSION,
+          suffix: 'primary-ho',
+          owner: { ...approved, startedAtMs: start }
+        }
+      ])
       const recover = (owner?: typeof approved) =>
         recoverConfirmedMacPrimaries(dir, confirmed, () => false, owner)
       await expect(recover()).rejects.toBeInstanceOf(RetiredMacPrimaryBlockedError)
@@ -78,6 +93,7 @@ it.skipIf(process.platform === 'win32')(
       await result.releaseStandby?.()
       expect(standby).toBe('missing')
     } finally {
+      vi.unstubAllGlobals()
       vi.restoreAllMocks()
     }
   }

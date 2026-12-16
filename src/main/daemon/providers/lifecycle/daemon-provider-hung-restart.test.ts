@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { getProcessStartedAtMs } from '../../endpoint/identity/daemon-process-start-time'
@@ -28,10 +29,12 @@ import { restartDaemon } from './daemon-provider-restart'
 import { getDaemonProvider, installDaemonProvider, shutdownDaemon } from './daemon-provider-state'
 import { LocalPtyProviderChangedError } from './daemon-restart-state'
 
-it.skipIf(process.platform === 'win32')(
-  'recovers a confirmed hung launch and leaves its unresponsive cached relay for a separate retry',
-  async () => {
+it.skipIf(process.platform === 'win32').each(['owned', 'adopted', 'inherited'])(
+  'recovers a confirmed hung %s primary and leaves its unresponsive relay for a separate retry',
+  async (kind) => {
     const fallback = getLocalPtyProvider()
+    const env = getAppEnvironment()
+    vi.spyOn(env, 'getPath').mockReturnValue(join(env.getPath('userData'), kind))
     const dir = getDaemonRuntimeDir()
     const children: ChildProcess[] = []
     const startHung = async (runtime: string, launchNonce: string) => {
@@ -80,7 +83,14 @@ it.skipIf(process.platform === 'win32')(
       runtimeDir: dir,
       launcher: async (_socket, _token, _pid, _nonce, _signal, owner) => {
         if (!owner) {
-          return { launchNonce: 'primary', shutdown: async () => {} }
+          if (kind === 'adopted') {
+            return { adopted: true, shutdown: async () => {} }
+          }
+          return {
+            launchNonce: 'primary',
+            inheritedSessions: kind === 'inherited' ? true : undefined,
+            shutdown: async () => {}
+          }
         }
         await replacement.start()
         return { launchNonce: 'replacement', shutdown: () => replacement.shutdown() }
@@ -107,7 +117,7 @@ it.skipIf(process.platform === 'win32')(
       ])
       vi.spyOn(macRecovery, 'recoverRetiredMacDaemonJob').mockResolvedValue(true)
       const preview = await restartDaemon()
-      if (preview.status !== 'confirmation-required' || !preview.adoptedRelay) {
+      if (preview.status !== 'confirmation-required' || !preview.adopted || !preview.adoptedRelay) {
         throw new Error('Expected both daemon starts to require approval')
       }
       await expect(
@@ -122,6 +132,12 @@ it.skipIf(process.platform === 'win32')(
         confirmedRetired: preview.retired,
         confirmedRelay: preview.adoptedRelay
       }
+      await expect(
+        restartDaemon({
+          ...confirmed,
+          confirmedDaemon: { ...preview.adopted, startedAtMs: preview.adopted.startedAtMs + 1 }
+        })
+      ).rejects.toThrow('different daemon')
       noteSeveredDaemon({ verdict: 'severed', pid: primary, linuxStartTicks: '1', bootId: 'boot' })
       await expect(restartDaemon(confirmed)).rejects.toThrow('different daemon')
       expect(inspectProcessLiveness(primary).status).toBe('live')

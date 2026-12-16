@@ -13,6 +13,7 @@ import {
   runHostDaemonLaunch
 } from '../../../startup/quit/host-shutdown-state'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
+import { LocalPtyProviderChangedError } from '../lifecycle/daemon-restart-state'
 
 function idleSubprocess(): SubprocessHandle {
   let onExitCb: ((code: number) => void) | null = null
@@ -137,7 +138,7 @@ describe('daemon endpoint loss', () => {
     expect(events).toEqual(['survivor'])
   })
 
-  it('retries an already-running respawn when validation rolls back before rejection settles', async () => {
+  it.each(['uninstall', 'restart'])('retries a respawn interrupted by %s', async (guard) => {
     dir = mkdtempSync(join(tmpdir(), 'orca-rollback-'))
     const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
     const options = {
@@ -156,6 +157,9 @@ describe('daemon endpoint loss', () => {
           if (first) {
             first = false
             started.resolve()
+            if (guard === 'restart') {
+              throw new LocalPtyProviderChangedError()
+            }
             await new Promise<void>((_, reject) => {
               signal.addEventListener('abort', () => reject(signal.reason), { once: true })
             })
@@ -170,8 +174,10 @@ describe('daemon endpoint loss', () => {
     dropControlSockets(server)
     await server.shutdown()
     await started.promise
-    const release = acquireHostUninstallValidationFence()
-    release()
+    if (guard === 'uninstall') {
+      const release = acquireHostUninstallValidationFence()
+      release()
+    }
     await expect.poll(() => lost).toEqual(['dropped'])
     expect(adapter.getActiveSessionIds()).toEqual([])
   })

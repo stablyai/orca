@@ -1,4 +1,4 @@
-import { settledDaemonRestart } from '../lifecycle/daemon-restart-state'
+import * as restart from '../lifecycle/daemon-restart-state'
 import * as host from '../../../startup/quit/host-shutdown-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
@@ -89,34 +89,35 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
     // Recheck surviving sessions and all fences after each reversible operation settles.
     const pending =
-      settledDaemonRestart() ?? host.pendingHostQuitVeto() ?? host.pendingHostUninstallValidation()
-    const finish = (retry: boolean): void => {
+      restart.settledDaemonRestart() ??
+      host.pendingHostQuitVeto() ??
+      host.pendingHostUninstallValidation()
+    const signal = host.getHostDaemonLaunchSignal()
+    const finish = (error?: unknown): void => {
       this.writeRecoveryPromise = null
-      if (retry) {
+      // A restart or validation may have settled before the respawn rejection arrives.
+      if (pending || signal.aborted || error instanceof restart.LocalPtyProviderChangedError) {
         this.writeRecoveryAttempted = false
         if (this.sessionsAwaitingDaemonRecovery.size > 0) {
           this.recoverAfterEndpointLoss()
         }
+      } else if (error) {
+        console.warn('[daemon] Failed to recover after rejected PTY input:', error)
       }
     }
     if (pending) {
-      this.writeRecoveryPromise = pending.then(() => finish(true))
+      this.writeRecoveryPromise = pending.then(finish)
       return
     }
     if (host.isHostUninstallFenced()) {
       return
     }
-    const launchSignal = host.getHostDaemonLaunchSignal()
     this.writeRecoveryAttempted = true
     // Notify every pane before clearing active IDs so sibling recovery passes the renderer's liveness gate.
     this.notifyActiveSessionsWriteUnavailable()
     this.writeRecoveryPromise = this.withDaemonRetry(() => this.ensureConnected())
-      .catch((error) => console.warn('[daemon] Failed to recover after rejected PTY input:', error))
-      .finally(() => {
-        this.releasePendingRespawnAdoptionLease()
-        // Validation can roll back before the canceled respawn settles.
-        finish(launchSignal.aborted)
-      })
+      .finally(() => this.releasePendingRespawnAdoptionLease())
+      .then(finish, finish)
   }
 
   // Reconnect on endpoint loss without waiting for input; only daemon-gone errors permit respawn.

@@ -55,7 +55,14 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
   const userDataPath = getAppEnvironment().getPath('userData')
   const dir = getDaemonRuntimeDirPath()
   const retired: RetiredMacPrimary[] = []
-  for (const { protocol, suffix, pid } of await listRunningMacPrimaryJobs(userDataPath)) {
+  const jobs = await listRunningMacPrimaryJobs(userDataPath).catch((error: unknown) => {
+    console.warn('[daemon] Could not list macOS services, checking current primary slots', error)
+    return [
+      { protocol: PROTOCOL_VERSION, suffix: undefined, pid: undefined },
+      { protocol: PROTOCOL_VERSION, suffix: 'primary-ho' as const, pid: undefined }
+    ]
+  })
+  for (const { protocol, suffix, pid } of jobs) {
     const owner = await discoverRetiredMacDaemon(userDataPath, dir, suffix, protocol).catch(
       (error: unknown) => {
         if (
@@ -69,7 +76,7 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
       }
     )
     if (owner) {
-      if (owner.pid !== pid) {
+      if (pid !== undefined && owner.pid !== pid) {
         throw new DaemonEndpointOwnershipError(
           'The macOS terminal service changed during discovery'
         )
