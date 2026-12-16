@@ -1,4 +1,5 @@
 import {
+  PLUGIN_VIEW_OWNED_ELSEWHERE_CODE,
   PLUGIN_VIEW_NOT_LOCAL_CODE,
   type PluginViewReply,
   type PluginViewRequest
@@ -151,6 +152,10 @@ export function openLocalWorkspace(
     executionHostId: LOCAL_EXECUTION_HOST_ID
   })
   if ('refused' in outcome) {
+    // The owner window was asked to select it already; reporting absence would fail a real show.
+    if (outcome.refused.reason === 'owned-by-other-window') {
+      return fail(requestId, PLUGIN_VIEW_OWNED_ELSEWHERE_CODE, `Another Orca window shows it.`)
+    }
     return outcome.refused.reason === 'path-blocked'
       ? fail(requestId, 'action_failed', `Orca cannot open that workspace's path.`)
       : fail(requestId, 'workspace_not_found', `This window does not list ${workspaceId}.`)

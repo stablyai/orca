@@ -139,3 +139,6 @@ export const PLUGIN_VIEW_NOT_SHOWN_CODE = 'not_shown'
 
 /** The workspace names another host, so the call must go through the runtime's navigation. */
 export const PLUGIN_VIEW_NOT_LOCAL_CODE = 'not_local'
+
+/** Another Orca window owns the workspace; it was asked to show it, so this window did not. */
+export const PLUGIN_VIEW_OWNED_ELSEWHERE_CODE = 'owned_elsewhere'

@@ -6,7 +6,10 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { openFolderWorkspace, openLocalWorkspace } from './plugin-view-host-actions'
-import { PLUGIN_VIEW_NOT_LOCAL_CODE } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import {
+  PLUGIN_VIEW_NOT_LOCAL_CODE,
+  PLUGIN_VIEW_OWNED_ELSEWHERE_CODE
+} from '../../../../../shared/plugins/view/plugin-view-protocol'
 
 const REPO = 'repo-1'
 const WORKTREE_A = `${REPO}::/work/a`
@@ -143,6 +146,23 @@ describe('openLocalWorkspace', () => {
       ok: false,
       code: 'workspace_not_found'
     })
+  })
+
+  it('reports a workspace another window owns as handed over, not as missing', () => {
+    // The owner window is asked to select it, so a plugin must not see a failure for a real show.
+    const previous = useAppStore.getState()
+    useAppStore.setState({
+      setActiveWorktree: () => false
+    })
+    try {
+      expect(openGitWorkspace(WORKTREE_A)).toMatchObject({
+        requestId: 'request-1',
+        ok: false,
+        code: PLUGIN_VIEW_OWNED_ELSEWHERE_CODE
+      })
+    } finally {
+      useAppStore.setState(previous, true)
+    }
   })
 
   it('still switches while a remote runtime environment is active', () => {

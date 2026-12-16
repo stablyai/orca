@@ -1,4 +1,5 @@
 import {
+  PLUGIN_VIEW_OWNED_ELSEWHERE_CODE,
   PLUGIN_VIEW_NOT_LOCAL_CODE,
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   type PluginViewReply,
@@ -46,7 +47,7 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
   }
 }
 
-/** A `not_local` answer asks the caller to navigate through the runtime, not a refusal. */
+/** `not_local` asks the caller to navigate through the runtime; an owner-routed show already happened. */
 async function askLocal(body: PluginViewRequestBody): Promise<boolean> {
   const pending = request?.(body) ?? null
   if (!pending) {
@@ -63,6 +64,11 @@ async function askLocal(body: PluginViewRequestBody): Promise<boolean> {
   }
   if (reply.code === PLUGIN_VIEW_NOT_LOCAL_CODE) {
     return false
+  }
+  // Why success: another window owns the workspace and was just asked to show it, as a sidebar
+  // click there would. Only a workspace that never showed is the caller's problem.
+  if (reply.code === PLUGIN_VIEW_OWNED_ELSEWHERE_CODE) {
+    return true
   }
   const unavailable =
     reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
