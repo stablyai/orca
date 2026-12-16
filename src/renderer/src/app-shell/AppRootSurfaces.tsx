@@ -1,4 +1,5 @@
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
+import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
@@ -281,9 +282,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
-        <Suspense fallback={null}>
+        <LazyBackgroundService
+          boundaryId="app.background.native-chat-resume-toasts"
+          resetKey={activeView}
+        >
           <NativeChatResumeToasts />
-        </Suspense>
+        </LazyBackgroundService>
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
       {isSecondaryAppWindow() ? (
