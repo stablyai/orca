@@ -39,6 +39,7 @@ afterEach(async () => {
 })
 
 const before = {
+  codexTerminalServerIsolation: true,
   terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
@@ -47,6 +48,7 @@ const before = {
   orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
+  codexTerminalServerIsolation: false,
   terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
