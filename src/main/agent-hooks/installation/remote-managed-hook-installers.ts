@@ -10,6 +10,7 @@ import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
+import { lumoHookService } from '../../lumo/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
@@ -71,6 +72,7 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
       })
   ],
   ['gemini', (sftp, remoteHome) => geminiHookService.installRemote(sftp, remoteHome)],
+  ['lumo', (sftp, remoteHome) => lumoHookService.installRemote(sftp, remoteHome)],
   ['qoder', (sftp, remoteHome) => qoderHookService.installRemote(sftp, remoteHome)],
   ['qoder-cn', (sftp, remoteHome) => qoderCnHookService.installRemote(sftp, remoteHome)],
   ['qwen-code', (sftp, remoteHome) => qwenCodeHookService.installRemote(sftp, remoteHome)],
