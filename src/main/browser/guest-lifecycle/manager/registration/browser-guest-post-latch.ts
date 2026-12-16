@@ -237,6 +237,13 @@ export function createGuestProtectionRefresher(args: {
     refresh,
     publish,
     clear,
+    abortForSameDocumentNavigation(): void {
+      if (finish) {
+        finish(false)
+        // Rotate live challenges without cancelling a timed-out check's hidden-episode retry.
+        args.challengeAllFrames()
+      }
+    },
     challenge(previous: string | null | undefined, generation: string): void {
       if (finish) {
         if (previous) {

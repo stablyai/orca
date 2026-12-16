@@ -458,6 +458,56 @@ describe('browser guest discard protection across subframes', () => {
     }
   })
 
+  it('rejects live challenges across an in-page navigation but keeps the hidden episode retry', async () => {
+    vi.useFakeTimers()
+    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
+    let rearms = 0
+    const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
+      if (rearm) {
+        rearms += 1
+      }
+    })
+    const clean = (generation: string): void =>
+      reply(mainFrame, {
+        generation,
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+    const navigate = (): void => {
+      emitter.emit('did-start-navigation', {
+        isMainFrame: true,
+        isSameDocument: true,
+        frame: mainFrame
+      })
+      emitter.emit('did-navigate-in-page', {}, 'https://example.com/#next', true, 1, 1)
+    }
+    try {
+      verifyClean(mainFrame)
+      setBrowserGuestSemanticVisibility(guest, false)
+      const live = refreshBrowserGuestDiscardProtection(guest)
+      const stale = mainFrame.challenges.at(-1)!
+      navigate()
+      clean(stale)
+      expect(await live).toBe(false)
+      expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
+      clean(mainFrame.challenges.at(-1)!)
+
+      const late = refreshBrowserGuestDiscardProtection(guest)
+      vi.advanceTimersByTime(600)
+      expect(await late).toBe(false)
+      navigate()
+      clean(mainFrame.challenges.at(-1)!)
+      navigate()
+      expect(rearms).toBe(0)
+      vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(1)
+    } finally {
+      dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('lets late verification rearm once per hidden episode without admitting a timed-out challenge', async () => {
     vi.useFakeTimers()
     const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()

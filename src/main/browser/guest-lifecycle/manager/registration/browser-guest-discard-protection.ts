@@ -186,7 +186,11 @@ export function installBrowserGuestDiscardProtection(
   const navigation = (
     details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
   ): void => {
-    refresher.clear()
+    if (details.isSameDocument) {
+      refresher.abortForSameDocumentNavigation()
+    } else {
+      refresher.clear()
+    }
     if (details.isMainFrame && !details.isSameDocument) {
       owner.navigating = true
       invalidate()
@@ -246,7 +250,7 @@ export function installBrowserGuestDiscardProtection(
     subframes.snapshotSubframes('reset', !guest.isLoading())
   }
   const inPageNavigation = (_event: Electron.Event, _url: string, isMainFrame: boolean): void => {
-    refresher.clear()
+    refresher.abortForSameDocumentNavigation()
     if (!isMainFrame) {
       return
     }

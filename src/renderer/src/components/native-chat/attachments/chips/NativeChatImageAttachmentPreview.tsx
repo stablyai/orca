@@ -6,6 +6,7 @@ import { basename, dirname } from '@/lib/path'
 import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import { localImagePathToSrc } from '@/components/editor/document-images/local-image-src-path'
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
+import { nativeChatImageDragProps } from '../../media/images/native-chat-image-drag'
 import { useNativeChatImageOriginal } from '../../media/images/native-chat-image-original'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
@@ -248,11 +249,11 @@ function NativeChatImageThumbnail({
     chatImageAccess()
   )
   const preview = useNativeChatImageOriginal(attachment.previewUrl)
-  const file = useNativeChatImageOriginal(local.src)
+  const file = useNativeChatImageOriginal(local.src, undefined, Boolean(attachment.previewUrl))
   const [rejectedSrc, setRejectedSrc] = useState<string>()
   const decodeFailed = file.src !== undefined && file.src === rejectedSrc
   const availableSrc = decodeFailed ? undefined : file.src
-  const fileSrc = local.status === 'ready' ? availableSrc : undefined
+  const fileSrc = !isPending && local.status === 'ready' ? availableSrc : undefined
   const thumbnailSrc = preview.src ?? availableSrc
   const fileKey = isPending ? null : (local.cacheKey ?? attachment.path)
   const readFailed = !isPending && (local.status === 'failed' || decodeFailed)
@@ -320,7 +321,13 @@ function NativeChatImageThumbnail({
             <img
               src={thumbnailSrc}
               alt={label}
-              draggable={Boolean(fileSrc || preview.src)}
+              {...nativeChatImageDragProps(
+                thumbnailSrc,
+                fileSrc,
+                file.originalBlob,
+                attachment.path,
+                filename
+              )}
               className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
