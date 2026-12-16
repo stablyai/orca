@@ -67,11 +67,8 @@ export function useNativeChatNotesEditor(initial: {
 
   const editing = editingId ? (notes.find((note) => note.id === editingId) ?? null) : null
   // Opening a note to read it is not a change; only different words are unsaved.
-  const hasUnadded = pending
-    ? draftText.trim() !== ''
-    : editing
-      ? draftText.trim() !== '' && draftText.trim() !== editing.text
-      : false
+  const text = draftText.trim()
+  const hasUnadded = text !== '' && Boolean(pending || (editing && text !== editing.text))
 
   const closeEditor = useCallback(() => {
     setPending(null)
@@ -134,7 +131,6 @@ export function useNativeChatNotesEditor(initial: {
 
   /** Adds the open note or saves the change; false when there are no words to keep. */
   const commit = useCallback((): boolean => {
-    const text = draftText.trim()
     if (!text || lockedRef.current) {
       return false
     }
@@ -148,7 +144,7 @@ export function useNativeChatNotesEditor(initial: {
     }
     closeEditor()
     return true
-  }, [closeEditor, draftText, editingId, pending, record])
+  }, [closeEditor, editingId, pending, record, text])
 
   const remove = useCallback(
     (id: string) => {
@@ -188,11 +184,22 @@ export function useNativeChatNotesEditor(initial: {
     setStatus({ kind: 'removed' })
   }, [closeEditor, hasUnadded, notes, record])
 
-  /** Shows an earlier or later set of notes. A note being written stays open, numbered after them;
-   *  an edit of a note that isn't in that set closes. */
+  // History must keep a pending pin on its image and an unsaved edit on its note.
+  function historyTarget(entry?: NotesSnapshot): NotesSnapshot | undefined {
+    if (locked || (pending && entry?.imageSrc && entry.imageSrc !== initial.imageSrc)) {
+      return undefined
+    }
+    return hasUnadded && editingId && !entry?.notes.some((note) => note.id === editingId)
+      ? undefined
+      : entry
+  }
+  const previous = historyTarget(past.at(-1))
+  const next = historyTarget(future[0])
+  const removedCount = Math.max(0, (previous?.notes.length ?? 0) - notes.length)
+
   const applyHistory = useCallback(
     ({ notes: shown, imageSrc: src }: NotesSnapshot) => {
-      if (lockedRef.current || (pending && src && src !== initial.imageSrc)) {
+      if (lockedRef.current) {
         return false
       }
       setRestoredSrc(src)
@@ -204,28 +211,26 @@ export function useNativeChatNotesEditor(initial: {
       setStatus(null)
       return true
     },
-    [closeEditor, editingId, initial.imageSrc, offset, pending]
+    [closeEditor, editingId, offset]
   )
 
   const undo = useCallback((): boolean => {
-    const previous = past.at(-1)
     if (!previous || !applyHistory(previous)) {
       return false
     }
     setPast(past.slice(0, -1))
     setFuture((current) => [snapshot, ...current])
     return true
-  }, [applyHistory, past, snapshot])
+  }, [applyHistory, past, previous, snapshot])
 
   const redo = useCallback((): boolean => {
-    const next = future[0]
     if (!next || !applyHistory(next)) {
       return false
     }
     setFuture(future.slice(1))
     setPast((current) => [...current, snapshot])
     return true
-  }, [applyHistory, future, snapshot])
+  }, [applyHistory, future, next, snapshot])
 
   /** Notes held from an earlier visit, once the viewer knows its chat. */
   const restore = useCallback(
@@ -285,7 +290,8 @@ export function useNativeChatNotesEditor(initial: {
       status,
       setStatus,
       canUndo: past.length > 0,
-      removedCount: Math.max(0, (past.at(-1)?.notes.length ?? 0) - notes.length),
+      canApplyRemovalUndo: removedCount > 0,
+      removedCount,
       canRedo: future.length > 0,
       locked,
       setLocked,
@@ -312,6 +318,7 @@ export function useNativeChatNotesEditor(initial: {
       confirm,
       status,
       past,
+      removedCount,
       future,
       locked,
       setLocked,

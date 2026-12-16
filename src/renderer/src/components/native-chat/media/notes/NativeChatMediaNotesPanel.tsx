@@ -26,7 +26,7 @@ export function NativeChatMediaNotesPanel({
   timeDigits,
   narrow,
   compact = false,
-  showUndo = false,
+  keepRemovalNotice = false,
   placementReason,
   onHide,
   onConfirmed,
@@ -38,7 +38,7 @@ export function NativeChatMediaNotesPanel({
   narrow: boolean
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
-  showUndo?: boolean
+  keepRemovalNotice?: boolean
   placementReason?: string
   onHide: () => void
   /** The prompt was answered with Add/Save or Discard; the viewer finishes what asked for it. */
@@ -48,6 +48,7 @@ export function NativeChatMediaNotesPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, editing, confirm, status, removedCount: count } = editor
+  const showUndo = editor.canApplyRemovalUndo && (keepRemovalNotice || status?.kind === 'removed')
   const title = t('components.native-chat.notes.title', 'Notes')
   const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
   const timeOf = (note: NativeChatMediaNote): string | null =>
@@ -124,7 +125,7 @@ export function NativeChatMediaNotesPanel({
         ) : null}
         {confirm ? <ConfirmPrompt editor={editor} onConfirmed={onConfirmed} /> : null}
       </div>
-      {status || showUndo ? (
+      {(status && status.kind !== 'removed') || showUndo ? (
         <div
           // An error takes focus when it appears (a failed hand-off), so it is heard and seen.
           role={status?.kind === 'error' ? 'alert' : 'status'}
@@ -145,10 +146,9 @@ export function NativeChatMediaNotesPanel({
                     'components.native-chat.notes.frameLimit',
                     'Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.'
                   )
-                : count > 0 &&
-                  t('components.native-chat.notes.removed', '{{count}} removed', { count })}
+                : t('components.native-chat.notes.removed', '{{count}} removed', { count })}
           </span>
-          {showUndo || status?.kind === 'removed' ? (
+          {showUndo ? (
             <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.undo}>
               {t('components.native-chat.notes.undo', 'Undo')}
             </Button>

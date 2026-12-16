@@ -157,9 +157,8 @@ function ViewerBody({
     : !failed || keepImage || frame?.src === previewSrc
   const imageLoaded = showFrame ? frame : null
   const hasUsableOriginal = isVideo || imageLoaded?.src === originalSrc
-  const showUndo = editor.canUndo && !hasUsableOriginal
   // History supplies the notice until recovery, even after Retry or Redo.
-  if (showUndo && editor.status?.kind === 'removed') {
+  if (!hasUsableOriginal && editor.status?.kind === 'removed') {
     editor.setStatus(null)
   }
   const reject = failed && !keepImage ? onImageRejected : undefined
@@ -411,7 +410,7 @@ function ViewerBody({
         <NativeChatMediaNotesHolder
           editor={editor}
           layout={panelShown}
-          showUndo={showUndo}
+          keepRemovalNotice={!hasUsableOriginal}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
           onConfirmed={(reason) => {
