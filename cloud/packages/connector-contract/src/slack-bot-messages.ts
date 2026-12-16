@@ -60,7 +60,8 @@ export const ConnectorBotSlackStateResponseSchema = ConnectorBotSlackStateSchema
 // The people of the bot's workspace who may be on Who can ask, and other Slack apps, by name.
 // complete is false when the workspace is too large to read whole, so someone may be missing.
 // avatarUrl is Slack's picture of them; left out when they have none, or by an older cloud.
-// app: another Slack app's bot user (its name already says "(app)"), never Slackbot or an Orca bot.
+// app: another Slack app's bot user (its name already says "(app)"), never Slackbot; an Orca bot only
+// with `&includeBots=1`, never the asking bot itself.
 export const ConnectorBotSlackMembersResponseSchema = z.object({
   members: z.array(
     z.object({

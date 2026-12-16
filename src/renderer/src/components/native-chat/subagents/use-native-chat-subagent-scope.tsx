@@ -27,6 +27,8 @@ import {
 } from './native-chat-subagent-scope'
 import {
   nativeChatSubagentEnding,
+  nativeChatSubagentEndingFromKey,
+  nativeChatSubagentEndingKey,
   nativeChatSubagentEndingMessage,
   type NativeChatSubagentAside
 } from './native-chat-subagent-ending'
@@ -37,6 +39,12 @@ import {
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
 import { NativeChatSubagentPrompt } from './NativeChatSubagentPrompt'
 import { nativeChatSubagentHandoff } from './native-chat-subagent-handoff'
+import {
+  projectionBesideStreamedText,
+  noteStreamedTextRevisedList,
+  rowsBesideStreamedText,
+  stageBesideStreamedText
+} from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 const NO_MESSAGES: readonly NativeChatMessage[] = []
 const NO_SUBAGENT_ROWS: readonly NativeChatSubagentRow[] = []
@@ -61,39 +69,88 @@ function asideText(aside: NativeChatSubagentAside, t: Translate): string {
 }
 
 /** What a transcript draws: the conversation in its turns, or one subagent's own rows with none. */
-export function useNativeChatSubagentScope({
-  view,
-  conversation,
-  subagentRows,
-  roster,
-  journalItems,
-  journalSubmissions,
-  latestTurn,
-  isWorking
-}: {
+function subagentOwnRows(rows: readonly NativeChatSubagentRow[] | undefined): NativeChatMessage[] {
+  return (rows ?? NO_SUBAGENT_ROWS).map(({ message }) => message)
+}
+
+type SubagentViewInput = {
   view: NativeChatSubagentView | undefined
   conversation: readonly NativeChatMessage[]
   subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>
   roster: StructuredAgentSubagentRoster | undefined
   journalItems: readonly AgentJournalRenderItem[] | undefined
-  journalSubmissions: readonly AgentJournalSubmission[] | undefined
-  latestTurn: AgentSessionLatestTurn | null | undefined
   isWorking: boolean
-}) {
+}
+
+/** A chat groups the visible rows into turns. A bot in a room already has its turn. */
+export function useNativeChatSubagentScope(
+  input: SubagentViewInput & {
+    journalSubmissions: readonly AgentJournalSubmission[] | undefined
+    latestTurn: AgentSessionLatestTurn | null | undefined
+  }
+) {
+  const scope = useNativeChatSubagentView(input)
+  const { agentId, messages, savedMessages, subagentStructure } = scope
+  const parent = agentId === null ? input : null
+  // Child edits and PRs count in the conversation's turns, which a subagent's view does not draw.
+  const rowsInOrder = useMemo(
+    () => (agentId === null ? nativeChatSubagentRowsInOrder(subagentStructure) : NO_SUBAGENT_ROWS),
+    [agentId, subagentStructure]
+  )
+  const conversationTurns = useNativeChatTurnMembership(
+    parent ? messages : NO_MESSAGES,
+    parent?.journalItems,
+    parent?.journalSubmissions,
+    parent?.latestTurn
+  )
+  const ownTurns = useMemo<NativeChatTurnRows | null>(
+    () =>
+      agentId === null
+        ? null
+        : {
+            messages,
+            turnKeys: NO_TURN_KEYS,
+            liveTurnKey: undefined,
+            structureMessages: savedMessages
+          },
+    [agentId, messages, savedMessages]
+  )
+  return {
+    ...scope,
+    rowsInOrder,
+    turnRows: ownTurns ?? conversationTurns,
+    /** The conversation's turns; null in a subagent's view. */
+    conversationTurns: parent ? conversationTurns : null
+  }
+}
+
+export function useNativeChatSubagentView({
+  view,
+  conversation,
+  subagentRows,
+  roster,
+  journalItems,
+  isWorking
+}: SubagentViewInput) {
   const agentId = view?.agentId ?? null
+  // Entries, heads and child rows in order read no reply text, so they hold while a reply or a
+  // child streams; drawn rows still come from the current lists.
+  const savedConversation = projectionBesideStreamedText(conversation)
+  const subagentStructure = stageBesideStreamedText(subagentRows)
+  const savedJournal = journalItems && rowsBesideStreamedText(journalItems)
   // The conversation names its subagents only for heads, which need rows; a subagent's header lists them all.
   const entries = useMemo(
     () =>
-      agentId === null && subagentRows.size === 0
+      agentId === null && subagentStructure.size === 0
         ? NO_ENTRIES
-        : nativeChatSubagentEntries(conversation, subagentRows, roster),
-    [agentId, conversation, roster, subagentRows]
+        : nativeChatSubagentEntries(savedConversation, subagentStructure, roster),
+    [agentId, savedConversation, roster, subagentStructure]
   )
   const t = useTranslate()
   const entry = agentId === null ? undefined : entries.get(agentId)
   const chain = useMemo(
-    () => (agentId === null ? NO_CHAIN : nativeChatSubagentChain(agentId, subagentRows)),
-    [agentId, subagentRows]
+    () => (agentId === null ? NO_CHAIN : nativeChatSubagentChain(agentId, subagentStructure)),
+    [agentId, subagentStructure]
   )
   const parentId = chain.at(-2) ?? null
   const noteParent = view?.noteParent
@@ -104,8 +161,13 @@ export function useNativeChatSubagentScope({
     () =>
       agentId === null
         ? null
-        : nativeChatSubagentHandoff({ agentId, journalItems, conversation, subagentRows }),
-    [agentId, conversation, journalItems, subagentRows]
+        : nativeChatSubagentHandoff({
+            agentId,
+            journalItems: savedJournal,
+            conversation: savedConversation,
+            subagentRows: subagentStructure
+          }),
+    [agentId, savedConversation, savedJournal, subagentStructure]
   )
   // A subagent's view pages history only while older history still holds its spawn.
   const history = useMemo(
@@ -114,52 +176,77 @@ export function useNativeChatSubagentScope({
         ? 'page'
         : nativeChatSubagentHistoryStep({
             agentId,
-            conversation,
-            subagentRows,
+            conversation: savedConversation,
+            subagentRows: subagentStructure,
             roster,
-            historyFloor: () => latestAgentSessionContextClearSequence(journalItems ?? [])
+            historyFloor: () => latestAgentSessionContextClearSequence(savedJournal ?? [])
           }),
-    [agentId, conversation, journalItems, roster, subagentRows]
+    [agentId, savedConversation, savedJournal, roster, subagentStructure]
   )
-  const messages = useMemo(() => {
-    if (agentId === null) {
-      return conversation
-    }
-    const own = (subagentRows.get(agentId) ?? NO_SUBAGENT_ROWS).map(({ message }) => message)
-    const ending = nativeChatSubagentEnding({ entry, handoff, rows: own, history })
-    return ending === null
-      ? own
-      : [
-          ...own,
-          nativeChatSubagentEndingMessage(
-            agentId,
-            ending,
-            ending.kind === 'aside' ? asideText(ending.aside, t) : '',
-            entry?.settledAt
-          )
-        ]
-  }, [agentId, conversation, entry, handoff, history, subagentRows, t])
-  const heads = useMemo(
-    () => nativeChatSubagentHeads(messages, subagentRows, entries, agentId),
-    [agentId, entries, messages, subagentRows]
+  // A subagent's own rows, and the same rows as last saved. Its ending compares the reply with the
+  // current text; both lists share the one ending row, which holds while the result is the same.
+  // Keyed on the shown subagent's own list, which holds while only other subagents stream.
+  const savedOwnRows = agentId === null ? undefined : subagentStructure.get(agentId)
+  const ownRows = agentId === null ? undefined : subagentRows.get(agentId)
+  const savedOwn = useMemo(
+    () => (agentId === null ? NO_MESSAGES : subagentOwnRows(savedOwnRows)),
+    [agentId, savedOwnRows]
   )
-  // Child edits and PRs count in the conversation's turns, which a subagent's view does not draw.
-  const rowsInOrder = useMemo(
-    () => (agentId === null ? nativeChatSubagentRowsInOrder(subagentRows) : NO_SUBAGENT_ROWS),
-    [agentId, subagentRows]
-  )
-  const conversationTurns = useNativeChatTurnMembership(
-    agentId === null ? messages : NO_MESSAGES,
-    journalItems,
-    journalSubmissions,
-    latestTurn
-  )
-  const turnRows = useMemo<NativeChatTurnRows>(
+  // Its own reply streaming revises only text, so every stage that reads none holds on the saved rows.
+  const own = useMemo(
     () =>
       agentId === null
-        ? conversationTurns
-        : { messages, turnKeys: NO_TURN_KEYS, liveTurnKey: undefined },
-    [agentId, conversationTurns, messages]
+        ? NO_MESSAGES
+        : ownRows === savedOwnRows
+          ? savedOwn
+          : noteStreamedTextRevisedList(subagentOwnRows(ownRows), savedOwn),
+    [agentId, ownRows, savedOwn, savedOwnRows]
+  )
+  const endingKey = useMemo(
+    () =>
+      nativeChatSubagentEndingKey(
+        agentId === null ? null : nativeChatSubagentEnding({ entry, handoff, rows: own, history })
+      ),
+    [agentId, entry, handoff, history, own]
+  )
+  const endingRow = useMemo(() => {
+    if (agentId === null) {
+      return null
+    }
+    const ending = nativeChatSubagentEndingFromKey(endingKey)
+    return ending === null
+      ? null
+      : nativeChatSubagentEndingMessage(
+          agentId,
+          ending,
+          ending.kind === 'aside' ? asideText(ending.aside, t) : '',
+          entry?.settledAt
+        )
+  }, [agentId, endingKey, entry?.settledAt, t])
+  const savedMessages = useMemo(
+    () =>
+      agentId === null
+        ? savedConversation
+        : endingRow === null
+          ? savedOwn
+          : [...savedOwn, endingRow],
+    [agentId, endingRow, savedConversation, savedOwn]
+  )
+  // Apart from the conversation, so the parent's live text leaves a subagent's view as it was.
+  const ownMessages = useMemo(
+    () =>
+      agentId !== null && own === savedOwn
+        ? savedMessages
+        : noteStreamedTextRevisedList(
+            endingRow === null ? own : [...own, endingRow],
+            savedMessages
+          ),
+    [agentId, endingRow, own, savedMessages, savedOwn]
+  )
+  const messages = agentId === null ? conversation : ownMessages
+  const heads = useMemo(
+    () => nativeChatSubagentHeads(savedMessages, subagentStructure, entries, agentId),
+    [agentId, entries, savedMessages, subagentStructure]
   )
   const open = view?.open
   const sheetWaiting = view?.sheet?.waiting
@@ -192,7 +279,7 @@ export function useNativeChatSubagentScope({
         <NativeChatSubagentSheetHeader
           chain={chain}
           entries={entries}
-          subagentRows={subagentRows}
+          subagentRows={subagentStructure}
           onOpen={open}
           controls={view.sheet}
         />
@@ -203,17 +290,15 @@ export function useNativeChatSubagentScope({
         <NativeChatSubagentViewBar
           chain={chain}
           entries={entries}
-          subagentRows={subagentRows}
+          subagentRows={subagentStructure}
           onOpen={open}
         />
       ) : null,
     inSheet: view?.sheet !== undefined,
     messages,
     heads,
-    rowsInOrder,
-    turnRows,
-    /** The conversation's turns; null in a subagent's view. */
-    conversationTurns: agentId === null ? turnRows : null,
+    savedMessages,
+    subagentStructure,
     pagesHistory: history === 'page',
     /** Names the transcript region: the conversation, or the subagent it shows. */
     regionLabel:

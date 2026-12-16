@@ -3,10 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { readBotToolCredential, useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
+import {
+  botToolCredentialsReader,
+  commitBotToolOAuth,
+  newBotToolCredentialId,
+  readBotToolCredential,
+  useBotToolCredentialsRoot
+} from '../bots/bot-tool-credentials'
 import { botToolsPath, changeBotToolServers } from '../bots/bot-tools-file'
 import {
-  addMcpServer,
   listMcpServers,
   mcpServerDetails,
   readMcpHostList,
@@ -15,6 +20,7 @@ import {
   setMcpServerWorkspaces,
   updateMcpServer
 } from './mcp-host-list'
+import { addMcpServers } from './mcp-host-list-add'
 
 const SECRET = 'sk-live-secret-value'
 const dirs: string[] = []
@@ -47,8 +53,8 @@ describe("a host's MCP server list", () => {
   it('stores the workspaces an add names with the server, in the same write', async () => {
     const folder = tempDir('mcp-host-list-')
     const onlyHere = { later: false, on: ['repo-1'], off: [] }
-    const added = await addMcpServer(
-      { name: 'postgres', command: 'npx', args: ['-y', 'server-postgres'] },
+    const [added] = await addMcpServers(
+      [{ name: 'postgres', command: 'npx', args: ['-y', 'server-postgres'] }],
       { nameGiven: true, workspaces: onlyHere },
       folder
     )
@@ -58,13 +64,15 @@ describe("a host's MCP server list", () => {
 
   it('keeps each server’s id, agents and workspaces and the agent-file consent through edits, and header values sealed', async () => {
     const folder = tempDir('mcp-host-list-')
-    const added = await addMcpServer(
-      {
-        name: 'sentry',
-        url: 'https://mcp.sentry.dev/mcp',
-        transport: 'http',
-        headers: { authorization: SECRET }
-      },
+    const [added] = await addMcpServers(
+      [
+        {
+          name: 'sentry',
+          url: 'https://mcp.sentry.dev/mcp',
+          transport: 'http',
+          headers: { authorization: SECRET }
+        }
+      ],
       { nameGiven: true },
       folder
     )
@@ -73,7 +81,7 @@ describe("a host's MCP server list", () => {
     const { version } = await mcpServerDetails(added.id, folder)
     // A switch flipped while the editor is open doesn't make its save stale.
     const workspaces = { later: false, on: ['repo-1', 'folder:notes'], off: ['repo-2'] }
-    await setMcpServerWorkspaces(added.id, workspaces, folder)
+    await setMcpServerWorkspaces(added.id, workspaces, { folder })
     // A bot-tools write that knows nothing of these keys keeps them.
     await changeBotToolServers(folder, (servers) => [...servers])
     const updated = await updateMcpServer(
@@ -103,7 +111,8 @@ describe("a host's MCP server list", () => {
     expect((await readMcpHostList(folder)).agentFiles).toEqual({
       grok: false,
       cursor: true,
-      droid: false
+      droid: false,
+      antigravity: false
     })
     const [entry] = stored(folder).servers
     expect(JSON.stringify(stored(folder))).not.toContain(SECRET)
@@ -133,5 +142,57 @@ describe("a host's MCP server list", () => {
       docs?.id
     ])
     expect((await listMcpServers(folder)).map((server) => server.id)).toEqual([pg?.id, docs?.id])
+  })
+
+  // Two editors open on "All workspaces": each saves its own exclusion from what it was showing.
+  it('keeps an exclusion another editor saved while this one still showed the old choice', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const [added] = await addMcpServers(
+      [{ name: 'postgres', command: 'npx', args: ['-y', 'server-postgres'] }],
+      { nameGiven: true },
+      folder
+    )
+    const shown = { later: true, on: [], off: [] }
+    await setMcpServerWorkspaces(
+      added.id,
+      { later: true, on: [], off: ['repo-x'] },
+      { base: shown, folder }
+    )
+    const saved = await setMcpServerWorkspaces(
+      added.id,
+      { later: true, on: [], off: ['repo-y'] },
+      { base: shown, folder }
+    )
+    expect(saved.workspaces).toEqual({ later: true, on: [], off: ['repo-x', 'repo-y'] })
+  })
+
+  it('mints a new header credential and drops the old OAuth credential when adding headers to an OAuth server', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const oauthId = newBotToolCredentialId()
+    const url = 'https://mcp.oauth.example/mcp'
+    commitBotToolOAuth(folder, oauthId, () => ({ url, grant: 0, record: { resource: url } }))
+    await changeBotToolServers(folder, () => [{ name: 'oauth-srv', url, credential: oauthId }])
+    const [added] = await listMcpServers(folder)
+    const { version } = await mcpServerDetails(added!.id, folder)
+
+    const updated = await updateMcpServer(
+      added!.id,
+      version,
+      {
+        name: 'oauth-srv',
+        url,
+        transport: 'http',
+        headers: [{ key: 'Authorization', value: 'Bearer manual-token' }]
+      },
+      {},
+      folder
+    )
+    expect(updated.signIn).toBeUndefined()
+    const [entry] = stored(folder).servers
+    expect(entry.credential).not.toBe(oauthId)
+    expect(readBotToolCredential(folder, entry.credential)?.headers).toEqual({
+      Authorization: 'Bearer manual-token'
+    })
+    expect(botToolCredentialsReader(folder).oauth(oauthId)).toBeNull()
   })
 })

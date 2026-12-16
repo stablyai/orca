@@ -2,11 +2,12 @@ import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import {
-  formatSubagentTokens,
-  nativeChatSubagentGroupHeader
+  nativeChatSubagentGroupHeader,
+  subagentStateLabel
 } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import { sayMobileNativeChatSubagentGroup as say } from './native-chat-subagent-group-copy'
-import { sayMobileNativeChatSessionOption as sayOption } from '../../input/session-options/native-chat-session-option-copy'
+import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
+import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryDetail,
@@ -18,25 +19,35 @@ import type {
   NativeChatSubagentEntry,
   NativeChatSubagentGroupBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { formatNativeChatDuration } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { useNow } from '../../../../hooks/use-now'
+import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
+import { mobileNativeChatFirstSentence } from '../tool-results/mobile-native-chat-step-words'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import { spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import { scaledType } from './mobile-native-chat-message-styles'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
-function subagentDetails(agent: NativeChatSubagentEntry): { text: string; facts: string } | null {
+function subagentDetails(
+  agent: NativeChatSubagentEntry,
+  t: Translate
+): { text: string; facts: string } | null {
   const working = normalizeSubagentState(agent.state) === 'working'
   const text =
     (working ? subagentEntryDetail(agent) : subagentMessageText(agent.lastMessage ?? '')) ?? ''
   const facts = [
-    subagentRoleLabel(agent.agentType),
-    subagentEntryRunsOn(agent, sayOption),
+    subagentRoleLabel(agent.agentType, t),
+    subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
     typeof agent.tokens === 'number'
-      ? say('tokens', { value0: formatSubagentTokens(agent.tokens) })
+      ? mobileNativeChatSubagentGroupSay(t)('tokens', {
+          value0: formatContextTokenCount(agent.tokens)
+        })
       : null
   ]
     .filter(Boolean)
@@ -44,26 +55,8 @@ function subagentDetails(agent: NativeChatSubagentEntry): { text: string; facts:
   return text || facts ? { text, facts } : null
 }
 
-/** Leaf so the shared 1s clock re-renders only the digits, never the group. */
-function Elapsed({
-  startedAt,
-  settledAt,
-  counting
-}: {
-  startedAt: number
-  settledAt: number | null
-  counting: boolean
-}): React.JSX.Element {
-  const now = useNow(1_000, counting)
-  const end = counting ? now : (settledAt ?? now)
-  // Keep "3m 21s" together so the wrap point doesn't move as it ticks.
-  return (
-    <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000)).replace(/ /g, '\u00a0')}</>
-  )
-}
-
-/** One subagent as a status row: the agent mark with a spinner while it works and a red ✕ when it
- *  failed, then its name. Opens to what it is doing or its result. */
+/** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
+ *  when it failed, then its name. Opens to what it is doing or its result. */
 function SubagentRow({
   agent,
   groupId,
@@ -73,16 +66,54 @@ function SubagentRow({
   groupId: string
   fontScale: number
 }): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const state = normalizeSubagentState(agent.state)
-  const details = subagentDetails(agent)
+  const details = subagentDetails(agent, t)
   const type = scaledType(typography.bodySize, fontScale)
+  // A finished agent's answer, in one line under its name, so it reads without a tap.
+  const result =
+    state === 'working'
+      ? null
+      : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
+  // A finished agent shows how long it took only when both ends were recorded, and says "done" only
+  // when it completed; a stopped, idle or unverified one says its state.
+  const value =
+    state === 'failed' ? (
+      t('chat.eventRow.failedValue', 'failed')
+    ) : state === 'working' ? (
+      agent.startedAt !== undefined ? (
+        <MobileNativeChatElapsed startedAt={agent.startedAt} settledAt={null} counting />
+      ) : null
+    ) : state !== 'completed' ? (
+      subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
+    ) : agent.startedAt !== undefined && agent.settledAt !== undefined ? (
+      <MobileNativeChatElapsed
+        startedAt={agent.startedAt}
+        settledAt={agent.settledAt}
+        counting={false}
+      />
+    ) : (
+      t('chat.eventRow.doneValue', 'done')
+    )
   return (
     <MobileNativeChatEventRow
       testID="subagent-row"
-      icon={<Bot size={14} color={colors.textMuted} strokeWidth={2} />}
-      badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
+      icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={agent.label}
-      timestamp={agent.startedAt ?? null}
+      value={value}
+      valueTone={state === 'failed' ? 'failed' : undefined}
+      subtitle={
+        result ? (
+          <Text
+            style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}
+            numberOfLines={1}
+          >
+            {result}
+          </Text>
+        ) : undefined
+      }
       disclosureKey={`subagent:${groupId}:${agent.id}`}
       fontScale={fontScale}
       details={
@@ -116,10 +147,13 @@ export function MobileNativeChatSubagentGroup({
   block: NativeChatSubagentGroupBlock
   fontScale: number
 }): React.JSX.Element | null {
-  useMobileColorScheme()
-  // `t` changes identity with the reader's language, so the words follow it.
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const header = useMemo(() => nativeChatSubagentGroupHeader(block.agents, say), [block.agents, t])
+  const header = useMemo(
+    () => nativeChatSubagentGroupHeader(block.agents, mobileNativeChatSubagentGroupSay(t)),
+    [block.agents, t]
+  )
   if (header.total === 0) {
     return null
   }
@@ -138,11 +172,9 @@ export function MobileNativeChatSubagentGroup({
   return (
     <MobileNativeChatEventRow
       testID="subagent-summary"
-      icon={<Bot size={14} color={colors.textMuted} strokeWidth={2} />}
-      badge={
-        working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
-      }
-      label={[headline, summary, header.tokens].filter(Boolean).join(', ')}
+      icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
+      badge={(alertState ?? header.verdictState) === 'failed' ? 'failed' : null}
+      label={[headline, summary].filter(Boolean).join(', ')}
       disclosureKey={`subagent-roster:${block.groupId}`}
       fontScale={fontScale}
       wordsLines={0}
@@ -153,15 +185,18 @@ export function MobileNativeChatSubagentGroup({
       {clockStartedAt !== null ? (
         <>
           {' · '}
-          <Elapsed startedAt={clockStartedAt} settledAt={header.settledAt} counting={working} />
+          <MobileNativeChatElapsed
+            startedAt={clockStartedAt}
+            settledAt={header.settledAt}
+            counting={working}
+          />
         </>
       ) : null}
-      {header.tokens !== null ? ` · ${header.tokens}` : null}
     </MobileNativeChatEventRow>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   group: { gap: spacing.xs },
   text: { color: colors.textPrimary },
   facts: { color: colors.textMuted }

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
@@ -30,28 +31,31 @@ export function useStructuredAgentSessionRead(args: {
   target: RuntimeClientTarget
   isVisible?: boolean
   isViewed?: boolean
+  /** Draws reply and reasoning text (a transcript), so a shown window takes live text. */
+  showsReplyText?: boolean
 }) {
-  const { sessionId, target, isVisible = true } = args
+  const { sessionId, target, isVisible = true, showsReplyText = false } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const observationKey = structuredAttentionReadObservation(snapshot.state)
   const lastView = useRef<{ owner: typeof owner; observationKey: string } | null>(null)
   // Read at start; a change re-runs the read so the host learns whether this reader shows them.
-  const showsPromptSuggestions = useAppStore((state) =>
-    nativeChatShowsPromptSuggestions(state.settings)
+  const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsPromptSuggestions(settings)
   )
 
   useEffect(() => {
     if (isVisible) {
       return owner.activate({
         getState: useAppStore.getState,
+        showsReplyText,
         subscribeRetryNow: (retry) =>
           environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
       })
     }
     return undefined
-  }, [isVisible, owner, environmentId, showsPromptSuggestions])
+  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText])
   useEffect(() => {
     const observedCursor = snapshot.state.cursor
     if (!isViewed) {

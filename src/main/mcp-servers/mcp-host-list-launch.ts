@@ -1,17 +1,25 @@
 // Reading the host's MCP server list for a launch: each server's agent and workspace switches, and
 // the servers a new session gets. Read only, so a launch never writes the list.
 import { createHash } from 'node:crypto'
+import { lstat, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { BotToolServer } from '../../shared/bot-tools'
 import {
   ALL_MCP_SERVER_WORKSPACES,
   isMcpServerOnInWorkspace,
   MCP_SERVER_AGENT_PATTERN,
   McpServerWorkspacesSchema,
+  normalizeMcpAgentId,
   type McpServer,
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
-import { botToolCredentialFingerprints } from '../bots/bot-tool-credentials'
-import { botToolEntries, readBotToolsSnapshot } from '../bots/bot-tools-file'
+import {
+  botToolEntries,
+  botToolsPath,
+  readBotToolsSnapshot,
+  type BotToolsSnapshot
+} from '../bots/bot-tools-file'
+import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
 
@@ -46,22 +54,46 @@ function isOnForLaunch(
   workspace: LaunchWorkspace
 ): boolean {
   const settings = mcpServerSettingsOf(extras)
+  const normalized = normalizeMcpAgentId(agent)
   return (
+    !settings.agentsOff.includes(normalized) &&
     !settings.agentsOff.includes(agent) &&
     (workspace === 'any' || isMcpServerOnInWorkspace(settings.workspaces, workspace.key))
   )
 }
 
-/**
- * The servers a new session of `agent` gets: those on for the agent and on in the workspace with
- * `key` (null for none). A bot's session (`'any'`) takes them whichever workspaces they're on in.
- */
+/** Reads the host list as it stands now (`readBotToolsSnapshot`), or as another reader just did. */
+export type McpHostListRead = (folder: string) => Promise<BotToolsSnapshot>
+
+// One write advances the epoch for every running chat; the first to compare after it reads the
+// list, and the rest share that read (a later write starts a new one). A failed read isn't kept.
+let epochRead: { folder: string; epoch: number; snapshot: Promise<BotToolsSnapshot> } | null = null
+
+/** The list as read at `epoch` (`botToolsEpoch`, taken before the read): one read for every caller. */
+export function mcpHostListAtEpoch(folder: string, epoch: number): Promise<BotToolsSnapshot> {
+  if (epochRead?.folder === folder && epochRead.epoch === epoch) {
+    return epochRead.snapshot
+  }
+  const read = { folder, epoch, snapshot: readBotToolsSnapshot(folder) }
+  epochRead = read
+  read.snapshot.catch(() => {
+    if (epochRead === read) {
+      epochRead = null
+    }
+  })
+  return read.snapshot
+}
+
+/** Servers `agent` gets in `workspace` (`'any'` skips workspace scoping, e.g. health-check probes). */
 export async function mcpServersForLaunch(
   agent: string,
   workspace: LaunchWorkspace,
   folder = mcpHostListFolder()
 ): Promise<McpLaunchServers> {
-  const { all, on } = await launchEntries(agent, workspace, folder)
+  return launchServersIn(await launchEntries(agent, workspace, folder))
+}
+
+function launchServersIn({ all, on }: LaunchEntries): McpLaunchServers {
   const names = new Set(on.map(({ server }) => server.name))
   const shared = [...sharedIds(all)].filter(([name]) => names.has(name))
   return { servers: on.map(({ server }) => server), sharedProcesses: new Map(shared) }
@@ -75,46 +107,54 @@ export async function mcpServersForLaunch(
 export async function mcpServersWithDigestsForLaunch(
   agent: string,
   workspace: LaunchWorkspace,
-  folder = mcpHostListFolder()
-): Promise<McpLaunchServers & { digests: Record<string, string> }> {
-  const { servers, sharedProcesses } = await mcpServersForLaunch(agent, workspace, folder)
-  const saved = savedValues(
-    folder,
-    new Set(
-      servers.flatMap((server) => ('url' in server && server.credential ? [server.credential] : []))
-    )
-  )
+  folder = mcpHostListFolder(),
+  read: McpHostListRead = readBotToolsSnapshot
+): Promise<McpLaunchServers & { digests: Record<string, string>; configFileMissing: boolean }> {
+  const entries = await launchEntries(agent, workspace, folder, read)
+  const { servers, sharedProcesses } = launchServersIn(entries)
+  const known = digestsOf(entries.snapshot)
   const digests = Object.fromEntries(
-    servers.map((server) => [
-      server.name,
-      createHash('sha256')
-        .update(JSON.stringify(server))
-        .update(
-          'url' in server && server.credential
-            ? JSON.stringify(saved.get(server.credential) ?? null)
-            : ''
-        )
-        // Sharing switched on or off changes where its sessions reach it.
-        .update(sharedProcesses.has(server.name) ? 'shared' : '')
-        .digest('hex')
-    ])
+    servers.map((server) => {
+      const digest = known.get(server.name) ?? digestOf(server, entries.snapshot, sharedProcesses)
+      known.set(server.name, digest)
+      return [server.name, digest]
+    })
   )
-  return { servers, sharedProcesses, digests }
+  return {
+    servers,
+    sharedProcesses,
+    digests,
+    configFileMissing: entries.snapshot.text === null
+  }
 }
 
-/**
- * Each credential's saved values or sign-in, as the tools revision counts them, from one read of
- * the store. A store Orca can't read never keeps the servers from launching.
- */
-function savedValues(folder: string, credentials: ReadonlySet<string>): Map<string, unknown> {
-  if (credentials.size === 0) {
-    return new Map()
-  }
-  try {
-    return botToolCredentialFingerprints(folder, credentials)
-  } catch {
-    return new Map([...credentials].map((id) => [id, 'unreadable']))
-  }
+// A server's digest depends on the list alone, so chats comparing against one shared read hash it once.
+const digestsBySnapshot = new WeakMap<BotToolsSnapshot, Map<string, string>>()
+
+function digestsOf(snapshot: BotToolsSnapshot): Map<string, string> {
+  const known = digestsBySnapshot.get(snapshot) ?? new Map<string, string>()
+  digestsBySnapshot.set(snapshot, known)
+  return known
+}
+
+function digestOf(
+  server: BotToolServer,
+  snapshot: BotToolsSnapshot,
+  sharedProcesses: ReadonlyMap<string, string>
+): string {
+  return (
+    createHash('sha256')
+      .update(JSON.stringify(server))
+      // The snapshot's own read of the credential store, as the tools revision counts each credential.
+      .update(
+        'url' in server && server.credential
+          ? JSON.stringify(snapshot.credentials.get(server.credential) ?? null)
+          : ''
+      )
+      // Sharing switched on or off changes where its sessions reach it.
+      .update(sharedProcesses.has(server.name) ? 'shared' : '')
+      .digest('hex')
+  )
 }
 
 /** The server with `id` as a session of `agent` in `workspace` gets it; null when it's off there or gone. */
@@ -130,11 +170,19 @@ export async function mcpServerForLaunch(
   return entry?.server ?? null
 }
 
+type LaunchEntries = { snapshot: BotToolsSnapshot; all: BotToolEntry[]; on: BotToolEntry[] }
+
 /** The whole list, and the entries on for this launch. */
-async function launchEntries(agent: string, workspace: LaunchWorkspace, folder: string) {
+async function launchEntries(
+  agent: string,
+  workspace: LaunchWorkspace,
+  folder: string,
+  read: McpHostListRead = readBotToolsSnapshot
+): Promise<LaunchEntries> {
   // Read only: a launch never writes the list, even to give an entry edited outside Orca its id.
-  const all = botToolEntries(await readBotToolsSnapshot(folder))
-  return { all, on: all.filter(({ extras }) => isOnForLaunch(extras, agent, workspace)) }
+  const snapshot = await read(folder)
+  const all = botToolEntries(snapshot)
+  return { snapshot, all, on: all.filter(({ extras }) => isOnForLaunch(extras, agent, workspace)) }
 }
 
 /** A server a launch gets, with its id (null for an entry edited outside Orca that has none yet). */
@@ -145,9 +193,10 @@ export type McpLaunchEntry = { id: string | null; server: BotToolServer }
 export async function mcpServerEntriesForLaunch(
   agent: string,
   workspace: LaunchWorkspace,
-  folder = mcpHostListFolder()
+  folder = mcpHostListFolder(),
+  read?: McpHostListRead
 ): Promise<{ entries: McpLaunchEntry[]; sharedProcesses: ReadonlyMap<string, string> }> {
-  const { all, on } = await launchEntries(agent, workspace, folder)
+  const { all, on } = await launchEntries(agent, workspace, folder, read)
   const seen = new Set<string>()
   const entries = on.map(({ server, extras }) => {
     const given =
@@ -163,4 +212,81 @@ export async function mcpServerEntriesForLaunch(
     entries,
     sharedProcesses: new Map([...sharedIds(all)].filter(([name]) => names.has(name)))
   }
+}
+
+/** The ids-by-name map and enabled server names for a health-check probe of `agent`. */
+export async function mcpServerProblemTargets(
+  agent: string,
+  only: ReadonlySet<string> | null,
+  folder = mcpHostListFolder()
+): Promise<{ ids: Map<string, string>; names: Set<string> }> {
+  const { entries } = await mcpServerEntriesForLaunch(agent, 'any', folder)
+  const ids = new Map<string, string>()
+  const names = new Set<string>()
+  for (const { id, server } of entries) {
+    if (!id) {
+      continue
+    }
+    ids.set(server.name, id)
+    if (!only || only.has(id)) {
+      names.add(server.name)
+    }
+  }
+  return { ids, names }
+}
+
+const isEnoent = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+
+async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean> {
+  const launchOrcaState = await lstat(dirname(botToolsPath(launchDirectory))).then(
+    (entry) => (entry.isDirectory() && !entry.isSymbolicLink() ? 'dir' : 'reject'),
+    (error: unknown) => (isEnoent(error) ? 'absent' : 'reject')
+  )
+  if (launchOrcaState === 'absent') {
+    return true
+  }
+  if (launchOrcaState === 'reject') {
+    return false
+  }
+  return lstat(botToolsPath(launchDirectory)).then(
+    () => false,
+    (error: unknown) => isEnoent(error)
+  )
+}
+
+/** True only when `<hostFolder>`'s parent is reachable, `<hostFolder>/.orca` was never created,
+ *  and `<launchDirectory>` has no `.orca/bot-tools.json`. Fails closed on any other error or symlink. */
+export async function isHostMcpConfigDirAbsent(
+  hostFolder: string,
+  launchDirectory: string
+): Promise<boolean> {
+  const [parentReachable, launchReachable] = await Promise.all([
+    stat(dirname(hostFolder)).then(
+      (entry) => entry.isDirectory(),
+      () => false
+    ),
+    stat(launchDirectory).then(
+      (entry) => entry.isDirectory(),
+      () => false
+    )
+  ])
+  if (!parentReachable || !launchReachable) {
+    return false
+  }
+  const hostDirAbsentOrPlainDir = await lstat(hostFolder).then(
+    (entry) => entry.isDirectory() && !entry.isSymbolicLink(),
+    (error: unknown) => isEnoent(error)
+  )
+  if (!hostDirAbsentOrPlainDir) {
+    return false
+  }
+  const [orcaDirAbsent, launchBotToolsAbsent] = await Promise.all([
+    lstat(dirname(botToolsPath(hostFolder))).then(
+      () => false,
+      (error: unknown) => isEnoent(error)
+    ),
+    isLaunchBotToolsAbsent(launchDirectory)
+  ])
+  return orcaDirAbsent && launchBotToolsAbsent
 }

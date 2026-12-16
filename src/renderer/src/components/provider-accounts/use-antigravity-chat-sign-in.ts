@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { translate } from '../../i18n/i18n'
 import { useTranslate, type Translate } from '../../i18n/use-translate'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import { useClipboardTextCopyFeedback } from '../../hooks/clipboard/use-clipboard-text-copy-feedback'
 import {
   antigravityChatSignInRunning as running,
@@ -78,6 +79,8 @@ function signInAction(
   return auth === 'signedIn' ? 'changeAccount' : 'signIn'
 }
 
+const subscribeToNothing = (): (() => void) => () => {}
+
 const NOT_FOLLOWED: AntigravityChatSignInView = {
   status: 'unknown',
   flow: null,
@@ -103,7 +106,12 @@ export function useAntigravityChatSignIn(
   )
   const read = (): AntigravityChatSignInView =>
     owner ? readAntigravityChatSignIn(owner) : NOT_FOLLOWED
-  return useSyncExternalStore(subscribeAntigravityChatSignIns, read, read)
+  // Panes that follow no host (every non-Antigravity chat) skip this store's publications.
+  return useSyncExternalStore(
+    shown ? subscribeAntigravityChatSignIns : subscribeToNothing,
+    read,
+    read
+  )
 }
 
 /** Share host auth across Settings layouts; auth stays unknown until a chat or sign-in asks the host. */
@@ -147,7 +155,9 @@ export function useAntigravityChatSignInControls(props: {
     alert:
       error ??
       (status === 'readFailed' ? readFailed : null) ??
-      (flow?.phase === 'failed' ? (flow.error ?? failed) : null) ??
+      (flow?.phase === 'failed'
+        ? (hostCopyCodeText(flow.errorCode, t) ?? flow.error ?? failed)
+        : null) ??
       (copy.status === 'failed' ? copyFailed : null),
     action,
     pending,

@@ -24,18 +24,21 @@ export function useBotTranscriptReaderAnchor({
   scrollRef,
   contentRef,
   readerAtEnd,
-  scrollTo
+  scrollTo,
+  enabled = true
 }: {
   scrollRef: RefObject<HTMLElement | null>
   contentRef: RefObject<HTMLElement | null>
   readerAtEnd: () => boolean
   scrollTo: (offset: number) => void
-}): { record: () => void; clear: () => void } {
+  enabled?: boolean
+}): () => void {
   const anchor = useRef<Anchor | null>(null)
-  const clear = useCallback(() => {
-    anchor.current = null
-  }, [])
   const record = useCallback(() => {
+    if (!enabled) {
+      anchor.current = null
+      return
+    }
     const scroller = scrollRef.current
     const content = contentRef.current
     if (!scroller || !content || scroller.clientHeight === 0) {
@@ -44,8 +47,11 @@ export function useBotTranscriptReaderAnchor({
     }
     const node = topRow(scroller, content)
     anchor.current = { node, top: node.getBoundingClientRect().top }
-  }, [contentRef, scrollRef])
+  }, [contentRef, enabled, scrollRef])
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     const scroller = scrollRef.current
     const content = contentRef.current
     if (!scroller || !content || typeof ResizeObserver === 'undefined') {
@@ -63,6 +69,6 @@ export function useBotTranscriptReaderAnchor({
     })
     observer.observe(content)
     return () => observer.disconnect()
-  }, [contentRef, readerAtEnd, record, scrollRef, scrollTo])
-  return { record, clear }
+  }, [contentRef, enabled, readerAtEnd, record, scrollRef, scrollTo])
+  return record
 }

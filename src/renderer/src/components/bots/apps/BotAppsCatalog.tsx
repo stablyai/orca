@@ -4,9 +4,12 @@ import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotLark } from '@/lib/bot-lark-state'
+import { useBotTelegram } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
+import { localConnectorStartupError } from '../bot-connector-status'
 import { type BotConnector, useBotConnectorState } from '../bot-connectors'
 import { botToolErrorMessage } from '../bot-tools-client'
 import { useBotTools } from '../bot-tool-checks'
@@ -18,6 +21,7 @@ import {
   useComposioBot
 } from '../composio/composio-client'
 import { ComposioSignInWait } from '../composio/ComposioSignInWait'
+import { composioKeyScopeOf, type ComposioKeyScope } from '../composio/composio-key-client'
 import { askBotInChat } from '../webhooks/ask-bot-in-chat'
 import { webhookSetUpDraft } from '../webhooks/use-webhooks-connector'
 import {
@@ -46,8 +50,14 @@ export type BotAppsStep =
   | { kind: 'webhooks' }
   | { kind: 'mcp'; app: Extract<BotDirectApp, { route: 'mcp' }> }
   | { kind: 'custom' }
-  | { kind: 'composio-account'; app?: ComposioPick }
-  | { kind: 'composio-wait'; app: ComposioPick; attempt: number; error: string | null }
+  | { kind: 'composio-account'; app?: ComposioPick; replacing?: ComposioKeyScope }
+  | {
+      kind: 'composio-wait'
+      app: ComposioPick
+      attempt: number
+      error: string | null
+      keyScope?: ComposioKeyScope | null
+    }
 
 /** Mounted only while the dialog shows, so each opening starts on All apps with an empty search. */
 export function BotAppsCatalog({
@@ -70,6 +80,10 @@ export function BotAppsCatalog({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = useBotConnectorState(bot)
+  const lark = useBotLark(bot.hostId)
+  const telegram = useBotTelegram(bot.hostId)
+  const startupErrorOf = (id: BotConnector['id']) =>
+    localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')
   const [query, setQuery] = useState('')
@@ -98,8 +112,17 @@ export function BotAppsCatalog({
       return []
     }
     const added = state.added(connector)
+    const startupError = startupErrorOf(connector.id)
     return added || state.available(connector)
-      ? [{ app, connector, name: connector.label, added }]
+      ? [
+          {
+            app,
+            connector,
+            name: connector.label,
+            added,
+            ...(startupError ? { startupError } : {})
+          }
+        ]
       : []
   })
   const signedIn = composioSignedIn(composio)
@@ -116,7 +139,13 @@ export function BotAppsCatalog({
   const connectComposio = (app: ComposioPick, attempt: number): void => {
     setStep({ kind: 'composio-wait', app, attempt, error: null })
     void connectComposioApp(bot, app.slug).catch((error: unknown) =>
-      setStep({ kind: 'composio-wait', app, attempt, error: botToolErrorMessage(error) })
+      setStep({
+        kind: 'composio-wait',
+        app,
+        attempt,
+        error: botToolErrorMessage(error),
+        keyScope: composioKeyScopeOf(error)
+      })
     )
   }
   // How an app signs in is the host's record of it, whichever list the row came from.
@@ -194,21 +223,22 @@ export function BotAppsCatalog({
       <ComposioAccountStep
         bot={bot}
         appName={app?.name}
+        replacing={step.replacing}
         onBack={back}
         onClose={close}
-        onSaved={() => {
+        onSaved={async () => {
           if (app) {
-            startComposio(app, true)
-          } else {
-            setStep(null)
-            setView('catalog')
+            await addComposio(app, true)
+            return
           }
+          setStep(null)
+          setView('catalog')
         }}
       />
     )
   }
   if (step?.kind === 'composio-wait') {
-    const { app, attempt } = step
+    const { app, attempt, keyScope } = step
     return (
       <>
         <BotAppStepHeader onBack={back} onClose={close} />
@@ -219,6 +249,11 @@ export function BotAppsCatalog({
           connectError={step.error}
           onDone={manage}
           onRetry={() => connectComposio(app, attempt + 1)}
+          onChangeKey={
+            keyScope
+              ? () => setStep({ kind: 'composio-account', app, replacing: keyScope })
+              : undefined
+          }
           onClose={close}
         />
       </>

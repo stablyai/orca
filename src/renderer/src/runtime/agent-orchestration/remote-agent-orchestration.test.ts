@@ -8,7 +8,7 @@ import {
   publicRuntimeEnvironment
 } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import {
-  structuredAgentSessionPaneKey,
+  chatPaneKey,
   structuredAgentSessionTabId
 } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -17,6 +17,8 @@ import {
   selectVisibleAgentOrchestration
 } from './visible-agent-orchestration'
 import { orchestrationForStatusRows } from './remote-row-orchestration'
+import { setRelayedWslHosts } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RemoteServerUpdateEntry } from '../../../../shared/remote-runtime/host-updates/remote-server-update-entry'
 import {
   noteRemoteAgentOrchestrationChanged,
   parseRemoteAgentOrchestration,
@@ -29,8 +31,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
 
 const ENVIRONMENT = 'wsl-ubuntu'
 const HOST = toRuntimeExecutionHostId(ENVIRONMENT)
-const paneKeyOf = (sessionId: string) =>
-  structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
+const paneKeyOf = chatPaneKey
 const ASSISTANT = paneKeyOf('assistant')
 const ORCHESTRATOR = paneKeyOf('orchestrator')
 const WORKER = paneKeyOf('worker')
@@ -210,6 +211,47 @@ describe('remote host worker lineage', () => {
     expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 
+  it('reads nothing for a WSL host its removed machine relayed, and drops its lineage and update row', async () => {
+    const relayed = 'relayed-wsl:windows:wsl%3AUbuntu'
+    const relayedHost = toRuntimeExecutionHostId(relayed)
+    callRuntimeRpc.mockResolvedValue({ contexts: structuredClone(HOST_CONTEXTS) })
+    setRelayedWslHosts([
+      {
+        environmentId: relayed,
+        pairedEnvironmentId: 'windows',
+        pairedName: 'Windows',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready'
+      }
+    ])
+    const update: RemoteServerUpdateEntry = {
+      environmentId: relayed,
+      name: 'Ubuntu',
+      phase: 'checking',
+      currentVersion: null,
+      targetVersion: null,
+      progress: null,
+      runtimeId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
+      support: null,
+      error: null
+    }
+    useAppStore.setState({
+      runtimeEnvironments: [publicRuntimeEnvironment({ id: 'windows' })],
+      remoteAgentOrchestrationByHost: { [relayedHost]: structuredClone(HOST_CONTEXTS) },
+      remoteServerUpdates: new Map([[relayed, update]])
+    })
+    useAppStore.getState().setRuntimeEnvironments([])
+    setRelayedWslHosts([])
+    expect(useAppStore.getState().remoteAgentOrchestrationByHost[relayedHost]).toBeUndefined()
+    expect(useAppStore.getState().remoteServerUpdates.has(relayed)).toBe(false)
+    refreshRemoteAgentOrchestration(relayed)
+    await settle()
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
   it('keeps only well-formed contexts from a reply', () => {
     expect(
       parseRemoteAgentOrchestration({
@@ -222,6 +264,53 @@ describe('remote host worker lineage', () => {
     ).toEqual({ [WORKER]: HOST_CONTEXTS[WORKER] })
     expect(parseRemoteAgentOrchestration({ contexts: [] })).toEqual({})
     expect(parseRemoteAgentOrchestration(null)).toEqual({})
+  })
+
+  it('sends sinceRevision on subsequent reads, preserves state on unchanged, and resets on reconnect', async () => {
+    const hostId = toRuntimeExecutionHostId('rev-host')
+    callRuntimeRpc
+      .mockResolvedValueOnce({ revision: 3, contexts: structuredClone(HOST_CONTEXTS) })
+      .mockResolvedValueOnce({ revision: 3, unchanged: true })
+      .mockResolvedValueOnce({ revision: 1, contexts: {} })
+
+    refreshRemoteAgentOrchestration('rev-host')
+    await settle()
+    expect(callRuntimeRpc).toHaveBeenNthCalledWith(
+      1,
+      { kind: 'environment', environmentId: 'rev-host' },
+      'agentActivity.orchestration',
+      undefined,
+      expect.objectContaining({ background: true })
+    )
+    expect(
+      useAppStore.getState().remoteAgentOrchestrationByHost[hostId]?.[WORKER]?.dispatchId
+    ).toBe('dispatch-w')
+
+    refreshRemoteAgentOrchestration('rev-host')
+    await settle()
+    expect(callRuntimeRpc).toHaveBeenNthCalledWith(
+      2,
+      { kind: 'environment', environmentId: 'rev-host' },
+      'agentActivity.orchestration',
+      { sinceRevision: 3 },
+      expect.objectContaining({ background: true })
+    )
+    expect(
+      useAppStore.getState().remoteAgentOrchestrationByHost[hostId]?.[WORKER]?.dispatchId
+    ).toBe('dispatch-w')
+
+    // Reconnecting to a restarted host resets sinceRevision so revision 1 is not mistaken for unchanged.
+    advanceRuntimeEnvironmentConnectionGeneration('rev-host')
+    refreshRemoteAgentOrchestration('rev-host')
+    await settle()
+    expect(callRuntimeRpc).toHaveBeenNthCalledWith(
+      3,
+      { kind: 'environment', environmentId: 'rev-host' },
+      'agentActivity.orchestration',
+      undefined,
+      expect.objectContaining({ background: true })
+    )
+    expect(useAppStore.getState().remoteAgentOrchestrationByHost[hostId]).toBeUndefined()
   })
 })
 

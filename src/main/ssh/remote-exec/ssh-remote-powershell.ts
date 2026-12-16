@@ -1,5 +1,8 @@
-import { gunzipSync, gzipSync } from 'node:zlib'
-import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
+import {
+  encodePowerShellCommand,
+  POWERSHELL_UTF8_OUTPUT_PREAMBLE
+} from '../../../shared/shell/launch/powershell-command-encoding'
+import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../providers/shell-launch/windows/shell-args'
 
 // Stock sshd reparses exec through cmd.exe; budget below its 8,191-character ceiling for the added /c wrapper.
@@ -16,45 +19,30 @@ export function powerShellCommand(
   executable: WindowsPowerShellExecutable = 'powershell.exe'
 ): string {
   const inline = encodedPowerShellCommand(script, executable)
-  if (inline.length <= WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS) {
-    return inline
-  }
-  // Gzip offsets UTF-16LE/base64 expansion enough to fit repetitive scripts under cmd's limit.
-  const compressed = encodedPowerShellCommand(selfExtractingPowerShellScript(script), executable)
-  if (compressed.length > WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS) {
+  if (inline.length > WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS) {
+    // Deliver longer scripts with runWindowsScriptFile; a decompress-and-run bootstrap gets the Orca install quarantined (#23999).
     throw new Error(
-      `Remote Windows command needs ${compressed.length} characters; Orca budgets ${WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS} for a line sshd hands to cmd.exe, which itself refuses more than ${CMD_EXE_COMMAND_LINE_MAX_CHARS}.`
+      `Remote Windows command needs ${inline.length} characters; Orca budgets ${WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS} for a line sshd hands to cmd.exe, which itself refuses more than ${CMD_EXE_COMMAND_LINE_MAX_CHARS}.`
     )
   }
-  return compressed
+  return inline
+}
+
+/** Runs a script Orca uploaded as plain text. Reading the text is not a script-file load, so execution policy does not gate it. */
+export function powerShellScriptFileCommand(scriptPath: string): string {
+  return powerShellCommand(
+    [
+      `$orcaScriptFile = ${quotePowerShellLiteral(scriptPath)}`,
+      'try { $orcaScriptText = [System.IO.File]::ReadAllText($orcaScriptFile) } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }',
+      'Remove-Item -LiteralPath $orcaScriptFile -Force -ErrorAction SilentlyContinue',
+      // Dot-source so the script keeps top-level scope and `exit` semantics.
+      '. ([scriptblock]::Create($orcaScriptText))'
+    ].join('; ')
+  )
 }
 
 function encodedPowerShellCommand(script: string, executable: WindowsPowerShellExecutable): string {
-  return `${executable} -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(script)}`
-}
-
-/** Prefix bootstrap variables so payload scripts cannot shadow them. */
-function selfExtractingPowerShellScript(script: string): string {
-  const payload = gzipSync(Buffer.from(script, 'utf-8'), { level: 9 }).toString('base64')
-  return [
-    `$OrcaScriptBytes = [Convert]::FromBase64String('${payload}')`,
-    '$OrcaScriptMemory = New-Object System.IO.MemoryStream -ArgumentList (,$OrcaScriptBytes)',
-    '$OrcaScriptGzip = New-Object System.IO.Compression.GZipStream -ArgumentList $OrcaScriptMemory, ([System.IO.Compression.CompressionMode]::Decompress)',
-    '$OrcaScriptReader = New-Object System.IO.StreamReader -ArgumentList $OrcaScriptGzip, ([System.Text.Encoding]::UTF8)',
-    '$OrcaScriptText = $OrcaScriptReader.ReadToEnd()',
-    '$OrcaScriptReader.Dispose()',
-    'Invoke-Expression $OrcaScriptText'
-  ].join('\n')
-}
-
-export function decodeRemotePowerShellScript(command: string): string {
-  const encoded = command.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)/u)?.[1]
-  if (!encoded) {
-    return command
-  }
-  const script = Buffer.from(encoded, 'base64').toString('utf16le')
-  const payload = script.match(
-    /^\$OrcaScriptBytes = \[Convert\]::FromBase64String\('([A-Za-z0-9+/=]+)'\)/u
-  )?.[1]
-  return payload ? gunzipSync(Buffer.from(payload, 'base64')).toString('utf-8') : script
+  // PowerShell 7 also writes the OEM code page over sshd, garbling non-ASCII paths (#52750).
+  const command = `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}${script}`
+  return `${executable} -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(command)}`
 }

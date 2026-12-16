@@ -142,7 +142,13 @@ function UpNextLookButton({
 
 // Takes the pointer only while the row shows its actions, so a hidden action is never clicked.
 const REVEALED_POINTER =
-  "pointer-events-none group-hover/upnext:pointer-events-auto [[class~='group/upnext']:has(:focus-visible)_&]:pointer-events-auto"
+  "can-hover:pointer-events-none group-hover/upnext:pointer-events-auto [[class~='group/upnext']:has(:focus-visible)_&]:pointer-events-auto"
+
+// Inline beside the title without hover. With hover, an overlay over the row's end on hover or focus;
+// the fade hides the text it covers. Only the buttons take the pointer, so a click on the backdrop
+// around them still opens the row's link.
+const ROW_ACTIONS_CLASS_NAME =
+  "flex shrink-0 items-center self-stretch pr-1.5 pl-1 can-hover:pointer-events-none can-hover:absolute can-hover:inset-y-0 can-hover:right-0 can-hover:rounded-r-sm can-hover:bg-accent can-hover:text-accent-foreground can-hover:opacity-0 can-hover:transition-opacity can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-6 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-accent group-hover/upnext:opacity-100 [[class~='group/upnext']:has(:focus-visible)_&]:opacity-100"
 
 function UpNextRow({
   bot,
@@ -237,9 +243,7 @@ function UpNextRow({
           ) : null}
         </button>
       </BotRowHoverCard>
-      {/* Over the row's end on hover or focus; the fade hides the text it covers. Only the buttons take
-          the pointer, so a click on the backdrop around them still opens the row's link. */}
-      <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center rounded-r-sm bg-accent pr-1.5 pl-1 text-accent-foreground opacity-0 transition-opacity before:absolute before:inset-y-0 before:right-full before:w-6 before:bg-linear-to-r before:from-transparent before:to-accent group-hover/upnext:opacity-100 [[class~='group/upnext']:has(:focus-visible)_&]:opacity-100">
+      <span className={ROW_ACTIONS_CLASS_NAME}>
         {offline ? (
           <Tooltip>
             <TooltipTrigger asChild>{actions}</TooltipTrigger>

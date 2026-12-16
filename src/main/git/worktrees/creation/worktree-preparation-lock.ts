@@ -1,10 +1,17 @@
+import {
+  formatPreparationCheckoutIdentity,
+  parsePreparationCheckoutIdentity,
+  writePreparationOwnershipMarker,
+  type PreparationCheckoutIdentity
+} from './worktree-preparation-ownership-marker'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
-import { readFile, realpath, unlink, writeFile } from 'node:fs/promises'
-import { dirname, posix, win32 } from 'node:path'
+import { lstat, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join, posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import {
   resolveGitMetadataPath,
+  resolveWorktreeHostPath,
   type GitMetadataPathOptions
 } from '../../../../shared/git/metadata/git-metadata-path'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
@@ -76,12 +83,97 @@ async function readPreparationLockPath(
   )
 }
 
+const CHECKOUT_IDENTITY_FILE = 'orca-checkout-identity'
+
+type CheckoutIdentity = PreparationCheckoutIdentity
+
+async function readCheckoutIdentity(
+  hostPath: string,
+  signal?: AbortSignal
+): Promise<CheckoutIdentity | null> {
+  const stats = await lstat(toHostFilesystemPath(hostPath), { bigint: true })
+  signal?.throwIfAborted()
+  if (!stats.isDirectory() || stats.ino <= 0n) {
+    return null
+  }
+  return {
+    dev: stats.dev,
+    ino: stats.ino,
+    birthtimeNs: stats.birthtimeNs > 0n ? stats.birthtimeNs : 0n
+  }
+}
+
+/** Proves a directory missing its .git file is still the original prepared checkout, not a replacement. */
+export async function matchesRecordedPreparationCheckoutIdentity(
+  gitDir: string,
+  hostPath: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const raw = await readFile(toHostFilesystemPath(join(gitDir, CHECKOUT_IDENTITY_FILE)), 'utf8')
+    signal?.throwIfAborted()
+    const recorded = parsePreparationCheckoutIdentity(raw)
+    if (!recorded) {
+      return false
+    }
+    const current = await readCheckoutIdentity(hostPath, signal)
+    return (
+      current !== null &&
+      current.dev === recorded.dev &&
+      current.ino === recorded.ino &&
+      (recorded.birthtimeNs === 0n ||
+        current.birthtimeNs === 0n ||
+        current.birthtimeNs === recorded.birthtimeNs)
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Captures the checkout directory's filesystem identity before lock verification so a post-verify replacement cannot be recorded. */
+export async function readPreparationCheckoutIdentity(
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<CheckoutIdentity | null> {
+  const hostPath = resolveWorktreeHostPath(worktreePath, options)
+  if (!hostPath) {
+    return null
+  }
+  return readCheckoutIdentity(hostPath, options.signal).catch(() => null)
+}
+
+/** Writes a previously captured checkout identity once our preparation lock is verified. */
+export async function writePreparationCheckoutIdentity(
+  lockPath: string,
+  identity: CheckoutIdentity | null,
+  operation?: WorktreePreparationOperation,
+  ownership?: {
+    worktreePath: string
+    lockReason: string
+    options?: GitMetadataPathOptions
+  }
+): Promise<void> {
+  if (!identity) {
+    return
+  }
+  const writingIdentity = writeFile(
+    toHostFilesystemPath(join(dirname(lockPath), CHECKOUT_IDENTITY_FILE)),
+    `${formatPreparationCheckoutIdentity(identity)}\n`,
+    { flag: 'wx' }
+  ).catch(() => {})
+  await (operation ? operation.trackWriter(writingIdentity) : writingIdentity)
+  if (ownership) {
+    await writePreparationOwnershipMarker(lockPath, identity, ownership, operation)
+  }
+}
+
 export async function lockWorktreePreparation(
   worktreePath: string,
   lockReason: string,
   options: GitWorktreeExecOptions,
   operation?: WorktreePreparationOperation
 ): Promise<string> {
+  const identity = await readPreparationCheckoutIdentity(worktreePath, options)
   const lockPath = await readPreparationLockPath(worktreePath, options)
   options.signal?.throwIfAborted()
   // Git's own lock marker is a reason plus newline; exclusive creation preserves another owner.
@@ -94,6 +186,11 @@ export async function lockWorktreePreparation(
     }
     throw error
   }
+  await writePreparationCheckoutIdentity(lockPath, identity, operation, {
+    worktreePath,
+    lockReason,
+    options
+  })
   return lockPath
 }
 

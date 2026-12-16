@@ -136,17 +136,35 @@ export async function classifyBundledSkillPath(
   }
 }
 
-/** Freshness judges only the SKILL.md Orca ships: this build's exact text beside an agent's files is current. */
-export function bundledSkillFreshnessClass(
-  classified: ClassifiedBundledSkillPath,
+function folderFreshnessClass(
+  { folderClass, observed }: ClassifiedBundledSkillPath,
   currentDigest: string
 ): PlannedFolderClass {
-  const { folderClass, observed } = classified
   return folderClass === 'edited' &&
     observed.kind === 'folder' &&
     observed.skillDigest === currentDigest
     ? 'current'
     : folderClass
+}
+
+/**
+ * Freshness judges only the SKILL.md Orca ships: this build's exact text beside an agent's files is current.
+ * A link, such as a skill manager's, is current when its target `linked` is; Orca never updates through one.
+ */
+export async function bundledSkillFreshnessClass(
+  filesystem: BundledSkillFilesystem,
+  classified: ClassifiedBundledSkillPath,
+  linked: string | null,
+  expected: { source: BundledSkillSource; digest: string }
+): Promise<PlannedFolderClass> {
+  if (classified.observed.kind !== 'link') {
+    return folderFreshnessClass(classified, expected.digest)
+  }
+  const target =
+    linked === null
+      ? null
+      : await classifyBundledSkillPath(filesystem, linked, expected.source, expected.digest)
+  return target && folderFreshnessClass(target, expected.digest) === 'current' ? 'current' : 'other'
 }
 
 /** Kept only because its SKILL.md is judged alone; a link takes its shared copy's answer. */

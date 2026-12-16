@@ -8,7 +8,7 @@ import {
   type ExecutionHostOwnerLookup
 } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 
-type RepoOwnerRecord = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
+type RepoOwnerRecord = Pick<Repo, 'id' | 'connectionId' | 'executionHostId' | 'kind'>
 const EMPTY_ROWS: readonly RepoOwnerRecord[] = []
 const EMPTY_EXECUTION_HOST_LOOKUP = createRepoExecutionHostLookup(() => EMPTY_ROWS)
 const repoExecutionHostLookupCache = new WeakMap<

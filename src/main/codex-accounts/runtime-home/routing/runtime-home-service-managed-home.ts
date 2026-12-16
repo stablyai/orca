@@ -16,6 +16,11 @@ import {
   resolveHostCodexManagedHomeVerdict,
   ManagedCodexHomeTemporarilyUnavailableError
 } from '../../managed-homes/host-codex-managed-home-ownership'
+import {
+  managedHomeOwnershipOptions,
+  resolveSelfContainedManagedHomeAsync,
+  toSelfContainedManagedHomeResolution
+} from './self-contained-managed-home-resolution'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
 import {
@@ -23,7 +28,7 @@ import {
   markCodexSessionBackfillMarkerNeedsFullScan
 } from '../../../codex/history/backfill/codex-session-backfill-marker'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
-import { WslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/wsl-codex-account-history'
+import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/lazy-wsl-codex-account-history'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
@@ -38,7 +43,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     wslHomeCount: () =>
       this.store.getSettings().codexManagedAccounts.filter(this.getWslManagedHomePath, this).length
   })
-  private readonly wslAccountHistory = new WslCodexAccountHistoryLaunches()
+  private readonly wslAccountHistory = new LazyWslCodexAccountHistoryLaunches()
 
   // Host accounts refresh auth in separate homes so concurrent accounts cannot race one auth.json.
   protected getSelfContainedManagedHostAccount(): CodexManagedAccount | null {
@@ -218,25 +223,20 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   protected resolveSelfContainedManagedHome(
     account: CodexManagedAccount
   ): { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' } {
-    const verdict = resolveHostCodexManagedHomeVerdict({
-      candidatePath: account.managedHomePath,
-      managedAccountsRoot: this.getManagedAccountsRoot(),
-      systemCodexHomePath: getSystemCodexHomePath(),
-      expectedAccountId: account.id
-    })
-    if (verdict.kind === 'owned') {
-      // Keep persisted spelling (such as /var on macOS) so injected CODEX_HOME remains stable.
-      return { kind: 'owned', homePath: account.managedHomePath }
-    }
-    if (verdict.kind === 'untrusted') {
-      console.warn('[codex-runtime-home] Refusing untrusted managed account home:', verdict.reason)
-      return { kind: 'untrusted' }
-    }
-    console.warn(
-      '[codex-runtime-home] Managed account home is temporarily unreadable; keeping selection:',
-      verdict.error
+    return toSelfContainedManagedHomeResolution(
+      account,
+      resolveHostCodexManagedHomeVerdict(
+        managedHomeOwnershipOptions(account, this.getManagedAccountsRoot())
+      )
     )
-    return { kind: 'indeterminate' }
+  }
+
+  protected resolveSelfContainedManagedHomeAsync(
+    account: CodexManagedAccount
+  ): Promise<
+    { kind: 'owned'; homePath: string } | { kind: 'untrusted' } | { kind: 'indeterminate' }
+  > {
+    return resolveSelfContainedManagedHomeAsync(account, this.getManagedAccountsRoot())
   }
 
   /** Read-only callers that mutate nothing and simply skip an unusable home. */

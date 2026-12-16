@@ -1,6 +1,7 @@
 import type Database from '../../sqlite/sync-database'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
 import { isSqliteDriverError } from '../../sqlite/sqlite-read-failure'
+import { settleJournalLazyOutputs } from './journal-stored-output'
 
 export type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
@@ -39,7 +40,6 @@ export class JournalSqlBatch {
   constructor(
     private readonly db: Database.Database,
     private readonly checkpoint?: {
-      beforeWrite(urgent?: boolean): Promise<void>
       afterCommit(): void
     }
   ) {}
@@ -52,8 +52,7 @@ export class JournalSqlBatch {
   async run<Command, Value>(
     commands: readonly Command[],
     apply: (command: Command) => Value | Promise<Value>,
-    durability: 'normal' | 'full' | 'retirement' = 'normal',
-    urgent = false
+    durability: 'normal' | 'full' | 'retirement' = 'normal'
   ): Promise<JournalSqlBatchResult<Value>> {
     if (this.failure) {
       throw new JournalSqlBatchError('not-dispatched', this.failure)
@@ -73,7 +72,6 @@ export class JournalSqlBatch {
     let committing = false
     let failed: JournalSqlBatchError | undefined
     try {
-      await this.checkpoint?.beforeWrite(urgent)
       if (durability !== 'normal') {
         this.db.pragma('synchronous=FULL')
         if (durability === 'retirement') {
@@ -88,6 +86,8 @@ export class JournalSqlBatch {
         this.db.exec('SAVEPOINT journal_command')
         try {
           const value = await apply(command)
+          // Restored from this command's state: a later write in the batch may bump its revision.
+          settleJournalLazyOutputs(value)
           this.db.exec('RELEASE journal_command')
           outcomes.push({ committed: true, value })
         } catch (error) {

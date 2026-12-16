@@ -5,6 +5,10 @@ export type FederationEffect = {
   id?: string
   /** A created worktree's name. */
   name?: string
+  /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
+  createdAt?: number
+  /** JSON WorkerTerminalHostScope where a created worktree lives. */
+  hostScope?: string
   state?: string
   tabId?: string
   leafId?: string

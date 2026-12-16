@@ -1,8 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
-export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
+const getNotificationsCatalog = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.notifications.search.25f58f061f',
@@ -112,7 +114,7 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
     description: translate(
       'auto.components.settings.notifications.search.machinesDescription',
-      'Choose which machines can show notifications on this computer, such as SSH machines or paired servers.'
+      'Choose which SSH hosts and paired servers can notify you here.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -128,7 +130,7 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.notifications.search.8eeee85a4f',
-      'Suppress while focused'
+      'Mute while focused'
     ),
     description: translate(
       'auto.components.settings.notifications.search.7247b97a31',
@@ -160,7 +162,7 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.notifications.search.c718793e95',
-      'Choose the built-in, system, or local audio file Orca plays for desktop notifications.'
+      'Use a built-in sound, system sound or local audio file.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -237,6 +239,21 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
   },
   {
     title: translate(
+      'settings.notifications.perfNotices.orcaChatHistory.label',
+      'Large chat history'
+    ),
+    description: translate(
+      'settings.notifications.perfNotices.orcaChatHistory.description',
+      'Suggest deleting chats with their workspace when history takes up too much space.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.chat', 'chat'),
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.history', 'history'),
+      ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk')
+    ]
+  },
+  {
+    title: translate(
       'auto.components.settings.notifications.search.55ecae5b7e',
       'Send test notification'
     ),
@@ -253,3 +270,25 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   }
 ])
+
+const getDockBadgeCatalog = createLocalizedCatalog(() => [
+  {
+    title: translate('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon'),
+    description: translate(
+      'settings.notifications.dockUnreadBadge.description',
+      'Count workspaces with unread activity. Off by default.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.dock', 'dock'),
+      ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.badge', 'badge'),
+      ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.unread', 'unread')
+    ]
+  }
+])
+
+export function getNotificationsPaneSearchEntries(): ReturnType<typeof getNotificationsCatalog> {
+  // Only the macOS desktop app shows the Dock row.
+  return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
+    ? [...getNotificationsCatalog(), ...getDockBadgeCatalog()]
+    : getNotificationsCatalog()
+}

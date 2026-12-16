@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -15,6 +16,18 @@ export type AutomationRunStatus =
   | 'dispatch_failed'
 
 export type AutomationRunTrigger = 'scheduled' | 'manual' | 'event'
+
+export type AutomationRunWaitingOn = 'permission' | 'question' | 'quiet'
+
+/** Derived at read time for a non-final run; never persisted. */
+export type AutomationRunWaiting = {
+  on: AutomationRunWaitingOn
+  since: number
+  what?: string
+}
+
+/** The error a cancelled run records; a later completion of its agent does not replace it. */
+export const AUTOMATION_RUN_CANCELLED_ERROR = AUTOMATION_RUN_FAILURE_COPY.runCancelled
 
 /** Statuses a run can never leave; only these are safe to evict from history. */
 /**
@@ -110,6 +123,10 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+export type AutomationRunStarter = {
+  sessionId: string
+}
+
 export type AutomationRun = {
   id: string
   automationId: string
@@ -157,26 +174,50 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
+  /** The chat that manually started this run, notified once if it blocks or goes quiet. */
+  startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
-  eventKeys?: string[]
+  eventKeys?: readonly string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */
   handledInTurn?: true
+  /** The run failed before any agent turn started (for example a pre-start refusal after admission). */
+  notStarted?: true
+  /** A transient pre-start failure that a one-time wait may retry with bounded backoff. */
+  retryableStartFailure?: true
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
   setupSkippedContent?: SetupTrustMismatch
+  /** Derived on read for non-final runs (never stored); older hosts omit it. */
+  waiting?: AutomationRunWaiting
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
 
+type DeepReadonly<T> = T extends readonly (infer U)[]
+  ? readonly DeepReadonly<U>[]
+  : T extends object
+    ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+    : T
+
+/** Deep-readonly view returned by store run readers so untracked in-place mutations fail typecheck. */
+export type ReadonlyAutomationRun = DeepReadonly<AutomationRun>
+
 /** A bounded history response; older hosts may continue returning `runs` only. */
 export type AutomationRunsPage = {
-  runs: AutomationRun[]
+  runs: readonly ReadonlyAutomationRun[]
   nextCursor: string | null
 }
 
-export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
+export type AutomationDispatchResult = Pick<
+  AutomationRun,
+  'handledInTurn' | 'notStarted' | 'retryableStartFailure'
+> & {
   runId: string
+  /** When set, the update requires the target run to belong to this automation. */
+  expectedAutomationId?: string
+  /** Cancel semantics: already-final runs are ignored; non-dispatched active runs throw. */
+  cancel?: true
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
   status: AutomationRunStatus
@@ -197,4 +238,20 @@ export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+}
+
+/** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */
+export function runStartFailureFlags(
+  result: Pick<AutomationDispatchResult, 'notStarted' | 'retryableStartFailure'>,
+  current: Pick<AutomationRun, 'error' | 'notStarted' | 'retryableStartFailure'>
+): Pick<AutomationRun, 'notStarted' | 'retryableStartFailure'> {
+  const cancelled = current.error === AUTOMATION_RUN_CANCELLED_ERROR
+  return {
+    ...((!cancelled && result.notStarted) || current.notStarted
+      ? { notStarted: true as const }
+      : {}),
+    ...((!cancelled && result.retryableStartFailure) || current.retryableStartFailure
+      ? { retryableStartFailure: true as const }
+      : {})
+  }
 }

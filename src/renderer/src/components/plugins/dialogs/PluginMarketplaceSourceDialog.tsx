@@ -144,7 +144,13 @@ export function PluginMarketplaceSourceDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 rounded-lg border border-border p-4">
+        <form
+          className="space-y-3 rounded-lg border border-border p-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void add()
+          }}
+        >
           <div className="space-y-1">
             <Label htmlFor="plugin-marketplace-url">
               {t('auto.components.settings.PluginMarketplaceSourceDialog.urlLabel', 'Git URL')}
@@ -184,16 +190,11 @@ export function PluginMarketplaceSourceDialog({
               value={gitRef}
               disabled={Boolean(busyAction)}
               onChange={(event) => setGitRef(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  void add()
-                }
-              }}
             />
             <Button
+              type="submit"
               className="w-28"
               disabled={Boolean(busyAction) || !url.trim() || !gitRef.trim()}
-              onClick={() => void add()}
             >
               {busyAction === 'add' ? <Loader2 className="animate-spin" /> : null}
               {busyAction === 'add'
@@ -201,7 +202,7 @@ export function PluginMarketplaceSourceDialog({
                 : t('auto.components.settings.PluginMarketplaceSourceDialog.add', 'Add source')}
             </Button>
           </div>
-        </div>
+        </form>
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             {t('auto.components.settings.PluginMarketplaceSourceDialog.configured', 'Sources')}
