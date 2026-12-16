@@ -56,9 +56,12 @@ export async function applySettingsUpdateSideEffects(args: {
       before.httpProxyBypassRules !== result.httpProxyBypassRules)
   if (proxySettingsChanged) {
     // Start every authority before yielding so requests cannot enter between their barriers.
+    // Unused deferred profiles read the latest proxy settings when first materialized.
+    const activeBrowserProfiles =
+      browserSessionRegistry.listMaterializedProfiles?.() ?? browserSessionRegistry.listProfiles()
     const [defaultSessionResult, browserSessionsResult] = await Promise.allSettled([
       applyElectronProxySettings(result),
-      applyBrowserSessionProxies(browserSessionRegistry.listProfiles(), result),
+      applyBrowserSessionProxies(activeBrowserProfiles, result),
       applyProxyToElectronUpdaterSession(result)
     ])
     if (defaultSessionResult.status === 'rejected') {

@@ -30,6 +30,17 @@ let pluginServiceWritesForRpc: PluginServiceRpcWrites | null = null
 let installServicesForRpc: PluginInstallRpcServices | null = null
 let pluginViewSourceForRpc: PluginViewRpcSource | null = null
 let pluginViewPromiseForRpc: Promise<PluginViewDesktop> | null = null
+let pluginRuntimeLoaderForRpc: (() => Promise<void>) | null = null
+
+export function setPluginRuntimeLoaderForRpc(loader: (() => Promise<void>) | null): void {
+  pluginRuntimeLoaderForRpc = loader
+}
+
+export async function ensurePluginRuntimeForRpc(): Promise<void> {
+  if (!pluginServiceForRpc && pluginRuntimeLoaderForRpc) {
+    await pluginRuntimeLoaderForRpc()
+  }
+}
 
 export function setPluginServiceForRpc(
   service: PluginService | null,
@@ -60,13 +71,16 @@ export function setPluginViewForRpc(view: PluginViewRpcSource | null): void {
   pluginViewPromiseForRpc = null
 }
 
-export function resolvePluginViewForRpc(): Promise<PluginViewDesktop | null> {
+export async function resolvePluginViewForRpc(): Promise<PluginViewDesktop | null> {
+  if (!pluginViewSourceForRpc && pluginRuntimeLoaderForRpc) {
+    await ensurePluginRuntimeForRpc()
+  }
   const source = pluginViewSourceForRpc
   if (!source) {
-    return Promise.resolve(null)
+    return null
   }
   if (typeof source !== 'function') {
-    return Promise.resolve(source)
+    return source
   }
   if (!pluginViewPromiseForRpc) {
     const loading = source().catch((error) => {

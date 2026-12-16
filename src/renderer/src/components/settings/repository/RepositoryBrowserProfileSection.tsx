@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -69,9 +69,12 @@ export function RepositoryBrowserProfileSection({
   const [saveFailed, setSaveFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const profileHostId = getBrowserProfileHostId(getRepoExecutionHostId(repo))
-  const profiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
+  const profiles = useAppStoreEntry('browserSessionProfilesByHostId', profileHostId)
   const fetchProfiles = appStoreActions.fetchBrowserSessionProfiles
-  const scopeSetting = useAppStore((s) => s.settings?.browserProfileScope ?? 'shared')
+  const scopeSetting = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserProfileScope ?? 'shared'
+  )
   // Why: the per-repo/workspace scopes apply only to pages on this desktop; a paired runtime uses its default.
   const scope = profileHostId === LOCAL_EXECUTION_HOST_ID ? scopeSetting : 'shared'
 
@@ -127,7 +130,11 @@ export function RepositoryBrowserProfileSection({
               .finally(() => setSaving(false))
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -7,6 +7,7 @@ import { botRefKey, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotMascotLayers, type BotOutfitArt, type BotPictureSize } from './bot-mascot-look'
 
@@ -17,16 +18,35 @@ type UploadRead = { src: string | null } | 'failed'
 type UploadEntry = {
   version: string
   generation: number
+  seq: number
   read: Promise<UploadRead>
   // The finished answer, for a caller that may not ask the host now; undefined until it lands.
   src?: string | null
   loaded: boolean
+  superseded: boolean
 }
 
-// Each bot's current upload only (by botRefKey), so a replaced picture is let go. A version names the
-// upload's bytes, so a picture read once is kept; a failed read is dropped so the next try reads
-// again, and an empty answer is read again once its host comes back (it may have changed while away).
-const uploads = new Map<string, UploadEntry>()
+let nextUploadSeq = 0
+
+const MAX_UPLOAD_ENTRIES = 64
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
+function uploadEntryBytes(entry: UploadEntry): number {
+  return entry.src ? entry.src.length * 2 : 0
+}
+
+// Each bot's current upload only (by botRefKey), bounded by count and encoded bytes via LRU. A version
+// names the upload's bytes, so a picture read once is kept; a failed read is dropped so the next try
+// reads again, and an empty answer is read again once its host comes back (it may have changed while away).
+const uploads = new BoundedMap<string, UploadEntry>({
+  maxEntries: MAX_UPLOAD_ENTRIES,
+  maxBytes: MAX_UPLOAD_BYTES,
+  sizeOf: uploadEntryBytes
+})
+// Outstanding reads stay outside the bounded cache so LRU eviction cannot let a stale older version win.
+const inFlight = new Map<string, Set<UploadEntry>>()
+// Latest requested version per active key; cleared when its last in-flight read settles.
+const latestRequested = new Map<string, { version: string; seq: number }>()
 // Told a bot's key (botRefKey) when a picture lands in the cache, so a view showing that bot's initial
 // from its own failed or empty read takes the picture another view read.
 const loadListeners = new Set<(key: string) => void>()
@@ -37,44 +57,104 @@ export function subscribeToBotUploadLoads(listener: (key: string) => void): () =
   return () => loadListeners.delete(listener)
 }
 
+function dropInFlight(key: string, entry: UploadEntry): void {
+  const active = inFlight.get(key)
+  if (active?.delete(entry) && active.size === 0) {
+    inFlight.delete(key)
+    latestRequested.delete(key)
+  }
+}
+
 function uploadRead(bot: BotRef, version: string, generation: number): Promise<UploadRead> {
   const key = botRefKey(bot)
   const cached = uploads.get(key)
   if (cached?.version === version && (cached.loaded || cached.generation === generation)) {
     return cached.read
   }
+  const active = inFlight.get(key)
+  if (active && latestRequested.get(key)?.version === version) {
+    for (const pending of active) {
+      if (!pending.superseded && pending.version === version && pending.generation === generation) {
+        return pending.read
+      }
+    }
+  }
+  // Drop an older version from the shared cache once a newer version read starts, matching single-slot semantics.
+  if (cached && cached.version !== version) {
+    uploads.delete(key)
+  }
   const entry: UploadEntry = {
     version,
     generation,
+    seq: ++nextUploadSeq,
     loaded: false,
+    superseded: false,
     read: Promise.resolve<UploadRead>('failed')
   }
+  latestRequested.set(key, { version, seq: entry.seq })
   entry.read = readBotAvatarPng(bot).then(
     (png): UploadRead => {
+      const latest = latestRequested.get(key)
+      dropInFlight(key, entry)
       // An empty answer ('' from a zero-length file) shows no picture, so it is read again like null.
       entry.src = png ? `data:image/png;base64,${png}` : null
       entry.loaded = entry.src !== null
+      if (entry.superseded) {
+        return { src: entry.src }
+      }
+      // If a newer different-version read was requested more recently, never cache this older version.
+      if (latest && latest.version !== version && latest.seq > entry.seq) {
+        return { src: entry.src }
+      }
+      const effectiveSeq = latest?.version === version ? Math.max(entry.seq, latest.seq) : entry.seq
+      const current = uploads.peek(key)
+      if (current && current.version !== version && current.seq > effectiveSeq) {
+        return { src: entry.src }
+      }
+      const remaining = inFlight.get(key)
       if (entry.loaded) {
-        // The version names the bytes, so a picture read for it stays good even if a later read for
-        // the same version (after its host came back) took this one's place and is still out or failed.
-        const current = uploads.get(key)
-        if (current !== entry && (!current || (current.version === version && !current.loaded))) {
-          uploads.set(key, entry)
+        if (
+          current &&
+          current.version === version &&
+          current.loaded &&
+          entry.generation <= current.generation
+        ) {
+          return { src: entry.src }
         }
-        if (uploads.get(key) === entry) {
+        entry.seq = Math.max(effectiveSeq, current?.version === version ? current.seq : 0)
+        // Mark older in-flight versions superseded once this version succeeds, even if later evicted from uploads.
+        if (remaining) {
+          for (const pending of remaining) {
+            if (pending.version !== version && pending.seq < entry.seq) {
+              pending.superseded = true
+            }
+          }
+        }
+        if (uploads.set(key, entry)) {
           loadListeners.forEach((listener) => listener(key))
+        } else if (uploads.peek(key) === entry) {
+          uploads.delete(key)
         }
+      } else if (
+        !current ||
+        current.version !== version ||
+        (!current.loaded && entry.generation >= current.generation)
+      ) {
+        entry.seq = Math.max(effectiveSeq, current?.version === version ? current.seq : 0)
+        uploads.set(key, entry)
       }
       return { src: entry.src }
     },
     (): UploadRead => {
-      if (uploads.get(key) === entry) {
-        uploads.delete(key)
-      }
+      dropInFlight(key, entry)
       return 'failed'
     }
   )
-  uploads.set(key, entry)
+  const tracked = active ?? new Set<UploadEntry>()
+  tracked.add(entry)
+  if (!active) {
+    inFlight.set(key, tracked)
+  }
   return entry.read
 }
 
@@ -87,7 +167,7 @@ function loadedUploadRead(bot: BotRef, version: string): Promise<UploadRead> | n
 /** The shared cache's finished read of that version, if any: a data URL or null; undefined when none,
  *  or when it answered null before its host last came back (so it is read again). */
 export function peekBotUploadSrc(bot: BotRef, version: string): string | null | undefined {
-  const cached = uploads.get(botRefKey(bot))
+  const cached = uploads.peek(botRefKey(bot))
   if (cached?.version !== version) {
     return undefined
   }
@@ -140,8 +220,10 @@ function useUploadSrc(bot: AvatarBot): string | null {
   // A paired server's picture read while it was away (as at launch, from its kept list) failed;
   // its coming back reads it again, so the row never stays on the initial.
   const generation = useBotHostGeneration(hostId)
+  // A version names the bytes: once this mounted row holds it, reconnecting never re-downloads even if evicted from cache.
+  const alreadyLoaded = Boolean(uploadKey && upload?.key === uploadKey && upload.src)
   useEffect(() => {
-    if (!uploadKey || !version) {
+    if (!uploadKey || !version || alreadyLoaded) {
       return
     }
     const ref = { hostId, id }
@@ -182,6 +264,6 @@ function useUploadSrc(bot: AvatarBot): string | null {
       live = false
       stopLoads()
     }
-  }, [hostId, id, uploadKey, version, away, generation])
+  }, [hostId, id, uploadKey, version, away, generation, alreadyLoaded])
   return uploadKey && upload?.key === uploadKey ? upload.src : null
 }

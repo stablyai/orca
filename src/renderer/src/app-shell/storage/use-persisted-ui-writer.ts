@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '../platform/web-client-location'
 import {
   writeWebChatReadMarkEdits,
@@ -11,6 +12,7 @@ import {
   sendDesktopPersistedUIUpdates,
   webHostOwnsActivityMarks
 } from './persisted-ui-activity-mark-writes'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
@@ -196,8 +198,8 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
  * Keep activeView off this debounce; its tiny separate preference avoids full durable writes per navigation (#9002). */
 export function usePersistedUIWriter(): void {
   const controller = useMemo(() => createPersistedUIWriteController(), [])
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const activeView = useAppStore((s) => s.activeView)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const activeView = useAppStoreKey('activeView')
   const selectUi = useMemo(() => createPersistedUIWriteSelector(), [])
   const ui = useAppStore(selectUi)
   useEffect(() => {
@@ -231,8 +233,9 @@ export function usePersistedUIWriter(): void {
   }, [controller, persistedUIReady, ui])
 
   // activeView uses a tiny profile preference rather than the multi-MB durable writer (#9002).
+  // Secondary windows never overwrite main's saved top-level view.
   useEffect(() => {
-    if (!persistedUIReady) {
+    if (!persistedUIReady || !isMainWindow()) {
       return
     }
     void window.api.ui.set({ activeView })

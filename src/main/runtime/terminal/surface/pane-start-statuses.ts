@@ -1,6 +1,7 @@
 // Start facts are live-only and expire on a new binding; failures persist until another start unless a later bind supersedes them.
 
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type {
   PaneLaunchStatus,
   PaneResumeOutcome,
@@ -23,6 +24,62 @@ export function markPaneSleeping(
 ): void {
   if (statuses && !statuses.peek(paneKey)) {
     statuses.set(paneKey, { status: 'sleeping' })
+  }
+}
+
+/** Clears a stale sleeping status without disturbing active starts, holds or failures. */
+export function clearPaneSleeping(
+  statuses: PaneStartStatuses | null | undefined,
+  paneKey: string
+): void {
+  if (statuses?.peek(paneKey)?.status === 'sleeping') {
+    statuses.clear(paneKey)
+  }
+}
+
+/** Clears stale sleeping statuses for panes currently bound to a terminal that just became live. */
+export function clearSleepingPanesForLivePty(
+  statuses: PaneStartStatuses | null | undefined,
+  ptyId: string,
+  store:
+    | {
+        getWorkspaceSessionHostIds?: () => readonly string[]
+        getWorkspaceSession?: (hostId?: string) => {
+          terminalLayoutsByTabId?: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
+        }
+      }
+    | null
+    | undefined,
+  defaultHostId: string
+): void {
+  if (!statuses || statuses.size === 0 || !store?.getWorkspaceSession) {
+    return
+  }
+  const sleepingKeys: string[] = []
+  for (const [paneKey, fact] of statuses.entries()) {
+    if (fact.status === 'sleeping') {
+      sleepingKeys.push(paneKey)
+    }
+  }
+  if (sleepingKeys.length === 0) {
+    return
+  }
+  const hostIds = store.getWorkspaceSessionHostIds?.() ?? [defaultHostId]
+  for (const paneKey of sleepingKeys) {
+    const parsed = parsePaneKey(paneKey)
+    if (!parsed) {
+      continue
+    }
+    for (const hostId of hostIds) {
+      if (
+        store.getWorkspaceSession(hostId)?.terminalLayoutsByTabId?.[parsed.tabId]?.ptyIdsByLeafId?.[
+          parsed.leafId
+        ] === ptyId
+      ) {
+        statuses.clear(paneKey)
+        break
+      }
+    }
   }
 }
 
@@ -116,12 +173,12 @@ export function withPaneStartFacts(
 
 /** Held only while a newer build's service still runs and the pane keeps the terminal it was held on. */
 export function isPaneStartHeld(
-  statuses: PaneStartStatuses | null,
+  statuses: PaneStartStatuses,
   paneKey: string,
   boundPtyId: string | undefined,
   newerDaemonHolding: boolean
 ): boolean {
-  return newerDaemonHolding && statuses?.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
+  return newerDaemonHolding && statuses.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
 }
 
 /** A start that threw: held when a newer build's terminal service may still run it, else failed. */

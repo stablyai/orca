@@ -7,6 +7,7 @@ import {
 import type { OrchestrationDb } from '../orchestration-db'
 import { joinSharedRun, leaveSharedRun, sharedRunBindings } from './shared-run-coordinators'
 import { currentRunCoordinatorOrcaSessionId } from './run-coordinator-orca-session'
+import { noteRunQuestionTakers } from '../questions/run-question-takers'
 
 /** Unread Run mail an earlier coordinator was pointed at is pointed at again, for whoever reads the
  *  Run now. Cards still in a chat move by their own custody. */
@@ -96,6 +97,7 @@ export function handOverCoordinatorChatRuns(
     Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
   )
   for (const run of runs) {
+    noteRunQuestionTakers(db, run.id)
     db.runCoordinatorBoundListener?.(run.id)
   }
   return true

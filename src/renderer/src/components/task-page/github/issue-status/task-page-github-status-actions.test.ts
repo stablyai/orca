@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { getTaskPageGitHubDuplicateCandidates } from './task-page-github-status-actions'
+import {
+  getTaskPageGitHubDuplicateCandidates,
+  validateTaskPageGitHubDuplicateTarget
+} from './task-page-github-status-actions'
 
 const makeIssue = (number: number, title: string): GitHubWorkItem => ({
   id: `issue-${number}`,
@@ -38,5 +41,14 @@ describe('getTaskPageGitHubDuplicateCandidates', () => {
     expect(
       getTaskPageGitHubDuplicateCandidates(items, 1, 'cafe').map((item) => item.number)
     ).toEqual([2])
+  })
+
+  it('finds and accepts an issue typed with its leading hash', () => {
+    const items = [makeIssue(1, 'First'), makeIssue(2, 'Second')]
+
+    expect(getTaskPageGitHubDuplicateCandidates(items, 1, '#2').map((item) => item.number)).toEqual(
+      [2]
+    )
+    expect(validateTaskPageGitHubDuplicateTarget('#2', 1)).toEqual({ ok: true, duplicateOf: 2 })
   })
 })

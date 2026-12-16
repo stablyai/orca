@@ -7,11 +7,16 @@ import {
   raceWithAbortSignal,
   spawnNodePtyFallback
 } from './node-pty-fallback'
-import { isRustPtyHostEnabled, resolveRustPtyHostBinaryCandidates } from './rust-pty-binary-path'
+import {
+  isRustPtyHostEnabled,
+  resolveRustPtyHostBinaryCandidates,
+  rustPtyHostCandidates
+} from './rust-pty-binary-path'
 import type { DetachedRustPtyHostOptions, RustPtyHostEndpoint } from './rust-pty-host-endpoint'
 import type { RustPtyHostClient, RustPtySpawnOptions } from './rust-pty-host-client'
 import {
   classifyRustPtyHostLaunchError,
+  getLastRustPtyHostLaunchStatus,
   isRustPtyHostStartupTimeoutError,
   recordRustPtyHostLaunchStatus,
   resetRustPtyHostLaunchStatus
@@ -78,8 +83,7 @@ export const isDetachedRustPtyHostOwnedByAnotherDaemon = async (): Promise<boole
   (await detachedHostOptions.isOwnedByAnotherDaemon?.()) ?? false
 export const getActiveRustPtyHostClient = (): RustPtyHostClient | null =>
   sharedClient && !sharedClient.isClosed ? sharedClient : null
-export const hasActiveRustPtyHostClient = (): boolean =>
-  sharedClient !== null && !sharedClient.isClosed
+export const hasActiveRustPtyHostClient = () => sharedClient !== null && !sharedClient.isClosed
 export const hasPendingRustPtyHostInit = (): boolean =>
   sharedClientInit !== null && sharedClientInitCanFallbackPrivate
 
@@ -124,7 +128,7 @@ export async function getSharedRustPtyHostClient(options?: {
       return noClient(options?.skipPrivateFallback === true)
     }
     let timeoutDetail: RustNativeDaemonLaunchDetail | undefined
-    let spawnErrorDetail: RustNativeDaemonLaunchDetail | undefined
+    let spawnDetail: RustNativeDaemonLaunchDetail | undefined
     for (const binaryPath of candidates) {
       if (epoch !== shutdownEpoch) {
         return noClient()
@@ -135,6 +139,7 @@ export async function getSharedRustPtyHostClient(options?: {
           binaryPath,
           detachedRuntimeDir,
           wrapLaunch: detachedHostOptions.wrapLaunch,
+          retireOrphanedHost: detachedHostOptions.retireOrphanedHost,
           skipPrivateFallback: options?.skipPrivateFallback === true,
           onClosed: clearSharedClient
         })
@@ -144,7 +149,7 @@ export async function getSharedRustPtyHostClient(options?: {
         const ok = await client.ping(5_000)
         if (!ok || epoch !== shutdownEpoch) {
           if (!ok) {
-            spawnErrorDetail = 'ping_failed'
+            spawnDetail = 'ping_failed'
           }
           await (client.isDetachedHost ? client.detach() : client.shutdown({ skipRpc: !ok }))
           if (epoch !== shutdownEpoch) {
@@ -169,7 +174,7 @@ export async function getSharedRustPtyHostClient(options?: {
         if (isRustPtyHostStartupTimeoutError(error)) {
           timeoutDetail = detail
         } else {
-          spawnErrorDetail = detail
+          spawnDetail = detail
         }
         reportedHostPid = null
         if (client?.isDetachedHost) {
@@ -183,12 +188,7 @@ export async function getSharedRustPtyHostClient(options?: {
         failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
       }
       const reason = timeoutDetail ? 'startup_timeout' : 'spawn_error'
-      recordRustPtyHostLaunchStatus(
-        'fallback_node',
-        reason,
-        true,
-        timeoutDetail ?? spawnErrorDetail
-      )
+      recordRustPtyHostLaunchStatus('fallback_node', reason, true, timeoutDetail ?? spawnDetail)
     }
     return noClient(options?.skipPrivateFallback === true)
   })().finally(() => {
@@ -214,7 +214,12 @@ export async function warmDetachedRustPtyHost(): Promise<void> {
 
 export async function adoptSharedRustPtyHostClient(
   endpoint: RustPtyHostEndpoint,
-  options?: { claimController?: boolean; startBuffered?: boolean; binaryPath?: string }
+  options?: {
+    handoverId?: string
+    claimController?: boolean
+    startBuffered?: boolean
+    binaryPath?: string
+  }
 ): Promise<RustPtyHostClient> {
   if (sharedClientInit) {
     await sharedClientInit.catch(() => null)
@@ -229,6 +234,7 @@ export async function adoptSharedRustPtyHostClient(
     endpoint,
     binaryPath: options?.binaryPath,
     claimController: options?.claimController ?? true,
+    handoverId: options?.handoverId,
     startBuffered: options?.startBuffered ?? true,
     onClosed: clearSharedClient,
     notifyHostControllerChange: async (pid) => {
@@ -298,7 +304,14 @@ export async function spawnUnifiedPty(
     return rustHost.spawnPty(file, args, options)
   }
   if (isBunStandaloneRuntime()) {
-    throw new Error('orca-terminal-host binary is missing or failed to start under standalone Bun')
+    const status = getLastRustPtyHostLaunchStatus()
+    const detail = status
+      ? `reason=${status.reason}${status.detail ? `, detail=${status.detail}` : ''}`
+      : 'reason=unknown'
+    const candidates = rustPtyHostCandidates().slice(0, 6).join(', ')
+    const message = `orca-terminal-host binary is missing or failed to start under standalone Bun (${detail}; candidates=[${candidates}])`
+    console.error(`[pty-backend] ${message}`)
+    throw new Error(message)
   }
   return spawnNodePtyFallback(file, args, options)
 }

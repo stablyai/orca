@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   ChevronRight,
   GitMerge,
@@ -210,7 +209,6 @@ export const AgentKanbanCard = memo(
     onOpenTerminal
   }: AgentKanbanCardProps): React.JSX.Element {
     const t = useTranslate()
-    useTranslation()
     // Tint only attention and done so scan-worthy outcomes retain distinct meaning.
     const needsYou = card.bucket === 'attention'
     const displayState = dashboardCardDisplayState(card)

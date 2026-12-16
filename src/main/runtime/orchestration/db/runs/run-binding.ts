@@ -1,12 +1,14 @@
 import type { RunRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
-import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
+import { hasLiveLegacyDispatch } from '../legacy/legacy-recovery-cohort'
 import { isEquivalentPaneKey } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
 import { joinSharedRun } from './shared-run-coordinators'
+import { noteRunQuestionTakers } from '../questions/run-question-takers'
+import { refreshPaneLessRunActivity } from '../maintenance/settled-run-retention'
 import { headlessCoordinatorKey } from '../../addressing/headless-coordinator-key'
 import {
   mailboxAddressOf,
@@ -41,6 +43,7 @@ export function bindRun(
   const changed = new Set<string>()
   let movedLegacyMail = false
   let coordinatorBound = false
+  let rebound = false
   const coordinatorSources = new Set<OrcaSessionId>()
   const unbindOtherRuns = () => {
     const unbound = this.unbindOtherRunsForCoordinator(coordinator, params.runId)
@@ -131,18 +134,7 @@ export function bindRun(
           { effectsApplied: false }
         )
       }
-      const activeLegacyAssignment =
-        adoptedRun &&
-        Boolean(
-          this.db
-            .prepare(
-              `SELECT 1 FROM dispatch_contexts
-             WHERE run_id = ? AND contract_version = ?
-               AND status IN ('pending', 'dispatched')
-             LIMIT 1`
-            )
-            .get(params.runId, LEGACY_CONTRACT_VERSION)
-        )
+      const activeLegacyAssignment = adoptedRun && hasLiveLegacyDispatch(this, params.runId)
       const coordinatorPrincipal = adoptedRun
         ? this.getLegacyCoordinatorPrincipal(params.runId)
         : undefined
@@ -241,6 +233,7 @@ export function bindRun(
             params.runId
           )
         changed.add(runMailbox)
+        rebound = true
         coordinatorBound =
           coordinator.terminalHandle !== null ||
           coordinator.paneKey !== null ||
@@ -271,13 +264,7 @@ export function bindRun(
       }
     }
     if (run.shared || headlessCoordinatorKey(coordinator.terminalHandle ?? '')) {
-      // Headless coordinators have no live pane to keep an otherwise settled Run out of retention.
-      this.db
-        .prepare(
-          `UPDATE runs SET updated_at = datetime('now')
-           WHERE id = ? AND julianday(updated_at) <= julianday('now', '-1 hour')`
-        )
-        .run(params.runId)
+      refreshPaneLessRunActivity(this, params.runId)
     }
     this.db.exec('COMMIT')
   } catch (error) {
@@ -294,6 +281,9 @@ export function bindRun(
     this.crewChanges.notify(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
     )
+  }
+  if (rebound) {
+    noteRunQuestionTakers(this, params.runId)
   }
   if (coordinatorBound) {
     this.runCoordinatorBoundListener?.(params.runId)

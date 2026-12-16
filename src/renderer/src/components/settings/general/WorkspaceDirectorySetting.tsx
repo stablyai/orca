@@ -26,20 +26,47 @@ import {
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import { RemoteWorkspaceDirectorySetting } from './RemoteWorkspaceDirectorySetting'
 
 type WorkspaceDirectorySettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
 }
 
 export function WorkspaceDirectorySetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: WorkspaceDirectorySettingProps): React.JSX.Element {
+  if (hostScope.target.kind === 'environment') {
+    return (
+      <RemoteWorkspaceDirectorySetting
+        hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    )
+  }
+  return <LocalWorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+}
+
+function LocalWorkspaceDirectorySetting({
+  settings,
+  updateSettings
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const { hostOptions } = useSidebarHostScopeOptions()
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
   const inputId = useId()
+  const scopeId = useId()
 
   const clientDefaultLabel = t(
     'auto.components.settings.WorkspaceDirectorySetting.1a2b3c4d5e',
@@ -159,7 +186,7 @@ export function WorkspaceDirectorySetting({
       keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.folder)}
       className="space-y-2 py-3"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Label htmlFor={inputId}>
           {t(
             'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
@@ -167,11 +194,12 @@ export function WorkspaceDirectorySetting({
           )}
         </Label>
         {showScopePicker && (
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">
+          <div className="flex max-w-full flex-wrap items-center gap-1.5">
+            <Label htmlFor={scopeId} variant="settings">
               {t('auto.components.settings.WorkspaceDirectorySetting.2b3c4d5e6f', 'Apply to')}
-            </span>
+            </Label>
             <HostCombobox
+              id={scopeId}
               value={activeScope}
               onChange={(next) => {
                 const choice = choices.find((candidate) => candidate.scope === next)
@@ -181,7 +209,7 @@ export function WorkspaceDirectorySetting({
               }}
               options={choices.map((choice) => ({ id: choice.scope, label: choice.label }))}
               size="xs"
-              className="w-44"
+              className="w-fit max-w-full"
             />
           </div>
         )}
@@ -227,7 +255,7 @@ export function WorkspaceDirectorySetting({
         </Button>
       </div>
       {editingHost && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
             {hasOverride
               ? t(

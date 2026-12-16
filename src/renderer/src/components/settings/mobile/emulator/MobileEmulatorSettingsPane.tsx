@@ -20,6 +20,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/emulator-error-copy'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { appStoreActions } from '@/store/actions'
 
 type SimulatorDeviceRow = {
   name: string
@@ -225,7 +226,8 @@ export function MobileEmulatorSettingsPane({
                 availability={availability}
                 configuredPath={settings.androidSdkPath ?? null}
                 onSetAndroidSdkPath={async (path) => {
-                  await updateSettings({ androidSdkPath: path })
+                  // Rejects so the Locate/Clear toast reports a failed save instead of passing silently.
+                  await appStoreActions.updateSettingsOrThrow({ androidSdkPath: path })
                   await refreshAvailability()
                 }}
               />
@@ -238,6 +240,21 @@ export function MobileEmulatorSettingsPane({
             enabled={enabled}
             updateSettings={updateSettings}
           />
+
+          <div id={MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard}>
+            <SettingsSwitchRow
+              label={t('emulator.clipboard.label', 'Copy from Android to this computer')}
+              description={t(
+                'emulator.clipboard.description',
+                "Text you copy on an Android device open in Orca goes to this computer's clipboard. Android shows its clipboard notice for each copy. Turning this on applies to devices opened afterwards."
+              )}
+              checked={settings.mobileEmulatorAndroidClipboardSync !== false}
+              disabled={!enabled}
+              onChange={(checked) =>
+                void updateSettings({ mobileEmulatorAndroidClipboardSync: checked })
+              }
+            />
+          </div>
         </SearchableSetting>
       </SettingsGroup>
 

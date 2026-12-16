@@ -21,7 +21,7 @@ import type {
 } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
@@ -66,7 +66,7 @@ export function ProjectMembersSection({
   forceVisible = false
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 

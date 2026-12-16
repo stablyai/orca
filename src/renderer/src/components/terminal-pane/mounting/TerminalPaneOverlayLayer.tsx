@@ -1,8 +1,8 @@
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
@@ -18,6 +18,7 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { reportTerminalOverlayParkedVerdict } from '../../terminal/workspace-mounting/mounted-worktree-lru-eviction'
 import { appStoreActions } from '@/store/actions'
 
 type TerminalOverlayAssignment = {
@@ -67,7 +68,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
-  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
+  const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStoreFields(
+    ['tabsByWorktree', 'unifiedTabsByWorktree', 'groupsByWorktree', 'activeGroupIdByWorktree'],
     useShallow((state) => {
       const terminalTabs = state.tabsByWorktree[worktreeId]
       if (!terminalTabs?.length) {
@@ -149,6 +151,11 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     activityTerminalPortals,
     parkedEquivalentMountTabIds
   })
+
+  useLayoutEffect(
+    () => reportTerminalOverlayParkedVerdict(worktreeId, parkedTerminalTabIds),
+    [worktreeId, parkedTerminalTabIds]
+  )
 
   if (!worktreePath) {
     return null

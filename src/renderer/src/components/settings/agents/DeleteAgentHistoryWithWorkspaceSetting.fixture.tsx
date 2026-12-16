@@ -1,13 +1,13 @@
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { DeleteAgentHistoryWithWorkspaceSetting } from './behavior/DeleteAgentHistoryWithWorkspaceSetting'
 
 const settings = getDefaultSettings('/Users/test')
 
 function Setting(): React.JSX.Element {
-  const current = useAppStore((state) => state.settings) ?? settings
+  const current = useAppStoreKey('settings') ?? settings
   return (
     <SettingsGroup>
       <DeleteAgentHistoryWithWorkspaceSetting

@@ -3,14 +3,15 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
   createBotGroupJournalIndexer,
-  type indexBotGroupJournal,
+  type BotGroupLiveReader,
   type BotGroupTurn
 } from '../../../../shared/bots/bot-group'
+import { rowsBesideStreamedText } from '../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
-  groupTurnItems: ReturnType<typeof indexBotGroupJournal>
+  groupTurnItems: BotGroupLiveReader
 }
 
 export function useBotGroupSessions(): {
@@ -77,7 +78,11 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
 }: {
   /** The group's host, which runs its members' sessions. */
   target: RuntimeClientTarget
-  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & { operationIds: readonly string[] }
+  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
+    operationIds: readonly string[]
+    /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
+    personOperationIds?: ReadonlySet<string>
+  }
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
@@ -88,19 +93,33 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     isVisible: visible,
     queueFollowUps: true
   })
+  const structure = rowsBesideStreamedText(controller.journalItems)
   const turnAnchors = useMemo(
-    () => structuredAgentTurnAnchors(controller.journalItems, controller.submissions),
-    [controller.journalItems, controller.submissions]
+    () => structuredAgentTurnAnchors(structure, controller.submissions),
+    [structure, controller.submissions]
   )
   const indexJournal = useMemo(() => createBotGroupJournalIndexer(), [])
+  const persons = turn.personOperationIds
+  const takesOver = useMemo(
+    () => (persons ? (operationId: string) => persons.has(operationId) : undefined),
+    [persons]
+  )
   const journal = useMemo(
     () =>
       indexJournal(
         { items: controller.journalItems, submissions: controller.submissions },
         turn.operationIds,
-        turnAnchors
+        turnAnchors,
+        takesOver
       ),
-    [indexJournal, controller.journalItems, controller.submissions, turn.operationIds, turnAnchors]
+    [
+      indexJournal,
+      controller.journalItems,
+      controller.submissions,
+      turn.operationIds,
+      turnAnchors,
+      takesOver
+    ]
   )
   useBotGroupSessionHistoryPaging({
     target,

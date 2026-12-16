@@ -143,6 +143,17 @@ export function cancelledDispatch(
   }
 }
 
+export function effectiveHandoverExecutionOptions(
+  record: { providerSwitchedAtFence?: number } | null | undefined,
+  submission: { fence: number; targetSelection?: unknown; options?: AgentSessionExecutionOptions }
+): AgentSessionExecutionOptions | undefined {
+  return record?.providerSwitchedAtFence !== undefined &&
+    submission.fence < record.providerSwitchedAtFence &&
+    !submission.targetSelection
+    ? undefined
+    : submission.options
+}
+
 /** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */
 export async function runPreDispatchBaseline(
   ctx: Pick<AgentSessionHandoverContext, 'captureTurnBaseline' | 'failureTextContext'>,

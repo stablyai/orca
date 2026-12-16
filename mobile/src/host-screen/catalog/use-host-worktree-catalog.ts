@@ -1,4 +1,3 @@
-import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { readWorktreeFirstPage } from '../../worktree/catalog/worktree-catalog-first-page'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -26,7 +25,7 @@ import {
   listedServerWorkspaces,
   NO_SERVER_WORKSPACES
 } from '../../worktree/execution-hosts/server-workspaces'
-import { relayHostsFeed, useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
+import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { useHostQuery } from '../../query/host-query'
 import { hostReadClient } from '../../query/host-read-client'
@@ -34,6 +33,7 @@ import { hostScopeKey } from '../../query/host-query-key'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import { useHostCatalogPollIntervals } from './host-list-poll-interval'
+import { useHostCatalogDiscovery } from './use-host-catalog-discovery'
 import {
   isHostListQuery,
   HOST_LIST_TARGET,
@@ -130,15 +130,6 @@ export function useHostWorktreeCatalog(args: {
   const relays = client !== null && relaysToServers(client, hostCapabilities)
   // Until the host's status is read, stored server rows paint and nothing reads them.
   const relaysRuledOut = hostStatusReadable && !relays
-  // Held while server rows poll, so a desktop that announces host changes isn't asked for its hosts on every poll.
-  const announcesHosts = hostCapabilities.includes(
-    MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY
-  )
-  // Its listing also re-applies server rows when only the servers this phone pairs with change.
-  const listedRelayHosts = useRelayHosts(
-    subscribed && relays && announcesHosts ? client : null,
-    hostCapabilities
-  )
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     host,
@@ -146,6 +137,9 @@ export function useHostWorktreeCatalog(args: {
     hostServerWorkspacesInput(hostStatusReadable ? hostCapabilities : null),
     { enabled: !!hostId && relays, subscribed, refetchInterval: serversPollMs }
   )
+  const [refreshing, setRefreshing] = useState(false)
+  const discovery = useHostCatalogDiscovery(args, subscribed, relays, refreshing, catalog, servers)
+  const { relayHostsSnapshot } = discovery
 
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
@@ -246,7 +240,7 @@ export function useHostWorktreeCatalog(args: {
       setServerWorkspaces(NO_SERVER_WORKSPACES)
     }
     // An unchanged reply keeps its reference, but still confirms which slept rows woke.
-  }, [client, listedRelayHosts, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
+  }, [client, relayHostsSnapshot, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
 
   const fetchWorktrees = useCallback(
     async (options: { allowDuringModal?: boolean } = {}) => {
@@ -307,7 +301,6 @@ export function useHostWorktreeCatalog(args: {
       .then(() => queryClient.invalidateQueries({ ...hostList, refetchType: 'active' }))
   }, [client, hostId, queryClient])
 
-  const [refreshing, setRefreshing] = useState(false)
   const [refreshGeneration, setRefreshGeneration] = useState(0)
   const onRefresh = useCallback(async () => {
     if (!hostId || connState !== 'connected') {
@@ -340,7 +333,8 @@ export function useHostWorktreeCatalog(args: {
     // The first read after the list painted from memory; polls and pull-to-refresh show nothing here.
     revalidating: catalog.isRefetching && !catalog.isFetchedAfterMount,
     // When the shown rows were read, possibly at an earlier launch.
-    readAt: catalog.data ? catalog.dataUpdatedAt : null
+    readAt: catalog.data ? catalog.dataUpdatedAt : null,
+    ...discovery
   }
 }
 

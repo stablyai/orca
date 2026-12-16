@@ -62,15 +62,29 @@ function stopPluginsAndSessions(
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
-  core.pluginKillListService?.dispose()
-  core.pluginKillListService = null
-  core.pluginMarketplaceService = null
-  core.pluginMarketplaceInstaller = null
-  core.ensurePluginMarketplaceServices = null
-  core.pluginAutoUpdater?.dispose()
-  core.pluginAutoUpdater = null
-  core.pluginUpdateReviewNotices = null
-  const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
+  core.stopLazyPluginWatchers?.()
+  core.stopLazyPluginWatchers = null
+  core.ensurePluginsInitialized = null
+  core.onPluginsInitialized = null
+  const pendingPluginInit = core.pendingPluginInitialization
+  core.pendingPluginInitialization = null
+  let pluginHostShutdown: Promise<void>
+  if (pendingPluginInit) {
+    // Wait for in-flight lazy plugin init to finish its disposed-rollback before exiting.
+    pluginHostShutdown = pendingPluginInit
+  } else {
+    core.pluginKillListService?.dispose()
+    core.pluginKillListService = null
+    core.pluginMarketplaceService = null
+    core.pluginMarketplaceInstaller = null
+    core.ensurePluginMarketplaceServices = null
+    core.pluginAutoUpdater?.dispose()
+    core.pluginAutoUpdater = null
+    core.pluginUpdateReviewNotices = null
+    const existingPluginService = core.pluginService
+    core.pluginService = null
+    pluginHostShutdown = existingPluginService?.dispose() ?? Promise.resolve()
+  }
   const codexBackfillRecoveryShutdown = Promise.all([
     import('../codex/history/rollouts/codex-session-ledger-cache').then(
       ({ auditCoverageCache, healCache }) => {
@@ -89,7 +103,6 @@ function stopPluginsAndSessions(
   setStructuredAgentSessionTeardownTrigger(trigger)
   beginProviderRelayQuit()
   const structuredAgentSessionShutdown = stopStructuredAgentSessionRuntime()
-  core.pluginService = null
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
 }
 

@@ -13,8 +13,8 @@ import {
   type BackendTerminalInvokeChannel,
   type BackendTerminalNotifyChannel
 } from '../../../shared/backend/backend-runtime-contract'
+import { isFullTrustWindowSender } from '../../window/app-window-registry'
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
-import { isMainWindowPtyIpcEvent } from '../pty/ipc/write-input'
 import type { PtyRendererDelivery } from '../pty/session'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
@@ -31,6 +31,21 @@ type BackendTerminalForwarderOptions = {
 
 function isCurrentMainFrame(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
   return event.senderFrame === event.sender.mainFrame
+}
+
+function isTrustedTerminalAttentionSender(
+  event: IpcMainInvokeEvent,
+  mainWindow: PtyRendererDelivery | undefined
+): boolean {
+  if (isFullTrustWindowSender(event.sender)) {
+    return true
+  }
+  return Boolean(
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    !mainWindow.webContents.isDestroyed() &&
+    event.sender === mainWindow.webContents
+  )
 }
 
 /**
@@ -75,7 +90,7 @@ export function createBackendTerminalForwarder(
 
     let isMainWindow: boolean | undefined
     if (channel === 'pty:getTerminalAttention') {
-      if (!isMainWindowPtyIpcEvent(event, options.getMainWindow())) {
+      if (!isTrustedTerminalAttentionSender(event, options.getMainWindow())) {
         return {}
       }
       isMainWindow = true

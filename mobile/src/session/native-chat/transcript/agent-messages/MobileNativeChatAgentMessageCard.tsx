@@ -160,7 +160,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         isItemMail ? (
           <ListTodo size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
         ) : (
-          <MobileAgentMessageSenderMark agentType={view.agentType} sender={sender} />
+          <MobileAgentMessageSenderMark
+            agentType={view.agentType}
+            sender={sender}
+            dispatchId={senderDispatchId}
+          />
         )
       }
       badge={

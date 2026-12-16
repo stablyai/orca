@@ -20,9 +20,9 @@ import {
 import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-worktree-selected'
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
+import { omitFileKeys } from '../buffers/editor-draft-state'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function createCloseFileAction(
   set: EditorSet,
@@ -103,31 +103,27 @@ export function createCloseFileAction(
         notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id)
       }
 
-      // Switch point: the tab's place is read before main's frame drops the tab.
-      const closedPosition =
-        ORCA_LAYOUT_OWNER_IS_MAIN && preClose
-          ? getRecentlyClosedTabPosition(get(), placementId ?? preClose.worktreeId, fileId)
-          : undefined
+      // The tab's place is read before main's frame drops the tab.
+      const closedPosition = preClose
+        ? getRecentlyClosedTabPosition(get(), placementId ?? preClose.worktreeId, fileId)
+        : undefined
       const cleanUp = (): void => {
         set((s) => {
-          // Switch point: the frame that dropped the tab may have dropped its record already.
-          const closedFile =
-            s.openFiles.find((f) => f.id === fileId) ??
-            (ORCA_LAYOUT_OWNER_IS_MAIN ? preClose : undefined)
+          // The frame that dropped the tab may have dropped its record already.
+          const closedFile = s.openFiles.find((f) => f.id === fileId) ?? preClose
           const newFiles = s.openFiles.filter((f) => !fileIdsToClose.has(f.id))
-          const newEditorDrafts = { ...s.editorDrafts }
-          const newMarkdownViewMode = { ...s.markdownViewMode }
-          const newMarkdownRichModeSizeOverride = { ...s.markdownRichModeSizeOverride }
-          const newEditorViewMode = { ...s.editorViewMode }
-          const newEditorCursorLine = { ...s.editorCursorLine }
-          for (const id of fileIdsToClose) {
-            delete newEditorDrafts[id]
-            delete newMarkdownViewMode[id]
-            delete newMarkdownRichModeSizeOverride[id]
-            delete newEditorViewMode[id]
-            // Why: editorCursorLine is keyed by fileId and grows unbounded across a long session without cleanup on close.
-            delete newEditorCursorLine[id]
-          }
+          const newEditorDrafts = omitFileKeys(s.editorDrafts, fileIdsToClose)
+          const newFrameEditorDraftsByFileId = omitFileKeys(
+            s.frameEditorDraftsByFileId,
+            fileIdsToClose
+          )
+          const newMarkdownViewMode = omitFileKeys(s.markdownViewMode, fileIdsToClose)
+          const newMarkdownRichModeSizeOverride = omitFileKeys(
+            s.markdownRichModeSizeOverride,
+            fileIdsToClose
+          )
+          const newEditorViewMode = omitFileKeys(s.editorViewMode, fileIdsToClose)
+          const newEditorCursorLine = omitFileKeys(s.editorCursorLine, fileIdsToClose)
           const markdownVisibilityKeys = new Set(fileIdsToClose)
           for (const file of preCloseFiles) {
             if (file.markdownPreviewSourceFileId) {
@@ -242,9 +238,7 @@ export function createCloseFileAction(
           ) {
             const snap = closedEditorFileSnapshot(closedFile)
             const stack = s.recentlyClosedEditorTabsByWorktree[wtRecent] ?? []
-            const position = ORCA_LAYOUT_OWNER_IS_MAIN
-              ? closedPosition
-              : getRecentlyClosedTabPosition(s, wtRecent, fileId)
+            const position = closedPosition
             nextRecentlyClosed = {
               ...s.recentlyClosedEditorTabsByWorktree,
               [wtRecent]: [
@@ -266,6 +260,7 @@ export function createCloseFileAction(
           return {
             openFiles: newFiles,
             editorDrafts: newEditorDrafts,
+            frameEditorDraftsByFileId: newFrameEditorDraftsByFileId,
             editorCursorLine: newEditorCursorLine,
             activeFileId: newActiveId,
             // Why: if the last editor closes with no browser/terminal surface left, return to the landing state like the terminal/browser close handlers do.
@@ -304,8 +299,8 @@ export function createCloseFileAction(
         }
       }
 
-      // Switch point: the file's content goes once main's frame dropped its tabs; a refusal keeps both.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && unifiedTabIdsToClose.length > 0) {
+      // The file's content goes once main's frame dropped its tabs; a refusal keeps both.
+      if (unifiedTabIdsToClose.length > 0) {
         closeFileTabsThroughLayoutOwner(
           get,
           unifiedTabIdsToClose,

@@ -53,7 +53,10 @@ export function openProfileStateDatabase(
 
   let probe: Database.Database
   try {
-    probe = new Database(dbPath, { fileMustExist: hasProfileStateAuthorityMarker(dbPath) })
+    probe = new Database(dbPath, {
+      fileMustExist: hasProfileStateAuthorityMarker(dbPath),
+      timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
+    })
   } catch (error) {
     throw toProfileStateOpenError(dbPath, `Unable to open profile state database: ${dbPath}`, error)
   }
@@ -225,8 +228,7 @@ function configureProfileStatePragmas(db: Database.Database): void {
   // User state needs FULL durability; macOS checkpoints also need F_FULLFSYNC to flush drive caches.
   // Without a limit the WAL keeps the size of the largest transaction ever written.
   db.exec(
-    `PRAGMA busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS};
-     PRAGMA foreign_keys = ON;
+    `PRAGMA foreign_keys = ON;
      PRAGMA synchronous = FULL;
      PRAGMA checkpoint_fullfsync = ON;
      PRAGMA journal_size_limit = 8388608;`

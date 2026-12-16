@@ -14,7 +14,11 @@ import {
   type SleepingAgentLaunchConfig,
   type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type {
+  AgentStatusClearIpcPayload,
+  AgentStatusIpcPayload
+} from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -25,6 +29,29 @@ export type PreviousHookStatus = Pick<
   ResumeRecordStatus,
   'agentType' | 'state' | 'providerSession' | 'executionHost'
 >
+
+export type TrackedHookStatus = ResumeRecordStatus & { stateStartedAt?: number }
+
+/** Whether a clear event forgets `status`, matching both connection-wide and conditional refused-resume clears. */
+export function matchesHookStatusClear(
+  status: TrackedHookStatus,
+  clear: AgentStatusClearIpcPayload
+): boolean {
+  if (!('paneKey' in clear)) {
+    return status.connectionId === clear.connectionId
+  }
+  const refused = clear.refusedResume
+  if (!refused) {
+    return true
+  }
+  return Boolean(
+    refused.expectedStatus &&
+    status.updatedAt <= refused.expectedStatus.receivedAt &&
+    status.stateStartedAt === refused.expectedStatus.stateStartedAt &&
+    status.agentType === refused.agent &&
+    agentProviderSessionsEqual(status.agentType, status.providerSession, refused.providerSession)
+  )
+}
 
 /** Main's word on a pane's launch as `agent`: its note, null for none, undefined when main can't tell. */
 export type PaneLaunchConfigOf = (

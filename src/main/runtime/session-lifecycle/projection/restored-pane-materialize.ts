@@ -8,11 +8,10 @@ import type {
 } from '../../terminal/launch/mobile-terminal-startup'
 import { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from './build-headless-mobile-session-browser-tabs'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { markResumedRecordLive } from './sleep-record-pane-claim'
+import { isSavedResumeRefused, markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mainHoldsSleptPane, workspaceWakePanes } from './slept-workspace-wake'
-import { storedPaneBindingIn, storedPaneResumeRecordIn } from './stored-pane-binding'
+import { storedPaneBindingForTab, storedPaneResumeRecordIn } from './stored-pane-binding'
 import { claimMovedPaneHistorySession } from './moved-pane-history-claim'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -33,7 +32,6 @@ import { reopenNewerDaemonTerminals } from '../../../daemon/providers/routing/da
 import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-layout-stream'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
 export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
   protected abstract resolveAgentLaunchRuntime(
@@ -53,10 +51,10 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
 
   private restoredPanes: PaneStarter | null = null
 
-  /** Publishes the pane's start status (layout-owner build): starting, or failed with its reason. */
+  /** Publishes the pane's start status (layout-owner build): starting, clear, or failed with its reason. */
   protected abstract showRestoredPaneStart(
     paneKey: string,
-    start: 'starting' | { failed: unknown }
+    start: 'starting' | 'clear' | { failed: unknown }
   ): void
 
   /** Drops a `starting` status no bind or failure replaced (layout-owner build). */
@@ -109,6 +107,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       failed: (target, error) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, { failed: error }),
       startEnded: (target) => this.endRestoredPaneStarting(`${target.tabId}:${target.leafId}`),
+      clearStatus: (target) =>
+        this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'clear'),
       start: (...args) => this.startRestoredPaneTerminal(...args)
     })
     return this.restoredPanes
@@ -127,7 +127,9 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       ? buildHeadlessMobileSessionTerminalTabs(
           target.worktreeId,
           session.tabsByWorktree?.[target.worktreeId] ?? [],
-          session
+          session,
+          false,
+          this.store?.getWorkspaceSession?.()
         ).find(
           (candidate) =>
             candidate.parentTabId === target.tabId && candidate.leafId === target.leafId
@@ -140,7 +142,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       ...startTrigger,
       sessionId: plan.sessionId,
       // Main's frames draw its pane; a reveal could reach the window after the user closed the tab.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { presentation: 'background' as const } : {})
+      presentation: 'background' as const
     })
     // Use the registered start id; its durable bind may still be in flight, but delivery must already resolve its handle.
     if (!started.tab.ptyId || !this.ptysById.has(started.tab.ptyId)) {
@@ -167,7 +169,12 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
 
   /** The pane's stored terminal; undefined while unbound, null once main no longer holds it. */
   protected storedPaneBinding(pane: RestoredPane): string | null | undefined {
-    return storedPaneBindingIn(this.getWorkspaceSessionForWorktree(pane.worktreeId), pane)
+    return storedPaneBindingForTab(
+      pane,
+      (w, t) => this.getWorkspaceSessionHostIdsForTab(w, t),
+      (hostId) => this.store?.getWorkspaceSession?.(hostId),
+      (w) => this.getWorkspaceSessionForWorktree(w)
+    )
   }
 
   protected mainHoldsSleptPane(worktreeId: string, paneKey: string): boolean {
@@ -207,7 +214,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const results = await Promise.allSettled(
       panes.map((pane) => this.ensureRestoredPaneStarted(pane, { wslUserAct: true }))
     )
-    return { started: results.every((result) => result.status === 'fulfilled' && result.value) }
+    return { started: results.every((r) => r.status === 'fulfilled' && r.value) }
   }
 
   /** Starts a pending terminal row in its own pane, resuming the agent the host recorded there. */
@@ -221,21 +228,21 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const resumeStartup = await this.resolvePaneOwnedResumeStartup(worktreeId, tab, resumeHint)
     // After a claimed-record resume starts, mark that record live.
     const paneKey = `${tab.parentTabId}:${tab.leafId}`
+    const session = this.getWorkspaceSessionForWorktree(worktreeId)
     const resumedRecord =
-      ORCA_LAYOUT_OWNER_IS_MAIN && resumeStartup && 'resumeProviderSession' in resumeStartup
-        ? this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
+      resumeStartup && 'resumeProviderSession' in resumeStartup
+        ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
         : undefined
     let agentStartup: MobileTerminalCommand | MobileTerminalResumeCommand = resumeStartup ?? {}
-    const resumeClaim =
-      resumeStartup && 'resumeClaim' in resumeStartup ? resumeStartup.resumeClaim : null
+    const resuming = resumeStartup && 'resumeClaim' in resumeStartup ? resumeStartup : null
+    const resumeClaim = resuming?.resumeClaim ?? null
+    const home = `id:${holderOfTabList(worktreeId).home}`
+    const resolveLaunchScope = () =>
+      this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
     if (resumeStartup === undefined && tab.launchAgent) {
       let workspace
       try {
-        workspace = await this.resolveTerminalWorkspaceLaunchScope(
-          `id:${holderOfTabList(worktreeId).home}`,
-          undefined,
-          { wslUserAct: wslUserAct === true }
-        )
+        workspace = await resolveLaunchScope()
         agentStartup = await this.resolveMobileSessionTerminalCommand(workspace, {
           agent: tab.launchAgent
         })
@@ -246,25 +253,25 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         }
       }
     }
+    const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
     let dispatched = false
+    let resumedSessionId: string | null = null
     try {
-      const startSessionId =
-        sessionId ??
-        (await claimMovedPaneHistorySession(
-          (selector) => this.resolveTerminalWorkspaceLaunchScope(selector),
-          this.store,
-          { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
-        ))
+      const claim = await claimMovedPaneHistorySession({
+        worktreeId,
+        tab,
+        session,
+        resolveLaunchScope,
+        commitSessionEdit: (e) => this.commitWorkspaceSessionEdit(hostId, e),
+        store: this.store,
+        storedSessionId: sessionId
+      })
       const created = await this.createRuntimeOwnedMobileSessionTerminal(
         worktreeId,
         targetsHost,
         undefined,
         {
-          identity: {
-            tabId: tab.parentTabId,
-            leafId: tab.leafId,
-            sessionId: startSessionId
-          },
+          identity: { tabId: tab.parentTabId, leafId: tab.leafId, sessionId: claim.sessionId },
           cwd: tab.startupCwd,
           command: agentStartup.command,
           env: agentStartup.env,
@@ -290,23 +297,11 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           ...(resumeClaim
             ? {
                 onPtyCreated: (ptyId: string, result: RuntimeTerminalCreate) => {
-                  const decision = result.savedResumeDecision
-                  const refused =
-                    !result.isReattach &&
-                    result.agentSessionDisposition !== 'adopted' &&
-                    decision !== undefined &&
-                    decision.agent === resumeStartup?.launchAgent &&
-                    decision.verdict !== 'admitted' &&
-                    decision.verdict === result.agentResumeRefused &&
-                    agentProviderSessionsEqual(
-                      decision.agent,
-                      decision.providerSession,
-                      resumeStartup?.resumeProviderSession
-                    )
-                  if (refused) {
+                  if (isSavedResumeRefused(result, resumeStartup)) {
                     resumeClaim.settleFailure(false)
                   } else {
                     resumeClaim.bind(ptyId)
+                    resumedSessionId = resuming?.resumeProviderSession.id ?? null
                   }
                 }
               }
@@ -318,16 +313,19 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           ...(resumedRecord ? { resumesSleepingRecord: true as const } : {})
         }
       )
-      if (created.tab.ptyId && resumedRecord) {
-        void markResumedRecordLive(
-          (edit) =>
-            this.commitWorkspaceSessionEdit(
-              this.getWorkspaceSessionHostIdForWorktree(worktreeId),
-              edit
-            ),
-          paneKey,
-          resumedRecord
-        ).catch((err: unknown) => console.warn('[layout] could not mark a resumed pane live', err))
+      // A worker held across this pane's restart comes back only in the conversation this start resumed.
+      this.terminalWorkerRestartResume.releaseReplacedPane(paneKey, resumedSessionId)
+      if (created.tab.ptyId) {
+        await claim.persistSiblingRestoreBindings()
+        if (resumedRecord) {
+          void markResumedRecordLive(
+            (e) => this.commitWorkspaceSessionEdit(hostId, e),
+            paneKey,
+            resumedRecord
+          ).catch((err: unknown) =>
+            console.warn('[layout] could not mark a resumed pane live', err)
+          )
+        }
       }
       return created
     } catch (err) {

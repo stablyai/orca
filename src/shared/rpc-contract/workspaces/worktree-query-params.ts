@@ -191,6 +191,7 @@ export const WorktreeResolveCallerParent = lazyZodSchema(() =>
   z.object({
     envParentWorkspace: OptionalString,
     callerTerminalHandle: OptionalString,
+    callerAgentSessionId: OptionalString,
     cwdParentWorktree: OptionalString,
     cwdParentAmbiguous: z.literal(true).optional(),
     /** The workspace note; a task id in it names its parent as on a same-machine create. */

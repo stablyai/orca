@@ -17,16 +17,6 @@ import {
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 
-export function resolvedCodexGoalSettings(
-  _session: CodexSession,
-  choices: AgentSessionExecutionOptions = {}
-) {
-  return {
-    ...(choices.model !== undefined ? { model: choices.model } : {}),
-    ...(choices.effort !== undefined ? { effort: choices.effort } : {})
-  }
-}
-
 /** Captured fields are overrides; omitted fields inherit the native thread's state. */
 export async function resolvedCodexMessageOptions(
   session: CodexSession,

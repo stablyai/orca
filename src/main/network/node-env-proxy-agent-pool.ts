@@ -34,8 +34,35 @@ type ProxiedHttpsRequestOptions = HttpsRequestOptions & {
   connectSignal?: AbortSignal
 }
 
+const caPoolIds = new WeakMap<object, number>()
+let nextCaPoolId = 1
+
+// Avoid https.Agent.getName() serializing hundreds of PEM roots into a ~1.2 MB key on every request.
+function getHttpsAgentNameWithCompactCa(
+  baseName: (options: HttpsRequestOptions) => string,
+  options: HttpsRequestOptions
+): string {
+  const ca = options.ca
+  if (!ca || typeof ca !== 'object') {
+    return baseName(options)
+  }
+  let id = caPoolIds.get(ca)
+  if (id === undefined) {
+    id = nextCaPoolId
+    nextCaPoolId += 1
+    caPoolIds.set(ca, id)
+  }
+  return `${baseName({ ...options, ca: undefined })}:ca#${id}`
+}
+
+class CompactCaHttpsAgent extends HttpsAgent {
+  override getName(options: HttpsRequestOptions = {}): string {
+    return getHttpsAgentNameWithCompactCa((opts) => super.getName(opts), options)
+  }
+}
+
 /** Keep-alive HTTPS CONNECT proxy agent; Node's https.Agent keys free sockets by target host, port, and TLS options. */
-class PooledHttpsConnectProxyAgent extends HttpsAgent {
+class PooledHttpsConnectProxyAgent extends CompactCaHttpsAgent {
   private readonly proxyUrl: URL
   private readonly pendingAborts = new Set<() => void>()
   private destroyed = false
@@ -89,6 +116,7 @@ class PooledHttpsConnectProxyAgent extends HttpsAgent {
         targetHost,
         targetPort,
         options,
+        proxyCa: options.ca,
         signal: connectSignal
       },
       (err, stream) => {
@@ -180,7 +208,9 @@ function getPooledHttpProxyAgent(proxyUrl: URL): HttpAgent {
     maxFreeSockets: MAX_FREE_SOCKETS_PER_KEY
   }
   return getOrCreateAgent(proxyPoolKey('http-forward', proxyUrl), () =>
-    proxyUrl.protocol === 'https:' ? new HttpsAgent(agentOptions) : new HttpAgent(agentOptions)
+    proxyUrl.protocol === 'https:'
+      ? new CompactCaHttpsAgent(agentOptions)
+      : new HttpAgent(agentOptions)
   )
 }
 
@@ -197,7 +227,8 @@ export function openProxiedRequest(
   targetUrl: URL,
   method: string,
   headers: Headers,
-  connectSignal: AbortSignal
+  connectSignal: AbortSignal,
+  ca?: readonly string[]
 ): ClientRequest {
   const outgoingHeaders: OutgoingHttpHeaders = Object.fromEntries(headers)
   outgoingHeaders['accept-encoding'] ??= 'identity'
@@ -211,7 +242,9 @@ export function openProxiedRequest(
       port,
       method,
       headers: outgoingHeaders,
-      connectSignal
+      connectSignal,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node https.request only reads `ca`; preserving reference identity keeps WeakMap pool IDs stable.
+      ...(ca ? { ca: ca as string[] } : {})
     }
     return httpsRequest(targetUrl, opts)
   }
@@ -236,6 +269,11 @@ export function openProxiedRequest(
     agent: getPooledHttpProxyAgent(proxyUrl)
   }
   return proxyUrl.protocol === 'https:'
-    ? httpsRequest({ ...opts, servername: isIP(proxyHost) ? '' : proxyHost })
+    ? httpsRequest({
+        ...opts,
+        servername: isIP(proxyHost) ? '' : proxyHost,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node https.request only reads `ca`; preserving reference identity keeps WeakMap pool IDs stable.
+        ...(ca ? { ca: ca as string[] } : {})
+      })
     : httpRequest(opts)
 }
