@@ -11,11 +11,20 @@ type FetchRange = (url: string, init: RequestInit) => Promise<Response>
 
 const installed = new WeakSet<ElectronHttpExecutor>()
 
+function isExecutor(value: unknown): value is ElectronHttpExecutor {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'download' in value &&
+    typeof value.download === 'function'
+  )
+}
+
 // The pinned electron-updater clears pending/ on failure. Keep one content-addressed
 // partial beside it. Never use a signed redirect URL as the cache identity.
 export function enableResume(updater: object, fetchRange: FetchRange): void {
-  const executor = (updater as { httpExecutor?: ElectronHttpExecutor }).httpExecutor
-  if (!executor || installed.has(executor)) {
+  const executor = 'httpExecutor' in updater ? updater.httpExecutor : null
+  if (!isExecutor(executor) || installed.has(executor)) {
     return
   }
   installed.add(executor)
@@ -78,7 +87,12 @@ async function resume(
   }
   const timer = setTimeout(cancel, 60_000)
   try {
-    const headers = new Headers((options.headers ?? {}) as HeadersInit)
+    const headers = new Headers()
+    for (const [name, value] of Object.entries(options.headers ?? {})) {
+      if (value !== undefined) {
+        headers.set(name, String(value))
+      }
+    }
     headers.set('Range', `bytes=${offset}-`)
     const response = await fetchRange(url.href, { headers, signal: controller.signal })
     const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') ?? '')
