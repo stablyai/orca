@@ -186,12 +186,9 @@ export function useNativeChatNotesEditor(initial: {
 
   // History must keep a pending pin on its image and an unsaved edit on its note.
   function historyTarget(entry?: NotesSnapshot): NotesSnapshot | undefined {
-    if (locked || (pending && entry?.imageSrc && entry.imageSrc !== initial.imageSrc)) {
-      return undefined
-    }
-    return hasUnadded && editingId && !entry?.notes.some((note) => note.id === editingId)
-      ? undefined
-      : entry
+    const changesImage = pending && entry?.imageSrc && entry.imageSrc !== initial.imageSrc
+    const losesEdit = hasUnadded && editingId && !entry?.notes.some((note) => note.id === editingId)
+    return locked || changesImage || losesEdit ? undefined : entry
   }
   const previous = historyTarget(past.at(-1))
   const next = historyTarget(future[0])
@@ -205,13 +202,16 @@ export function useNativeChatNotesEditor(initial: {
       setRestoredSrc(src)
       setNotes(shown)
       setPending((current) => (current ? { ...current, number: offset + shown.length + 1 } : null))
-      if (editingId && !shown.some((note) => note.id === editingId)) {
+      const restored = editingId && shown.find((note) => note.id === editingId)
+      if (editingId && !restored) {
         closeEditor()
+      } else if (restored && editing) {
+        setDraftText((draft) => (draft === editing.text ? restored.text : draft))
       }
       setStatus(null)
       return true
     },
-    [closeEditor, editingId, offset]
+    [closeEditor, editing, editingId, offset]
   )
 
   const undo = useCallback((): boolean => {
