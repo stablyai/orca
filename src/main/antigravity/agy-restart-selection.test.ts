@@ -67,3 +67,25 @@ it('accepts the first observation of a signed-out direct login', () => {
   observeAgyDirectLoginGrant(null)
   expect(current('')).toBe(true)
 })
+
+it('accepts only the on-disk holder when restore failed with no switch, and still refuses unknown or changed logins', () => {
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
+  try {
+    const current = captureRestartAccount()
+    AGY_HOST_SELECTION.prepared({ key: 'a', target: 'b', failure: 'restore failed' })
+    expect(current('a')).toBe(true)
+    expect(current('c')).toBe(false)
+    expect(current('?')).toBe(false)
+
+    AGY_HOST_SELECTION.prepared({ key: '?', target: 'b', failure: 'restore failed' })
+    expect(current('?')).toBe(false)
+    expect(current('a')).toBe(false)
+
+    AGY_HOST_SELECTION.prepared({ key: '', target: 'b', failure: 'restore failed' })
+    expect(current('')).toBe(true)
+    noteAgyDirectLoginChanged()
+    expect(current('')).toBe(false)
+  } finally {
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})

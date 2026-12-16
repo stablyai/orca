@@ -50,12 +50,16 @@ export function captureRestartAccount() {
     if (account === undefined) {
       return !apiKey || key === antigravityAgyOrcaHomeRevision()
     }
+    const admitted = selected ?? AGY_HOST_SELECTION.current()
+    const matches =
+      account === admitted ||
+      (admitted !== null && account === AGY_HOST_SELECTION.stuckHolder(admitted))
     return (
       switching === 0 &&
       writes === uncertainWrites &&
       choice === AGY_HOST_SELECTION.choiceRevision &&
       account !== '?' &&
-      (selected ?? AGY_HOST_SELECTION.current()) === account &&
+      matches &&
       (account !== '' ||
         direct === agyDirectSharedServerRevision() ||
         (firstRead &&

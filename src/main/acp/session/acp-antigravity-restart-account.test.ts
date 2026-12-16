@@ -239,3 +239,171 @@ it.each([
     }
   }
 )
+
+it('delivers a restart continuation to a kept agent on the on-disk holder with the not-moved notice when restore fails with no switch', async () => {
+  const accounts = [
+    { id: 'a', email: 'a@example.com' },
+    { id: 'b', email: 'b@example.com' }
+  ]
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })
+  const notMoved: AgyChatNotMoved[] = []
+  const stopNotMoved = AGY_HOST_SELECTION.onChatNotMoved((notice) => notMoved.push(notice))
+  try {
+    let restarting = false
+    const { rig, agents, request } = await openAntigravityChat(async () => {
+      if (!restarting) {
+        return { key: 'a', target: 'a' }
+      }
+      const failed: AgyPreparedLogin = { key: 'a', target: 'b', failure: 'restore failed' }
+      AGY_HOST_SELECTION.prepared(failed)
+      return failed
+    })
+    await rig.host.close(HOST_TEST_SESSION, 'evict')
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts })
+    restarting = true
+    const acquire = AcpStructuredSessionAdapter.prototype.acquire
+    vi.spyOn(AcpStructuredSessionAdapter.prototype, 'acquire').mockImplementationOnce(
+      async function (this: AcpStructuredSessionAdapter, input) {
+        const acquired = await acquire.call(this, input)
+        return { ...acquired, launchAccount: { kind: 'kept' as const }, accountKey: 'a' }
+      }
+    )
+    const params = hostTestSendParams('Continue after restart')
+    params.envelope.expectedRuntimeFence =
+      rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    expect(
+      await rig.host.send(
+        { callerKey: 'trusted-local:restart-continuation' },
+        { ...params, continuation: true }
+      )
+    ).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(agents).toHaveLength(2))
+    const prompt = await request(agents[1]!, PROMPT)
+    expect(prompt.params).toMatchObject({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Continue after restart' }]
+    })
+    agents[1]!.reply(prompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await rig.submission(params.envelope.clientOperationId)).toMatchObject({
+        dispatchState: 'accepted'
+      })
+    })
+    expect(agents).toHaveLength(2)
+    expect(notMoved).toEqual([{ sessionId: HOST_TEST_SESSION, to: 'b', reason: 'restore failed' }])
+    expect(
+      rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child?.accountKey
+    ).toBe('a')
+  } finally {
+    vi.restoreAllMocks()
+    stopNotMoved()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
+it.each([
+  ['different named login', 'c', 'a'],
+  ['unknown login with named holder', '?', 'a'],
+  ['unknown login with unknown holder', '?', '?']
+])(
+  'refuses a restart continuation on a kept agent whose login does not match the on-disk holder (%s)',
+  async (_label, keptLogin, holder) => {
+    const accounts = [
+      { id: 'a', email: 'a@example.com' },
+      { id: 'b', email: 'b@example.com' },
+      { id: 'c', email: 'c@example.com' }
+    ]
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })
+    try {
+      let restarting = false
+      const { rig, agents } = await openAntigravityChat(async () => {
+        if (!restarting) {
+          return { key: 'a', target: 'a' }
+        }
+        const failed: AgyPreparedLogin = { key: holder, target: 'b', failure: 'restore failed' }
+        AGY_HOST_SELECTION.prepared(failed)
+        return failed
+      })
+      await rig.host.close(HOST_TEST_SESSION, 'evict')
+      AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts })
+      restarting = true
+      const acquire = AcpStructuredSessionAdapter.prototype.acquire
+      vi.spyOn(AcpStructuredSessionAdapter.prototype, 'acquire').mockImplementationOnce(
+        async function (this: AcpStructuredSessionAdapter, input) {
+          const acquired = await acquire.call(this, input)
+          return { ...acquired, launchAccount: { kind: 'kept' as const }, accountKey: keptLogin }
+        }
+      )
+      const params = hostTestSendParams('Continue after restart')
+      params.envelope.expectedRuntimeFence =
+        rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+      expect(
+        await rig.host.send(
+          { callerKey: 'trusted-local:restart-continuation' },
+          { ...params, continuation: true }
+        )
+      ).toMatchObject({ ok: true })
+      await eventually(async () => {
+        expect(await rig.submission(params.envelope.clientOperationId)).toMatchObject({
+          dispatchState: 'rejected',
+          rejection: expect.objectContaining({ kind: 'accountSwitchInProgress' })
+        })
+      })
+      expect(agents).toHaveLength(2)
+      expect(agents[1]!.frames.filter(({ method }) => method === PROMPT)).toHaveLength(0)
+    } finally {
+      vi.restoreAllMocks()
+      AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    }
+  }
+)
+
+it('refuses a restart continuation on a kept agent when a real switch happens after admission', async () => {
+  const accounts = [
+    { id: 'a', email: 'a@example.com' },
+    { id: 'b', email: 'b@example.com' }
+  ]
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })
+  try {
+    let restarting = false
+    const { rig, agents } = await openAntigravityChat(async () => {
+      if (!restarting) {
+        return { key: 'a', target: 'a' }
+      }
+      const failed: AgyPreparedLogin = { key: 'a', target: 'b', failure: 'restore failed' }
+      AGY_HOST_SELECTION.prepared(failed)
+      return failed
+    })
+    await rig.host.close(HOST_TEST_SESSION, 'evict')
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts })
+    restarting = true
+    const acquire = AcpStructuredSessionAdapter.prototype.acquire
+    vi.spyOn(AcpStructuredSessionAdapter.prototype, 'acquire').mockImplementationOnce(
+      async function (this: AcpStructuredSessionAdapter, input) {
+        const acquired = await acquire.call(this, input)
+        AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })
+        return { ...acquired, launchAccount: { kind: 'kept' as const }, accountKey: 'a' }
+      }
+    )
+    const params = hostTestSendParams('Continue after restart')
+    params.envelope.expectedRuntimeFence =
+      rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    expect(
+      await rig.host.send(
+        { callerKey: 'trusted-local:restart-continuation' },
+        { ...params, continuation: true }
+      )
+    ).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(await rig.submission(params.envelope.clientOperationId)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: expect.objectContaining({ kind: 'accountSwitchInProgress' })
+      })
+    })
+    expect(agents).toHaveLength(2)
+    expect(agents[1]!.frames.filter(({ method }) => method === PROMPT)).toHaveLength(0)
+  } finally {
+    vi.restoreAllMocks()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
