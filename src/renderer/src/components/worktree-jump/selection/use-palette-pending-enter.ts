@@ -18,6 +18,7 @@ export function usePalettePendingEnter({
   includesSettings,
   waitingForSettings,
   settingsUnavailable,
+  otherWindowOverview,
   resultsReady,
   explicitSelectionRef,
   selectedItemId,
@@ -26,6 +27,7 @@ export function usePalettePendingEnter({
   taskItems,
   handleSelectTask
 }: WorktreeJumpPaletteController) {
+  const rankingReady = resultsReady && !waitingForSettings && otherWindowOverview !== null
   const pending = useRef<PendingEnter>(null)
   const droppedNavigation = useRef(false)
   const cancel = useCallback(() => {
@@ -61,7 +63,7 @@ export function usePalettePendingEnter({
       return
     }
     const intent = pending.current
-    if (!intent || !resultsReady || waitingForSettings || query !== deferredQuery) {
+    if (!intent || !rankingReady || query !== deferredQuery) {
       return
     }
     // Let cmdk commit the ranked default before activating it.
@@ -90,10 +92,10 @@ export function usePalettePendingEnter({
     includesSettings,
     listRef,
     query,
+    rankingReady,
     resultsReady,
     settingsUnavailable,
-    taskItems,
-    waitingForSettings
+    taskItems
   ])
 
   const selectedTask = resultsReady && taskItems.find((item) => item.id === commandSelectedItemId)
