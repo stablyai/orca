@@ -1,3 +1,4 @@
+import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weight-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -97,7 +98,8 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
         'font features'
       )
     ]
-  }
+  },
+  ...getTerminalBoldFontWeightSearchEntry()
 ])
 
 export const getTerminalTypographySearchEntries = createLocalizedCatalog(() => [
