@@ -85,11 +85,13 @@ export function NativeChatBackgroundTaskRun({
           <AgentStateDot state={row.dotState} size="sm" title={null} />
         )}
       </span>
-      <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
-        {row.label}
-      </span>
-      <span className="ml-auto shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint">
-        {row.status}
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
+          {row.label}
+        </span>
+        <span className="ml-auto shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint">
+          {row.status}
+        </span>
       </span>
     </>
   )

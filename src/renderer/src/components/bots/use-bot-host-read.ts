@@ -16,6 +16,7 @@ import {
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChangeKind, BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import type { BotHostRead } from './bot-host-read-store'
+import { onBotDocumentVisibilityChange } from './bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -29,6 +30,42 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/structured-ag
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
 const CHAT_KINDS: readonly BotChangeKind[] = ['chats', 'status', 'threads']
+
+type AutomationsChangedSub = {
+  environmentId: string | null
+  reload: () => void
+}
+const automationsChangedSubs = new Set<AutomationsChangedSub>()
+
+function dispatchAutomationsChanged(event: Event): void {
+  const environmentId = automationsChangedWindowDetail(event).environmentId ?? null
+  for (const sub of Array.from(automationsChangedSubs)) {
+    if (!automationsChangedSubs.has(sub) || sub.environmentId !== environmentId) {
+      continue
+    }
+    try {
+      sub.reload()
+    } catch (error) {
+      console.error('[bots] automations-changed listener failed:', error)
+    }
+  }
+}
+
+function onAutomationsChangedForEnvironment(
+  environmentId: string | null,
+  reload: () => void
+): () => void {
+  const sub: AutomationsChangedSub = { environmentId, reload }
+  if (automationsChangedSubs.size === 0) {
+    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, dispatchAutomationsChanged)
+  }
+  automationsChangedSubs.add(sub)
+  return () => {
+    if (automationsChangedSubs.delete(sub) && automationsChangedSubs.size === 0) {
+      window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, dispatchAutomationsChanged)
+    }
+  }
+}
 
 const externalConversationsKeys = new WeakMap<
   NonNullable<FolderWorkspace['externalConversations']>,
@@ -119,15 +156,7 @@ export function useBotHostRead<T, S = T>(
       return
     }
     const environmentId = runtimeTargetEnvironmentId(botTarget(ref))
-    const reload = (event: Event): void => {
-      if ((automationsChangedWindowDetail(event).environmentId ?? null) === environmentId) {
-        read.request(ref)
-      }
-    }
-    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
-    return () => {
-      window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
-    }
+    return onAutomationsChangedForEnvironment(environmentId, () => read.request(ref))
   }, [read, botId, hostId, chatsKey, threadsKey, chatState, rereadHeld])
 
   // The host says when the bot's work changes; a hidden window reads once it shows again.
@@ -153,10 +182,10 @@ export function useBotHostRead<T, S = T>(
     }
     // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
     const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
-    document.addEventListener('visibilitychange', onVisible)
+    const stopVisibility = onBotDocumentVisibilityChange(onVisible)
     return () => {
       stopListening()
-      document.removeEventListener('visibilitychange', onVisible)
+      stopVisibility()
     }
   }, [read, botId, hostId, observedKinds])
 

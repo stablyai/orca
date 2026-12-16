@@ -87,8 +87,9 @@ export function useFileExplorerRowScrolling({
     count: totalCount,
     getScrollElement,
     estimateSize: estimateFileExplorerRowHeight,
-    overscan: 20,
-    getItemKey
+    overscan: 10,
+    getItemKey,
+    useFlushSync: false
   })
 
   const cancelRevealTimers = useFileExplorerReveal({

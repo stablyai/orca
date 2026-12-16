@@ -231,6 +231,7 @@ export function renderCodexAccountRow(
             provider="codex"
             reading={reading}
             isRefreshing={usageActions?.refreshingCodex === true}
+            paused={isPaused}
             onRefresh={usageActions?.refreshCodex}
             refreshDisabled={accountRuntimeUnavailable}
             reset={resetAction}

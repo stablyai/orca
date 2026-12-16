@@ -231,18 +231,41 @@ describe('orchestration db perf contracts', () => {
       waitedMailboxes: () => []
     })
     const pragmaSpy = vi.spyOn(db.db, 'pragma')
-    maintenance.start()
-    try {
-      // Advance past the 10s startup shrink and clear the spy before testing 60s maintenance passes.
-      await vi.advanceTimersByTimeAsync(15_000)
-      pragmaSpy.mockClear()
-
-      // Four consecutive non-prune 60s passes (within the 5m write-idle window) must not flush cache.
-      await vi.advanceTimersByTimeAsync(4 * 60_000)
-      const nonPruneShrinks = pragmaSpy.mock.calls.filter(
+    const countShrinks = (): number =>
+      pragmaSpy.mock.calls.filter(
         ([sql]) => typeof sql === 'string' && sql.includes('shrink_memory')
       ).length
-      expect(nonPruneShrinks).toBe(0)
+    maintenance.start()
+    try {
+      // Advance past the 10s startup shrink only, then cover the first minute and four non-prune 60s passes while reads stay active.
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(countShrinks()).toBe(1)
+      pragmaSpy.mockClear()
+
+      // Active primary-connection reads across the first minute and 65s-spaced writes must keep SQLite pages warm.
+      for (let tick = 0; tick < 10; tick += 1) {
+        await vi.advanceTimersByTimeAsync(30_000)
+        db.getDispatchContextById('active-reader-probe')
+        if (tick % 2 === 1) {
+          db.withoutWorkerStatusNotice(() => {})
+        }
+      }
+      expect(countShrinks()).toBe(0)
+
+      // Once reads and writes stop for 60s, the idle shrink timer releases the page cache once.
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(countShrinks()).toBe(1)
+
+      // Background non-prune maintenance probes alone must not rearm idle shrinking.
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      expect(countShrinks()).toBe(1)
+
+      // A subsequent read-only burst after idle must rearm the timer and shrink once quiet again.
+      db.getDispatchContextById('post-idle-read-burst')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(2)
     } finally {
       await maintenance.stop()
     }

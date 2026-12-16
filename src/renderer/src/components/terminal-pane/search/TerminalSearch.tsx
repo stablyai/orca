@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { ChevronUp, ChevronDown, X, CaseSensitive, Regex } from 'lucide-react'
 import type { SearchAddon } from '@xterm/addon-search'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,7 @@ export default function TerminalSearch({
   const [caseSensitive, setCaseSensitive] = useState(false)
   const [regex, setRegex] = useState(false)
   const [results, setResults] = useState(EMPTY_RESULTS)
+  const hasSearchedRef = useRef(false)
   const requestQuery = getFindRequestQuery(query)
 
   const searchOptions = useCallback(
@@ -88,7 +89,10 @@ export default function TerminalSearch({
     const disposable = searchAddon.onDidChangeResults(setResults)
     return () => {
       disposable.dispose()
-      clearTerminalSearch(searchAddon)
+      if (hasSearchedRef.current) {
+        hasSearchedRef.current = false
+        clearTerminalSearch(searchAddon)
+      }
     }
   }, [searchAddon])
 
@@ -97,10 +101,14 @@ export default function TerminalSearch({
     searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex }
 
     if (!isOpen || !requestQuery) {
-      clearTerminalSearch(searchAddon)
+      if (hasSearchedRef.current) {
+        hasSearchedRef.current = false
+        clearTerminalSearch(searchAddon)
+      }
       return
     }
     if (searchAddon) {
+      hasSearchedRef.current = true
       safeFind(
         (term, options) => searchAddon.findNext(term, options),
         requestQuery,

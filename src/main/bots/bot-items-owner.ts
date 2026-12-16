@@ -142,7 +142,9 @@ export class BotItemsOwner extends BotItemsWrites {
 
   /** The bot's question event; the owner's own Needs you note is no question to answer. */
   private botQuestion(eventId: number): BotItemEventRecord | null {
-    const row = this.db.prepare('SELECT * FROM item_events WHERE id = ?').get(eventId)
+    const row = this.db
+      .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
+      .get(eventId)
     const event = row === undefined ? null : eventRecordOf(row)
     return event?.actor.kind === 'bot' ? event : null
   }
@@ -296,9 +298,10 @@ export class BotItemsOwner extends BotItemsWrites {
   /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
    *  and chat. `through` is the page's last write, or null when none are left. */
   owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
+    const columns = this.canMutateSchema ? `${this.columns.event}, action` : '*'
     const rows = this.db
       .prepare(
-        `SELECT * FROM item_events WHERE mail = 'owed' AND action IN (
+        `SELECT ${columns} FROM item_events WHERE mail = 'owed' AND action IN (
            SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
             ORDER BY action LIMIT ?)
           ORDER BY id`
