@@ -94,6 +94,7 @@ export function SidebarBotsSectionContent({
   const deleteGroup = useBotGroupDelete()
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
+  const [loadingTarget, setLoadingTarget] = useState<HTMLDivElement | null>(null)
   const openNewBot = (): void => {
     setNewMenuOpen(false)
     setCreation('new')
@@ -123,16 +124,13 @@ export function SidebarBotsSectionContent({
       })),
     [savedEntries, poppedOutEntryKeys]
   )
-  const savedHomeWorkers = useBotHomeWorkers(savedHomeBots)
+  const homeWorkers = useBotHomeWorkers(savedHomeBots)
   const homeWorkersByHostIdentity = useMemo(
     () =>
       new Map(
-        savedEntries.map((entry, index) => [
-          getFolderWorkspaceHostIdentity(entry.home),
-          savedHomeWorkers[index]!
-        ])
+        savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
       ),
-    [savedEntries, savedHomeWorkers]
+    [savedEntries, homeWorkers]
   )
   const savedRows = useMemo(() => savedEntries.filter((e) => e.kind === 'bot'), [savedEntries])
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
@@ -166,7 +164,7 @@ export function SidebarBotsSectionContent({
   )
   const entries = useBotSidebarArrangement(
     savedEntries,
-    savedHomeWorkers,
+    homeWorkers,
     asleepIds,
     sortSignals,
     poppedOutEntryKeys,
@@ -295,6 +293,7 @@ export function SidebarBotsSectionContent({
         }}
       >
         <BotsRevealProvider value={reveal}>
+          <div ref={setLoadingTarget} className="shrink-0" />
           <div
             ref={listRef}
             data-bot-sidebar-list=""
@@ -321,6 +320,7 @@ export function SidebarBotsSectionContent({
               <>
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
+                    loadingTarget={loadingTarget}
                     entries={entries}
                     draggingId={drag.state.draggingGroupId}
                     revealId={revealId}
@@ -376,12 +376,11 @@ export function SidebarBotsSectionContent({
                       if (EagerEntry) {
                         return <EagerEntry {...props} />
                       }
+                      if (!recoveryEnabled && !BotEntry.isLoaded()) {
+                        return fallback
+                      }
                       const loading = { fallback, recoveryEnabled }
-                      return recoveryEnabled || BotEntry.isLoaded() ? (
-                        <BotEntry.WithFallback {...loading} {...props} />
-                      ) : (
-                        fallback
-                      )
+                      return <BotEntry.WithFallback {...loading} {...props} />
                     }}
                   />
                 ) : null}

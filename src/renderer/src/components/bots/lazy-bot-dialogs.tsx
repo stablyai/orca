@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  focusBotDialogName,
   newBotDialogLayout,
   groupDialogLayout,
   type BotDialogDismissRef
@@ -104,7 +105,11 @@ function BotDialogShell({
           ) {
             event.preventDefault()
             const name = event.target.querySelector<HTMLInputElement>('[data-bot-dialog-name]')
-            ;(name ?? event.target).focus({ preventScroll: true })
+            if (name) {
+              focusBotDialogName(name)
+            } else {
+              event.target.focus({ preventScroll: true })
+            }
           }
         }}
         onCloseAutoFocus={(event) => {

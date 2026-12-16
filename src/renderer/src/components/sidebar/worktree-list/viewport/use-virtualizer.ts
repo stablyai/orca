@@ -30,8 +30,7 @@ export function useSidebarRowsVirtualizer<TItemElement extends Element>(
   return {
     virtualizer,
     totalSize: virtualizer.getTotalSize(),
-    virtualRows: virtualizer.getVirtualItems(),
-    visibleRange: virtualizer.range
+    virtualRows: virtualizer.getVirtualItems()
   }
 }
 

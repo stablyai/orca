@@ -1,7 +1,7 @@
 import React from 'react'
 import { SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 import type { SidebarAgentsListProps } from '../activity/sidebar/SidebarAgentsList'
 
@@ -9,11 +9,7 @@ import type { SidebarAgentsListProps } from '../activity/sidebar/SidebarAgentsLi
 const SidebarAgentsList = lazyWithPreload(() => import('../activity/sidebar/SidebarAgentsList'))
 const ActivityInbox = lazyWithPreload(() => import('../activity/inbox/ActivityInbox'))
 
-/**
- * The sidebar's Activity body. Rail off: today's list, and its bell badge while closed. Rail on: the inbox, mounted
- * only while it shows, so nothing runs for Activity while it is closed or a rail page hides the list (the rail's
- * own dot covers that). Going to a rail page counts as leaving Activity.
- */
+// The legacy list also supplies the bell badge. The inbox only mounts while open.
 export function SidebarActivityBody({
   inbox,
   countTarget,
@@ -23,12 +19,23 @@ export function SidebarActivityBody({
   /** The header's slot after its Activity title, for the inbox's row count. */
   countTarget?: HTMLElement | null
 }): React.JSX.Element | null {
-  const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
-  const fallback = props.active ? <SidebarLoadingStatus section="activity" /> : null
+  const hiddenByRailPage = useAppStoreFields(
+    ['activeView', 'settings'],
+    selectRailPageHidesWorkspaceList
+  )
+  const visible = props.active && !hiddenByRailPage
+  const fallback = visible ? <SidebarLoadingStatus section="activity" /> : null
   if (!inbox) {
-    return <SidebarAgentsList.WithFallback fallback={fallback} {...props} />
+    return !hiddenByRailPage || SidebarAgentsList.isLoaded() ? (
+      <SidebarAgentsList.WithFallback
+        {...props}
+        visible={visible}
+        recoveryEnabled={visible}
+        fallback={fallback}
+      />
+    ) : null
   }
-  return props.active && !hiddenByRailPage ? (
+  return visible ? (
     <ActivityInbox.WithFallback
       fallback={fallback}
       actionsTarget={props.optionsTarget}

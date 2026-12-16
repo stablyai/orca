@@ -122,9 +122,7 @@ function Sidebar({
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
   const [activityCountTarget, setActivityCountTarget] = React.useState<HTMLSpanElement | null>(null)
-  const [projectsCollapseTarget, setProjectsCollapseTarget] = React.useState<HTMLDivElement | null>(
-    null
-  )
+  const [collapseTarget, setCollapseTarget] = React.useState<HTMLDivElement | null>(null)
   const [agentBadgeTarget, setAgentBadgeTarget] = React.useState<HTMLSpanElement | null>(null)
   const [agentBadgeTooltipTarget, setAgentBadgeTooltipTarget] =
     React.useState<HTMLSpanElement | null>(null)
@@ -246,7 +244,7 @@ function Sidebar({
         activityOptionsTarget={setAgentOptionsTarget}
         activityCountTarget={setActivityCountTarget}
         collapsible={botsShown}
-        projectsCollapseTarget={setProjectsCollapseTarget}
+        projectsCollapseTarget={setCollapseTarget}
         projectScoped={projectScoped}
       />
       {!isPairedWebClientWindow() && (
@@ -299,7 +297,7 @@ function Sidebar({
                     onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
                   }
                 : {})}
-              projectsCollapseTarget={projectsCollapseTarget}
+              projectsCollapseTarget={collapseTarget}
             />
           </SidebarProjectsListSlot>
           {projectsCollapsed || projectScoped ? null : <WslMovedProjectsSection />}
@@ -348,6 +346,7 @@ function Sidebar({
                     />
                   ) : workspaceScoped || projectScoped ? (
                     <ScopedWindowSidebarHost
+                      visible={sidebarOpen}
                       isTab={tabWindow}
                       projectRepoId={projectClaim?.repoId}
                       onOpenBot={closeWorkspaceBoard}
@@ -359,8 +358,8 @@ function Sidebar({
                       onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
                       onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
                       onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
-                      projectsCollapseTarget={projectsCollapseTarget}
-                      onProjectsCollapseTargetChange={setProjectsCollapseTarget}
+                      projectsCollapseTarget={collapseTarget}
+                      onProjectsCollapseTargetChange={setCollapseTarget}
                     />
                   ) : (
                     <>

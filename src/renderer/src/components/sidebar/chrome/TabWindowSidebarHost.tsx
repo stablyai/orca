@@ -10,7 +10,6 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotHostDown } from '@/lib/bot-host-views'
-import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import {
   resolveTabWindowSidebarScope,
   type RememberedTabWindowSource,
@@ -122,29 +121,13 @@ export function ScopedWindowSidebarHost({
 /** Routes a popped-out tab window's sidebar to its source bot, workspace, floating terminal, or unavailable fallback. */
 export function TabWindowSidebarHost({
   onOpenBot,
-  worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef,
-  workspaceBoardOpen,
-  onWorktreeCardClick,
-  onWorkspaceBoardMenuOpenChange,
-  onWorkspaceBoardDragPreviewStart,
-  onWorkspaceBoardDragPreviewCommit,
-  onWorkspaceBoardDragPreviewCancel,
-  projectsCollapseTarget,
-  onProjectsCollapseTargetChange
+  ...listProps
 }: {
   onOpenBot: () => void
-  worktreeScrollOffsetRef: React.RefObject<number>
-  worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
-  workspaceBoardOpen: boolean
-  onWorktreeCardClick: () => void
-  onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
-  onWorkspaceBoardDragPreviewCancel: () => void
-  projectsCollapseTarget: HTMLDivElement | null
-  onProjectsCollapseTargetChange: React.Ref<HTMLDivElement>
-}): React.JSX.Element {
+} & Omit<
+  React.ComponentProps<typeof ScopedWindowSidebarList>,
+  'projectRepoId'
+>): React.JSX.Element {
   const snapshot = useWindowOwnershipSnapshot()
   const tabRef = useMemo(() => currentWindowWorkspaceRef(snapshot), [snapshot])
   const botsEnabled = useBotsEnabled()
@@ -272,18 +255,5 @@ export function TabWindowSidebarHost({
     return <TabWindowFallbackSidebar scope={scope} />
   }
 
-  return (
-    <ScopedWindowSidebarList
-      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
-      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-      workspaceBoardOpen={workspaceBoardOpen}
-      onWorktreeCardClick={onWorktreeCardClick}
-      onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-      onWorkspaceBoardDragPreviewStart={onWorkspaceBoardDragPreviewStart}
-      onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
-      onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
-      projectsCollapseTarget={projectsCollapseTarget}
-      onProjectsCollapseTargetChange={onProjectsCollapseTargetChange}
-    />
-  )
+  return <ScopedWindowSidebarList {...listProps} />
 }

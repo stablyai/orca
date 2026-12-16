@@ -5,7 +5,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
-import type { VirtualizedWorktreeViewportProps } from './viewport-props'
+import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
+import { useSidebarRevealHighlight } from '../navigation/use-reveal-highlight'
+import type { WorktreeListVirtualizer } from './use-virtualizer'
+import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 
@@ -48,6 +51,20 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
     props,
     scrollRef,
     markDirectScrollInput
+  })
+  // A reveal can unfold Projects before the virtualizer loads. Only scrolling needs the cards.
+  const [virtualizer, setVirtualizer] = useState<WorktreeListVirtualizer['virtualizer'] | null>(
+    null
+  )
+  const reveal = useSidebarRevealHighlight()
+  usePendingSidebarReveal({
+    ...props,
+    ...reveal,
+    renderRows: props.rows,
+    virtualizer: props.visible ? virtualizer : null,
+    scrollRef,
+    projectGroups: props.visibleProjectGroups ?? props.projectGroups ?? EMPTY_PROJECT_GROUPS,
+    markRevealScroll: scrollSuppression.markRevealScroll
   })
   const handleScrollPointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -96,6 +113,8 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
             scrollSuppression={scrollSuppression}
             keyboardPreview={keyboardNav.keyboardPreview}
             nativeDragRef={nativeDragRef}
+            virtualizerRef={setVirtualizer}
+            reveal={reveal}
           />
         )}
       </div>

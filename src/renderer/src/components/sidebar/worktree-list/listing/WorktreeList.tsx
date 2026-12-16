@@ -58,7 +58,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type WorktreeListProps = {
-  visible?: boolean
+  visible: boolean
   scrollOffsetRef: React.MutableRefObject<number>
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
   workspaceBoardOpen?: boolean
@@ -109,7 +109,7 @@ const useSidebarListModel =
     : useWindowSidebarListModel
 
 const WorktreeList = React.memo(function WorktreeList({
-  visible = true,
+  visible,
   scrollOffsetRef,
   scrollAnchorRef,
   workspaceBoardOpen = false,
@@ -324,6 +324,7 @@ const WorktreeList = React.memo(function WorktreeList({
       />
       <WorktreeViewport
         visible={visible}
+        settings={settings}
         // Wake moves status headers; preserve viewport identity across those changes.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
         rows={markedSectionRows}

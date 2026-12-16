@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefCallback
 } from 'react'
+import { createPortal } from 'react-dom'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
 import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
@@ -44,12 +45,14 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
 
 export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
   entries,
+  loadingTarget,
   draggingId,
   revealId,
   previewId,
   renderEntry
 }: {
   entries: readonly Entry[]
+  loadingTarget?: HTMLElement | null
   draggingId: string | null
   revealId: string | undefined
   previewId?: string
@@ -80,12 +83,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
     [indexById, draggingId, revealId, focusedId, previewId]
   )
   const getItemKey = useCallback((index: number) => entries[index]!.id, [entries])
-  const {
-    virtualizer,
-    totalSize,
-    virtualRows,
-    visibleRange: range
-  } = useSidebarRowsVirtualizer<Element>({
+  const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
@@ -150,20 +148,12 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   // offset, a stale measure drew the next entry over those lines. In flow, the next entry always
   // starts below it, and a stale measure can only misjudge the spacers.
   const { gaps, tail } = flowSpacers(virtualRows, totalSize)
-  const loading =
-    pendingRows > 0 &&
-    range &&
-    virtualRows.some(
-      ({ index }) =>
-        index >= range.startIndex && index <= range.endIndex && entries[index]?.kind === 'bot'
-    )
+  // The status shrinks the scrollport, so tying it to the visible range can hide its own last row.
   return (
     <div ref={rowsRef} className="shrink-0">
-      {loading ? (
-        <div className="pointer-events-none sticky top-0 z-10 h-0">
-          <SidebarLoadingStatus section="bots" />
-        </div>
-      ) : null}
+      {pendingRows > 0 && loadingTarget
+        ? createPortal(<SidebarLoadingStatus section="bots" />, loadingTarget)
+        : null}
       {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!

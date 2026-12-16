@@ -29,7 +29,7 @@ import { appStoreActions } from '@/store/actions'
 
 /** Select threads by revealing their existing panes; threads whose panes are gone remain listed but inert. */
 export type SidebarAgentsListProps = {
-  active?: boolean
+  active: boolean
   readFilter: ThreadReadFilter
   setReadFilter: (filter: ThreadReadFilter) => void
   groupBy: ActivityGroupBy
@@ -43,11 +43,11 @@ export type SidebarAgentsListProps = {
 }
 
 export default function SidebarAgentsList({
-  active = true,
+  active,
   badgeTarget,
   badgeTooltipTarget,
   ...listProps
-}: SidebarAgentsListProps): React.JSX.Element | null {
+}: SidebarAgentsListProps & { visible: boolean }): React.JSX.Element | null {
   useUiLanguageRevision()
   const showChildAgents = useAppStoreKey('agentsShowChildAgents')
   const selectedPaneKey = useAppStore((s) =>
@@ -84,7 +84,7 @@ export default function SidebarAgentsList({
       {badgeTooltipTarget && summary ? createPortal(summary, badgeTooltipTarget) : null}
     </>
   )
-  if (!active) {
+  if (!active || (!listProps.visible && !SidebarActivityList.isLoaded())) {
     return badge
   }
 
@@ -97,6 +97,7 @@ export default function SidebarAgentsList({
 }
 
 function SidebarAgentsListBody({
+  visible,
   readFilter,
   setReadFilter,
   groupBy,
@@ -107,6 +108,7 @@ function SidebarAgentsListBody({
   scrollTopRef,
   threads
 }: Omit<SidebarAgentsListProps, 'active' | 'badgeTarget' | 'badgeTooltipTarget'> & {
+  visible: boolean
   threads: ReturnType<typeof useAgentPaneThreads>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -202,6 +204,7 @@ function SidebarAgentsListBody({
         </div>
       ) : null}
       <SidebarActivityList.WithFallback
+        recoveryEnabled={visible}
         fallback={<SidebarLoadingStatus section="activity" />}
         activityFilterInputRef={activityFilterInputRef}
         query={query}

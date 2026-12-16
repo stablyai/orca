@@ -14,7 +14,6 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
@@ -38,21 +37,20 @@ import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/
 export const MAX_REVEAL_RETRIES = 8
 
 export type PendingSidebarRevealArgs = {
-  occurrencePlan?: WorktreeOccurrencePlan<Worktree>
+  occurrencePlan: WorktreeOccurrencePlan<Worktree>
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null
   clearPendingRevealWorktreeId: (expected?: PendingSidebarWorktreeReveal | null) => void
   clearPendingRevealSidebarRow: (expected?: PendingSidebarRowReveal | null) => void
   agentSendTargetWorktreeId: string | null
   renderRows: RenderRow[]
-  virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement>
+  virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement> | null
   scrollRef: React.RefObject<HTMLDivElement | null>
   worktrees: Worktree[]
   folderWorkspaces: readonly FolderWorkspace[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>
-  lineageParentIdentities?: SidebarLineageParentIdentities
   collapsedGroups: Set<string>
   toggleGroup: (key: string) => void
   groupBy: WorktreeGroupBy

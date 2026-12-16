@@ -24,7 +24,6 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
-  const setRenamingWorktreeId = appStoreActions.setRenamingWorktreeId
   const [pendingRevealRetryTick, setPendingRevealRetryTick] = useState(0)
   const pendingRevealRetryRef = useRef<{
     request: NonNullable<PendingSidebarRevealArgs['pendingRevealWorktree']>
@@ -55,7 +54,7 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
 
   const scrollToReveal = useCallback(
     (top: number, behavior: ScrollBehavior) =>
-      virtualizer.scrollToOffset(top, { behavior: behavior === 'smooth' ? 'smooth' : 'auto' }),
+      virtualizer?.scrollToOffset(top, { behavior: behavior === 'smooth' ? 'smooth' : 'auto' }),
     [virtualizer]
   )
 
@@ -111,7 +110,11 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
         }
         return
       }
-      if (outcome !== 'scroll-and-clear' || unfoldProjectsSectionForReveal(argsRef.current)) {
+      if (
+        outcome !== 'scroll-and-clear' ||
+        unfoldProjectsSectionForReveal(argsRef.current) ||
+        !virtualizer
+      ) {
         return
       }
       const targetRow = currentRows[targetIndex]
@@ -135,7 +138,7 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
           }
         }
         if (pendingRevealWorktree.beginRename && isCurrent()) {
-          setRenamingWorktreeId({
+          appStoreActions.setRenamingWorktreeId({
             worktreeId: pendingRevealWorktree.worktreeId,
             rowKey: revealedOption.dataset.worktreeRowKey
           })
@@ -180,7 +183,6 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
     args.repoMap,
     args.prCache,
     args.worktreeLineageById,
-    args.lineageParentIdentities,
     args.occurrencePlan,
     args.worktreeMap,
     renderRows,
@@ -197,7 +199,6 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
     pendingRevealRetryTick,
     flashRevealedRow,
     markRevealScroll,
-    setRenamingWorktreeId,
     scrollToReveal,
     schedulePendingRevealFrame,
     cancelPendingRevealFrames,
@@ -250,7 +251,7 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
         toastSidebarRowRevealMissing()
         return
       }
-      if (unfoldProjectsSectionForReveal(argsRef.current)) {
+      if (unfoldProjectsSectionForReveal(argsRef.current) || !virtualizer) {
         return
       }
 
