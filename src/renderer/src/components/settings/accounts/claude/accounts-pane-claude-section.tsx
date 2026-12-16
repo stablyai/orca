@@ -8,6 +8,8 @@ import {
 } from '../scope/system-default-lanes'
 import { Button } from '../../../ui/button'
 import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
+import { ClaudeRunningSessionSwitchSetting } from './claude-running-session-switch-setting'
+import { claudeAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
@@ -268,6 +270,13 @@ function ClaudeAccounts({
             ) : null}
           </>
         )}
+        {/* The switch decides what happens to the host's terminals, so it belongs to the host the pane lists. */}
+        <ClaudeRunningSessionSwitchSetting
+          owner={accountOwner}
+          copy={claudeAccountSwitchCopy(t)}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
       </div>
     </AccountProvider>
   )
