@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { FolderGit2, FolderOpen, GitBranch, Terminal } from 'lucide-react'
 import { NativeChatComposer } from '@/components/native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '@/components/native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -53,52 +53,8 @@ export function EmptyWorkspaceComposer({ worktreeId, groupId }: Props): React.JS
   const { composerError, reportComposerError } = useNativeChatComposerError(idle, scope)
   const pending = useRef(false)
   const [launching, setLaunching] = useState(false)
-  const transport = useMemo<NativeChatStructuredComposerTransport | null>(() => {
-    const target = structuredAgentSessionTargetForHost(executionHostId)
-    if (!agent || !executionHostId || !target) {
-      return null
-    }
-    return {
-      sessionId: scope,
-      worktreeId,
-      runtime: target.kind === 'environment' ? 'remote' : 'local',
-      runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
-      attachmentStagingScope: scope,
-      capturePresentation: () => () => true,
-      dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
-      optionsSurface: surface,
-      optionSnapshot: snapshot,
-      harnessSwitch,
-      onError: reportComposerError,
-      send: (...message) => {
-        if (pending.current) {
-          return false
-        }
-        pending.current = true
-        setLaunching(true)
-        return launchEmptyWorkspaceChat(
-          { worktreeId, groupId, scope, agent, executionHostId, sessionOptions },
-          ...message
-        ).finally(() => {
-          pending.current = false
-          setLaunching(false)
-        })
-      }
-    }
-  }, [
-    agent,
-    executionHostId,
-    groupId,
-    harnessSwitch,
-    reportComposerError,
-    scope,
-    sessionOptions,
-    snapshot,
-    surface,
-    worktreeId
-  ])
-
-  if (!agent || !transport) {
+  const target = structuredAgentSessionTargetForHost(executionHostId)
+  if (!agent || !executionHostId || !target) {
     return loading ? (
       <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
         {t('auto.components.tab.bar.QuickLaunchButton.agentsLoading', 'Loading agents')}
@@ -111,6 +67,34 @@ export function EmptyWorkspaceComposer({ worktreeId, groupId }: Props): React.JS
         onClosePane={undefined}
       />
     )
+  }
+
+  const transport: NativeChatStructuredComposerTransport = {
+    sessionId: scope,
+    worktreeId,
+    runtime: target.kind === 'environment' ? 'remote' : 'local',
+    runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null,
+    attachmentStagingScope: scope,
+    capturePresentation: () => () => true,
+    dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
+    optionsSurface: surface,
+    optionSnapshot: snapshot,
+    harnessSwitch,
+    onError: reportComposerError,
+    send: (...message) => {
+      if (pending.current) {
+        return false
+      }
+      pending.current = true
+      setLaunching(true)
+      return launchEmptyWorkspaceChat(
+        { worktreeId, groupId, scope, agent, executionHostId, sessionOptions },
+        ...message
+      ).finally(() => {
+        pending.current = false
+        setLaunching(false)
+      })
+    }
   }
 
   return (

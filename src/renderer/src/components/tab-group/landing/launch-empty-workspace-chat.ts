@@ -51,7 +51,7 @@ export async function launchEmptyWorkspaceChat(
   const input = { text, attachments, skills: request?.skills }
   const draft = readNativeChatComposerDraft(scope)
   const staged = hasNativeChatStagedFiles(scope) ? captureNativeChatStagedInput(scope, input) : null
-  let layoutRefused = false
+  const tabOpen = Promise.withResolvers<string | null>()
   let accepted = false
   try {
     const plan = adoptAgentSessionLaunchVerdict({
@@ -82,17 +82,15 @@ export async function launchEmptyWorkspaceChat(
       hooks: {},
       targetGroupId: groupId,
       focusIntent: captureNativeChatComposerFocusIntent(),
-      onTabOpenSettled: (_tabId, reason) => {
-        layoutRefused = reason === 'layout-refused'
-      }
+      onTabOpenSettled: tabOpen.resolve
     })
     const result = await launch?.promptDeliveryResult
-    if (!result || (layoutRefused && !result.delivered)) {
+    if (!result || !(result.delivered || result.inComposer || result.recipientOwned)) {
       return false
     }
-    // A recovery tab can own the first message even when the host rejected the send.
-    accepted = Boolean(result.delivered || result.inComposer || result.recipientOwned)
-    if (staged && result.inComposer && launch?.sessionId) {
+    // A returned prompt needs a reachable tab before the workspace can release its draft.
+    accepted = result.delivered || (await tabOpen.promise) !== null
+    if (accepted && staged && result.inComposer && launch?.sessionId) {
       const destination = structuredAgentSessionDraftScopeKey(launch.sessionId)
       moveNativeChatStagedFiles(scope, destination)
       reconcileNativeChatStagedDraft(destination, readNativeChatComposerDraft(destination))

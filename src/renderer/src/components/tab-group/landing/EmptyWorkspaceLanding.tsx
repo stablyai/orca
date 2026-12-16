@@ -14,6 +14,7 @@ import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import { workspaceOwnerHostId } from '@/lib/workspace/ownership/workspace-row-owner-host'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import {
@@ -24,7 +25,6 @@ import { isWebRuntimeInitialTerminalBootstrapInFlight } from '@/runtime/web-sess
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 const EmptyWorkspaceComposer = lazyWithRetry(() =>
   import('./EmptyWorkspaceComposer').then(({ EmptyWorkspaceComposer }) => ({
@@ -125,7 +125,7 @@ export function EmptyWorkspaceLanding({
     !mirrored ||
     outage ||
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ||
-    isPersonWorkspaceKey(worktreeId) ||
+    !isOwnWorkspaceKey(worktreeId) ||
     isBotWindow() ||
     isTabWindow() ||
     !isWorkspaceOwnedByThisWindow(worktreeId, hostId, ownership) ||
