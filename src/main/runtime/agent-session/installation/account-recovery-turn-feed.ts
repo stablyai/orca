@@ -135,9 +135,9 @@ export function subscribeAccountRecoveryFeed(
           if (running && (!c || c[0] === null)) {
             const r = c?.[3] ? c[2] : null
             put(id, c ? (r ?? Date.now()) : 0, c?.[1] ?? 0, r, false, c?.[4])
-          } else if (!running && (!c || c[0] !== null || (c[3] && !awaiting))) {
+          } else if (!running && (!c || c[0] !== null || c[3] !== awaiting)) {
             const idle = !c ? (awaiting ? 0 : Date.now()) : awaiting ? c[1] : Date.now()
-            const start = !c ? (awaiting ? 0 : null) : (c[2] ?? c[0])
+            const start = !c ? (awaiting ? 0 : null) : c[0] !== null || c[3] ? (c[2] ?? c[0]) : c[1]
             put(id, null, idle, start, awaiting, c?.[4])
           }
         },
