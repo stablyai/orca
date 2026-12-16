@@ -174,7 +174,7 @@ export type AutomaticSwitchTerminalAdapter = {
   ptyIds?(): Iterable<string>
   sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
-  warm?(): Promise<void>
+  warm?(): Promise<boolean>
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   accountRevision?(): number

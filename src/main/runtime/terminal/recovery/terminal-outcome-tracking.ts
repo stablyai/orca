@@ -131,7 +131,7 @@ export async function findTerminalLimitPane(
   deadline: number,
   now: () => number
 ): Promise<
-  | { timedOut: true; warm?: Promise<void> }
+  | { timedOut: true; warm?: Promise<boolean> }
   | { timedOut: false; pane: AutomaticSwitchTerminalPane | null }
 > {
   const warm =

@@ -36,6 +36,7 @@ const savedTab: TerminalTab = {
 
 let folder: string
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -352,81 +353,71 @@ it('refuses busy after 5 s when the buffer snapshot stalls without stopping or c
 
 it('keeps a stalled replacement owned and blocks stale account attribution and continuation', async () => {
   vi.useFakeTimers()
-  try {
-    const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-    const created = Promise.withResolvers<{ tab: { status: string; ptyId: string } }>()
-    const options = Promise.withResolvers<OwnedMobileTerminalCreateOptions>()
-    const create = (
-      _id: string,
-      _active: boolean,
-      _after: undefined,
-      opts: OwnedMobileTerminalCreateOptions
-    ) => {
-      opts.onPtySpawnDispatched?.()
-      options.resolve(opts)
-      return created.promise
-    }
-    Object.defineProperty(runtime, 'createRuntimeOwnedMobileSessionTerminal', { value: create })
-    const restart = vi.spyOn(runtime, 'restartAgentPaneInPlace')
-    const mover = new AutomaticPaneMover({
-      isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => true,
-      phaseOf: () => 'done',
-      restartRefusalBeforeStop: () => null,
-      restartAgentPaneInPlace: runtime.restartAgentPaneInPlace.bind(runtime)
-    })
-    const paneKey = `${TAB}:${LEAF}`
-    const pty = makePty(RUNNING)
-    const pane = { agent: 'claude' as const, paneKey, session: providerSession, pty }
-    let host = 'b'
-    const noteRestarted = vi.fn()
-    const moved = mover.movePane(
-      'claude',
-      {
-        agents: ['claude'],
-        resumes: true,
-        panes: async () => [pane],
-        paneAccount: () => 'a',
-        hostAccount: () => host,
-        noteRestarted
-      },
-      pane,
-      { deadline: Date.now() + 50 }
-    )
-    const { startupFollowup } = await options.promise
-    await vi.advanceTimersByTimeAsync(51)
-    expect(await moved).toEqual({ moved: false, reason: 'timeout' })
-    registerBoundPty(runtime, 'challenger', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
-    expect(
-      await runtime.restartAgentPaneInPlace('challenger', { agent: pane.agent, providerSession })
-    ).toEqual({
-      ok: false,
-      reason: 'busy'
-    })
-    vi.spyOn(runtime, 'launchedAgentHostProvesAgent').mockReturnValue(false)
-    vi.spyOn(runtime, 'launchedAgentHostProvesShellAlone').mockReturnValue(false)
-    const write = vi.fn()
-    expect(
-      await deliverStartupFollowupPrompt(
-        runtime,
-        {
-          getPtyId: () => 'next',
-          getForegroundProcess: async () => 'claude',
-          write,
-          subscribeToData: () => () => {},
-          readRecentOutput: () => undefined
-        },
-        'next',
-        startupFollowup!,
-        startupFollowup
-      )
-    ).toBe(false)
-    expect(write).not.toHaveBeenCalled()
-    host = 'c'
-    created.resolve({ tab: { status: 'ready', ptyId: 'next' } })
-    await restart.mock.results[0].value
-    expect(noteRestarted).toHaveBeenCalledWith('next', undefined, expect.anything())
-  } finally {
-    vi.useRealTimers()
+  const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const created = Promise.withResolvers<{ tab: { status: string; ptyId: string } }>()
+  const options = Promise.withResolvers<OwnedMobileTerminalCreateOptions>()
+  const create = (
+    _id: string,
+    _active: boolean,
+    _after: undefined,
+    opts: OwnedMobileTerminalCreateOptions
+  ) => {
+    opts.onPtySpawnDispatched?.()
+    options.resolve(opts)
+    return created.promise
   }
+  Object.defineProperty(runtime, 'createRuntimeOwnedMobileSessionTerminal', { value: create })
+  const restart = vi.spyOn(runtime, 'restartAgentPaneInPlace')
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    continuesAfterUsageLimit: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: runtime.restartAgentPaneInPlace.bind(runtime)
+  })
+  const paneKey = `${TAB}:${LEAF}`
+  const pty = makePty(RUNNING)
+  const pane = { agent: 'claude' as const, paneKey, session: providerSession, pty }
+  let host = 'b'
+  const noteRestarted = vi.fn()
+  const moved = mover.movePane(
+    'claude',
+    {
+      agents: ['claude'],
+      resumes: true,
+      panes: async () => [pane],
+      paneAccount: () => 'a',
+      hostAccount: () => host,
+      noteRestarted
+    },
+    pane,
+    { deadline: Date.now() + 50 }
+  )
+  const followup = (await options.promise).startupFollowup!
+  await vi.advanceTimersByTimeAsync(51)
+  expect(await moved).toEqual({ moved: false, reason: 'timeout' })
+  registerBoundPty(runtime, 'challenger', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
+  const busy = await runtime.restartAgentPaneInPlace('challenger', {
+    agent: pane.agent,
+    providerSession
+  })
+  expect(busy).toEqual({ ok: false, reason: 'busy' })
+  vi.spyOn(runtime, 'launchedAgentHostProvesAgent').mockReturnValue(false)
+  vi.spyOn(runtime, 'launchedAgentHostProvesShellAlone').mockReturnValue(false)
+  const write = vi.fn()
+  const readiness = {
+    getPtyId: () => 'next',
+    getForegroundProcess: async () => 'claude',
+    write,
+    subscribeToData: () => () => {},
+    readRecentOutput: () => undefined
+  }
+  expect(await deliverStartupFollowupPrompt(runtime, readiness, 'next', followup, followup)).toBe(
+    false
+  )
+  expect(write).not.toHaveBeenCalled()
+  host = 'c'
+  created.resolve({ tab: { status: 'ready', ptyId: 'next' } })
+  await restart.mock.results[0].value
+  expect(noteRestarted).toHaveBeenCalledWith('next', undefined, expect.anything())
 })

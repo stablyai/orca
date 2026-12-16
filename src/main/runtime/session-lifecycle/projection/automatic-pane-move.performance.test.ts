@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -11,6 +11,8 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
+
+afterEach(() => void vi.useRealTimers())
 
 const makePty = (ptyId: string, connected = true): RuntimePtyWorktreeRecord =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal PTY fixture for scan-count contract
@@ -218,12 +220,8 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
   }
 
   vi.useFakeTimers()
-  try {
-    await runScale(50, 45)
-    await runScale(300, 100)
-  } finally {
-    vi.useRealTimers()
-  }
+  await runScale(50, 45)
+  await runScale(300, 100)
 })
 
 it('rescans once on shared sessions, new ptys, or hook session rows without moving shared panes', async () => {

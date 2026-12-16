@@ -208,7 +208,7 @@ export class TerminalUsageLimit {
     if (!pane || account === undefined) {
       entry.unhydrated = isRestored || resolved.timedOut ? true : undefined
       if (resolved.timedOut && retryWarm) {
-        void resolved.warm?.then(retryWarm).catch(() => undefined)
+        void resolved.warm?.then((ready) => ready && retryWarm()).catch(() => undefined)
       }
       return UNMOVED
     }

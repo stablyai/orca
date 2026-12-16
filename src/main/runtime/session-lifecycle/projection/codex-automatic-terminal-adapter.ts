@@ -82,10 +82,11 @@ export function createCodexAutomaticTerminalAdapter(
       return pty ? codexPaneOf(pty) : null
     },
     warm: async () => {
-      await Promise.all([
+      const [, ready] = await Promise.all([
         rt.warmCodexPaneAccounts?.(),
-        ...(rt.persistedPaneAccounts ? [warmTerminalPaneAccounts()] : [])
+        rt.persistedPaneAccounts ? warmTerminalPaneAccounts() : true
       ])
+      return ready && (rt.isCodexPaneAccountsWarm?.() ?? true)
     },
     ...liveSnapshotGuards(rt, 'codex', isRemoteRuntimePtyId),
     panes: async () => {

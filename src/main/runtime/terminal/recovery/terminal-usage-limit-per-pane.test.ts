@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
@@ -9,8 +10,12 @@ import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-time
 import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
 import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
+import {
+  resetTerminalPaneAccountRegistryForTests,
+  warmTerminalPaneAccounts
+} from '../identity/terminal-pane-account-registry'
 
-function harness(count = 1, warm?: () => Promise<void>, now = () => NOW) {
+function harness(count: number, warm?: () => Promise<boolean>, now = () => NOW) {
   let host = 'a'
   const panes = Array.from({ length: count }, (_, i): AutomaticSwitchTerminalPane => ({
     agent: 'claude',
@@ -33,9 +38,10 @@ function harness(count = 1, warm?: () => Promise<void>, now = () => NOW) {
         await slowFirst.promise
       }
       restarted.push(id)
-      const pane = panes.find((candidate) => candidate.pty.ptyId === id)!
-      pane.pty = makePty(`${id}-next`)
-      return { ok: true, ptyId: pane.pty.ptyId, followupAccepted: Promise.resolve(true) }
+      const index = panes.findIndex((pane) => pane.pty.ptyId === id)
+      const pty = makePty(`${id}-next`)
+      panes[index] = { ...panes[index], pty }
+      return { ok: true, ptyId: pty.ptyId, followupAccepted: Promise.resolve(true) }
     }
   })
   const switchAccount = vi.fn<AutomaticSwitchAdapter['switch']>(async ({ cuts }) => {
@@ -56,10 +62,7 @@ function harness(count = 1, warm?: () => Promise<void>, now = () => NOW) {
       warm,
       limit: detectClaudeTerminalUsageLimit,
       panes: async () => panes,
-      paneForKey: (key) => {
-        const pane = panes.find((candidate) => candidate.paneKey === key)
-        return pane ? { ...pane } : null
-      },
+      paneForKey: (key) => panes.find((pane) => pane.paneKey === key) ?? null,
       hostAccount: () => host,
       paneAccount: (pane) => accounts.get(pane.pty.ptyId),
       noteRestarted: (id, account) => accounts.set(id, account!)
@@ -91,7 +94,6 @@ function harness(count = 1, warm?: () => Promise<void>, now = () => NOW) {
     return trigger.awaitLimitSwitch(paneKey, at)
   }
   return {
-    trigger,
     stop,
     slowFirst,
     restarted,
@@ -102,7 +104,11 @@ function harness(count = 1, warm?: () => Promise<void>, now = () => NOW) {
 }
 
 const continued = { outcome: 'moved', continued: true }
-afterEach(() => void vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  resetTerminalPaneAccountRegistryForTests()
+})
 
 it('moves ten limited panes independently, leaves healthy panes on A and handles subsequent limits', async () => {
   const h = harness(12)
@@ -123,26 +129,29 @@ it('moves ten limited panes independently, leaves healthy panes on A and handles
   expect(h.switchAccount).toHaveBeenCalledTimes(2)
 })
 
-it.each(['restored', 'live', 'rejected'] as const)(
+it.each(['restored', 'live', 'rejected', 'denied'] as const)(
   'handles %s registry warm-up after the deadline',
   async (kind) => {
     vi.useFakeTimers({ now: NOW })
-    const ready = Promise.withResolvers<void>()
-    const warm = vi.fn(() => Promise.resolve()).mockReturnValueOnce(ready.promise)
-    const h = harness(1, warm, Date.now)
+    const read = Promise.withResolvers<string>()
+    const denied = kind === 'denied'
+    const warm = vi.fn(async () => true).mockImplementationOnce(() => read.promise.then(() => true))
+    const readFile = vi.spyOn(fs, 'readFile').mockReturnValue(read.promise)
+    const h = harness(1, denied ? warmTerminalPaneAccounts : warm, Date.now)
     const result = h.stop(0, NOW - 1000, true, kind === 'restored')
     await vi.advanceTimersByTimeAsync(51)
     expect(await result).toEqual({ outcome: 'unmoved' })
     expect(h.switchAccount).not.toHaveBeenCalled()
-    if (kind === 'rejected') {
-      ready.reject(new Error('read failed'))
+    const failed = denied || kind === 'rejected'
+    if (failed) {
+      read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
     } else {
-      ready.resolve()
+      read.resolve('')
     }
     await vi.advanceTimersByTimeAsync(0)
-    await h.trigger.awaitLimitSwitch('t:0', NOW - 1000)
-    expect(h.restarted).toEqual(kind === 'rejected' ? [] : ['pty-0'])
-    expect(h.switchAccount).toHaveBeenCalledTimes(kind === 'rejected' ? 0 : 1)
+    expect(readFile).toHaveBeenCalledTimes(denied ? 1 : 0)
+    expect(h.restarted).toEqual(failed ? [] : ['pty-0'])
+    expect(h.switchAccount).toHaveBeenCalledTimes(failed ? 0 : 1)
   }
 )
 
