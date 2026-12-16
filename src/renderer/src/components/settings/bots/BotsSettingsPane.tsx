@@ -6,11 +6,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
@@ -36,7 +36,7 @@ export function BotsSettingsPane({
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
   const enabled = !blocked && settings.botsEnabled !== false
   const sharingOffered = useTeamSharingOffered()
-  const query = useAppStateValue((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
   ])
@@ -57,8 +57,8 @@ export function BotsSettingsPane({
     />
   )
   return (
-    <div className="space-y-10">
-      <div>
+    <div className="flex flex-col gap-10">
+      <SettingsGroup>
         {enableRow}
         {enabled ? (
           <SettingsSwitchRow
@@ -99,7 +99,7 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
-      </div>
+      </SettingsGroup>
       {showCleanup ? (
         <div className="space-y-3">
           <SettingsGroupHeader
@@ -116,16 +116,14 @@ export function BotsSettingsPane({
           />
         </div>
       ) : null}
-      {enabled ? (
-        <div className="space-y-6">
-          {accounts.map((account) => (
-            <BotAccountGroup key={account.email ?? ''} account={account} />
-          ))}
-          {computers.map((computer) => (
+      {enabled
+        ? accounts.map((account) => <BotAccountGroup key={account.email ?? ''} account={account} />)
+        : null}
+      {enabled
+        ? computers.map((computer) => (
             <BotComputerGroup key={computer.hostId} computer={computer} />
-          ))}
-        </div>
-      ) : null}
+          ))
+        : null}
     </div>
   )
 }

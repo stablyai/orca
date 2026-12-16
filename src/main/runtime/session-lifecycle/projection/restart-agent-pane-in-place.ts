@@ -36,6 +36,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
       followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
+      assertBeforeCreate?: () => void
+      assertBeforeFollowup?: () => void
       alreadyAtRest?: boolean
       useSelectedAccount?: true
       claudeResumeFolder?: ClaudeResumeFolder
@@ -74,15 +76,13 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       )
         .then((workspace) =>
           providerSession
-            ? this.resolveMobileSessionResumeCommand(workspace, {
-                ...session,
-                providerSession,
-                ...pinnedClaude.resumeLaunch(pty, session.agent)
-              })
+            ? this.resolveMobileSessionResumeCommand(
+                workspace,
+                pinnedClaude.resumeRequest(pty, session, providerSession)
+              )
             : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )
-        .then((r) => pinnedClaude.settleLaunch(r, pty, session, this.store?.getSettings()))
-        .catch(() => null)
+        .then(pinnedClaude.settleLaunch(pty, session, this.store), () => null)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }
@@ -127,7 +127,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (seedCapture.busy) {
         return refuse('busy')
       }
-      const { historySeed } = seedCapture
       if (
         !(await Promise.resolve()
           .then(stillCurrent)
@@ -214,6 +213,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
                   agent: session.agent,
                   prompt,
                   beforePaste: session.followupBeforePaste,
+                  assertBeforePromptWrite: session.assertBeforeFollowup,
                   onSettled: followup.resolve
                 }
               }),
@@ -224,9 +224,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             spawnIntent: 'user-resume',
             presentation: 'background',
             identity: { tabId, leafId: pane.leafId },
-            ...(historySeed ? { historySeed } : {}),
+            ...(seedCapture.historySeed ? { historySeed: seedCapture.historySeed } : {}),
             reopensPane: true,
             onPtySpawnDispatched: () => {
+              session.assertBeforeCreate?.()
               dispatched = true
             },
             onPtyCreated: claim.bind

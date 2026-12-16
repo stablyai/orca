@@ -25,6 +25,7 @@ export type { AccountSwitchVerdict } from './structured-agent-session-switch-ver
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   accountSwitch?: ReturnType<typeof createAccountSwitchController>
   unopenedRoots?: UnopenedRootRecovery
+  stopRootCommits?: () => void
 }
 
 export type UsageLimitDeliveryHooks = {
@@ -56,6 +57,7 @@ export function start(
   const { journalDatabase: db } = context.deps
   const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
   let limit: StructuredAgentSessionUsageLimitContinue | undefined
+  const hasUnreconciled = () => context.deps.store.hasUnreconciledLease()
   const unopenedRoots = createUnopenedRootRecovery({
     openDeps: context.deps,
     store: context.deps.store,
@@ -63,12 +65,13 @@ export function start(
     serialize: context.serialize,
     reconcileLeases: async () => {
       await host.reconcileRestartLeases?.()
-      return !context.deps.store.listLeaseHolders().some((r) => r.lease.unreconciled)
+      return !hasUnreconciled()
     },
-    onRecovered: (id) => {
-      limit?.forget(id)
-      void limit?.tick()
-    },
+    now: context.now,
+    hasUnreconciled,
+    onRecordsChanged: context.deps.store.onRecordsChanged,
+    onExternalCommit: (id) => limit?.invalidateSavedCut(id),
+    onRecovered: (id) => limit?.recovered(id),
     logger: context.deps.logger
   })
   limit = new StructuredAgentSessionUsageLimitContinue({
@@ -112,6 +115,7 @@ export function start(
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     unopenedRoots,
+    stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now
   })
   limit.start()
@@ -125,6 +129,16 @@ export function opened(
 ): void {
   limit?.forget(id)
   queued.onOpened(id)
+}
+
+export function closeStatus(
+  limit: () => Pick<StructuredAgentSessionUsageLimitContinue, 'evicted'>,
+  delivery: Pick<StructuredAgentSessionClientDelivery, 'closeSession'>
+): StructuredAgentSessionClientDelivery['closeSession'] {
+  return (id, options) => {
+    limit().evicted(id)
+    delivery.closeSession(id, options)
+  }
 }
 
 type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {

@@ -12,9 +12,15 @@ function accountIdFor(pty: RuntimePtyWorktreeRecord, agent: string): string | un
   return heldLaunchConfig(pty, agent)?.claudeAccountId ?? getClaudeAccountChoiceForPty(pty.ptyId)
 }
 
-export function resumeLaunch(pty: RuntimePtyWorktreeRecord, agent: string) {
-  const claudeAccountId = accountIdFor(pty, agent)
+export function resumeRequest<S extends { agent: string }, P>(
+  pty: RuntimePtyWorktreeRecord,
+  session: S,
+  providerSession: P
+) {
+  const claudeAccountId = accountIdFor(pty, session.agent)
   return {
+    ...session,
+    providerSession,
     launchConfig: pty.launchConfig ?? undefined,
     ...(claudeAccountId ? { claudeAccountId } : {})
   }
@@ -45,13 +51,18 @@ function accountRemoved(
   )
 }
 
-export function settleLaunch<T extends ClaudeAccountLaunch>(
-  launch: T | null,
+export function settleLaunch(
   pty: RuntimePtyWorktreeRecord,
   session: { agent: string; providerSession: unknown },
-  settings: { claudeManagedAccounts?: readonly { id: string }[] } | undefined
-): T | null {
-  const fresh = launch && !session.providerSession
-  const settled = fresh ? withAccount(launch, pty, session.agent) : launch
-  return settled && !accountRemoved(pty, settled, settings) ? settled : null
+  store: { getSettings(): { claudeManagedAccounts?: readonly { id: string }[] } } | null | undefined
+) {
+  return <T extends ClaudeAccountLaunch>(launch: T | null): T | null => {
+    try {
+      const fresh = launch && !session.providerSession
+      const settled = fresh ? withAccount(launch, pty, session.agent) : launch
+      return settled && !accountRemoved(pty, settled, store?.getSettings()) ? settled : null
+    } catch {
+      return null
+    }
+  }
 }

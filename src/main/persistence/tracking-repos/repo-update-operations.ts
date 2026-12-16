@@ -119,6 +119,7 @@ export class RepoUpdatePersistenceOperations {
         | 'worktreeVisibilitySourcePreferences'
         | 'projectGroupId'
         | 'projectHostSetupMethod'
+        | 'linkedFolderProjectId'
       >
     > & {
       projectGroupOrder?: number | null
@@ -140,6 +141,10 @@ export class RepoUpdatePersistenceOperations {
     )
     if (!repo) {
       return null
+    }
+    const bound = repo.linkedFolderProjectId
+    if (bound && 'linkedFolderProjectId' in updates && updates.linkedFolderProjectId !== bound) {
+      throw new Error('This folder is already linked to another project.')
     }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
     if (updates.kind === 'folder' && !isFolderRepo(repo)) {
@@ -207,17 +212,11 @@ export class RepoUpdatePersistenceOperations {
       delete repo.issueSourcePreference
       delete sanitizedUpdates.issueSourcePreference
     }
-    if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
-      delete repo.browserProfileId
-      delete sanitizedUpdates.browserProfileId
-    }
-    if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
-      delete repo.ghAccount
-      delete sanitizedUpdates.ghAccount
-    }
-    if ('agentAccounts' in sanitizedUpdates && sanitizedUpdates.agentAccounts == null) {
-      delete repo.agentAccounts
-      delete sanitizedUpdates.agentAccounts
+    for (const key of ['browserProfileId', 'ghAccount', 'agentAccounts'] as const) {
+      if (key in sanitizedUpdates && sanitizedUpdates[key] == null) {
+        delete repo[key]
+        delete sanitizedUpdates[key]
+      }
     }
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath

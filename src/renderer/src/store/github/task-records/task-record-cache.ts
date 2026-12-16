@@ -11,7 +11,7 @@ import { structuralValuesEqual } from '../../../../../shared/collections/structu
 import { projectViewSourceScope } from '../cache/cache-identity'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { patchGitHubProjectRowContent } from '../projects/project-row-actions'
+import { patchGitHubProjectRowContent } from '../projects/project-row-content'
 import { buildProjectWorkItem } from '@/components/github-project/row-actions/project-work-item'
 import { isEmptyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 import type {

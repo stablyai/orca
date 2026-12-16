@@ -79,6 +79,7 @@ export type QueuedMessageCard = {
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
   switchesTo?: string
+  waitsForBackgroundTasks?: true
   /** Targets another agent than the chat currently runs; it never steers into a running turn. */
   targetsOtherAgent?: true
   /** This message cannot use the running agent's non-interrupting steering command. */
@@ -107,6 +108,8 @@ const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 type QueuedMessageCardSession = {
   queuePaused?: boolean
   agentWorking?: boolean
+  /** The next message selected by a live host while only background work is running. */
+  nextWhileMonitoring?: string | null
   /** The chat's current agent, used to tag cards that will switch to another agent. */
   chatAgent?: string
   /** Draw a steer on its way into the running turn as the person's message, not as a card. */
@@ -173,6 +176,7 @@ export function projectQueuedMessageCards(
           : session.queuePaused
             ? 'queue-paused'
             : 'turn'
+    const taskWait = targetsOtherAgent && session.nextWhileMonitoring === message.messageId
     const from = readAgentMessageSource(message.body.from)
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
@@ -207,6 +211,7 @@ export function projectQueuedMessageCards(
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
+      ...(hold === 'turn' && taskWait ? { waitsForBackgroundTasks: true as const } : {}),
       ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),

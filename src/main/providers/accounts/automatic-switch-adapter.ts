@@ -1,3 +1,4 @@
+import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -162,8 +163,7 @@ export type AutomaticSwitchTerminalPane = {
   cannotFollow?: boolean
 }
 
-export type AutomaticSwitchTerminalLimit = {
-  resetsAt?: number
+export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
   group?: string
   cause?: 'quota' | 'prediction-denied'
 }
@@ -174,8 +174,10 @@ export type AutomaticSwitchTerminalAdapter = {
   ptyIds?(): Iterable<string>
   sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
+  warm?(): Promise<boolean>
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
+  accountRevision?(): number
   hostAccount(): string | null
   noteOffHostLimit?(accountId: string | null, resetAt: number, now: number, group?: string): void
   isAccountSpent?(
