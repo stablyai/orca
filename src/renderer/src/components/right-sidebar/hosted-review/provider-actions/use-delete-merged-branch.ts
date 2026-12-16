@@ -72,14 +72,18 @@ export function useDeleteMergedBranch({
 }): { deletingBranch: boolean; branchDeleted: boolean; handleDeleteBranch: () => Promise<void> } {
   const confirm = useConfirmationDialog()
   const [deletingBranch, setDeletingBranch] = useState(false)
-  // Why: the Checks panel stays mounted across worktree switches, so keep the id of the worktree whose branch was deleted.
-  const [deletedWorktreeId, setDeletedWorktreeId] = useState<string | null>(null)
-  const branchDeleted = deletedWorktreeId === worktree.id
   const upstreamName = useAppStoreKey(
     'remoteStatusesByWorktree',
     (statuses) => statuses[worktree.id]?.upstreamName
   )
   const localBranch = worktree.branch.replace(/^refs\/heads\//, '')
+  // Why: the Checks panel stays mounted across worktree and branch switches, and a worktree id
+  // does not include its branch, so keep both the worktree and the branch that was deleted.
+  const [deletedBranch, setDeletedBranch] = useState<{ worktreeId: string; branch: string } | null>(
+    null
+  )
+  const branchDeleted =
+    deletedBranch?.worktreeId === worktree.id && deletedBranch.branch === localBranch
 
   const handleDeleteBranch = useCallback(async () => {
     if (deletingBranch || !localBranch) {
@@ -113,7 +117,7 @@ export function useDeleteMergedBranch({
     })
     setDeletingBranch(false)
     if (deleted) {
-      setDeletedWorktreeId(worktree.id)
+      setDeletedBranch({ worktreeId: worktree.id, branch: localBranch })
     }
   }, [baseBranch, confirm, connectionId, deletingBranch, localBranch, upstreamName, worktree])
 
