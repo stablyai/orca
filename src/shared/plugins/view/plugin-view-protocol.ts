@@ -86,9 +86,6 @@ export type PluginViewRequestBody =
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
   | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
-  /** A plugin worker's `workspace.open` of a workspace this machine runs: shown without a runtime
-   *  navigation, so an active remote environment does not swallow it. */
-  | { kind: 'open-workspace'; workspaceId: string }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -136,9 +133,3 @@ export const PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS = 5_000
 
 /** An `ifShown` capture found another tab, a closed sidebar or another view on screen. */
 export const PLUGIN_VIEW_NOT_SHOWN_CODE = 'not_shown'
-
-/** The workspace names another host, so the call must go through the runtime's navigation. */
-export const PLUGIN_VIEW_NOT_LOCAL_CODE = 'not_local'
-
-/** Another Orca window owns the workspace; it was asked to show it, so this window did not. */
-export const PLUGIN_VIEW_OWNED_ELSEWHERE_CODE = 'owned_elsewhere'

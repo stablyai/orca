@@ -281,7 +281,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does, even while a remote runtime environment is active. A workspace on an SSH host, and a folder workspace, need the window that runs it.',
+      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app.',
     since: 3,
     scope: 'any-workspace',
     capability: 'workspace:write',
