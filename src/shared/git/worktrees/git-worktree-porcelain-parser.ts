@@ -4,11 +4,17 @@ import type { GitWorktreeInfo } from '../../worktree/types'
 
 const utf8Encoder = new TextEncoder()
 const utf8Decoder = new TextDecoder()
+// Synchronous encode/decode pairs only. Never retain an oversized path buffer.
+const fieldBytes = new Uint8Array(4096)
 
 /** Copy substrings >= 13 chars so V8 SlicedStrings don't pin the full `git worktree list` stdout in memory. */
 function detachPorcelainString(value: string): string {
   if (value.length < 13) {
     return value
+  }
+  if (value.length * 3 <= fieldBytes.length) {
+    const { written } = utf8Encoder.encodeInto(value, fieldBytes)
+    return utf8Decoder.decode(fieldBytes.subarray(0, written))
   }
   return utf8Decoder.decode(utf8Encoder.encode(value))
 }
@@ -86,9 +92,10 @@ function* splitLineWorktreeList(output: string): Generator<string[]> {
   const separator = /\r?\n\r?\n/g
   const text = output.trim()
   let start = 0
-  for (const match of text.matchAll(separator)) {
+  let match: RegExpExecArray | null
+  while ((match = separator.exec(text)) !== null) {
     yield text.slice(start, match.index).trim().split(/\r?\n/)
-    start = match.index + match[0].length
+    start = separator.lastIndex
   }
   yield text.slice(start).trim().split(/\r?\n/)
 }
