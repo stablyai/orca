@@ -30,6 +30,7 @@ import type {
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
@@ -52,6 +53,8 @@ export type StructuredAgentSessionConversationOpenDeps = {
 export type StructuredAgentSessionGoneRun = {
   record: AgentSessionConversationView
   journal: AgentSessionJournal
+  /** Present when the host admits a running root for gone-run catch-up. */
+  runningItem?: AgentJournalRenderItem
   logger: StructuredAgentSessionHostDeps['logger']
   assertCurrent?: () => void
   /** Aborted when the chat closes or the host stops. */
@@ -220,14 +223,26 @@ async function settleGoneGeneration(
   /** Only where no agent of this app writes the chat. */
   options: { readHistory: boolean; skipStaleOnIncomplete?: boolean } = { readHistory: false }
 ): Promise<boolean> {
-  if (options.readHistory) {
-    const incomplete = await catchUpGoneRun(deps, record, journal)
-    if (incomplete && options.skipStaleOnIncomplete) {
-      return true
-    }
-  }
   try {
-    await repairRunningUsageLimitTurn(journal, record.currentFence)
+    let running = await journal.reads.runningTurn({ root: true })
+    const adapter = options.readHistory
+      ? deps.agents?.registration(record.provider)?.adapter
+      : undefined
+    if (adapter?.catchUpGoneRun && running && isRootAgentJournalItem(running.item)) {
+      const incomplete = await catchUpGoneRun(adapter.catchUpGoneRun.bind(adapter), {
+        record,
+        journal,
+        runningItem: running.item,
+        logger: deps.logger
+      })
+      if (incomplete && options.skipStaleOnIncomplete) {
+        return true
+      }
+      running = await journal.reads.runningTurn({ root: true })
+    }
+    if (running) {
+      await repairRunningUsageLimitTurn(journal, record.currentFence, running)
+    }
     await settleStaleStructuredAgentSessionState({
       journal,
       sessionId: record.sessionId,
@@ -251,31 +266,20 @@ async function settleGoneGeneration(
 
 /** A turn the gone run left running may have finished in the agent's own history; read that first. */
 async function catchUpGoneRun(
-  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
-  record: AgentSessionConversationView,
-  journal: AgentSessionJournal
+  catchUp: (input: StructuredAgentSessionGoneRun) => Promise<'incomplete' | void>,
+  input: StructuredAgentSessionGoneRun
 ): Promise<boolean> {
-  const adapter = deps.agents?.registration(record.provider)?.adapter
-  if (!adapter?.catchUpGoneRun) {
-    return false
-  }
   try {
-    const running = await journal.reads.runningTurn()
-    if (running && isRootAgentJournalItem(running.item)) {
-      return (
-        (await adapter.catchUpGoneRun({ record, journal, logger: deps.logger })) === 'incomplete'
-      )
-    }
+    return (await catchUp(input)) === 'incomplete'
   } catch (error) {
     // Settlement goes on as it would without the history.
-    deps.logger.warn("reading a gone agent's history on open failed", {
+    input.logger.warn("reading a gone agent's history on open failed", {
       scope: 'open-gone-run-history',
-      sessionId: record.sessionId,
+      sessionId: input.record.sessionId,
       error
     })
     return true
   }
-  return false
 }
 
 export function attachParamsForRecord(

@@ -1,3 +1,4 @@
+import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -290,9 +291,11 @@ export async function openCodexStructuredSession(
     ...(deps.logger ? { logger: deps.logger } : {})
   })
   session.skillReport.refresh()
+  const suffix = extractCodexDatedPlainRolloutSuffix(opened.thread?.path, opened.threadId)
   return {
     link: codexProviderHandleLink({
       threadId: opened.threadId,
+      ...(suffix ? { codexRolloutSuffix: suffix } : {}),
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
         : { resumed: launch.resumeThreadId !== null }),
