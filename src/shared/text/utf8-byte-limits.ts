@@ -125,6 +125,13 @@ export function clampUtf8TextPrefix(text: string, maxBytes: number): string {
 
 export function getUtf8ChunkEndIndex(text: string, startIndex: number, maxBytes: number): number {
   let bytes = 0
+  if (Number.isSafeInteger(startIndex) && startIndex >= 0 && startIndex < text.length &&
+      Number.isSafeInteger(maxBytes) && maxBytes >= 128 && maxBytes <= MAX_UTF8_SCRATCH_BYTES) {
+    if ((text.length - startIndex) * 3 <= maxBytes) return text.length
+    // One extra unit lets the encoder see pairs straddling the byte ceiling.
+    const part = text.slice(startIndex, startIndex + maxBytes + 1)
+    return startIndex + encodedPrefixLength(part, maxBytes)
+  }
   let endIndex = startIndex
   while (endIndex < text.length) {
     const codePoint = readUtf8CodePointAt(text, endIndex)
