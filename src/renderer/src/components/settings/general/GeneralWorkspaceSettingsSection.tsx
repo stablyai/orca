@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import type { GeneralSubPage } from './general-sub-pages'
 import type React from 'react'
@@ -68,7 +69,10 @@ export function GeneralWorkspaceSettingsSection({
             updateSettings={updateSettings}
             hostScope={hostScope}
           />
-          <ProjectsDirectorySetting settings={settings} updateSettings={updateSettings} />
+          {/* Why: web clients keep projectsDir in the browser only, and Browse cannot pick a folder there. */}
+          {isWebClientLocation() ? null : (
+            <ProjectsDirectorySetting settings={settings} updateSettings={updateSettings} />
+          )}
           <SearchableSetting
             id={GENERAL_SETTING_ANCHORS.nesting}
             title={t('settings.general.folder.perProject', 'Folder per project')}
