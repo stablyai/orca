@@ -7,7 +7,8 @@ import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/esca
 import type { AcpContextReport } from './acp-context-report-dialect'
 
 const HEADER = /^Context window: (\d+) tokens \((\d+)% used\)$/u
-const ROW = /^ {2}(\S.*?) +\[[█░]+\] +\d+% +(\d+) tokens$/u
+// The bar's filled and empty blocks, escaped: the server bundle is ASCII only.
+const ROW = /^ {2}(\S.*?) +\[[\u2588\u2591]+\] +\d+% +(\d+) tokens$/u
 // Savings estimates after the bars, not part of the window: `Snapcompact: …` or `Snapcompact (…):`.
 const TRAILER = /^Snapcompact\b/u
 // Rows for space not in use, under the names Claude's report gives them.
