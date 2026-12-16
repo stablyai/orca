@@ -13,7 +13,9 @@ import {
 } from '../../../shared/plugins/view/plugin-editor-shot-acts'
 import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
 import {
+  captureEditorGuestPng,
   capturePluginPanelPng,
+  requireVerifiedCapture,
   settlePluginFrameGuest,
   withPaintingWhileHidden
 } from './plugin-view-capture'
@@ -114,15 +116,17 @@ export async function shootPluginEditor(
     deps.windowShown()
   )
   const { cursor } = deps.logsSince(pluginKey)
-  // Why a copy: acts are real input, and a shot must never change the author's file.
-  const scratchDir =
-    acts && !params.inPlace
-      ? await mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-'))
-      : null
-  const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
   const captureId = randomUUID()
   return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
+    // Why a copy: acts are real input, and a shot must never change the author's file.
+    const scratchDir =
+      acts && !params.inPlace
+        ? await mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-'))
+        : null
+    const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
     let wokeGuest: WebContents | undefined
+    let shot: PluginEditorShotResult
+    let ended: PluginViewReply | null = null
     try {
       if (scratchDir) {
         await copyFile(filePath, shotPath)
@@ -169,11 +173,21 @@ export async function shootPluginEditor(
                 : each.id === drawn.guestContentsId
             )
         : undefined
+      if (drawn.guestUrl && !guest) {
+        throw new PluginCliError('invalid_argument', 'The editor frame is no longer available.', {
+          reason: 'capture_changed',
+          nextSteps: ['Keep the editor open and in place, then retry.']
+        })
+      }
       if (guest?.getBackgroundThrottling()) {
         guest.setBackgroundThrottling(false)
         wokeGuest = guest
       }
-      await settlePluginFrameGuest(guest)
+      // A hidden host can still show the previous dock position when painting an iframe.
+      if (!guest) {
+        contents.invalidate()
+      }
+      await settlePluginFrameGuest(guest ?? contents)
       if (acts) {
         await runEditorActs(
           acts,
@@ -183,18 +197,14 @@ export async function shootPluginEditor(
           guest && { host: contents, contents: guest }
         )
       }
-      const image = await capturePluginPanelPng(
-        contents,
-        drawn.rect,
-        guest && drawn.guestRect
-          ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
-          : undefined
-      )
+      const image = guest
+        ? await captureEditorGuestPng(guest, drawn.rect, contents.getZoomFactor())
+        : await capturePluginPanelPng(contents, drawn.rect)
       const logged = deps
         .logsSince(pluginKey, cursor)
         .lines.filter((line) => line.level === 'error')
         .map((line) => line.line)
-      return {
+      shot = {
         pluginKey,
         editorId: editor.editorId,
         title: editor.title,
@@ -216,7 +226,7 @@ export async function shootPluginEditor(
         wokeGuest.setBackgroundThrottling(true)
       }
       // Puts back the theme and the editor's size, and closes what the shot opened.
-      await requestPluginViewFromRenderer(
+      ended = await requestPluginViewFromRenderer(
         contents,
         { kind: 'end-capture', captureId },
         OPEN_TIMEOUT_MS
@@ -225,5 +235,7 @@ export async function shootPluginEditor(
         await rm(scratchDir, { recursive: true, force: true })
       }
     }
+    requireVerifiedCapture(ended, 'editor', params.inPlace ? shot.acted : undefined)
+    return shot
   })
 }

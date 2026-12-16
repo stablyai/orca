@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { parsePluginDeclarativeTree } from '../../../../../shared/plugins/declarative/plugin-declarative-tree'
 import type {
   PluginViewReply,
@@ -6,8 +7,9 @@ import type {
 import { useAppStore } from '@/store'
 import { usePluginShotReplayStore } from '@/store/plugins/capture/plugin-shot-replay'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
+import { resolveRightSidebarSize } from '../../../../../shared/ui-chrome/sidebar-size'
 import {
-  clampRightSidebarPanelWidth,
+  selectRightSidebarActivityBarWidth,
   selectRightSidebarOccupiedWidth
 } from '../../right-sidebar/layout/right-sidebar-width'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
@@ -41,11 +43,29 @@ export function measurePluginShotReplay(): {
 /** What the right sidebar draws its panel at now, so a replay matches the person's own width. */
 function currentPanelWidth(): number {
   const state = useAppStore.getState()
-  return clampRightSidebarPanelWidth(
-    state.rightSidebarWidth,
-    window.innerWidth,
-    selectRightSidebarOccupiedWidth(state)
-  )
+  if (state.rightSidebarPosition === 'bottom') {
+    const panel = document.querySelector(
+      '[data-right-sidebar-open] [data-right-sidebar-panel-card]'
+    )
+    if (panel) {
+      return panel.getBoundingClientRect().width
+    }
+    // The workspace spans the same grid column, including when the sidebar has never mounted.
+    const workspace = document.querySelector('[data-workspace-shell-content]')
+    if (workspace) {
+      return Math.max(
+        0,
+        workspace.getBoundingClientRect().width - selectRightSidebarActivityBarWidth(state)
+      )
+    }
+    return Math.max(0, window.innerWidth - selectRightSidebarOccupiedWidth(state))
+  }
+  return resolveRightSidebarSize({
+    position: 'right',
+    savedSize: state.rightSidebarWidth,
+    viewportSize: window.innerWidth,
+    occupiedWidth: selectRightSidebarOccupiedWidth(state)
+  }).size
 }
 
 async function waitForSurface(timeoutMs: number): Promise<boolean> {
@@ -73,8 +93,14 @@ export async function replayPluginPanel(
     return fail(requestId, 'invalid_tree', parsed.error)
   }
   const wantDark = replay.colorScheme === undefined ? null : replay.colorScheme === 'dark'
-  // panelWidth null: the person's right sidebar keeps its own width.
-  usePluginViewCaptureStore.getState().begin({ panelWidth: null, dark: wantDark })
+  const capture = usePluginViewCaptureStore.getState()
+  const begin = (): void => capture.begin({ panelWidth: null, dark: wantDark })
+  if (replay.width === undefined && capture.panelWidth !== null) {
+    // Commit the saved dock before measuring the card temporarily moved by a live shot.
+    flushSync(begin)
+  } else {
+    begin()
+  }
   const width = Math.min(replay.width ?? currentPanelWidth(), window.innerWidth)
   replays += 1
   usePluginShotReplayStore.getState().show({ tree: parsed.tree, width, id: replays })

@@ -52,11 +52,15 @@ export async function nextPaintedFrames(): Promise<void> {
   await nextFrame()
 }
 
+export function panelSurface(tabKey: string): Element | null {
+  return document.querySelector(`[data-plugin-panel-surface="${CSS.escape(tabKey)}"]`)
+}
+
 /** The panel's rect in CSS pixels, or null when it is not laid out. */
 export function measurePluginPanelSurface(
   tabKey: string
 ): { x: number; y: number; width: number; height: number } | null {
-  const surface = document.querySelector(`[data-plugin-panel-surface="${CSS.escape(tabKey)}"]`)
+  const surface = panelSurface(tabKey)
   if (!surface) {
     return null
   }
@@ -68,7 +72,7 @@ export function measurePluginPanelSurface(
 export function measurePluginPanelGuest(
   tabKey: string
 ): { x: number; y: number; width: number; height: number } | null {
-  const surface = document.querySelector(`[data-plugin-panel-surface="${CSS.escape(tabKey)}"]`)
+  const surface = panelSurface(tabKey)
   const guest = surface?.querySelector('webview')
   if (!guest) {
     return null

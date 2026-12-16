@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 type UseSidebarResizeOptions<T extends HTMLElement> = {
   isOpen: boolean
@@ -32,12 +32,12 @@ export function clampSidebarResizeWidth(width: number, minWidth: number, maxWidt
   return Math.min(maxWidth, Math.max(minWidth, width))
 }
 
-export function getRenderedSidebarWidthCssValue(
+export function getRenderedSidebarSizeCssValue(
   isOpen: boolean,
-  width: number,
-  renderedExtraWidth: number
+  size: number,
+  extraSize: number
 ): string {
-  return isOpen ? `${width + renderedExtraWidth}px` : '0px'
+  return isOpen ? `${size + extraSize}px` : '0px'
 }
 
 export function getNextSidebarResizeWidth({
@@ -110,10 +110,30 @@ export function useSidebarResize<T extends HTMLElement>({
         return
       }
       // Keep live drag width out of React props so unrelated renders cannot reset it to the persisted width.
-      container.style.width = getRenderedSidebarWidthCssValue(isOpen, nextWidth, renderedExtraWidth)
+      container.style.width = getRenderedSidebarSizeCssValue(isOpen, nextWidth, renderedExtraWidth)
     },
     [applyRenderedSize, isOpen, renderedExtraWidth]
   )
+
+  const releaseDrag = useCallback(() => {
+    if (!dragRef.current) {
+      return
+    }
+
+    dragRef.current.abort()
+    dragRef.current = null
+    setIsResizing(false)
+
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+
+    resetDocumentStyles()
+  }, [resetDocumentStyles])
+
+  // A draft in one axis must never reach the other axis's setter on mouseup.
+  useLayoutEffect(() => releaseDrag, [axis, releaseDrag])
 
   useLayoutEffect(() => {
     if (dragRef.current) {
@@ -129,17 +149,7 @@ export function useSidebarResize<T extends HTMLElement>({
     if (!dragRef.current) {
       return
     }
-
-    dragRef.current.abort()
-    dragRef.current = null
-    setIsResizing(false)
-
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current)
-      frameRef.current = null
-    }
-
-    resetDocumentStyles()
+    releaseDrag()
 
     // A press without movement (or a double-click) must not save the measured start size.
     const moved = draftWidthRef.current !== startWidthRef.current
@@ -152,15 +162,7 @@ export function useSidebarResize<T extends HTMLElement>({
     if (finalWidth !== width) {
       setWidth(finalWidth)
     }
-  }, [
-    applyRenderedWidth,
-    maxWidth,
-    onDraftWidthChange,
-    onResizeEnd,
-    resetDocumentStyles,
-    setWidth,
-    width
-  ])
+  }, [applyRenderedWidth, maxWidth, onDraftWidthChange, onResizeEnd, releaseDrag, setWidth, width])
 
   const handleMouseMove = useCallback(
     (event: MouseEvent) => {
@@ -199,21 +201,6 @@ export function useSidebarResize<T extends HTMLElement>({
   useLayoutEffect(() => {
     dragHandlersRef.current = { move: handleMouseMove, stop: stopResize }
   })
-
-  useEffect(() => {
-    return () => {
-      if (!dragRef.current) {
-        return
-      }
-      dragRef.current.abort()
-      dragRef.current = null
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = null
-      }
-      resetDocumentStyles()
-    }
-  }, [resetDocumentStyles])
 
   const onResizeStart = useCallback(
     (event: React.MouseEvent) => {

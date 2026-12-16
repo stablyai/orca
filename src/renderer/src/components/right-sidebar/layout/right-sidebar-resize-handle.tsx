@@ -1,62 +1,66 @@
 // The right sidebar's resize edge: a pointer drag, or keyboard resizing as a separator. Arrow moves 16px,
-// Shift+Arrow 64px, Home and End go to the narrowest and widest. The sidebar sits on the right, so Left widens it.
+// Shift+Arrow 64px, Home and End go to the minimum and maximum size.
 import { useCallback } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { PanelDragHandleBand } from '../../pane-resize/PaneSplitResizeHandle'
-import { RIGHT_SIDEBAR_MIN_WIDTH } from './right-sidebar-width'
 
 const KEY_STEP_PX = 16
 const KEY_BIG_STEP_PX = 64
 
-/** The width a key on the sidebar's resize handle asks for, or null when the key doesn't resize. */
-function rightSidebarKeyboardWidth(
+/** The size a key on the sidebar's resize handle asks for, or null when the key doesn't resize. */
+function rightSidebarKeyboardSize(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey'>,
-  width: number,
-  minWidth: number,
-  maxWidth: number
+  size: number,
+  minSize: number,
+  maxSize: number,
+  bottom: boolean
 ): number | null {
   const step = event.shiftKey ? KEY_BIG_STEP_PX : KEY_STEP_PX
   const target =
-    event.key === 'ArrowLeft'
-      ? width + step
-      : event.key === 'ArrowRight'
-        ? width - step
+    event.key === (bottom ? 'ArrowUp' : 'ArrowLeft')
+      ? size + step
+      : event.key === (bottom ? 'ArrowDown' : 'ArrowRight')
+        ? size - step
         : event.key === 'Home'
-          ? minWidth
+          ? minSize
           : event.key === 'End'
-            ? maxWidth
+            ? maxSize
             : null
-  return target === null ? null : Math.min(maxWidth, Math.max(minWidth, target))
+  return target === null ? null : Math.min(maxSize, Math.max(minSize, target))
 }
 
-/** A pointer drag's draft-width callback that keeps the handle's read-out current; the store commits on release. */
-export function useWidthReadout(
+/** A pointer drag's draft-size callback that keeps the handle's read-out current; the store commits on release. */
+export function useSizeReadout(
   handleRef: React.RefObject<HTMLDivElement | null>
-): (width: number) => void {
+): (size: number) => void {
   return useCallback(
-    (width: number) => {
-      handleRef.current?.setAttribute('aria-valuenow', String(Math.round(width)))
-      handleRef.current?.setAttribute('aria-valuetext', `${Math.round(width)}px`)
+    (size: number) => {
+      handleRef.current?.setAttribute('aria-valuenow', String(Math.round(size)))
+      handleRef.current?.setAttribute('aria-valuetext', `${Math.round(size)}px`)
     },
     [handleRef]
   )
 }
 
 export function RightSidebarResizeHandle({
+  bottom,
   handleRef,
   isResizing,
-  width,
-  maxWidth,
+  size,
+  minSize,
+  maxSize,
   onResizeStart,
-  onWidthChange
+  onSizeChange
 }: {
   handleRef: React.RefObject<HTMLDivElement | null>
+  bottom: boolean
   isResizing: boolean
-  width: number
-  maxWidth: number
+  size: number
+  minSize: number
+  maxSize: number
   onResizeStart: (event: React.MouseEvent) => void
-  onWidthChange: (width: number) => void
+  onSizeChange: (size: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -64,17 +68,20 @@ export function RightSidebarResizeHandle({
       ref={handleRef}
       className={cn(
         // Why no-drag: the handle's top runs through the titlebar's drag region, which would take the press.
-        'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize [-webkit-app-region:no-drag]',
+        'panel-drag-handle absolute top-0 left-0 z-20 [-webkit-app-region:no-drag]',
+        bottom
+          ? 'is-horizontal w-full h-1 cursor-row-resize'
+          : 'is-vertical is-edge-left h-full w-1 cursor-col-resize',
         isResizing && 'is-dragging'
       )}
       role="separator"
       tabIndex={0}
-      aria-orientation="vertical"
+      aria-orientation={bottom ? 'horizontal' : 'vertical'}
       aria-label={t('components.paneResize.resizeSidebar', 'Resize sidebar')}
-      aria-valuemin={RIGHT_SIDEBAR_MIN_WIDTH}
-      aria-valuemax={Math.round(maxWidth)}
-      aria-valuenow={Math.round(width)}
-      aria-valuetext={`${Math.round(width)}px`}
+      aria-valuemin={minSize}
+      aria-valuemax={Math.round(maxSize)}
+      aria-valuenow={Math.round(size)}
+      aria-valuetext={`${Math.round(size)}px`}
       onMouseDown={(event) => {
         if (document.activeElement === event.currentTarget) {
           event.currentTarget.blur()
@@ -82,18 +89,18 @@ export function RightSidebarResizeHandle({
         onResizeStart(event)
       }}
       onKeyDown={(event) => {
-        // Modified arrows belong to app and OS shortcuts; a pointer drag in progress owns the width.
+        // Modified arrows belong to app and OS shortcuts; a pointer drag in progress owns the size.
         if (isResizing || event.metaKey || event.ctrlKey || event.altKey) {
           return
         }
-        const next = rightSidebarKeyboardWidth(event, width, RIGHT_SIDEBAR_MIN_WIDTH, maxWidth)
+        const next = rightSidebarKeyboardSize(event, size, minSize, maxSize, bottom)
         if (next === null) {
           return
         }
         event.preventDefault()
         event.stopPropagation()
-        if (next !== width) {
-          onWidthChange(next)
+        if (next !== size) {
+          onSizeChange(next)
         }
       }}
     >

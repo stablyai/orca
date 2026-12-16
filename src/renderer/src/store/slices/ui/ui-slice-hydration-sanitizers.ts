@@ -19,7 +19,6 @@ import { persistedUIValuesEqual } from '../../../../../shared/collections/persis
 import '../../../../../shared/orca-profiles/constants'
 import type { UISlice } from './ui-slice-contract'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
-import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 
 export {
   sanitizeActivityBarArrangement,
@@ -83,14 +82,6 @@ export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, b
     out[worktreeId] = showDotfiles
   }
   return out
-}
-
-export function sanitizePersistedSidebarWidth(
-  width: unknown,
-  fallback: number,
-  maxWidth: number
-): number {
-  return clampSidebarWidth(width, maxWidth) ?? fallback
 }
 
 export function sanitizeWorkspaceCleanupDismissals(

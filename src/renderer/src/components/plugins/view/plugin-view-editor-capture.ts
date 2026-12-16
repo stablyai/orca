@@ -12,6 +12,7 @@ import { flushEditorFrames } from '@/components/editor/save/flush/editor-pending
 import { useAppStore } from '@/store'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
+import { trackPluginSurface } from './plugin-view-surface'
 
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -143,6 +144,7 @@ export async function captureOpenEditor(
   if (!rect) {
     return refuse(requestId, 'editor_hidden', 'The editor is not on screen.')
   }
+  trackPluginSurface(capture.captureId, () => editorFrameOf(fileId), rect)
   const dark = document.documentElement.classList.contains('dark')
   const guestUrl = load.status?.guestUrl ?? null
   const guestContentsId = guestUrl ? editorGuestContentsId(fileId) : undefined

@@ -2,6 +2,7 @@ import type { EditorGet, EditorSet } from '../editor/types/editor-set-get'
 import type {
   ActiveRightSidebarTab,
   ActivityBarPosition,
+  RightSidebarPosition,
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
@@ -15,6 +16,8 @@ export type RightSidebarState = {
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
+  rightSidebarHeight: number
+  rightSidebarPosition: RightSidebarPosition
   rightSidebarTab: ActiveRightSidebarTab
   /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
@@ -39,6 +42,8 @@ export type RightSidebarState = {
   toggleRightSidebar: () => void
   setRightSidebarOpen: (open: boolean) => void
   setRightSidebarWidth: (width: number) => void
+  setRightSidebarHeight: (height: number) => void
+  setRightSidebarPosition: (position: RightSidebarPosition) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   showRightSidebarFiles: () => void
   showRightSidebarSearch: (payload?: {
@@ -56,6 +61,8 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
+    rightSidebarHeight: 320,
+    rightSidebarPosition: 'right',
     rightSidebarTab: 'explorer',
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
@@ -75,6 +82,8 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
+    setRightSidebarHeight: (height) => set({ rightSidebarHeight: height }),
+    setRightSidebarPosition: (position) => set({ rightSidebarPosition: position }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({
         rightSidebarTab: tab,

@@ -246,6 +246,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
   }[] = [
     { key: 'rightSidebarOpen', initialValue: true, nextValue: false },
     { key: 'rightSidebarWidth', initialValue: 350, nextValue: 460 },
+    { key: 'rightSidebarHeight', initialValue: 320, nextValue: 480 },
+    { key: 'rightSidebarPosition', initialValue: 'right', nextValue: 'bottom' },
     { key: 'rightSidebarTab', initialValue: 'explorer', nextValue: 'source-control' },
     { key: 'rightSidebarExplorerView', initialValue: 'files', nextValue: 'search' },
     { key: 'activityBarPosition', initialValue: 'top', nextValue: 'side' },

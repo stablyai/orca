@@ -6,7 +6,6 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { cn } from '@/lib/class-names'
-import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DndContext, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
@@ -24,12 +23,8 @@ import {
 } from './activity-bar/activity-bar-arrangement'
 import { getActiveChecksStatus } from './checks-panel/status/active-checks-status'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import {
-  RIGHT_SIDEBAR_MIN_WIDTH,
-  selectRightSidebarActivityBarWidth
-} from './layout/right-sidebar-width'
 import { useTranslate } from '@/i18n/use-translate'
-import { RightSidebarResizeHandle, useWidthReadout } from './layout/right-sidebar-resize-handle'
+import { RightSidebarResizeHandle } from './layout/right-sidebar-resize-handle'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { RightSidebarPanelContent } from './right-sidebar-panel-content'
 import { useCancelVaultSearchFocusOnPress } from './ai-vault/use-cancel-vault-search-focus-on-press'
@@ -55,7 +50,7 @@ import {
 } from './layout/right-sidebar-titlebar-drag-regions'
 import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
-import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
+import { useRightSidebarResize } from './layout/use-right-sidebar-resize'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
 
@@ -69,19 +64,27 @@ function RightSidebarInner(): React.JSX.Element {
   const contextPlugin = useActivityBarContextPlugin()
   const [sideContextMenuOpen, setSideContextMenuOpen] = useState(false)
   useUiLanguageRevision()
-  const hasDesktopWindowChrome = shouldRenderDesktopWindowChrome({
-    platform: getRendererAppPlatform(),
-    isWebClient: isPairedWebClientWindow()
-  })
-  const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const {
+    bottom,
+    containerRef,
+    handleRef: resizeHandleRef,
+    onResizeStart,
+    handleProps
+  } = useRightSidebarResize(rightSidebarOpen)
+  const hasDesktopWindowChrome =
+    !bottom &&
+    shouldRenderDesktopWindowChrome({
+      platform: getRendererAppPlatform(),
+      isWebClient: isPairedWebClientWindow()
+    })
+  const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
   const routeFocusesVaultSearch = useAppStoreKey('rightSidebarRouteFocusesVaultSearch')
   const settingsFocusRequested = useAppStoreKey('aiVaultSearchFocusRequested')
   const lastRouteRequestId = useRef(seenVaultFocusRouteRequestId)
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
-  const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
   const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
@@ -165,24 +168,10 @@ function RightSidebarInner(): React.JSX.Element {
 
   useCancelVaultSearchFocusOnPress(focusVaultSearch, setFocusVaultSearch)
 
-  const activityBarSideWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
-  const { maxWidth, renderedWidth: renderedRightSidebarWidth } = useRightSidebarPanelWidth()
-  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
-  const announceDraftWidth = useWidthReadout(resizeHandleRef)
-  const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
-    isOpen: rightSidebarOpen,
-    width: renderedRightSidebarWidth,
-    minWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-    maxWidth,
-    deltaSign: -1,
-    renderedExtraWidth: activityBarSideWidth,
-    setWidth: setRightSidebarWidth,
-    onDraftWidthChange: announceDraftWidth
-  })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
   // The grab continues 4 px past the handle into the panel; the workspace's scrollbars sit right at the seam.
   const seamBand = useRightSidebarSeamBand({
-    enabled: rightSidebarOpen,
+    enabled: rightSidebarOpen && !bottom,
     containerRef,
     handleRef: resizeHandleRef,
     startResize: onResizeStart
@@ -200,7 +189,7 @@ function RightSidebarInner(): React.JSX.Element {
       handleRef: resizeHandleRef,
       hoverOwnerRef: gutterHoverOwnerRef
     }),
-    [containerRef]
+    [containerRef, resizeHandleRef]
   )
 
   // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
@@ -221,7 +210,7 @@ function RightSidebarInner(): React.JSX.Element {
         </div>
       ) : (
         // Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes.
-        <RightSidebarGutterResizeProvider value={gutterResize}>
+        <RightSidebarGutterResizeProvider value={bottom ? null : gutterResize}>
           <RightSidebarPanelContent
             effectiveTab={effectiveTab}
             tabTitle={tabTitle}
@@ -270,7 +259,7 @@ function RightSidebarInner(): React.JSX.Element {
           {...keepPaneFocusPressProps}
           aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
         >
-          <SidebarToggleIcon side="right" size={16} />
+          <SidebarToggleIcon side={bottom ? 'bottom' : 'right'} size={16} />
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
@@ -328,7 +317,7 @@ function RightSidebarInner(): React.JSX.Element {
     >
       <div
         ref={containerRef}
-        // main.css [data-shell-card] lets the open panel reach the window's right edge.
+        data-right-sidebar=""
         data-right-sidebar-open={rightSidebarOpen ? '' : undefined}
         className={cn(
           'relative flex-shrink-0 flex flex-row',
@@ -364,16 +353,7 @@ function RightSidebarInner(): React.JSX.Element {
           </RightSidebarPanelCard>
         </div>
 
-        {rightSidebarOpen ? (
-          <RightSidebarResizeHandle
-            handleRef={resizeHandleRef}
-            isResizing={isResizing}
-            width={renderedRightSidebarWidth}
-            maxWidth={maxWidth}
-            onResizeStart={onResizeStart}
-            onWidthChange={setRightSidebarWidth}
-          />
-        ) : null}
+        {rightSidebarOpen ? <RightSidebarResizeHandle {...handleProps} /> : null}
 
         {activityBarPosition === 'side' && (
           <ContextMenu onOpenChange={setSideContextMenuOpen}>
@@ -382,7 +362,12 @@ function RightSidebarInner(): React.JSX.Element {
               onContextMenu={contextPlugin.onContextMenu}
               onPointerDown={contextPlugin.onPointerDown}
             >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
+              <div
+                className={cn(
+                  'flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset',
+                  bottom && 'overflow-y-auto scrollbar-sleek'
+                )}
+              >
                 <TooltipProvider>
                   <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
                     {sideActivityBarIcons}

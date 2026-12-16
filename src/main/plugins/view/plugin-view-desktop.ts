@@ -17,6 +17,7 @@ import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-appr
 import {
   capturePluginPanelPng,
   type BitmapImageFactory,
+  requireVerifiedCapture,
   settlePluginFrameGuest,
   withPaintingWhileHidden
 } from './plugin-view-capture'
@@ -207,7 +208,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       const { cursor } = deps.logsSince(pluginKey)
       const captureId = randomUUID()
       return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
-        let restored: boolean | undefined
+        let ended: PluginViewReply | null = null
         const shot = await (async (): Promise<PluginShotResult | PluginShotNotShown> => {
           try {
             const reply = await requestPluginViewFromRenderer(
@@ -279,16 +280,19 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
               ...(drawn.actions ? { actions: drawn.actions } : {})
             }
           } finally {
-            const ended = await requestPluginViewFromRenderer(
+            ended = await requestPluginViewFromRenderer(
               contents,
               { kind: 'end-capture', captureId },
               OPEN_TIMEOUT_MS
             ).catch(() => null)
-            restored = ended?.ok ? ended.restored : undefined
           }
         })()
+        if (!('png' in shot)) {
+          return shot
+        }
+        const { restored } = requireVerifiedCapture(ended, 'panel')
         // After --act: whether the panel's atoms were put back once the capture ended.
-        return 'png' in shot && acts ? { ...shot, restored: restored === true } : shot
+        return acts ? { ...shot, restored: restored === true } : shot
       })
     }
   }

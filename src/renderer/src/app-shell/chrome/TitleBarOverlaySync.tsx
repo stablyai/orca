@@ -68,7 +68,7 @@ export function TitleBarOverlaySync({
     showSidebar: layout.showSidebar,
     sidebarOpen: layout.sidebarOpen,
     showRightSidebarControls: layout.showRightSidebarControls,
-    rightSidebarOpen: layout.rightSidebarOpen,
+    rightSidebarOpen: layout.rightSidebarOpen && !layout.bottomSidebar,
     workspaceChromeActive: layout.workspaceChromeActive,
     creationLayoutActive: layout.creationLayoutActive,
     cardBelowHeader,

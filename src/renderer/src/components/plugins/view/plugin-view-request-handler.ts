@@ -26,8 +26,10 @@ import {
   measurePluginPanelSurface,
   nextPaintedFrames,
   waitForColorScheme,
+  panelSurface,
   waitForPluginPanelDraw
 } from './plugin-view-panel-settle'
+import { finishPluginSurface, trackPluginSurface } from './plugin-view-surface'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
@@ -85,8 +87,16 @@ async function openPanel(
   request: Extract<PluginViewRequest, { kind: 'open-panel' }>
 ): Promise<PluginViewReply> {
   const { requestId, pluginKey, panelId, capture } = request
+  const owner = capture?.captureId ?? requestId
+  const { reserve, owns } = usePluginViewCaptureStore.getState()
+  if (capture) {
+    reserve(owner)
+  }
   // Why fetch first: a folder `dev load` just added is not in this window's list yet.
   await usePluginPanelsStore.getState().fetchPlugins()
+  if (capture && !owns(owner)) {
+    return fail(requestId, 'capture_superseded', 'This panel shot has ended.')
+  }
   const tabKey = pluginPanelTabKey(pluginKey, panelId)
   const known = usePluginPanelsStore
     .getState()
@@ -123,17 +133,18 @@ async function capturePanel(
   capture: PluginViewCapture
 ): Promise<PluginViewReply> {
   const wantDark = capture.colorScheme === undefined ? null : capture.colorScheme === 'dark'
-  usePluginViewCaptureStore.getState().begin({
-    panelWidth: capture.width ?? null,
-    dark: wantDark,
-    ...(capture.captureId === undefined ? {} : { owner: capture.captureId })
-  })
+  const owner = capture.captureId ?? requestId
+  usePluginViewCaptureStore
+    .getState()
+    .begin({ panelWidth: capture.width ?? null, dark: wantDark, owner })
   const status = await waitForPluginPanelDraw(tabKey, capture.guestRevision, capture.timeoutMs)
   if (status.value?.failure) {
     return fail(requestId, 'panel_failed', `The plugin panel ${status.value.failure}.`)
   }
   await waitForColorScheme(wantDark)
-  const prepared = await settleAndActOnPanel(tabKey, status.value?.ui, capture.acts)
+  const { owns } = usePluginViewCaptureStore.getState()
+  const isCurrent = (): boolean => owns(owner)
+  const prepared = await settleAndActOnPanel(tabKey, status.value?.ui, capture.acts, isCurrent)
   if (!prepared.ok) {
     return fail(requestId, 'act_unsupported', 'Only a drawn components panel takes --act.')
   }
@@ -142,15 +153,19 @@ async function capturePanel(
   if (rect && capture.width !== undefined && Math.round(rect.width) !== capture.width) {
     usePluginViewCaptureStore
       .getState()
-      .setPanelWidth(capture.width + (capture.width - Math.round(rect.width)))
+      .setPanelWidth(capture.width + (capture.width - Math.round(rect.width)), owner)
     // A resize relayouts the panel; let it paint before main captures.
     await nextPaintedFrames()
     await nextPaintedFrames()
     rect = measurePluginPanelSurface(tabKey)
   }
+  if (!isCurrent()) {
+    return fail(requestId, 'capture_superseded', 'Another capture replaced this panel shot.')
+  }
   if (!rect) {
     return fail(requestId, 'panel_hidden', 'The plugin panel is not on screen.')
   }
+  trackPluginSurface(owner, () => panelSurface(tabKey), rect)
   const dark = document.documentElement.classList.contains('dark')
   const guestRect = status.value?.ui === 'html' ? measurePluginPanelGuest(tabKey) : null
   return {
@@ -244,6 +259,7 @@ export async function handlePluginViewRequest(
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
       case 'end-capture': {
+        const surfaceVerified = finishPluginSurface(request.captureId)
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
         await runEditorShotCleanup(request.captureId)
@@ -251,6 +267,7 @@ export async function handlePluginViewRequest(
         return {
           requestId: request.requestId,
           ok: true,
+          ...(surfaceVerified ? { surfaceVerified } : {}),
           ...(restored === undefined ? {} : { restored })
         }
       }

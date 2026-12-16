@@ -27,7 +27,8 @@ let acted: PluginPanelActDriver | null = null
 export async function settleAndActOnPanel(
   tabKey: string,
   ui: 'components' | 'html' | undefined,
-  acts: readonly PluginShotAct[] | undefined
+  acts: readonly PluginShotAct[] | undefined,
+  isCurrent: () => boolean
 ): Promise<
   { ok: true; pendingRequests?: number; actions?: PluginShotActResult[] } | { ok: false }
 > {
@@ -36,7 +37,7 @@ export async function settleAndActOnPanel(
     return acts ? { ok: false } : { ok: true }
   }
   await settlePluginPanel(driver, PLUGIN_PANEL_SHOT_FIRST_QUIET_MS)
-  if (!acts) {
+  if (!acts || !isCurrent()) {
     return { ok: true, pendingRequests: driver.pending() }
   }
   acted = driver
@@ -45,7 +46,12 @@ export async function settleAndActOnPanel(
     driver,
     targetOf: pluginDeclarativeActTarget,
     expansionOf: pluginDeclarativeActExpansion,
-    settle: () => settlePluginPanel(driver, PLUGIN_PANEL_ACT_FIRST_DRAW_MS)
+    settle: async () => {
+      await settlePluginPanel(driver, PLUGIN_PANEL_ACT_FIRST_DRAW_MS)
+      if (!isCurrent()) {
+        throw new Error('The panel shot ended before the next action.')
+      }
+    }
   })
   return { ok: true, pendingRequests: driver.pending(), actions }
 }

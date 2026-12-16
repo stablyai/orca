@@ -1,25 +1,79 @@
 import type { NativeImage, WebContents } from 'electron'
-import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
+import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+import type {
+  PluginViewDrawnPanel,
+  PluginViewReply
+} from '../../../shared/plugins/view/plugin-view-protocol'
+
+export function requireVerifiedCapture(
+  ended: PluginViewReply | null,
+  target: 'panel' | 'editor',
+  inPlaceActions = 0
+): Extract<PluginViewReply, { ok: true }> {
+  if (!ended?.ok || !ended.surfaceVerified) {
+    if (inPlaceActions > 0) {
+      throw new PluginCliError(
+        'invalid_argument',
+        'Orca could not verify the screenshot after sending input to the original editor. Changes may already be saved.',
+        {
+          reason: 'capture_changed_after_input',
+          acted: inPlaceActions,
+          nextSteps: ['Inspect the open editor and the file on disk before repeating any actions.']
+        }
+      )
+    }
+    throw new PluginCliError(
+      'invalid_argument',
+      `Orca could not verify the ${target} stayed in place during capture.`,
+      {
+        reason: 'capture_changed',
+        nextSteps: [`Keep the ${target} open and in place, then retry.`]
+      }
+    )
+  }
+  return ended
+}
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
 export const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
 const GUEST_SETTLE_TIMEOUT_MS = 1_500
 
+type CaptureTarget = Pick<
+  WebContents,
+  'isDestroyed' | 'getBackgroundThrottling' | 'setBackgroundThrottling'
+>
+const capturingWindows = new WeakSet<CaptureTarget>()
+
 /** Runs `body` with the window's renderer (and the guest) painting even while hidden. The
  *  window itself is never shown: background throttling only gates the renderer's frames. */
 export async function withPaintingWhileHidden<T>(
-  targets: readonly WebContents[],
+  targets: readonly [host: CaptureTarget, ...guests: CaptureTarget[]],
   body: () => Promise<T>
 ): Promise<T> {
-  const restore = targets
-    .filter((contents) => !contents.isDestroyed() && contents.getBackgroundThrottling())
-    .map((contents) => {
-      contents.setBackgroundThrottling(false)
-      return contents
-    })
+  // A second shot can move a measured panel before capturePage (or a retry) reads its pixels.
+  const [host] = targets
+  if (capturingWindows.has(host)) {
+    throw new PluginCliError(
+      'invalid_argument',
+      'A plugin screenshot is already in progress in this window.',
+      {
+        reason: 'capture_in_progress',
+        nextSteps: ['Wait for the current screenshot to finish, then retry.']
+      }
+    )
+  }
+  capturingWindows.add(host)
+  const restore: CaptureTarget[] = []
   try {
+    for (const contents of targets) {
+      if (!contents.isDestroyed() && contents.getBackgroundThrottling()) {
+        contents.setBackgroundThrottling(false)
+        restore.push(contents)
+      }
+    }
     return await body()
   } finally {
+    capturingWindows.delete(host)
     for (const contents of restore) {
       if (!contents.isDestroyed()) {
         contents.setBackgroundThrottling(true)
@@ -174,6 +228,27 @@ export async function capturePluginPanelPng(
       image = guest.fromBitmap(bitmap, { width: target.width, height: target.height })
     }
   }
+  return encodeCapture(image, target)
+}
+
+/** An isolated editor fills the shot, even when its requested size exceeds the workspace. */
+export async function captureEditorGuestPng(
+  guest: WebContents,
+  rect: PluginViewDrawnPanel['rect'],
+  zoom: number
+): Promise<{ png: Buffer; width: number; height: number }> {
+  const target = pluginPanelCaptureRect(rect, zoom)
+  const image = await guest.capturePage()
+  if (image.isEmpty() || target.width < 1 || target.height < 1) {
+    throw new Error('The editor drew nothing to capture. Try again once it has loaded.')
+  }
+  return encodeCapture(atSize(image, target.width, target.height), target)
+}
+
+function encodeCapture(
+  image: NativeImage,
+  target: CaptureRect
+): { png: Buffer; width: number; height: number } {
   const png = image.toPNG()
   if (png.byteLength > PLUGIN_SHOT_MAX_PNG_BYTES) {
     throw new Error(

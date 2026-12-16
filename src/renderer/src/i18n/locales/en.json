@@ -35164,6 +35164,9 @@
     }
   },
   "activityBar": {
+    "sidebarPosition": "Right Sidebar Position",
+    "right": "Right",
+    "bottom": "Bottom",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "hide": "Hide",
