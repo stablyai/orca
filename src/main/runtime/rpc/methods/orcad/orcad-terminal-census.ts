@@ -41,7 +41,7 @@ async function withChatSessions(census: OrcadTerminalCensus): Promise<OrcadTermi
   const host = getStructuredAgentSessionHost()
   let activeChatSessions: number | null
   try {
-    activeChatSessions = (await host?.chatSessionCounts.active()) ?? 0
+    activeChatSessions = host ? await host.chatSessionCounts.active() : 0
   } catch {
     activeChatSessions = null
   }

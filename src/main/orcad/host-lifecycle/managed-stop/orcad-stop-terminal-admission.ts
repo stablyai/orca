@@ -36,6 +36,20 @@ export async function admitOrcadProviderRelaySpawn(): Promise<() => void> {
   return (await runningTerminalAdmission.admit(undefined)).release
 }
 
+/** Use the same incumbent fence for provider work, including turns on a kept child. */
+export async function withOrcadChatUpdateAdmission<T>(work: () => Promise<T>): Promise<T> {
+  const admit = orcadProviderSpawnAdmission()
+  if (!admit) {
+    return work()
+  }
+  const release = await admit()
+  try {
+    return await work()
+  } finally {
+    release()
+  }
+}
+
 export function ownsOrcadStopAdmissionFence(request: OrcadManagedStopRequest): boolean {
   return (
     request.admissionDeadline === undefined ||

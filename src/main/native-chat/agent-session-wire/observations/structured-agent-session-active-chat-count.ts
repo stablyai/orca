@@ -3,6 +3,7 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
+import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import { readHostStructuredAgentSessionWork } from './structured-agent-session-read-work'
 
 type ChatActivity = {
@@ -26,37 +27,48 @@ export function createChatSessionCounts(host: () => ChatActivity) {
 }
 
 /** Include pending delivery, but not providers retained after their work settles. */
-async function countActiveChats(host: ChatActivity): Promise<number> {
-  const active = await Promise.all(
-    host.sessions
-      .loadedSessionIds()
-      .map(async (id) => ((await hasUpdateBlockingWork(host, id)) ? id : null))
+async function countActiveChats(host: ChatActivity): Promise<number | null> {
+  const { sessions, runtimeState } = host
+  const ids = sessions.loadedSessionIds()
+  const sampledIds = new Set(ids)
+  const samples = await Promise.all(ids.map((id) => sampleChatActivity(host, id)))
+  const currentIds = sessions.loadedSessionIds()
+  // Each journal read validates its own answer. Validate all idle answers together too: an
+  // earlier chat can start while another chat's journal read has yet to finish.
+  if (
+    ids.length !== currentIds.length ||
+    currentIds.some((id) => !sampledIds.has(id)) ||
+    samples.some((sample) => !sample.active && !sample.stillIdle())
+  ) {
+    return null
+  }
+  return runtimeState.startFlights.countWith(
+    samples.filter((sample) => sample.active).map(({ id }) => id)
   )
-  return host.runtimeState.startFlights.countWith(active.filter((id) => id !== null))
 }
 
-async function hasUpdateBlockingWork(host: ChatActivity, sessionId: string): Promise<boolean> {
+async function sampleChatActivity(host: ChatActivity, id: string) {
   const { conversationDelivery, runtimeState, sessions, deps } = host
   const pending = () =>
-    conversationDelivery.hasPendingWake(sessionId) || runtimeState.executing(sessionId)
+    conversationDelivery.hasPendingWake(id) ||
+    runtimeState.executing(id) ||
+    deps.journalDatabase.isSessionActive(id) ||
+    host.clientDelivery.childWorkOpen(id)
+  const session = sessions.get(id)
+  const child = session?.child
   if (pending()) {
-    return true
+    return { id, active: true as const }
   }
-  const child = sessions.get(sessionId)?.child
+  const unchanged =
+    child && session ? unchangedStructuredAgentSessionChild(session, child) : () => !session?.child
+  const stillIdle = () => sessions.get(id) === session && unchanged() && !pending()
   if (!child) {
-    return false
+    return { id, active: false as const, stillIdle }
   }
-  const work = await readHostStructuredAgentSessionWork(
-    { store: deps.store, sessions },
-    sessionId,
-    { kind: 'child-work' }
-  )
-  return (
-    pending() ||
-    sessions.get(sessionId)?.child !== child ||
-    deps.journalDatabase.isSessionActive(sessionId) ||
-    work.activeTurn ||
-    work.actionablePrompt ||
-    host.clientDelivery.childWorkOpen(sessionId)
-  )
+  const work = await readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
+    kind: 'child-work'
+  })
+  return work.activeTurn || work.actionablePrompt || pending()
+    ? { id, active: true as const }
+    : { id, active: false as const, stillIdle }
 }
