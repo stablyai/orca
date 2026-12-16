@@ -21,27 +21,25 @@ export function codexTerminalLaunchConfig(
     command: string
     shell: AgentStartupShell
     executable: string
-    env: NodeJS.ProcessEnv
+    codexHome: string | null
   },
   { start, end }: UnwrappedAgentCommandSlice,
   workspaceId: string | null
 ): { names: string[]; checkout?: string } {
-  const { command, shell, executable, env } = launch
+  const { command, shell, executable, codexHome } = launch
   const parsed = tokenizeStartupCommand(command.slice(start, end), shell)
   if (!parsed.ok) {
     return { names: [] }
   }
   const { names, defaultProjectLayers } = codexMcpLaunchConfig(parsed.tokens)
   const cli = parsed.spans[parsed.tokens.indexOf(executable)]
-  const homeKey = process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
-  const knownHome =
-    env.CODEX_HOME === undefined
-      ? env[homeKey] === process.env[homeKey]
-      : isAbsolute(env.CODEX_HOME) && env.CODEX_HOME === env.CODEX_HOME.trim()
+  // A startup file can source an unseen CODEX_HOME. Wrappers restore only Orca-selected homes.
   if (
     !workspaceId ||
     !defaultProjectLayers ||
-    !knownHome ||
+    !codexHome ||
+    !isAbsolute(codexHome) ||
+    codexHome !== codexHome.trim() ||
     !cli ||
     CODEX_HOME_SETUP.test(command.slice(0, start + cli.start))
   ) {
