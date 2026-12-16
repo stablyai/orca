@@ -30321,7 +30321,10 @@
         "issuePermissionDenied": "この Issue を編集する権限がありません。GitLab トークンのスコープを確認してください。",
         "jobLogPermissionDenied": "このジョブのログを読む権限がありません。GitLab トークンのスコープを確認してください。",
         "jobProjectNotFound": "このジョブの GitLab プロジェクトが見つかりませんでした。",
-        "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}"
+        "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}",
+        "issueSearchUpdateRequired": "Issue を検索するには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
+        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
+        "readyForReviewUpdateRequired": "MR をレビュー準備完了にするには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
       }
     },
     "startPoint": {
@@ -35554,5 +35557,14 @@
       "hostAsleep": "{{host}} はスリープ中です。スリープを解除すると、これらの転送は再び機能します。解除するには、そのホストでターミナルを開いてください。",
       "hostNeedsUpdate": "これらの転送を機能させるには、{{machine}} で {{host}} を更新する必要があります。"
     }
+  },
+  "projectSetup": {
+    "absolutePath": "プロジェクトのパスは絶対パスである必要があります",
+    "folderAlreadyLinked": "このフォルダーはすでに別のプロジェクトにリンクされています。",
+    "folderRequired": "フォルダープロジェクトは、選択したホスト上のフォルダーにリンクする必要があります。",
+    "ambiguousSourceFolder": "ソースフォルダーを 1 つに特定できません。プロジェクトをもう一度選択してください。",
+    "destinationLinkUnconfirmed": "移動先ホストでフォルダーのリンクを確認できませんでした。",
+    "sourceLinkUnconfirmed": "移動先は追加されましたが、ソース側のリンクを確認できませんでした。ソースに再接続して、このセットアップをやり直してください。",
+    "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
   }
 }

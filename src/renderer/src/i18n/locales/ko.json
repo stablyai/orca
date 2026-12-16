@@ -30362,7 +30362,10 @@
         "issuePermissionDenied": "이 이슈를 편집할 권한이 없습니다. GitLab 토큰 범위를 확인하세요.",
         "jobLogPermissionDenied": "이 작업의 로그를 읽을 권한이 없습니다. GitLab 토큰 범위를 확인하세요.",
         "jobProjectNotFound": "이 작업의 GitLab 프로젝트를 찾을 수 없습니다.",
-        "jobLogFailed": "작업 로그를 불러오지 못했습니다: {{detail}}"
+        "jobLogFailed": "작업 로그를 불러오지 못했습니다: {{detail}}",
+        "issueSearchUpdateRequired": "이슈를 검색하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요.",
+        "mrInvolvementUpdateRequired": "내가 참여한 MR로 필터링하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요.",
+        "readyForReviewUpdateRequired": "MR을 검토 준비 완료로 표시하려면 더 새로운 Orca 서버가 필요합니다. 서버를 업데이트한 뒤 다시 시도하세요."
       }
     },
     "startPoint": {
@@ -35605,5 +35608,14 @@
   "rightSidebar": {
     "loadingNamedPanel": "{{panel}} 로드 중…",
     "loadingPanel": "패널 로드 중…"
+  },
+  "projectSetup": {
+    "absolutePath": "프로젝트 경로는 절대 경로여야 합니다",
+    "folderAlreadyLinked": "이 폴더는 이미 다른 프로젝트에 연결되어 있습니다.",
+    "folderRequired": "폴더 프로젝트는 선택한 호스트의 폴더에 연결해야 합니다.",
+    "ambiguousSourceFolder": "원본 폴더를 하나로 특정할 수 없습니다. 프로젝트를 다시 선택하세요.",
+    "destinationLinkUnconfirmed": "대상 호스트에서 폴더 연결을 확인하지 못했습니다.",
+    "sourceLinkUnconfirmed": "대상은 추가되었지만 원본 연결을 확인하지 못했습니다. 원본에 다시 연결한 뒤 이 설정을 다시 시도하세요.",
+    "folderLinkUpdateRequired": "폴더 프로젝트를 연결하려면 이 호스트의 Orca를 업데이트하세요."
   }
 }
