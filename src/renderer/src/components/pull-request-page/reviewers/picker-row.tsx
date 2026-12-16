@@ -13,6 +13,7 @@ export function ReviewerPickerRow({
   selected,
   activeIndex,
   disabled,
+  locked,
   onHover,
   onRequest
 }: {
@@ -23,6 +24,8 @@ export function ReviewerPickerRow({
   selected: boolean
   activeIndex: number
   disabled: boolean
+  /** Already reviewed: stays checked and can't be removed. */
+  locked?: boolean
   onHover: (index: number) => void
   onRequest: (reviewer: GitHubAssignableUser) => void
 }): React.JSX.Element {
@@ -33,13 +36,17 @@ export function ReviewerPickerRow({
       type="button"
       disabled={disabled}
       aria-label={
-        selected
-          ? t('auto.components.PullRequestPage.36b514a457', 'Unrequest reviewer {{value0}}', {
+        locked
+          ? t('pullRequestSidebar.reviewerLocked', '{{value0}} already reviewed', {
               value0: reviewer.login
             })
-          : t('auto.components.PullRequestPage.41d275d3ec', 'Request reviewer {{value0}}', {
-              value0: reviewer.login
-            })
+          : selected
+            ? t('auto.components.PullRequestPage.36b514a457', 'Unrequest reviewer {{value0}}', {
+                value0: reviewer.login
+              })
+            : t('auto.components.PullRequestPage.41d275d3ec', 'Request reviewer {{value0}}', {
+                value0: reviewer.login
+              })
       }
       aria-pressed={selected}
       className={cn(

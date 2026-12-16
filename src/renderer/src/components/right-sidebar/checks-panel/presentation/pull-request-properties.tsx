@@ -208,7 +208,14 @@ function reviewersRow(p: Props): React.JSX.Element | null {
       onReloadAccess={p.onReloadAccess}
     />
   ) : (
-    <ReviewersPropertyRow {...base} repo={model.repo} />
+    <ReviewersPropertyRow
+      {...base}
+      repo={model.repo}
+      // Without details (GitLab) the access read is what is loading or failing.
+      detailsLoading={p.detailsLoading || (!p.details && p.accessLoading)}
+      detailsError={p.detailsError ?? (!p.details && p.accessError ? 'error' : null)}
+      onRetry={p.details ? p.onReloadDetails : p.onReloadAccess}
+    />
   )
 }
 

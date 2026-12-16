@@ -41,6 +41,8 @@ export function applyReviewerChanges(
  */
 export class PullRequestReviewerEdits {
   private pending: ReviewerChange[] = []
+  // Written changes stay shown until a fresh snapshot (rebase) includes them.
+  private settled: ReviewerChange[] = []
   private running = false
   private disposed = false
 
@@ -48,23 +50,37 @@ export class PullRequestReviewerEdits {
     private deps: {
       write: (change: ReviewerChange) => Promise<void>
       /** Hands over the pending changes, so the owner keeps them in React state. */
-      onChange: (changes: ReviewerChange[]) => void
+      onChange: (state: { changes: ReviewerChange[]; busy: boolean }) => void
       onSettled: () => void
       onFailed: (retry: () => void, failure: { message: string | null; errorCode?: string }) => void
+      /** Current access; a Retry offered earlier does nothing once the change is no longer allowed. */
+      canRetry?: (change: ReviewerChange) => boolean
     }
   ) {}
 
-  setHandlers(handlers: Pick<typeof this.deps, 'onSettled' | 'onFailed'>): void {
+  setHandlers(handlers: Pick<typeof this.deps, 'onSettled' | 'onFailed' | 'canRetry'>): void {
     this.deps = { ...this.deps, ...handlers }
   }
 
-  /** Queued and in-flight changes, as a new array the owner can keep in React state. */
+  /** Written, queued and in-flight changes, as a new array the owner can keep in React state. */
   changes(): ReviewerChange[] {
-    return [...this.pending]
+    return [...this.settled, ...this.pending]
   }
 
   view(confirmed: readonly HostedReviewReviewer[]): HostedReviewReviewer[] {
-    return applyReviewerChanges(confirmed, this.pending)
+    return applyReviewerChanges(confirmed, this.changes())
+  }
+
+  /** A fresh snapshot arrived; it already reflects every written change. */
+  rebase(): void {
+    if (this.settled.length) {
+      this.settled = []
+      this.notify()
+    }
+  }
+
+  private notify(): void {
+    this.deps.onChange({ changes: this.changes(), busy: this.pending.length > 0 })
   }
 
   toggle(reviewer: HostedReviewReviewer, shown: readonly HostedReviewReviewer[]): void {
@@ -78,7 +94,7 @@ export class PullRequestReviewerEdits {
       return
     }
     this.pending.push({ key, on: !current?.requested, reviewer })
-    this.deps.onChange(this.changes())
+    this.notify()
     void this.drain()
   }
 
@@ -89,8 +105,10 @@ export class PullRequestReviewerEdits {
     this.running = true
     while (this.pending.length) {
       const change = this.pending[0]
+      let written = false
       try {
         await this.deps.write(change)
+        written = true
       } catch (error) {
         if (!this.disposed) {
           this.deps.onFailed(() => this.retry(change), {
@@ -105,8 +123,11 @@ export class PullRequestReviewerEdits {
         }
       }
       this.pending.shift()
+      if (written) {
+        this.settled.push(change)
+      }
       if (!this.disposed) {
-        this.deps.onChange(this.changes())
+        this.notify()
       }
     }
     this.running = false
@@ -116,16 +137,16 @@ export class PullRequestReviewerEdits {
   }
 
   private retry(change: ReviewerChange): void {
-    if (this.disposed || this.pending.some((c) => c.key === change.key)) {
+    if (
+      this.disposed ||
+      this.pending.some((c) => c.key === change.key) ||
+      this.deps.canRetry?.(change) === false
+    ) {
       return
     }
     this.pending.push(change)
-    this.deps.onChange(this.changes())
+    this.notify()
     void this.drain()
-  }
-
-  isBusy(): boolean {
-    return this.running
   }
 
   mount(): void {

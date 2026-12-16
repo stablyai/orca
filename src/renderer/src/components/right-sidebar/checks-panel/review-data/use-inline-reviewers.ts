@@ -21,6 +21,7 @@ import type {
 import {
   applyReviewerChanges,
   PullRequestReviewerEdits,
+  reviewerKey,
   type ReviewerChange
 } from './pull-request-reviewer-edits'
 import { callSidebarGitHub } from './use-pull-request-sidebar-details'
@@ -102,21 +103,29 @@ export function useInlineReviewers(args: {
   repo: Repo
   target: Target
   confirmed: HostedReviewReviewer[]
+  /** The snapshot as read; a new one means written changes are now part of it. */
+  snapshot: HostedReviewReviewer[]
+  canEdit: boolean
+  allowsMultiple: boolean
   /** Re-read the snapshot: after every settled batch and after a failure whose outcome is unknown. */
   onReload: () => void
 }) {
   const t = useTranslate()
   // Pending changes live in state: a view read off the mutable owner could be memoized stale.
-  const [changes, setChanges] = useState<ReviewerChange[]>([])
+  const [editState, setEditState] = useState<{ changes: ReviewerChange[]; busy: boolean }>({
+    changes: [],
+    busy: false
+  })
   const [edits] = useState(
     () =>
       new PullRequestReviewerEdits({
         write: writeReviewer(args.repo, args.target),
-        onChange: setChanges,
+        onChange: setEditState,
         onSettled: () => {},
         onFailed: () => {}
       })
   )
+  const shown = applyReviewerChanges(args.confirmed, editState.changes)
   const failedCopy = t('pullRequestSidebar.reviewersSaveFailed', "Couldn't update reviewers")
   useEffect(() => {
     edits.setHandlers({
@@ -131,9 +140,17 @@ export function useInlineReviewers(args: {
           }),
           retry
         )
-      }
+      },
+      canRetry: (change) =>
+        args.canEdit &&
+        (args.allowsMultiple ||
+          !change.on ||
+          !shown.some((r) => r.requested && reviewerKey(r) !== change.key))
     })
   })
+  useEffect(() => {
+    edits.rebase()
+  }, [edits, args.snapshot])
   useEffect(() => {
     edits.mount()
     return () => edits.dispose()
@@ -159,10 +176,9 @@ export function useInlineReviewers(args: {
         })
     )
   }
-  const shown = applyReviewerChanges(args.confirmed, changes)
   return {
     shown,
-    busy: changes.length > 0,
+    busy: editState.busy,
     toggle: (reviewer: HostedReviewReviewer) => edits.toggle(reviewer, shown),
     choices,
     loadChoices

@@ -85,3 +85,30 @@ it('drops a refused change, offers Retry, and ignores replies after the owner le
   expect(h.failures).toHaveLength(1)
   expect(h.settled()).toBe(1)
 })
+
+it('keeps a written change shown until a fresh snapshot includes it', async () => {
+  const h = harness()
+  h.edits.toggle(user('li', { requested: false }), [])
+  h.writes[0].resolve()
+  await h.tick()
+  expect(h.edits.view([]).map((r) => r.kind === 'user' && r.login)).toEqual(['li'])
+  h.edits.rebase()
+  expect(h.edits.view([user('li')])).toEqual([user('li')])
+  expect(h.edits.changes()).toEqual([])
+})
+
+it('drops a Retry once the change is no longer allowed', async () => {
+  const h = harness()
+  let allowed = true
+  h.edits.setHandlers({
+    onSettled: () => {},
+    onFailed: (retry) => h.failures.push(retry),
+    canRetry: () => allowed
+  })
+  h.edits.toggle(user('li', { requested: false }), [])
+  h.writes[0].reject()
+  await h.tick()
+  allowed = false
+  h.failures[0]()
+  expect(h.writes).toHaveLength(1)
+})

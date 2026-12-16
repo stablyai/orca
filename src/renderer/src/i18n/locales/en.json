@@ -35577,6 +35577,7 @@
     "labelsReadOnly": "You can't edit labels on this repository",
     "searchLabels": "Search labels",
     "reviewersSaveFailed": "Couldn't update reviewers",
-    "reviewerTeam": "Team"
+    "reviewerTeam": "Team",
+    "reviewerLocked": "{{value0}} already reviewed"
   }
 }

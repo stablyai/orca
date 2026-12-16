@@ -91,45 +91,56 @@ export function SidebarReviewerPicker({
       .map((r) => rowOf(r, teamLabel).login.toLowerCase())
   )
   const requestedCount = shown.filter((r) => r.requested).length
+  const addDisabled = !allowsMultiple && requestedCount > 0
+  const activeIndex = Math.min(active, Math.max(0, actionable.length - 1))
+  // Enter goes through the same rules as a click on the row.
   const toggle = (row: GitHubAssignableUser) => {
-    const reviewer = byLogin.get(row.login.toLowerCase())
-    if (reviewer) {
+    const key = row.login.toLowerCase()
+    const reviewer = byLogin.get(key)
+    if (reviewer && !busy && !locked.has(key) && !(addDisabled && !selected.has(key))) {
       onToggle(reviewer)
     }
   }
   return (
-    <ReviewerPickerBody
-      open
-      submitting={busy}
-      canRequestReview
-      reviewerInput={input}
-      reviewerInputRef={inputRef}
-      reviewerMetadataLoading={choices.loading && !choices.data}
-      reviewerMetadataError={choices.error}
-      hasReviewerMetadata={Boolean(choices.data) || shown.length > 0}
-      filteredReviewerCandidates={actionable}
-      suggestedReviewerRows={suggested}
-      everyoneElseReviewerRows={everyone}
-      actionableReviewerRows={actionable}
-      activeReviewerIndex={Math.min(active, Math.max(0, actionable.length - 1))}
-      selectedReviewerLogins={selected}
-      lockedLogins={locked}
-      addDisabled={!allowsMultiple && requestedCount > 0}
-      showSuggestionReason={false}
-      onOpenChange={(next) => !next && onClose()}
-      onInputChange={(value) => {
-        setInput(value)
-        setActive(0)
-      }}
-      onActiveIndexChange={setActive}
-      onEnter={() => {
-        const row = actionable[active]
-        if (row) {
-          toggle(row)
-        }
-      }}
-      onRequestReviewer={toggle}
-    />
+    <div className="flex max-h-[420px] flex-col overflow-hidden">
+      {/* With reviewers listed the body never shows its empty state, so a failed load needs a line. */}
+      {choices.error && shown.length > 0 && (
+        <div className="px-3 pt-2 text-xs text-destructive">{choices.error}</div>
+      )}
+      <ReviewerPickerBody
+        open
+        submitting={false}
+        rowsBusy={busy}
+        canRequestReview
+        reviewerInput={input}
+        reviewerInputRef={inputRef}
+        reviewerMetadataLoading={choices.loading && !choices.data}
+        reviewerMetadataError={choices.error}
+        hasReviewerMetadata={Boolean(choices.data) || shown.length > 0}
+        filteredReviewerCandidates={actionable}
+        suggestedReviewerRows={suggested}
+        everyoneElseReviewerRows={everyone}
+        actionableReviewerRows={actionable}
+        activeReviewerIndex={activeIndex}
+        selectedReviewerLogins={selected}
+        lockedLogins={locked}
+        addDisabled={addDisabled}
+        showSuggestionReason={false}
+        onOpenChange={(next) => !next && onClose()}
+        onInputChange={(value) => {
+          setInput(value)
+          setActive(0)
+        }}
+        onActiveIndexChange={setActive}
+        onEnter={() => {
+          const row = actionable[activeIndex]
+          if (row) {
+            toggle(row)
+          }
+        }}
+        onRequestReviewer={toggle}
+      />
+    </div>
   )
 }
 
@@ -157,16 +168,25 @@ export function InlineReviewersPropertyRow({
   const confirmed = reviewers.filter(
     (r) => !(r.kind === 'user' && !r.requested && r.login.toLowerCase() === authorKey)
   )
-  const inline = useInlineReviewers({ repo, target, confirmed, onReload: onReloadAccess })
+  const canEdit = canRequest && row.review.state !== 'merged'
+  const inline = useInlineReviewers({
+    repo,
+    target,
+    confirmed,
+    snapshot: reviewers,
+    canEdit,
+    allowsMultiple,
+    onReload: onReloadAccess
+  })
   return (
     <ReviewersPropertyRow
       {...row}
       repo={repo}
       inline={{
         shown: inline.shown,
-        canEdit: canRequest && row.review.state !== 'merged',
+        canEdit,
         onOpen: inline.loadChoices,
-        picker: (
+        picker: (close) => (
           <SidebarReviewerPicker
             shown={inline.shown}
             choices={inline.choices}
@@ -174,7 +194,7 @@ export function InlineReviewersPropertyRow({
             allowsMultiple={allowsMultiple}
             busy={inline.busy}
             onToggle={inline.toggle}
-            onClose={() => {}}
+            onClose={close}
           />
         )
       }}

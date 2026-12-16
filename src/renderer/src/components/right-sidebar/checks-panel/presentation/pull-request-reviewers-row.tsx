@@ -129,7 +129,9 @@ function snapshotRow(reviewer: HostedReviewReviewer): Row {
         ? 'Changes requested'
         : reviewer.state === 'COMMENTED'
           ? 'Commented'
-          : 'Requested'
+          : reviewer.state === 'DISMISSED'
+            ? 'Dismissed'
+            : 'Requested'
   return reviewer.kind === 'team'
     ? { login: reviewer.combinedSlug, avatarUrl: '', stateLabel, team: true }
     : { login: reviewer.login, avatarUrl: reviewer.avatarUrl, stateLabel }
@@ -139,7 +141,7 @@ export type InlineReviewersSource = {
   shown: HostedReviewReviewer[]
   canEdit: boolean
   onOpen: () => void
-  picker: React.ReactNode
+  picker: (close: () => void) => React.ReactNode
 }
 
 export function ReviewersPropertyRow(props: {
@@ -319,7 +321,11 @@ export function ReviewersPropertyRow(props: {
             {body}
           </span>
         </PopoverAnchor>
-        {canEdit && inline && <PopoverContent {...surfaceProps}>{inline.picker}</PopoverContent>}
+        {canEdit && inline && (
+          <PopoverContent {...surfaceProps}>
+            {inline.picker(() => setSurfaceOpen(false))}
+          </PopoverContent>
+        )}
         {canEdit && !inline && item && repo && (
           <PopoverContent {...surfaceProps}>
             <div className="p-3 text-xs">

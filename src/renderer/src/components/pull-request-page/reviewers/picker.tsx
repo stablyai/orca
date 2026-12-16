@@ -109,6 +109,8 @@ type PickerBodyProps = Omit<Parameters<typeof ReviewerPicker>[0], 'onOpenChange'
   addDisabled?: boolean
   /** The dialog's suggestions come from file history; the sidebar's are the current reviewers. */
   showSuggestionReason?: boolean
+  /** Rows wait while a write is out; the search box stays usable and keeps focus. */
+  rowsBusy?: boolean
 }
 
 /** Search plus Suggestions and Everyone else; hosted by the dialog's popover or the sidebar grid. */
@@ -130,6 +132,7 @@ export function ReviewerPickerBody({
   lockedLogins,
   addDisabled,
   showSuggestionReason = true,
+  rowsBusy = false,
   onOpenChange,
   onInputChange,
   onActiveIndexChange,
@@ -144,6 +147,7 @@ export function ReviewerPickerBody({
     const key = login.toLowerCase()
     return (
       submitting ||
+      rowsBusy ||
       !canRequestReview ||
       Boolean(lockedLogins?.has(key)) ||
       (Boolean(addDisabled) && !selectedReviewerLogins.has(key))
@@ -209,6 +213,7 @@ export function ReviewerPickerBody({
                     id={reviewerRowId(index)}
                     reviewer={reviewer}
                     suggested={showSuggestionReason}
+                    locked={Boolean(lockedLogins?.has(reviewer.login.toLowerCase()))}
                     active={actionableReviewerRows[activeReviewerIndex]?.login === reviewer.login}
                     selected={selectedReviewerLogins.has(reviewer.login.toLowerCase())}
                     activeIndex={index}
