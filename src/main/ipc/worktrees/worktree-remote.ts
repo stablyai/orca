@@ -1530,7 +1530,11 @@ async function performLocalWorktreeCreate(
                   repo.path,
                   branchName,
                   localWorktreeGitOptions,
-                  { number: selectedReview.number, pushTarget: args.pushTarget }
+                  {
+                    number: selectedReview.number,
+                    request: args,
+                    preference: repo.issueSourcePreference
+                  }
                 )
               } catch {
                 lookupFailed = true

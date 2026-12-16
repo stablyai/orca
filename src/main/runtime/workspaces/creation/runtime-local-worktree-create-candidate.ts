@@ -202,7 +202,11 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
               args.repo.path,
               branchName,
               args.localWorktreeGitOptions,
-              { number: selectedReview.number, pushTarget: args.request.pushTarget }
+              {
+                number: selectedReview.number,
+                request: args.request,
+                preference: args.repo.issueSourcePreference
+              }
             )
           } catch {}
           if (isMatchingSelectedGitHubPr(existingPR, args.request, branchName)) {

@@ -1,4 +1,7 @@
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { getWorktreeGitHubPRUrl } from '../../../../shared/worktree/github-linked-item-url'
+import { linkedPRUrlRepository } from '../pull-request-lookup-candidates'
 import {
   getGitHubApiRepositoryForRemote,
   getGitHubApiRepositoryForRemoteUrl
@@ -10,9 +13,13 @@ export async function getLocalGitHubPrForBranch(
   repoPath: string,
   branchName: string,
   gitOptions: { wslDistro?: string },
-  selected?: { number: number; pushTarget?: GitPushTarget }
+  selected?: {
+    number: number
+    request: Pick<Worktree, 'linkedWorkItem' | 'linkedItems' | 'pushTarget'>
+    preference?: IssueSourcePreference
+  }
 ): Promise<{ number: number } | null> {
-  const target = selected?.pushTarget
+  const target = selected?.request.pushTarget
   if (!selected || !target || target.remoteName === 'origin' || target.branchName !== branchName) {
     return Object.keys(gitOptions).length > 0
       ? getPRForBranch(repoPath, branchName, null, null, null, { localGitExecOptions: gitOptions })
@@ -26,13 +33,18 @@ export async function getLocalGitHubPrForBranch(
   if (!head) {
     return null
   }
+  const url = getWorktreeGitHubPRUrl(selected.request, selected.number)
+  const base = await linkedPRUrlRepository(repoPath, url, selected.number, null, gitOptions)
+  if (url && !base) {
+    return null
+  }
   const source = await getPullRequestPushTarget(
     repoPath,
     selected.number,
     null,
     gitOptions,
-    undefined,
-    head
+    selected.preference,
+    { head, base }
   )
   return source?.pushTarget.branchName === branchName ? { number: selected.number } : null
 }

@@ -51,7 +51,7 @@ export async function getPullRequestPushTarget(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   preference?: IssueSourcePreference,
-  requireOpenHead?: GitHubApiRepository
+  requireOpen?: { head: GitHubApiRepository; base?: GitHubApiRepository }
 ): Promise<PullRequestPushTarget | null> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const context = githubRepoContext(repoPath, connectionId, localGitOptions)
@@ -70,7 +70,12 @@ export async function getPullRequestPushTarget(
     try {
       let prStdout = ''
       let matchedRepository: GitHubApiRepository | null = null
+      // A selected PR number belongs only to its linked repository or the configured review remote.
+      const selectedBase = requireOpen && githubRepoIdentityKey(requireOpen.base ?? candidates[0])
       for (const candidate of candidates) {
+        if (selectedBase && githubRepoIdentityKey(candidate) !== selectedBase) {
+          continue
+        }
         try {
           const { stdout } = await ghExecFileAsync(
             ['api', `repos/${candidate.owner}/${candidate.repo}/pulls/${prNumber}`],
@@ -124,10 +129,10 @@ export async function getPullRequestPushTarget(
       }
       const headKey = githubRepoIdentityKey({ owner, repo, host: matchedRepository.host })
       if (
-        requireOpenHead &&
+        requireOpen &&
         (pr.number !== prNumber ||
           pr.state !== 'open' ||
-          githubRepoIdentityKey(requireOpenHead) !== headKey)
+          githubRepoIdentityKey(requireOpen.head) !== headKey)
       ) {
         return null
       }
