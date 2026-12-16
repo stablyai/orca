@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import { createSenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
+import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import {
   createFilesystemHandlerContext,
@@ -129,7 +130,7 @@ export function registerFilesystemHandlers(
   registerLazyIpcHandleGroup(FLOATING_DOCUMENT_CHANNELS, async (ipc) => {
     const { watchFloatingDocuments } = await import('./watchers/floating-document-watch')
     ipc.handle('fs:watchFloatingDocuments', (event, paths: string[]) => {
-      if (!event.sender.isDestroyed() && event.senderFrame === event.sender.mainFrame) {
+      if (isFullTrustRendererSender(event.sender) && event.senderFrame === event.sender.mainFrame) {
         watchFloatingDocuments(event.sender, paths, store)
       }
     })

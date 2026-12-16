@@ -1,3 +1,6 @@
+import { FILE_LOAD_RETRY_DELAYS_MS } from '../../loading/editor-panel-content-types'
+import { isFileTooLargeToReadError } from '../../../../../../shared/file-write/file-write-disk-precondition'
+import { isUncHostAccessCancelledError } from '../../../../../../shared/file-access/local-file-access'
 import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import { dirname } from '@/lib/path'
 import { isMarkdownExtension } from '../../../../../../shared/file-listing/file-document'
@@ -35,7 +38,11 @@ function localTab(file: OpenFile): boolean {
   )
 }
 
-async function reconcile(path: string, current: () => boolean, retry: () => void): Promise<void> {
+async function reconcile(
+  path: string,
+  current: () => boolean,
+  retry: (reason: 'read' | 'baseline') => void
+): Promise<void> {
   const tabs = useAppStore
     .getState()
     .openFiles.filter((file) => file.filePath === path && localTab(file))
@@ -44,8 +51,14 @@ async function reconcile(path: string, current: () => boolean, retry: () => void
   }
   const args = { filePath: path, access: editorTabFileAccess(useAppStore.getState(), tabs[0]) }
   const priorWrite = getRecentSelfWrite(path, null)
-  const result = await window.api.fs.readFile(args).catch(async () => {
+  const result = await window.api.fs.readFile(args).catch(async (error: unknown) => {
+    if (!current() || isUncHostAccessCancelledError(error) || isFileTooLargeToReadError(error)) {
+      return undefined
+    }
     if (await window.api.fs.pathExists(args).catch(() => true)) {
+      if (current()) {
+        retry('read')
+      }
       return undefined
     }
     return null
@@ -69,7 +82,7 @@ async function reconcile(path: string, current: () => boolean, retry: () => void
       continue
     }
     if (file.lastKnownDiskSignature !== before.lastKnownDiskSignature) {
-      retry()
+      retry('baseline')
       return
     }
     if (!result) {
@@ -113,35 +126,37 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
     return undefined
   }
   const reads = createEditorWatcherReloadCoalescer()
-  const pending = new Map<string, ReturnType<typeof setTimeout>>()
+  const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; attempt: number }>()
   const slots = new PrioritySemaphore(4)
   const generations = new Map<string, AbortController>()
   const dirtyReports = new Set<string>()
   let last: string[] = []
-  const queue = (paths: string[]): void => {
+  const queue = (paths: string[], attempt = 0): void => {
     for (const path of paths) {
       if (!last.includes(path)) {
         continue
       }
-      generations.get(path)?.abort()
-      generations.set(path, new AbortController())
-      if (pending.has(path)) {
+      const previous = pending.get(path)
+      if (previous?.attempt === 0) {
         continue
       }
-      pending.set(
-        path,
-        setTimeout(() => {
+      clearTimeout(previous?.timer)
+      generations.get(path)?.abort()
+      const ticket = new AbortController()
+      generations.set(path, ticket)
+      const current = (): boolean => !ticket.signal.aborted
+      const timer = setTimeout(
+        () => {
           pending.delete(path)
           reads.run(path, async () => {
-            const ticket = generations.get(path)
-            if (!ticket) {
-              return
-            }
-            const current = (): boolean => !ticket.signal.aborted
             const release = await slots.acquire(0, ticket.signal)
             try {
               if (current()) {
-                await reconcile(path, current, () => queue([path]))
+                await reconcile(path, current, (reason) => {
+                  if (reason === 'baseline' || attempt < FILE_LOAD_RETRY_DELAYS_MS.length) {
+                    queue([path], reason === 'read' ? attempt + 1 : 0)
+                  }
+                })
               }
             } finally {
               release()
@@ -150,8 +165,10 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
               }
             }
           })
-        }, WATCH_BATCH_INTERVAL_MS)
+        },
+        FILE_LOAD_RETRY_DELAYS_MS[attempt - 1] ?? WATCH_BATCH_INTERVAL_MS
       )
+      pending.set(path, { timer, attempt })
     }
   }
   const unsubscribe = onFloatingDocumentsChanged((paths) => {
@@ -209,7 +226,7 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
     for (const path of last) {
       if (!paths.includes(path)) {
         dirtyReports.delete(path)
-        clearTimeout(pending.get(path))
+        clearTimeout(pending.get(path)?.timer)
         pending.delete(path)
         generations.get(path)?.abort()
         generations.delete(path)
@@ -229,7 +246,7 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
     window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onSaved)
     unsubscribe()
     sync([])
-    for (const timer of pending.values()) {
+    for (const { timer } of pending.values()) {
       clearTimeout(timer)
     }
     generations.clear()

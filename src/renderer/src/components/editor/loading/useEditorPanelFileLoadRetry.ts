@@ -9,6 +9,7 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import { isFileTooLargeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
 import { isUncHostAccessCancelledMessage } from '../../../../../shared/file-access/local-file-access'
 import {
+  FILE_LOAD_RETRY_DELAYS_MS,
   WORKTREE_HOST_SELECTOR_NOT_FOUND_CODE,
   WORKTREE_HOST_UNRESOLVED_CODE,
   WORKTREE_HOST_UNRESOLVED_ERROR,
@@ -17,7 +18,6 @@ import {
   type FileContent
 } from './editor-panel-content-types'
 
-export const FILE_LOAD_RETRY_DELAYS_MS = [250, 1000, 2500]
 // Poll unresolved local owner state without network calls; bound the wait to two minutes, then require explicit Retry.
 export const OWNER_NOT_READY_RETRY_DELAY_MS = 750
 export const OWNER_NOT_READY_RETRY_LIMIT = 160

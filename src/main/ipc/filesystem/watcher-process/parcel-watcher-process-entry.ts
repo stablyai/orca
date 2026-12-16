@@ -121,6 +121,7 @@ function main(): void {
     delivery: WatcherProcessDeliveryOptions | undefined
   ): Promise<WatcherSubscription | null> => {
     let rootDeleted = false
+    let documentSetupFailure: Error | undefined
     const eventDelivery = createWatcherProcessEventDeliveryQueue(
       delivery,
       async (events) => {
@@ -159,7 +160,13 @@ function main(): void {
               dir,
               filterShallowIncludes(dir, opts),
               eventDelivery.enqueue,
-              (error) => send({ op: 'watch-error', id, message: errorMessage(error) }),
+              (error) => {
+                if (documents && !liveSubscriptionIds.has(id)) {
+                  documentSetupFailure = error
+                } else {
+                  send({ op: 'watch-error', id, message: errorMessage(error) })
+                }
+              },
               documents
             )
           }
@@ -195,6 +202,11 @@ function main(): void {
           finishSubscriptionCrawl()
         }
       })
+      // A synchronous open error during replay must reject this subscription without restarting the shared child.
+      if (documentSetupFailure) {
+        await subscription?.unsubscribe()
+        throw documentSetupFailure
+      }
       // Unsubscribe may have removed ownership while subscribe was crawling.
       const stillOwned = subscriptions.has(id)
       if (stillOwned) {
