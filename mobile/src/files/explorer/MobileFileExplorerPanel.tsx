@@ -107,6 +107,7 @@ export function MobileFileExplorerPanel(props: {
   const host = { hostId, client }
   const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT)
   const rootRead = rootQuery.data
+  const legacyListTruncated = rootRead?.kind === 'legacy' && rootRead.truncated
   // A legacy root already holds every folder.
   const folders = useMemo(
     () => (rootRead?.kind === 'directory' ? shownFolders(expanded) : []),
@@ -204,6 +205,7 @@ export function MobileFileExplorerPanel(props: {
   const { filter, setFilter, filtering, rows, searchPending, contentPending, onToggleDirectory } =
     useMobileFileExplorerRows({
       scope,
+      legacyListTruncated,
       directoryCache,
       expanded,
       setExpanded,
@@ -316,7 +318,7 @@ export function MobileFileExplorerPanel(props: {
       trailing={rootMenuButton}
       refreshing={refreshing}
       subtitle={
-        rootRead?.kind === 'legacy' && rootRead.truncated
+        legacyListTruncated
           ? t('files.fileExplorerPanel.truncatedList', '{{worktreeLabel}} - Showing first 5000', {
               worktreeLabel
             })

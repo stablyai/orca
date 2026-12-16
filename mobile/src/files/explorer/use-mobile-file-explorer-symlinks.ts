@@ -194,7 +194,9 @@ export function useMobileFileExplorerSymlinks(args: {
       handlersRef: { current: OpenSymlinkHandlers },
       folderChain?: readonly string[]
     ) => {
+      // Only real folders can form a chain, even if a link used to occupy the same path.
       if (
+        !folderChain &&
         client &&
         connStateRef.current === 'connected' &&
         !expanded.has(relativePath) &&

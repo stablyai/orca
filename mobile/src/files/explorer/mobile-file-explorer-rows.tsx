@@ -36,6 +36,7 @@ const LISTED_MATCH_LIMIT = 32
 /** The explorer's visible rows, folded by open folders or the workspace search's results, and what a folder tap does. */
 export function useMobileFileExplorerRows({
   scope,
+  legacyListTruncated,
   directoryCache,
   expanded,
   setExpanded,
@@ -45,6 +46,7 @@ export function useMobileFileExplorerRows({
   connected
 }: {
   scope: string
+  legacyListTruncated: boolean
   directoryCache: DirectoryCache
   expanded: ReadonlySet<string>
   setExpanded: Dispatch<SetStateAction<Set<string>>>
@@ -55,7 +57,7 @@ export function useMobileFileExplorerRows({
   /** A search that failed while offline asks again once connected. */
   connected: boolean
 }) {
-  const compactFolders = useFileExplorerCompactFolders()
+  const compactFolders = useFileExplorerCompactFolders() && !legacyListTruncated
   // Held with the scope it was typed in, so a new worktree starts unfiltered without an effect.
   // This workspace's uploads show inside the folders they go to.
   const uploads = useUploadRows(scope)
