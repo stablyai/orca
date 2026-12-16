@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useListedDomainParserReady } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
 import {
-  clearPendingCmdJPreviousFocus,
-  peekPendingCmdJPreviousFocus
-} from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
-import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest
 } from '@/components/browser-pane/host-guest/input/browser-focus'
@@ -101,20 +97,16 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
               (workspace) => workspace.id === activeBrowserTabId
             )?.activePageId ?? null)
           : null
-      const coldPreviousFocus = peekPendingCmdJPreviousFocus()
-      clearPendingCmdJPreviousFocus()
-      const activeEl =
-        coldPreviousFocus ??
-        (document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-          ? document.activeElement
-          : null)
       previousBrowserFocusTargetRef.current =
         activeTabType === 'browser' &&
-        activeEl !== null &&
-        activeEl.closest('[data-orca-browser-address-bar="true"]')
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.closest('[data-orca-browser-address-bar="true"]')
           ? 'address-bar'
           : 'webview'
-      previousFocusElementRef.current = activeEl
+      previousFocusElementRef.current =
+        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null
       skipRestoreFocusRef.current = false
       latestQueryRef.current = liveQueryRef.current
       selectionMovedByUserRef.current = false
