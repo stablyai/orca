@@ -179,6 +179,11 @@ export class CodexKeptServers {
     }
   }
 
+  find(run: CodexPooledRun): CodexSharedServer | undefined {
+    const server = this.servers.find(run.relayId)
+    return server && !server.exited && this.matches(server, run) ? server : undefined
+  }
+
   matches(server: CodexSharedServer, run: CodexPooledRun): boolean {
     const placement = this.placements.get(server)
     return !!placement && sameCodexRun({ ...placement, workload: run.workload }, run)
@@ -199,13 +204,18 @@ export class CodexKeptServers {
   /** Finds or reattaches the kept server for cleanup; never spawns a new server. */
   async serverForDelete(
     sessionId: string,
-    run: CodexPooledRun
+    run: CodexPooledRun,
+    requireTreeCloseProof = true
   ): Promise<
     { kind: 'server'; server: CodexSharedServer } | { kind: 'ended' | 'gone' | 'unreachable' }
   > {
     await this.servers.awaitHandBack(run.relayId)
     if (!sameCodexRun(run, codexPooledRunOf(sessionId))) {
       return { kind: 'unreachable' }
+    }
+    const spec = { key: '', launch: { command: '', args: [], cwd: '' }, chatEnv: {} }
+    if (!requireTreeCloseProof) {
+      return this.resolveServer(sessionId, run, spec)
     }
     let server = this.servers.find(run.relayId)
     if (server && !server.exited && server.keep.endedChats.has(sessionId)) {
@@ -228,13 +238,7 @@ export class CodexKeptServers {
         return { kind: this.servers.holds(sessionId, run.relayId) ? 'gone' : 'ended' }
       }
       try {
-        server =
-          this.servers.find(run.relayId) ??
-          this.reattachServer(
-            { key: '', launch: { command: '', args: [], cwd: '' }, chatEnv: {} },
-            relay,
-            run
-          )
+        server = this.servers.find(run.relayId) ?? this.reattachServer(spec, relay, run)
       } catch (error) {
         if (error instanceof KeptProviderRelayUnreachableError) {
           return { kind: 'unreachable' }

@@ -1,3 +1,24 @@
+import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
+import {
+  heldStructuredAgentSessionAttachLock,
+  type StructuredAgentSessionAttachLock
+} from './structured-agent-session-attach-lock'
+import { CodexKeptWorkActiveError } from '../../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
+import {
+  keptProviderRelayUnreachableErrorWithin,
+  providerRelayRebinding
+} from '../../../provider-relay/provider-relay-kept-rebind'
+import { sharedCodexServerPool } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
+import { rebindKeptStructuredAgentSessionAgent } from '../startup/structured-agent-session-kept-agent'
+import type {
+  StructuredAgentSessionAttachContext,
+  StructuredAgentSessionAttachOptions
+} from './structured-agent-session-attach-context'
+import type {
+  AgentSessionAttachResult,
+  AgentSessionMutationResult
+} from '../../../../shared/agent-session/agent-session-wire'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { recordStructuredChatAgentStart } from '../../../telemetry/structured-chat-dispatch'
 import { takeProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontPin } from '../../../provider-relay/provider-relay-front-pins'
@@ -84,6 +105,8 @@ export async function acquireOwner(
     const acquired = await input.adapter
       .acquire({
         ...attempt,
+        startedFor: input.startedFor,
+        passiveRelayRebind: input.passiveRelayRebind,
         ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
         onSpawned: async (process) => {
           progress?.spawned()
@@ -152,5 +175,95 @@ export async function acquireOwner(
       throw error
     }
     return rethrowAfterAgentSessionAcquisitionCleanup(input.adapter, record.sessionId, error)
+  }
+}
+
+export const unsupportedAgentSessionAttach =
+  (): AgentSessionMutationResult<AgentSessionAttachResult> => ({
+    ok: false,
+    refusal: refuse(
+      'structured_agent_session_unsupported',
+      { reason: 'hostUnsupported' },
+      'This execution host cannot create the requested structured agent session.'
+    )
+  })
+
+export function restoreKeptChatAfterRefusal(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  options: StructuredAgentSessionAttachOptions,
+  signal: AbortSignal,
+  error: unknown
+): void {
+  options.onAcquisitionFailed?.(error)
+  if (options.startedFor === undefined) {
+    return
+  }
+  const held = keptProviderRelayUnreachableErrorWithin(error)
+  const session = context.sessions.get(sessionId)
+  const flight = context.runtimeState.startFlights.get(sessionId)
+  if (
+    !(held instanceof CodexKeptWorkActiveError) ||
+    !session ||
+    session.child ||
+    !flight ||
+    flight.attemptId !== options.startupAttemptId
+  ) {
+    return
+  }
+  const restore = context.runtimeState.acquireAborts.begin(sessionId)
+  const current = () =>
+    !restore.signal.aborted &&
+    !signal.aborted &&
+    context.sessions.get(sessionId) === session &&
+    !session.child &&
+    !context.runtimeState.startFlights.has(sessionId) &&
+    sharedCodexServerPool().canPassivelyRestore(sessionId, held.run)
+  void context.tasks.trackAttach(
+    flight.outcome
+      .then(async () => {
+        if (!current() || providerRelayRebinding(sessionId)) {
+          return
+        }
+        let entering = true
+        await rebindKeptStructuredAgentSessionAgent(
+          async () => session,
+          {
+            ...context,
+            serialize: (id, step) =>
+              context.serialize(id, () => {
+                if (entering && !current()) {
+                  throw new Error('kept chat restore superseded')
+                }
+                entering = false
+                return step()
+              })
+          },
+          sessionId
+        )
+      })
+      .catch(() => {})
+      .finally(restore.end)
+  )
+}
+
+export async function withAttachAbort<T>(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  options: StructuredAgentSessionAttachOptions,
+  run: (lock: StructuredAgentSessionAttachLock) => Promise<T>
+): Promise<T> {
+  // Register cancellation before any phase; background-start locks already registered their controller.
+  const acquire = options.lock ? null : context.runtimeState.acquireAborts.begin(sessionId)
+  const lock = options.lock ?? heldStructuredAgentSessionAttachLock(acquire?.signal)
+  try {
+    return await run(lock)
+  } finally {
+    acquire?.end()
+    if (isStructuredAgentSessionStartupExpired(lock.signal.reason)) {
+      options.onStartupExpired?.()
+    } else if (lock.signal.aborted) {
+      options.onAborted?.()
+    }
   }
 }

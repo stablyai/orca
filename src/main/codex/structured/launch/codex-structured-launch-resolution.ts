@@ -1,3 +1,4 @@
+import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
@@ -180,7 +181,25 @@ export function codexStructuredLaunchPart(
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
+    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    const placed = codexPooledRunOf(record.sessionId)
+    const kept =
+      placed !== null &&
+      (basis.start
+        ? await sharedCodexServerPool().preparePlacedRun(
+            record.sessionId,
+            { launchAccount, launch: { env: { CODEX_HOME: codexHome } } },
+            basis.start,
+            resumeThreadId
+          )
+        : true)
+    if (basis.start?.current() === false) {
+      throw new Error('Codex launch superseded')
+    }
     if (
+      !kept &&
+      !basis.start?.passive &&
       resumeThreadId &&
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
@@ -195,14 +214,10 @@ export function codexStructuredLaunchPart(
     const developerInstructions = await basis.instructions(
       linkedSkillsSection(linkedSkills.projects, [])
     )
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
-    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(
-      !configuredProgram && codexPooledRunOf(record.sessionId) === null
-    )
+    const offered = await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await agentOwnMcpServerNames(
         'codex',
