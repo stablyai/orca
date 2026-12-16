@@ -1,3 +1,5 @@
+import { chatAccountPolicy } from '../../../shared/agent-accounts/native-chat-account-routing'
+import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeManagedAccount,
@@ -236,4 +238,18 @@ export function pruneRemovedAgyCooldownsOnStore(
       accountCooldowns: { ...existing, antigravity: pruned }
     })
   }
+}
+
+// A pooled chat consumes its source cooldown without rotating unrelated terminals or chats.
+export function hostSwitchCuts(
+  cuts: readonly AutomaticAccountSwitchCut[],
+  settings: AccountSwitchSettings,
+  provider: OrderedAccountProvider
+) {
+  return cuts.filter(
+    ({ record }) =>
+      !record ||
+      !isNativeLocalLocation(record.location) ||
+      !chatAccountPolicy(settings, provider, record.sessionId)
+  )
 }

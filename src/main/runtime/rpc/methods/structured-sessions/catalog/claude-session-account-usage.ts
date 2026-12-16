@@ -37,6 +37,7 @@ async function folderLogin(dir: string | undefined) {
 
 export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   record,
+  host,
   runtime,
   signal
 }) => {
@@ -63,7 +64,12 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       rateLimits: makeClaudeUsageResult('unavailable', null, {})
     }
   }
-  const id = router.selectedProfile()?.accountId
+  const pool = host.deps.usageLimitAutoContinue?.chatPoolIdentity?.(record)
+  const home = pool && (await host.deps.launchAccountHome?.(record))
+  const id = pool && home ? pool(home) : router.selectedProfile()?.accountId
+  if (pool && (!home || !id)) {
+    return { status: 'failed' }
+  }
   const preparation = id ? router.accountUsagePreparation(id) : router.preparation()
   const configDir = claudeLaunchDestinationHome(preparation, env, preparation.configDir)
   const custom =

@@ -1,7 +1,14 @@
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../lifecycle/claude-structured-acquisition-message'
+import { claudeHostLaunchEnv } from '../../../claude-accounts/profiles/routing/claude-account-usage-preparation'
+import type { StructuredAgentSessionRuntimeDeps } from '../../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
+import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
-import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
+import {
+  applyClaudeEnvPatch,
+  isAuthLikeCustomHeaders
+} from '../../../claude-accounts/runtime-auth/environment'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -65,4 +72,35 @@ export async function withClaudeLaunchAccountPin(
       ? defaultClaudeConfigDir(env)
       : recordHome
   return { ...env, ...claudeConfigDirEnvPatch(home, { env }) }
+}
+
+export function pooledClaudeAccount(
+  prepared:
+    | Awaited<
+        ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['prepareLaunchAccountHome']>>
+      >
+    | undefined
+) {
+  return prepared && 'home' in prepared && prepared.route === 'managed' && prepared.accountId
+    ? {
+        route: 'managed' as const,
+        accountId: prepared.accountId,
+        home: requireLegacyAgentSessionAccountHome(prepared.home).path
+      }
+    : null
+}
+
+export function applyClaudePoolHome(
+  router: ClaudeProfileRouter | undefined,
+  env: Record<string, string>,
+  home: string
+) {
+  if (
+    !router ||
+    CLAUDE_NON_SUBSCRIPTION_ENV.some((key) => env[key]?.trim()) ||
+    isAuthLikeCustomHeaders(env.ANTHROPIC_CUSTOM_HEADERS)
+  ) {
+    throw new Error('Managed chat routing requires Claude subscription authentication.')
+  }
+  applyClaudeEnvPatch(env, claudeHostLaunchEnv(router.pointerPath, home))
 }

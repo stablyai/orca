@@ -1,18 +1,16 @@
+import { ChatAccountAssignments, resolveChatPoolAccount } from './chat-account-pool'
+import { chatAccountPolicy } from '../../../shared/agent-accounts/native-chat-account-routing'
 import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { makeCodexFixture } from './automatic-account-switch.test-fixture'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
-import {
-  createManagedAuth,
-  encodeJwtPart
-} from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
@@ -62,54 +60,6 @@ afterEach(() => {
   vi.mocked(fetchInactiveClaudeAccountUsage).mockReset()
   installClaudeProfileRouter(undefined)
 })
-
-function codexSubscription(email: string, accountId: string): string {
-  const idToken = [
-    encodeJwtPart({ alg: 'none', typ: 'JWT' }),
-    encodeJwtPart({
-      email,
-      'https://api.openai.com/auth': { workspace_account_id: `ws-${accountId}` }
-    }),
-    ''
-  ].join('.')
-  return JSON.stringify({
-    auth_mode: 'chatgpt',
-    tokens: {
-      account_id: `provider-${accountId}`,
-      access_token: 'fixture-access',
-      refresh_token: 'fixture-refresh',
-      id_token: idToken
-    }
-  })
-}
-
-function makeCodexFixture(root: string, ids: readonly string[], sourceHome?: string) {
-  installFakeAppEnvironment({ getPath: () => root })
-  const accounts: CodexManagedAccount[] = ids.map((id) => ({
-    id,
-    email: `${id}@example.test`,
-    managedHomePath: createManagedAuth(root, id, codexSubscription(`${id}@example.test`, id)),
-    providerAccountId: `provider-${id}`,
-    workspaceAccountId: `ws-${id}`,
-    workspaceLabel: null,
-    createdAt: NOW - HOUR,
-    updatedAt: NOW - HOUR,
-    lastAuthenticatedAt: NOW - HOUR
-  }))
-  const rolloutDir = join(sourceHome ?? accounts[0].managedHomePath, 'sessions', '2026', '12', '07')
-  mkdirSync(rolloutDir, { recursive: true })
-  const transcriptPath = join(rolloutDir, 'rollout-2026-12-07T00-00-00-fixture.jsonl')
-  writeFileSync(transcriptPath, '{}\n')
-  const settings = {
-    ...getDefaultSettings(root),
-    automaticAccountSwitching: true,
-    codexManagedAccounts: accounts,
-    activeCodexManagedAccountId: ids[0],
-    activeCodexManagedAccountIdsByRuntime: { host: ids[0], wsl: {} },
-    providerAccountOrder: { codex: [...ids] }
-  }
-  return { settings, accounts, transcriptPath }
-}
 
 function makeRateLimits(accounts: readonly CodexManagedAccount[], activeId: string) {
   const service = new RateLimitService()
@@ -788,3 +738,71 @@ it.each(['personal', null])(
     }
   }
 )
+
+it('shares a verified cooldown across chats without advancing the host or overriding a pin', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-chat-pool-'))
+  try {
+    const { settings, accounts, transcriptPath } = makeCodexFixture(root, ['a', 'b', 'c'])
+    settings.nativeChatAccountRouting = { codex: { mode: 'spread', pins: { fixed: 'a' } } }
+    const assignments = new ChatAccountAssignments()
+    const pick = async (sessionId: string) => {
+      const policy = chatAccountPolicy(settings, 'codex', sessionId)
+      if (!policy) {
+        throw new Error('missing pool')
+      }
+      const route = await resolveChatPoolAccount({
+        assignments,
+        policy,
+        settings,
+        provider: 'codex',
+        record: agentSessionRecordFixture({ provider: 'codex', sessionId }),
+        launchEnv: {},
+        observations: undefined,
+        launching: true
+      })
+      return route.accountId
+    }
+    const both = () => Promise.all([pick('chat-1'), pick('chat-2')])
+    expect(await both()).toEqual(['a', 'b'])
+    expect(await both()).toEqual(['a', 'b'])
+    settings.nativeChatAccountRouting.codex = { mode: 'sequential', pins: { fixed: 'a' } }
+    expect(await both()).toEqual(['a', 'a'])
+    const now = Date.now()
+    const cut = makeCut(accounts[0].managedHomePath, 'limit', now)
+    cut.sourceProof = { kind: 'managed', accountId: 'a' }
+    await switchAccountAfterLimit(
+      {
+        provider: 'codex',
+        cuts: [cut],
+        isCurrent: () => true,
+        commitAtCut: async (_cut, run) => run()
+      },
+      {
+        lane: MANAGED_ACCOUNT_LANES.codex,
+        settings: () => settings,
+        saveState: (patch) => {
+          Object.assign(settings, patch)
+        },
+        rateLimits: null,
+        launchEnv: () => ({}),
+        launchHome: async () => cut.home,
+        transcript: async () => transcriptPath,
+        canPrepare: () => true,
+        select: async () => {
+          throw new Error('unexpected host rotation')
+        },
+        now: () => now
+      }
+    )
+    expect(await both()).toEqual(['b', 'b'])
+    expect(await pick('fixed')).toBe('a')
+    settings.pausedAccounts = { codex: ['b'] }
+    expect(await pick('chat-1')).toBe('c')
+    settings.codexManagedAccounts = accounts.slice(1)
+    await expect(pick('fixed')).rejects.toThrow('pinned account')
+    settings.pausedAccounts = { codex: ['b', 'c'] }
+    await expect(pick('chat-2')).rejects.toThrow('No saved account')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

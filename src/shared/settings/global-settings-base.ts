@@ -1,3 +1,4 @@
+import type { ChatAccountRouting } from '../agent-accounts/native-chat-account-routing'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -136,6 +137,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslRuntimeRetiredNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
+    nativeChatAccountRouting?: ChatAccountRouting
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
     providerAccountOrder?: ProviderAccountOrder

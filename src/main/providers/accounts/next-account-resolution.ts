@@ -62,7 +62,7 @@ export function hostCooldownAccountKey(
     : accountId
 }
 
-function latestAccountReading(
+export function latestAccountReading(
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   accountId: string | null
 ) {
@@ -73,7 +73,7 @@ function latestAccountReading(
   )
 }
 
-const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
+export const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
   chats.some((entry) =>
     /^(?:claude-)?fable(?:-|$)/i.test(
       entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
@@ -84,7 +84,7 @@ const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
 
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
-function spentUntilKnownReset(
+export function spentUntilKnownReset(
   latest: ReturnType<typeof latestAccountReading>,
   account: { lastAuthenticatedAt: number },
   modelWindow: 'fableWeekly' | undefined,

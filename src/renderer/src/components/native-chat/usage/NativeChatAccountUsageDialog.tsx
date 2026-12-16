@@ -5,6 +5,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatAccountRouting } from './NativeChatAccountRouting'
 import { NativeChatAccountUsageCard } from './NativeChatAccountUsageCard'
 import {
   readNativeChatAccountUsageModalRequest,
@@ -74,6 +75,14 @@ function UsageDialog({
             target={request.target}
             onRetry={usage.refresh}
           />
+          {request.target.kind === 'local' &&
+            (request.provider === 'claude' || request.provider === 'codex') && (
+              <NativeChatAccountRouting
+                onSaved={usage.refresh}
+                provider={request.provider}
+                sessionId={request.sessionId}
+              />
+            )}
         </div>
       </DialogContent>
     </Dialog>

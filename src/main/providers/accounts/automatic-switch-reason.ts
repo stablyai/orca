@@ -47,6 +47,7 @@ export function sameAutomaticSwitchSettings(
     return true
   }
   const shared =
+    latest.nativeChatAccountRouting === before.nativeChatAccountRouting &&
     latest.automaticAccountSwitching === before.automaticAccountSwitching &&
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&

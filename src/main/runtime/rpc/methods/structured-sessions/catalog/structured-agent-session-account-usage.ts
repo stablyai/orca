@@ -99,6 +99,9 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
 }) => {
   // The account the chat's next turn runs on, which a switch moves it to.
   const accountHome = await host.deps.launchAccountHome?.(saved).catch(() => null)
+  if (!accountHome && host.deps.usageLimitAutoContinue?.chatPoolIdentity?.(saved)) {
+    return { status: 'failed' }
+  }
   const record = accountHome ? { ...saved, accountHome } : saved
   try {
     // Capture the adapter read now; usage never enters the conversation's mutation queue.

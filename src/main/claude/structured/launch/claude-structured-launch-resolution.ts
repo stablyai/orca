@@ -1,6 +1,9 @@
+import type { StructuredAgentSessionRuntimeDeps } from '../../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
+  pooledClaudeAccount,
+  applyClaudePoolHome,
   followsDesktopClaudeSelection,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
@@ -73,6 +76,7 @@ export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
 }
 
 export type ClaudeStructuredLaunchPartDeps = {
+  prepareLaunchAccountHome?: StructuredAgentSessionRuntimeDeps['prepareLaunchAccountHome']
   resolveLaunchArgs: () => Promise<string[]> | string[]
   resolveCommand?: ClaudeEnvDeps['resolveCommand']
   /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
@@ -155,16 +159,20 @@ export function claudeStructuredLaunchPart(
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
     // Overlap the version probe with remaining launch preparation.
     const probeEnv = await claudeProbeEnvAsync(sources)
+    const prepared = await deps.prepareLaunchAccountHome?.(record, cwd)
+    const pool = pooledClaudeAccount(prepared)
     const probeLaunch = {
       command: sources.command,
       prefixArgs: sources.prefixArgs,
       cwd,
-      env: await withClaudeLaunchAccountPin(
-        router,
-        probeEnv,
-        accountHome.path,
-        followDesktopSelection
-      )
+      env: pool
+        ? { ...probeEnv, CLAUDE_CONFIG_DIR: pool.home }
+        : await withClaudeLaunchAccountPin(
+            router,
+            probeEnv,
+            accountHome.path,
+            followDesktopSelection
+          )
     }
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
@@ -235,12 +243,12 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection
-    )
+    if (pool) {
+      applyClaudePoolHome(router, baseEnv, pool.home)
+    }
+    const accountRecipe =
+      pool ??
+      (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }

@@ -10,15 +10,18 @@ export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPrep
 export const codexStructuredLaunchHomeResolvers = {
   prepareCodexStructuredLaunch: ({
     launchEnv,
+    chatAccountId,
     pollWindowsSandboxMarker
   }: {
+    chatAccountId?: string
     launchEnv: NodeJS.ProcessEnv
     pollWindowsSandboxMarker?: boolean
   }) =>
     prepareCodexRuntimeHomeForLaunch(
       undefined,
       launchEnv,
-      pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
+      pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker },
+      chatAccountId
     ),
   // Throw like preparation: null would silently key the catalog to the system home instead of the account.
   resolveCodexStructuredLaunchHome: ({ launchEnv }: { launchEnv: NodeJS.ProcessEnv }) => {
