@@ -162,12 +162,19 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId)
         action.check()
-        return await agent.callTool(sessionId, {
-          server: app.server,
-          tool: name,
-          arguments: args,
-          ...(confirmed ? { confirmed } : {})
-        })
+        return await agent.callTool(
+          sessionId,
+          {
+            server: app.server,
+            tool: name,
+            arguments: args,
+            ...(confirmed ? { confirmed } : {})
+          },
+          () => {
+            action.check()
+            requireStructuredSessionHost(ctx, sessionId)
+          }
+        )
       }) satisfies Promise<AgentSessionMcpAppCallToolResult>
   }),
   defineMethod({

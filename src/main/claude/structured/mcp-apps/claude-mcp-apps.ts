@@ -169,7 +169,7 @@ export function createClaudeMcpApps(
   sessions: ReadonlyMap<string, ClaudeSession>
 ): StructuredAgentSessionMcpApps {
   return {
-    callTool: async (sessionId, call) => {
+    callTool: async (sessionId, call, check) => {
       const { mcp, capabilities } = liveMcp(sessions, sessionId)
       if (!claudeSupportsMcpApps(capabilities, CLAUDE_MCP_APP_CALL_CAPABILITIES)) {
         throw new Error(
@@ -182,6 +182,7 @@ export function createClaudeMcpApps(
       if (entry?.server !== call.server || entry.tool !== call.tool || !entry.callableByApp) {
         throw new Error(`The app cannot call ${call.tool}.`)
       }
+      check()
       const result = readMcpAppToolResult(await mcp.callTool(qualified, call.arguments))
       if (!result) {
         throw new Error(`${call.tool} returned no result.`)

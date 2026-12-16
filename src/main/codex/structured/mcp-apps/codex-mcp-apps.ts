@@ -230,7 +230,7 @@ export function createCodexMcpApps(
   sessions: ReadonlyMap<string, CodexSession>
 ): StructuredAgentSessionMcpApps {
   return {
-    callTool: async (sessionId, call) => {
+    callTool: async (sessionId, call, check) => {
       const { request, threadId } = liveThread(sessions, sessionId)
       const definition = await codexMcpTool(request, threadId, call.server, call.tool)
       if (!definition || !mcpAppToolCallableByApp(definition._meta)) {
@@ -241,6 +241,7 @@ export function createCodexMcpApps(
         // The tool's real name: a server-supplied title could make a destructive tool look harmless.
         throw new McpAppConfirmationRequired(call.tool)
       }
+      check()
       const reply = await request(
         'mcpServer/tool/call',
         { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
