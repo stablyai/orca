@@ -88,9 +88,10 @@ export async function collectAutomationRunUsage({
     },
     { claudeUsage, codexUsage }
   )
-  // The usage stores measure a session only when it began within the run, except a Claude turn in a
-  // chat that may be reused: the summary infers that one from earlier runs.
-  return usage.status === 'known' && !needsClaudeTurn
+  // A chat run's session is matched only when it began within the run. A terminal run may have been
+  // sent to an agent already running there, and a reused chat's Claude turn may continue its
+  // session, so the summary infers those from earlier runs.
+  return usage.status === 'known' && run.sessionKind === 'chat' && !needsClaudeTurn
     ? { ...usage, continuedSession: false }
     : usage
 }

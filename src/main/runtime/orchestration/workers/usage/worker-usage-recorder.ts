@@ -59,13 +59,13 @@ function collect(
   // A chat worker's own record names its agent even when the start did not.
   const agent = dispatch.agent ?? chatProvider(dispatch.orcaSessionId)
   const provider = agentUsageProvider(agent)
-  if (!agent) {
+  if (!agent || !dispatch.local) {
     return Promise.resolve(
       unavailableAgentUsage(
         Date.now(),
-        null,
+        provider,
         'remote_usage_unavailable',
-        'This Dispatch has no local worker.'
+        agent ? 'This worker ran on a remote host.' : 'This Dispatch has no local worker.'
       )
     )
   }

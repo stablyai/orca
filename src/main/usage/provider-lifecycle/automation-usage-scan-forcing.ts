@@ -29,8 +29,9 @@ export async function refreshForAutomationUsageAttribution<ScanState>(
   const scanState = await access.refresh(
     shouldForceAutomationUsageScan(access.getState().scanState, completedAt, access.isScanning())
   )
-  // A forced refresh joins a scan already in flight, which may have started before the run ended.
-  if ((access.getState().scanState.lastScanStartedAt ?? 0) < completedAt) {
+  // A forced refresh joins a scan already in flight, which may have started before the run ended; a
+  // scan started since is not finished, and the sessions are still the last scan's.
+  if (access.isScanning() || (access.getState().scanState.lastScanStartedAt ?? 0) < completedAt) {
     return access.refresh(true)
   }
   return scanState

@@ -95,6 +95,11 @@ describe('worker Dispatch usage', () => {
         `UPDATE worker_dispatches SET state = 'failed', stage = 'agent_readiness' WHERE dispatch_id = ?`
       )
       .run(neverReady)
+    // An SSH worker's worktree id can repeat on this machine, whose logs are not its own.
+    const remote = dispatch('term_i', 4, 3, { agent: 'claude' })
+    db.db
+      .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
+      .run(JSON.stringify({ kind: 'ssh', targetId: 'host-a' }), remote)
     // A follow-up to this one is admitted while its usage is being read.
     const raced = dispatch('term_f', 8, 7, { agent: 'claude' })
     const racedStart = NOW - 8 * MINUTE
@@ -131,8 +136,8 @@ describe('worker Dispatch usage', () => {
       first: { runs: 3, cacheReadTokens: 180_000 },
       resumed: { runs: 0 },
       // The two that shared a terminal, the raced one, its follow-up in the same terminal, the start
-      // that never launched, and the one that was never ready.
-      unknownRuns: 6
+      // that never launched, the one that was never ready, and the remote one.
+      unknownRuns: 7
     })
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })
