@@ -33,10 +33,12 @@ export function SidebarHostSwitch(): React.JSX.Element | null {
         className="w-full"
         value={value}
         aria-label={t('auto.components.sidebar.SidebarHostSwitch.label', 'Show projects from')}
-        // Radix clears the value when the pressed item is pressed again; keep one choice.
+        // Radix clears the value when the pressed item is pressed again; keep one choice. All
+        // pressed again still clears a saved filter that only happens to cover every host.
         onValueChange={(next) => {
           const choice: SidebarHostSwitchChoice | undefined =
-            next === ALL_EXECUTION_HOSTS_SCOPE
+            next === ALL_EXECUTION_HOSTS_SCOPE ||
+            (next === '' && value === ALL_EXECUTION_HOSTS_SCOPE && visibleWorkspaceHostIds)
               ? ALL_EXECUTION_HOSTS_SCOPE
               : hosts.find((host) => host.id === next)?.id
           if (choice) {
