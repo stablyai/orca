@@ -116,7 +116,8 @@ export function anchorMd(
   }
   const href = encodeLiteralEntities(el.getAttribute('href') ?? '')
   let text = label(false)
-  if (/[[\]]/.test(text) && !readsAsLinkLabel(text)) {
+  // A link inside a link reads back as neither, however it is written.
+  if (/[[\]]/.test(text) && !el.querySelector('a') && !readsAsLinkLabel(text)) {
     text = label(true)
   }
   return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
