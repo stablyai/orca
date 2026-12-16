@@ -1,3 +1,5 @@
+const gitPathDecoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
 export function decodeGitCQuotedPath(value: string): string {
   if (value.length < 2 || value[0] !== '"' || value.at(-1) !== '"') {
     return value
@@ -62,7 +64,7 @@ export function decodeGitCQuotedPath(value: string): string {
             octalStart = index + 2
           }
           // Git octal-escapes adjacent UTF-8 bytes; per-byte character decoding corrupts localized lock reasons.
-          decoded += new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(bytes))
+          decoded += gitPathDecoder.decode(Uint8Array.from(bytes))
         } else {
           decoded += escaped
         }
