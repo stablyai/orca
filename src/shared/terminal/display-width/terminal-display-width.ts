@@ -29,6 +29,7 @@ export function terminalDisplayWidth(text: string): number {
 
 /** `padEnd` by terminal columns: wide CJK/Hangul cells count as two, combining marks as zero. */
 export function padEndToTerminalWidth(text: string, columns: number): string {
+  if(columns<=0) return text
   const padding = columns - terminalDisplayWidth(text)
   return padding > 0 ? text + ' '.repeat(padding) : text
 }
