@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationPageBack } from './AutomationsPageFrame'
 import { useCallback, useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { AutomationsPageLocalState } from './use-automations-page-local-state'
@@ -23,7 +24,7 @@ export function useAutomationsPageEscape({
   const t = useTranslate()
   const { activeModal, closeAutomationsPage } = store
   // Why: the sidebar tab mounts this hook while another view is active; Escape there belongs to that view.
-  const pageActive = useAppStore((s) => s.activeView === 'automations')
+  const pageActive = useAppStoreKey('activeView', (view) => view === 'automations')
   const {
     createOpen,
     deleteTarget,
