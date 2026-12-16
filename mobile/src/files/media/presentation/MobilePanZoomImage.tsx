@@ -1,9 +1,10 @@
 import { useState, type SyntheticEvent } from 'react'
-import type {
-  PanZoomInsets,
-  PanZoomSize
-} from '../../../../../src/shared/document-preview/pan-zoom-view'
-import { useMobilePanZoom, type MobilePanZoomSwipe } from './use-mobile-pan-zoom'
+import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
+import {
+  useMobilePanZoom,
+  type MobilePanZoomInsets,
+  type MobilePanZoomSwipe
+} from './use-mobile-pan-zoom'
 
 type Props = {
   /** Null draws no image and leaves the surface, so a set can still be swiped. */
@@ -13,7 +14,7 @@ type Props = {
   size?: PanZoomSize | null
   /** Let fit enlarge past natural size; vectors stay sharp. */
   upscale?: boolean
-  insets?: PanZoomInsets
+  insets?: MobilePanZoomInsets
   /** In a set of images: a sideways swipe at fit steps through it. */
   swipe?: MobilePanZoomSwipe | null
   onLoad?: () => void

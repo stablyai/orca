@@ -21,6 +21,8 @@ const SWIPE_COMMIT_PX = 56
 // Past the last image the drag still follows the finger, but only this far.
 const SWIPE_END_RESISTANCE = 0.3
 
+export type MobilePanZoomInsets = PanZoomInsets & { topCornerWidth?: number }
+
 type Geometry = {
   content: PanZoomSize
   viewport: PanZoomSize
@@ -63,7 +65,7 @@ function pinchOf(points: PanZoomPoint[]): Pinch {
 export function useMobilePanZoom(
   content: PanZoomSize | null,
   upscale: boolean,
-  insets?: PanZoomInsets,
+  insets?: MobilePanZoomInsets,
   swipe?: MobilePanZoomSwipe | null
 ): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
@@ -100,18 +102,19 @@ export function useMobilePanZoom(
     return () => observer.disconnect()
   }, [canvas])
 
-  const geometry = useMemo<Geometry | null>(
-    () =>
-      content && viewport
-        ? {
-            content,
-            viewport,
-            fitScale: getPanZoomFitScale(content, viewport, undefined, upscale),
-            insets
-          }
-        : null,
-    [content, viewport, upscale, insets]
-  )
+  const geometry = useMemo<Geometry | null>(() => {
+    if (!content || !viewport) {
+      return null
+    }
+    let fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
+    if (insets?.topCornerWidth) {
+      // A narrow image can extend between the controls. Wider images must fit below them.
+      const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
+      const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
+      fitScale = Math.min(fitScale, Math.max(below, gap / content.width))
+    }
+    return { content, viewport, fitScale, insets }
+  }, [content, viewport, upscale, insets])
   const view = geometry ? containedView(manualView, geometry) : null
 
   // While zoomed, Back returns to fit; on iOS this also stops the full-screen back swipe from eating a pan.

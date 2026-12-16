@@ -79,18 +79,18 @@ export function MobileImageViewer({
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
   const controlsTop = insets.top + spacing.sm
-  // The stage stays full-bleed and fit uses all of it; content is centered and panned clear of the notch, cutouts and control row.
+  const stepping = onPrevious !== undefined || onNext !== undefined
   const contentInsets = useMemo(
     () => ({
       top: controlsTop + BUTTON_SIZE + spacing.sm,
+      topCornerWidth: stepping ? spacing.lg + 2 * (BUTTON_SIZE + spacing.sm) : 0,
       right: insets.right,
       bottom: insets.bottom,
       left: insets.left
     }),
-    [controlsTop, insets.right, insets.bottom, insets.left]
+    [controlsTop, stepping, insets.right, insets.bottom, insets.left]
   )
   const { style, stageStyle, close } = useViewerPresence(onClose)
-  const stepping = onPrevious !== undefined || onNext !== undefined
   const [settled, setSettled] = useState<{ uri: string; loaded: boolean } | null>(null)
   // Keep pointer capture through a host read, but reset pan and zoom when stepping to another image.
   const selection = occurrence ?? uri
