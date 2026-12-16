@@ -196,7 +196,7 @@ export async function prepareDaemonRestart(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
-  const retired = targeted ? undefined : await discoverRetiredMacPrimaries()
+  let retired = targeted ? undefined : await discoverRetiredMacPrimaries()
   if (
     (options.confirmedRetired || options.confirmedDaemon) &&
     !sameRetiredMacPrimaries(retired, options.confirmedRetired)
@@ -215,7 +215,7 @@ export async function prepareDaemonRestart(
     return { status: 'confirmation-required', killedCount: 0, adopted: undefined, retired }
   }
   if (options.confirmedRetired) {
-    await recoverConfirmedMacPrimaries(
+    retired = await recoverConfirmedMacPrimaries(
       getDaemonRuntimeDirPath(),
       options.confirmedRetired,
       isRestartCanceled
@@ -246,5 +246,5 @@ export async function prepareDaemonRestart(
     }
     requireFreshDaemonLaunch(handle)
   }
-  return { started: true, deferredKills: fallbackKilledCount, retired: undefined }
+  return { started: true, deferredKills: fallbackKilledCount, retired }
 }

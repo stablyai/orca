@@ -2,9 +2,12 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
+import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { macDaemonJobLabel } from './macos-daemon-job-label'
+import { readMacDaemonStartupJobState } from './macos-daemon-job-state'
 import { listMacDaemonJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
   isRetiredMacDaemonEndpointRetired,
@@ -23,6 +26,10 @@ function canInspectMacPrimaries(): boolean {
   return (
     process.platform === 'darwin' && process.type === 'browser' && getAppEnvironment().isPackaged()
   )
+}
+
+function blocksPrimaryLaunch(protocol: number, suffix: RetiredMacPrimary['suffix']): boolean {
+  return protocol === PROTOCOL_VERSION && !suffix
 }
 
 /** Only the current primary label can block a normal launch. */
@@ -50,7 +57,18 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
     if (pid === null || (suffix !== undefined && suffix !== 'primary-ho')) {
       continue
     }
-    const owner = await discoverRetiredMacDaemon(userDataPath, dir, suffix, protocol)
+    const owner = await discoverRetiredMacDaemon(userDataPath, dir, suffix, protocol).catch(
+      (error: unknown) => {
+        if (
+          blocksPrimaryLaunch(protocol, suffix) ||
+          error instanceof DaemonEndpointOwnershipError
+        ) {
+          throw error
+        }
+        console.warn('[daemon] Retired macOS terminal service inspection failed', error)
+        return null
+      }
+    )
     if (owner) {
       if (owner.pid !== pid) {
         throw new DaemonEndpointOwnershipError(
@@ -88,10 +106,12 @@ export async function recoverConfirmedMacPrimaries(
   runtimeDir: string,
   confirmed: readonly RetiredMacPrimary[],
   isCanceled: () => boolean
-): Promise<void> {
+): Promise<RetiredMacPrimary[] | undefined> {
   const userDataPath = getAppEnvironment().getPath('userData')
-  for (const { protocol, suffix, owner } of confirmed) {
-    const blocksLaunch = protocol === PROTOCOL_VERSION && !suffix
+  const preserved: RetiredMacPrimary[] = []
+  for (const primary of confirmed) {
+    const { protocol, suffix, owner } = primary
+    const blocksLaunch = blocksPrimaryLaunch(protocol, suffix)
     const recovered = await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
       owner,
       isCanceled,
@@ -109,14 +129,23 @@ export async function recoverConfirmedMacPrimaries(
     if (recovered) {
       continue
     }
-    // An unchanged job can still parent a protected detached terminal host.
-    const current = blocksLaunch
-      ? null
-      : await discoverRetiredMacDaemon(userDataPath, runtimeDir, suffix, protocol)
-    if (!current || !sameEndpointIdentity(owner, current)) {
-      throw new DaemonEndpointOwnershipError(
-        'The retired macOS terminal service changed before restart'
-      )
+    if (!blocksLaunch && inspectProcessLiveness(owner.pid).status === 'exited') {
+      const label = macDaemonJobLabel(userDataPath, protocol, suffix)
+      const state = await readMacDaemonStartupJobState(`gui/${process.getuid?.()}/${label}`)
+      if (state === 'stopped' || state === 'missing') {
+        continue
+      }
+    } else if (!blocksLaunch) {
+      // An unchanged job can still parent a protected detached terminal host.
+      const current = await discoverRetiredMacDaemon(userDataPath, runtimeDir, suffix, protocol)
+      if (current && sameEndpointIdentity(owner, current)) {
+        preserved.push(primary)
+        continue
+      }
     }
+    throw new DaemonEndpointOwnershipError(
+      'The retired macOS terminal service changed before restart'
+    )
   }
+  return preserved.length ? preserved : undefined
 }
