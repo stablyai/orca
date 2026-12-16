@@ -28,6 +28,7 @@ import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   structuredAgentSessionSendsHeld,
+  structuredAgentSessionSendOut,
   subscribeToStructuredAgentSessionPendingSends
 } from './structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from './structured-agent-session-send-attempt'
@@ -133,13 +134,27 @@ export function useStructuredAgentSessionSends(args: {
       if (request?.delivery === 'queue-if-active' && queue.capability !== 'supported') {
         return false
       }
-      if (request?.delivery === 'immediate' && steerCapability !== 'supported') {
+      if (
+        request?.delivery === 'immediate' &&
+        (steerCapability !== 'supported' || structuredAgentSessionSendOut(sessionId))
+      ) {
         return false
       }
+      // The host can already be working before its busy snapshot reaches this client.
+      const steerShortcut =
+        request?.alternate === true &&
+        request.delivery === undefined &&
+        queue.followUpsQueue &&
+        !queue.stopping &&
+        steerCapability === 'supported'
       const requested =
         request?.delivery === 'immediate'
           ? undefined
-          : (request?.delivery ?? structuredAgentSessionQueueRequest(queue, request?.alternate))
+          : (request?.delivery ??
+            structuredAgentSessionQueueRequest(
+              steerShortcut ? { ...queue, isWorking: true } : queue,
+              request?.alternate
+            ))
       const wire = structuredAgentSessionSendWire({
         requested,
         queueSupported: queue.capability === 'supported',
@@ -153,7 +168,8 @@ export function useStructuredAgentSessionSends(args: {
           currentAgent: activeAgent
         }) === 'queue'
       const steers = structuredAgentSessionSendSteers(
-        request?.delivery === 'immediate' || isWorking,
+        steerCapability === 'supported' &&
+          (request?.delivery === 'immediate' || steerShortcut || isWorking),
         queues
       )
       const captured = sendSelection ? sendSelection() : { options: sendOptions?.() }

@@ -225,3 +225,36 @@ it.each([
     expect(mocks.call.mock.calls[0]?.[2]).not.toHaveProperty('delivery')
   }
 )
+
+it.each([
+  [false, true, true, 'steer'],
+  [true, true, true, 'steer'],
+  [true, false, true, 'queue'],
+  [true, true, false, 'queue']
+] as const)(
+  'keeps the requested delivery when working=%s, queueFirst=%s, alternate=%s',
+  async (working, queueFirst, alternate, mode) => {
+    setLocalRuntimeCapabilitiesForTests([AGENT_SESSION_STEER_DRAFT_RUNTIME_CAPABILITY])
+    mocks.call.mockImplementation(() => new Promise(() => {}))
+    const { result } = renderHook(() =>
+      useStructuredAgentSessionSends({
+        sessionId: 'delivery-snapshot',
+        target: { kind: 'local' },
+        activeAgent: 'codex',
+        fence: 1,
+        submissions: [],
+        queuedMessageIds: [],
+        queue: { ...QUEUEING, isWorking: working, followUpsQueue: queueFirst },
+        historyLoaded: false,
+        isWorking: working
+      })
+    )
+    act(() => {
+      result.current.send('Correction', [], alternate ? { alternate: true } : undefined)
+    })
+    await waitFor(() => expect(mocks.call).toHaveBeenCalledOnce())
+    const wire = mocks.call.mock.calls[0]?.[2]
+    expect(wire.steer).toBe(mode === 'steer' ? true : undefined)
+    expect(wire.delivery).toBe(mode === 'queue' ? 'queue-if-active' : undefined)
+  }
+)
