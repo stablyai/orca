@@ -28,7 +28,8 @@ const PLACES: Record<BotAccessConnector, { connector: string; workspace: string 
   linear: { connector: 'Linear', workspace: 'Acme' },
   discord: { connector: 'Discord', workspace: 'Northstar Labs' },
   telegram: { connector: 'Telegram', workspace: '@scout_a8f29c10fe_bot' },
-  lark: { connector: 'Feishu', workspace: 'Northstar Labs' }
+  lark: { connector: 'Feishu', workspace: 'Northstar Labs' },
+  wechat: { connector: 'WeChat', workspace: null }
 }
 
 function Open({ grant }: { grant: BotAccessConfirm }): null {

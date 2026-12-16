@@ -95,6 +95,7 @@ export function ConnectorQrStep({
   inactive = false,
   lead,
   status,
+  pinRow,
   alternative,
   activeLink,
   openLabel,
@@ -108,6 +109,8 @@ export function ConnectorQrStep({
   inactive?: boolean
   lead: string
   status: React.ReactNode
+  /** An extra row under the status (a pairing PIN input), for connectors that need one. */
+  pinRow?: React.ReactNode
   alternative?: { label: string; onClick: () => void }
   /** Empty when expired, cancelled, or loading: disables both Open and Copy. */
   activeLink: string
@@ -124,6 +127,7 @@ export function ConnectorQrStep({
         <div className="flex max-w-[340px] flex-col items-center gap-1.5">
           <p className="text-[13px] leading-relaxed text-foreground/90">{lead}</p>
           {status}
+          {pinRow}
           {alternative ? (
             <Button
               type="button"

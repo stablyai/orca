@@ -31,6 +31,11 @@ const BotLarkSetupDialog = lazy(() =>
     default: module.BotLarkSetupDialog
   }))
 )
+const BotWechatSetupDialog = lazy(() =>
+  import('./wechat/BotWechatSetupDialog').then((module) => ({
+    default: module.BotWechatSetupDialog
+  }))
+)
 const GoogleAccountsDialog = lazy(() =>
   import('./google/GoogleAccountsChoice').then((module) => ({
     default: module.GoogleAccountsDialog
@@ -126,6 +131,13 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
+        />
+      ) : null}
+      {setupOpen === 'wechat' ? (
+        <BotWechatSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'wechat' : null)}
         />
       ) : null}
       {setupOpen === 'google-accounts' ? (

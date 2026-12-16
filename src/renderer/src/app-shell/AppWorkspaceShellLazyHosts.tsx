@@ -19,6 +19,7 @@ import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-o
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
+import { WechatSetupMount } from '@/components/bots/wechat/WechatSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
 import {
   clampRightSidebarPanelWidth,
@@ -291,6 +292,7 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <SlackSetupMount />
       <DiscordSetupMount />
       <TelegramSetupMount />
+      <WechatSetupMount />
       <Suspense fallback={null}>
         <GitHubInstallMount />
       </Suspense>
