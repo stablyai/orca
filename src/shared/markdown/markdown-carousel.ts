@@ -1,5 +1,5 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
-import { createMarkdownFenceTracker, forEachMarkdownLine } from './markdown-fence-scanner'
+import { createMarkdownFenceTracker, findMarkdownLineEnd, skipMarkdownLineBreak } from './markdown-fence-scanner'
 
 export type MarkdownCarouselImage = {
   src: string
@@ -251,36 +251,23 @@ export function parseMarkdownImageCarousel(
   const images: MarkdownCarouselImage[] = []
   const tracker = source.includes('```') || source.includes('~~~') ? createMarkdownFenceTracker() : null
   let slideStart = 0
-  let valid = true
-
-  const pushSlide = (end: number): void => {
-    if (!valid) {
-      return
+  let lineStart=0
+  while(lineStart<source.length){
+    const lineEnd=findMarkdownLineEnd(source,lineStart)
+    const next=skipMarkdownLineBreak(source,lineEnd)
+    if(!tracker?.insideFence && SLIDE_SEPARATOR_PATTERN.test(source.slice(lineStart,lineEnd).trim())){
+      const image=parseSingleImageSlide(source.slice(slideStart,lineStart))
+      if(!image) return null
+      images.push(image)
+      slideStart=next
+    }else{
+      tracker?.consumeRange(source,lineStart,lineEnd)
     }
-    const image = parseSingleImageSlide(source.slice(slideStart, end))
-    if (!image) {
-      valid = false
-      return
-    }
-    images.push(image)
+    lineStart=next
   }
-
-  forEachMarkdownLine(source, (lineStart, lineEnd, nextLineStart) => {
-    if (!valid) {
-      return
-    }
-    if (
-      !tracker?.insideFence &&
-      SLIDE_SEPARATOR_PATTERN.test(source.slice(lineStart, lineEnd).trim())
-    ) {
-      pushSlide(lineStart)
-      slideStart = nextLineStart
-      return
-    }
-    tracker?.consumeRange(source, lineStart, lineEnd)
-  })
-
-  pushSlide(source.length)
+  const last=parseSingleImageSlide(source.slice(slideStart))
+  if(!last) return null
+  images.push(last)
   const [first, ...rest] = images
-  return valid && first ? [first, ...rest] : null
+  return first ? [first, ...rest] : null
 }
