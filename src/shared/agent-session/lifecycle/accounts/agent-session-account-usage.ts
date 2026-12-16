@@ -35,5 +35,10 @@ export type AgentSessionAccountUsage =
 export function supportsSessionAccountUsage(
   record: Pick<AgentSessionRecord, 'provider' | 'location'> | undefined | null
 ): boolean {
-  return record?.provider === 'codex' && isNativeLocalLocation(record.location)
+  return (
+    (record?.provider === 'codex' ||
+      record?.provider === 'claude' ||
+      record?.provider === 'antigravity') &&
+    isNativeLocalLocation(record.location)
+  )
 }

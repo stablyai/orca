@@ -225,6 +225,51 @@ describe('fetchWorkItemPreview', () => {
     await expect(fetchWorkItemPreview('/repo', repo, 412, 'pr')).resolves.toBeNull()
   })
 
+  it('maps issue close reasons from GraphQL previews and GHES REST fallbacks', async () => {
+    vi.mocked(ghExecFileAsync)
+      .mockResolvedValueOnce(
+        graphqlResult({
+          __typename: 'Issue',
+          number: 701,
+          title: 'Completed issue',
+          url: 'https://github.com/acme/demo/issues/701',
+          updatedAt: '2026-12-12T10:00:00Z',
+          author: null,
+          labels: { nodes: [], pageInfo: { hasNextPage: false } },
+          assignees: { nodes: [], pageInfo: { hasNextPage: false } },
+          issueState: 'CLOSED',
+          stateReason: 'NOT_PLANNED',
+          comments: { totalCount: 2 }
+        })
+      )
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          number: 702,
+          title: 'GHES duplicate issue',
+          state: 'closed',
+          state_reason: 'duplicate',
+          html_url: 'https://ghe.example.com/acme/demo/issues/702',
+          updated_at: '2026-12-12T10:00:00Z',
+          user: { login: 'octocat', avatar_url: '' },
+          labels: []
+        }),
+        stderr: ''
+      })
+
+    const graphqlIssue = await fetchWorkItemPreview('/repo', repo, 701, 'issue')
+    const restIssue = await fetchWorkItemPreview(
+      '/repo',
+      { owner: 'acme', repo: 'demo', host: 'ghe.example.com' },
+      702,
+      'issue'
+    )
+
+    expect(graphqlIssue?.state).toBe('closed')
+    expect(graphqlIssue?.stateReason).toBe('not_planned')
+    expect(restIssue?.state).toBe('closed')
+    expect(restIssue?.stateReason).toBe('duplicate')
+  })
+
   it('falls back to REST on GitHub Enterprise hosts without checksStatus', async () => {
     vi.mocked(ghExecFileAsync).mockResolvedValueOnce({
       stdout: JSON.stringify({

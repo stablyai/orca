@@ -18823,6 +18823,8 @@
         "linearModeHasWorktree": "Tem Espaço de Trabalho",
         "linearModeHasWorktreeTooltip": "Tickets do Linear vinculados a um espaço de trabalho do Orca",
         "linearEmptyHasWorktree": "Ainda não há tickets do Linear vinculados a um espaço de trabalho do Orca. Comece a trabalhar a partir de uma issue do Linear para vê-la aqui.",
+        "linearDueDate": "Vence em {{date}}",
+        "linearOverdue": "Em atraso · {{date}}",
         "linearOpenAttachedWorkspace": "Abrir espaço de trabalho anexado a {{value0}}",
         "linearWorktreesColumn": "Espaços de Trabalho",
         "linearLoginUnreadableTitle": "Reconectar Linear",
@@ -23568,6 +23570,7 @@
         "streamConnectionUnreachable": "Não é possível alcançar o servidor remoto.",
         "streamRestartFailed": "Falha ao reiniciar o stream do navegador remoto.",
         "streamCapabilityUnsupported": "O runtime selecionado não suporta streaming de navegador remoto.",
+        "streamBrowserConnectionLost": "A conexão com o navegador remoto foi perdida.",
         "streamBrowserUnavailable": "O navegador remoto está indisponível. Verifique sua configuração no servidor."
       },
       "NewWorkspaceComposerModal": {
@@ -25638,9 +25641,7 @@
         "copyFailed": "Falha ao copiar",
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (não é uma branch)",
-        "mainCheckout": "Checkout principal",
-        "turnWorking": "Aguarde este turno terminar.",
-        "worktree": "Worktree"
+        "turnWorking": "Aguarde este turno terminar."
       },
       "explicitChatWindows": "O chat deste agente ainda não está disponível no Windows. Abra-o em um terminal.",
       "fork": {
@@ -26127,12 +26128,12 @@
       },
       "creationChatNotOpened": "O worktree está pronto, mas o chat não pôde ser aberto. Tente abri-lo novamente com sua mensagem.",
       "usage": {
-        "description": "Mostrar o uso da conta Codex deste chat",
-        "loading": "Carregando uso do Codex…",
-        "failed": "O uso do Codex não pôde ser carregado. Tente novamente.",
+        "description": "Mostrar a conta e o uso deste chat",
+        "loading": "Carregando o uso de {{provider}}…",
+        "failed": "Não foi possível carregar o uso de {{provider}}.",
         "codexVersion": "Esta versão do Codex não informa o uso. Atualize o Codex.",
         "apiKeyAuth": "O uso do Codex não está disponível com uma chave de API. Faça login no Codex com uma conta ChatGPT para visualizar o uso.",
-        "title": "Uso do Codex",
+        "title": "Uso de {{provider}}",
         "account": "Conta usada por este chat",
         "retry": "Tentar novamente",
         "resetFailed": "Os limites do Codex não puderam ser redefinidos. Tente novamente.",
@@ -26143,7 +26144,14 @@
           "nothingToReset": "Nada para redefinir agora.",
           "noCredit": "Não há créditos de redefinição do Codex nesta conta.",
           "alreadyRedeemed": "Esse crédito de redefinição já foi usado."
-        }
+        },
+        "noQuota": "A cota não está disponível para esta conta.",
+        "claudeAccount": "Conta do Claude",
+        "googleAccount": "Conta do Google salva",
+        "customAuth": "Chave de API ou endpoint personalizado",
+        "geminiKey": "Chave de API do Gemini",
+        "signedOut": "Sem sessão iniciada",
+        "unknown": "Conta indisponível"
       },
       "dock": {
         "label": "Caixa de mensagem e solicitações"
@@ -28424,7 +28432,6 @@
         "google": "google",
         "accounts": "contas"
       },
-      "authMethod": "Entrar com",
       "personal": "Conta Google",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Projeto do Google Cloud",
@@ -28483,8 +28490,6 @@
       "description": "Os chats e o agy no terminal compartilham as contas Google do agy. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "descriptionWindows": "Os chats e o agy no terminal compartilham as contas Google do agy. A troca vale para a credencial padrão do agy no host. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "signInGoogle": "Entrar com Google",
-      "addAccount": "Adicionar conta",
-      "addAccountInApp": "Entre em outra conta Google. As duas ficam salvas aqui para você alternar entre elas.",
       "chatCancelSignIn": "Cancelar login",
       "chatCopied": "Copiado",
       "chatCopySignInLink": "Copiar o link de login",
@@ -28541,7 +28546,6 @@
       "terminalAccountFallbackDescription": "Não foi possível usar {{selected}}: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Não foi possível carregar as contas do Antigravity.",
-        "incompleteAuthConfig": "As configurações da conta Antigravity estão incompletas. Escolha um tipo de conta e insira um projeto e uma localização do Google Cloud para o Gemini Enterprise.",
         "missingGcpFields": "Insira um projeto e uma localização do Google Cloud."
       },
       "addAdc": "Este host usa gcloud. Remova a variável AGY_ADC_AUTH para adicionar uma conta do Google.",
@@ -32361,9 +32365,7 @@
         "change": "Alterar",
         "answeredSkippedCount": "Respondidas: {{count}}, puladas: {{skipped}}",
         "skip": "Pular",
-        "skipQuestion": "Pular esta pergunta",
-        "gotIt": "Entendi",
-        "navigateTip": "Navegar"
+        "skipQuestion": "Pular esta pergunta"
       },
       "chat": {
         "moreItems": "+{{count}} a mais",

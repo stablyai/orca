@@ -2023,15 +2023,23 @@
         "commandDescription": "Fork this chat from its latest response"
       },
       "usage": {
-        "description": "Show usage for this chat’s Codex account",
+        "description": "Show account and usage for this chat",
         "sharedAccount": "Current shared account",
-        "failed": "Codex usage couldn’t be loaded. Try again.",
+        "failed": "{{provider}} usage couldn't be loaded.",
         "codexVersion": "This Codex version doesn’t report usage. Update Codex.",
         "apiKeyAuth": "Codex usage isn’t available with an API key. Sign in to Codex with a ChatGPT account to view usage.",
-        "title": "Codex usage",
-        "loading": "Loading Codex usage…",
+        "title": "{{provider}} usage",
+        "loading": "Loading {{provider}} usage…",
         "account": "Account used by this chat",
-        "retry": "Retry"
+        "retry": "Try again",
+        "noQuota": "Quota isn't available for this account.",
+        "claudeAccount": "Claude account",
+        "googleAccount": "Saved Google account",
+        "customAuth": "API key or custom endpoint",
+        "geminiKey": "Gemini API key",
+        "signedOut": "Not signed in",
+        "unknown": "Account unavailable",
+        "payPerUse": "Pay per use"
       },
       "workerDock": {
         "coordinator": "Waiting on coordinator",
@@ -4272,7 +4280,6 @@
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
     "restartNote": {
-      "asked": "Orca asked the agent to continue after the restart.",
       "continued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
       "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
@@ -6724,6 +6731,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
+      "loadingStatus": "Loading bots…",
+      "loadingShort": "Loading…",
       "newBot": "New bot",
       "reorderTitle": "Reorder bots",
       "reorder": "Reorder…"
@@ -7290,10 +7299,16 @@
     "list": {
       "updateOrcaOn": "Update Orca on {{host}}",
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
+      "waitingFor": "Waiting for {{host}}…",
+      "notConnected": "{{host}} isn’t connected. Check it on your computer.",
+      "checkOnComputer": "Check {{host}} on your computer.",
+      "wslStopped": "{{host}} is stopped. Start it on your computer.",
+      "wslUnavailable": "{{host}} isn’t connected. Open it on your computer.",
+      "discoveryFailed": "Couldn’t check servers. Pull to retry.",
       "noBotsYet": "No bots yet.",
       "offline": "Offline",
       "offEnd": "Bots are off on {{host}}.",
-      "readFailed": "Couldn’t load the bots on {{host}}.",
+      "readFailed": "Couldn’t load bots on {{host}}. Pull to retry.",
       "updateToSee": "Update Orca on {{host}} to see its bots.",
       "showMore": "Show {{count}} more",
       "showMoreBots_one": "Show {{count}} more bot",
