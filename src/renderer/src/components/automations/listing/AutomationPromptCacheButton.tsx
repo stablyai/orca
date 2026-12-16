@@ -131,7 +131,11 @@ export function AutomationPromptCacheButton({
               {t(
                 'auto.components.automations.promptCache.shortDetail',
                 '{{count}} short runs: {{rate}} from cache, left out above.',
-                { count: shortRuns, rate: formatPromptCacheRate(report.total.short) }
+                {
+                  count: shortRuns,
+                  rate: formatPromptCacheRate(report.total.short),
+                  defaultValue_one: '{{count}} short run: {{rate}} from cache, left out above.'
+                }
               )}
             </p>
           ) : null}
