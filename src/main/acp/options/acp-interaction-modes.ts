@@ -1,7 +1,10 @@
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionInteractionModeChoice } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
-import { isAgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import {
+  AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH,
+  isAgentSessionInteractionMode
+} from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { acpSelectChoices } from './acp-select-choices'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
@@ -16,8 +19,13 @@ function orcaInteractionMode(dialect: ModeDialect, native: string): string | nul
   if (native === modes?.plan) {
     return 'plan'
   }
-  // An unmapped mode spelled like Orca's own would read back as Build or Plan.
-  return dialect.listsAgentModes && !isAgentSessionInteractionMode(native) ? native : null
+  // An unmapped mode spelled like Orca's own would read back as Build or Plan; one too long to
+  // save or send is never offered.
+  return dialect.listsAgentModes &&
+    !isAgentSessionInteractionMode(native) &&
+    native.length <= AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH
+    ? native
+    : null
 }
 
 /** The agent's own mode value for an Orca interaction mode, when its mode select offers it. */

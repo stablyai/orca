@@ -44,8 +44,12 @@ it('offers every listed OpenCode mode and maps each back to the id the agent lis
   expect(acpInteractionModeValue(OPENCODE_ACP_DIALECT, select, 'review')).toBeNull()
 })
 
-it('drops an unmapped mode spelled like Build or Plan, so the mapping stays one to one', () => {
-  const select = modeSelect('default', [...DEVECO_MODES, ['default', 'Default']])
+it('drops an unmapped mode spelled like Build or Plan, or too long to send, so every pick runs', () => {
+  const select = modeSelect('default', [
+    ...DEVECO_MODES,
+    ['default', 'Default'],
+    ['x'.repeat(257), 'Long']
+  ])
   expect(acpInteractionModes(OPENCODE_ACP_DIALECT, select)).toEqual({
     choices: [
       { value: 'default', label: 'Build' },

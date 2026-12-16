@@ -16,6 +16,7 @@ import type {
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import { runSessionOptionSurfaceCall } from '../../session/options/controls/native-chat-session-option-surface-call'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
+import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
 
 /** The modes the running agent lists itself; agents that list none keep the Plan chip. */
 export function useNativeChatAgentModes({
@@ -38,13 +39,15 @@ export function useNativeChatAgentModes({
     choices: descriptor.kind.choices,
     current,
     disabled: !descriptor.settable || pending !== null,
+    focusComposer,
     select: (value: string): void => {
-      if (value !== descriptor.kind.currentValue) {
+      // A shown mode the chat has not saved is only the agent's report, so picking it saves it.
+      const saved = descriptor.valueSource === 'applied' || descriptor.valueSource === 'dispatched'
+      if (!saved || value !== descriptor.kind.currentValue) {
         runSessionOptionSurfaceCall(value, setPending, () =>
           surface.setOption('interactionMode', value)
         )
       }
-      focusComposer?.()
     }
   }
 }
@@ -61,6 +64,7 @@ export function NativeChatComposerAgentModePicker({
   onSelected?: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const focusReturn = useNativeChatPickerFocusReturn(control?.focusComposer)
   if (!control) {
     return null
   }
@@ -75,6 +79,7 @@ export function NativeChatComposerAgentModePicker({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild disabled={control.disabled}>
             <Button
+              ref={focusReturn.triggerRef}
               type="button"
               variant="ghost"
               size="xs"
@@ -98,6 +103,8 @@ export function NativeChatComposerAgentModePicker({
         side="top"
         collisionPadding={8}
         className="w-64 max-w-(--radix-dropdown-menu-content-available-width)"
+        onInteractOutside={focusReturn.onInteractOutside}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
       >
         <DropdownMenuRadioGroup aria-label={title} value={control.current}>
           {control.choices.map((choice) => (
@@ -106,6 +113,7 @@ export function NativeChatComposerAgentModePicker({
               value={choice.value}
               disabled={control.disabled}
               onSelect={() => {
+                focusReturn.notePick()
                 control.select(choice.value)
                 onSelected?.()
               }}

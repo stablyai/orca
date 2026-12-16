@@ -3,6 +3,9 @@ import type { StructuredAgentSessionOptionState } from '../structured-agent-sess
 
 export type AgentSessionInteractionMode = 'default' | 'plan'
 
+/** The longest mode id a chat lists, saves and sends; a longer one is never offered. */
+export const AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH = 256
+
 export function isAgentSessionInteractionMode(
   value: unknown
 ): value is AgentSessionInteractionMode {

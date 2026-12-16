@@ -17,6 +17,7 @@ import type {
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
 import {
+  AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH,
   isAgentSessionInteractionMode,
   shownAgentSessionInteractionMode
 } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -43,7 +44,9 @@ function acceptsOptionPick(
         (key !== 'interactionMode' ||
           isAgentSessionInteractionMode(value) ||
           // The agent's own mode id; the running agent refuses one its mode list lacks.
-          (definition.restingOptions.agentInteractionModes === true && value !== ''))
+          (definition.restingOptions.agentInteractionModes === true &&
+            value !== '' &&
+            value.length <= AGENT_SESSION_INTERACTION_MODE_MAX_LENGTH))
 }
 
 /** The mode an options read shows, only for an agent whose chats take one. */
