@@ -1,6 +1,5 @@
 import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
-import { withoutAntigravityInventedUserTurn } from '../agent-session/view/messages/antigravity-invented-user-turn'
-import { unwrapAntigravityTaskNoticeEcho } from '../agent-session/view/messages/antigravity-task-notice-unwrap'
+import { unwrapAntigravityAssistantEchoText } from '../agent-session/view/messages/antigravity-task-notice-echo-display-text'
 import { parseAgentHookJson } from './request-body'
 import { claudeMessageWithoutSyntheticText } from './providers/claude/transcripts/claude-synthetic-message'
 
@@ -34,9 +33,8 @@ export function extractAssistantTextFromLine(line: string): string | undefined {
     typeof record.content === 'string' &&
     record.content.trim().length > 0
   ) {
-    const reply = withoutAntigravityInventedUserTurn(record.content)
-    const cleaned = unwrapAntigravityTaskNoticeEcho(reply)
-    return (cleaned === undefined ? reply : cleaned) || undefined
+    const cleaned = unwrapAntigravityAssistantEchoText(record.content)
+    return cleaned === undefined ? record.content : (cleaned ?? undefined)
   }
   const effective = claudeMessageWithoutSyntheticText(record)
   if (!effective) {

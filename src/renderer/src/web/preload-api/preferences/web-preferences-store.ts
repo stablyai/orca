@@ -167,7 +167,9 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     Object.assign(
       runtimeSettings,
       prefNorm.runtimeChatPermissionSetting(result.settings),
-      prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
+      prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
+        ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
+        : {}
     )
     chatSettings.publish(requestedEnvironment, result.settings)
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
@@ -226,15 +228,18 @@ export async function syncRuntimeBackedSettings(
         updates.prBotAuthorOverrides
       )
     }
+    const workspaceDirUpdates = prefNorm.runtimeWorkspaceDirectorySettingUpdates(updates)
+    const hasWorkspaceDirUpdates = Object.keys(workspaceDirUpdates).length > 0
     Object.assign(
       runtimeUpdates,
-      prefNorm.runtimeWorkspaceDirectorySettingUpdates(updates),
+      workspaceDirUpdates,
       await chatSettings.updates(updates, requestedEnvironment)
     )
     if (Object.keys(runtimeUpdates).length > 0) {
       try {
         // Host-gated settings are written only to the host whose support was checked.
         const result =
+          hasWorkspaceDirUpdates ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
           typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
           typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
@@ -247,27 +252,26 @@ export async function syncRuntimeBackedSettings(
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = prefNorm.stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
+        const sameEnvironment = prefNorm.isSameRuntimeEnvironment(
+          requireActiveEnvironmentOrNull(),
+          requestedEnvironment
+        )
         const updatedVisibilityDefaults = normalizeWorktreeVisibilityDefaults(
           runtimeSettings.worktreeVisibilityDefaults
         )
-        if (
-          requireActiveEnvironmentOrNull()?.id === requestedEnvironment.id &&
-          updatedVisibilityDefaults
-        ) {
+        if (sameEnvironment && updatedVisibilityDefaults) {
           webRuntimeState.worktreeVisibilityDefaultsRuntimeEnvironmentId = requestedEnvironment.id
           webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = updatedVisibilityDefaults
         }
         delete runtimeSettings.worktreeVisibilityDefaults
-        if (requireActiveEnvironmentOrNull()?.id !== requestedEnvironment.id) {
-          delete runtimeSettings.worktreeCardDetailsRow
-          delete runtimeSettings.experimentalWorktreeCardV2
-          delete runtimeSettings.worktreeCardStyleInSettings
-          delete runtimeSettings.experimentalNewWorktreeCardStyle
+        if (!sameEnvironment) {
+          prefNorm.stripStaleEnvironmentRuntimeSettings(runtimeSettings)
         }
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {
         if (
           visibilityDefaults ||
+          hasWorkspaceDirUpdates ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
         ) {
           throw error
