@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
+import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -11,10 +12,9 @@ import type { UsageDetailsAgentSection } from './usage-details-model'
 
 type ProviderId = ProviderRateLimits['provider']
 
-export const RAIL_SCROLL_TOP_THRESHOLD_PX = 40
-const RAIL_BOTTOM_TOLERANCE_PX = 8
+const RAIL_SCROLL_TOP_RATIO = 0.3
+const RAIL_SCROLL_TOLERANCE_PX = 1
 const RAIL_URGENT_REMAINING_PERCENT = 10
-const RAIL_CLICK_LOCK_MS = 800
 
 export type UsageDetailsRailMetric = {
   text: string
@@ -43,53 +43,23 @@ export function formatRailMetric(
   return { text: '—', urgent: false }
 }
 
-/** Pick the active rail agent from section top offsets, keeping a clicked bottom agent selected. */
-export function resolveScrollSpyProvider(
-  entries: readonly { provider: ProviderId; relativeTop: number }[],
-  options: {
-    scrollTop: number
-    clientHeight: number
-    scrollHeight: number
-    lockedProvider: ProviderId | null
-    lockActive: boolean
-  }
-): { provider: ProviderId | null; keepLock: boolean } {
-  if (entries.length === 0) {
-    return { provider: null, keepLock: false }
-  }
-  const atBottom =
-    options.scrollHeight > options.clientHeight &&
-    options.scrollTop + options.clientHeight >= options.scrollHeight - RAIL_BOTTOM_TOLERANCE_PX
-  if (
-    options.lockedProvider &&
-    entries.some((entry) => entry.provider === options.lockedProvider) &&
-    (options.lockActive || atBottom)
-  ) {
-    return { provider: options.lockedProvider, keepLock: true }
-  }
-  let current: ProviderId | null = null
-  for (const entry of entries) {
-    if (entry.relativeTop <= RAIL_SCROLL_TOP_THRESHOLD_PX) {
-      current = entry.provider
-    }
-  }
-  return { provider: current ?? entries[0].provider, keepLock: false }
-}
-
 /** Coordinate rail selection, click-to-jump scrolling, and scroll-spy tracking. */
-export function useUsageDetailsRailScrollSpy(sections: readonly UsageDetailsAgentSection[]): {
+export function useUsageDetailsRailScrollSpy(
+  sections: readonly Pick<UsageDetailsAgentSection, 'provider'>[]
+): {
   showRail: boolean
   activeProvider: ProviderId | null
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   setSectionRef: (provider: ProviderId, el: HTMLElement | null) => void
   handleRailSelect: (provider: ProviderId) => void
   handleBodyScroll: () => void
+  handleBodyScrollEnd: () => void
   handleManualScrollIntent: () => void
 } {
   const [activeProvider, setActiveProvider] = useState<ProviderId | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef<Map<ProviderId, HTMLElement>>(new Map())
-  const clickLockRef = useRef<{ provider: ProviderId; until: number } | null>(null)
+  const railScrollPendingRef = useRef(false)
 
   const showRail = sections.length > 1
   const resolvedActiveProvider =
@@ -106,53 +76,55 @@ export function useUsageDetailsRailScrollSpy(sections: readonly UsageDetailsAgen
   }, [])
 
   const handleRailSelect = useCallback((provider: ProviderId): void => {
-    setActiveProvider(provider)
-    clickLockRef.current = { provider, until: Date.now() + RAIL_CLICK_LOCK_MS }
-    const sectionEl = sectionRefs.current.get(provider)
-    if (!sectionEl) {
+    const container = scrollContainerRef.current
+    const section = sectionRefs.current.get(provider)
+    if (!container || !section) {
       return
     }
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    sectionEl.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' })
+    const { scrollTop, scrollHeight, clientHeight } = container
+    const sectionTop = section.getBoundingClientRect().top - container.getBoundingClientRect().top
+    const margin = Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0
+    const top = Math.max(0, Math.min(scrollHeight - clientHeight, scrollTop + sectionTop - margin))
+    const willScroll = Math.abs(top - scrollTop) >= RAIL_SCROLL_TOLERANCE_PX
+    railScrollPendingRef.current = willScroll
+    setActiveProvider(provider)
+    container.scrollTo({ top, behavior: willScroll ? motionSafeScrollBehavior() : 'instant' })
   }, [])
 
   const handleBodyScroll = useCallback((): void => {
     const container = scrollContainerRef.current
-    if (!showRail || !container) {
+    if (!showRail || !container || railScrollPendingRef.current) {
       return
     }
-    const containerTop = container.getBoundingClientRect().top
-    const entries: { provider: ProviderId; relativeTop: number }[] = []
-    for (const section of sections) {
-      const el = sectionRefs.current.get(section.provider)
-      if (el) {
-        entries.push({
-          provider: section.provider,
-          relativeTop: el.getBoundingClientRect().top - containerTop
+    const { scrollTop, clientHeight, scrollHeight } = container
+    let provider = sections[0]?.provider
+    if (scrollTop > 0) {
+      if (scrollTop + clientHeight >= scrollHeight - RAIL_SCROLL_TOLERANCE_PX) {
+        provider = sections.at(-1)?.provider ?? provider
+      } else {
+        const activationLine =
+          container.getBoundingClientRect().top + clientHeight * RAIL_SCROLL_TOP_RATIO
+        const current = sections.findLast(({ provider: id }) => {
+          const section = sectionRefs.current.get(id)
+          return section !== undefined && section.getBoundingClientRect().top <= activationLine
         })
+        provider = current?.provider ?? provider
       }
     }
-    const lock = clickLockRef.current
-    const result = resolveScrollSpyProvider(entries, {
-      scrollTop: container.scrollTop,
-      clientHeight: container.clientHeight,
-      scrollHeight: container.scrollHeight,
-      lockedProvider: lock?.provider ?? null,
-      lockActive: lock !== null && Date.now() < lock.until
-    })
-    if (!result.keepLock) {
-      clickLockRef.current = null
-    }
-    if (result.provider && result.provider !== resolvedActiveProvider) {
-      setActiveProvider(result.provider)
+    if (provider && provider !== resolvedActiveProvider) {
+      setActiveProvider(provider)
     }
   }, [resolvedActiveProvider, sections, showRail])
 
+  const handleBodyScrollEnd = useCallback((): void => {
+    if (railScrollPendingRef.current) {
+      railScrollPendingRef.current = false
+      handleBodyScroll()
+    }
+  }, [handleBodyScroll])
+
   const handleManualScrollIntent = useCallback((): void => {
-    clickLockRef.current = null
+    railScrollPendingRef.current = false
   }, [])
 
   return {
@@ -162,6 +134,7 @@ export function useUsageDetailsRailScrollSpy(sections: readonly UsageDetailsAgen
     setSectionRef,
     handleRailSelect,
     handleBodyScroll,
+    handleBodyScrollEnd,
     handleManualScrollIntent
   }
 }
@@ -202,22 +175,20 @@ export function UsageDetailsRail({
             aria-label={readingState ? `${section.name}: ${readingState}` : section.name}
             aria-current={isActive ? 'location' : undefined}
             onClick={() => onSelect(section.provider)}
-            className="relative flex w-11 cursor-pointer flex-col items-center gap-0.5 rounded-md py-[5px] text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              'relative grid w-11 shrink-0 cursor-pointer place-items-center gap-0.5 rounded-[8px] py-[5px] outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+              isActive
+                ? 'bg-foreground/14 text-foreground'
+                : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground'
+            )}
           >
-            {isActive ? (
-              <span
-                aria-hidden
-                data-usage-rail-indicator=""
-                className="absolute -left-1 bottom-1.5 top-1.5 w-[2px] rounded-full bg-foreground"
-              />
-            ) : null}
             <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
               <ProviderIcon provider={section.provider} />
             </span>
             <span
               className={cn(
                 'text-[10px] leading-tight tabular-nums',
-                metric.urgent ? 'text-destructive' : 'text-muted-foreground',
+                metric.urgent && 'text-destructive',
                 noReading && section.anyLoading && 'animate-pulse motion-reduce:animate-none'
               )}
             >

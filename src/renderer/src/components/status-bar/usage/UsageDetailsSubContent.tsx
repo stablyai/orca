@@ -170,6 +170,7 @@ export function UsageDetailsSubContentView({
     setSectionRef,
     handleRailSelect,
     handleBodyScroll,
+    handleBodyScrollEnd,
     handleManualScrollIntent
   } = useUsageDetailsRailScrollSpy(sections)
 
@@ -187,8 +188,10 @@ export function UsageDetailsSubContentView({
         <div
           ref={scrollContainerRef}
           onScroll={handleBodyScroll}
+          onScrollEnd={handleBodyScrollEnd}
           onWheel={handleManualScrollIntent}
           onPointerDown={handleManualScrollIntent}
+          onKeyDown={handleManualScrollIntent}
           className="@container min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 scrollbar-sleek [scrollbar-gutter:stable]"
         >
           {sections.length === 0 ? (

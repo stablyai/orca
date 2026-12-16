@@ -1,5 +1,53 @@
-import { describe, expect, it } from 'vitest'
-import { formatRailMetric, resolveScrollSpyProvider } from './UsageDetailsRail'
+// @vitest-environment happy-dom
+
+import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  formatRailMetric,
+  UsageDetailsRail,
+  useUsageDetailsRailScrollSpy
+} from './UsageDetailsRail'
+import type { UsageDetailsAgentSection } from './usage-details-model'
+
+const sections: UsageDetailsAgentSection[] = (['antigravity', 'codex', 'claude'] as const).map(
+  (provider) => ({
+    provider,
+    name: provider,
+    balanceLabel: null,
+    accounts: [],
+    pools: [],
+    anyLoading: false,
+    tightestRemaining: 50,
+    oldestUpdatedAt: null
+  })
+)
+
+function mountScrollSpy() {
+  const { result } = renderHook(() => useUsageDetailsRailScrollSpy(sections))
+  const container = document.createElement('div')
+  Object.defineProperties(container, {
+    clientHeight: { value: 500 },
+    scrollHeight: { value: 1270 }
+  })
+  vi.spyOn(container, 'scrollTo').mockImplementation(() => {})
+  result.current.scrollContainerRef.current = container
+  sections.forEach(({ provider }, index) => {
+    const section = document.createElement('section')
+    const top = [12, 430, 955][index]
+    vi.spyOn(section, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, top - container.scrollTop)
+    )
+    result.current.setSectionRef(provider, section)
+  })
+  function scroll(top: number): void {
+    container.scrollTop = top
+    act(() => result.current.handleBodyScroll())
+  }
+  return { result, scroll }
+}
+
+afterEach(cleanup)
 
 describe('UsageDetailsRail helpers', () => {
   it('formats tightest remaining %, used %, urgent threshold, prepaid balance, and missing readings', () => {
@@ -30,44 +78,51 @@ describe('UsageDetailsRail helpers', () => {
     })
   })
 
-  it('tracks scroll position and keeps a clicked bottom agent selected at the end of the list', () => {
-    const entries = [
-      { provider: 'antigravity' as const, relativeTop: -320 },
-      { provider: 'codex' as const, relativeTop: 12 },
-      { provider: 'claude' as const, relativeTop: 340 }
-    ]
+  it('picks the first section, the section crossing the 30% line, and the last section at the end', () => {
+    const { result, scroll } = mountScrollSpy()
+    expect(result.current.activeProvider).toBe('antigravity')
+    scroll(279)
+    expect(result.current.activeProvider).toBe('antigravity')
+    scroll(280)
+    expect(result.current.activeProvider).toBe('codex')
+    scroll(769)
+    expect(result.current.activeProvider).toBe('claude')
+    scroll(0)
+    expect(result.current.activeProvider).toBe('antigravity')
+  })
 
-    expect(
-      resolveScrollSpyProvider(entries, {
-        scrollTop: 320,
-        clientHeight: 500,
-        scrollHeight: 1000,
-        lockedProvider: null,
-        lockActive: false
-      })
-    ).toEqual({ provider: 'codex', keepLock: false })
+  it('selects the clicked section immediately and holds it until smooth scrolling ends', () => {
+    const { result, scroll } = mountScrollSpy()
+    act(() => result.current.handleRailSelect('claude'))
+    expect(result.current.activeProvider).toBe('claude')
+    scroll(280)
+    expect(result.current.activeProvider).toBe('claude')
+    scroll(650)
+    expect(result.current.activeProvider).toBe('claude')
+    scroll(770)
+    act(() => result.current.handleBodyScrollEnd())
+    expect(result.current.activeProvider).toBe('claude')
+    scroll(280)
+    expect(result.current.activeProvider).toBe('codex')
+  })
 
-    // When scrolled to the bottom after clicking the last agent, keep the clicked agent active
-    // even though the previous section's top is still above the threshold.
-    expect(
-      resolveScrollSpyProvider(entries, {
-        scrollTop: 500,
-        clientHeight: 500,
-        scrollHeight: 1000,
-        lockedProvider: 'claude',
-        lockActive: false
+  it('renders a rounded selection fill without a left indicator', () => {
+    const { container, getByRole } = render(
+      createElement(UsageDetailsRail, {
+        sections,
+        display: 'remaining',
+        activeProvider: 'codex',
+        onSelect: () => {}
       })
-    ).toEqual({ provider: 'claude', keepLock: true })
-
-    // Once the user scrolls up off the bottom (lock expired), selection follows the scroll again.
-    expect(
-      resolveScrollSpyProvider(entries, {
-        scrollTop: 320,
-        clientHeight: 500,
-        scrollHeight: 1000,
-        lockedProvider: 'claude',
-        lockActive: false
-      })
-    ).toEqual({ provider: 'codex', keepLock: false })
+    )
+    const selected = getByRole('button', { name: 'codex', current: 'location' })
+    expect(selected.classList.contains('rounded-[8px]')).toBe(true)
+    expect(selected.classList.contains('bg-foreground/14')).toBe(true)
+    expect(container.querySelector('[data-usage-rail-indicator]')).toBeNull()
+    for (const element of container.querySelectorAll('[class]')) {
+      expect(element.getAttribute('class')).not.toMatch(
+        /(?:^|[\s:])border-l(?:-|\s|$)|(?:^|\s)(?:before|after):/
+      )
+    }
   })
 })
