@@ -295,17 +295,15 @@ export function usePullRequestHeaderActions(props: {
   )
   return {
     inlineActions: aiButton ?? mergeSplit,
-    // With an AI action in front, Merge moves to the menu only while it can run.
-    overflowAction:
-      aiButton && !mergeDisabled
-        ? {
-            label: mergeLabel,
-            disabled: mergeDisabled,
-            icon: <MergeIcon className={cn(spin)} />,
-            onSelect: onPrimaryMerge,
-            extraItems: overflowExtraItems ?? undefined
-          }
-        : null,
+    overflowAction: aiButton
+      ? {
+          label: mergeLabel,
+          disabled: mergeDisabled,
+          icon: <MergeIcon className={cn(spin)} />,
+          onSelect: onPrimaryMerge,
+          extraItems: overflowExtraItems ?? undefined
+        }
+      : null,
     actionError
   }
 }
