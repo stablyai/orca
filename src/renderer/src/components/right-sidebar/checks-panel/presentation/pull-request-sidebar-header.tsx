@@ -38,6 +38,10 @@ import {
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import type { PullRequestHeaderOverflowAction } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
+import {
+  HeaderActionFitProvider,
+  useHeaderActionFit
+} from '../../hosted-review/provider-actions/header-action-fit'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { getPullRequestStateIcon } from './pull-request-state-icon'
 
@@ -64,9 +68,12 @@ export function PullRequestSidebarHeader(props: {
   inlineActions?: React.ReactNode
   overflowAction?: PullRequestHeaderOverflowAction | null
   actionError?: string | null
+  /** Changes whenever the action's labels can change, so the row measures its fit again. */
+  actionFitKey?: string
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
   const t = useTranslate()
+  const { rowRef, fit } = useHeaderActionFit(`${review.number}|${props.actionFitKey ?? ''}`)
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const isGitLab = review.provider === 'gitlab'
@@ -114,7 +121,7 @@ export function PullRequestSidebarHeader(props: {
   ].join(' · ')
   return (
     <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
-      <div className="flex min-h-7 items-center gap-2">
+      <div ref={rowRef} className="flex min-h-7 items-center gap-2">
         {props.onBack && (
           <Button
             {...iconBtn}
@@ -131,13 +138,13 @@ export function PullRequestSidebarHeader(props: {
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="-ml-[3px] inline-flex min-w-fit flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @[320px]:min-w-0"
+                className="-ml-[3px] inline-flex min-w-fit flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @[400px]:min-w-0"
                 aria-label={headerLinkTooltip}
                 onClick={model.handleOpenPR}
               >
                 <StateIcon className={cn('size-4 shrink-0', tone)} />
                 {repoSlug && (
-                  <span className="hidden min-w-0 truncate @[320px]:inline">{repoSlug}</span>
+                  <span className="hidden min-w-0 truncate @[400px]:inline">{repoSlug}</span>
                 )}
                 <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
               </button>
@@ -153,7 +160,9 @@ export function PullRequestSidebarHeader(props: {
           </Tooltip>
         </TooltipProvider>
         {props.inlineActions && (
-          <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <HeaderActionFitProvider fit={fit}>{props.inlineActions}</HeaderActionFitProvider>
+          </div>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

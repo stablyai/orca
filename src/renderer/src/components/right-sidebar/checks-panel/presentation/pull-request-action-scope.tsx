@@ -67,6 +67,15 @@ export function PullRequestHeaderWithActions({
         overflowAction,
         actionError
       }}
+      actionFitKey={[
+        review.state,
+        aiBlocker?.label,
+        aiBlocker?.busy,
+        actions.merging,
+        actions.readying,
+        actions.isDeletingWorktree,
+        review.autoMergeEnabled
+      ].join('|')}
     />
   )
 }

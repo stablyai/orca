@@ -10,9 +10,12 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { FitButton, FitLabel, useIconOnlyHeaderAction } from './header-action-fit'
 
 export type PullRequestPrimaryAiAction = {
   label: string
+  /** The label without " with AI", for a narrow header. */
+  shortLabel?: string
   busy: boolean
   disabled: boolean
   disabledReason?: string
@@ -40,18 +43,33 @@ export const selectPullRequestAiActions = (
   // One action per blocker, conflicts first: CI waits on them anyway.
   resolve && (canRunAi(resolve) || !canRunAi(fix)) ? resolve : fix || address || null
 
-export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction; inline?: boolean }) {
-  const { action: a, inline } = p
+export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction }) {
+  const { action: a } = p
   const Icon = a.busy ? LoaderCircle : Sparkles
-  const v = inline ? 'outline' : 'default'
-  const sz = inline ? 'xs' : 'toolbar'
-  const ic = cn(inline ? 'size-3' : 'size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')
+  const iconOnly = useIconOnlyHeaderAction()
   return (
     <TooltipProvider>
-      <ActionTooltip disabled={a.disabled} text={a.disabledReason}>
-        <Button type="button" variant={v} size={sz} disabled={a.disabled} onClick={a.onClick}>
-          <Icon className={ic} />
-          <span>{a.label}</span>
+      <ActionTooltip
+        disabled={a.disabled}
+        showEnabled={iconOnly}
+        text={a.disabled ? (a.disabledReason ?? (iconOnly ? a.label : undefined)) : a.label}
+      >
+        <Button
+          type="button"
+          variant="default"
+          size={iconOnly ? 'icon-toolbar' : 'toolbar'}
+          disabled={a.disabled}
+          onClick={a.onClick}
+        >
+          <FitLabel
+            icon={
+              <Icon
+                className={cn('size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')}
+              />
+            }
+            label={a.label}
+            short={a.shortLabel}
+          />
         </Button>
       </ActionTooltip>
     </TooltipProvider>
@@ -174,26 +192,26 @@ export function MergedReviewActions({
   onDeleteWorktree: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const deleteLabel = isMainWorktree
-    ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
-    : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
+  const deleteLabel = isDeletingWorktree
+    ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting…')
+    : isMainWorktree
+      ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
+      : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
   return (
-    <Button
+    <FitButton
       type="button"
       variant="destructive-chip"
-      size="toolbar"
       onClick={onDeleteWorktree}
       disabled={isDeletingWorktree}
-    >
-      {isDeletingWorktree ? (
-        <LoaderCircle className="size-3.5 animate-spin" />
-      ) : (
-        <Trash2 className="size-3.5" />
-      )}
-      {isDeletingWorktree
-        ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting…')
-        : deleteLabel}
-    </Button>
+      label={deleteLabel}
+      icon={
+        isDeletingWorktree ? (
+          <LoaderCircle className="size-3.5 animate-spin" />
+        ) : (
+          <Trash2 className="size-3.5" />
+        )
+      }
+    />
   )
 }
 

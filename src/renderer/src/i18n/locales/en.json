@@ -35540,6 +35540,8 @@
   "pullRequestSidebar": {
     "resolveConflictsWithAi": "Resolve conflicts with AI",
     "fixChecksWithAi": "Fix checks with AI",
+    "resolveConflicts": "Resolve conflicts",
+    "fixChecks": "Fix checks",
     "addressWithAgent": "Address with AI",
     "linkCopied": "Link copied",
     "copyLinkFailed": "Could not copy link",
