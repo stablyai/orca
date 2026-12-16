@@ -117,10 +117,18 @@ export async function keepAppRail(): Promise<void> {
       experimentalAppRail: true,
       experimentalActivityCenter: true
     })
+    // A concurrent Settings write can fence off the successful reply in this renderer.
     if (!railAndInboxEnabled()) {
-      throw new Error('App rail and Activity Center are no longer enabled')
+      await appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+      if (!railAndInboxEnabled()) {
+        throw new Error('App rail and Activity Center are no longer enabled')
+      }
     }
   } catch {
+    // Another settings response may have exposed the in-memory values before rollback.
+    if (useAppStore.getState().settings?.experimentalAppRail) {
+      await appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+    }
     useAppStore.setState((s) =>
       s.appRailPreview ? { appRailPreview: { ...s.appRailPreview, saving: false } } : s
     )
