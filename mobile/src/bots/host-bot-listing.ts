@@ -11,6 +11,7 @@ import {
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../src/shared/worktree/lineage-types'
 import {
+  serverHostDesktopReach,
   serverHostHealth,
   serverHostHealthLabel
 } from '../worktree/execution-hosts/server-host-health'
@@ -75,14 +76,33 @@ export type ListedHostBots = {
   offline?: string
 }
 
+/** Why an un-listed server cannot show bots right now. */
+export type HostBotUnreachableReason =
+  | 'waiting'
+  | 'disconnected'
+  | 'blocked'
+  | 'wsl-stopped'
+  | 'wsl-unavailable'
+
 /** One host's bots as the phone read them; `update-needed` is a host too old to serve them,
- *  `unreachable` a server down since before this screen read it, and `read-failed` this computer's
- *  first read failing. */
+ *  `unreachable` a confirmed server that cannot serve bots right now, and `read-failed` an
+ *  exhausted first read failure. */
 export type HostBotListing =
   | ListedHostBots
-  | { kind: 'update-needed'; hostId: ExecutionHostId; hostLabel: string }
-  | { kind: 'unreachable'; hostId: ExecutionHostId; hostLabel: string }
-  | { kind: 'read-failed'; hostId: ExecutionHostId; hostLabel: string }
+  | { kind: 'update-needed'; hostId: ExecutionHostId; hostLabel: string; installationId?: string }
+  | {
+      kind: 'unreachable'
+      hostId: ExecutionHostId
+      hostLabel: string
+      reason: HostBotUnreachableReason
+    }
+  | {
+      kind: 'read-failed'
+      hostId: ExecutionHostId
+      hostLabel: string
+      /** Ready servers leave their folders in Projects when their bot listing read fails. */
+      keepFoldersInProjects?: true
+    }
 
 /** Merges a fresh listing into the previous list, retaining groups/thread facts only for the same installation. */
 export function mergeHostBotListing(
@@ -128,26 +148,104 @@ export function botsOfflineWord(t: Translate): string {
   return t('bots.list.offline', 'Offline')
 }
 
+export function hostBotUnreachableLine(
+  reason: HostBotUnreachableReason,
+  host: string,
+  t: Translate
+): string {
+  switch (reason) {
+    case 'waiting':
+      return t('bots.list.waitingFor', 'Waiting for {{host}}…', { host })
+    case 'blocked':
+      return t('bots.list.checkOnComputer', 'Check {{host}} on your computer.', { host })
+    case 'wsl-stopped':
+      return t('bots.list.wslStopped', '{{host}} is stopped. Start it on your computer.', { host })
+    case 'wsl-unavailable':
+      return t('bots.list.wslUnavailable', '{{host}} isn’t connected. Open it on your computer.', {
+        host
+      })
+    case 'disconnected':
+      return t('bots.list.notConnected', '{{host}} isn’t connected. Check it on your computer.', {
+        host
+      })
+  }
+}
+
+export type ShownHostBotListingsOptions = {
+  confirmedServerHosts?: readonly MobileRelayHost[] | null
+  hydratedServerIds?: ReadonlySet<ExecutionHostId>
+  failedHostIds?: ReadonlySet<ExecutionHostId>
+  localHostLabel?: string
+}
+
+function serverUnreachableReason(host: MobileRelayHost): HostBotUnreachableReason {
+  const reach = serverHostDesktopReach(host)
+  if (reach === 'stopped') {
+    return 'wsl-stopped'
+  }
+  if (reach === 'unavailable') {
+    return 'wsl-unavailable'
+  }
+  if (host.health === 'blocked') {
+    return 'blocked'
+  }
+  return host.health === 'connecting' ||
+    host.health === 'provisioning' ||
+    host.health === 'waking' ||
+    host.health === 'available'
+    ? 'waiting'
+    : 'disconnected'
+}
+
 /** What the list shows of each host's last read: this computer first, then each server in the
  *  desktop's order. A down server keeps its last read, dimmed, while the desktop still lists the
- *  same install; one never read says it can't be reached; one too old says so. */
+ *  same install; confirmed un-listed servers carry their reason; unconfirmed stored hosts never
+ *  produce reachability notices. */
 export function shownHostBotListings(
   stored: readonly HostBotListing[],
   serverHosts: readonly MobileRelayHost[],
-  t: Translate
+  t: Translate,
+  options: ShownHostBotListingsOptions = {}
 ): HostBotListing[] {
-  const local = stored.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)
-  const servers = serverHosts.flatMap((host): HostBotListing[] => {
+  const { confirmedServerHosts, hydratedServerIds, failedHostIds, localHostLabel } = options
+  const storedLocal = stored.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)
+  const local: HostBotListing | undefined =
+    storedLocal ??
+    (failedHostIds?.has(LOCAL_EXECUTION_HOST_ID)
+      ? { kind: 'read-failed', hostId: LOCAL_EXECUTION_HOST_ID, hostLabel: localHostLabel ?? '' }
+      : undefined)
+  const hasConfirmed = confirmedServerHosts !== null
+  const listedServers =
+    confirmedServerHosts !== undefined && confirmedServerHosts !== null
+      ? confirmedServerHosts
+      : serverHosts
+  const servers = listedServers.flatMap((host): HostBotListing[] => {
     const named = { hostId: host.hostId, hostLabel: host.label }
+    const last = stored.find((listing) => listing.hostId === host.hostId)
+    const kept =
+      (last?.kind === 'listed' || last?.kind === 'update-needed') &&
+      last.installationId !== host.installationId
+        ? undefined
+        : last
+    if (!hasConfirmed) {
+      if (kept?.kind === 'listed') {
+        const down = serverHostDownWord(host, t)
+        return [{ ...kept, hostLabel: host.label, ...(down ? { offline: down } : {}) }]
+      }
+      return []
+    }
     if (host.relay === 'update-needed') {
       return [{ kind: 'update-needed', ...named }]
     }
-    const last = stored.find((listing) => listing.hostId === host.hostId)
-    const kept =
-      last?.kind === 'listed' && last.installationId !== host.installationId ? undefined : last
     const down = serverHostDownWord(host, t)
+    const hydrated = hydratedServerIds === undefined || hydratedServerIds.has(host.hostId)
     if (!down) {
-      return kept ? [kept.kind === 'listed' ? { ...kept, hostLabel: host.label } : kept] : []
+      if (kept) {
+        return [kept.kind === 'listed' ? { ...kept, hostLabel: host.label } : kept]
+      }
+      return hydrated && failedHostIds?.has(host.hostId)
+        ? [{ kind: 'read-failed', ...named, keepFoldersInProjects: true }]
+        : []
     }
     if (kept?.kind === 'listed') {
       return [{ ...kept, hostLabel: host.label, offline: down }]
@@ -155,8 +253,10 @@ export function shownHostBotListings(
     if (kept) {
       return [kept]
     }
-    // A server that is up but whose read failed keeps its folders in Projects and reads again.
-    return host.health === 'available' ? [] : [{ kind: 'unreachable', ...named }]
+    if (!hydrated) {
+      return []
+    }
+    return [{ kind: 'unreachable', ...named, reason: serverUnreachableReason(host) }]
   })
   return [...(local ? [local] : []), ...servers]
 }

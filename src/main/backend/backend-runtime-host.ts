@@ -2,12 +2,12 @@ import {
   installBackendWindowsGitEnvironment,
   registerBackendCatalogIpcHandlers
 } from './backend-catalog-ipc-registration'
+import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams,
-  type BackendBootstrap,
-  type BackendDocumentBinding
+  type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
@@ -58,13 +58,9 @@ import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-s
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
+  terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
-  invokeDocument(
-    binding: BackendDocumentBinding,
-    method: string,
-    params: unknown,
-    signal: AbortSignal
-  ): Promise<unknown>
+  invokeDocument: BackendDocumentOperation
 }
 
 export async function startDesktopBackendRuntimeHost(args: {
@@ -122,6 +118,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     {
       userDataPath: config.paths.userData,
       supervised: true,
+      desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
@@ -203,6 +200,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
   return {
+    terminal: terminalIpcHost.direct,
     async invokeControl(method, params, signal) {
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
         const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)

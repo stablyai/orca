@@ -61,15 +61,17 @@ export function sameFacts(a: TaskFacts, b: TaskFacts, unknownAssigneesMatch = tr
   return (
     a.title === b.title &&
     a.state === b.state &&
+    (a.stateReason ?? null) === (b.stateReason ?? null) &&
     sorted(a.labels) === sorted(b.labels) &&
     (left && right ? sorted(left) === sorted(right) : unknownAssigneesMatch || left === right)
   )
 }
 export function facts(item: GitHubWorkItem): Partial<GitHubWorkItem> {
-  const { title, state, labels, labelColors, assignees } = item
+  const { title, state, stateReason, labels, labelColors, assignees } = item
   return {
     title,
     state,
+    stateReason,
     labels,
     ...(labelColors ? { labelColors } : {}),
     ...(assignees === undefined ? {} : { assignees })

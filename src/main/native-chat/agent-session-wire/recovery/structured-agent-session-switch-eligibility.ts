@@ -77,6 +77,15 @@ export function eligibleAccountSwitchCut(
   return entry
 }
 
+/** Per-step verdict key: separates onward failures on the same root turn from earlier committed hops. */
+export const switchVerdictCutKey = (
+  id: string,
+  cut: { turnItemId: string; resetsAt?: number; signedOut?: { at: number } }
+): string =>
+  cut.signedOut
+    ? `${automaticSwitchCutIdentity(id, cut)}:onward:${cut.signedOut.at}`
+    : automaticSwitchCutIdentity(id, cut)
+
 /** The cuts a switch decided; those it deferred join `deferredKeys`, with no verdict yet. */
 export function takeDeferredSwitchCuts(
   result: AutomaticAccountSwitchResult | undefined,
@@ -86,7 +95,7 @@ export function takeDeferredSwitchCuts(
 ): readonly AutomaticAccountSwitchCut[] {
   const deferred = new Set(
     (result && 'reasons' in result ? (result.deferred ?? []) : []).map((c) =>
-      automaticSwitchCutIdentity(c.id, c.cut)
+      switchVerdictCutKey(c.id, c.cut)
     )
   )
   deferred.forEach((key) => deferredKeys.add(key))
