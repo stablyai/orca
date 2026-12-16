@@ -1,4 +1,7 @@
-import { trackAppRailSettingsWrite } from '../ui/app-rail-preview-preferences'
+import {
+  refreshAppRailSettings,
+  trackAppRailSettingsWrite
+} from '../ui/app-rail-preview-preferences'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
@@ -142,29 +145,31 @@ function normalizeSettingsUpdates(
 async function persistSettingsUpdates(
   set: ownerHydration.SettingsStateSetter,
   updates: Partial<GlobalSettings>,
-  { settings: currentSettings, appRailPreview }: Pick<AppState, 'settings' | 'appRailPreview'>,
-  supportedRuntimeEnvironmentId: string | null,
-  sourceDefaultsSupportedRuntimeEnvironmentId: string | null,
+  get: () => AppState,
   shouldPublish: () => boolean,
   onAcknowledged?: (settings: GlobalSettings) => void
 ): Promise<void> {
+  const state = get()
+  const { settings: currentSettings, appRailPreview } = state
   const normalizedUpdates = normalizeSettingsUpdates(updates, currentSettings)
   const write = persistVisibilityAwareSettings({
     normalizedUpdates,
     currentSettings,
-    supportedRuntimeEnvironmentId,
-    sourceDefaultsSupportedRuntimeEnvironmentId,
+    supportedRuntimeEnvironmentId: state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
+    sourceDefaultsSupportedRuntimeEnvironmentId:
+      state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
     shouldPublish,
     onAcknowledged,
     set
   })
-  const keepingPreview =
-    appRailPreview?.saving &&
-    updates.experimentalAppRail === true &&
-    updates.experimentalActivityCenter === true
-  return appRailPreview && !keepingPreview
-    ? trackAppRailSettingsWrite(set, appRailPreview, updates, write)
-    : write
+  if (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true) {
+    return write.finally(async () => {
+      if (!shouldPublish()) {
+        await refreshAppRailSettings(set, get().settings, updates)
+      }
+    })
+  }
+  return appRailPreview ? trackAppRailSettingsWrite(set, appRailPreview, updates, write) : write
 }
 
 async function verifyRuntimeEnvironmentReachable(environmentId: string | null): Promise<void> {
@@ -219,14 +224,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     )
     const visibilityOwnerHostId = getSettingsFocusedExecutionHostId(get().settings)
     try {
-      await persistSettingsUpdates(
-        set,
-        updates,
-        get(),
-        get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
-        get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
-        shouldPublish
-      )
+      await persistSettingsUpdates(set, updates, get, shouldPublish)
       if ('worktreeVisibilityDefaults' in updates) {
         await get().fetchAllWorktrees({ visibilityOwnerHostId })
       }
@@ -240,15 +238,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       'activeRuntimeEnvironmentId' in updates || 'worktreeVisibilityDefaults' in updates
     )
     const visibilityOwnerHostId = getSettingsFocusedExecutionHostId(get().settings)
-    await persistSettingsUpdates(
-      set,
-      updates,
-      get(),
-      get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
-      get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
-      shouldPublish,
-      onAcknowledged
-    )
+    await persistSettingsUpdates(set, updates, get, shouldPublish, onAcknowledged)
     if ('worktreeVisibilityDefaults' in updates) {
       await get().fetchAllWorktrees({ visibilityOwnerHostId })
     }

@@ -64,6 +64,9 @@ export function createSettingsFlushRollback(
         restoredUpdates[key] = undefined
       }
     }
+    if (rollbackKeys.has('experimentalAppRail') && !restoredSettings.experimentalAppRail) {
+      restoredSettings.experimentalActivityCenter = false
+    }
     if (chatHistoryKeys.length > 0) {
       // A concurrent settings write can change either part during the disk wait.
       restoredSettings.deleteChatHistoryWithWorkspace = chatHistoryDeletionUpdates(

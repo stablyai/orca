@@ -49,3 +49,43 @@ export async function waitForAppRailSettingsWrites(preview: AppRailPreview): Pro
     await Promise.allSettled(writes)
   }
 }
+
+// A fenced reply may have committed or rolled back. A full fetch would cancel newer host changes.
+export async function refreshAppRailSettings(
+  set: (update: (state: AppState) => Partial<AppState>) => void,
+  before: GlobalSettings | null,
+  updates: Partial<GlobalSettings>
+): Promise<void> {
+  if (!before) {
+    return
+  }
+  const saved = await window.api.settings.get()
+  set((state) => {
+    if (!state.settings) {
+      return state
+    }
+    const settings = { ...state.settings }
+    for (const key of [
+      'experimentalAppRail',
+      'experimentalActivityCenter',
+      'appRailAutoHide',
+      'showTasksButton',
+      'showAutomationsButton',
+      'showArtifactsButton',
+      'showSkillsButton',
+      'showPluginsButton',
+      'showMobileButton'
+    ] as const) {
+      if (!Object.hasOwn(updates, key) || before[key] !== settings[key]) {
+        continue
+      }
+      const value = saved[key]
+      if (value !== undefined) {
+        settings[key] = value
+      } else {
+        delete settings[key]
+      }
+    }
+    return { settings }
+  })
+}
