@@ -1,11 +1,7 @@
 // Conformance driver for iMessage over real createIMessageBridge + workerCommands + chat.db fixture.
 import type { Bot } from '../../../../shared/bot-types'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
-import {
-  createIMessageBridge,
-  imessageOwnerPlace,
-  type BridgeDeps
-} from '../../../imessage/imessage-bridge'
+import { createIMessageBridge, type BridgeDeps } from '../../../imessage/imessage-bridge'
 import { disconnect } from '../../../imessage/imessage-state'
 import { workerCommands } from '../../../imessage/imessage-worker'
 import { fixture, start as FIXTURE_START } from '../../../imessage/self-chat.test-fixture'
@@ -130,7 +126,15 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
         nowMs += ms
       },
       isStopped: () => stopped,
-      ownerPlace: (botId) => (botId === binding.botId ? imessageOwnerPlace(binding) : null),
+      ownerPlace: (botId) =>
+        botId === binding.botId
+          ? {
+              source: 'imessage',
+              externalId: account,
+              label: 'your iMessage chat',
+              lastUsedAt: 0
+            }
+          : null,
       insertInbound(actor, text, hasAttachment) {
         nowMs += 1_000
         if (actor === 'owner') {

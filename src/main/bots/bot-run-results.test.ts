@@ -42,10 +42,9 @@ function harness(overrides?: Partial<BotRunDeliveryDependencies>) {
       ok: true,
       target: {
         source: 'lark',
-        place: { kind: 'dm', chatId: 'open_id:ou_owner' },
         externalId: 'cli_1:open_id:ou_owner',
-        account: 'lark:cli_1',
-        label: 'your Feishu DM'
+        label: 'your Feishu / Lark DM',
+        lastUsedAt: 0
       }
     }),
     turnForOf: async () => 'owner',
@@ -296,8 +295,8 @@ describe('deliverBotRunResult status table', () => {
     {
       name: 'owner delivery succeeds even when Orca Cloud is signed out',
       result: makeResult({
-        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner:lark' } },
-        target: { runsIn: 'new', resultsTo: 'owner:lark', letBotReact: false }
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner' } },
+        target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false }
       }),
       deps: { cloudSignedOut: () => true },
       status: 'completed',

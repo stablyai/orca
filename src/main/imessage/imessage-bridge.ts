@@ -63,8 +63,6 @@ function isStop(text: string) {
   return /^stop$/i.test(text.trim())
 }
 
-export { imessageOwnerPlace } from './imessage-transport'
-
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const { generation, botId, dedicated } = binding
   const owner = canonicalPeer(binding.owner)

@@ -91,35 +91,36 @@ export function telegramConversationExternalId(t: TelegramConversationTarget): s
 }
 
 /** Resolves the paired owner DM destination for proactive Telegram posts (private chat id = user id). */
-export function telegramOwnerPlace(
-  cred: Pick<TelegramBotCredential, 'telegramBotId' | 'ownerUserId'>
-): OwnerPlaceTarget | null {
-  if (!cred.ownerUserId || !isPrivateTelegramChatId(cred.ownerUserId)) {
-    return null
-  }
-  const chatId = Number(cred.ownerUserId)
-  return {
-    source: 'telegram',
-    place: { kind: 'dm', chatId: String(chatId) },
-    externalId: telegramConversationExternalId({
-      telegramBotId: cred.telegramBotId,
-      chatId,
-      kind: 'dm'
-    }),
-    account: `telegram:${cred.telegramBotId}`,
-    label: 'your Telegram DM'
-  }
-}
-
 export async function resolveTelegramOwnerPlace(
   botsCache: ReadonlyMap<string, TelegramBotCredential>,
-  listSaved: () => Promise<readonly TelegramBotCredential[]>,
+  credentialStore: { listBots(): Promise<readonly TelegramBotCredential[]> },
+  stateStore: {
+    listPeople(telegramBotId: string): readonly { userId: string; lastSeenAt: number }[]
+  },
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
   const cached = [...botsCache.values()].find((c) => c.botId === botId && c.ownerUserId)
   const cred =
-    cached ?? (await listSaved().catch(() => [])).find((c) => c.botId === botId && c.ownerUserId)
-  return cred ? telegramOwnerPlace(cred) : null
+    cached ??
+    (await credentialStore.listBots().catch(() => [])).find(
+      (c) => c.botId === botId && c.ownerUserId
+    )
+  if (!cred?.ownerUserId || !isPrivateTelegramChatId(cred.ownerUserId)) {
+    return null
+  }
+  const lastUsedAt =
+    stateStore.listPeople(cred.telegramBotId).find((p) => p.userId === cred.ownerUserId)
+      ?.lastSeenAt ?? 0
+  return {
+    source: 'telegram',
+    externalId: telegramConversationExternalId({
+      telegramBotId: cred.telegramBotId,
+      chatId: Number(cred.ownerUserId),
+      kind: 'dm'
+    }),
+    label: 'your Telegram DM',
+    lastUsedAt
+  }
 }
 
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {

@@ -94,12 +94,11 @@ export const ConnectorSlackMirrorPost = lazyZodSchema(() =>
 /** What the cloud says of the chat's thread for its menu. */
 export const ConnectorSlackMirrorStatus = lazyZodSchema(() => z.object(createMirrorChat()))
 
-/** `orca bot post --to owner`: post first to a bot's paired owner DM on a desktop connector. */
+/** `orca bot post --to owner`: post first to a bot's paired owner DM. */
 export const ConnectorPostOwner = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1).optional(),
     callerSessionId: z.string().min(1).optional(),
-    connector: z.enum(['lark', 'telegram', 'imessage']).optional(),
     postId: z.string().min(1, 'Missing post id'),
     text: z.string().min(1, 'Missing text')
   })

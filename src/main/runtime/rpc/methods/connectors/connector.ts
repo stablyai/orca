@@ -39,7 +39,7 @@ import {
   queueLocalReply
 } from '../../../../external-conversations/local-connector-replies'
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
-import { postToOwnerOnRuntime } from '../../../../local-connectors/post-to-owner'
+import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { namedOrCallerBot } from '../bots-caller-bot'
 import { localTextOnlyRefusal } from '../connector-act-error'
 
@@ -209,9 +209,8 @@ export const CONNECTOR_METHODS = [
     params: ConnectorPostOwner,
     handler: async (params, context) => {
       const { bot, caller } = namedOrCallerBot(params, context)
-      const posted = await postToOwnerOnRuntime(context.runtime, {
+      const posted = await postToOwner(context.runtime, {
         botId: bot.id,
-        connector: params.connector,
         postId: params.postId,
         text: params.text,
         sessionId: caller

@@ -3,15 +3,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { runtimeReplyInThread } from '../bots/bot-run-result-note'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { createIMessageBridge, imessageOwnerPlace } from '../imessage/imessage-bridge'
+import { createIMessageBridge } from '../imessage/imessage-bridge'
+import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { LarkBridge } from '../lark/lark-bridge'
-import { larkOwnerPlace } from '../lark/lark-message-text'
+import { resolveLarkOwnerPlace } from '../lark/lark-message-text'
 import { LarkRestClient } from '../lark/lark-rest-client'
 import type { LarkRouter } from '../lark/lark-router'
 import { LarkStateStore } from '../lark/lark-state-store'
-import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import {
   enqueueFilledJournalConnectorReply,
   sentJournalConnectorReplies
@@ -22,16 +23,14 @@ import {
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { runtimeReplyInThread } from '../bots/bot-run-result-note'
 import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import Database from '../sqlite/sync-database'
 import { FakeTelegramServer } from '../telegram/__tests__/fake-telegram-server'
-import { telegramOwnerPlace } from '../telegram/telegram-addressing'
+import { resolveTelegramOwnerPlace } from '../telegram/telegram-addressing'
 import { TelegramBotApiClient } from '../telegram/telegram-bot-api'
 import { TelegramBridge } from '../telegram/telegram-bridge'
 import { TelegramStateStore } from '../telegram/telegram-state-store'
-import { LOCAL_CONNECTOR_CAPABILITIES } from './capabilities'
-import { postToOwner } from './post-to-owner'
+import { postToOwner, type PostToOwnerRuntime } from './post-to-owner'
 
 const NOW = 1_800_000_000_000
 const BOT = { id: 'bot-wren', name: 'Wren', agent: 'claude' as const, members: [], paused: false }
@@ -53,15 +52,17 @@ function makeJournal(database: Database, readOnly = false): ConnectorReplyJourna
   }
 }
 
+function setJournalHost(j: ConnectorReplyJournal) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: postToOwner reads only the journal outbox.
+  setStructuredAgentSessionHost({ deps: { store: { connectorReplies: () => j } } } as never)
+}
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-post-owner-'))
   db = new Database(join(dir, 'journal.db'))
   migrateJournalDomainSchema(db)
   journal = makeJournal(db)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: postToOwner reads only the journal outbox.
-  setStructuredAgentSessionHost({
-    deps: { store: { connectorReplies: () => journal } }
-  } as never)
+  setJournalHost(journal)
 })
 
 afterEach(() => {
@@ -104,23 +105,29 @@ describe('postToOwner across desktop adapters', () => {
       replyJournal: () => journal
     })
     try {
-      const adapter = {
-        source: 'lark' as const,
-        can: LOCAL_CONNECTOR_CAPABILITIES.lark,
-        ownerPlace: (botId: string) =>
-          botId === BOT.id ? larkOwnerPlace({ appId, ownerOpenId, region: 'feishu' }) : null
+      const apps = new Map([[appId, { appId, botId: BOT.id, ownerOpenId }]])
+      const runtime: PostToOwnerRuntime = {
+        larkHost: {
+          ownerPlace: (botId) =>
+            resolveLarkOwnerPlace(apps, { getAppsForBot: async () => [] }, stateStore, botId),
+          repliesFilled: () => void bridge.drainReplies(appId)
+        }
       }
-      const res = await postToOwner(
-        { adapters: [adapter], journal: () => journal, now: () => NOW },
-        { botId: BOT.id, postId: 'run-feishu-1', text: 'Feishu proactive digest.' }
-      )
-      expect(res).toMatchObject({ ok: true, target: { source: 'lark', label: 'your Feishu DM' } })
-      // Duplicate while offline persists a single journal row (including across a fresh journal instance).
-      const freshJournal = makeJournal(db)
-      await postToOwner(
-        { adapters: [adapter], journal: () => freshJournal, now: () => NOW },
-        { botId: BOT.id, postId: 'run-feishu-1', text: 'Feishu proactive digest.' }
-      )
+      const res = await postToOwner(runtime, {
+        botId: BOT.id,
+        postId: 'run-feishu-1',
+        text: 'Feishu proactive digest.'
+      })
+      expect(res).toMatchObject({
+        ok: true,
+        target: { source: 'lark', label: 'your Feishu / Lark DM' }
+      })
+      // Duplicate while offline persists a single journal row.
+      await postToOwner(runtime, {
+        botId: BOT.id,
+        postId: 'run-feishu-1',
+        text: 'Feishu proactive digest.'
+      })
       expect(readJournalConnectorReplies(db)).toHaveLength(1)
       online = true
       await bridge.drainReplies(appId)
@@ -157,24 +164,31 @@ describe('postToOwner across desktop adapters', () => {
       replyJournal: () => journal
     })
     try {
-      const res = await postToOwner(
-        {
-          adapters: [
-            {
-              source: 'telegram',
-              can: LOCAL_CONNECTOR_CAPABILITIES.telegram,
-              ownerPlace: (botId) =>
-                botId === BOT.id
-                  ? telegramOwnerPlace({ telegramBotId: '830303', ownerUserId: '500099' })
-                  : null
-            }
-          ],
-          journal: () => journal,
-          onSaved: () => void bridge.drainReplies(),
-          now: () => NOW
-        },
-        { botId: BOT.id, postId: 'run-tg-1', text: '**Telegram** proactive digest.' }
-      )
+      const creds = new Map([
+        [
+          '830303',
+          {
+            telegramBotId: '830303',
+            botToken: token,
+            botUsername: 'wren_bot',
+            botId: BOT.id,
+            ownerUserId: '500099',
+            updatedAt: '2026-12-01T00:00:00Z'
+          }
+        ]
+      ])
+      const runtime: PostToOwnerRuntime = {
+        telegramHost: {
+          ownerPlace: (botId) =>
+            resolveTelegramOwnerPlace(creds, { listBots: async () => [] }, stateStore, botId),
+          repliesFilled: () => void bridge.drainReplies('830303')
+        }
+      }
+      const res = await postToOwner(runtime, {
+        botId: BOT.id,
+        postId: 'run-tg-1',
+        text: '**Telegram** proactive digest.'
+      })
       expect(res).toMatchObject({
         ok: true,
         target: { source: 'telegram', label: 'your Telegram DM' }
@@ -231,20 +245,25 @@ describe('postToOwner across desktop adapters', () => {
       }
     )
     try {
-      const res = await postToOwner(
-        {
-          adapters: [
-            {
-              source: 'imessage',
-              can: LOCAL_CONNECTOR_CAPABILITIES.imessage,
-              ownerPlace: (botId) => (botId === BOT.id ? imessageOwnerPlace({ generation }) : null)
-            }
-          ],
-          journal: () => journal,
-          now: () => NOW
-        },
-        { botId: BOT.id, postId: 'run-im-1', text: 'iMessage proactive digest.' }
-      )
+      const runtime: PostToOwnerRuntime = {
+        imessageHost: {
+          ownerPlace: async (botId) =>
+            botId === BOT.id
+              ? {
+                  source: 'imessage',
+                  externalId: `imessage:${generation}`,
+                  label: 'your iMessage chat',
+                  lastUsedAt: 0
+                }
+              : null,
+          repliesFilled: () => void bridge.drain()
+        }
+      }
+      const res = await postToOwner(runtime, {
+        botId: BOT.id,
+        postId: 'run-im-1',
+        text: 'iMessage proactive digest.'
+      })
       expect(res).toMatchObject({
         ok: true,
         target: { source: 'imessage', label: 'your iMessage chat' }
@@ -258,45 +277,59 @@ describe('postToOwner across desktop adapters', () => {
     }
   })
 
-  it('refuses ambiguous multi-connector bots until connector is named, and refuses missing/read-only cases', async () => {
-    const adapters = [
-      {
-        source: 'lark' as const,
-        can: LOCAL_CONNECTOR_CAPABILITIES.lark,
-        ownerPlace: () => larkOwnerPlace({ appId: 'cli_a', ownerOpenId: 'ou_a', region: 'lark' })
+  it('picks the most recently used paired DM when several are paired, and refuses missing or read-only cases', async () => {
+    let larkLastSeen = 1_000
+    let telegramLastSeen = 2_000
+    const runtime: PostToOwnerRuntime = {
+      larkHost: {
+        ownerPlace: async () => ({
+          source: 'lark',
+          externalId: 'cli_a:open_id:ou_a',
+          label: 'your Feishu / Lark DM',
+          lastUsedAt: larkLastSeen
+        }),
+        repliesFilled: () => {}
       },
-      {
-        source: 'telegram' as const,
-        can: LOCAL_CONNECTOR_CAPABILITIES.telegram,
-        ownerPlace: () => telegramOwnerPlace({ telegramBotId: '840404', ownerUserId: '500100' })
+      telegramHost: {
+        ownerPlace: async () => ({
+          source: 'telegram',
+          externalId: 'telegram:840404:500100:dm',
+          label: 'your Telegram DM',
+          lastUsedAt: telegramLastSeen
+        }),
+        repliesFilled: () => {}
+      },
+      imessageHost: {
+        ownerPlace: async () => ({
+          source: 'imessage',
+          externalId: 'imessage:gen-1',
+          label: 'your iMessage chat',
+          lastUsedAt: 0
+        }),
+        repliesFilled: () => {}
       }
-    ]
-    const ambiguous = await postToOwner(
-      { adapters, journal: () => journal },
-      { botId: BOT.id, postId: 'p1', text: 'Hello' }
-    )
-    expect(ambiguous).toMatchObject({
-      ok: false,
-      reason: 'ambiguous_owner_connector',
-      connectors: ['lark', 'telegram']
+    }
+
+    const pickedTelegram = await postToOwner(runtime, {
+      botId: BOT.id,
+      postId: 'mru-1',
+      text: 'Hello'
     })
+    expect(pickedTelegram).toMatchObject({ ok: true, target: { source: 'telegram' } })
 
-    const disambiguated = await postToOwner(
-      { adapters, journal: () => journal },
-      { botId: BOT.id, postId: 'p2', text: 'Hello', connector: 'telegram' }
-    )
-    expect(disambiguated).toMatchObject({ ok: true, target: { source: 'telegram' } })
+    larkLastSeen = 3_000
+    const pickedLark = await postToOwner(runtime, {
+      botId: BOT.id,
+      postId: 'mru-2',
+      text: 'Hello again'
+    })
+    expect(pickedLark).toMatchObject({ ok: true, target: { source: 'lark' } })
 
-    const none = await postToOwner(
-      { adapters: [], journal: () => journal },
-      { botId: BOT.id, postId: 'p3', text: 'Hello' }
-    )
+    const none = await postToOwner({}, { botId: BOT.id, postId: 'p3', text: 'Hello' })
     expect(none).toMatchObject({ ok: false, reason: 'no_owner_connector' })
 
-    const readOnly = await postToOwner(
-      { adapters: [adapters[0]!], journal: () => makeJournal(db, true) },
-      { botId: BOT.id, postId: 'p4', text: 'Hello' }
-    )
+    setJournalHost(makeJournal(db, true))
+    const readOnly = await postToOwner(runtime, { botId: BOT.id, postId: 'p4', text: 'Hello' })
     expect(readOnly).toMatchObject({ ok: false, reason: 'reply_not_saved' })
   })
 
@@ -310,7 +343,12 @@ describe('postToOwner across desktop adapters', () => {
       larkHost: {
         ownerPlace: async (botId: string) =>
           botId === BOT.id
-            ? larkOwnerPlace({ appId: 'cli_rpc', ownerOpenId: 'ou_rpc', region: 'feishu' })
+            ? {
+                source: 'lark' as const,
+                externalId: 'cli_rpc:open_id:ou_rpc',
+                label: 'your Feishu / Lark DM',
+                lastUsedAt: 100
+              }
             : null,
         repliesFilled: () => {
           woken += 1
@@ -334,7 +372,7 @@ describe('postToOwner across desktop adapters', () => {
         { botId: BOT.id, postId: 'rpc-1', text: 'From CLI' },
         { runtime, pairedDeviceId: undefined }
       )
-    ).resolves.toEqual({ status: 'queued', source: 'lark', place: 'your Feishu DM' })
+    ).resolves.toEqual({ status: 'queued', source: 'lark', place: 'your Feishu / Lark DM' })
     expect(woken).toBeGreaterThan(0)
 
     // runtimeReplyInThread handles local connectors (Telegram, Lark, iMessage) through the same outbox.

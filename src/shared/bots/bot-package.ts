@@ -2,7 +2,7 @@
 // pure mapping from a parsed package to the bot it creates. No filesystem work here.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { isOwnerResultsTo, type AutomationBotResultsTo } from '../automation-bot-target'
+import type { AutomationBotResultsTo } from '../automation-bot-target'
 import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { GOOGLE_EVENT_SOURCES } from '../automation-google-triggers'
 import { BOT_MASCOT_IDS, BOT_AVATAR_FILE, mascotAvatar } from '../bot-avatar'
@@ -198,7 +198,7 @@ export function botPackageRole(part: BotPackagePart): string {
 export function botPackageResults(
   resultsTo: AutomationBotResultsTo
 ): (typeof BOT_PACKAGE_EVENT_RESULTS)[number] {
-  if (isOwnerResultsTo(resultsTo)) {
+  if (resultsTo === 'owner') {
     return 'chat'
   }
   if (typeof resultsTo === 'string') {

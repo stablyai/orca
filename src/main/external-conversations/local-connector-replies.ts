@@ -37,22 +37,6 @@ export function localPostDeliveryId(postId: string, account: string, externalId:
   return `${LOCAL_POST_DELIVERY_PREFIX}${hash}`
 }
 
-const MAX_REMEMBERED_POST_KEYS = 500
-const enqueuedPostKeys = new WeakMap<ConnectorReplyJournal, Set<string>>()
-
-function rememberPostKey(journal: ConnectorReplyJournal, key: string): void {
-  let seen = enqueuedPostKeys.get(journal)
-  if (!seen) {
-    seen = new Set()
-    enqueuedPostKeys.set(journal, seen)
-  }
-  seen.delete(key)
-  seen.add(key)
-  if (seen.size > MAX_REMEMBERED_POST_KEYS) {
-    seen.delete(seen.values().next().value!)
-  }
-}
-
 /** Writes one pre-filled proactive post row to the shared durable reply outbox; idempotent per postId. */
 export async function enqueueLocalPostRow(
   journal: ConnectorReplyJournal | null | undefined,
@@ -62,29 +46,19 @@ export async function enqueueLocalPostRow(
     conversation: ConversationKey
     sessionId: string
     text: string
-    filledAt?: number
   }
 ): Promise<boolean> {
   if (!journal?.enqueueFilled || journal.readOnly) {
     return false
   }
-  const deliveryId = localPostDeliveryId(input.postId, input.account, input.conversation.externalId)
-  const key = `${input.account}\0${deliveryId}`
-  if (enqueuedPostKeys.get(journal)?.has(key)) {
-    return true
-  }
-  const saved = await journal.enqueueFilled({
+  return journal.enqueueFilled({
     account: input.account,
-    deliveryId,
+    deliveryId: localPostDeliveryId(input.postId, input.account, input.conversation.externalId),
     conversation: input.conversation,
     sessionId: input.sessionId,
     prose: capAnswer(input.text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
-    filledAt: input.filledAt ?? Date.now()
+    filledAt: Date.now()
   })
-  if (saved) {
-    rememberPostKey(journal, key)
-  }
-  return saved
 }
 
 // Led by a time, so report rows (not inbound answers) drain in delivery id order oldest first.

@@ -41,9 +41,8 @@ import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import { botTurnStartFailureFlags, watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
-import { isOwnerResultsTo, ownerResultsConnector } from '../../shared/automation-bot-target'
 import {
-  postToOwnerOnRuntime,
+  postToOwner,
   type PostToOwnerInput,
   type PostToOwnerResult
 } from '../local-connectors/post-to-owner'
@@ -211,12 +210,11 @@ export async function deliverBotRunResult(
   }
   const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
   const postId = result.run.id
-  if (isOwnerResultsTo(resultsTo)) {
+  if (resultsTo === 'owner') {
     const posted = await deps.postToOwner?.({
       botId: bot.id,
       postId,
       text,
-      connector: ownerResultsConnector(resultsTo),
       sessionId: result.sessionId
     })
     return posted?.ok ? completed : failNotDelivered(posted?.message || COPY.postFailed)
@@ -291,7 +289,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
               { kind: 'status', text }
             ),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
-          postToOwner: (input) => postToOwnerOnRuntime(runtime, input),
+          postToOwner: (input) => postToOwner(runtime, input),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           sessionProvider: (id) =>

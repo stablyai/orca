@@ -1,12 +1,7 @@
 // Where a bot automation's result goes, in words, as `automations create` and `show` print it.
 
 import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
-import {
-  botResultsPlace,
-  isOwnerResultsTo,
-  ownerResultsLabel,
-  type OwnerResultsTo
-} from '../../shared/automation-bot-target'
+import { botResultsPlace } from '../../shared/automation-bot-target'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ResultsTarget = Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'home'>
@@ -18,9 +13,9 @@ function channelName(place: ResultsPlace): string {
   return name.startsWith('#') ? name : `channel ${name}`
 }
 
-function placeText(place: ResultsPlace | OwnerResultsTo): string {
-  if (typeof place === 'string') {
-    return ownerResultsLabel(place)
+function placeText(place: ResultsPlace | 'owner'): string {
+  if (place === 'owner') {
+    return botResultsPlace(place)
   }
   return 'channel' in place
     ? `${channelName(place)} (a new top-level post)`
@@ -56,7 +51,7 @@ export function formatAutomationResultsTo(
   const { resultsTo, chat } = target
   const inChat = target.runsIn === 'chat' ? chat : undefined
   const thisChat = inChat?.sessionId === caller ? 'this chat' : 'that chat'
-  const posts = typeof resultsTo === 'object' || isOwnerResultsTo(resultsTo)
+  const posts = typeof resultsTo === 'object' || resultsTo === 'owner'
   const home = homeChat(target)
   if (inChat?.toConversation) {
     const copy = posts ? `, and a copy to ${placeText(resultsTo)}` : ''

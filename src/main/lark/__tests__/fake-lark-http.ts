@@ -169,8 +169,15 @@ export function handleFakeLarkHttp(
     const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
     if (errIdx !== -1) {
       const err = app.sendErrors!.splice(errIdx, 1)[0]!
-      sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
-      return
+      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    }
+    const uuid = str(data.uuid)
+    const duplicate = uuid ? state.ops.find((op) => op.kind === 'send' && op.uuid === uuid) : null
+    if (duplicate) {
+      return sendJson(res, 200, {
+        code: 0,
+        data: { message_id: duplicate.messageId, chat_id: data.receive_id }
+      })
     }
     const receiveIdType =
       new URL(req.url ?? '/', state.baseUrl).searchParams.get('receive_id_type') ?? undefined
@@ -182,21 +189,21 @@ export function handleFakeLarkHttp(
       receiveIdType,
       msgType: str(data.msg_type),
       content: str(data.content),
-      uuid: str(data.uuid)
+      uuid
     })
-    sendJson(res, 200, { code: 0, data: { message_id: messageId, chat_id: data.receive_id } })
-    return
+    return sendJson(res, 200, {
+      code: 0,
+      data: { message_id: messageId, chat_id: data.receive_id }
+    })
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
     const data = readFakeRecord(body)
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
-      sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
-      return
+      return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
     }
     if (data.reply_in_thread === true && app.replyInThreadUnsupported) {
-      sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
-      return
+      return sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
     }
     const messageId = state.nextMessageId('om_reply')
     const threadId = data.reply_in_thread === true ? `omt_${replyMatch[1]}` : undefined
@@ -209,7 +216,7 @@ export function handleFakeLarkHttp(
       replyInThread: data.reply_in_thread === true,
       uuid: str(data.uuid)
     })
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       data: {
         message_id: messageId,
@@ -217,16 +224,14 @@ export function handleFakeLarkHttp(
         ...(threadId ? { thread_id: threadId } : {})
       }
     })
-    return
   }
   const reactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions$/.exec(path)
   if (reactionMatch && req.method === 'POST') {
     if (app.reactionError) {
-      sendJson(res, app.reactionError.httpStatus, {
+      return sendJson(res, app.reactionError.httpStatus, {
         code: app.reactionError.code,
         msg: app.reactionError.msg
       })
-      return
     }
     const data = readFakeRecord(body)
     const rt =
@@ -235,12 +240,10 @@ export function handleFakeLarkHttp(
         : {}
     const emojiType = 'emoji_type' in rt && typeof rt.emoji_type === 'string' ? rt.emoji_type : ''
     if (!VALID_LARK_EMOJI_TYPES.has(emojiType)) {
-      sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
-      return
+      return sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
     }
     state.reactions.push({ messageId: reactionMatch[1]!, emojiType })
-    sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
-    return
+    return sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
   }
   const deleteReactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions\/([^/]+)$/.exec(
     path

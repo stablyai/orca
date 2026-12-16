@@ -55,7 +55,7 @@ describe('getBotTargetFlags', () => {
     expect(call).not.toHaveBeenCalled()
   })
 
-  it('parses --results-to owner and owner:<connector> aliases', async () => {
+  it('parses --results-to owner and rejects connector-qualified owner targets', async () => {
     const call = vi.fn(async () => ({
       result: {
         bots: [{ id: 'bot-1', name: 'ops-bot', agent: 'claude' }],
@@ -66,24 +66,30 @@ describe('getBotTargetFlags', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getBotTargetFlags only calls client.call.
     const client = { call } as unknown as RuntimeClient
 
-    for (const [raw, expected] of [
-      ['owner', 'owner'],
-      ['owner:feishu', 'owner:lark'],
-      ['owner:lark', 'owner:lark'],
-      ['owner:telegram', 'owner:telegram'],
-      ['owner:imessage', 'owner:imessage']
-    ] as const) {
-      const resolved = await getBotTargetFlags(
+    const resolved = await getBotTargetFlags(
+      new Map<string, string | boolean>([
+        ['bot', 'ops-bot'],
+        ['results-to', 'owner']
+      ]),
+      client,
+      undefined,
+      { dtstart: 0 }
+    )
+    expect(resolved?.target.resultsTo).toBe('owner')
+
+    await expect(
+      getBotTargetFlags(
         new Map<string, string | boolean>([
           ['bot', 'ops-bot'],
-          ['results-to', raw]
+          ['results-to', 'owner:feishu']
         ]),
         client,
         undefined,
         { dtstart: 0 }
       )
-      expect(resolved?.target.resultsTo).toBe(expected)
-    }
+    ).rejects.toThrow(
+      '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
+    )
   })
 
   it('keeps default runsIn and resultsTo when --runs-in and --results-to are omitted', async () => {

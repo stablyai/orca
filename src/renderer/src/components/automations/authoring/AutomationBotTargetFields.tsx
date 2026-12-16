@@ -13,11 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
-import {
-  botResultsPlace,
-  isOwnerResultsTo,
-  ownerResultsLabel
-} from '../../../../../shared/automation-bot-target'
+import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import {
   botResultsToChoice,
   botResultsToOf,
@@ -96,13 +92,7 @@ export function AutomationBotTargetFields({
         <Select
           value={choice}
           onValueChange={(next: BotResultsToChoice) =>
-            onChange({
-              ...target,
-              resultsTo:
-                next === 'owner' && isOwnerResultsTo(target.resultsTo)
-                  ? target.resultsTo
-                  : botResultsToOf(next)
-            })
+            onChange({ ...target, resultsTo: botResultsToOf(next) })
           }
         >
           <SelectTrigger aria-label={resultsToLabel} className="w-full">
@@ -146,8 +136,8 @@ export function AutomationBotTargetFields({
                   )}
             </SelectItem>
             {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
-            {isOwnerResultsTo(target.resultsTo) ? (
-              <SelectItem value="owner">{ownerResultsLabel(target.resultsTo)}</SelectItem>
+            {target.resultsTo === 'owner' ? (
+              <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>
             ) : null}
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}

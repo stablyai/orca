@@ -224,7 +224,6 @@ export async function runTelegramStep(ctx: TelegramStepContext, step: ScenarioSt
         source: 'telegram',
         ownerPlace: (botId) => ctx.getHost().ownerPlace(botId),
         journal: ctx.seamCtrl.journal,
-        now: () => ctx.getNow(),
         botId: ctx.getBot().id,
         postId: step.postId,
         text: step.text

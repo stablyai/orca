@@ -2,11 +2,7 @@
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import {
-  botResultsPlace,
-  isOwnerResultsTo,
-  ownerResultsLabel
-} from '../../../../../shared/automation-bot-target'
+import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { WebhookAdapterId } from '../../../../../shared/connector-webhook-contract'
 import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
@@ -33,11 +29,6 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
   }
   if (resultsTo === 'none') {
     return translate('bots.webhooks.resultsNowhere', 'results not sent')
-  }
-  if (isOwnerResultsTo(resultsTo)) {
-    return translate('bots.webhooks.resultsToPlace', 'results to {{place}}', {
-      place: ownerResultsLabel(resultsTo)
-    })
   }
   return translate('bots.webhooks.resultsToPlace', 'results to {{place}}', {
     place: botResultsPlace(resultsTo)

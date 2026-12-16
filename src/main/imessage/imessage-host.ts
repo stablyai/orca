@@ -26,6 +26,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     | undefined
   let disconnected = true
   let connectedId: string | undefined
+  let connectedGeneration: string | undefined
   const enabled = () => !stopped && !isFenced() && imessageConnectorOn()
   const call: Transport = async (command) => {
     if (!enabled() || !queue) {
@@ -45,6 +46,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     bridge?.stop()
     bridge = undefined
     connectedId = undefined
+    connectedGeneration = undefined
     const retiring = queue
     queue = undefined
     retiring?.dispose()
@@ -141,6 +143,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
         return
       }
       connectedId = binding.botId
+      connectedGeneration = binding.generation
       bridge = createIMessageSession(binding, {
         accounts: messagesAccounts,
         openMessages,
@@ -258,7 +261,14 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     },
     async ownerPlace(botId: string) {
       await restored
-      return enabled() && bridge && connectedId === botId ? bridge.ownerPlace() : null
+      return enabled() && bridge && connectedId === botId && connectedGeneration
+        ? {
+            source: 'imessage' as const,
+            externalId: `imessage:${connectedGeneration}`,
+            label: 'your iMessage chat',
+            lastUsedAt: 0
+          }
+        : null
     },
     repliesFilled() {
       void bridge?.drain().catch(() => undefined)

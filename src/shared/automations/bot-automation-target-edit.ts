@@ -12,7 +12,7 @@ import {
   type AutomationEventSource
 } from '../automation-event-triggers'
 import { sameBotAgentSetup } from '../bots/bot-agent-setup'
-import { botResultsPlace, isOwnerResultsTo } from '../automation-bot-target'
+import { botResultsPlace } from '../automation-bot-target'
 
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>
 
@@ -27,9 +27,6 @@ export function withBotResultsPlace(resultsTo: PostedResultsTo, place: string): 
 export type BotResultsToChoice = 'chat' | 'thread' | 'owner' | 'channel' | 'linear' | 'none'
 
 export function botResultsToChoice(resultsTo: AutomationBotResultsTo): BotResultsToChoice {
-  if (isOwnerResultsTo(resultsTo)) {
-    return 'owner'
-  }
   if (typeof resultsTo !== 'object') {
     return resultsTo
   }

@@ -191,7 +191,6 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
         source: 'imessage',
         ownerPlace: (botId) => ctx.ownerPlace(botId),
         journal: ctx.seamCtrl.journal,
-        now: () => ctx.getNow(),
         botId: ctx.getBot().id,
         postId: step.postId,
         text: step.text

@@ -316,7 +316,7 @@ export class TelegramHostService {
   repliesFilled = (): void => void this.bridge.drainReplies()
   ownerPlace = (botId: string) =>
     this.isEnabled()
-      ? resolveTelegramOwnerPlace(this.botsCache, () => this.credentialStore.listBots(), botId)
+      ? resolveTelegramOwnerPlace(this.botsCache, this.credentialStore, this.stateStore, botId)
       : Promise.resolve(null)
   toStatus = (c: TelegramBotCredential) =>
     toTelegramBotStatus(c, this.poller.getDiagnostics(c.telegramBotId))

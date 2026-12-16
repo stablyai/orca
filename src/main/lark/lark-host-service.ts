@@ -141,7 +141,7 @@ export class LarkHostService {
   ownerPlace = (botId: string) =>
     this.closed || !this.isEnabled()
       ? Promise.resolve(null)
-      : resolveLarkOwnerPlace(this.appsCache, (id) => this.credentialStore.getAppsForBot(id), botId)
+      : resolveLarkOwnerPlace(this.appsCache, this.credentialStore, this.stateStore, botId)
 
   async syncSavedApps(): Promise<void> {
     if (this.closed || !this.isEnabled()) {

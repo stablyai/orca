@@ -235,7 +235,6 @@ export async function runLarkStep(ctx: LarkStepContext, step: ScenarioStep): Pro
         source: 'lark',
         ownerPlace: (botId) => ctx.getService().ownerPlace(botId),
         journal: ctx.seamCtrl.journal,
-        now: () => ctx.getNow(),
         botId: ctx.getBot().id,
         postId: step.postId,
         text: step.text

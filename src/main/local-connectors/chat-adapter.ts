@@ -16,10 +16,10 @@ export type ChatPlace = {
 }
 export type OwnerPlaceTarget = {
   readonly source: LocalConnectorSource
-  readonly place: ChatPlace
   readonly externalId: string
-  readonly account: string
   readonly label: string
+  /** Epoch ms when the owner was last seen on this connector; 0 when unknown. */
+  readonly lastUsedAt: number
 }
 export type ChatAuthor = { readonly id: string; readonly name?: string; readonly fromBot?: boolean }
 
