@@ -8,10 +8,7 @@ export {
   type KeyedJsonRowStreamedLoad
 } from './keyed-json-row-plan'
 import SyncDatabase from '../sync-database'
-import {
-  openVersionedCacheDatabase,
-  removeVersionedCacheDatabase
-} from '../versioned-cache-database'
+import * as VersionedDb from '../versioned-cache-database'
 import { hardenSqliteDatabaseFiles } from '../harden-database-files'
 import { classifyRowCacheFailure } from './row-cache-failure'
 import { readLegacyJsonSource, removeLegacyJsonSource } from './legacy-json-source'
@@ -33,6 +30,7 @@ export class KeyedJsonRowCache {
   private stored = new Map<string, RowPlan.StoredRow>()
   private maxSeq = 0
   private dataVersion: unknown
+  private lastBusyTimeoutMs: number | undefined
   private closed = false
   private readonly busyTimeoutMs: number
   private readonly walCheckpoints: NonNullable<RowPlan.KeyedJsonRowCacheOptions['walCheckpoints']>
@@ -106,12 +104,10 @@ export class KeyedJsonRowCache {
   ): void {
     this.save(() => rows, undefined, options)
   }
-
   close(): void {
     this.closed = true
     this.closeDatabase()
   }
-
   /** Addressed updates opt in; an uncertain baseline lazily reconciles the full owner. */
   patch(
     changes: ReadonlyMap<string, string | null>,
@@ -126,9 +122,8 @@ export class KeyedJsonRowCache {
     changes: ReadonlyMap<string, string | null> | undefined,
     options: RowPlan.RowWriteOptions
   ): void {
-    const busyTimeoutMs = options.busyTimeoutMs ?? this.busyTimeoutMs
     try {
-      this.withRebuild(() => this.commit(fullRows, changes, options, busyTimeoutMs))
+      this.withRebuild(() => this.commit(fullRows, changes, options))
     } finally {
       // Late teardown writes open and close their own handle.
       if (this.options.holdConnection === false || this.closed) {
@@ -145,12 +140,15 @@ export class KeyedJsonRowCache {
   private commit(
     fullRows: () => readonly RowPlan.KeyedJsonRow[],
     changes: ReadonlyMap<string, string | null> | undefined,
-    options: RowPlan.RowWriteOptions,
-    busyTimeoutMs: number
+    options: RowPlan.RowWriteOptions
   ): void {
+    const busyTimeoutMs = options.busyTimeoutMs ?? this.busyTimeoutMs
     this.idleShrink.clear()
     const db = this.database(busyTimeoutMs)
-    db.pragma(`busy_timeout = ${busyTimeoutMs}`)
+    if (this.lastBusyTimeoutMs !== busyTimeoutMs) {
+      db.pragma(`busy_timeout = ${busyTimeoutMs}`)
+      this.lastBusyTimeoutMs = busyTimeoutMs
+    }
     db.exec('BEGIN IMMEDIATE')
     try {
       const baselineValid = db.pragma('data_version', { simple: true }) === this.dataVersion
@@ -162,16 +160,11 @@ export class KeyedJsonRowCache {
           ? RowPlan.planRowPatch(this.stored, this.maxSeq, changes, options.reinsertKeys)
           : RowPlan.planFullRows(this.stored, this.maxSeq, fullRows())
       const upsert = db.prepare(
-        `INSERT INTO rows(key, seq, value) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET seq = excluded.seq, value = excluded.value`
+        'INSERT INTO rows(key, seq, value) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET seq = excluded.seq, value = excluded.value'
       )
       const remove = db.prepare('DELETE FROM rows WHERE key = ?')
       for (const [key, row] of plan.changes) {
-        if (row) {
-          upsert.run(key, row.seq, row.json)
-        } else {
-          remove.run(key)
-        }
+        void (row ? upsert.run(key, row.seq, row.json) : remove.run(key))
       }
       if (options.importReceipt !== undefined) {
         db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(
@@ -204,11 +197,10 @@ export class KeyedJsonRowCache {
     this.dataVersion = undefined
     const version = db.pragma('data_version', { simple: true })
     const stored = new Map<string, RowPlan.StoredRow>()
-    const maxSeq = forEachStoredRow(db, (key, seq, json) =>
+    this.maxSeq = forEachStoredRow(db, (key, seq, json) =>
       stored.set(key, { seq, hash: RowPlan.hashKeyedJsonRow(json) })
     )
     this.stored = stored
-    this.maxSeq = maxSeq
     this.dataVersion = version
   }
 
@@ -223,7 +215,7 @@ export class KeyedJsonRowCache {
       this.walCheckpoints.assertRemovable(this.path)
       this.closeDatabase()
       // Fail fast: a file held open elsewhere (Windows) throws, and the caller retries later.
-      removeVersionedCacheDatabase(this.path, 'fail-fast')
+      VersionedDb.removeVersionedCacheDatabase(this.path, 'fail-fast')
       return operation()
     }
   }
@@ -237,8 +229,7 @@ export class KeyedJsonRowCache {
     if (this.db) {
       return this.db
     }
-    const offMain = this.walCheckpoints.available(this.path)
-    const db = openVersionedCacheDatabase(this.path, {
+    const db = VersionedDb.openVersionedCacheDatabase(this.path, {
       version: this.options.schemaVersion,
       // The caller's budget covers opening too: schema setup writes, so it can meet the lock.
       busyTimeoutMs,
@@ -247,16 +238,21 @@ export class KeyedJsonRowCache {
       // Rows can hold prompts, PR titles and notification ids; keep them user-only.
       directoryMode: 0o700,
       sql: SCHEMA_SQL,
-      walAutocheckpoint: offMain ? 0 : undefined
+      walAutocheckpoint: this.walCheckpoints.available(this.path) ? 0 : undefined
     })
     this.db = db
+    this.lastBusyTimeoutMs = busyTimeoutMs
     this.walRegistration = this.walCheckpoints.attach(this.path, () => (this.reopen = true))
     hardenSqliteDatabaseFiles(this.path)
     // A fresh connection cannot vouch for a baseline read through an earlier one.
+    this.resetBaseline()
+    return db
+  }
+
+  private resetBaseline(): void {
     this.dataVersion = undefined
     this.stored = new Map()
     this.maxSeq = 0
-    return db
   }
 
   private closeDatabase(): void {
@@ -266,12 +262,11 @@ export class KeyedJsonRowCache {
     try {
       this.db?.close()
     } catch {
-      // Closing a failed handle must not mask the original error.
+      /* Closing a failed handle must not mask the original error. */
     }
     this.db = null
-    this.dataVersion = undefined
-    this.stored = new Map()
-    this.maxSeq = 0
+    this.lastBusyTimeoutMs = undefined
+    this.resetBaseline()
   }
 
   private readStoredSnapshot(
@@ -284,8 +279,11 @@ export class KeyedJsonRowCache {
     }
     let db: SyncDatabase | null = null
     try {
-      db = new SyncDatabase(this.path, { readonly: true, fileMustExist: true })
-      db.pragma(`busy_timeout = ${busyTimeoutMs}`)
+      db = new SyncDatabase(this.path, {
+        readonly: true,
+        fileMustExist: true,
+        timeout: busyTimeoutMs
+      })
       db.exec('BEGIN')
       try {
         const tables = db
@@ -316,11 +314,11 @@ export class KeyedJsonRowCache {
       db = null
       try {
         this.walCheckpoints.assertRemovable(this.path)
-        removeVersionedCacheDatabase(this.path, 'fail-fast')
+        VersionedDb.removeVersionedCacheDatabase(this.path, 'fail-fast')
+        return { kind: 'rows', receipt: undefined, rebuilt: true }
       } catch (removeError) {
         return { kind: 'unavailable', error: removeError }
       }
-      return { kind: 'rows', receipt: undefined, rebuilt: true }
     } finally {
       db?.close()
     }

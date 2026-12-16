@@ -13,6 +13,8 @@ import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fenc
 import { formatFileSize } from '../../shared/text/format-bytes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 const SOURCE_NAMES: Record<ContactsFindView['people'][number]['source'], string> = {
   contacts: 'contacts',
@@ -107,9 +109,25 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
   return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
-export const accountFlag = (account: string) => ` --account ${account}`
+export const accountFlag = (account: string, serverFlag?: string) =>
+  ` --account ${quoteCliCommandArgument(account)}${serverFlag ? ` ${serverFlag}` : ''}`
 
-export function formatGmailSearch(view: GmailSearchView, query: string): string {
+export function pageFlags(
+  token: string,
+  account: string,
+  limit?: number,
+  serverFlag?: string
+): string {
+  const size = limit === undefined ? '' : ` --limit ${limit}`
+  return `--page ${quoteCliCommandArgument(token)}${size}${accountFlag(account, serverFlag)}`
+}
+
+export function formatGmailSearch(
+  view: GmailSearchView,
+  query: string,
+  limit?: number,
+  serverFlag?: string
+): string {
   if (view.threads.length === 0) {
     return `No mail for ${view.account} matches ${JSON.stringify(query)}.`
   }
@@ -123,7 +141,7 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
+    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`${resolveInvokedCliCommand()} gmail read <ref>\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),
@@ -131,13 +149,13 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
     ),
     ...(view.nextPageToken
       ? [
-          `Next page: orca gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: ${resolveInvokedCliCommand()} gmail search ${quoteCliCommandArgument(query)} ${pageFlags(view.nextPageToken, view.account, limit, serverFlag)}`
         ]
       : [])
   ].join('\n')
 }
 
-export function formatGmailRead(view: GmailReadView, ref: string): string {
+export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: string): string {
   // The reader budgets headers and attachment lines into its page, so this needs no cap.
   const messages = view.messages.map((message) => {
     const headers = [
@@ -165,12 +183,14 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
     untrustedContent('subject', sliceAtCodeUnitLimit(view.subject, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
-      ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [
+          `More: ${resolveInvokedCliCommand()} gmail read ${quoteCliCommandArgument(ref)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
+        ]
       : [])
   ].join('\n')
 }
 
-export function formatCalendarList(view: CalendarListView): string {
+export function formatCalendarList(view: CalendarListView, serverFlag?: string): string {
   const window = `${formatWhen(Date.parse(view.from), view.timeZone)} – ${formatWhen(Date.parse(view.to), view.timeZone)}`
   const head = [
     formatNow(view.now, view.timeZone),
@@ -187,10 +207,10 @@ export function formatCalendarList(view: CalendarListView): string {
       view.events.map((event) => eventLine(event, view.timeZone)).join('\n'),
       'Pick a shorter window with --from/--to.'
     ),
-    '`orca calendar get <ref>` shows one in full.',
+    `\`${resolveInvokedCliCommand()} calendar get <ref>\` shows one in full.`,
     ...(view.nextPageToken
       ? [
-          `Next page: orca calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: ${resolveInvokedCliCommand()} calendar list --calendar ${quoteCliCommandArgument(view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} ${pageFlags(view.nextPageToken, view.account, undefined, serverFlag)}`
         ]
       : [])
   ].join('\n')

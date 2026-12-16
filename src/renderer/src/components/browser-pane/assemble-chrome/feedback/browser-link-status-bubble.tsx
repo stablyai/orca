@@ -3,6 +3,10 @@ import { cn } from '@/lib/class-names'
 import { windowDipToCssPx } from '@/app-shell/chrome/ui-zoom'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { useBrowserLoadStallStatus } from '../../navigate/use-browser-load-stall-status'
+import {
+  ellipsizeCodeUnits,
+  sliceAtCodeUnitLimit
+} from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 // Chrome's status bubble timings (status_bubble_views.cc, status_bubble.h).
 const SHOW_DELAY_MS = 80
@@ -23,11 +27,10 @@ const HIDDEN: LinkStatus = { text: '', visible: false, expanded: false }
 /** The link under the pointer, and the pointer in client CSS px so the bubble can step aside. */
 export type BrowserLinkTarget = { url: string; pointer: { x: number; y: number } | null }
 
-/** Splits a URL so CSS ellipsis trims its middle: the head keeps the origin, the tail the end. */
+/** Splits a URL so CSS ellipsis trims its middle; a cut inside a surrogate pair moves before it. */
 function splitLinkStatusText(text: string): { head: string; tail: string } {
-  const cut = Math.max(originLength(text), text.length - TAIL_CHARS)
-  const head = cut > MAX_HEAD_CHARS ? `${text.slice(0, MAX_HEAD_CHARS)}…` : text.slice(0, cut)
-  return { head, tail: text.slice(cut) }
+  const head = sliceAtCodeUnitLimit(text, Math.max(originLength(text), text.length - TAIL_CHARS))
+  return { head: ellipsizeCodeUnits(head, MAX_HEAD_CHARS), tail: text.slice(head.length) }
 }
 
 function originLength(text: string): number {

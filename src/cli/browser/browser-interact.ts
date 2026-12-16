@@ -19,7 +19,7 @@ import { printResult } from '../output/command-result-output'
 import {
   getOptionalMouseButtonFlag,
   getOptionalNumberFlag,
-  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredFiniteNumber,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
@@ -259,7 +259,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const locator = getRequiredStringFlag(flags, 'locator')
     const value = getRequiredStringFlag(flags, 'value')
     const action = getRequiredStringFlag(flags, 'action')
-    const text = getOptionalStringFlag(flags, 'text')
+    const text = getOptionalStringFlagAllowingEmpty(flags, 'text')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.find', {
       locator,

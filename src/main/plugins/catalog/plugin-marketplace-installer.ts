@@ -21,11 +21,7 @@ import type {
   PluginLockEntry,
   PluginLockfile
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import {
-  pluginInstallKind,
-  trackPluginInstalled,
-  type PluginInstallTrigger
-} from '../../telemetry/plugin-install-telemetry'
+import type { PluginInstallTrigger } from '../../telemetry/plugin-install-telemetry'
 import type {
   PluginMarketplaceInstallPreview,
   PluginMarketplaceInstallResult,
@@ -226,13 +222,17 @@ export class PluginMarketplaceInstaller {
       await replaced.applyRevokedConsent?.()
     }
     if (result.ok) {
-      trackPluginInstalled({
-        marketplaceUrl: sourceState.source.url,
-        plugin_key: result.pluginKey,
-        version: result.version,
-        kind: pluginInstallKind(replaced.version, result.version),
-        trigger: options.trigger ?? 'catalog'
-      })
+      void import('../../telemetry/plugin-install-telemetry')
+        .then(({ pluginInstallKind, trackPluginInstalled }) => {
+          trackPluginInstalled({
+            marketplaceUrl: sourceState.source.url,
+            plugin_key: result.pluginKey,
+            version: result.version,
+            kind: pluginInstallKind(replaced.version, result.version),
+            trigger: options.trigger ?? 'catalog'
+          })
+        })
+        .catch(() => {})
     }
     return result.ok && replaced.repositoryMoved ? { ...result, repositoryMoved: true } : result
   }
@@ -303,7 +303,7 @@ export class PluginMarketplaceInstaller {
     })
   }
 
-  private releaseCompatibilityError(listing: PluginMarketplaceListing): string | null {
+  releaseCompatibilityError(listing: PluginMarketplaceListing): string | null {
     return listing.release
       ? pluginCatalogReleaseCompatibilityError(listing.release, this.hostVersion)
       : null

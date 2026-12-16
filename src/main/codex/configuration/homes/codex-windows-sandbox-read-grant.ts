@@ -21,13 +21,16 @@ const markerPolls = new Set<string>()
  * Codex's elevated setup grants its sandbox group read on every USERPROFILE child, so ~/.codex is
  * readable; Orca's managed home sits under a protected userData DACL and never gets that ACE.
  */
-export async function grantCodexSandboxReadOnManagedHome(codexHome: string): Promise<void> {
+export async function grantCodexSandboxReadOnManagedHome(
+  codexHome: string,
+  options?: { pollForMarker?: boolean }
+): Promise<void> {
   if (process.platform !== 'win32') {
     return
   }
   if (!hasSetupMarker(codexHome)) {
-    // Codex provisions its sandbox users mid-session, after this launch.
-    if (requestsElevatedSandbox(codexHome)) {
+    // Only poll when Codex itself is launching to provision its sandbox users mid-session.
+    if (options?.pollForMarker !== false && requestsElevatedSandbox(codexHome)) {
       pollForSetupMarker(codexHome)
     }
     return

@@ -108,7 +108,7 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   }
   return (row) => {
     const owner = row.botOwner
-    if (!owner) {
+    if (!owner || owner.released) {
       return undefined
     }
     const exact = byQualified.get(`${owner.installationId}\0${owner.botId}`)
@@ -118,6 +118,11 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
     const store = lineageStoreKeyOfRow({ id: '', hostId: row.hostId })
     return store !== undefined ? byStore.get(`${store}\0${owner.botId}`) : undefined
   }
+}
+
+/** True when a stamped workspace was explicitly placed top-level under its project rather than its bot. */
+export function isTopLevelBotWorkspace(row: Pick<Worktree, 'botOwner'>): boolean {
+  return row.botOwner?.placement === 'top-level'
 }
 
 export type BotWorkerStampedInput = {
@@ -138,13 +143,16 @@ export function getBotWorkerWorktrees(
   }
   const matchOwner = createBotOwnerMatcher([stamped.owner])
   const belongsToBot = (row: Worktree): boolean =>
-    !row.isArchived && (!row.botOwner || Boolean(matchOwner(row)))
+    !row.isArchived && !isTopLevelBotWorkspace(row) && (!row.botOwner || Boolean(matchOwner(row)))
   const childrenOf = (parent: Pick<Worktree, 'id' | 'hostId'>): Worktree[] =>
     (childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? []).filter(belongsToBot)
   const homeChildren = (childrenByParentIdentity.get(homeIdentity) ?? []).filter(belongsToBot)
   const stampedRows = stamped.rows.filter(
     (row) =>
-      !row.isArchived && getWorktreeHostIdentity(row) !== homeIdentity && Boolean(matchOwner(row))
+      !row.isArchived &&
+      !isTopLevelBotWorkspace(row) &&
+      getWorktreeHostIdentity(row) !== homeIdentity &&
+      Boolean(matchOwner(row))
   )
   if (stampedRows.length === 0) {
     return buildWorktreeLineageTree(homeChildren, childrenOf)
@@ -204,12 +212,12 @@ export function getBotListedWorktreeIdentities(
     for (let i = 0; i < queue.length; i += 1) {
       const row = queue[i]!
       const id = getWorktreeHostIdentity(row)
-      if (row.isArchived || identities.has(id)) {
+      if (row.isArchived || isTopLevelBotWorkspace(row) || identities.has(id)) {
         continue
       }
       identities.add(id)
       for (const child of childrenByParentIdentity.get(id) ?? []) {
-        if (!child.botOwner || matchOwner?.(child)) {
+        if (!isTopLevelBotWorkspace(child) && (!child.botOwner || matchOwner?.(child))) {
           queue.push(child)
         }
       }
@@ -217,14 +225,14 @@ export function getBotListedWorktreeIdentities(
   }
   if (stamped && matchOwner) {
     for (const row of stamped.rows) {
-      if (matchOwner(row)) {
+      if (!isTopLevelBotWorkspace(row) && matchOwner(row)) {
         addSubtree(row)
       }
     }
   }
   for (const home of homes) {
     for (const child of childrenByParentIdentity.get(getFolderWorkspaceHostIdentity(home)) ?? []) {
-      if (!matchOwner || !child.botOwner || matchOwner(child)) {
+      if (!isTopLevelBotWorkspace(child) && (!matchOwner || !child.botOwner || matchOwner(child))) {
         addSubtree(child)
       }
     }

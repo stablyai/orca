@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import {
   resolvePluginModuleSpecifier,
+  type PluginFileAliasResolver,
   type PluginFileExists
 } from './plugin-frame-module-resolution'
 import {
@@ -43,6 +44,7 @@ export type PluginSourceModuleCompiler = (input: {
   relativePath: string
   bytes: Uint8Array
   exists: PluginFileExists
+  resolveAlias?: PluginFileAliasResolver
 }) => Promise<string>
 
 /**
@@ -89,12 +91,12 @@ export function createPluginSourceModuleCompiler(
 
   const transpileCached = async (
     relativePath: string,
-    source: string
+    bytes: Uint8Array
   ): Promise<PluginSourceTranspiled> => {
     const key = createHash('sha256')
       .update(JSON.stringify([transpilerId, relativePath, posix.extname(relativePath)]))
       .update('\0')
-      .update(source)
+      .update(bytes)
       .digest('hex')
     const hit = cache.get(key)
     if (hit && performance.now() < hit.retryAt) {
@@ -110,6 +112,7 @@ export function createPluginSourceModuleCompiler(
     }
     // Why lazy: the worker starts only once a plugin frame loads a source module.
     transpile ??= createPluginSourceTranspileClient()
+    const source = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
     const started = transpile(relativePath, source)
       .then((value) =>
         remember(
@@ -125,14 +128,14 @@ export function createPluginSourceModuleCompiler(
     return started
   }
 
-  return async ({ relativePath, bytes, exists }) => {
+  return async ({ relativePath, bytes, exists, resolveAlias }) => {
     if (bytes.byteLength > PLUGIN_SOURCE_MODULE_MAX_BYTES) {
       return pluginErrorModule(
         relativePath,
         `is ${bytes.byteLength} bytes; source modules are capped at ${PLUGIN_SOURCE_MODULE_MAX_BYTES} bytes`
       )
     }
-    const transpiled = await transpileCached(relativePath, Buffer.from(bytes).toString('utf8'))
+    const transpiled = await transpileCached(relativePath, bytes)
     if (!transpiled.ok) {
       const failure = parsePluginTranspileFailure(relativePath, transpiled.message)
       return pluginErrorModule(relativePath, failure.message, failure.at)
@@ -140,7 +143,12 @@ export function createPluginSourceModuleCompiler(
     let code = transpiled.code
     // Back to front, so earlier offsets stay valid as specifiers change length.
     for (const entry of transpiled.imports.toReversed()) {
-      const resolution = await resolvePluginModuleSpecifier(relativePath, entry.specifier, exists)
+      const resolution = await resolvePluginModuleSpecifier(
+        relativePath,
+        entry.specifier,
+        exists,
+        resolveAlias
+      )
       if (resolution.kind === 'refuse') {
         // Located at the specifier's opening quote.
         return pluginErrorModule(

@@ -8,7 +8,6 @@ import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execu
 import { track } from './client'
 import { createWslMovedHostHealthObserver } from './wsl-move-host-health-telemetry'
 import { runTrackedWslMove } from './wsl-move-telemetry'
-import { runTrackedWslMoveUndo } from './wsl-move-undo-telemetry'
 
 vi.mock('./client', () => ({ track: vi.fn(() => true), isTelemetryEnabled: () => true }))
 
@@ -29,15 +28,23 @@ afterEach(() => {
 })
 
 describe('wsl_move initiator', () => {
-  it('tags every row and the driver deps, so the journal keeps it for the undo', async () => {
+  it('tags every row, progress event and the driver deps, so the journal keeps it for the undo', async () => {
+    const progress = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tracker reads only now and progress.
-    const deps = { now: () => new Date(NOW), progress: () => {} } as unknown as WslMoveDriverDeps
+    const deps = { now: () => new Date(NOW), progress } as unknown as WslMoveDriverDeps
     const seen: (string | undefined)[] = []
     await runTrackedWslMove(deps, 'auto', async (tracked) => {
       seen.push(tracked.initiator)
+      tracked.progress({ distro: 'Ubuntu', step: 'preparing' })
       return { outcome: 'moved', migrationId: 'm1', phase: 'retained', reloadRequired: true }
     })
     expect(seen).toEqual(['auto'])
+    // The window keeps Orca's own move out of the move dialog by this tag.
+    expect(progress).toHaveBeenCalledWith({
+      distro: 'Ubuntu',
+      step: 'preparing',
+      initiator: 'auto'
+    })
     const sent = rows('wsl_move')
     expect(sent).toEqual([
       expect.objectContaining({ outcome: 'started', initiator: 'auto' }),
@@ -49,39 +56,18 @@ describe('wsl_move initiator', () => {
   })
 })
 
-describe('wsl_move_undo initiator and age', () => {
-  it("reports the undone move's initiator and a bucketed age, never its timestamp", async () => {
-    await runTrackedWslMoveUndo(
-      () => 0,
-      async (noteMove) => {
-        noteMove({ startedAt: ago(3 * DAY), initiator: 'auto' })
-        return { released: true, distro: 'Ubuntu', repoIds: ['r1'], folderWorkspaceIds: [] }
-      },
-      { wallNow: () => NOW }
-    )
-    await runTrackedWslMoveUndo(
-      () => 0,
-      async () => ({ released: false, reason: 'not-moved' }),
-      { wallNow: () => NOW, kind: 'restore' }
-    )
-    const expected = {
+describe('wsl_move_undo schema', () => {
+  // Retired, but older builds' rows must still validate.
+  it('still accepts an older build row', () => {
+    const row = {
       outcome: 'released',
       duration_bucket: 'lt_5s',
       initiator: 'auto',
       since_move_bucket: '1d_7d',
       undo_kind: 'use_here'
     }
-    const [found, none] = rows('wsl_move_undo')
-    expect(found).toEqual(expected)
-    expect(none).toMatchObject({
-      initiator: 'unknown',
-      since_move_bucket: 'none',
-      undo_kind: 'restore'
-    })
-    expect(wslMoveUndoSchema.safeParse(expected).success).toBe(true)
-    expect(wslMoveUndoSchema.safeParse({ ...expected, since_move_bucket: ago(DAY) }).success).toBe(
-      false
-    )
+    expect(wslMoveUndoSchema.safeParse(row).success).toBe(true)
+    expect(wslMoveUndoSchema.safeParse({ ...row, since_move_bucket: ago(DAY) }).success).toBe(false)
   })
 })
 
