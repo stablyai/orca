@@ -6,16 +6,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('never activates the previous query, even if its selection could otherwise run immediately', () => {
+it('buffers implicit Enter for the live query even when Settings is cached', () => {
   const search = {
     query: 'theme',
     deferredQuery: 'terminal',
     waitingForSettings: false,
+    openInComposer: false,
     selectedItemId: 'new-terminal',
     explicitSelection: null,
     droppedNavigation: false
   }
-  expect(getPaletteEnterAction(search)).toBe('discard')
+  expect(getPaletteEnterAction(search)).toBe('defer')
+  expect(getPaletteEnterAction({ ...search, query: 'terminal ' })).toBe('defer')
+  expect(getPaletteEnterAction({ ...search, droppedNavigation: true })).toBe('discard')
+  expect(getPaletteEnterAction({ ...search, openInComposer: true })).toBe('discard')
   const loading = { ...search, waitingForSettings: true }
   expect(getPaletteEnterAction(loading)).toBe('defer')
   expect(getPaletteEnterAction({ ...loading, droppedNavigation: true })).toBe('discard')
@@ -32,6 +36,7 @@ it('only defers the implicit default while ranking, and abandons it after lost n
     query: 'terminal',
     deferredQuery: 'terminal',
     waitingForSettings: true,
+    openInComposer: false,
     selectedItemId: 'new-terminal',
     explicitSelection: null,
     droppedNavigation: false

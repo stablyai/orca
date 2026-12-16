@@ -4,6 +4,7 @@ export function getPaletteEnterAction({
   query,
   deferredQuery,
   waitingForSettings,
+  openInComposer,
   selectedItemId,
   explicitSelection,
   droppedNavigation
@@ -11,12 +12,16 @@ export function getPaletteEnterAction({
   query: string
   deferredQuery: string
   waitingForSettings: boolean
+  openInComposer: boolean
   selectedItemId: string | null
   explicitSelection: ExplicitPaletteSelection | null
   droppedNavigation: boolean
 }): 'activate' | 'defer' | 'discard' {
   if (query !== deferredQuery) {
-    return waitingForSettings && !explicitSelection && !droppedNavigation ? 'defer' : 'discard'
+    if (explicitSelection || droppedNavigation) {
+      return 'discard'
+    }
+    return !openInComposer || waitingForSettings ? 'defer' : 'discard'
   }
   if (explicitSelection?.query === query && explicitSelection.itemId === selectedItemId) {
     return 'activate'

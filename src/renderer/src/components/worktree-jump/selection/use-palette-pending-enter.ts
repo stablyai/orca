@@ -119,6 +119,7 @@ export function usePalettePendingEnter({
       const action = getPaletteEnterAction({
         query,
         deferredQuery,
+        openInComposer,
         // The composer shortcut targets the highlighted task even during a retry.
         waitingForSettings: waitingForSettings && !taskToCompose,
         selectedItemId:
