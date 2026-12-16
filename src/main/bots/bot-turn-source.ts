@@ -79,17 +79,20 @@ function landedEditFiles(body: AgentJournalItemBody) {
   return landedToolFiles(body)
 }
 
+function hasStringField(record: object, key: string): boolean {
+  return key in record && typeof Object.getOwnPropertyDescriptor(record, key)?.value === 'string'
+}
+
 /** A whole-file write lists every line it kept as added: with no before image, only a file it
  *  created when the record had no facts shows which lines it added. */
 function wholeFileRewrite(input: unknown, changeKind: string, hadFacts: boolean): boolean {
   if ((!hadFacts && changeKind === 'added') || typeof input !== 'object' || input === null) {
     return false
   }
-  const fields = input as Record<string, unknown>
   return (
-    typeof fields.old_string !== 'string' &&
-    typeof fields.oldString !== 'string' &&
-    (typeof fields.content === 'string' || typeof fields.file_text === 'string')
+    !hasStringField(input, 'old_string') &&
+    !hasStringField(input, 'oldString') &&
+    (hasStringField(input, 'content') || hasStringField(input, 'file_text'))
   )
 }
 

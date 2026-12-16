@@ -163,6 +163,7 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
           clientMessageId: id,
           fence: 1,
           state: 'accepted',
+          providerIdentity: null,
           answeredInTurn: { turn, via: 'start' }
         }
       },
@@ -196,7 +197,7 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
           input: { file_path: 'MEMORY.md', new_string: `- fact ${index}` },
           state: 'completed'
         },
-        options: { fence: 1 }
+        options: { turnScope: { kind: 'thread' }, fence: 1 }
       },
       now++
     )
