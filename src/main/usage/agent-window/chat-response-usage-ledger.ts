@@ -17,6 +17,9 @@ const MAX_RESPONSES_PER_SESSION = 4_096
 // Keyed by the provider's session id; the oldest sessions drop first.
 const ledgers = new Map<string, Entry[]>()
 
+/** The ledger holds no response from before this process started. */
+export const CHAT_RESPONSE_LEDGER_STARTED_AT = Date.now()
+
 export function recordChatResponseUsage(
   providerSessionId: string,
   at: number,

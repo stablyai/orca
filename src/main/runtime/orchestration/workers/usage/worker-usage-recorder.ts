@@ -135,7 +135,8 @@ function collect(
       providerSessionId: chatProviderSessionId(dispatch.orcaSessionId, provider),
       startedAt: dispatch.startedAt,
       completedAt: dispatch.completedAt,
-      chatSessionId: dispatch.orcaSessionId
+      chatSessionId: dispatch.orcaSessionId,
+      nextStartedAt: dispatch.nextStartedAt
     },
     clients
   )

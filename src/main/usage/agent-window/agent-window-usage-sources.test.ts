@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { collectAgentWindowUsage } from './agent-window-usage'
 import { sumAntigravityTranscriptUsage } from './antigravity-transcript-usage'
 import { recordChatResponseUsage, sumChatResponseUsage } from './chat-response-usage-ledger'
+
+vi.mock(
+  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
+  () => ({ readAgentSessionRecordStore: vi.fn() })
+)
 
 const step = (createdAt: string, tokens: Record<string, number> | null) =>
   JSON.stringify({
@@ -63,5 +70,41 @@ describe('chat response usage ledger', () => {
       outputTokens: 2
     })
     expect(sumChatResponseUsage(['session-c'], 0, 10_000).responses).toBe(0)
+  })
+})
+
+describe('Grok chat window usage', () => {
+  it('reads a session named twice in the chain once, and stops where the next run started', async () => {
+    const link = { handle: { nativeId: 'grok-session' } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => ({ provider: 'grok', providerHandleChain: [link, link] })
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    // After the ledger's start, whenever the suite runs.
+    const start = Date.parse('2099-01-01T00:00:00Z')
+    const usage = (read: number) => ({
+      inputTokens: 1_000,
+      cacheReadInputTokens: read,
+      cacheCreationInputTokens: 0,
+      outputTokens: 10
+    })
+    recordChatResponseUsage('grok-session', start + 100, usage(40_000))
+    recordChatResponseUsage('grok-session', start + 30_000, usage(45_000))
+    // The next Dispatch's first response, inside the first one's tail.
+    recordChatResponseUsage('grok-session', start + 50_000, usage(90_000))
+
+    const result = await collectAgentWindowUsage(
+      'grok',
+      {
+        worktreeId: null,
+        terminalSessionId: null,
+        startedAt: start,
+        completedAt: start + 40_000,
+        chatSessionId: 'chat-1',
+        nextStartedAt: start + 45_000
+      },
+      { claudeUsage: null, codexUsage: null }
+    )
+    expect(result).toMatchObject({ status: 'known', inputTokens: 2_000, cacheReadTokens: 85_000 })
   })
 })
