@@ -43,6 +43,7 @@ import {
   isPrimarySelectionEnabled,
   setPrimarySelectionText
 } from '@/lib/clipboard/primary-selection/primary-selection'
+import { copyOnlyAppLinkLabel, isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
 import { formatTerminalUrlTooltip } from './terminal-url-tooltip'
 import { terminalSelectionExceedsPrimaryLimit } from '../input/selection/terminal-primary-selection-limit'
 import { seedStartupSessionRestoredBanner } from '../session-restore/session-restored-banner-pane-state'
@@ -228,6 +229,11 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       refreshLocalHostnameForLink(resolvedText)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
+      if (isCopyOnlyAppLink(text)) {
+        pane.linkTooltip.textContent = `${text} (${copyOnlyAppLinkLabel()})`
+        pane.linkTooltip.style.display = ''
+        return
+      }
       const hint = getUrlOpenLinkHint(pane.id)
       pane.linkTooltip.textContent = `${resolvedText} (${hint})`
       pane.linkTooltip.style.display = ''

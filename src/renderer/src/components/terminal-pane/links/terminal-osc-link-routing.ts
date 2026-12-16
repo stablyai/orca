@@ -11,7 +11,10 @@ import {
 } from '../../../../../shared/file-links/file-uri-path'
 import type { LinkHandlerDeps } from './files/terminal-link-handlers'
 import { classifyTerminalOscLinkTarget } from '../../../../../shared/terminal/links/terminal-osc-link-target'
-import { isTerminalOwnedLinkGesture } from './gestures/terminal-link-activation'
+import {
+  isTerminalLinkActionActivation,
+  isTerminalOwnedLinkGesture
+} from './gestures/terminal-link-activation'
 import { handleTerminalHttpLink } from './http/terminal-url-link-hit-testing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
@@ -23,6 +26,7 @@ import {
   terminalPathWslDistro
 } from '../host-files/terminal-file-path-mapping'
 import { getCachedLocalHostname } from './terminal-local-hostname'
+import { copyAppLink, isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 
 type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
@@ -68,6 +72,11 @@ export function handleOscLink(
       event?.preventDefault?.()
     }
     return handled
+  }
+
+  if (isCopyOnlyAppLink(rawText) && isTerminalLinkActionActivation(event)) {
+    void copyAppLink(rawText)
+    return finish(true)
   }
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only the MouseEvent fields TerminalLinkEvent picks.

@@ -39,8 +39,10 @@ import {
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import {
   NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
+  readNativeChatCopyAppLink,
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
+import { NativeChatCopyAppLink } from './NativeChatCopyAppLink'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
@@ -283,6 +285,10 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
+        const copyUri = readNativeChatCopyAppLink(props.href)
+        if (copyUri) {
+          return <NativeChatCopyAppLink copyUri={copyUri}>{props.children}</NativeChatCopyAppLink>
+        }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
             typeof Anchor === 'function' ? (
