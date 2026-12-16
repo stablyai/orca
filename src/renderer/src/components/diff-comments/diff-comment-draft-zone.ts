@@ -30,11 +30,7 @@ export type UseDiffCommentDraftZoneArgs = {
   monacoModelIdentity?: string
   canOpenDraft?: boolean
   captureCreateComment?: boolean
-  onCreateComment?: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  onCreateComment?: DraftZoneEntry['createComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
   draftSubmitLabel?: string
@@ -80,14 +76,18 @@ export function useDiffCommentDraftZone({
   const getEditorDomNode = useCallback(() => editor?.getDomNode?.() ?? null, [editor])
   const setDraftProtection = useEditorScopedDraftProtection(editor ? getEditorDomNode : null)
   const syncDraftProtection = useCallback(
-    (node?: Element | null): void =>
+    (node?: Element | null): void => {
+      if (unmountedRef.current) {
+        return
+      }
       setDraftProtection(
         draftZoneRef.current !== null ||
           pendingDraftRef.current !== null ||
           inFlightSubmissionsRef.current.size > 0 ||
           failedSubmitQueueRef.current.length > 0,
         node
-      ),
+      )
+    },
     [setDraftProtection]
   )
 

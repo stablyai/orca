@@ -2,7 +2,13 @@ import { memo, Suspense, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRightSidebarActivityItems } from '@/components/right-sidebar/activity-bar/use-right-sidebar-activity-items'
+import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
+import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
+import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
@@ -95,7 +101,20 @@ export function RightSidebarLoadingFallback({
 }): React.JSX.Element {
   const t = useTranslate()
   const savedWidth = useAppStoreKey('rightSidebarWidth')
-  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
+  const items = useRightSidebarActivityItems({ rightSidebarOpen: true })
+  const { effectiveTab } = useRightSidebarTabSelection(items)
+  const pendingBot = useSharedBotPendingBot()
+  const creatingWorktree = useAppStoreFields(
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
+    selectWorktreeCreationSurfaceShown
+  )
+  const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
+  const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
+  useEffect(() => {
+    if (panel && !onRetry) {
+      preloadRightSidebarPanel(panel, isFolderWorkspace)
+    }
+  }, [isFolderWorkspace, onRetry, panel])
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
@@ -120,7 +139,10 @@ export function RightSidebarLoadingFallback({
     onResizeEnd: () => onResizingChange?.(false)
   })
   useEffect(() => () => onResizingChange?.(false), [onResizingChange])
-  const tabTitle = getRightSidebarTabLabel(rightSidebarTab, t)
+  const tabTitle = panel
+    ? (items.visibleItems.find((item) => item.id === panel)?.title ??
+      getRightSidebarTabLabel(panel, t))
+    : ''
 
   const closeButton = (
     <button
@@ -144,21 +166,21 @@ export function RightSidebarLoadingFallback({
         data-right-sidebar-panel-column=""
         className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
       >
-        {activityBarPosition === 'top' ? (
-          <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-sidebar-border px-3 right-sidebar-header-drag">
-            <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wider text-foreground">
-              {tabTitle}
-            </span>
-            <div className="flex items-center [-webkit-app-region:no-drag]">{closeButton}</div>
+        <div
+          className={cn(
+            'flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-sidebar-border pl-3 right-sidebar-header-drag',
+            activityBarPosition === 'top'
+              ? 'right-sidebar-header-inset'
+              : 'right-sidebar-header-side-inset'
+          )}
+        >
+          <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wider text-foreground">
+            {tabTitle}
+          </span>
+          <div className="flex shrink-0 items-center pr-1 right-sidebar-header-no-drag">
+            {closeButton}
           </div>
-        ) : (
-          <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-sidebar-border px-3 right-sidebar-header-side-inset right-sidebar-header-drag">
-            <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wider text-foreground">
-              {tabTitle}
-            </span>
-            <div className="flex items-center [-webkit-app-region:no-drag]">{closeButton}</div>
-          </div>
-        )}
+        </div>
         <RightSidebarPanelCard activityBarPosition={activityBarPosition}>
           {onRetry ? (
             <div
@@ -172,8 +194,15 @@ export function RightSidebarLoadingFallback({
                 {t('common.retry', 'Retry')}
               </Button>
             </div>
+          ) : panel ? (
+            <RightSidebarPanelLoadingState tab={panel} title={tabTitle} />
           ) : (
-            <RightSidebarPanelLoadingState tab={rightSidebarTab} />
+            <div className="flex flex-1 items-center justify-center px-4 text-center text-2xs text-muted-foreground">
+              {t(
+                'auto.components.right.sidebar.index.creatingWorkspace',
+                'Available when the workspace is ready'
+              )}
+            </div>
           )}
         </RightSidebarPanelCard>
       </div>

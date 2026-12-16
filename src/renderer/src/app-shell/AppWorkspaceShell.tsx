@@ -1,4 +1,4 @@
-import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useCallback, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -165,12 +165,6 @@ export function AppWorkspaceShell(props: {
   if (layout.rightSidebarOpen && !hasOpenedRightSidebar) {
     setHasOpenedRightSidebar(true)
   }
-  // Start importing the selected panel chunk in parallel with the RightSidebar shell on first open.
-  useEffect(() => {
-    if (layout.showRightSidebarControls && layout.rightSidebarOpen) {
-      RightSidebar.preload?.()
-    }
-  }, [layout.rightSidebarOpen, layout.showRightSidebarControls])
   const shouldMountRightSidebar =
     layout.showRightSidebarControls && (layout.rightSidebarOpen || hasOpenedRightSidebar)
 

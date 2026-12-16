@@ -242,8 +242,8 @@ export async function runProtectedDiffCommentSubmit(args: {
     if (succeeded) {
       if (isCurrentEntry()) {
         disposeDraftZone(entry.domNode.contains(document.activeElement))
-        onSubmitSettledSuccess()
       }
+      onSubmitSettledSuccess()
     } else if (!isCurrentEntry()) {
       restoreFailedSubmit(record.snapshot)
     }

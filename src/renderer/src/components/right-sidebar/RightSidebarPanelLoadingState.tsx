@@ -39,15 +39,17 @@ export function getRightSidebarTabLabel(
 
 /** Lightweight panel-specific loading state shared by cold sidebar open and panel tab switches. */
 export function RightSidebarPanelLoadingState({
-  tab
+  tab,
+  title
 }: {
   tab: ActiveRightSidebarTab
+  title?: string
 }): React.JSX.Element {
   const t = useTranslate()
   if (tab === 'bot-chats') {
     return <BotChatsSkeleton toolbar />
   }
-  const label = getRightSidebarTabLabel(tab, t)
+  const label = title ?? getRightSidebarTabLabel(tab, t)
   return (
     <div
       role="status"
