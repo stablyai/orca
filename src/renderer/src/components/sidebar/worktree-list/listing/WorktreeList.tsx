@@ -30,7 +30,7 @@ import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
-import { WorktreeViewport } from '../viewport/WorktreeViewport'
+import { useWorktreeLoadingStatus, WorktreeViewport } from '../viewport/WorktreeViewport'
 import { selectSidebarCycleOrigin } from '../navigation/sidebar-keyboard-cycle-state'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
 import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
@@ -71,10 +71,6 @@ type WorktreeListProps = {
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
-const handleImmediateWorktreeActivate = (worktreeId: string, rowKey?: string): void => {
-  // Update the active row directly on pointer input to avoid virtualized rerender latency; store state reconciles afterward.
-  markSidebarWorktreeActiveImmediately(worktreeId, rowKey)
-}
 const handleOpenRepoSettings = (projectId: string, sectionId?: string): void => {
   const state = getAppStoreState()
   state.openSettingsTarget({ pane: 'repo', repoId: projectId, ...(sectionId ? { sectionId } : {}) })
@@ -279,22 +275,25 @@ const WorktreeList = React.memo(function WorktreeList({
     [announceProjectCollapse, toggleGroup]
   )
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
-  if (
-    projectWindowScope?.kind === 'pending' ||
-    markedSectionRows.length === 0 ||
-    filtersHideAllRows
-  ) {
+  const showEmptyState =
+    projectWindowScope?.kind === 'pending' || markedSectionRows.length === 0 || filtersHideAllRows
+  const { loadingStatus, viewportContentRef } = useWorktreeLoadingStatus(visible, showEmptyState)
+  if (showEmptyState) {
     return (
-      <SidebarWorktreeListEmptyState
-        hasFilters={hasFilters}
-        onClearFilters={clearFilters}
-        projectWindowScope={projectWindowScope}
-      />
+      <>
+        {loadingStatus}
+        <SidebarWorktreeListEmptyState
+          hasFilters={hasFilters}
+          onClearFilters={clearFilters}
+          projectWindowScope={projectWindowScope}
+        />
+      </>
     )
   }
 
   return (
     <>
+      {loadingStatus}
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
             <ProjectsCollapseAllButton
@@ -323,6 +322,7 @@ const WorktreeList = React.memo(function WorktreeList({
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
       <WorktreeViewport
+        viewportContentRef={viewportContentRef}
         visible={visible}
         settings={settings}
         // Wake moves status headers; preserve viewport identity across those changes.
@@ -374,7 +374,7 @@ const WorktreeList = React.memo(function WorktreeList({
         focusedWorkspaceExecutionHostId={selection.focusedWorkspaceExecutionHostId}
         onKeyboardSelect={selection.selectWorktree}
         onSelectionGesture={selection.updateSelectionForGesture}
-        onImmediateWorktreeActivate={handleImmediateWorktreeActivate}
+        onImmediateWorktreeActivate={markSidebarWorktreeActiveImmediately}
         onContextMenuSelect={selection.selectForContextMenu}
         repoMap={repoMap}
         defaultHostId={defaultHostId}

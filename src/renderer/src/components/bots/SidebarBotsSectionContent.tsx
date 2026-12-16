@@ -293,7 +293,7 @@ export function SidebarBotsSectionContent({
         }}
       >
         <BotsRevealProvider value={reveal}>
-          <div ref={setLoadingTarget} className="shrink-0" />
+          <div ref={setLoadingTarget} data-bots-loading-slot={!searchOpen} className="shrink-0" />
           <div
             ref={listRef}
             data-bot-sidebar-list=""

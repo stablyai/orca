@@ -44,6 +44,7 @@ const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new M
 
 export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktreeViewport({
   viewport: props,
+  contentRef,
   scrollRef,
   scrollSuppression,
   scrollElement,
@@ -53,6 +54,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   nativeDragRef
 }: {
   viewport: VirtualizedWorktreeViewportProps
+  contentRef: React.Ref<HTMLDivElement>
   scrollRef: React.RefObject<HTMLDivElement | null>
   scrollSuppression: WorktreeSidebarScrollSuppression
   scrollElement: HTMLDivElement
@@ -311,6 +313,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   return (
     <>
       <div
+        ref={contentRef}
         role="presentation"
         data-worktree-sidebar-content
         className="relative w-full"

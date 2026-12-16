@@ -22,21 +22,33 @@ const Viewport = lazyWithPreload(
 
 export const preloadWorktreeViewport = Viewport.preload
 
+// Keep one live region and delay when discovery hands off to the lazy viewport.
+export function useWorktreeLoadingStatus(visible: boolean, showEmptyState: boolean) {
+  const completed = useAppStoreKey('startupWorktreeRefreshCompleted')
+  const [loaded, setLoaded] = useState(Viewport.isLoaded)
+  const viewportContentRef = useCallback((node: HTMLDivElement | null) => {
+    if (node) {
+      setLoaded(true)
+    }
+  }, [])
+  const pending = (!completed && !isSecondaryAppWindow()) || (!showEmptyState && !loaded)
+  const loadingStatus = visible && pending ? <SidebarLoadingStatus section="workspaces" /> : null
+  return { loadingStatus, viewportContentRef }
+}
+
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
   // TanStack Virtual owns scroll correction. Native overflow anchoring fights it and causes jumps.
   overflowAnchor: 'none'
 }
 
-function WorktreeViewportFallback(): React.JSX.Element | null {
-  // Only the main window already shows this status during startup.
-  const completed = useAppStoreKey('startupWorktreeRefreshCompleted')
-  return completed || isSecondaryAppWindow() ? <SidebarLoadingStatus section="workspaces" /> : null
-}
-
 // The shortcut and its focus target must mount together, even while the cards load.
-export const WorktreeViewport = React.memo(function WorktreeViewport(
-  props: VirtualizedWorktreeViewportProps & { visible: boolean }
-) {
+export const WorktreeViewport = React.memo(function WorktreeViewport({
+  viewportContentRef,
+  ...props
+}: VirtualizedWorktreeViewportProps & {
+  visible: boolean
+  viewportContentRef: React.Ref<HTMLDivElement>
+}) {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
@@ -106,8 +118,9 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
         {scrollElement && (props.visible || Viewport.isLoaded()) && (
           <Viewport.WithFallback
             recoveryEnabled={props.visible}
-            fallback={<WorktreeViewportFallback />}
+            fallback={null}
             viewport={props}
+            contentRef={viewportContentRef}
             scrollRef={scrollRef}
             scrollElement={scrollElement}
             scrollSuppression={scrollSuppression}

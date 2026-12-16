@@ -1,4 +1,5 @@
 import React from 'react'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -27,12 +28,20 @@ export function SidebarActivityBody({
   const fallback = visible ? <SidebarLoadingStatus section="activity" /> : null
   if (!inbox) {
     return !hiddenByRailPage || SidebarAgentsList.isLoaded() ? (
-      <SidebarAgentsList.WithFallback
-        {...props}
-        visible={visible}
-        recoveryEnabled={visible}
-        fallback={fallback}
-      />
+      <RecoverableRenderErrorBoundary
+        boundaryId="sidebar.activity"
+        surface="sidebar"
+        resetKey={visible}
+        reportAsCrash={visible}
+        fallback={visible ? undefined : () => null}
+      >
+        <SidebarAgentsList.WithFallback
+          {...props}
+          visible={visible}
+          recoveryEnabled={visible}
+          fallback={fallback}
+        />
+      </RecoverableRenderErrorBoundary>
     ) : null
   }
   return visible ? (

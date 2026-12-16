@@ -2,6 +2,7 @@ import React, { useId } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
+import { cancelPendingProjectsReveal } from '../worktree-list/navigation/pending-reveal-inputs'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { Button } from '@/components/ui/button'
@@ -110,7 +111,12 @@ const SidebarHeader = React.memo(function SidebarHeader({
           : t('sidebar.projectsSection.collapse', 'Collapse {{title}}', {
               title: sidebarTitle
             }),
-        onToggle: () => toggleCollapsedGroup(PROJECTS_SECTION_GROUP_KEY)
+        onToggle: () => {
+          if (!projectsCollapsed) {
+            cancelPendingProjectsReveal()
+          }
+          toggleCollapsedGroup(PROJECTS_SECTION_GROUP_KEY)
+        }
       }
     : undefined
 

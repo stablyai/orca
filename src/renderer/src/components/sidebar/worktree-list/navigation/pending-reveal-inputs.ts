@@ -29,6 +29,7 @@ import {
 } from './render-row-lookup'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
@@ -121,6 +122,21 @@ export function isPendingRevealOwnedOutsideProjects(
     !request.rowKey &&
     readSidebarWorkspaceOwner(request.worktreeId, request.executionHostId).section !== 'projects'
   )
+}
+
+export function cancelPendingProjectsReveal(): void {
+  const { pendingRevealSidebarRow, pendingRevealWorktree, agentSendPopoverTargetMode } =
+    useAppStore.getState()
+  if (pendingRevealSidebarRow) {
+    appStoreActions.clearPendingRevealSidebarRow(pendingRevealSidebarRow)
+  }
+  if (
+    pendingRevealWorktree &&
+    (agentSendPopoverTargetMode?.worktreeId === pendingRevealWorktree.worktreeId ||
+      !isPendingRevealOwnedOutsideProjects(pendingRevealWorktree))
+  ) {
+    appStoreActions.clearPendingRevealWorktreeId(pendingRevealWorktree)
+  }
 }
 
 /** The open workspace's reveal (a notification opening a bot's run) goes to the Bots section, which
