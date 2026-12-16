@@ -128,7 +128,6 @@ async function configureSession(frameKey: string): Promise<Session> {
   applyPluginFrameSessionPolicies(sess, frameKey)
   await sess.closeAllConnections()
   keyBySession.set(sess, frameKey)
-  readyKeys.add(frameKey)
   return sess
 }
 
@@ -181,12 +180,14 @@ export async function preparePluginFrameGuest(
   const frameKey = pluginFrameKey(pluginKey)
   return frameStorageQueue.run(frameKey, async () => {
     const userDataPath = app.getPath('userData')
-    const hasPendingMarker = await hasPendingFrameClearMarker(userDataPath, frameKey).catch(
-      () => true
-    )
-    if (dirtyFrameKeys.has(frameKey) || hasPendingMarker) {
+    // Unknown blocks attachment until a successful lookup, without authorizing a later clear.
+    const marker = await hasPendingFrameClearMarker(userDataPath, frameKey).catch(() => null)
+    if (marker === null) {
       readyKeys.delete(frameKey)
-      dirtyFrameKeys.add(frameKey)
+      return null
+    }
+    if (dirtyFrameKeys.has(frameKey) || marker) {
+      readyKeys.delete(frameKey)
       if (!(await runFrameStorageClear(pluginKey, frameKey)).ok) {
         return null
       }
@@ -201,6 +202,7 @@ export async function preparePluginFrameGuest(
     try {
       // Why before answering: the guest must never start on a session whose proxy is not pinned.
       await ensureSession(frameKey)
+      readyKeys.add(frameKey)
     } catch (error) {
       console.warn(`[plugins] isolated frame session for ${pluginKey} is unavailable:`, error)
       return null
@@ -232,7 +234,8 @@ function attachGuest(guest: WebContents, host: WebContents): boolean {
     if (!guest.isDestroyed()) {
       guest.close({ waitForBeforeUnload: false })
     }
-    return false
+    // Consume the event so browser security setup does not run on a closing plugin guest.
+    return true
   }
   installPluginFrameGuestPolicies(
     guest,
@@ -271,8 +274,7 @@ async function runFrameStorageClear(
     }
     const hasDisk =
       sessionsByKey.has(frameKey) || (await hasPersistedFramePartition(userDataPath, frameKey))
-    const hasMarker = await hasPendingFrameClearMarker(userDataPath, frameKey)
-    if (!hasDisk && !hasMarker) {
+    if (!hasDisk && !(await hasPendingFrameClearMarker(userDataPath, frameKey))) {
       dirtyFrameKeys.delete(frameKey)
       return { ok: true }
     }

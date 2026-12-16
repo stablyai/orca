@@ -114,6 +114,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
             onQueryReply,
             onRehydrated: configureEmulator
           },
+          getGeneration: () => this.getPtyLifecycleGeneration(ptyId),
           canSuspend: (slot) => {
             if (
               queryReplyForwardingDisabled ||

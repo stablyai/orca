@@ -271,15 +271,18 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
-    const { cwd, lastTitle } = this.oscText
+    return this.getSnapshotSteps(opts.scrollbackRows, false).next().value!
+  }
+
+  getSnapshotSteps(scrollbackRows?: number, incremental = true) {
     return buildHeadlessTerminalSnapshot(
       this.terminal,
       this.serializer,
-      cwd,
-      lastTitle,
+      this.oscText,
       this.restoredOscLinks,
       this.partialEscapeTail,
-      opts
+      scrollbackRows,
+      incremental
     )
   }
 

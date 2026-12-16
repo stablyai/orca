@@ -26,27 +26,45 @@ export function buildHeadlessSnapshotMetadata(
   }
 }
 
-export function buildHeadlessTerminalSnapshot(
+// The vendored serializer keeps pen, cursor and wrapping state live across row batches.
+declare module '@xterm/addon-serialize' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Module augmentation requires declaration merging.
+  interface SerializeAddon {
+    serializeIncremental(batchRows: number, scrollback?: number): Generator<undefined, string>
+  }
+}
+
+export function* buildHeadlessTerminalSnapshot(
   terminal: Terminal,
   serializer: SerializeAddon,
-  cwd: string | null,
-  lastTitle: string | null,
+  { cwd, lastTitle }: { cwd: string | null; lastTitle: string | null },
   restoredOscLinks: TerminalOscLinkRange[],
   partialEscapeTail: string,
-  opts: { scrollbackRows?: number } = {}
-): TerminalSnapshot {
+  scrollbackRows?: number,
+  incremental = false
+): Generator<undefined, TerminalSnapshot> {
+  const batchRows = incremental ? Math.max(1, Math.floor(16_384 / terminal.cols)) : undefined
+  const serialized = batchRows
+    ? yield* serializer.serializeIncremental(batchRows, scrollbackRows)
+    : undefined
   const metadata = buildHeadlessSnapshotMetadata(terminal, cwd, lastTitle)
   const { modes } = metadata
   // Absolute cursor restore avoids wrap-pending drift; carry the saved register for DECRC.
   const serializedAnsi = serializeWithAbsoluteCursor(
     serializer,
     terminal,
-    { scrollback: opts.scrollbackRows },
-    readSavedCursorRegister(terminal)
+    { scrollback: scrollbackRows },
+    readSavedCursorRegister(terminal),
+    { serialized }
   )
   return {
     ...splitTerminalSnapshotAnsi(serializedAnsi, modes),
-    oscLinks: collectHeadlessOscLinkRanges(terminal, opts.scrollbackRows, restoredOscLinks),
+    oscLinks: yield* collectHeadlessOscLinkRanges(
+      terminal,
+      scrollbackRows,
+      restoredOscLinks,
+      batchRows
+    ),
     rehydrateSequences: buildRehydrateSequences(modes),
     ...buildFrameRestoreSnapshotFields(serializer, terminal, modes),
     ...metadata,

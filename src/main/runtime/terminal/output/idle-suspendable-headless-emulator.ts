@@ -18,6 +18,7 @@ export type IdleSuspendableHeadlessEmulatorOptions = {
   initialDims: { cols: number; rows: number }
   recreateOptions: ConstructorParameters<typeof SessionEmulatorSlot>[0]['recreateOptions']
   canSuspend: (slot: SessionEmulatorSlot) => boolean
+  getGeneration: () => number
   onConptyDa1OverrideInstalled: () => void
   onQueryReplyForwardingDisabled: () => void
 }
@@ -51,6 +52,7 @@ export function createIdleSuspendableHeadlessEmulator(
     initialDims,
     recreateOptions,
     canSuspend,
+    getGeneration,
     onConptyDa1OverrideInstalled,
     onQueryReplyForwardingDisabled
   } = options
@@ -58,7 +60,8 @@ export function createIdleSuspendableHeadlessEmulator(
   const slot = new SessionEmulatorSlot({
     emulator: initialEmulator,
     recreateOptions,
-    canSuspend: () => canSuspend(slot)
+    canSuspend: () => canSuspend(slot),
+    incrementalSuspend: { getGeneration }
   })
   const facade: Partial<HeadlessEmulator> = {
     dispose: () => {

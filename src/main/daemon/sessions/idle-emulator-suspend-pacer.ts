@@ -15,7 +15,7 @@ export function computeSuspendTimerDelayMs(
 }
 
 export type PacedSuspendTarget = {
-  runPacedSuspend(): void
+  runPacedSuspend(): void | Promise<void>
 }
 
 // Pace timer-driven suspends across sessions so bulk restores or sleep wake never stall the event loop.
@@ -23,9 +23,27 @@ const pacerQueue: PacedSuspendTarget[] = []
 const pacerQueued = new Set<PacedSuspendTarget>()
 let pacerTimer: ReturnType<typeof setTimeout> | null = null
 let lastPacedCompletedAt = Number.NEGATIVE_INFINITY
+let running = false
+
+// Keep the queue occupied across yields so simultaneous expirations cannot stack work in one turn.
+async function runNext(target: PacedSuspendTarget): Promise<void> {
+  running = true
+  try {
+    const capture = target.runPacedSuspend()
+    if (capture) {
+      await capture
+    }
+  } finally {
+    running = false
+    lastPacedCompletedAt = Date.now()
+    if (pacerQueue.length > 0) {
+      scheduleDrain(PACER_YIELD_MS)
+    }
+  }
+}
 
 function scheduleDrain(delayMs: number): void {
-  if (pacerTimer !== null) {
+  if (running || pacerTimer !== null) {
     return
   }
   pacerTimer = setTimeout(
@@ -34,14 +52,7 @@ function scheduleDrain(delayMs: number): void {
       const next = pacerQueue.shift()
       if (next) {
         pacerQueued.delete(next)
-        try {
-          next.runPacedSuspend()
-        } finally {
-          lastPacedCompletedAt = Date.now()
-        }
-      }
-      if (pacerQueue.length > 0) {
-        scheduleDrain(PACER_YIELD_MS)
+        void runNext(next)
       }
     },
     Math.max(1, delayMs)
@@ -58,15 +69,12 @@ export function enqueuePacedSuspend(target: PacedSuspendTarget): void {
   // Run at most one overdue suspend immediately; record completion timestamp afterward so
   // subsequent timers firing in the same turn always yield to the event loop even if capture > 25ms.
   if (
+    !running &&
     pacerQueue.length === 0 &&
     pacerTimer === null &&
     (sinceLast >= PACER_YIELD_MS || sinceLast < 0)
   ) {
-    try {
-      target.runPacedSuspend()
-    } finally {
-      lastPacedCompletedAt = Date.now()
-    }
+    void runNext(target)
     return
   }
   pacerQueued.add(target)

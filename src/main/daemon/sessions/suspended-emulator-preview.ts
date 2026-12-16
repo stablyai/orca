@@ -26,21 +26,22 @@ export function nextCoveringSuspendedScrollbackDepth(requestedRows: number): num
   return normalized
 }
 
-export function captureTrimmedSnapshotBlocks(
+export function* captureTrimmedSnapshotBlocks(
   emulator: HeadlessEmulator,
-  scrollbackLines: number
-): {
-  depths: number[]
-  blocks?: Record<number, CompressedSuspendedSnapshotBlock>
-} {
+  scrollbackLines: number,
+  incremental: boolean
+): Generator<
+  void,
+  { depths: number[]; blocks?: Record<number, CompressedSuspendedSnapshotBlock> }
+> {
   const blocks: Record<number, CompressedSuspendedSnapshotBlock> = {}
   const depths: number[] = []
   for (const depth of SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS) {
     if (scrollbackLines > depth) {
-      const raw = Buffer.from(
-        JSON.stringify(emulator.getSnapshot({ scrollbackRows: depth })),
-        'utf8'
-      )
+      yield
+      const snapshot = yield* emulator.getSnapshotSteps(depth, incremental)
+      yield
+      const raw = Buffer.from(JSON.stringify(snapshot), 'utf8')
       blocks[depth] = {
         compressedJson: lz4CompressBlock(raw),
         uncompressedByteLength: raw.byteLength

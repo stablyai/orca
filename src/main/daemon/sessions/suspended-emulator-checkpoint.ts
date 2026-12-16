@@ -114,27 +114,41 @@ export function projectResidentVisibleProjection(
 export function captureSuspendedEmulatorCheckpoint(
   emulator: HeadlessEmulator
 ): SuspendedEmulatorCheckpoint {
-  const snapshot = emulator.getSnapshot()
-  const visibleProjection: BaseVisibleProjectionSnapshot = {
-    cols: snapshot.cols,
-    rows: snapshot.rows,
-    modes: snapshot.modes,
-    cwd: snapshot.cwd,
-    lastTitle: snapshot.lastTitle,
-    visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
+  const capture = captureSuspendedCheckpointSteps(emulator, false)
+  let step = capture.next()
+  while (!step.done) {
+    step = capture.next()
   }
-  const trimmed = captureTrimmedSnapshotBlocks(emulator, snapshot.scrollbackLines)
+  return step.value
+}
+
+export function* captureSuspendedCheckpointSteps(
+  emulator: HeadlessEmulator,
+  incremental = true
+): Generator<void, SuspendedEmulatorCheckpoint> {
+  const snapshot = yield* emulator.getSnapshotSteps(undefined, incremental)
+  yield
   const payload: CompressedCheckpointPayload = {
     snapshot,
     extraState: emulator.captureExtraSuspendState()
   }
   const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
+  yield
   const compressed = lz4CompressBlock(rawBytes)
+  yield
+  const visibleProjection = projectResidentVisibleProjection(emulator)
+  const preview = captureSuspendedTerminalPreview(emulator)
+  const trimmed = yield* captureTrimmedSnapshotBlocks(
+    emulator,
+    snapshot.scrollbackLines,
+    incremental
+  )
+  yield
   return {
     compressedPayloadJson: compressed,
     uncompressedByteLength: rawBytes.byteLength,
     visibleProjection,
-    preview: captureSuspendedTerminalPreview(emulator),
+    preview,
     trimmedScrollbackDepths: trimmed.depths,
     ...(trimmed.blocks ? { trimmedSnapshotBlocks: trimmed.blocks } : {}),
     cols: snapshot.cols,

@@ -2,7 +2,9 @@ import '../emulation/xterm-env-polyfill'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { HeadlessEmulator } from '../emulation/headless-emulator'
 import { Session } from './session'
+import { SessionEmulatorSlot } from './session-emulator-slot'
 import { SessionOutputPlane } from './session-output-plane'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 import { enqueuePacedSuspend } from './idle-emulator-suspend-pacer'
@@ -20,6 +22,39 @@ function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }):
 }
 
 describe('idle emulator checkpoint suspension', () => {
+  it('discards the in-flight checkpoint on new output or a replacement PTY generation', async () => {
+    vi.useFakeTimers()
+    const options = { cols: 80, rows: 10, scrollback: 1500 }
+    const emulator = new HeadlessEmulator(options)
+    let generation = 0
+    const slot = new SessionEmulatorSlot({
+      emulator,
+      recreateOptions: options,
+      idleSuspendMs: 1000,
+      canSuspend: () => true,
+      incrementalSuspend: { getGeneration: () => generation }
+    })
+    try {
+      await slot.write('history\r\n'.repeat(1200))
+      vi.advanceTimersByTime(1000)
+      expect(slot.peekResident()).toBe(emulator)
+      await slot.write('fresh output')
+      await vi.runOnlyPendingTimersAsync()
+      generation += 1
+      await vi.advanceTimersByTimeAsync(999)
+      expect(slot.peekResident()).toBe(emulator)
+
+      await vi.runAllTimersAsync()
+      expect(slot.peekSuspendedCheckpoint()).not.toBeNull()
+      expect(slot.getSnapshot()?.snapshotAnsi).toContain('fresh output')
+      expect(slot.getSnapshot({ scrollbackRows: 1000 })?.snapshotAnsi).toContain('fresh output')
+      expect(slot.peekResident()).toBeNull()
+    } finally {
+      slot.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('preserves VT, modes, kitty stacks, modifyOtherKeys disarm, CWD, empty title, partial escape, and zero-wake reads', () => {
     const live = new SessionOutputPlane({
       cols: 80,

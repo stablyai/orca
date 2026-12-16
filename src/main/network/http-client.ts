@@ -60,8 +60,7 @@ const nodeHttpClient: MainHttpClient = {
   fetch: (url, init) => {
     if (init?.beforeSend) {
       const { beforeSend, ...requestInit } = init
-      beforeSend()
-      return fetchWithNodeEnvProxy(url, requestInit)
+      return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend)
     }
     return fetchWithNodeEnvProxy(url, init)
   },

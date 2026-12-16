@@ -107,9 +107,14 @@ export function serializeWithAbsoluteCursor(
   opts?: SnapshotSerializeOptions,
   savedCursor?: SavedCursorRegister | null,
   // Off for replays into a pane of unknown width, where repainted cells would land on reflowed rows.
-  { repaintPendingWrap = true }: { repaintPendingWrap?: boolean } = {}
+  {
+    repaintPendingWrap = true,
+    serialized = serializer.serialize(opts)
+  }: {
+    repaintPendingWrap?: boolean
+    serialized?: string
+  } = {}
 ): string {
-  const serialized = serializer.serialize(opts)
   // Empty means nothing to restore to callers; a bare CUP would persist every idle pane.
   if (serialized.length === 0) {
     return serialized

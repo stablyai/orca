@@ -1,15 +1,8 @@
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import { IdleEmulatorSuspend } from './idle-emulator-suspend'
 import {
-  computeSuspendTimerDelayMs,
-  dequeuePacedSuspend,
-  enqueuePacedSuspend
-} from './idle-emulator-suspend-pacer'
-import {
-  EXITED_SESSION_IDLE_SUSPEND_MS,
   disposeEmulatorSafely,
-  evaluateCanSuspend,
-  normalizeIdleSuspendMs,
   projectResidentVisibleProjection,
   readSuspendedSnapshot,
   rehydrateOrFallbackEmulator,
@@ -21,7 +14,13 @@ import {
   type SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
-const MAX_DEFERRED_SUSPEND_RETRIES = 5
+function measureSuspendedCheckpointBytes(checkpoint: SuspendedEmulatorCheckpoint): number {
+  let bytes = checkpoint.compressedPayloadJson.byteLength
+  for (const block of Object.values(checkpoint.trimmedSnapshotBlocks ?? {})) {
+    bytes += block.compressedJson.byteLength
+  }
+  return bytes + (checkpoint.preview?.compressedTailRows?.byteLength ?? 0)
+}
 
 type EmulatorSlotState =
   | { kind: 'resident'; emulator: HeadlessEmulator }
@@ -34,17 +33,13 @@ export type SessionEmulatorSlotOptions = {
   recreateOptions: EmulatorRecreateOptions
   canSuspend: () => boolean
   idleSuspendMs?: number | null | undefined
+  incrementalSuspend?: { getGeneration: () => number }
 }
 
 export class SessionEmulatorSlot {
   private state: EmulatorSlotState
   private readonly recreateOptions: EmulatorRecreateOptions
-  private readonly canSuspend: () => boolean
-  private currentDelayMs: number | null
-  private idleTimer: ReturnType<typeof setTimeout> | null = null
-  private lastActivityAt = Date.now()
-  private activitySinceArm = false
-  private deferredRetries = 0
+  private readonly idleSuspend: IdleEmulatorSuspend
   private readOnlyDisposed = false
   private lastDisposedCwd: string | null = null
 
@@ -53,9 +48,17 @@ export class SessionEmulatorSlot {
       ? { kind: 'suspended', checkpoint: opts.initialCheckpoint }
       : { kind: 'resident', emulator: opts.emulator! }
     this.recreateOptions = opts.recreateOptions
-    this.canSuspend = opts.canSuspend
-    this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
-    this.armTimerIfNeeded()
+    this.idleSuspend = new IdleEmulatorSuspend({
+      delayMs: opts.idleSuspendMs,
+      getGeneration: opts.incrementalSuspend?.getGeneration,
+      canSuspend: opts.canSuspend,
+      getResident: () => (this.readOnlyDisposed ? null : this.peekResident()),
+      commit: (emulator, checkpoint) => {
+        this.state = { kind: 'suspended', checkpoint }
+        disposeEmulatorSafely(emulator)
+      }
+    })
+    this.idleSuspend.arm()
   }
 
   exportCheckpoint(): SuspendedEmulatorCheckpoint | null {
@@ -68,7 +71,7 @@ export class SessionEmulatorSlot {
 
   get diagnostics(): EmulatorSuspendDiagnostics {
     const suspendedBytes =
-      this.state.kind === 'suspended' ? this.state.checkpoint.compressedPayloadJson.byteLength : 0
+      this.state.kind === 'suspended' ? measureSuspendedCheckpointBytes(this.state.checkpoint) : 0
     return { emulatorState: this.state.kind, suspendedBytes }
   }
 
@@ -102,80 +105,21 @@ export class SessionEmulatorSlot {
   private isInactive = (): boolean => this.readOnlyDisposed || this.state.kind === 'disposed'
 
   noteActivity(): void {
-    if (this.isInactive()) {
-      return
-    }
-    dequeuePacedSuspend(this)
-    this.lastActivityAt = Date.now()
-    this.activitySinceArm = true
-    this.deferredRetries = 0
-    if (this.state.kind === 'resident') {
-      this.armTimerIfNeeded()
+    if (!this.isInactive()) {
+      this.idleSuspend.noteActivity()
     }
   }
 
   notePreconditionChanged(): void {
-    if (this.readOnlyDisposed || this.state.kind !== 'resident') {
-      return
-    }
-    this.deferredRetries = 0
-    this.armTimerIfNeeded()
+    this.idleSuspend.notePreconditionChanged()
   }
 
   noteSessionExited(): void {
-    if (this.readOnlyDisposed || this.currentDelayMs === null) {
-      return
-    }
-    this.deferredRetries = 0
-    const nextDelay = Math.min(this.currentDelayMs, EXITED_SESSION_IDLE_SUSPEND_MS)
-    if (nextDelay < this.currentDelayMs) {
-      this.currentDelayMs = nextDelay
-      if (this.state.kind === 'resident') {
-        this.cancelTimer()
-        this.armTimerIfNeeded()
-      }
-    }
+    this.idleSuspend.noteSessionExited()
   }
 
   suspendNow(): boolean {
-    if (this.readOnlyDisposed || this.state.kind !== 'resident') {
-      return false
-    }
-    const { emulator } = this.state
-    const verdict = evaluateCanSuspend(this.canSuspend, emulator)
-    if (verdict === 'disable') {
-      this.currentDelayMs = null
-      this.cancelTimer()
-      return false
-    }
-    if (verdict === 'defer') {
-      if (this.deferredRetries < MAX_DEFERRED_SUSPEND_RETRIES) {
-        this.deferredRetries += 1
-        this.armTimerIfNeeded()
-      }
-      return false
-    }
-    this.cancelTimer()
-    const checkpoint = tryCaptureSuspendedCheckpoint(emulator)
-    if (!checkpoint) {
-      this.currentDelayMs = null
-      return false
-    }
-    this.state = { kind: 'suspended', checkpoint }
-    this.deferredRetries = 0
-    disposeEmulatorSafely(emulator)
-    return true
-  }
-
-  private remainingIdleMs(): number {
-    if (!this.activitySinceArm || this.currentDelayMs === null) {
-      return 0
-    }
-    return this.currentDelayMs - Math.max(0, Date.now() - this.lastActivityAt)
-  }
-
-  runPacedSuspend(): void {
-    this.handleIdleExpiry(false)
+    return this.idleSuspend.suspendNow()
   }
 
   private activateEmulator(): HeadlessEmulator | null {
@@ -272,11 +216,7 @@ export class SessionEmulatorSlot {
   }
 
   cancelTimer(): void {
-    dequeuePacedSuspend(this)
-    if (this.idleTimer !== null) {
-      clearTimeout(this.idleTimer)
-      this.idleTimer = null
-    }
+    this.idleSuspend.cancel()
   }
 
   dispose(): void {
@@ -301,45 +241,12 @@ export class SessionEmulatorSlot {
       this.state.checkpoint,
       this.recreateOptions
     )
-    if (recoveredFromFailure) {
-      this.currentDelayMs = null
-    }
     this.state = { kind: 'resident', emulator }
-    this.lastActivityAt = Date.now()
-    this.activitySinceArm = false
-    this.armTimerIfNeeded()
+    if (recoveredFromFailure) {
+      this.idleSuspend.disable()
+    } else {
+      this.idleSuspend.arm()
+    }
     return emulator
-  }
-
-  private canRunIdleTimer = (): boolean =>
-    !this.readOnlyDisposed &&
-    this.idleTimer === null &&
-    this.currentDelayMs !== null &&
-    this.state.kind === 'resident'
-
-  private armTimerIfNeeded(delayOverrideMs?: number): void {
-    if (!this.canRunIdleTimer() || this.currentDelayMs === null) {
-      return
-    }
-    const delayMs = computeSuspendTimerDelayMs(this.currentDelayMs, delayOverrideMs)
-    this.activitySinceArm = false
-    const timer = setTimeout(() => {
-      this.idleTimer = null
-      this.handleIdleExpiry(true)
-    }, delayMs)
-    timer.unref?.()
-    this.idleTimer = timer
-  }
-
-  private handleIdleExpiry(usePacer: boolean): void {
-    if (!this.canRunIdleTimer()) {
-      return
-    }
-    const remaining = this.remainingIdleMs()
-    return remaining > 0
-      ? this.armTimerIfNeeded(remaining)
-      : usePacer
-        ? enqueuePacedSuspend(this)
-        : void this.suspendNow()
   }
 }
