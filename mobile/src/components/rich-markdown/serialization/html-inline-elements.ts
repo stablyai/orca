@@ -136,7 +136,7 @@ let closableTails: string[] = []
 // Whether this write leaves those tails as text, where the usual escaping applies.
 let tailsAsText = false
 // Numbers each of those URLs for the read-back, so a typed copy of one cannot stand in for it. The page drops a NUL from text.
-const TAIL_MARK = /\0\d+\//g
+const TAIL_MARK = /(:\/\/)\0\d+\//g
 
 /**
  * A text node's text, less the punctuation the reader left after the bare URL before it. That punctuation goes back
@@ -190,12 +190,12 @@ export function keepingBareUrlTails(write: () => string, breaks: InlineLineBreak
       return onUrls
     }
     if (readsBack(onUrls)) {
-      return onUrls.replace(TAIL_MARK, '')
+      return onUrls.replace(TAIL_MARK, '$1')
     }
     closableTails = []
     tailsAsText = true
     const asText = write()
-    return (readsBack(asText) ? asText : onUrls).replace(TAIL_MARK, '')
+    return (readsBack(asText) ? asText : onUrls).replace(TAIL_MARK, '$1')
   } finally {
     closableTails = []
     tailsAsText = false
