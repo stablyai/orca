@@ -3,8 +3,8 @@ import type { AgentSessionContextUsage } from '../../../../../shared/agent-sessi
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import {
-  selectStructuredAgentSessionContextUsage,
-  type StructuredAgentContextUsage
+  selectStructuredAgentSessionContextCard,
+  type StructuredAgentContextCard
 } from '../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -16,17 +16,12 @@ export function useStructuredAgentSessionContextUsage(
   },
   support: AgentSessionOptionsResult['contextUsage'],
   journalEpoch?: string | null
-): StructuredAgentContextUsage | null {
+): StructuredAgentContextCard | null {
   // Usage never reads reply text, so a streaming reply keeps the memo.
   const rows = rowsBesideStreamedText(source.journalItems)
   return useMemo(
     () =>
-      selectStructuredAgentSessionContextUsage(
-        rows,
-        support,
-        journalEpoch,
-        source.liveContextUsage
-      ),
+      selectStructuredAgentSessionContextCard(rows, support, journalEpoch, source.liveContextUsage),
     [rows, support, journalEpoch, source.liveContextUsage]
   )
 }

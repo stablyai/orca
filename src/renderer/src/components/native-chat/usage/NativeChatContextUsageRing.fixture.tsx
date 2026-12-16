@@ -52,3 +52,15 @@ export const percentOnly = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
   }
 })
+
+export const compactionsOnly = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-40 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing usage={{ percentage: null, compactionCount: 1 }} />
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
+  }
+})

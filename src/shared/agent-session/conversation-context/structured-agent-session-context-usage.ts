@@ -80,6 +80,14 @@ export function selectStructuredAgentContextUsage(
   return summarizeStructuredAgentContextFacts(mergeLiveContextUsage(persisted, live))
 }
 
+function contextUsageFloor(
+  support: AgentSessionOptionsResult['contextUsage'],
+  journalEpoch?: string | null
+): number {
+  const floor = support?.contextFloor
+  return floor && (!journalEpoch || floor.epoch === journalEpoch) ? floor.sequence : 0
+}
+
 /** Fill missing loaded-window facts from the host's whole-journal answer; a floor from another epoch is ignored. */
 export function selectStructuredAgentSessionContextUsage(
   journalItems: readonly AgentJournalRenderItem[],
@@ -87,14 +95,21 @@ export function selectStructuredAgentSessionContextUsage(
   journalEpoch?: string | null,
   live?: AgentSessionContextUsage | null
 ): StructuredAgentContextUsage | null {
-  const floor =
-    support?.contextFloor && (!journalEpoch || support.contextFloor.epoch === journalEpoch)
-      ? support.contextFloor.sequence
-      : 0
+  const floor = contextUsageFloor(support, journalEpoch)
+  return selectStructuredAgentContextUsage(journalItems, support?.current, floor, live)
+}
+
+export type CompactionsOnly = { percentage: null; compactionCount: number }
+export type StructuredAgentContextCard = StructuredAgentContextUsage | CompactionsOnly
+
+export function selectStructuredAgentSessionContextCard(
+  journalItems: readonly AgentJournalRenderItem[],
+  support: AgentSessionOptionsResult['contextUsage'],
+  journalEpoch?: string | null,
+  live?: AgentSessionContextUsage | null
+): StructuredAgentContextCard | null {
+  const floor = contextUsageFloor(support, journalEpoch)
   const usage = selectStructuredAgentContextUsage(journalItems, support?.current, floor, live)
-  if (!usage) {
-    return null
-  }
   const saved = support?.current.compactions
   const cleared = Math.max(floor, latestAgentSessionContextClearSequence(journalItems))
   // Only add live completions newer than the host snapshot, even when older pages load.
@@ -112,7 +127,10 @@ export function selectStructuredAgentSessionContextUsage(
       compactionCount++
     }
   }
-  return { ...usage, compactionCount }
+  if (usage) {
+    return { ...usage, compactionCount }
+  }
+  return compactionCount > 0 ? { percentage: null, compactionCount } : null
 }
 
 function mergeLiveContextUsage(

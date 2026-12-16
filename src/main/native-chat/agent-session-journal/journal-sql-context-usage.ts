@@ -1,3 +1,4 @@
+import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -45,18 +46,19 @@ export function readContextUsage(
     window ??= facts?.window ? item.sequence : null
   }
   const totals = db
-    .prepare(`SELECT COUNT(*) AS count, COALESCE(MAX(sequence), 0) AS latest
+    .prepare(`SELECT COUNT(*) AS count, COALESCE(MAX(sequence), 0) AS latest,
+      (SELECT context_boundary FROM journal_chat_state WHERE session_id=? AND epoch=?) AS boundary
     FROM journal_items INDEXED BY journal_items_kind
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status'
       AND sequence > (SELECT COALESCE(MAX(sequence), 0) FROM journal_items
         INDEXED BY journal_items_context_clear
         WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1)
       AND json_extract(payload_json, '$.body.presentation')='compaction'`)
-    .get(...prefix, ...prefix)!
+    .get(...prefix, ...prefix, ...prefix)!
   return {
     ...latestStructuredAgentContextFacts(turns.toReversed()),
     compactions: {
-      epoch: prefix[1],
+      epoch: journalContextEpoch(prefix[1], Number(totals.boundary)),
       count: Number(totals.count),
       latestSequence: Number(totals.latest)
     }
