@@ -124,19 +124,24 @@ async function loadCatalogContext(
     : { origin: 'unknown' }
   const verifiedIds =
     raw.origin !== 'unknown' && !raw.waitExpired ? finishedListingIds(raw) : undefined
-  if (raw.origin !== 'unknown' && verifiedIds?.length) {
+  const staticCatalog = verifiedIds?.length
+    ? undefined
+    : getAgentSessionOptionLaunchCatalog(catalogAgent)
+  const useRaw = !opts.cliHints && raw.origin !== 'unknown' && raw.models.length > 0
+  if (raw.origin !== 'unknown' && (verifiedIds?.length || useRaw)) {
     const filtered = keptSetupCatalog(catalogAgent, raw)
     if (filtered.origin !== 'unknown') {
-      const verifiedIdSet = new Set(verifiedIds)
+      const idSet = verifiedIds?.length ? new Set(verifiedIds) : null
       return {
         kind: 'live',
         catalogAgent,
         fastModeSupported: filtered.fastModeSupport?.supported !== false,
-        verifiedModels: filtered.models.filter((row) => verifiedIdSet.has(row.id))
+        verifiedModels: idSet ? filtered.models.filter((r) => idSet.has(r.id)) : filtered.models,
+        ...(!idSet && staticCatalog?.models.length ? { fallback: staticCatalog } : {}),
+        ...(!idSet && opts.preservedModel ? { preservedModel: opts.preservedModel } : {})
       }
     }
   }
-  const staticCatalog = getAgentSessionOptionLaunchCatalog(catalogAgent)
   const noDiscovery = isModelDiscoveryUnavailable(catalogAgent)
   if ((noDiscovery || !opts.cliHints) && staticCatalog?.models.length) {
     return {
@@ -146,7 +151,7 @@ async function loadCatalogContext(
       ...(!noDiscovery && opts.preservedModel ? { preservedModel: opts.preservedModel } : {})
     }
   }
-  if (noDiscovery) {
+  if (noDiscovery || !opts.cliHints) {
     return { kind: 'uncatalogued', catalogAgent }
   }
   invalid(describeCatalogFailure(agent, raw, opts.cliHints))

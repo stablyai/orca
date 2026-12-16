@@ -27,6 +27,8 @@ export type CatalogContext =
       catalogAgent: string
       fastModeSupported: boolean
       verifiedModels: readonly AgentSessionModelOption[]
+      fallback?: AgentSessionOptionCatalog
+      preservedModel?: string
     }
   | {
       kind: 'static'
@@ -178,7 +180,7 @@ export function reconcileCarriedOptions(
   if (ctx.kind === 'live') {
     const matched = matchListedModel(ctx.catalogAgent, modelId, ctx.verifiedModels)
     if (!matched) {
-      return {}
+      return ctx.fallback ? optionsModelOffers(agent, modelId, carried) : {}
     }
     const target: OptionTarget = { kind: 'live', ctx, matched, label: modelId }
     return Object.fromEntries(
@@ -202,17 +204,26 @@ export function validateBotLaunch(
   cliHints = true
 ): void {
   let target: OptionTarget
+  const { model } = launch
   if (ctx.kind === 'live') {
     const { catalogAgent, verifiedModels } = ctx
     const match = (id: string) => matchListedModel(catalogAgent, id, verifiedModels)
     const defaultId = explicitStructuredLaunchSeedOptions(settings, agent)?.model
     const defaultRow = verifiedModels.find((m) => m.isDefault)
     const matched =
-      launch.model !== undefined
-        ? (match(launch.model) ??
-          fail(unlistedError(agent, launch.model, verifiedModels, true, cliHints)))
+      model !== undefined
+        ? match(model)
         : ((defaultId ? match(defaultId) : null) ?? (defaultRow ? { row: defaultRow } : null))
-    target = { kind: 'live', ctx, matched, label: launch.model ?? matched?.row.id ?? 'default' }
+    const seed = !matched && model && ctx.fallback ? findCatalogModel(ctx.fallback, model) : null
+    const keep = !matched && !seed && Boolean(model && model === ctx.preservedModel)
+    if (model && !matched && !seed && (!keep || model.toLowerCase() === 'default')) {
+      fail(unlistedError(agent, model, verifiedModels, true, cliHints))
+    }
+    target = seed
+      ? { kind: 'static', offered: seed.options, label: model ?? seed.id }
+      : keep
+        ? { kind: 'uncatalogued' }
+        : { kind: 'live', ctx, matched, label: model ?? matched?.row.id ?? 'default' }
   } else if (ctx.kind === 'static') {
     const matched =
       launch.model !== undefined
