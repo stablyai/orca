@@ -112,7 +112,10 @@ export async function createWorktreeOnRuntimeHost(
 }
 
 export function assertLegacyHostSetupApproved(
-  request: WorktreeCreateRequest,
+  request: Pick<
+    WorktreeCreateRequest,
+    'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'
+  >,
   hostAcceptsHookSettings: boolean
 ): void {
   if (

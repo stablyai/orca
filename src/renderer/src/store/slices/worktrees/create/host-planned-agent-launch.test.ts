@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import type { WorktreeCreateRequest } from './worktree-create-payload'
 import { assertLegacyHostSetupApproved } from './host-planned-agent-launch'
 
-function request(overrides: Partial<WorktreeCreateRequest> = {}): WorktreeCreateRequest {
+function request(
+  overrides: Partial<
+    Pick<WorktreeCreateRequest, 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'>
+  > = {}
+): Pick<WorktreeCreateRequest, 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'> {
   return {
-    repoId: 'repo',
-    name: 'workspace',
     setupDecision: 'inherit',
     ...overrides
-  } as WorktreeCreateRequest
+  }
 }
 
 describe('assertLegacyHostSetupApproved', () => {
