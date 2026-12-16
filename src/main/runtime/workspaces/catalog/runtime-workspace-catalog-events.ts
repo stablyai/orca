@@ -1,3 +1,4 @@
+import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { onMcpHostListSignInChanged } from '../../../mcp-servers/mcp-host-list-sign-in'
 import { noteMcpHostListChanged } from '../../../mcp-servers/mcp-host-list-changes'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
@@ -41,6 +42,7 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
   // Keep freshly scanned rows and patched heads authoritative while clients refetch.
   protected notifyPublishedCatalog(repoId: string): void {
     if (this.soleLocalRepo(repoId)) {
+      markWorktreeCatalogRefreshAnnounced(repoId)
       this.notifyWorktreesChangedForRemoteClients(repoId)
     }
   }

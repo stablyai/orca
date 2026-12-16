@@ -43,13 +43,16 @@ type UnclaimedExpectationCacheEntry = {
 const unclaimedExpectationByRepo = new Map<string, UnclaimedExpectationCacheEntry>()
 
 // The runtime and desktop can start each other's scan, but share one store per profile.
-const listingChangedByStore = new WeakMap<Pick<Store, 'getRepos'>, (repoId: string) => void>()
+const listingChangedByStore = new WeakMap<
+  Pick<Store, 'getRepos'>,
+  { id: symbol; notify: (repoId: string) => void }
+>()
 
 export function registerWorktreeListingChanged(
   store: Pick<Store, 'getRepos'>,
   notify: (repoId: string) => void
 ): void {
-  listingChangedByStore.set(store, notify)
+  listingChangedByStore.set(store, { id: Symbol(), notify })
 }
 
 /** Pre-scan facts for every flight; only readers that prune claim the evidence gate (#17775). */
@@ -58,8 +61,10 @@ export function worktreeCatalogHygienePlan(
   repo: Repo,
   gitOptions: { wslDistro?: string },
   claimsHygiene: boolean
-): Pick<WorktreeCatalogFlightPlan, 'captureWitness' | 'observed'> {
+): Pick<WorktreeCatalogFlightPlan, 'captureWitness' | 'observed' | 'observerId'> {
+  const observer = listingChangedByStore.get(store)
   return {
+    observerId: observer?.id,
     captureWitness: () => {
       const authorizedRootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
       // Capture pre-scan hygiene expectations whenever prune is due (even on runtime-initiated scans)
@@ -121,7 +126,7 @@ export function worktreeCatalogHygienePlan(
       }
       return witness
     },
-    observed: (observation, previous) => {
+    observed: (observation, announceListingChange) => {
       const worktrees = observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
       // Changed listings invalidate hygiene conclusions even when native events were lost.
       const changed = recordLocalWorktreeListingForPruneGate(
@@ -145,15 +150,8 @@ export function worktreeCatalogHygienePlan(
         )
         witness.rootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
       }
-      // A path change within the same generation escaped the watcher.
-      if (
-        changed &&
-        observation.outcome.kind === 'rows' &&
-        previous?.outcome.kind === 'rows' &&
-        previous.generation === observation.generation &&
-        previous.revision === observation.revision
-      ) {
-        listingChangedByStore.get(store)?.(repo.id)
+      if (changed && observation.outcome.kind === 'rows' && announceListingChange) {
+        observer?.notify(repo.id)
       }
     }
   }
