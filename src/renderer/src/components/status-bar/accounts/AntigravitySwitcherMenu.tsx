@@ -382,6 +382,12 @@ function AntigravitySwitcherForOwner({
               label={row.label}
               detail={row.detail}
               active={row.active}
+              paused={
+                owner.wslHostDistro === null &&
+                targetRuntime === 'host' &&
+                row.id !== null &&
+                ownerUsage.pausedAccounts?.antigravity?.has(row.id)
+              }
               disabled={isSwitching || row.current}
               onSelect={(event) => {
                 // Keep the menu open while switching so any running-terminal prompt stays in flow.

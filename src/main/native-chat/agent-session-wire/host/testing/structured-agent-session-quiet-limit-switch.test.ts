@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -16,6 +16,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const RESET = NOW + 60 * 60_000
 
@@ -585,3 +586,41 @@ it.each([
     }
   }
 )
+
+it('retries stale account attribution without rediscovering clean running-root candidates', async () => {
+  const ctx = await setupQuietSwitchRig('codex')
+  try {
+    await appendUsageLimitedTurn(ctx.journal, { fence: ctx.fence(), resetsAt: RESET })
+    await ctx.rig.restartHostProcess()
+    const { host } = ctx.rig
+    const { sessions, deps } = host.collaboratorsForTests()
+    expect(sessions.has(SESSION)).toBe(false)
+    // Let startup recovery drain before counting the tick's reader requests.
+    await host.usageLimitContinue.recoverUnopenedRoots([])
+
+    using reads = vi.spyOn(deps.journalDatabase.readers, 'database')
+    let witness = 'before'
+    deps.usageLimitAutoContinue!.accountWitness = () => witness
+    ctx.setSwitch(async () => {
+      witness = 'after'
+      return undefined
+    })
+    const attributed: string[] = []
+    deps.launchAccountHome = async (record) => {
+      attributed.push(witness)
+      return record.accountHome
+    }
+
+    await host.usageLimitContinue.tick()
+    await eventually(() => expect(attributed).toEqual(['before', 'after']))
+    await host.usageLimitContinue.recoverUnopenedRoots([])
+
+    expect(
+      reads.mock.calls
+        .map(([operation]) => operation)
+        .filter(({ kind }) => kind === 'running-root-chats')
+    ).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})

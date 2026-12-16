@@ -6,7 +6,6 @@ import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/prom
 import { field } from './shared-servers/codex-shared-server-frames'
 
 const THREAD_CLOSE_TIMEOUT_MS = 10_000
-const WRITER_RELEASE_TIMED_OUT = new Error('Codex thread writer release timed out')
 
 // A resumed chat can use a different server from the one that unsubscribed.
 const pendingByThread = new Map<string, Set<Promise<void>>>()
@@ -111,6 +110,7 @@ export async function waitForCodexWriterRelease(
   if (!releases && !pendingByThread.has(threadId)) {
     return
   }
+  let timeout: Error | undefined
   const deadline = performance.now() + THREAD_CLOSE_TIMEOUT_MS
   const wait = (pending: Set<Promise<void>> | undefined) =>
     Promise.all(
@@ -119,7 +119,10 @@ export async function waitForCodexWriterRelease(
           signal,
           timeoutMs: deadline - performance.now(),
           createAbortError: signal ? () => abortSignalReason(signal) : undefined,
-          createTimeoutError: () => WRITER_RELEASE_TIMED_OUT
+          createTimeoutError: () => {
+            timeout ??= new Error('Codex thread writer release timed out')
+            return timeout
+          }
         })
       )
     )
@@ -127,7 +130,7 @@ export async function waitForCodexWriterRelease(
     await wait(releases)
     await wait(pendingByThread.get(threadId))
   } catch (error) {
-    if (error !== WRITER_RELEASE_TIMED_OUT) {
+    if (!timeout || error !== timeout) {
       throw error
     }
   }
