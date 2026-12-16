@@ -1,6 +1,7 @@
 // What rides ahead of a person's words, once: the host's turn context, then unread automation results.
 // Ahead of all that, what this message alone needs said, on every send of a person's message.
 
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
@@ -89,7 +90,7 @@ export function structuredAgentSessionRideAlong(
         record &&
         link &&
         scope.kind === 'thread' &&
-        sendDeliversReplacementCatchUp(submission, body)
+        sendDeliversReplacementCatchUp(ctx.sessionId, submission, body)
       ) {
         replacementTarget = {
           linkId: link.linkId,
@@ -206,6 +207,7 @@ export function structuredAgentSessionRideAlong(
 }
 
 function sendDeliversReplacementCatchUp(
+  sessionId: string,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): boolean {
@@ -216,6 +218,9 @@ function sendDeliversReplacementCatchUp(
     body.role === 'user' &&
     (body.from !== undefined ||
       submission.origin === 'host' ||
+      (submission.origin === undefined &&
+        submission.source === undefined &&
+        isBotGroupMemberSession(sessionId)) ||
       agentSessionSendDeliversStoppedHistory(submission, body))
   )
 }
