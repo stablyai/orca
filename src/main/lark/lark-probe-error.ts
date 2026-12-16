@@ -1,4 +1,5 @@
-import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
+import type { LarkGroupMsgStatus } from '../../shared/connector-bot-lark-contract'
+import type { LarkBotInfo } from './lark-rest-client'
 import {
   isLarkAuthError,
   isLarkPermissionPendingError,
@@ -6,6 +7,16 @@ import {
   type LarkRawRecord
 } from './lark-http-transport'
 import { checkLarkSendAsBotPermission } from './lark-send-permission'
+
+export type LarkAccessProbeResult = {
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
+  botOpenId?: string
+  botName?: string
+  groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
+  canSendReplies?: boolean
+  errorCode?: number | null
+}
 
 export function classifyProbeError(
   error: unknown,

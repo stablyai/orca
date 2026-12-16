@@ -73,11 +73,16 @@ export function handleFakeListMessages(params: {
 export function handleFakeChatMembers(params: {
   app: {
     appId: string
-    chats?: { chatId: string; members: { openId: string; name: string }[] }[]
+    chats?: {
+      chatId: string
+      members: { openId: string; name: string }[]
+      bots?: { openId: string; name: string; appId?: string }[]
+    }[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
   }
   chatId: string
+  includeBots?: boolean
   url: URL
   requests: { appId: string; chatId: string }[]
   res: ServerResponse
@@ -100,10 +105,22 @@ export function handleFakeChatMembers(params: {
   const items = all.slice(offset, offset + pageSize)
   const nextOffset = offset + items.length
   const hasMore = nextOffset < all.length
-  params.sendJson(params.res, 200, {
-    code: 0,
-    data: { items, has_more: hasMore, ...(hasMore ? { page_token: String(nextOffset) } : {}) }
-  })
+  const bots = params.includeBots
+    ? (chat?.bots ?? []).map((b) => ({
+        member_id: b.openId,
+        name: b.name,
+        ...(b.appId ? { app_id: b.appId } : {})
+      }))
+    : undefined
+  const data = params.includeBots
+    ? {
+        users: items,
+        bots: offset === 0 ? bots : [],
+        has_more: hasMore,
+        ...(hasMore ? { page_token: String(nextOffset) } : {})
+      }
+    : { items, has_more: hasMore, ...(hasMore ? { page_token: String(nextOffset) } : {}) }
+  params.sendJson(params.res, 200, { code: 0, data })
 }
 
 export function maybeRejectSendMessage(
@@ -154,7 +171,12 @@ export function handleFakeHistoryHttp(params: {
     scopes?: { scope_name: string; grant_status: number }[]
     scopesError?: { httpStatus: number; code: number; msg: string }
     fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
-    chats?: { chatId: string; name?: string; members: { openId: string; name: string }[] }[]
+    chats?: {
+      chatId: string
+      name?: string
+      members: { openId: string; name: string }[]
+      bots?: { openId: string; name: string; appId?: string }[]
+    }[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
     threadMessages?: Record<string, Record<string, unknown>[]>
@@ -205,11 +227,12 @@ export function handleFakeHistoryHttp(params: {
     params.sendJson(params.res, 200, { code: 0, msg: 'success', data: { scopes } })
     return true
   }
-  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(params.path)
+  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members(\/list)?$/.exec(params.path)
   if (membersMatch && params.method === 'GET') {
     handleFakeChatMembers({
       app: params.app,
       chatId: membersMatch[1]!,
+      includeBots: Boolean(membersMatch[2]),
       url: params.url,
       requests: params.chatMemberRequests,
       res: params.res,

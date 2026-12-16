@@ -1,16 +1,27 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
 import { randomUUID } from 'node:crypto'
-import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
+import type { LarkRegion } from '../../shared/connector-bot-lark-contract'
 import {
   asLarkNumber,
   asLarkRecord,
   asLarkString,
+  isLarkAuthError,
+  isLarkTransientError,
+  LarkApiError,
   LarkHttpTransport,
   type LarkApiErrorRecord,
   type LarkRawRecord,
   type LarkRestClientOptions
 } from './lark-http-transport'
-import { probeLarkAccess } from './lark-probe-error'
+import {
+  mapLarkPageItems,
+  parseLarkChatActorsPage,
+  parseLarkMessageResult,
+  type LarkChatActor,
+  type LarkMessageResult,
+  type LarkPageResult
+} from './lark-http-response'
+import { probeLarkAccess, type LarkAccessProbeResult } from './lark-probe-error'
 import { decodeLarkMentions, type LarkMessageMention } from './lark-ws-events'
 
 export {
@@ -20,16 +31,13 @@ export {
   LarkApiError
 } from './lark-http-transport'
 export type { LarkApiErrorRecord, LarkRestClientOptions } from './lark-http-transport'
+export type { LarkChatActor, LarkMessageResult } from './lark-http-response'
+export type { LarkAccessProbeResult } from './lark-probe-error'
 
 export type LarkBotInfo = { openId: string; appName: string; activateStatus: number }
-export type LarkMessageResult = {
-  messageId: string
-  threadId?: string
-  rootId?: string
-  chatId?: string
-}
 export type LarkChatSummary = { chatId: string; name: string; avatar?: string }
 export type LarkChatMember = { openId: string; name: string }
+
 export type LarkListedMessage = {
   messageId: string
   rootId?: string
@@ -44,18 +52,9 @@ export type LarkListedMessage = {
   bodyContent?: string
   mentions?: LarkMessageMention[]
 }
-export type LarkAccessProbeResult = {
-  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
-  botOpenId?: string
-  botName?: string
-  groupMsgStatus: LarkGroupMsgStatus
-  appEnabled?: boolean
-  canSendReplies?: boolean
-  errorCode?: number | null
-}
 
 type OutboundMsgType = 'text' | 'interactive' | 'file' | 'image' | 'post'
-type PageResult<T> = { items: T[]; hasMore: boolean; pageToken?: string }
+type PageResult<T> = LarkPageResult<T>
 
 export const LARK_DELETE_REACTION_TIMEOUT_MS = 5_000
 
@@ -65,30 +64,6 @@ const toContent = (c: string | LarkRawRecord): string =>
   typeof c === 'string' ? c : JSON.stringify(c)
 const pageQuery = (base: Record<string, string>, pageToken?: string): string =>
   new URLSearchParams({ ...base, ...(pageToken ? { page_token: pageToken } : {}) }).toString()
-
-function parseMessageResult(data: LarkRawRecord | null): LarkMessageResult {
-  return {
-    messageId: asLarkString(data?.message_id) ?? '',
-    threadId: asLarkString(data?.thread_id),
-    rootId: asLarkString(data?.root_id),
-    chatId: asLarkString(data?.chat_id)
-  }
-}
-
-function mapPageItems<T>(
-  data: LarkRawRecord | null,
-  mapItem: (rec: LarkRawRecord) => T | null
-): PageResult<T> {
-  const items: T[] = []
-  for (const raw of Array.isArray(data?.items) ? data.items : []) {
-    const rec = asLarkRecord(raw)
-    const mapped = rec ? mapItem(rec) : null
-    if (mapped) {
-      items.push(mapped)
-    }
-  }
-  return { items, hasMore: data?.has_more === true, pageToken: asLarkString(data?.page_token) }
-}
 
 export class LarkRestClient {
   private readonly transport: LarkHttpTransport
@@ -140,7 +115,7 @@ export class LarkRestClient {
       content: toContent(input.content),
       uuid: input.uuid ?? randomUUID()
     }
-    return parseMessageResult(
+    return parseLarkMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
     )
   }
@@ -159,7 +134,7 @@ export class LarkRestClient {
       ...(input.replyInThread ? { reply_in_thread: true } : {}),
       uuid: input.uuid ?? randomUUID()
     }
-    return parseMessageResult(
+    return parseLarkMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
     )
   }
@@ -193,7 +168,7 @@ export class LarkRestClient {
     )
     const path = `/open-apis/im/v1/messages?${q}`
     const res = await this.transport.authedJson('GET', path, undefined, input)
-    return mapPageItems(asLarkRecord(res.data), (rec) => {
+    return mapLarkPageItems(asLarkRecord(res.data), (rec) => {
       const messageId = asLarkString(rec.message_id)
       if (!messageId) {
         return null
@@ -282,7 +257,7 @@ export class LarkRestClient {
   ): Promise<PageResult<LarkChatSummary>> {
     const q = pageQuery({ page_size: String(options.pageSize ?? 50) }, options.pageToken)
     const res = await this.transport.authedJson('GET', `/open-apis/im/v1/chats?${q}`)
-    return mapPageItems(asLarkRecord(res.data), (rec) => {
+    return mapLarkPageItems(asLarkRecord(res.data), (rec) => {
       const chatId = asLarkString(rec.chat_id)
       return chatId
         ? { chatId, name: asLarkString(rec.name) ?? chatId, avatar: asLarkString(rec.avatar) }
@@ -290,20 +265,42 @@ export class LarkRestClient {
     })
   }
 
+  private memberPageQuery(options: { pageSize?: number; pageToken?: string }): string {
+    return pageQuery(
+      { member_id_type: 'open_id', page_size: String(options.pageSize ?? 100) },
+      options.pageToken
+    )
+  }
+
   async listChatMembers(
     chatId: string,
     options: { pageSize?: number; pageToken?: string; maxRateLimitRetries?: number } = {}
   ): Promise<PageResult<LarkChatMember>> {
-    const q = pageQuery(
-      { member_id_type: 'open_id', page_size: String(options.pageSize ?? 100) },
-      options.pageToken
-    )
-    const path = `/open-apis/im/v1/chats/${enc(chatId)}/members?${q}`
+    const path = `/open-apis/im/v1/chats/${enc(chatId)}/members?${this.memberPageQuery(options)}`
     const res = await this.transport.authedJson('GET', path, undefined, options)
-    return mapPageItems(asLarkRecord(res.data), (rec) => {
+    return mapLarkPageItems(asLarkRecord(res.data), (rec) => {
       const openId = asLarkString(rec.member_id)
       return openId ? { openId, name: asLarkString(rec.name) ?? openId } : null
     })
+  }
+
+  async listChatMembersWithBots(
+    chatId: string,
+    options: { pageSize?: number; pageToken?: string } = {}
+  ): Promise<PageResult<LarkChatActor>> {
+    const path = `/open-apis/im/v1/chats/${enc(chatId)}/members/list?${this.memberPageQuery(options)}`
+    try {
+      const res = await this.transport.authedJson('GET', path)
+      return parseLarkChatActorsPage(asLarkRecord(res.data))
+    } catch (error) {
+      const fallback =
+        error instanceof LarkApiError && !isLarkAuthError(error) && !isLarkTransientError(error)
+      if (!fallback) {
+        throw error
+      }
+      const page = await this.listChatMembers(chatId, options)
+      return { ...page, items: page.items.map((m) => ({ ...m, isBot: false })) }
+    }
   }
 
   async getApplicationCreator(

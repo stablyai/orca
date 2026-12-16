@@ -1,8 +1,9 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
 import { deliverLarkAnswer, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import type { LarkCard2 } from './lark-cards'
-import { doneLarkTurnStepFields } from './lark-turn-progress'
+import { doneLarkTurnStepFields, resolveLarkAnswerPresentation } from './lark-turn-progress'
 import { isLarkTransientError } from './lark-http-transport'
+import { tryDeliverLarkGroupMentions, type LarkGroupMentionResolver } from './lark-mention-delivery'
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
@@ -252,22 +253,14 @@ export async function settleTurnEndStatusCard(params: {
   markdown: string | undefined
   nowMs: number
   replyInThreadDisabled: Set<string>
+  resolveGroupMentions?: LarkGroupMentionResolver
   drainOutbox?: () => void
 }): Promise<void> {
-  const {
-    client,
-    stateStore,
-    turn,
-    stateOnly,
-    markdown,
-    nowMs,
-    replyInThreadDisabled,
-    drainOutbox
-  } = params
-  if (stateOnly) {
+  const { client, stateStore, turn, markdown, replyInThreadDisabled } = params
+  if (params.stateOnly) {
     if (turn.statusMessageId) {
-      if (drainOutbox) {
-        drainOutbox()
+      if (params.drainOutbox) {
+        params.drainOutbox()
       } else {
         const cardId = turn.statusMessageId
         turn.statusMessageId = undefined
@@ -284,18 +277,31 @@ export async function settleTurnEndStatusCard(params: {
     }
     return
   }
-  const tookMs = Math.max(0, nowMs - turn.startedAt)
-  const tookSec = Math.max(1, Math.round(tookMs / 1_000))
-  const { steps, stepCount, stepCountCapped } = doneLarkTurnStepFields(turn)
-  const workSummary = steps
-    ? {
-        steps,
-        ...(stepCount !== undefined ? { totalSteps: stepCount } : {}),
-        ...(stepCountCapped ? { totalStepsCapped: true } : {}),
-        tookMs
+  try {
+    if (
+      await tryDeliverLarkGroupMentions({
+        client,
+        target: turn,
+        markdown,
+        replyInThreadDisabled,
+        resolveGroupMentions: params.resolveGroupMentions
+      })
+    ) {
+      if (cardId) {
+        await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
       }
-    : undefined
-  const footerText = workSummary ? turn.botName : `${turn.botName} · Took ${tookSec}s`
+      return
+    }
+  } catch (error: unknown) {
+    console.warn('[lark-bridge] direct turn-end delivery failed', error)
+    return
+  }
+  const tookMs = Math.max(0, params.nowMs - turn.startedAt)
+  const { footerText, workSummary } = resolveLarkAnswerPresentation(
+    turn.botName,
+    { outcome: 'answered', tookMs, filledAt: params.nowMs },
+    doneLarkTurnStepFields(turn)
+  )
   await deliverLarkAnswer(client, turn, markdown, footerText, {
     replyInThreadDisabled,
     workSummary,

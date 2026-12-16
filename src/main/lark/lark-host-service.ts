@@ -74,6 +74,7 @@ export class LarkHostService {
         }
         return this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName
       },
+      getBotOpenIdForApp: (appId) => this.appsCache.get(appId)?.botOpenId,
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
           app: this.appsCache.get(appId),

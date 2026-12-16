@@ -25,7 +25,12 @@ export type FakeLarkAppConfig = {
   }[]
   fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   imageUploadErrors?: { httpStatus: number; code: number; msg: string }[]
-  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chats?: {
+    chatId: string
+    name: string
+    members: { openId: string; name: string }[]
+    bots?: { openId: string; name: string; appId?: string }[]
+  }[]
   chatMembersPageSize?: number
   chatMembersError?: { httpStatus: number; code: number; msg: string }
   threadMessages?: Record<string, Record<string, unknown>[]>

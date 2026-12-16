@@ -381,4 +381,58 @@ describe('LarkRestClient', () => {
       '/open-apis/bot/v3/info'
     ])
   })
+
+  it('lists chat users and bots via /members/list and falls back to /members on non-auth 4xx', async () => {
+    let membersListStatus = 200
+    const server = await startMockServer((req, _body, res) => {
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        sendJson(res, 200, { code: 0, tenant_access_token: 'tok_members', expire: 7200 })
+        return
+      }
+      if (req.url?.startsWith('/open-apis/im/v1/chats/oc_eng/members/list')) {
+        if (membersListStatus !== 200) {
+          sendJson(res, membersListStatus, { code: 99991672, msg: 'missing bot_access' })
+          return
+        }
+        sendJson(res, 200, {
+          code: 0,
+          data: {
+            users: [{ member_id: 'ou_user_ada', name: 'Ada' }],
+            bots: [{ member_id: 'ou_bot_pip', name: 'Pip', app_id: 'cli_a1b2c3d4e5f60002' }],
+            has_more: false
+          }
+        })
+        return
+      }
+      if (req.url?.startsWith('/open-apis/im/v1/chats/oc_eng/members?')) {
+        sendJson(res, 200, {
+          code: 0,
+          data: {
+            items: [{ member_id: 'ou_user_ada', name: 'Ada' }],
+            has_more: false
+          }
+        })
+        return
+      }
+      sendJson(res, 404, { code: 404, msg: 'not found' })
+    })
+    closers.push(server.close)
+
+    const client = new LarkRestClient({
+      appId: 'cli_testapp00000001',
+      appSecret: 'sec_test_1',
+      region: 'feishu',
+      baseUrl: server.baseUrl
+    })
+
+    expect((await client.listChatMembersWithBots('oc_eng')).items).toEqual([
+      { openId: 'ou_user_ada', name: 'Ada', isBot: false },
+      { openId: 'ou_bot_pip', name: 'Pip', isBot: true, appId: 'cli_a1b2c3d4e5f60002' }
+    ])
+
+    membersListStatus = 403
+    expect((await client.listChatMembersWithBots('oc_eng')).items).toEqual([
+      { openId: 'ou_user_ada', name: 'Ada', isBot: false }
+    ])
+  })
 })
