@@ -58,10 +58,14 @@ const CONNECTION_TERMINATED_CODES = new Set([
 ])
 
 export function classifyEdgeAssignmentFailure(error: unknown): EdgeAssignmentFailureCause {
-  if (error instanceof EdgeMoveBusyError) return 'edge-move-busy'
+  if (error instanceof EdgeMoveBusyError) {
+    return 'edge-move-busy'
+  }
   const message = String((error as { message?: unknown } | null)?.message ?? '')
   const code = String((error as { code?: unknown } | null)?.code ?? '')
-  if (message.includes('timeout exceeded when trying to connect')) return 'pool-wait'
+  if (message.includes('timeout exceeded when trying to connect')) {
+    return 'pool-wait'
+  }
   if (
     message.includes('Connection terminated due to connection timeout') ||
     code === '08001' ||
