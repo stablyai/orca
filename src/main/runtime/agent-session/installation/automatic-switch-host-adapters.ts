@@ -71,22 +71,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   onAntigravityAccountSwitched: (
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
-  onAutomaticClaudeAccountSelected: () => void
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
-}
-
-export function createAutomaticSwitchStateKey(
-  settings: () => AccountSwitchSettings,
-  accountWitness: (provider: AutomaticAccountSwitchProvider) => string
-) {
-  return (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
-    const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
-      .filter(([, until]) => Number.isFinite(until) && until > now)
-      .map(([key]) => key)
-      .sort()
-      .join(',')
-    return `${accountWitness(provider)}:${activeCooldowns}${extra}`
-  }
 }
 
 export function createHostAutomaticSwitchAdapters(
@@ -195,13 +180,7 @@ export function createHostAutomaticSwitchAdapters(
                 return recovery.transcriptPath
               },
               canPrepare: selection.accountMutationIdle,
-              select: async (id, beforeCommit) => {
-                const moved = await selection.selectHostAccountIfIdle(id, beforeCommit)
-                if (moved?.activeAccountId === id && provider === 'claude') {
-                  deps.onAutomaticClaudeAccountSelected()
-                }
-                return moved
-              }
+              select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
             }
           )
         } finally {

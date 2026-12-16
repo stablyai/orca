@@ -2,7 +2,7 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { awaitWithinDeadline } from './terminal-usage-limit-join'
+import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
@@ -41,6 +41,18 @@ export const isTerminalOutcomeHandled = (
   }
   return same
 }
+
+export const canRetryTerminalWarm = (
+  current: TerminalOutcomeEntry | undefined,
+  retry: TerminalOutcomeEntry,
+  row: { stateStartedAt: number } | null,
+  phase: AgentPhase
+): boolean =>
+  current === retry &&
+  retry.unhydrated === true &&
+  !retry.superseded &&
+  row?.stateStartedAt === retry.stateStartedAt &&
+  (phase === 'rest' || phase === 'done')
 
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
   kind: 'seeded' as const,
@@ -118,12 +130,15 @@ export async function findTerminalLimitPane(
   isRestored: boolean,
   deadline: number,
   now: () => number
-): Promise<{ timedOut: true } | { timedOut: false; pane: AutomaticSwitchTerminalPane | null }> {
+): Promise<
+  | { timedOut: true; warm?: Promise<void> }
+  | { timedOut: false; pane: AutomaticSwitchTerminalPane | null }
+> {
   const warm =
     terminal.warm?.() ??
     (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : null)
   if (warm && !(await awaitWithinDeadline(warm, deadline, now)).ok) {
-    return { timedOut: true }
+    return { timedOut: true, warm }
   }
   if (terminal.paneForKey) {
     return { timedOut: false, pane: terminal.paneForKey(paneKey) }

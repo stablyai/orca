@@ -177,6 +177,7 @@ export type AutomaticSwitchTerminalAdapter = {
   warm?(): Promise<void>
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
+  accountRevision?(): number
   hostAccount(): string | null
   noteOffHostLimit?(accountId: string | null, resetAt: number, now: number, group?: string): void
   isAccountSpent?(

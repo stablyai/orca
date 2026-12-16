@@ -1,246 +1,155 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
-  AutomaticAccountSwitchCut,
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider
+  AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
-import { makePty, makeRow, movedToDone, NOW, PANE_KEY } from './terminal-usage-limit.test-fixture'
+import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
-const flush = async () => {
-  for (let i = 0; i < 8; i++) {
-    await Promise.resolve()
+function harness(count = 1, warm?: () => Promise<void>, now = () => NOW) {
+  let host = 'a'
+  const panes = Array.from({ length: count }, (_, i): AutomaticSwitchTerminalPane => ({
+    agent: 'claude',
+    pty: makePty(`pty-${i}`),
+    paneKey: `t:${i}`,
+    session: { key: 'session_id', id: `s-${i}` }
+  }))
+  const rows = new Map<string, AgentStatusIpcPayload>()
+  const cooldowns: Record<string, number> = {}
+  const accounts = new Map(panes.map((pane) => [pane.pty.ptyId, 'a']))
+  const slowFirst = Promise.withResolvers<void>()
+  const restarted: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    continuesAfterUsageLimit: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: async (id) => {
+      if (count > 1 && id === 'pty-0') {
+        await slowFirst.promise
+      }
+      restarted.push(id)
+      const pane = panes.find((candidate) => candidate.pty.ptyId === id)!
+      pane.pty = makePty(`${id}-next`)
+      return { ok: true, ptyId: pane.pty.ptyId, followupAccepted: Promise.resolve(true) }
+    }
+  })
+  const switchAccount = vi.fn<AutomaticSwitchAdapter['switch']>(async ({ cuts }) => {
+    cooldowns[host] = NOW + 3600_000
+    host = host === 'a' ? 'b' : 'c'
+    return { ...cuts[0], movedTo: host }
+  })
+  const adapter: AutomaticSwitchAdapter = {
+    provider: 'claude',
+    label: 'Claude',
+    after: () => 0,
+    idle: () => true,
+    stateKey: () => 'k',
+    switch: switchAccount,
+    terminal: {
+      agents: ['claude'],
+      resumes: true,
+      warm,
+      limit: detectClaudeTerminalUsageLimit,
+      panes: async () => panes,
+      paneForKey: (key) => {
+        const pane = panes.find((candidate) => candidate.paneKey === key)
+        return pane ? { ...pane } : null
+      },
+      hostAccount: () => host,
+      paneAccount: (pane) => accounts.get(pane.pty.ptyId),
+      noteRestarted: (id, account) => accounts.set(id, account!)
+    }
+  }
+  const trigger = new TerminalUsageLimit({
+    adapters: () => new Map([['claude', adapter]]),
+    isSwitchingEnabled: () => true,
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
+    readHookRow: (key) => rows.get(key) ?? null,
+    phaseOf: () => 'done',
+    readCooldowns: () => cooldowns,
+    attemptTimeoutMs: 50,
+    now
+  })
+  const stop = (i: number, at = NOW - 1000, failed = true, restored = false) => {
+    const paneKey = panes[i].paneKey
+    const row = makeRow({ paneKey, stateStartedAt: at })
+    row.mainAgent = failed
+      ? { ...row.mainAgent!, stateStartedAt: at }
+      : { state: 'done', stateStartedAt: at }
+    rows.set(paneKey, row)
+    if (restored) {
+      trigger.reconcileHydratedPane(paneKey)
+    } else {
+      trigger.observe(movedToDone({ paneKey, transition: failed ? 'errored' : 'turn-finished' }))
+    }
+    return trigger.awaitLimitSwitch(paneKey, at)
+  }
+  return {
+    trigger,
+    stop,
+    slowFirst,
+    restarted,
+    switchAccount,
+    expireA: () => delete cooldowns.a,
+    account: (i: number) => accounts.get(panes[i].pty.ptyId)
   }
 }
 
-describe('TerminalUsageLimit per-pane isolation', () => {
-  it('proves ten A failures give one A->B and ten independent continuations, healthy A stays, B->C, and late A->C without A cooldown', async () => {
-    let host: string | null = 'a@example.test'
-    let cooldowns: Record<string, number> | undefined
-    let scans = 0
-    const slowFirst = Promise.withResolvers<void>()
-    const panes = Array.from({ length: 12 }, (_, i) => ({
-      agent: 'claude' as const,
-      pty: makePty(`pty-${i}`),
-      paneKey: `t:${i}`,
-      session: { key: 'session_id' as const, id: `s-${i}` }
-    }))
-    const accountByPty = new Map<string, string | null | undefined>(
-      panes.map((p) => [p.pty.ptyId, 'a@example.test'])
-    )
-    const phases = new Map<string, 'done' | 'working' | 'rest'>(
-      panes.map((p, i) => [p.paneKey, i === 11 ? 'working' : 'done'])
-    )
-    const rows = new Map<string, AgentStatusIpcPayload>()
-    const restarted: string[] = []
-    const mover = new AutomaticPaneMover({
-      isSwitchingEnabled: () => true,
-      continuesAfterUsageLimit: () => true,
-      phaseOf: (k) => phases.get(k) ?? 'done',
-      restartRefusalBeforeStop: () => null,
-      restartAgentPaneInPlace: async (ptyId) => {
-        if (ptyId === 'pty-0') {
-          await slowFirst.promise
-        }
-        restarted.push(ptyId)
-        const next = `${ptyId}-next`
-        const idx = panes.findIndex((p) => p.pty.ptyId === ptyId)
-        if (idx !== -1) {
-          panes[idx] = { ...panes[idx]!, pty: makePty(next) }
-        }
-        return { ok: true, ptyId: next, followupAccepted: Promise.resolve(true) }
-      }
-    })
-    const terminal: NonNullable<AutomaticSwitchAdapter['terminal']> = {
-      agents: ['claude'],
-      resumes: true,
-      limit: (r) =>
-        r.mainAgent?.failure?.error === 'rate_limit' ? { resetsAt: NOW + 3600_000 } : null,
-      ptyIds: () => panes.map((p) => p.pty.ptyId),
-      sessionRowPaneKeys: () => [],
-      panes: async () => {
-        scans += 1
-        return panes
-      },
-      paneForKey: (k) => panes.find((p) => p.paneKey === k) ?? null,
-      paneAccount: (p) => accountByPty.get(p.pty.ptyId),
-      hostAccount: () => host,
-      paneStillMoves: () => true,
-      noteRestarted: (ptyId, next) => accountByPty.set(ptyId, next)
-    }
-    const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
-      await Promise.resolve()
-      if (host === 'a@example.test') {
-        host = 'b@example.test'
-        cooldowns = { 'a@example.test': NOW + 3600_000 }
-        return { ...req.cuts[0], movedTo: 'b@example.test' }
-      }
-      if (host === 'b@example.test') {
-        host = 'c@example.test'
-        cooldowns = { ...cooldowns, 'b@example.test': NOW + 3600_000 }
-        return { ...req.cuts[0], movedTo: 'c@example.test' }
-      }
-      return undefined
-    })
-    const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
-      [
-        'claude',
-        {
-          provider: 'claude',
-          label: 'Claude',
-          after: () => 0,
-          idle: () => true,
-          stateKey: () => 'k',
-          terminal,
-          switch: switchSpy
-        }
-      ]
-    ])
-    const trigger = new TerminalUsageLimit({
-      isSwitchingEnabled: () => true,
-      adapters: () => adapters,
-      paneMover: () => mover,
-      hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-      readHookRow: (k) => rows.get(k) ?? null,
-      phaseOf: (k) => phases.get(k) ?? 'done',
-      readCooldowns: () => cooldowns,
-      now: () => NOW
-    })
+const continued = { outcome: 'moved', continued: true }
+afterEach(() => void vi.useRealTimers())
 
-    for (let i = 0; i < 10; i += 1) {
-      rows.set(`t:${i}`, makeRow({ paneKey: `t:${i}` }))
-      trigger.observe(movedToDone({ paneKey: `t:${i}` }))
-    }
-    const outcomes1to9 = await Promise.all(
-      Array.from({ length: 9 }, (_, i) => trigger.awaitLimitSwitch(`t:${i + 1}`, NOW - 1000))
-    )
-    expect(outcomes1to9).toEqual(
-      Array.from({ length: 9 }, () => ({ outcome: 'moved', continued: true }))
-    )
-    expect(restarted).toHaveLength(9)
-    slowFirst.resolve()
-    expect(await trigger.awaitLimitSwitch('t:0', NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: true
-    })
-    expect(switchSpy).toHaveBeenCalledTimes(1)
-    expect(host).toBe('b@example.test')
-    expect(restarted).toHaveLength(10)
-    expect(scans).toBe(1)
-
-    // Healthy idle pane 10 and working pane 11 (finishing normally) stay on A with zero switches/scans.
-    rows.set(
-      't:11',
-      makeRow({ paneKey: 't:11', mainAgent: { state: 'done', stateStartedAt: NOW } })
-    )
-    phases.set('t:11', 'done')
-    trigger.observe(movedToDone({ paneKey: 't:11', transition: 'turn-finished' }))
-    await flush()
-    expect(accountByPty.get(panes[10]!.pty.ptyId)).toBe('a@example.test')
-    expect(accountByPty.get(panes[11]!.pty.ptyId)).toBe('a@example.test')
-    expect(restarted).toHaveLength(10)
-    expect(scans).toBe(1)
-
-    // Later, a B pane fails -> single B -> C switch.
-    rows.set(
-      't:1',
-      makeRow({
-        paneKey: 't:1',
-        stateStartedAt: NOW - 500,
-        mainAgent: {
-          state: 'done',
-          stateStartedAt: NOW - 500,
-          failure: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
-        }
-      })
-    )
-    trigger.observe(movedToDone({ paneKey: 't:1' }))
-    expect(await trigger.awaitLimitSwitch('t:1', NOW - 500)).toEqual({
-      outcome: 'moved',
-      continued: true
-    })
-    expect(switchSpy).toHaveBeenCalledTimes(2)
-    expect(host).toBe('c@example.test')
-
-    // Late A failure after A's cooldown expired moves directly A -> C without advancing C.
-    cooldowns = { 'b@example.test': NOW + 3600_000 }
-    rows.set(
-      't:10',
-      makeRow({
-        paneKey: 't:10',
-        stateStartedAt: NOW - 200,
-        mainAgent: {
-          state: 'done',
-          stateStartedAt: NOW - 200,
-          failure: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
-        }
-      })
-    )
-    trigger.observe(movedToDone({ paneKey: 't:10' }))
-    expect(await trigger.awaitLimitSwitch('t:10', NOW - 200)).toEqual({
-      outcome: 'moved',
-      continued: true
-    })
-    expect(switchSpy).toHaveBeenCalledTimes(2)
-    expect(accountByPty.get(panes[10]!.pty.ptyId)).toBe('c@example.test')
-  })
+it('moves ten limited panes independently, leaves healthy panes on A and handles subsequent limits', async () => {
+  const h = harness(12)
+  const first = Array.from({ length: 10 }, (_, i) => h.stop(i))
+  expect(await Promise.all(first.slice(1))).toEqual(Array.from({ length: 9 }, () => continued))
+  expect(h.restarted).toHaveLength(9)
+  h.slowFirst.resolve()
+  expect(await first[0]).toEqual(continued)
+  expect(h.switchAccount).toHaveBeenCalledTimes(1)
+  expect(h.account(10)).toBe('a')
+  expect(h.stop(11, NOW, false)).toBeNull()
+  expect(h.account(11)).toBe('a')
+  expect(await h.stop(1, NOW - 500)).toEqual(continued)
+  expect(h.account(1)).toBe('c')
+  h.expireA()
+  expect(await h.stop(10, NOW - 200)).toEqual(continued)
+  expect(h.account(10)).toBe('c')
+  expect(h.switchAccount).toHaveBeenCalledTimes(2)
 })
 
-it('retries a restored limit after cold pane account hydration times out', async () => {
-  vi.useFakeTimers()
-  try {
-    vi.setSystemTime(NOW)
+it.each(['restored', 'live', 'rejected'] as const)(
+  'handles %s registry warm-up after the deadline',
+  async (kind) => {
+    vi.useFakeTimers({ now: NOW })
     const ready = Promise.withResolvers<void>()
-    const row = makeRow()
-    const pane = { agent: 'claude' as const, paneKey: PANE_KEY, pty: makePty(), session: null }
-    const switchAccount = vi.fn(async () => ({ reasons: [] }))
-    const adapter: AutomaticSwitchAdapter = {
-      provider: 'claude',
-      label: 'Claude',
-      after: () => 0,
-      idle: () => true,
-      stateKey: () => 'k',
-      switch: switchAccount,
-      terminal: {
-        agents: ['claude'],
-        resumes: true,
-        limit: detectClaudeTerminalUsageLimit,
-        warm: () => ready.promise,
-        panes: async () => [pane],
-        paneForKey: () => pane,
-        paneAccount: () => 'acc-a',
-        hostAccount: () => 'acc-a'
-      }
-    }
-    const trigger = new TerminalUsageLimit({
-      adapters: () => new Map([['claude', adapter]]),
-      isSwitchingEnabled: () => true,
-      paneMover: () => {
-        throw new Error('No destination was selected')
-      },
-      hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-      readHookRow: () => row,
-      phaseOf: () => 'done',
-      readCooldowns: () => undefined,
-      attemptTimeoutMs: 50,
-      now: Date.now
-    })
-
-    trigger.reconcileHydratedPane(PANE_KEY)
+    const warm = vi.fn(() => Promise.resolve()).mockReturnValueOnce(ready.promise)
+    const h = harness(1, warm, Date.now)
+    const result = h.stop(0, NOW - 1000, true, kind === 'restored')
     await vi.advanceTimersByTimeAsync(51)
-    expect(await trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)).toEqual({
-      outcome: 'unmoved'
-    })
-    expect(switchAccount).not.toHaveBeenCalled()
-
-    ready.resolve()
-    trigger.reconcileHydratedPane(PANE_KEY)
-    await trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
-    expect(switchAccount).toHaveBeenCalledTimes(1)
-  } finally {
-    vi.useRealTimers()
+    expect(await result).toEqual({ outcome: 'unmoved' })
+    expect(h.switchAccount).not.toHaveBeenCalled()
+    if (kind === 'rejected') {
+      ready.reject(new Error('read failed'))
+    } else {
+      ready.resolve()
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    await h.trigger.awaitLimitSwitch('t:0', NOW - 1000)
+    expect(h.restarted).toEqual(kind === 'rejected' ? [] : ['pty-0'])
+    expect(h.switchAccount).toHaveBeenCalledTimes(kind === 'rejected' ? 0 : 1)
   }
+)
+
+it('consumes an already-started rejection at the deadline', async () => {
+  expect(await awaitWithinDeadline(Promise.reject(new Error('expired')), 0, () => 0)).toEqual({
+    ok: false
+  })
+  // Vitest fails the suite if the rejection escapes on the next turn.
+  await new Promise<void>((resolve) => setImmediate(resolve))
 })

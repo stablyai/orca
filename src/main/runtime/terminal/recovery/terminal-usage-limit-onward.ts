@@ -197,6 +197,21 @@ export function resolveTerminalOnwardAccount(
   )
 }
 
+export const mayFollowAgyTerminalMove = (
+  adapter: AutomaticSwitchAdapter,
+  paneKey: string,
+  account: string | null,
+  cut: AutomaticAccountSwitchCut['cut'],
+  onward: boolean
+): boolean => {
+  const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, cut)
+  return (
+    !!account &&
+    (adapter.followHostMove?.(root, account, cut.turnEndedAt, onward, true) ??
+      adapter.terminal!.hostAccount() !== account)
+  )
+}
+
 export async function moveLimitedTerminalPane(args: {
   adapter: AutomaticSwitchAdapter
   pane: AutomaticSwitchTerminalPane
