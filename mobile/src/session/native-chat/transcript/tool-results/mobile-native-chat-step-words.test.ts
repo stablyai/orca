@@ -27,6 +27,14 @@ describe('mobileNativeChatTidyCommand', () => {
     )
   })
 
+  it('keeps assignment-only commands and clipped remainders non-blank', () => {
+    expect(mobileNativeChatTidyCommand('FOO=bar')).toBe('FOO=bar')
+    expect(mobileNativeChatTidyCommand('FOO=bar &')).toBe('FOO=bar &')
+    expect(mobileNativeChatTidyCommand('FOO=bar # note')).toBe('FOO=bar # note')
+    const clippedAtBoundary = `FOO=${'a'.repeat(74)} …`
+    expect(mobileNativeChatTidyCommand(clippedAtBoundary)).toBe(clippedAtBoundary)
+  })
+
   it('tells a label from a command', () => {
     expect(mobileNativeChatLooksLikeCommand('Sleep 20 seconds then print done')).toBe(false)
     expect(mobileNativeChatLooksLikeCommand('R=/Users/a/readiness-scan')).toBe(true)
