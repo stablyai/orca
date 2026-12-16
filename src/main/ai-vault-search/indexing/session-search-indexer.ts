@@ -54,6 +54,7 @@ export class SessionSearchIndexer {
   private sweepNext = false
   /** Deferred reads repeat full discovery with reused stats until a pass finishes its reads. */
   private drainNext = false
+  private retriedKimiWires?: Set<string>
   private readonly statCache = new SessionDiscoveryStatCache((path) =>
     this.store.committedStat(path)
   )
@@ -260,12 +261,16 @@ export class SessionSearchIndexer {
         }
         this.roots = roots
       }
+      if (scheduled) {
+        this.retriedKimiWires ??= new Set()
+      }
       this.statCache.beginPass(this.clock.now() - SESSION_SEARCH_QUIET_FILE_MS, !scheduled)
       const result = await runSessionSearchPass({
         store: this.store,
         roots: this.roots,
         full,
         skipPurge: !scheduled,
+        retriedKimiWires: this.retriedKimiWires,
         recentPerAgent: this.recentPerAgent,
         previousRootsWithFiles: this.previousRootsWithFiles ?? undefined,
         readDeadline: () => {
@@ -291,17 +296,12 @@ export class SessionSearchIndexer {
       this.drainNext ||= result.outOfTime
       // Deferred reads prevent a sweep from establishing that the index is current.
       if (full && !result.outOfTime) {
+        this.retriedKimiWires = undefined
         this.lastSweepCompletedAt = this.lastReconcileAt
       }
-      if (scheduled) {
-        this.cyclesSinceSweep = 0
-      } else {
-        // Drain passes count too, so a long backlog cannot postpone the full restat and purge.
-        this.cyclesSinceSweep += 1
-        if (this.cyclesSinceSweep >= this.fullSweepEveryCycles) {
-          this.sweepNext = true
-        }
-      }
+      // Drain passes count too, so a long backlog cannot postpone the full restat and purge.
+      this.cyclesSinceSweep = scheduled ? 0 : this.cyclesSinceSweep + 1
+      this.sweepNext ||= this.cyclesSinceSweep >= this.fullSweepEveryCycles
       this.store.shrinkMemory?.()
       settled = true
       if (this.initialRecentPass) {

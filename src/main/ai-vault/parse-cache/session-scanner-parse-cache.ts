@@ -112,6 +112,9 @@ function sessionParseCacheCoversTranscript(
     entry.platform === platform &&
     entry.mtimeMs === file.mtimeMs &&
     (file.contentRevision === undefined || entry.contentRevision === file.contentRevision) &&
+    (file.manifestDigest === undefined ||
+      entry.manifestDigest === undefined ||
+      file.manifestDigest === entry.manifestDigest) &&
     (entry.sizeBytes === null || stamp === undefined || entry.sizeBytes === stamp)
   )
 }
@@ -265,6 +268,7 @@ async function parseCachedInLane(
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
     contentRevision: file.contentRevision,
+    manifestDigest: file.manifestDigest,
     mtimeMs: file.mtimeMs,
     sizeBytes: fileVersionStamp(file) ?? null,
     platform,

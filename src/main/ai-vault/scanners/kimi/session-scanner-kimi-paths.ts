@@ -72,11 +72,12 @@ export async function kimiSessionRevision(
   statePath: string,
   sizeBytes: number,
   signal?: AbortSignal
-): Promise<number | undefined> {
+): Promise<{ manifestDigest: string; contentRevision?: number } | undefined> {
   // Limit discovery work, leaving unusually large manifests to the normal parser.
   if (sizeBytes > MAX_SESSION_TRANSCRIPT_RECORD_BYTES) {
     return undefined
   }
+  let manifestDigest: string | undefined
   try {
     const bytes = await readTranscriptSlice(statePath, 0, sizeBytes + 1, 'scan', signal)
     if (bytes.length !== sizeBytes) {
@@ -86,17 +87,19 @@ export async function kimiSessionRevision(
     if (state?.version !== 2) {
       return undefined
     }
+    const hash = createHash('sha256').update(bytes)
+    manifestDigest = hash.copy().digest('hex')
     const wire = kimiPrimaryAgentWirePath(statePath, state)
     const stat = await wslGatedStat(wire, 'scan', signal)
-    return createHash('sha256')
-      .update(bytes)
+    const contentRevision = hash
       .update(JSON.stringify([stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size]))
       .digest()
       .readUIntBE(0, 6)
+    return { manifestDigest, contentRevision }
   } catch {
     throwIfAiVaultScanCancelled(signal)
-    // A failed freshness check must not hide a warm preview. The parser handles refused reads.
-    return undefined
+    // Even when the wire is unavailable a changed manifest invalidates an old preview.
+    return manifestDigest === undefined ? undefined : { manifestDigest }
   }
 }
 

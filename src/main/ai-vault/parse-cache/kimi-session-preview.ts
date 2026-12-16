@@ -15,6 +15,8 @@ export function cachedKimiPreview(
   return entry?.platform === platform &&
     entry.mtimeMs === file.mtimeMs &&
     entry.sizeBytes === file.sizeBytes &&
+    file.manifestDigest !== undefined &&
+    entry.manifestDigest === file.manifestDigest &&
     entry.session?.agent === 'kimi'
     ? entry.session
     : null

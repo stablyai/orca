@@ -12,7 +12,7 @@ export type SessionContentDependencies = {
     path: string,
     sizeBytes: number,
     signal?: AbortSignal
-  ) => Promise<number | undefined>
+  ) => Promise<{ manifestDigest: string; contentRevision?: number } | undefined>
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
 }
 
@@ -47,7 +47,7 @@ export async function observeSessionFile(
         path,
         mtimeMs: fileStat.mtimeMs,
         sizeBytes: fileStat.size,
-        ...(revision === undefined ? {} : { contentRevision: revision }),
+        ...revision,
         sidecar,
         dev: fileStat.dev,
         ino: fileStat.ino,
