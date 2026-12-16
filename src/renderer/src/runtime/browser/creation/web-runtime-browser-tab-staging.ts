@@ -123,15 +123,19 @@ export function hasAdoptedRemoteBrowserPage(args: {
   worktreeId: string
   remotePageId: string
 }): boolean {
-  if (findWorkspaceIdForRemotePage(args) === null) {
+  const workspaceId = findWorkspaceIdForRemotePage(args)
+  if (workspaceId === null) {
     return false
   }
-  return Object.values(useAppStore.getState().remoteBrowserPageHandlesByPageId).some(
-    (handle) =>
-      handle.environmentId === args.environmentId &&
+  const state = useAppStore.getState()
+  return (state.browserPagesByWorkspace[workspaceId] ?? []).some((page) => {
+    const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+    return (
+      handle?.environmentId === args.environmentId &&
       handle.remotePageId === args.remotePageId &&
       handle.staged !== true
-  )
+    )
+  })
 }
 
 /** Follow staged tabs to their current group after a user move or materialization waits time out in the abandoned group. */

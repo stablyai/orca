@@ -46,6 +46,32 @@ it('does not treat a user-closed staged tab (no adopted row) as adopted', () => 
   expect(hasAdoptedRemoteBrowserPage(args)).toBe(false)
 })
 
+it('ignores pages adopted under another worktree', () => {
+  state.browserTabsByWorktree = { 'wt-2': [{ id: 'ws-adopted' }] }
+  state.browserPagesByWorkspace = { 'ws-adopted': [{ id: 'page-local-adopted' }] }
+  state.remoteBrowserPageHandlesByPageId = {
+    'page-local-adopted': { environmentId: 'env-1', remotePageId: 'page-remote-1' }
+  }
+  expect(hasAdoptedRemoteBrowserPage(args)).toBe(false)
+  expect(hasAdoptedRemoteBrowserPage({ ...args, worktreeId: 'wt-2' })).toBe(true)
+})
+
+it('does not borrow an adopted handle from another worktree for a staged handle here', () => {
+  state.browserTabsByWorktree = {
+    'wt-1': [{ id: 'ws-staged' }],
+    'wt-2': [{ id: 'ws-adopted' }]
+  }
+  state.browserPagesByWorkspace = {
+    'ws-staged': [{ id: 'page-local-staged' }],
+    'ws-adopted': [{ id: 'page-local-adopted' }]
+  }
+  state.remoteBrowserPageHandlesByPageId = {
+    'page-local-staged': { environmentId: 'env-1', remotePageId: 'page-remote-1', staged: true },
+    'page-local-adopted': { environmentId: 'env-1', remotePageId: 'page-remote-1' }
+  }
+  expect(hasAdoptedRemoteBrowserPage(args)).toBe(false)
+})
+
 it('ignores pages adopted under another environment', () => {
   adoptedRow()
   state.remoteBrowserPageHandlesByPageId = {
