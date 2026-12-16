@@ -128,25 +128,21 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
       return
     }
     this.aliveAfterMark.delete(resolved)
-    // A newer live agent owns the pane, even one that reported no process, or whose row names no
-    // presence at all (OSC 7501): this end is not its news.
+    // A newer live agent owns the pane, even one that reported no process: this end is not its news.
     const row = this.state.lastStatusByPaneKey.get(resolved)
     const now = row?.agentPresence
-    if (
-      now
-        ? !now.ended && !(now.process && isSameAgentProcess(now.process, marked.process))
-        : row !== undefined && !row.providerSessionOnly
-    ) {
+    if (now && !now.ended && !(now.process && isSameAgentProcess(now.process, marked.process))) {
       return
     }
-    if (verdict === 'exited') {
+    if (verdict !== 'exited') {
+      // Alive, stopped (which reads as unverifiable) or unread: not proven gone.
+      this.aliveAfterMark.set(resolved, marked)
+    } else if (now || !row || row.providerSessionOnly) {
+      // Else the row is a successor's that names no presence (OSC 7501), and stays.
       this.reconcileEndedProcessForPaneKeys([resolved], {
         preserveResumeIdentity: true,
         endedPresence: { ...marked.presence, ended: true }
       })
-    } else {
-      // Alive, stopped (which reads as unverifiable) or unread: not proven gone.
-      this.aliveAfterMark.set(resolved, marked)
     }
   }
 }
