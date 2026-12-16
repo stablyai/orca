@@ -122,8 +122,12 @@ export async function prepareFloatingPanel(
     }
     resize()
     window.on('resize', resize)
+    let presented = false
+    const liveSession = (): boolean =>
+      alive() && service.panels.sessionCaller(owner, sessionToken)?.caller.id === session.caller.id
+    const connected = (): boolean => presented && liveSession() && guest.getURL() === frame.url
     const send = (data: unknown): void => {
-      if (alive() && guest.getURL() === frame.url) {
+      if (connected()) {
         guest.send(PLUGIN_FRAME_IPC_CHANNEL, data)
       }
     }
@@ -136,7 +140,7 @@ export async function prepareFloatingPanel(
     }
     window.once('closed', stop)
     guest.ipc.on(PLUGIN_FRAME_IPC_CHANNEL, (event, raw: unknown) => {
-      if (!alive() || event.senderFrame !== guest.mainFrame || guest.getURL() !== frame.url) {
+      if (!connected() || event.senderFrame !== guest.mainFrame) {
         return
       }
       const message = readPluginEnvelope(raw)
@@ -162,18 +166,34 @@ export async function prepareFloatingPanel(
           .catch(close)
       }
     })
-    await guest.loadURL(frame.url)
-    if (!opening() || guest.getURL() !== frame.url) {
-      throw unavailable
-    }
     return {
       instanceId: session.caller.id,
       present() {
-        if (!opening() || guest.getURL() !== frame.url) {
+        if (
+          presented ||
+          !opening() ||
+          !liveSession() ||
+          !admitPluginFrameAttach(frame.partition, frame.url)
+        ) {
           throw unavailable
         }
         showWindowWithoutStealingFocus(window)
+        if (!alive() || signal.aborted) {
+          throw unavailable
+        }
         signal.removeEventListener('abort', close)
+        presented = true
+        guest.once('did-navigate', (_event, url, status) => {
+          if (url !== frame.url || status >= 400) {
+            close()
+          }
+        })
+        // Even without IPC, plugin HTML can write to the shared origin as soon as it loads.
+        void guest.loadURL(frame.url).then(() => {
+          if (!connected()) {
+            close()
+          }
+        }, close)
       },
       close
     }
