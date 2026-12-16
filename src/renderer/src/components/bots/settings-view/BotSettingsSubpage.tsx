@@ -52,6 +52,8 @@ export function BotSettingsSubpage({
   switch (place.page) {
     case 'agent':
       return <BotAgentSettings bot={bot} update={update} />
+    case 'model':
+      return <BotAgentSettings bot={bot} update={update} modelOnly />
     case 'permissions':
       return <BotPermissionSettings bot={bot} update={update} />
     case 'computer':

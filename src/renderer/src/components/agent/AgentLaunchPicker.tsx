@@ -53,6 +53,7 @@ export const AgentLaunchPicker = memo(
     model,
     entries: suppliedEntries,
     getPendingEntries,
+    allowedInstallAgent,
     triggerLabel,
     triggerDetail,
     triggerIcon,
@@ -85,6 +86,7 @@ export const AgentLaunchPicker = memo(
     entries?: AgentPickerEntry[]
     /** Agent-only picks while the host resolves launch options. */
     getPendingEntries?: () => AgentPickerEntry[]
+    allowedInstallAgent?: AgentPickerEntry['agent']
     triggerLabel?: string
     /** Muted after triggerLabel, as the launch summary follows an agent's name. */
     triggerDetail?: string
@@ -353,6 +355,7 @@ export const AgentLaunchPicker = memo(
             {zeroReady ? (
               <AgentInstallOffers
                 model={model}
+                allowedAgent={allowedInstallAgent}
                 entries={entries}
                 disabled={disabled}
                 leadingChoices={[

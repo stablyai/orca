@@ -200,6 +200,7 @@ type BotAgentLaunchPickerProps = {
   hostId?: ExecutionHostId
   /** The agents the host has. */
   choices: readonly BotAgent[]
+  allowedInstallAgent?: BotAgent
   value: BotAgentSetup
   variant?: AgentPickerRailVariant
   /** The bot's folder workspace, where agents such as OMP list their models; none before the bot exists. */
@@ -265,6 +266,7 @@ function BotAgentLaunchPickerWithPermission(props: BotAgentLaunchPickerProps): R
 function BotAgentLaunchPickerInner({
   model,
   choices,
+  allowedInstallAgent,
   value,
   variant,
   worktreeId,
@@ -372,6 +374,7 @@ function BotAgentLaunchPickerInner({
         model={model}
         variant={variant}
         entries={entries}
+        allowedInstallAgent={allowedInstallAgent}
         defaultModelLabel={hintedModel?.label}
         agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}
         {...(inherit?.chosen
