@@ -68,6 +68,57 @@ export function agyRecordQuotaGroup(
 export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
   `${accountId}:${group}`
 
+export function agyGroupSpentUntil(
+  reading: ProviderRateLimits | null | undefined,
+  group: AgyQuotaGroup,
+  now: number,
+  staleMs: number
+): number | null | undefined {
+  if (
+    !reading ||
+    reading.status !== 'ok' ||
+    reading.error !== null ||
+    reading.extraUsage?.enabled ||
+    now - reading.updatedAt > staleMs ||
+    !reading.buckets?.length
+  ) {
+    return undefined
+  }
+  let until: number | undefined
+  for (const bucket of reading.buckets) {
+    const matches =
+      group === 'all' ||
+      (bucket.id
+        ? bucket.id.startsWith(`${group}-`)
+        : group === 'gemini'
+          ? /^gemini\b/i.test(bucket.group ?? '')
+          : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
+    if (matches && bucket.usedPercent >= 100) {
+      if (bucket.resetsAt === null) {
+        return null
+      }
+      if (bucket.resetsAt > now) {
+        until = Math.max(until ?? 0, bucket.resetsAt)
+      }
+    }
+  }
+  return until
+}
+
+export function agyCooldownUntil(
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  account: string,
+  group: AgyQuotaGroup,
+  now: number
+) {
+  const groups = group === 'all' ? (['all', 'gemini', '3p'] as const) : (['all', group] as const)
+  const until = groups.reduce((max, g) => {
+    const v = cooldowns?.[agyCooldownKey(account, g)]
+    return v !== undefined && Number.isFinite(v) && v > now ? Math.max(max, v) : max
+  }, 0)
+  return until > 0 ? until : undefined
+}
+
 export const isAgyAccountCoolingDown = (
   cooldowns: Readonly<Record<string, number>> | undefined,
   accountId: string,
@@ -137,6 +188,7 @@ export function readAgySwitchBackups(
     selectedAccountId: vault.selectedAccountId,
     selected: source,
     accountCount: vault.accounts.length,
+    accountIds: new Set(vault.accounts.map((account) => account.id)),
     backups,
     noBackupReason: pickAutomaticSwitchSkipReason(flags)
   }
@@ -247,25 +299,5 @@ export function agyReadingVetoesGroup(
   now: number,
   staleMs: number
 ): boolean {
-  return !reading ||
-    reading.status !== 'ok' ||
-    reading.error !== null ||
-    reading.extraUsage?.enabled ||
-    now - reading.updatedAt > staleMs ||
-    !reading.buckets?.length
-    ? false
-    : reading.buckets.some((bucket) => {
-        const matches =
-          group === 'all' ||
-          (bucket.id
-            ? bucket.id.startsWith(`${group}-`)
-            : group === 'gemini'
-              ? /^gemini\b/i.test(bucket.group ?? '')
-              : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-        return (
-          matches &&
-          bucket.usedPercent >= 100 &&
-          (bucket.resetsAt === null || bucket.resetsAt > now)
-        )
-      })
+  return agyGroupSpentUntil(reading, group, now, staleMs) !== undefined
 }

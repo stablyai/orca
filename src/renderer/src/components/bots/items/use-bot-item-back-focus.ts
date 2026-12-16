@@ -1,8 +1,9 @@
 // Back from an item: its pane goes, and with it the focus. The row Back returns to takes focus as it mounts
 // or draws; until one does, or when no row can (every row filtered out or gone), the list's scroller holds it,
 // so keys still reach the panel rather than the page.
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { BotItemGroupId } from '../../../../../shared/bots/bot-item-groups'
+import { focusBotItemRow } from './bot-item-row-tab-stops'
 
 export type BotItemBackState = {
   shown: Partial<Record<BotItemGroupId, number>>
@@ -10,35 +11,53 @@ export type BotItemBackState = {
   rememberScroll: () => void
 }
 
+export type BotItemPageFocus = {
+  index: number
+  takeFocus: () => boolean
+}
+
 /** Keyboard paging should land on the first new row, even when the footer disappears. */
 export function useBotItemMoreFocus(
-  section: RefObject<HTMLElement | null>,
-  listed: number
-): (button: HTMLButtonElement) => void {
-  const pending = useRef<{ button: HTMLButtonElement; index: number } | null>(null)
-  useLayoutEffect(() => {
-    const page = pending.current
-    if (!page || listed <= page.index) {
+  listed: number,
+  open: boolean
+): {
+  pageFocus: BotItemPageFocus | null
+  focusMore: (button: HTMLButtonElement | null) => void
+} {
+  const [pageFocus, setPageFocus] = useState<BotItemPageFocus | null>(null)
+  // The group can also fold in another panel while a page is still loading.
+  if (!open && pageFocus) {
+    setPageFocus(null)
+  }
+  const focusMore = (button: HTMLButtonElement | null): void => {
+    if (!button?.matches(':focus-visible')) {
+      setPageFocus(null)
       return
     }
-    pending.current = null
-    // Windowed rows finish drawing after the list measures its new height.
-    queueMicrotask(() => {
-      if (document.activeElement !== (page.button.isConnected ? page.button : document.body)) {
-        return
+    setPageFocus({
+      index: listed,
+      takeFocus: () => {
+        setPageFocus(null)
+        return document.activeElement === (button.isConnected ? button : document.body)
       }
-      const row = section.current?.querySelector<HTMLElement>(
-        `[data-bot-item-index="${page.index}"]`
-      )
-      row?.querySelector<HTMLElement>('[data-bot-item-open]')?.focus({ preventScroll: true })
-      row?.scrollIntoView({ block: 'nearest' })
     })
-  }, [listed, section])
-  return (button) => {
-    if (button.matches(':focus-visible')) {
-      pending.current = { button, index: listed }
-    }
   }
+  return { pageFocus, focusMore }
+}
+
+export function useBotItemPageRef(
+  page: BotItemPageFocus | null,
+  rowsTakeFocus: boolean
+): (node: HTMLElement | null) => void {
+  return useCallback(
+    (node: HTMLElement | null) => {
+      if (node && page?.takeFocus()) {
+        focusBotItemRow(node, undefined, rowsTakeFocus, true)
+        node.scrollIntoView({ block: 'nearest' })
+      }
+    },
+    [page, rowsTakeFocus]
+  )
 }
 
 export function useBotItemBackFocus(
@@ -61,7 +80,7 @@ export function useBotItemBackFocus(
       savedScroll.current = null
       // After a step or a reorder, the row Back focused may have moved outside the old viewport.
       if (active && list.contains(active)) {
-        active.closest('[data-bot-item]')?.scrollIntoView({ block: 'nearest' })
+        active.closest('[data-bot-item], [data-bot-item-row]')?.scrollIntoView({ block: 'nearest' })
       }
     }
     if (active === null || active === document.body) {

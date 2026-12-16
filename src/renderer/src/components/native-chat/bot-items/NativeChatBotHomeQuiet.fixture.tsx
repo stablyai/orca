@@ -22,6 +22,7 @@ import { NativeChatFindBar } from '../viewport/find/NativeChatFindBar'
 import { useNativeChatFind } from '../viewport/find/use-native-chat-find'
 import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 
 const bot: Bot = {
   id: 'pip',
@@ -281,6 +282,11 @@ function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
                   'Merge PR #4712 now, or after the 4 PM release train?'
                 )
                 waiting.set(MERGE.uid, id)
+                emitBotsChangedWindowEvent(bot.hostId, {
+                  kinds: ['items'],
+                  botIds: [bot.id],
+                  itemUids: { [bot.id]: [MERGE.uid] }
+                })
                 setMessages((rows) => [...rows, message])
               }}
             >

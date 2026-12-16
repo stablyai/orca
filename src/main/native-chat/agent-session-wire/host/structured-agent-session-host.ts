@@ -138,15 +138,16 @@ export class StructuredAgentSessionHost {
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
+
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
   readonly reads = createStructuredAgentSessionConversationReads(() => ({
     ...this.lifetimeContext(),
-    ...this.collaborators(),
-    seal: this.runtimeState.sealEventSink,
-    conversation: this.lifetime.conversation,
-    retireIdleChild: this.lifetime.idleSweep.retireIdleChild
+    serialize: this.serialize,
+    seal: (id) => this.runtimeState.sealEventSink(id),
+    clientDelivery: this.clientDelivery,
+    conversation: (sessionId) => this.lifetime.conversation(sessionId)
   }))
   sessionAgent = this.reads.sessionAgent
   attentionReads = this.reads.attentionReads

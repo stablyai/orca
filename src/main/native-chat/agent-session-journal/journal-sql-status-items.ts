@@ -11,6 +11,7 @@ import {
   resolveJournalDomainDisplay,
   journalDomainDisplayTurnState
 } from './journal-domain-item-display'
+import { parseAgentSessionLaunchedAccountJson } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalStatusItem, JournalStatusItemSelection } from './journal-status-items'
@@ -292,5 +293,12 @@ export function sqlJournalStatusItem(
     row.wire_json,
     stopStates && journalDomainDisplayTurnState(item, stopStates)
   )
-  return { item, displayed, hidden: Boolean(row.hidden), fence: Number(row.fence) }
+  const launchAccount = parseAgentSessionLaunchedAccountJson(row.launch_account_json)
+  return {
+    item,
+    displayed,
+    hidden: Boolean(row.hidden),
+    fence: Number(row.fence),
+    ...(launchAccount ? { launchAccount } : {})
+  }
 }

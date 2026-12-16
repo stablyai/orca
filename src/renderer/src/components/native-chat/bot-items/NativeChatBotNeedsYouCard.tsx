@@ -1,11 +1,10 @@
+import { Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { cn } from '@/lib/class-names'
 import { useBotForChat, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
-import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
@@ -18,7 +17,7 @@ import {
 import { isBotAskedItemWaiting, useBotItemLiveRead } from './bot-item-live-read'
 
 /** One asked item: plain row with orange dot + Needs you + always-visible ↗ while waiting; once
- *  resolved (answered, superseded, closed), status icon + status + hover-revealed ↗. Full row opens. */
+ *  resolved (answered, superseded, closed), muted check + Answered + hover-revealed ↗. Full row opens. */
 function NeedsYouRow({
   item,
   home,
@@ -36,7 +35,7 @@ function NeedsYouRow({
   const questionLine = botItemQuestionLine(item.question) || item.question
   const statusLabel = waiting
     ? t('components.native-chat.needsYou.tag', 'Needs you')
-    : botItemStatusName(live!.status, t)
+    : t('components.native-chat.needsYou.answered', 'Answered')
   const openItem = home ? () => openBotItem(home, item.uid, ownerBotId) : null
   const content = (
     <>
@@ -44,7 +43,7 @@ function NeedsYouRow({
         {waiting ? (
           <span className="size-2.5 rounded-full bg-agent-question" />
         ) : (
-          <BotItemStatusIcon status={live!.status} stale />
+          <Check className="size-3.5 text-chat-foreground-faint" />
         )}
       </span>
       <span
@@ -61,7 +60,7 @@ function NeedsYouRow({
         title={item.question}
         className={cn(
           'order-last col-span-full line-clamp-3 min-w-0 grow text-sm leading-5 text-pretty [overflow-wrap:anywhere] @[28em]/ask:order-none @[28em]/ask:line-clamp-2',
-          waiting ? 'font-medium text-chat-foreground-strong' : 'text-chat-foreground'
+          waiting ? 'font-medium text-chat-foreground-strong' : 'text-chat-foreground-faint'
         )}
       >
         {questionLine}

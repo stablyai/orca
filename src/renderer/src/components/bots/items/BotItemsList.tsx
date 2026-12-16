@@ -252,7 +252,7 @@ function BotItemGroup({
     [open, id, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
-  const focusMore = useBotItemMoreFocus(section, listed)
+  const { pageFocus, focusMore } = useBotItemMoreFocus(listed, open)
   const unfold = useLatestHandler(() => setOpen(true))
   const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
     items,
@@ -305,18 +305,19 @@ function BotItemGroup({
   const more = loadedRowCount(items.length, total, next.shown) - listed
   const readMore = id === 'closed' && next.read ? onMoreClosed : null
   const showMore = async (button: HTMLButtonElement): Promise<void> => {
+    focusMore(button)
     if (readMore) {
       setReading(true)
       try {
         await readMore()
       } catch (error) {
         setReading(false)
+        focusMore(null)
         toast.error(botErrorMessage(error))
         return
       }
       setReading(false)
     }
-    focusMore(button)
     if (backState) {
       backState.show(id, next.shown)
     } else {
@@ -404,6 +405,7 @@ function BotItemGroup({
             viewport={viewport}
             label={botItemGroupName(id, t)}
             renderRow={row}
+            pageFocus={pageFocus}
             backUid={backItem?.uid ?? null}
             onBackFocused={backFocused}
             disabled={offline}

@@ -20,6 +20,7 @@ import {
   uniformGeometry
 } from './bot-item-rows-geometry'
 import { focusFellToNothing } from '../use-needs-you-focus'
+import { useBotItemPageRef, type BotItemPageFocus } from './use-bot-item-back-focus'
 import {
   bandOf,
   indexOfPicks,
@@ -57,6 +58,7 @@ export function BotItemRowsWindow({
   viewport,
   label,
   renderRow,
+  pageFocus = null,
   backUid,
   onBackFocused,
   disabled = false
@@ -70,6 +72,8 @@ export function BotItemRowsWindow({
   label: string
   /** `tabbable`: the row is in the Tab order. */
   renderRow: (item: BotItem, tabbable: boolean) => React.ReactNode
+  /** Keep the first new row mounted if the panel scrolled while keyboard paging was pending. */
+  pageFocus?: BotItemPageFocus | null
   /** Back's row: drawn until it has focus, then `onBackFocused`. */
   backUid: string | null
   onBackFocused: () => void
@@ -318,12 +322,13 @@ export function BotItemRowsWindow({
   }, [stop, stopIndex, focused, focusedIndex, target, targetIndex, refocus])
   const tabStop = Math.max(0, stopIndex)
   const rowsTakeFocus = disabled && !all
+  const pageFocusIndex = pageFocus?.index ?? -1
   const pinned = useMemo(
     () =>
-      [tabStop, focusedIndex, targetIndex, backIndex].filter(
+      [tabStop, focusedIndex, targetIndex, backIndex, pageFocusIndex].filter(
         (index) => index >= 0 && index < count && (index < range.start || index >= range.end)
       ),
-    [tabStop, focusedIndex, targetIndex, backIndex, count, range]
+    [tabStop, focusedIndex, targetIndex, backIndex, pageFocusIndex, count, range]
   )
   const drawn = useMemo(() => {
     const indexes = new Set([...pinned, ...carried])
@@ -344,6 +349,7 @@ export function BotItemRowsWindow({
     },
     [quiet, edge, disabled]
   )
+  const focusPage = useBotItemPageRef(pageFocus, rowsTakeFocus)
   const focusBack = useCallback(
     (node: HTMLElement | null) => {
       if (node) {
@@ -396,6 +402,7 @@ export function BotItemRowsWindow({
       >
         {drawn.map((index, at) => {
           const item = items[index]!
+          const pageRef = index === pageFocusIndex ? focusPage : undefined
           const gap = geometry.offset(index) - (at === 0 ? 0 : geometry.offset(drawn[at - 1]! + 1))
           return (
             <Fragment key={item.uid}>
@@ -410,7 +417,7 @@ export function BotItemRowsWindow({
                 tabIndex={rowsTakeFocus ? (index === tabStop ? 0 : -1) : undefined}
                 className="pb-0.5"
                 ref={
-                  index === targetIndex ? focusTarget : index === backIndex ? focusBack : undefined
+                  index === targetIndex ? focusTarget : index === backIndex ? focusBack : pageRef
                 }
                 // A short group draws and tabs every row, so focus moving through it needs no state.
                 onFocus={() => {
