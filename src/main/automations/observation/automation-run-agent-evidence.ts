@@ -102,7 +102,8 @@ export type RunAgentReply = { text: string; truncated: boolean }
 /** This run's latest finished turn: whether it was cut off, and what the agent answered. */
 export type RunAgentTurn = { interrupted: boolean; reply: RunAgentReply | null; needsSignIn?: true }
 
-const CLAUDE_LOGIN_ERROR = /^(?:Login reached its time limit|Not logged in) · Please run \/login$/
+const CLAUDE_LOGIN_ERROR =
+  /^(?:Login reached its time limit|Not logged in) \u00b7 Please run \/login$/
 
 /** A run watched with its agent's status evidence; `turn` is its latest captured finished turn. */
 export type JudgedRun = {
