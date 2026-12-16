@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import { ProfileStateWriterError } from '../../persistence/profile-state/writer/profile-state-writer-errors'
 import { handleSettingsSet } from './settings-set-handler'
 
 vi.mock('electron', () => ({ nativeTheme: {} }))
@@ -37,7 +38,10 @@ it('keeps a native menu off/on edit made while Keep waits for admission', async 
   expect(store.getSettings()).toMatchObject({ experimentalAppRail: false, showTasksButton: true })
 })
 
-it('preserves a later matching Settings edit when Keep fails on disk', async () => {
+it.each([
+  new Error('disk full'),
+  new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+])('preserves a later matching Settings edit when Keep fails with $message', async (failure) => {
   testState.dir = mkdtempSync(join(tmpdir(), 'rail-settings-'))
   const store = createStore()
   store.updateSettings({ experimentalAppRail: false, showTasksButton: true })
@@ -45,7 +49,7 @@ it('preserves a later matching Settings edit when Keep fails on disk', async () 
   vi.spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains').mockImplementationOnce(
     () => {
       store.updateSettings({ showTasksButton: false })
-      throw new Error('disk full')
+      throw failure
     }
   )
   const save = handleSettingsSet(
@@ -58,6 +62,6 @@ it('preserves a later matching Settings edit when Keep fails on disk', async () 
       showTasksButton: false
     }
   )
-  await expect(save).rejects.toThrow('disk full')
+  await expect(save).rejects.toThrow(failure.message)
   expect(store.getSettings()).toMatchObject({ experimentalAppRail: false, showTasksButton: false })
 })

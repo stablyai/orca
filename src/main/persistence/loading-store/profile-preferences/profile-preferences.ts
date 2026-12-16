@@ -139,12 +139,14 @@ export class ProfilePreferences {
         )
       )
       const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
-      // Never let a later unrelated flush persist an unconfirmed Auto choice.
+      // Never let a later unrelated flush persist an unconfirmed choice.
       return {
         value: undefined,
         writtenHostIds: [],
         rollback,
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates
+        rollbackOnIndeterminate:
+          'agentCliUpdateMode' in updates ||
+          (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true)
       }
     })
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
