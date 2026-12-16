@@ -207,9 +207,9 @@ export function AutomationBotPermissionField({
               <span>
                 {t(
                   'automations.botTarget.permissionDowngraded',
-                  'Saved override ({{requested}}) is not supported by {{agent}}. Runs use {{effective}} instead.',
+                  "{{agent}} doesn't support {{selected}}; runs will use {{effective}}.",
                   {
-                    requested: nativeChatPermissionModeLabel(downgradedFrom, t),
+                    selected: nativeChatPermissionModeLabel(downgradedFrom, t),
                     agent: effectiveAgentLabel,
                     effective: nativeChatPermissionModeLabel(resolution.effectiveMode, t)
                   }

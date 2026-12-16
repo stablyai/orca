@@ -56,7 +56,7 @@ describe('bot-automation-permission', () => {
         bot: { ...BASE_TARGET, runsIn: 'chat' }
       })
     ).toBe(false)
-    for (const unknownRunsIn of ['', 'legacy']) {
+    for (const unknownRunsIn of ['', 'legacy', null]) {
       expect(
         isEligibleForBotPermissionOverride({
           dtstart: SCHEDULED_AT,
@@ -209,6 +209,21 @@ describe('bot-automation-permission', () => {
     expect(isSameBotTarget(missingRunsInSaved, { ...BASE_TARGET, permissionMode: 'ask' })).toBe(
       true
     )
+    const rawNullRunsIn: unknown = {
+      botId: 'bot-1',
+      runsIn: null,
+      resultsTo: 'chat',
+      permissionMode: 'ask'
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates corrupted stored target with explicit runsIn: null.
+    const nullRunsInSaved = rawNullRunsIn as AutomationBotTarget
+    expect(isSameBotTarget(nullRunsInSaved, { ...BASE_TARGET, permissionMode: 'ask' })).toBe(false)
+    expect(
+      resolveBotAutomationPermission(
+        { dtstart: SCHEDULED_AT, bot: nullRunsInSaved },
+        { agent: 'antigravity', permissionMode: 'ask' }
+      )
+    ).toMatchObject({ kind: 'blocked', reason: 'ineligible' })
     const clearedFromMissing = botTargetForUpdate(missingRunsInSaved, missingRunsInNext)
     expect(clearedFromMissing).toEqual({ ...BASE_TARGET, permissionMode: null })
     expect(AutomationBotTargetSchema.safeParse(clearedFromMissing).success).toBe(true)

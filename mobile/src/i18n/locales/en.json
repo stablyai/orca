@@ -9284,7 +9284,7 @@
       "permissionInheritDefaultDetail": "Uses {{name}}’s current permission.",
       "permissionInvalidStored": "Unrecognized saved permission override ({{value}}). Runs are restricted until you clear it.",
       "permissionClearOverride": "Clear override",
-      "permissionDowngraded": "Saved override ({{requested}}) is not supported by {{agent}}. Runs use {{effective}} instead.",
+      "permissionDowngraded": "{{agent}} doesn't support {{selected}}; runs will use {{effective}}.",
       "permissionNoApprovalAgentWarning": "{{agent}} asks no approvals, so restrictive overrides will block runs. Clear the override or switch agents.",
       "permissionNoApprovalAgentHint": "{{agent}} asks no approvals and runs with every tool it has."
     },

@@ -30022,7 +30022,7 @@
       "permissionInherit": "与 {{name}} 相同",
       "permissionClearOverride": "清除覆盖",
       "permissionClearBeforeChange": "切换为在聊天中运行、添加事件触发器或移除定时计划前，请先清除独立权限覆盖。",
-      "permissionDowngraded": "已保存的权限覆盖（{{requested}}）不受 {{agent}} 支持，运行时将按「{{effective}}」执行。",
+      "permissionDowngraded": "{{agent}} 不支持「{{selected}}」，运行时将按「{{effective}}」执行。",
       "permissionHostUpdateRequired": "保存独立权限覆盖需要更新的 Orca 服务器。请更新主机后重试。",
       "permissionInvalidStored": "已保存的权限覆盖无法识别（{{value}}）。在清除前运行将受限。",
       "permissionNoApprovalAgentWarning": "{{agent}} 不支持审批提示，限制性权限覆盖会阻止运行。请清除覆盖或切换智能体。",

@@ -141,9 +141,9 @@ export function mobileBotPermissionCopy(input: {
     view.resolution.kind === 'override' && view.downgradedFrom !== null
       ? t(
           'automations.botTarget.permissionDowngraded',
-          'Saved override ({{requested}}) is not supported by {{agent}}. Runs use {{effective}} instead.',
+          "{{agent}} doesn't support {{selected}}; runs will use {{effective}}.",
           {
-            requested: mobilePermissionModeCopy(effectiveAgent, view.downgradedFrom, t).label,
+            selected: mobilePermissionModeCopy(effectiveAgent, view.downgradedFrom, t).label,
             agent: botAgentLabel(effectiveAgent),
             effective: mobilePermissionModeCopy(effectiveAgent, view.resolution.effectiveMode, t)
               .label

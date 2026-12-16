@@ -364,6 +364,50 @@ describe('automation-permission-access', () => {
     )
     expect(fixedToNew.ok).toBe(true)
     expect(rows.get('auto-fix-eligible')!.bot!.permissionMode).toBe('full-access')
+
+    // Explicit runsIn: null + ask is refused while unfixed, and succeeds when repaired to runsIn: 'new' preserving 'ask'.
+    const rawNullRunsInBot: unknown = {
+      botId: 'bot-1',
+      runsIn: null,
+      resultsTo: 'chat',
+      permissionMode: 'ask'
+    }
+    const nullRunsInRecord = makeAutomation({
+      id: 'auto-null-runsin',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates corrupted stored target with explicit runsIn: null.
+      bot: rawNullRunsInBot as Automation['bot']
+    })
+    rows.set(nullRunsInRecord.id, nullRunsInRecord)
+    const noopOnNullRunsIn = await dispatcher.dispatch(
+      {
+        id: 'u-null-noop',
+        authToken: 'tok',
+        method: 'automation.update',
+        params: { id: 'auto-null-runsin', updates: {} }
+      },
+      owner
+    )
+    expect(noopOnNullRunsIn.ok).toBe(false)
+    const repairNullRunsIn = await dispatcher.dispatch(
+      {
+        id: 'u-null-repair',
+        authToken: 'tok',
+        method: 'automation.update',
+        params: {
+          id: 'auto-null-runsin',
+          updates: {
+            bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat', permissionMode: 'ask' }
+          }
+        }
+      },
+      owner
+    )
+    expect(repairNullRunsIn.ok).toBe(true)
+    expect(rows.get('auto-null-runsin')!.bot).toMatchObject({
+      botId: 'bot-1',
+      runsIn: 'new',
+      permissionMode: 'ask'
+    })
   })
 
   it('preserves stored null across internal ref migration and clears only on explicit owner clear', async () => {
