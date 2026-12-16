@@ -214,7 +214,9 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
 
 function detectShebangLanguage(content: string): string | null {
   // Why: scan a bounded prefix so per-keystroke detection stays cheap on large files.
-  const interpreter = parseSetupScriptShebang(content.slice(0, 256))?.interpreter.replace(
+  const prefix=content.slice(0,256)
+  if(!prefix.includes('#!')) return null
+  const interpreter = parseSetupScriptShebang(prefix)?.interpreter.replace(
     /[\d.]+$/,
     ''
   )
