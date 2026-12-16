@@ -37,9 +37,8 @@ export const selectPullRequestAiActions = (
   fix: MaybeAiAction,
   address: MaybeAiAction
 ) =>
-  resolve && (canRunAi(resolve) || !canRunAi(fix))
-    ? { primary: resolve, secondaryFix: canRunAi(resolve) && canRunAi(fix) ? fix : null }
-    : { primary: fix || address || null, secondaryFix: null }
+  // One action per blocker, conflicts first: CI waits on them anyway.
+  resolve && (canRunAi(resolve) || !canRunAi(fix)) ? resolve : fix || address || null
 
 export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction; inline?: boolean }) {
   const { action: a, inline } = p
