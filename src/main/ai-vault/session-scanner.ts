@@ -1,3 +1,4 @@
+import { recordCursorChatMetaRefusals, mergeSessions } from './session-scan-results'
 import type {
   AiVaultListResult,
   AiVaultScanIssue,
@@ -8,7 +9,10 @@ import { withSpan } from '../observability/tracer'
 import { sessionSortTime } from './parsing/session-scanner-accumulator'
 import { dedupeScannedSessions } from './parsing/session-root-dedup'
 import { withAntigravityWorkspaceScan } from './scanners/antigravity/antigravity-workspace-scan'
-import { sessionCandidatesFromDiscoveries } from './discovery/session-scanner-candidates'
+import {
+  discoveryFileCandidates,
+  sessionCandidatesFromDiscoveries
+} from './discovery/session-scanner-candidates'
 import { parseSessionCandidates } from './parsing/session-scanner-candidate-parse'
 import { createSessionParseStats } from './parse-cache/session-scanner-parse-cache'
 import { withSessionParseCacheTrace } from './parse-cache/session-parse-cache-trace'
@@ -21,10 +25,7 @@ import { yieldScanInventory } from './scope/session-scanner-scope-inventory'
 import { prepareScopeScan, scanInScopeSessions } from './scope/session-scanner-scope-walk'
 import { discoverAiVaultSessionSources } from './discovery/session-scanner-source-discovery'
 import { withAntigravityArtifactPaths } from './scanners/antigravity/antigravity-session-artifacts'
-import {
-  cursorChatMetaRefusals,
-  withCursorChatMetaScan
-} from './scanners/cursor/session-scanner-cursor-chat-meta'
+import { withCursorChatMetaScan } from './scanners/cursor/session-scanner-cursor-chat-meta'
 import type { AiVaultScanOptions, SessionFileChoice } from './session-scanner-types'
 import type { AntigravityWorkspaceResolver } from './scanners/antigravity/session-scanner-antigravity-history'
 import { UnlimitedSessionIndex } from './scan-paging/unlimited-session-index'
@@ -250,6 +251,25 @@ async function scanAiVaultSessionStores(
                 alreadyParsedFilePaths = new Set(cappedSessions.map((session) => session.filePath))
               }
 
+              const selectedSessions =
+                options.selectedSessionId &&
+                !cappedSessions.some((session) => session.id === options.selectedSessionId)
+                  ? await parseSessionCandidates({
+                      candidates: discoveries
+                        .flatMap((discovery) =>
+                          discoveryFileCandidates(discovery, discovery.selectedFiles ?? [], options)
+                        )
+                        .slice(0, 1),
+                      limit: 1,
+                      platform,
+                      executionHostId,
+                      issues,
+                      parseStats,
+                      signal: options.signal,
+                      antigravityWorkspaceResolver,
+                      admitSession: (session) => session.id === options.selectedSessionId
+                    })
+                  : []
               const scopeSessions = await scanInScopeSessions({
                 prepared: preparedScope,
                 discoveries,
@@ -278,7 +298,7 @@ async function scanAiVaultSessionStores(
               return {
                 result: {
                   sessions: withAntigravityArtifactPaths(
-                    mergeSessions(cappedSessions, scopeSessions),
+                    mergeSessions(cappedSessions, [...scopeSessions, ...selectedSessions]),
                     discoveries
                   ),
                   issues: issues.map((issue) => ({ executionHostId, ...issue })),
@@ -291,33 +311,6 @@ async function scanAiVaultSessionStores(
         })
       )
     )
-  )
-}
-
-function recordCursorChatMetaRefusals(issues: AiVaultScanIssue[]): void {
-  for (const refusal of cursorChatMetaRefusals()) {
-    // Report each refused chats root once across its Cursor transcripts.
-    recordSessionScanIssue(issues, { agent: 'cursor', path: refusal.chatsRoot, ...refusal.text })
-  }
-}
-
-// Merge scope recovery without applying the global recency cap again.
-function mergeSessions(
-  cappedSessions: AiVaultSession[],
-  scopeSessions: AiVaultSession[]
-): AiVaultSession[] {
-  if (scopeSessions.length === 0) {
-    return cappedSessions
-  }
-  const byId = new Map<string, AiVaultSession>()
-  for (const session of cappedSessions) {
-    byId.set(session.id, session)
-  }
-  for (const session of scopeSessions) {
-    byId.set(session.id, session)
-  }
-  return dedupeScannedSessions([...byId.values()]).sort(
-    (left, right) => sessionSortTime(right) - sessionSortTime(left)
   )
 }
 

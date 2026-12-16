@@ -44,7 +44,9 @@ export function restampAiVaultListResult(
   result: AiVaultListResult,
   executionHostId: ExecutionHostId
 ): AiVaultListResult {
+  const { scanId: _localScanId, ...remoteResult } = result
   return {
+    ...remoteResult,
     sessions: result.sessions.map((session) =>
       session.executionHostId === executionHostId
         ? session
@@ -64,7 +66,8 @@ export function mergeAiVaultListResults(
   results: readonly AiVaultListResult[],
   rawLimit: number | undefined,
   unlimited = false,
-  scopePaths: readonly string[] = []
+  scopePaths: readonly string[] = [],
+  selectedSessionId?: string
 ): AiVaultListResult {
   const depth = requestedAiVaultSessionDepth({ limit: rawLimit, unlimited })
   const byId = new Map<string, AiVaultSession>()
@@ -88,7 +91,8 @@ export function mergeAiVaultListResults(
       scannedAt: latestAiVaultScannedAt(results)
     },
     depth,
-    scopePaths
+    scopePaths,
+    selectedSessionId
   )
 }
 

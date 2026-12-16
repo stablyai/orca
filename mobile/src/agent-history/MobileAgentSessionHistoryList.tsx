@@ -23,6 +23,7 @@ type Props = {
   primaryAction?: 'resume' | 'handoff'
   onLongPress?: (session: AiVaultSession) => void
   onRefresh: () => void
+  hideSectionHeaders?: boolean
   /** Clears the bottom search bar floating over the list. */
   bottomPadding?: number
 }
@@ -37,7 +38,8 @@ export function MobileAgentSessionHistoryList({
   primaryAction,
   onLongPress,
   onRefresh,
-  bottomPadding = 0
+  bottomPadding = 0,
+  hideSectionHeaders = false
 }: Props) {
   const colors = useMobileColors()
   const colorScheme = useMobileColorScheme()
@@ -78,13 +80,15 @@ export function MobileAgentSessionHistoryList({
           tintColor={colors.textSecondary}
         />
       }
-      renderSectionHeader={({ section }) => (
-        <SectionHeader
-          title={section.label}
-          trailing={String(section.data.length)}
-          first={section === sections[0]}
-        />
-      )}
+      renderSectionHeader={({ section }) =>
+        hideSectionHeaders ? null : (
+          <SectionHeader
+            title={section.label}
+            trailing={String(section.data.length)}
+            first={section === sections[0]}
+          />
+        )
+      }
       renderItem={renderItem}
       ItemSeparatorComponent={RowSeparator}
       keyboardDismissMode="on-drag"

@@ -1,6 +1,10 @@
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
+  SetConversationPreferenceParams,
+  updateConversationPreference
+} from '../../../../../shared/conversation-navigation-preferences'
+import {
   normalizeJiraSavedFilterState,
   mutateJiraSavedFilterState
 } from '../../../../../shared/jira/jira-saved-filters'
@@ -50,6 +54,20 @@ function uiForCaller(
 }
 
 export const CLIENT_UI_METHODS = [
+  defineMethod({
+    name: 'ui.setConversationPreference',
+    share: 'not-shared',
+    permission: 'workspace',
+    params: SetConversationPreferenceParams,
+    handler: (params, { runtime }) => ({
+      preferences: runtime.updateUIState({
+        conversationPreferences: updateConversationPreference(
+          runtime.getUIState().conversationPreferences,
+          params
+        )
+      }).conversationPreferences
+    })
+  }),
   defineMethod({
     name: 'ui.getJiraQuickFilters',
     permission: 'workspace',

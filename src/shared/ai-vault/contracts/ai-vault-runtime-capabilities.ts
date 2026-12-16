@@ -5,6 +5,7 @@ export const AI_VAULT_RUNTIME_CAPABILITY = 'aiVault.v1' as const
 export const AI_VAULT_SESSION_TITLES_RUNTIME_CAPABILITY = 'aiVault.session-titles.v1' as const
 export const AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY =
   'aiVault.session-title-refresh.v1' as const
+export const AI_VAULT_SELECTED_SESSION_RUNTIME_CAPABILITY = 'aiVault.selected-session.v1' as const
 /** The host accepts `antigravity` in `aiVault.resolveSessionTitles` requests. */
 export const AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY =
   'aiVault.antigravity-session-titles.v1' as const
@@ -16,8 +17,13 @@ export const AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY = 'aiVault.session-hand
 /** Sent by a client that counts `hiddenRowCount` toward History depth, so the host may list each chat once. */
 export const AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY = 'aiVault.chat-rows.v1' as const
 
+/** Older hosts may annotate canonical history ownership. */
+export const AI_VAULT_CANONICAL_PROJECT_SEARCH_CAPABILITY =
+  'aiVault.search.canonical-project.v1' as const
+
 export const AI_VAULT_RUNTIME_CAPABILITIES = [
   AI_VAULT_RUNTIME_CAPABILITY,
+  AI_VAULT_SELECTED_SESSION_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLES_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY,
   AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY,

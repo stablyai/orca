@@ -21,16 +21,7 @@ import {
 } from '../../ai-vault/listing/session-list-results'
 import type { AiVaultDeleteSessionArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 
-import {
-  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
-  AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
-  isAiVaultScanCancelledError,
-  type AiVaultFirstUserPromptArgs,
-  type AiVaultListArgs,
-  type AiVaultListResult,
-  type AiVaultSubagentListArgs,
-  type AiVaultSubagentListResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import * as types from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { handleAiVaultGetFirstUserPrompt } from '../../ai-vault/prompts/session-first-user-prompt-handler'
 import { registerAiVaultResumeHandler, type AiVaultResumeHandlerOptions } from './ai-vault-resume'
 import {
@@ -102,9 +93,9 @@ const resolveAiVaultSessionTitles = (
   resolveAiVaultSessionTitlesByHost(args, handlerOptions.resolveRuntimeAiVaultSessionTitles)
 
 async function listAiVaultSessions(
-  args?: AiVaultListArgs,
+  args?: types.AiVaultListArgs,
   options: { signal?: AbortSignal } = {}
-): Promise<AiVaultListResult> {
+): Promise<types.AiVaultListResult> {
   const executionHostScope = requestedExecutionHostScope(args?.executionHostScope)
   const hostScope: AiVaultScanHostScope =
     executionHostScope === 'all'
@@ -123,10 +114,11 @@ async function listAiVaultSessions(
   const scopePaths = args?.scopePaths ?? []
   const key = JSON.stringify({
     scopePaths:
-      scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
+      scopePaths.length <= types.AI_VAULT_SCOPE_PATHS_MAX_COUNT
         ? [...new Set(scopePaths)].sort()
         : scopePaths,
     executionHostScope,
+    selectedSessionId: args?.selectedSessionId,
     includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
     ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
   })
@@ -153,6 +145,7 @@ async function listAiVaultSessions(
           dependency,
           depth,
           scopePaths,
+          selectedSessionId: args?.selectedSessionId,
           force: args?.force === true,
           afterFingerprint,
           scan
@@ -163,12 +156,12 @@ async function listAiVaultSessions(
 }
 
 async function scanAiVaultSessionsByHostScope(
-  args: AiVaultListArgs | undefined,
+  args: types.AiVaultListArgs | undefined,
   hostScope: AiVaultScanHostScope,
   signal?: AbortSignal,
   cacheKey = '',
   dependency?: AiVaultProjectionDependency
-): Promise<AiVaultListResult> {
+): Promise<types.AiVaultListResult> {
   const depth = requestedAiVaultSessionDepth(args)
   const scopePaths = args?.scopePaths ?? []
   if (hostScope.scope === LOCAL_EXECUTION_HOST_ID) {
@@ -185,6 +178,7 @@ async function scanAiVaultSessionsByHostScope(
           dependency: dependency?.forHost(hostInfo.environmentId),
           depth,
           scopePaths,
+          selectedSessionId: args?.selectedSessionId,
           force: args?.force === true,
           scan: () =>
             scanRuntimeAiVaultSessions({
@@ -206,7 +200,8 @@ async function scanAiVaultSessionsByHostScope(
       [...scannedResults, ...runtimeResults],
       args?.limit,
       args?.unlimited,
-      scopePaths
+      scopePaths,
+      args?.selectedSessionId
     )
   }
 
@@ -220,7 +215,7 @@ async function scanAiVaultSessionsByHostScope(
       },
       scanner: handlerOptions.scanRuntimeAiVaultSessions,
       listArgs: args,
-      options: { signal, responseTimeoutMs: AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS }
+      options: { signal, responseTimeoutMs: types.AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS }
     })
   }
 
@@ -255,7 +250,7 @@ export function registerAiVaultHandlers(
   handlerOptions = options
   // Configure the same source/cache instance used by runtime RPC and headless serve.
   configureAiVaultSessionSources(options)
-  ipc.handle('aiVault:listSessions', async (event, args?: AiVaultListArgs) => {
+  ipc.handle('aiVault:listSessions', async (event, args?: types.AiVaultListArgs) => {
     const requestToken =
       typeof args?.requestToken === 'string' && args.requestToken.length <= 128
         ? args.requestToken
@@ -267,7 +262,7 @@ export function registerAiVaultHandlers(
       return projectStructuredAiVaultSessions(result, OPENS_EVERY_STRUCTURED_CHAT)
     } catch (error) {
       // Expected cancellation is a result so Electron does not log rejected IPC as an error.
-      if (!isAiVaultScanCancelledError(error)) {
+      if (!types.isAiVaultScanCancelledError(error)) {
         throw error
       }
       return cancelledAiVaultListResult()
@@ -291,10 +286,10 @@ export function registerAiVaultHandlers(
   registerAiVaultResumeHandler(options, ipc, invalidateAiVaultHostLegCache)
   ipc.handle(
     'aiVault:listSubagentSessions',
-    (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
+    (_event, args?: types.AiVaultSubagentListArgs): Promise<types.AiVaultSubagentListResult> =>
       listAiVaultSubagentSessions(args)
   )
-  ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
+  ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: types.AiVaultFirstUserPromptArgs) =>
     handleAiVaultGetFirstUserPrompt(args)
   )
   registerAiVaultDeleteHandler(aiVaultDeleteDeps, ipc, options)

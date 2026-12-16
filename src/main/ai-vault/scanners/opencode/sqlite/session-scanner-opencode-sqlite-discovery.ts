@@ -1,4 +1,5 @@
 import { basename, dirname, extname, join } from 'node:path'
+import { isSelectedSessionFile } from '../../../session-scanner-selection'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from '../../../discovery/session-scanner-discovery'
 import { splitOpenCodeSqliteCandidate } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
@@ -58,6 +59,7 @@ export async function discoverStandaloneSqliteSessions(
       limit,
       issues: dbIssues,
       scopePaths,
+      selectedSessionId: agent === 'zcode' ? options.selectedSessionId : undefined,
       signal: options.signal
     }).then((candidates) => candidates.map(({ file }) => file))
   const [files, scopeFiles] = await Promise.all([
@@ -70,7 +72,18 @@ export async function discoverStandaloneSqliteSessions(
   if (sqliteContainer) {
     sqliteContainer.fullyEnumerated = !skipRecent && limit === Infinity && dbIssues.length === 0
   }
-  return { ...empty, files, ...(scopeFiles ? { scopeFiles } : {}) }
+  return {
+    ...empty,
+    files,
+    ...(agent === 'zcode' && options.selectedSessionId
+      ? {
+          selectedFiles: files.filter((file) =>
+            isSelectedSessionFile(options.selectedSessionId, agent, file.path)
+          )
+        }
+      : {}),
+    ...(scopeFiles ? { scopeFiles } : {})
+  }
 }
 
 function sessionIdFromLegacyFilePath(filePath: string): string {
@@ -85,7 +98,7 @@ async function storedLegacySessionIds(
 ): Promise<string[]> {
   const sessionIds = [
     ...new Set(
-      [...legacy.files, ...(legacy.scopeFiles ?? [])].map((file) =>
+      [...legacy.files, ...(legacy.scopeFiles ?? []), ...(legacy.selectedFiles ?? [])].map((file) =>
         sessionIdFromLegacyFilePath(file.path)
       )
     )
@@ -113,6 +126,7 @@ export async function discoverOpenCodeSessions(args: {
   opencode2Discovery: Promise<SessionFileDiscovery>
   limitPerAgent: number
   issues: AiVaultScanIssue[]
+  selectedSessionId?: string
   scopePaths?: readonly string[]
   scopeOnly?: boolean
   statCache?: AiVaultScanOptions['statCache']
@@ -128,6 +142,7 @@ export async function discoverOpenCodeSessions(args: {
       limit: args.limitPerAgent,
       issues: args.issues,
       scopePaths,
+      selectedSessionId: args.selectedSessionId,
       signal: args.signal
     })
   const legacyDiscovery = discoverFiles({
@@ -137,6 +152,7 @@ export async function discoverOpenCodeSessions(args: {
     issues: args.issues,
     extensions: ['.json'],
     keepScopeFiles: walksScope,
+    selectedSessionId: args.selectedSessionId,
     statCache: args.statCache,
     signal: args.signal
   })
@@ -173,6 +189,12 @@ export async function discoverOpenCodeSessions(args: {
     agent: 'opencode' as const,
     rootDir: fileDiscovery.rootDir,
     files: [...withoutSqliteDuplicates(fileDiscovery.files), ...sqliteFiles],
+    selectedFiles: [
+      ...withoutSqliteDuplicates(fileDiscovery.selectedFiles ?? []),
+      ...sqliteFiles.filter((file) =>
+        isSelectedSessionFile(args.selectedSessionId, 'opencode', file.path)
+      )
+    ],
     ...(scopeFiles ? { scopeFiles } : {})
   }
 }

@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { selectedSqliteSessionId } from '../../../session-scanner-selection'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
@@ -38,7 +39,8 @@ function buildSessionListQuery(
   agent: 'opencode' | 'zcode',
   limited: boolean,
   scoped: boolean,
-  importedIntoV2: boolean
+  importedIntoV2: boolean,
+  selected: boolean
 ): string {
   const parentIdPredicate = columnExists(db, 'session', 'parent_id') ? 'AND parent_id IS NULL' : ''
   const archivedPredicate = columnExists(db, 'session', 'time_archived')
@@ -56,6 +58,7 @@ function buildSessionListQuery(
           FROM session
           WHERE 1=1 ${parentIdPredicate} ${archivedPredicate} ${migratedToV2Predicate}
             ${importedIntoV2 ? 'AND (time_created > ? OR time_updated > ?)' : ''}
+            ${selected ? 'AND id = ?' : ''}
           ORDER BY CASE WHEN time_updated > 0 THEN time_updated ELSE time_created END DESC
           ${limited ? 'LIMIT ?' : ''}`
 }
@@ -99,7 +102,8 @@ function readSessionRows(
   agent: 'opencode' | 'zcode',
   limit: number,
   scopePaths: readonly string[] | undefined,
-  dbPath: string
+  dbPath: string,
+  selectedSessionId?: string
 ): SessionRow[] {
   if (!canReadOpenCodeSessions(db)) {
     return []
@@ -107,13 +111,15 @@ function readSessionRows(
   // OpenCode 2.x imports V1 rows into session_v2 but leaves the legacy table, so deleting a V2 row
   // would resurrect its stale V1 copy. Rows 1.x wrote after the import exist only here and stay listed.
   const migratedAt = agent === 'opencode' ? openCodeV1MigrationCompletedAt(db) : null
-  const scoped = scopePaths !== undefined && scopePaths.length > 0
-  const limited = Number.isFinite(limit) && !scoped
+  const selected = selectedSessionId !== undefined
+  const scoped = !selected && scopePaths !== undefined && scopePaths.length > 0
+  const limited = !selected && Number.isFinite(limit) && !scoped
   const statement = db.prepare(
-    buildSessionListQuery(db, agent, limited, scoped, migratedAt !== null)
+    buildSessionListQuery(db, agent, limited, scoped, migratedAt !== null, selected)
   )
   const params = [
     ...(migratedAt !== null ? [migratedAt, migratedAt] : []),
+    ...(selected ? [selectedSessionId] : []),
     ...(limited ? [limit] : [])
   ]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query above selects exactly these columns.
@@ -171,6 +177,7 @@ export async function listOpenCodeSqliteSessions(args: {
   limit: number
   issues: AiVaultScanIssue[]
   agent?: 'opencode' | 'zcode'
+  selectedSessionId?: string
   /** Lists only sessions whose directory is in scope, newest `limit` of them. */
   scopePaths?: readonly string[]
 }): Promise<SessionFileCandidate[]> {
@@ -180,7 +187,26 @@ export async function listOpenCodeSqliteSessions(args: {
     try {
       const rows = readOpenCodeDatabase({
         dbPath,
-        read: (db) => readSessionRows(db, agent, args.limit, args.scopePaths, dbPath)
+        read: (db) => {
+          const rows = readSessionRows(db, agent, args.limit, args.scopePaths, dbPath)
+          const selected = selectedSqliteSessionId(args.selectedSessionId, agent, dbPath)
+          if (selected && !rows.some((row) => row.id === selected)) {
+            const row = readSessionRows(db, agent, 1, undefined, dbPath, selected)[0]
+            if (
+              row &&
+              typeof row.id === 'string' &&
+              typeof row.time_created === 'number' &&
+              typeof row.time_updated === 'number'
+            ) {
+              rows.push({
+                id: row.id,
+                time_created: row.time_created,
+                time_updated: row.time_updated
+              })
+            }
+          }
+          return rows
+        }
       })
       for (const row of rows) {
         candidates.push(rowToCandidate(row, dbPath, agent))

@@ -606,7 +606,8 @@
       "showDetails": "Show details",
       "loading": "Loading agent sessions…",
       "showAllAgents": "Show all agents",
-      "needsNewerOrca": "Agent history needs a newer version."
+      "needsNewerOrca": "Agent history needs a newer version.",
+      "conversationUnavailable": "This conversation's history is unavailable on this host."
     },
     "resumeTarget": {
       "runtimeUnavailable": "Resume from history is not available in runtime-hosted workspaces.",

@@ -1,4 +1,11 @@
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { readStructuredConversationJournalPreviews } from '../../../../ai-vault/structured-conversation-journal-preview'
 import { prepareStructuredChatCliFork } from '../../../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { aiVaultOrchestrationChildSessionIds } from '../../../../ai-vault/structured-conversation-navigation'
+import {
+  requestedAiVaultSessionDepth,
+  truncateAiVaultListResult
+} from '../../../../../shared/ai-vault/scanning/ai-vault-session-depth'
 import { writeAiVaultSessionHandoffSnapshot } from '../../../../ai-vault/session-handoff-snapshot'
 import { prepareAiVaultSessionHandoffPrompts } from '../../../../ai-vault/session-handoff-prompt'
 import {
@@ -13,7 +20,7 @@ import {
   sessionSearchServiceStatus
 } from '../../../../ai-vault-search/session-search-service-registry'
 import { defineMethod } from '../../core'
-import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+
 import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/session-list-fingerprint'
 import { restampAiVaultListResult } from '../../../../ai-vault/listing/session-list-results'
 import { copyStructuredChatConversation } from '../../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
@@ -121,6 +128,10 @@ export const AI_VAULT_METHODS = [
       await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
         runtime.ensureStructuredAgentSessionHost()
       )
+      const selectedSessionId =
+        params.executionHostId && params.selectedSessionId?.startsWith(`${params.executionHostId}:`)
+          ? `${LOCAL_EXECUTION_HOST_ID}:${params.selectedSessionId.slice(params.executionHostId.length + 1)}`
+          : params.selectedSessionId
       let result
       try {
         result = await runtime.listAiVaultSessions(
@@ -129,6 +140,7 @@ export const AI_VAULT_METHODS = [
             unlimited: params.unlimited,
             force: params.force,
             scopePaths: params.scopePaths,
+            selectedSessionId,
             scopeOnly: params.scopeOnly,
             includeAntigravityIdeSessions: params.includeAntigravityIdeSessions
           },
@@ -145,14 +157,42 @@ export const AI_VAULT_METHODS = [
       const projected = projectStructuredAiVaultSessions(
         result,
         (agent) => clientOpensStructuredChatFromHistory({ clientKind, clientCapabilities }, agent),
-        // Others keep a row per conversation: old Show more counts rows; plugin resume guards match by id.
-        clientCapabilities?.includes(AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY) === true
+        {
+          includeStructuredSessions: params.includeStructuredSessions,
+          ...(params.includeStructuredSessions
+            ? {
+                journalPreviews: await readStructuredConversationJournalPreviews(
+                  getStructuredAgentSessionHost()?.deps.journalDatabase,
+                  getStructuredAgentSessionHost()?.deps.store.listRecords() ?? []
+                )
+              }
+            : {}),
+          ...(params.includeStructuredSessions
+            ? {
+                childSessionIds: aiVaultOrchestrationChildSessionIds(() =>
+                  runtime.getExistingOrchestrationDb()
+                )
+              }
+            : {})
+        }
       )
+      const limited = params.includeStructuredSessions
+        ? truncateAiVaultListResult(
+            projected,
+            requestedAiVaultSessionDepth(params),
+            params.scopePaths,
+            selectedSessionId
+          )
+        : projected
       return conditionalAiVaultListResult(
         params.executionHostId
-          ? restampAiVaultListResult(projected, params.executionHostId)
-          : projected,
-        params.unlimited ? undefined : params.afterFingerprint,
+          ? restampAiVaultListResult(limited, params.executionHostId)
+          : limited,
+        params.includeStructuredSessions
+          ? (params.afterFingerprint ?? null)
+          : params.unlimited
+            ? undefined
+            : params.afterFingerprint,
         params.force
       )
     }

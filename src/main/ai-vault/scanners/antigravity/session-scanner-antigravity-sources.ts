@@ -99,6 +99,8 @@ export function antigravityDiscoveries(
         recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, brainRoot, dirPath, entries)
       },
       keepScopeFiles,
+      selectedSessionId: options.selectedSessionId,
+      executionHostId: options.executionHostId,
       statCache: options.statCache,
       signal: options.signal
     })

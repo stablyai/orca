@@ -111,7 +111,8 @@ async function agentDiscoveries(
       contentDependencyPath: source.contentDependencyPath,
       directoryPredicate: source.directoryPredicate,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
-      overflow,
+      selectedSessionId: options.selectedSessionId,
+      executionHostId: options.executionHostId,
       statCache: options.statCache,
       signal: options.signal
     })
@@ -142,6 +143,7 @@ async function mergedDiscovery(
     agent,
     rootDir: rootDirs.join(delimiter),
     files: files.slice(0, limit),
+    selectedFiles: discoveries.flatMap((discovery) => discovery.selectedFiles ?? []),
     ...(scopeFiles ? { scopeFiles } : {}),
     ...(aliasRootDirs.length ? { aliasRootDirs } : {})
   }

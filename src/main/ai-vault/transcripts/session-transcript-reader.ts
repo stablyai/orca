@@ -15,11 +15,7 @@ import {
 import { isZstdTranscriptPath } from '../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { readResumableAntigravityChunkTranscript } from '../scanners/antigravity/antigravity-chunk-resumable-reader'
-import {
-  fileVersionStamp,
-  type ResumableSessionParseState,
-  type SessionFileCandidate
-} from '../session-scanner-types'
+import * as scannerTypes from '../session-scanner-types'
 import {
   invalidateSessionParseCacheEntry,
   type SessionParseResumePoint
@@ -60,10 +56,10 @@ export function requestWholeTranscriptRead(path: string): void {
 /** Resume append-only transcripts only while the recorded offset remains on a valid line boundary. */
 export async function readResumableTranscript(
   args: TranscriptSessionEnrichment & {
-    candidate: SessionFileCandidate
+    candidate: scannerTypes.SessionFileCandidate
     platform: NodeJS.Platform
     resume: SessionParseResumePoint | null
-    stateFactory: (messages: TranscriptMessageChannel) => ResumableSessionParseState
+    stateFactory: (messages: TranscriptMessageChannel) => scannerTypes.ResumableSessionParseState
     stats?: TranscriptReadStats
     signal?: AbortSignal
   }
@@ -162,8 +158,15 @@ export async function readResumableTranscript(
       channel.mute(() => displayState.consumeLine(partialLine))
     }
 
+    const skippedRecords = mergeSkippedTranscriptRecords(
+      canResume ? resume.skippedRecords : [],
+      readResult.skippedRecords
+    )
     throwIfAiVaultScanCancelled(args.signal)
-    const session = await displayState.finalize(args.platform, { signal: args.signal })
+    let session = await displayState.finalize(args.platform, { signal: args.signal })
+    if (session?.conversationContent === 'empty' && skippedRecords.length > 0) {
+      session = { ...session, conversationContent: 'unknown' }
+    }
     const consumerSession = args.sessionForConsumers
       ? await waitForAiVaultScan(args.sessionForConsumers(session), args.signal)
       : session
@@ -182,11 +185,7 @@ export async function readResumableTranscript(
         mtimeMs: file.mtimeMs,
         sizeBytes: file.sizeBytes,
         channel,
-        // Retain earlier skips only for append reads; replacements revisit those records.
-        skippedRecords: mergeSkippedTranscriptRecords(
-          canResume ? resume.skippedRecords : [],
-          readResult.skippedRecords
-        ),
+        skippedRecords,
         prefixHash: readResult.prefixHash ?? null
       }
     }
@@ -233,7 +232,7 @@ export async function readResumableTranscript(
 /** Rewritten document formats always publish a whole-file replacement with no resume cursor. */
 export async function readWholeTranscript(
   args: TranscriptSessionEnrichment & {
-    candidate: SessionFileCandidate
+    candidate: scannerTypes.SessionFileCandidate
     platform: NodeJS.Platform
     stats?: TranscriptReadStats
     signal?: AbortSignal
@@ -268,7 +267,7 @@ export async function readWholeTranscript(
     throwIfAiVaultScanCancelled(args.signal)
     channel.finishRead({
       session: consumerSession,
-      byteOffset: fileVersionStamp(file) ?? 0,
+      byteOffset: scannerTypes.fileVersionStamp(file) ?? 0,
       incomplete: false
     })
     return session
