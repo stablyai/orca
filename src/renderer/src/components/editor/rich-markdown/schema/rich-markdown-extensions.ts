@@ -17,7 +17,7 @@ import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
-import { createRichMarkdownInlineMathExtension } from './rich-markdown-inline-math'
+import { RichMarkdownInlineMath } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
@@ -269,7 +269,7 @@ export function createRichMarkdownExtensions({
     TableRow,
     TableHeader,
     TableCell,
-    createRichMarkdownInlineMathExtension(),
+    RichMarkdownInlineMath,
     BlockMath.extend({
       markdownTokenizer:
         BlockMath.config.markdownTokenizer &&

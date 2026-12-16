@@ -1,3 +1,4 @@
+import type { MarkdownToken } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
 import {
   MARKDOWN_MATH_KATEX_SETTINGS,
@@ -6,74 +7,45 @@ import {
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
 } from '../../../../../../shared/markdown/markdown-math-rules'
-import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 
-export function findRichMarkdownInlineMathStart(src: string): number {
-  if (!src.includes('$')) {
-    return -1
-  }
-  let i = 0
-  while (i < src.length) {
-    if (src[i] === '\\') {
-      i += 2
-      continue
-    }
-    if (src[i] !== '$') {
-      i++
-      continue
-    }
-    if (src[i + 1] !== '$') {
-      return i
-    }
-    while (src[i] === '$') {
-      i++
-    }
-  }
-  return -1
-}
-
-export function tokenizeRichMarkdownInlineMath(src: string) {
-  if (src[0] !== '$' || src[1] === '$' || rejectsSingleDollarOpen(src[1])) {
+/** Chat's single-dollar rule for Marked, so prices and shell variables stay text. */
+export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly MarkdownToken[]) {
+  const previous = tokens.at(-1)
+  if (
+    src[0] !== '$' ||
+    src[1] === '$' ||
+    rejectsSingleDollarOpen(src[1]) ||
+    // The tail of a `$` run never opens; an escaped `\$` is not part of a run.
+    (previous?.type !== 'escape' && previous?.raw?.endsWith('$'))
+  ) {
     return undefined
   }
   const isPriceProse = dollarAmountWordScanner()
   let escaped = false
-  for (let i = 1; i < src.length; i++) {
-    const ch = src[i]
-    if (!escaped && ch === '`') {
+  for (let end = 1; end < src.length; end++) {
+    const char = src[end]
+    if (char === '$' && !escaped) {
+      const latex = src.slice(1, end)
+      return rejectsSingleDollarClose(src[end - 1], src[end + 1]) || isDollarAmount(latex)
+        ? undefined
+        : // Untrimmed: the rule leaves no edge whitespace, and trimming is what glued `cost $300`.
+          { type: 'inlineMath', raw: src.slice(0, end + 1), latex }
+    }
+    if (char === '`' || isPriceProse(char)) {
       return undefined
     }
-    if (!escaped && ch === '$') {
-      if (src[i + 1] === '$') {
-        return undefined
-      }
-      const body = src.slice(1, i)
-      if (
-        body.length === 0 ||
-        rejectsSingleDollarClose(src[i - 1], src[i + 1]) ||
-        isDollarAmount(body)
-      ) {
-        return undefined
-      }
-      return { type: 'inlineMath', raw: src.slice(0, i + 1), latex: body.trim() }
-    }
-    if (isPriceProse(ch)) {
-      return undefined
-    }
-    escaped = !escaped && ch === '\\'
+    escaped = !escaped && char === '\\'
   }
   return undefined
 }
 
-export function createRichMarkdownInlineMathExtension() {
-  return InlineMath.extend({
-    markdownTokenizer: {
-      name: 'inlineMath',
-      level: 'inline',
-      start: registerMarkdownLookbehindTokenizerStart('$', findRichMarkdownInlineMathStart, 1),
-      tokenize: tokenizeRichMarkdownInlineMath
-    }
-  }).configure({
-    katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, throwOnError: false }
-  })
-}
+export const RichMarkdownInlineMath = InlineMath.extend({
+  markdownTokenizer: {
+    name: 'inlineMath',
+    level: 'inline',
+    start: (src: string) => src.indexOf('$'),
+    tokenize: tokenizeRichMarkdownInlineMath
+  }
+}).configure({
+  katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, throwOnError: false }
+})
