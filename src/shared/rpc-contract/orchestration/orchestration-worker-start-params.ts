@@ -37,6 +37,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       agent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      /** The saved Claude account the worker's chat runs on, ahead of a bot's pin and the host
+       *  selection. Clients gate on agent.launch.claude-account.v1; older hosts strip it. */
+      account: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),

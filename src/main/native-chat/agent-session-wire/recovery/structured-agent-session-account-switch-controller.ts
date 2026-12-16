@@ -10,12 +10,13 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
-import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
+import { sameAccountHome, sameLaunchHome } from './structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { isPinnedClaudeChat } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
   createAccountSwitchVerdicts,
@@ -97,6 +98,8 @@ export function createAccountSwitchController(
         !verdicts.cancelling(id, cut) &&
         (acquireCommit?.provider !== record.provider || !acquireCommit.signal?.aborted) &&
         live !== null &&
+        // A bot pinned to its own account while this switch ran: its chat no longer moves the host.
+        !isPinnedClaudeChat(live) &&
         live.provider === record.provider &&
         live.location.executionHostId === record.location.executionHostId &&
         live.location.workspaceId === record.location.workspaceId &&
@@ -104,13 +107,7 @@ export function createAccountSwitchController(
         live.lease?.runtimeFence === record.lease?.runtimeFence &&
         live.launchedAccount?.fence === record.launchedAccount?.fence &&
         live.launchedAccount?.accountId === record.launchedAccount?.accountId &&
-        (live.launchedAccount?.accountHome === record.launchedAccount?.accountHome ||
-          (live.launchedAccount?.accountHome !== undefined &&
-            record.launchedAccount?.accountHome !== undefined &&
-            sameAccountHome(
-              live.launchedAccount.accountHome,
-              record.launchedAccount.accountHome
-            ))) &&
+        sameLaunchHome(live.launchedAccount?.accountHome, record.launchedAccount?.accountHome) &&
         sameAccountHome(live.accountHome, record.accountHome) &&
         live.launchDirectory === record.launchDirectory &&
         isDeepStrictEqual(live.providerHandleChain, record.providerHandleChain) &&

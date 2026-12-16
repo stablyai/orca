@@ -1,10 +1,10 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { decideAgentLaunchIntentMode } from './agent-launch-intent-mode'
+import { structuredSessionCreateIdentity } from './agent-launch-claude-account'
 /** Structured launches create the workspace without an agent, then ask its host for chat support.
  * The host needs the created workspace to answer; a definitive refusal starts a terminal agent. */
 
 import { assertAgentPromptRequestActive } from '../runtime/terminal/input/agent-prompt-signals'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import {
   type AgentLaunchResult,
   withoutReservedAgentCreateFields,
@@ -274,14 +274,12 @@ async function createSurface(
 ): Promise<CreatedSurface> {
   const { intent, surfaces } = execution
   if (settled.mode === 'structured') {
-    const reservedTabId = intent.paneKey ? parsePaneKey(intent.paneKey)?.tabId : undefined
     const session = await surfaces.createStructuredSession({
       worktreeId: workspace.worktreeId,
       agent: intent.agent,
       ...(intent.sessionOptions ? { options: intent.sessionOptions } : {}),
       ...(intent.chatOptions ? { chatOptions: intent.chatOptions } : {}),
-      ...(intent.sessionId ? { sessionId: intent.sessionId } : {}),
-      ...(reservedTabId ? { tabId: reservedTabId } : {}),
+      ...structuredSessionCreateIdentity(intent),
       ...launchPromptCreateInputs(intent, execution.signal)
     })
     return {

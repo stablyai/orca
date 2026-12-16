@@ -22,6 +22,7 @@ import {
 } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/model-launch/opencode-model-startup-plan'
+import { assertClaudeLaunchAccountAdmissible } from './agent-launch-claude-account'
 
 /** Inject creation so orchestration can add subscriptions without duplicating launch sequencing. */
 export type AgentLaunchSurfaceFactory = {
@@ -36,6 +37,8 @@ export type AgentLaunchSurfaceFactory = {
     tabId?: string
     /** Keep chat idle until the caller submits its first message. */
     withoutPrompt?: true
+    /** Bind the new chat to this saved Claude account before it first launches. */
+    claudeAccountId?: string
     firstMessage?: StructuredAgentSessionFirstMessage
     signal?: AbortSignal
   }): Promise<AgentLaunchStructuredSurface>
@@ -159,6 +162,7 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  assertClaudeLaunchAccountAdmissible(intent, mode)
   if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&

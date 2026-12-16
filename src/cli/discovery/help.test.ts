@@ -52,6 +52,17 @@ describe('formatCommandHelp', () => {
     expect(bareFlags).toEqual([])
   })
 
+  // worker-start still prints other bare flags, so it stays out of the table above.
+  it('documents --account on orchestration worker-start', () => {
+    const spec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'worker-start'])
+    expect(spec).toBeDefined()
+    const lines = formatCommandHelp(spec!)
+      .split('\n')
+      .map((line) => line.trim())
+    expect(lines).not.toContain('--account')
+    expect(lines.some((line) => /^--account <\S+> \S/.test(line))).toBe(true)
+  })
+
   it('describes --force on every command that accepts it', () => {
     const bareForce = COMMAND_SPECS.filter((spec) => spec.allowedFlags.includes('force'))
       .filter((spec) =>
