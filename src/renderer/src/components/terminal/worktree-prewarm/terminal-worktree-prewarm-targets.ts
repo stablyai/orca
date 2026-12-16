@@ -56,18 +56,31 @@ export function scheduleTerminalPrewarm(
   let cancel: (() => void) | null
   const warm = (): void => {
     // Keep the registration callback through scrollback hydration, bounded even if no manager mounts.
-    const timer = setTimeout(() => {
-      cancel = null
-      finish()
-    }, BACKGROUND_WORKTREE_MEASURE_WINDOW_MS)
-    const stopWaiting = (): void => clearTimeout(timer)
-    cancel = stopWaiting
+    let cancelIdle: (() => void) | undefined
+    const complete = (): void => {
+      if (cancel) {
+        cancel()
+        cancel = null
+        finish()
+      }
+    }
+    const timer = setTimeout(complete, BACKGROUND_WORKTREE_MEASURE_WINDOW_MS)
+    cancel = () => {
+      clearTimeout(timer)
+      cancelIdle?.()
+    }
     measure({
-      onFocusedReady() {
-        if (cancel === stopWaiting) {
-          stopWaiting()
-          cancel = scheduleTerminalPrewarmStage(finish)
+      onFocusedReady(stillReady) {
+        if (!cancel) {
+          return
         }
+        cancelIdle?.()
+        cancelIdle = scheduleTerminalPrewarmStage(() => {
+          // A later sibling can start a lazy attach after a DOM-only focus was ready.
+          if (stillReady()) {
+            complete()
+          }
+        })
       }
     })
   }

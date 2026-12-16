@@ -2,7 +2,10 @@ import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/ter
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 
 /** Each stage is its own task so a slow pointer sweep never stacks mount, style/layout and WebGL into one long frame. */
-export type TerminalPrewarmStage = 'mount' | 'layout' | { onFocusedReady: () => void }
+export type TerminalPrewarmStage =
+  | 'mount'
+  | 'layout'
+  | { onFocusedReady: (stillReady: () => boolean) => void }
 
 /** Hover warms the row under the pointer; neighbor keeps the workspaces one keyboard step away warm. */
 export type TerminalPrewarmClient = 'hover' | 'neighbor'

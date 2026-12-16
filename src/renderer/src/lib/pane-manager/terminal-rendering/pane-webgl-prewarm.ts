@@ -12,6 +12,7 @@ import {
   releasePendingWebglPrewarm,
   reserveHiddenWebglPrewarm,
   type PrewarmCandidate,
+  type PrewarmFocus,
   type PrewarmManager
 } from './terminal-webgl-hidden-retention'
 
@@ -38,7 +39,7 @@ function tryPrewarm(pane: ManagedPaneInternal, transferSlot?: () => boolean): bo
 function prewarmHiddenPaneRendering(
   managers: PrewarmManager[],
   lease: symbol,
-  focusedPending: boolean
+  focus: PrewarmFocus
 ): boolean {
   let pending = false
   const active: PrewarmCandidate[] = []
@@ -67,19 +68,23 @@ function prewarmHiddenPaneRendering(
     })
   }
   const candidates = [...active, ...siblings]
-  reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focusedPending, managers)
+  reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focus, managers)
   return pending || candidates.some(({ pane }) => isPaneAwaitingWebglAddon(pane))
 }
 
 // Collect all group effects in this commit before spending the worktree's spare slots.
 export function createWorktreePanePrewarm(
   focusedTabId: string | null,
-  onFocusedReady?: () => void
+  onFocusedReady?: (stillReady: () => boolean) => void
 ): SchedulePanePrewarm {
   const managers = new Map<string, PrewarmManager>()
   const lease = Symbol()
   let scheduled = false
-  let unsubscribe: (() => void) | undefined
+  let cancelAddonWait: (() => void) | undefined
+  const getFocus = (): PrewarmFocus =>
+    focusedTabId === null ? null : (managers.get(focusedTabId) ?? 'pending')
+  const isReady = (): boolean =>
+    !scheduled && !cancelAddonWait && managers.size > 0 && getFocus() !== 'pending'
   const flush = (): void => {
     scheduled = false
     if (!managers.size) {
@@ -93,14 +98,13 @@ export function createWorktreePanePrewarm(
         ordered.push(manager)
       }
     }
-    const focusedPending = focusedTabId !== null && !managers.has(focusedTabId)
-    if (prewarmHiddenPaneRendering(ordered, lease, focusedPending)) {
-      unsubscribe ??= subscribeTerminalWebglAddonSettled(() => {
-        unsubscribe = undefined
+    if (prewarmHiddenPaneRendering(ordered, lease, getFocus())) {
+      cancelAddonWait ??= subscribeTerminalWebglAddonSettled(() => {
+        cancelAddonWait = undefined
         flush()
       })
-    } else if (!focusedPending) {
-      onFocusedReady?.()
+    } else if (isReady()) {
+      onFocusedReady?.(isReady)
     }
   }
   return (tabId, manager) => {
@@ -113,8 +117,8 @@ export function createWorktreePanePrewarm(
       managers.delete(tabId)
       if (managers.size === 0) {
         releasePendingWebglPrewarm(lease)
-        unsubscribe?.()
-        unsubscribe = undefined
+        cancelAddonWait?.()
+        cancelAddonWait = undefined
       }
     }
   }

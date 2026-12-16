@@ -56,6 +56,7 @@ function liveSubset(
   }
 }
 
+export type PrewarmFocus = PrewarmManager | 'pending' | null
 export type PrewarmCandidate = { owner: PrewarmManager; pane: ManagedPaneInternal }
 
 // A late focused manager needs a slot even if another worktree warms in the meantime.
@@ -69,33 +70,40 @@ export function reserveHiddenWebglPrewarm(
   candidates: PrewarmCandidate[],
   tryAttach: (pane: ManagedPaneInternal, transferSlot?: () => boolean) => boolean,
   lease: symbol,
-  focusedPending: boolean,
+  focus: PrewarmFocus,
   orderedManagers: PrewarmManager[]
 ): void {
   let spare =
     maxRetainedHiddenWebglContexts('tab') -
     retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
-  const lateFocus = !focusedPending && pendingFocus.delete(lease) ? orderedManagers[0] : undefined
-  if (focusedPending && spare > pendingFocus.size) {
+  if (focus !== 'pending') {
+    pendingFocus.delete(lease)
+  } else if (spare > pendingFocus.size) {
     pendingFocus.add(lease)
   }
-  // A real hide can spend the reserved slot. Only trade a sibling from this prewarm.
-  const transferSlot = (): boolean =>
-    reclaimRetentionTier(retainedEntries, 1, createFrameStateReader(), {
+  // A hover restart can lose the reservation but still owns its speculative siblings.
+  const transferSlot = (): boolean => {
+    const remaining = reclaimRetentionTier(retainedEntries, 1, createFrameStateReader(), {
       speculative: true,
       speculativeOwners: new Set(orderedManagers.slice(1))
-    }) === 0
+    })
+    if (remaining === 0) {
+      spare += 1
+      return true
+    }
+    return false
+  }
 
   for (const { owner, pane } of candidates) {
     const full = spare <= pendingFocus.size
-    if (full && (owner !== lateFocus || pane.id !== owner.getActivePane()?.id)) {
+    if (
+      full &&
+      (owner !== focus || orderedManagers.length < 2 || pane.id !== owner.getActivePane()?.id)
+    ) {
       break
     }
     if (tryAttach(pane, full ? transferSlot : undefined)) {
       recordPrewarmedPane(owner, pane)
-      if (full) {
-        break
-      }
       spare -= 1
     }
   }
