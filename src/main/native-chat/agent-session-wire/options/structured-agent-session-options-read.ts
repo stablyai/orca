@@ -1,5 +1,5 @@
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
-import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import { structuredAgentSessionAccountCapabilities } from '../providers/structured-agent-session-hook-review'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
 import { withinAgentModelCatalogRead } from '../../agent-model-catalog/agent-model-catalog-operation'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
@@ -263,7 +263,7 @@ export async function readStructuredAgentSessionOptions(
         : capabilities?.fork === 'tip'
           ? (live?.forkSupport ?? readAcpForkSupport(agent))
           : 'unsupported',
-    ...(supportsSessionAccountUsage(record) ? { accountUsage: true as const } : {}),
+    ...structuredAgentSessionAccountCapabilities(record, agents),
     ...(live?.effortFixed
       ? {
           models: options.models.map(({ effortsKnown: _unknown, ...row }) => ({

@@ -600,6 +600,7 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
         deps: {
           adapter: {},
           agents: {
+            registration: () => undefined,
             definition: definitionFor,
             capabilities: (agent: string) => definitionFor(agent).capabilities
           },

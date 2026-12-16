@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionHookReview } from './structured-agent-session-hook-review'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
@@ -184,6 +185,7 @@ export type StructuredAgentSessionMcpApps = {
 }
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
+  reviewHooks?: StructuredAgentSessionHookReview
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(
