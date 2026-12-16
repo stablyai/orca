@@ -2307,7 +2307,36 @@
       "slackMirror": {
         "retry": "重試",
         "switch": "將此聊天張貼到 Slack",
-        "delete": "從 Slack 刪除"
+        "delete": "從 Slack 刪除",
+        "channel": "同時張貼到 {{channel}} 討論串",
+        "detailChannel": "你的訊息與 {{bot}} 的回覆。{{channel}} 中的所有人都看得到。工具呼叫與工作者會留在 Orca 中。",
+        "detailExternal": "你的訊息與 {{bot}} 的回覆。{{channel}} 中的所有人都看得到，包括你工作區以外的人。工具呼叫與工作者會留在 Orca 中。",
+        "detailFallback": "以 {{bot}} 的身分並附上你的名字張貼。請在 Slack 中更新，才能以你的名字張貼。",
+        "detailOwnDm": "你的訊息與 {{bot}} 的回覆。只有你看得到此私訊。工具呼叫與工作者會留在 Orca 中。",
+        "detailRemoved": "{{bot}} 已從頻道中移除。",
+        "detailRemovedFrom": "{{bot}} 已從 {{channel}} 中移除。",
+        "detailSomeonesDm": "你的訊息與 {{bot}} 的回覆。此私訊中的對方會看到。工具呼叫與工作者會留在 Orca 中。",
+        "detailTheirDm": "你的訊息與 {{bot}} 的回覆。{{name}} 會在自己的私訊中看到。工具呼叫與工作者會留在 Orca 中。",
+        "detailThread": "你的訊息與 {{bot}} 的回覆。頻道中的所有人都看得到。工具呼叫與工作者會留在 Orca 中。",
+        "detailUnavailable": "此 Slack 討論串已被刪除，或其頻道已封存。",
+        "failed": "未張貼到 Slack",
+        "failedEmpty": "未張貼到 Slack · 沒有可張貼的內容",
+        "failedFile": "未張貼到 Slack · 檔案過大",
+        "failedTooLong": "未張貼到 Slack · 訊息過長",
+        "headingChannel": "{{channel}} 中的 Slack 討論串",
+        "headingDm": "Slack 私訊",
+        "headingThread": "Slack 討論串",
+        "off": "僅限 Orca",
+        "offNotInChannel": "僅限 Orca · 不在頻道中",
+        "offUnavailable": "僅限 Orca · 討論串無法使用",
+        "ownDm": "同時張貼到你與 {{bot}} 的私訊",
+        "posting": "正在張貼到 Slack…",
+        "shortChannel": "{{channel}} 討論串",
+        "shortDm": "Slack 私訊",
+        "shortThread": "Slack 討論串",
+        "someonesDm": "同時張貼到與 {{bot}} 的私訊",
+        "theirDm": "同時張貼到 {{name}} 與 {{bot}} 的私訊",
+        "thread": "同時張貼到 Slack 討論串"
       },
       "dismissDeliveryNotice": "關閉",
       "slashCommandDescriptions": {
@@ -5057,7 +5086,26 @@
         "yesterday": "昨天",
         "undoAction": "復原",
         "nothingToUndo": "沒有可復原的內容：這幾行的內容後來又變更了。",
-        "empty": "還沒有更改。"
+        "empty": "還沒有更改。",
+        "aChat": "一則聊天",
+        "added": "已新增：{{fact}}",
+        "addedMany": "已新增 {{count}} 行",
+        "bot": "忘記 · 來自 {{chat}}",
+        "changedMany": "已變更 {{count}} 行",
+        "chat": "聊天「{{title}}」",
+        "chatFrom": "{{chat}} · 來自 {{source}}",
+        "edited": "已編輯：{{fact}}",
+        "forgot": "已忘記：{{fact}}",
+        "forgotMany": "已忘記 {{count}} 行",
+        "kept": "Orca · {{chat}} 已覆寫",
+        "keptMany": "保留了其他聊天覆寫的 {{count}} 行",
+        "keptOne": "保留了另一個聊天覆寫的一行",
+        "owner": "你，在設定中",
+        "secret": "{{author}} · 無法復原：其中包含機密",
+        "tidied_other": "已整理 {{count}} 行",
+        "tidied_one": "已整理 {{count}} 行",
+        "tidyUp": "整理 · 復原會還原它對 MEMORY.md 的所有變更",
+        "undo": "復原"
       },
       "githubStatus": {
         "notInstalled": "未安裝 Orca",
@@ -7438,7 +7486,11 @@
       "membersHere_one": "{{names}} 在這裡。",
       "stoppedBeforeReply": "回覆前已停止",
       "noReply": "已結束，未回覆",
-      "continuedInNextMessage": "已在你的下一則訊息中繼續"
+      "continuedInNextMessage": "已在你的下一則訊息中繼續",
+      "allBotsCount": "所有機器人 · {{count}}",
+      "correctMention": "更正提及對象",
+      "mentionedCount": "已提及 {{count}} 個",
+      "unavailableBot": "無法使用的機器人"
     },
     "templates": {
       "title": "機器人範本",
@@ -7979,7 +8031,8 @@
         "needsYou": "只看需要你",
         "label": "篩選項目",
         "clear": "清除篩選",
-        "clearAll": "清除篩選"
+        "clearAll": "清除篩選",
+        "owner": "擁有者"
       },
       "tab": "項目",
       "field": {
@@ -8024,7 +8077,9 @@
         "startedAfterActor": "啟動了：",
         "answeredSummary": "{{summary}} · {{count}} 個問題",
         "expandAnsweredAsk": "顯示已回答的問題：{{summary}}",
-        "expandPreviousAsk": "顯示先前的問題：{{summary}}"
+        "expandPreviousAsk": "顯示先前的問題：{{summary}}",
+        "anotherAgent": "另一個代理程式",
+        "you": "你"
       },
       "comment": {
         "offline": "{{host}} 已離線。你的留言會保留，恢復連線後即可再次留言。",
@@ -8145,7 +8200,11 @@
         "until": "已推遲到 {{when}}",
         "pickTitle": "推遲到",
         "pickDay": "要推遲到哪一天？",
-        "pickHour": "要在幾點？"
+        "pickHour": "要在幾點？",
+        "later": "今天稍後",
+        "monday": "週一",
+        "week": "一週後",
+        "inHours": "{{count}} 小時後"
       },
       "readFailedTitle": "無法載入項目",
       "readFailedClosedPage": "無法讀取更多已關閉的項目。",
