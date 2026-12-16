@@ -194,7 +194,7 @@ function transcriptTurnState(
 
 /** One entry per transcript message, its tool calls folded in, so `limit` messages are at most
  *  `limit` entries. */
-function transcriptEntries(messages: readonly NativeChatMessage[]): AgentReadEntry[] {
+export function transcriptEntries(messages: readonly NativeChatMessage[]): AgentReadEntry[] {
   const entries: AgentReadEntry[] = []
   for (const message of messages) {
     if (message.role === 'reasoning' || message.role === 'tool') {
@@ -215,6 +215,12 @@ function transcriptEntries(messages: readonly NativeChatMessage[]): AgentReadEnt
         kind: 'message',
         role: message.role,
         text,
+        ...(message.id.length > 0 ? { id: message.id } : {}),
+        ...(typeof message.timestamp === 'number' && Number.isFinite(message.timestamp)
+          ? { createdAt: message.timestamp }
+          : {}),
+        authorType:
+          message.role === 'assistant' ? 'bot' : message.role === 'system' ? 'system' : 'human',
         ...(tools.length > 0 ? { tools } : {})
       })
     }
