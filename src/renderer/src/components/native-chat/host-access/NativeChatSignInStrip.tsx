@@ -5,7 +5,10 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AntigravityChatSignInView } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import {
+  readAntigravityChatSignInSnapshot,
+  type AntigravityChatSignInView
+} from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import {
   antigravityChatSignInPrompt,
@@ -44,10 +47,17 @@ const dismissalListeners = new Set<() => void>()
 const hostDismissKey = (host: RuntimeClientTarget): string =>
   host.kind === 'local' ? '' : host.environmentId
 
+const hostSignInRevision = (host: RuntimeClientTarget): number => {
+  const snapshot = readAntigravityChatSignInSnapshot(host)
+  return snapshot.kind === 'known' ? snapshot.state.revision : -1
+}
+
 const promptDismissSignature = (
+  host: RuntimeClientTarget,
   prompt: AntigravityChatSignInPrompt,
   view: AntigravityChatSignInView
-): string => `${prompt}|${view.error ?? ''}|${view.flow?.flowId ?? ''}|${view.flow?.phase ?? ''}`
+): string =>
+  `${hostSignInRevision(host)}|${prompt}|${view.error ?? ''}|${view.flow?.error ?? ''}|${view.flow?.flowId ?? ''}|${view.flow?.phase ?? ''}`
 
 function emitDismissalChange(): void {
   dismissalListeners.forEach((listener) => listener())
@@ -67,7 +77,7 @@ function clearDismissedForHost(key: string): void {
 /** Hides the advisory composer strip on `state.host` until the sign-in state changes or a flow starts. */
 export function dismissAntigravityChatSignInStrip(state: NativeChatSignInStripState): void {
   const key = hostDismissKey(state.host)
-  const signature = promptDismissSignature(state.prompt, state.view)
+  const signature = promptDismissSignature(state.host, state.prompt, state.view)
   if (dismissedByHost.get(key) === signature) {
     return
   }
@@ -89,19 +99,19 @@ export function useAntigravityChatSignInStrip(
   const dismissedSignature = useSyncExternalStore(subscribeDismissals, () =>
     key === null ? null : (dismissedByHost.get(key) ?? null)
   )
+  const prompt = host ? antigravityChatSignInPrompt(view, { sessionActive }) : null
   useEffect(() => {
-    if (key !== null && view.auth === 'signedIn') {
+    if (key !== null && (view.auth === 'signedIn' || prompt === 'signingIn')) {
       clearDismissedForHost(key)
     }
-  }, [key, view.auth])
-  const prompt = host ? antigravityChatSignInPrompt(view, { sessionActive }) : null
+  }, [key, view.auth, prompt])
   if (!host || prompt === null) {
     return null
   }
   if (
     options?.dismissible &&
     prompt !== 'signingIn' &&
-    dismissedSignature === promptDismissSignature(prompt, view)
+    dismissedSignature === promptDismissSignature(host, prompt, view)
   ) {
     return null
   }
