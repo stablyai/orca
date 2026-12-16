@@ -29,6 +29,7 @@ async function readRecord(voltaHome: string, name: string) {
 }
 
 // The package's own file: a CLI that overwrites itself leaves Volta's record at the old version.
+// npm and Yarn share this layout (no `lib` on Windows), and Volta refuses pnpm globals.
 async function packageVersion(folder: string, pkg: string): Promise<string | null> {
   for (const parent of [join(folder, 'lib'), folder]) {
     const text = await readFile(join(parent, 'node_modules', pkg, 'package.json'), 'utf8').catch(
