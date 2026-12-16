@@ -8,10 +8,20 @@ function supportsDockBadge(): boolean {
   return process.platform === 'darwin' || process.platform === 'linux'
 }
 
+/** macOS Dock badge text. Empty clears it; above 99 the icon shows 99+. */
+export function formatUnreadDockBadgeLabel(count: number): string {
+  if (count <= 0) {
+    return ''
+  }
+  if (count > 99) {
+    return '99+'
+  }
+  return String(count)
+}
+
 function applyDockBadge(): void {
   if (process.platform === 'darwin') {
-    const label = unreadCount === 0 ? '' : unreadCount > 99 ? '99+' : String(unreadCount)
-    app.dock?.setBadge(label)
+    app.dock?.setBadge(formatUnreadDockBadgeLabel(unreadCount))
     return
   }
   if (process.platform === 'linux') {
