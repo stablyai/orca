@@ -9,9 +9,7 @@ import {
   validateDshProfileName,
   type DshProfileAndPatchesProblem
 } from '../../../../../shared/agent-launch/choices/dsh-profile-patch-args'
-import type { AgentChoicePatch } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
-import type { AgentLaunchSettingsMutation } from '../../../../../shared/agent-launch/choices/agent-launch-settings'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
@@ -19,103 +17,9 @@ import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 
 export type DshProfilePatchEditorProps = {
   argsText: string
+  shell?: AgentStartupShell
   disabled?: boolean
   onApplyArgs: (transform: (latestArgs: string) => string) => void | Promise<void>
-}
-
-function currentPlatform(): NodeJS.Platform | undefined {
-  return typeof window !== 'undefined' ? window.api?.platform?.get().platform : undefined
-}
-
-/** Serializes DSH argument saves so an overlay click after a raw Arguments edit merges only onto succeeded writes. */
-export function useLatestDshArgsWriter(): {
-  choiceSave: (
-    agent: TuiAgent,
-    mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>
-  ) => (patch: AgentChoicePatch | undefined, userArgs: string) => Promise<void>
-  bindRow: (
-    agent: string,
-    visible: boolean,
-    renderedArgs: string,
-    persist: (value: string) => void | Promise<void>
-  ) => {
-    onSaveArgs: (value: string) => Promise<void>
-    launchOverlayEditor: React.ReactNode
-  }
-} {
-  const tailRef = useRef<Promise<void>>(Promise.resolve())
-  const inFlightRef = useRef(0)
-  const committedValueRef = useRef<string | null>(null)
-
-  const enqueueDsh = (
-    fallbackArgs: string | null,
-    compute: (latest: string) => string,
-    persist: (value: string) => void | Promise<void>
-  ): Promise<void> => {
-    inFlightRef.current += 1
-    const run = async (): Promise<void> => {
-      const base = committedValueRef.current ?? fallbackArgs ?? ''
-      const nextValue = compute(base)
-      try {
-        await persist(nextValue)
-        committedValueRef.current = nextValue
-      } finally {
-        inFlightRef.current -= 1
-        if (inFlightRef.current === 0) {
-          committedValueRef.current = null
-        }
-      }
-    }
-    const queued = tailRef.current.catch(() => undefined).then(run)
-    tailRef.current = queued.catch(() => undefined)
-    return queued
-  }
-
-  const trackSave = async (
-    agent: string,
-    value: string,
-    persist: (value: string) => void | Promise<void>
-  ): Promise<void> => {
-    if (agent === 'dsh') {
-      await enqueueDsh(null, () => value, persist)
-      return
-    }
-    await persist(value)
-  }
-
-  const choiceSave =
-    (agent: TuiAgent, mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>) =>
-    (patch: AgentChoicePatch | undefined, userArgs: string): Promise<void> =>
-      trackSave(agent, userArgs, (value) =>
-        mutate({ type: 'launch-choices', agent, patch, userArgs: value })
-      )
-
-  const renderEditor = (
-    agent: string,
-    visible: boolean,
-    renderedArgs: string,
-    persist: (value: string) => void | Promise<void>
-  ): React.ReactNode =>
-    agent === 'dsh' && visible ? (
-      <DshProfilePatchEditor
-        argsText={renderedArgs}
-        onApplyArgs={(transform) => enqueueDsh(renderedArgs, transform, persist)}
-      />
-    ) : undefined
-
-  const bindRow = (
-    agent: string,
-    visible: boolean,
-    renderedArgs: string,
-    persist: (value: string) => void | Promise<void>
-  ): {
-    onSaveArgs: (value: string) => Promise<void>
-    launchOverlayEditor: React.ReactNode
-  } => ({
-    onSaveArgs: (value: string) => trackSave(agent, value, persist),
-    launchOverlayEditor: renderEditor(agent, visible, renderedArgs, persist)
-  })
-  return { choiceSave, bindRow }
 }
 
 function problemMessage(
@@ -149,16 +53,25 @@ function problemMessage(
       'Arguments contain --profile without a profile name.'
     )
   }
+  if (problem === 'unclosedQuote') {
+    return t(
+      'settings.agents.dshUnclosedQuote',
+      'Close the quote in Arguments before editing profile or patch overlays.'
+    )
+  }
   return t('settings.agents.dshMissingPatchValue', 'Arguments contain --patch without a file path.')
 }
 
 export function DshProfilePatchEditor({
   argsText,
+  shell = 'posix',
   disabled = false,
   onApplyArgs
 }: DshProfilePatchEditorProps): React.JSX.Element {
   const t = useTranslate()
-  const parsed = readDshProfileAndPatches(argsText)
+  const parsed = readDshProfileAndPatches(argsText, shell)
+  const unparseable = parsed.problem === 'unclosedQuote'
+  const controlsDisabled = disabled || unparseable
   const [profileDraft, setProfileDraft] = useState<string | null>(null)
   const [patchDraft, setPatchDraft] = useState('')
   const discardedProfileRef = useRef(false)
@@ -174,62 +87,57 @@ export function DshProfilePatchEditor({
       discardedProfileRef.current = false
       return
     }
-    if (disabled || pending || profileDraft === null) {
+    if (controlsDisabled || pending || profileDraft === null) {
       return
     }
     const trimmed = profileDraft.trim()
     if (validateDshProfileName(trimmed) !== null) {
       return
     }
-    const normalized = trimmed === DSH_DEFAULT_ACP_PROFILE ? '' : trimmed
-    if (normalized === parsed.profile && !parsed.problem) {
+    if (trimmed === parsed.profile && !parsed.problem) {
       setProfileDraft(null)
       return
     }
-    const platform = currentPlatform()
     write(
-      `profile:${normalized}`,
-      () => onApplyArgs((latest) => setDshProfileArg(latest, normalized, platform)),
+      `profile:${trimmed}`,
+      () => onApplyArgs((latest) => setDshProfileArg(latest, trimmed, shell)),
       () => setProfileDraft(null)
     )
   }
 
   const resetProfile = (): void => {
-    if (disabled || pending) {
+    if (controlsDisabled || pending) {
       return
     }
     discardedProfileRef.current = false
-    const platform = currentPlatform()
     write(
       'profile:',
-      () => onApplyArgs((latest) => setDshProfileArg(latest, '', platform)),
+      () => onApplyArgs((latest) => setDshProfileArg(latest, '', shell)),
       () => setProfileDraft(null)
     )
   }
 
   const addPatch = (): void => {
-    if (disabled || pending) {
+    if (controlsDisabled || pending) {
       return
     }
     const trimmed = patchDraft.trim()
     if (!trimmed) {
       return
     }
-    const platform = currentPlatform()
     write(
       `patch:add:${trimmed}`,
-      () => onApplyArgs((latest) => addDshPatchArg(latest, trimmed, platform)),
+      () => onApplyArgs((latest) => addDshPatchArg(latest, trimmed, shell)),
       () => setPatchDraft('')
     )
   }
 
   const removePatch = (patch: string, occurrence: number): void => {
-    if (disabled || pending) {
+    if (controlsDisabled || pending) {
       return
     }
-    const platform = currentPlatform()
     write(`patch:rm:${occurrence}:${patch}`, () =>
-      onApplyArgs((latest) => removeDshPatchArg(latest, patch, occurrence, platform))
+      onApplyArgs((latest) => removeDshPatchArg(latest, patch, occurrence, shell))
     )
   }
 
@@ -254,7 +162,7 @@ export function DshProfilePatchEditor({
             aria-invalid={Boolean(activeError)}
             aria-describedby={activeError ? profileErrorId : undefined}
             value={displayedProfile}
-            disabled={disabled}
+            disabled={controlsDisabled}
             readOnly={pending}
             onChange={(event) => {
               discardedProfileRef.current = false
@@ -262,7 +170,7 @@ export function DshProfilePatchEditor({
             }}
             onBlur={commitProfile}
             onKeyDown={(event) => {
-              if (disabled || pending) {
+              if (controlsDisabled || pending) {
                 return
               }
               if (event.key === 'Enter') {
@@ -281,7 +189,7 @@ export function DshProfilePatchEditor({
             variant="code"
             className="h-7 flex-1"
           />
-          {(parsed.profile || profileDraft) && !disabled && (
+          {(parsed.profile || profileDraft) && !controlsDisabled && (
             <Button
               type="button"
               variant="ghost-muted"
@@ -317,7 +225,7 @@ export function DshProfilePatchEditor({
                   type="button"
                   variant="ghost-muted-destructive"
                   size="icon-xs"
-                  disabled={disabled || pending}
+                  disabled={controlsDisabled || pending}
                   aria-label={t('settings.agents.dshRemovePatch', 'Remove patch overlay {{path}}', {
                     path: entry.patch
                   })}
@@ -334,11 +242,11 @@ export function DshProfilePatchEditor({
           <Input
             aria-label={t('settings.agents.dshAddPatchInput', 'Add patch overlay file path')}
             value={patchDraft}
-            disabled={disabled}
+            disabled={controlsDisabled}
             readOnly={pending}
             onChange={(event) => setPatchDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (disabled || pending) {
+              if (controlsDisabled || pending) {
                 return
               }
               if (event.key === 'Enter') {
@@ -359,7 +267,7 @@ export function DshProfilePatchEditor({
             type="button"
             variant="outline"
             size="xs"
-            disabled={disabled || pending || !patchDraft.trim()}
+            disabled={controlsDisabled || pending || !patchDraft.trim()}
             onClick={addPatch}
             className="h-7 shrink-0"
           >

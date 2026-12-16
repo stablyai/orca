@@ -1725,6 +1725,7 @@
       "dshMultipleProfiles": "Arguments specify --profile more than once. Saving a profile below keeps one.",
       "dshMissingProfileValue": "Arguments contain --profile without a profile name.",
       "dshMissingPatchValue": "Arguments contain --patch without a file path.",
+      "dshUnclosedQuote": "Close the quote in Arguments before editing profile or patch overlays.",
       "dshProfileLabel": "DSH profile",
       "dshPatchOverlaysLabel": "Patch overlays",
       "dshPatchPlaceholder": "~/.dsh/providers.yml",

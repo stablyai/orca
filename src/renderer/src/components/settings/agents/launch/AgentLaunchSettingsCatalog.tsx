@@ -3,7 +3,7 @@ import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
 
 import { AgentLaunchChoiceEditor } from '@/components/agent/launch-settings/AgentLaunchChoiceEditor'
-import { useLatestDshArgsWriter } from '@/components/agent/launch-settings/DshProfilePatchEditor'
+import { useLatestDshArgsWriter } from '@/components/agent/launch-settings/use-latest-dsh-args-writer'
 import {
   agentChatPermissionModes,
   savedChatPermissionMode
@@ -107,7 +107,7 @@ export function AgentLaunchSettingsCatalog({
   }
 }): React.JSX.Element {
   const t = useTranslate()
-  const dshArgsWriter = useLatestDshArgsWriter()
+  const dshArgsWriter = useLatestDshArgsWriter(detectionTarget, settings, choicesSupported)
   const {
     detectedIds: detected,
     detectionFailed,
@@ -265,6 +265,7 @@ export function AgentLaunchSettingsCatalog({
               <AgentLaunchChoiceEditor
                 permissionControlRef={permissionControlRef}
                 showArguments={isDetected}
+                argsDisabled={agent.id === 'dsh' && dshArgsWriter.busy}
                 catalogTarget={
                   detectionTarget.kind === 'ssh'
                     ? null

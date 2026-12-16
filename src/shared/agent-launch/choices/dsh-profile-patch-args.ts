@@ -1,3 +1,9 @@
+import {
+  quoteStartupArg,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from '../startup/tui-agent-startup-shell'
+
 export const DSH_DEFAULT_ACP_PROFILE = 'acp'
 
 const VALUE_TAKING_NON_OVERLAY_FLAGS = new Set([
@@ -21,55 +27,36 @@ export type DshProfileAndPatchesProblem =
   | 'invalidProfile'
   | 'missingProfileValue'
   | 'missingPatchValue'
+  | 'unclosedQuote'
 
 export type DshProfileAndPatches = {
-  /** Empty string when unset or equal to the default `acp` profile. */
+  /** Explicit `--profile` value, or empty string when unset. */
   profile: string
   patches: string[]
   problem?: DshProfileAndPatchesProblem
 }
 
-type ShellArgSpan = {
+type ArgSpan = {
   value: string
   raw: string
 }
 
-/** Tokenizes shell arguments like `parseShellArgs` while retaining each word's verbatim source slice. */
-function scanShellArgSpans(input: string): ShellArgSpan[] {
-  const spans: ShellArgSpan[] = []
-  let current = ''
-  let inDouble = false
-  let inSingle = false
-  let wordStarted = false
-  let wordStart = -1
-
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i]
-    if (ch === '"' && !inSingle) {
-      wordStart = wordStart === -1 ? i : wordStart
-      wordStarted = wordStarted || inDouble
-      inDouble = !inDouble
-    } else if (ch === "'" && !inDouble) {
-      wordStart = wordStart === -1 ? i : wordStart
-      wordStarted = wordStarted || inSingle
-      inSingle = !inSingle
-    } else if (ch === ' ' && !inDouble && !inSingle) {
-      if (wordStarted) {
-        spans.push({ value: current, raw: input.slice(wordStart, i) })
-        current = ''
-        wordStarted = false
-        wordStart = -1
-      }
-    } else {
-      wordStart = wordStart === -1 ? i : wordStart
-      current += ch
-      wordStarted = true
-    }
+/** Tokenizes arguments with Orca's target-shell startup tokenizer and keeps each token's verbatim source slice. */
+function scanDshArgSpans(
+  input: string,
+  shell: AgentStartupShell
+): { ok: true; spans: ArgSpan[] } | { ok: false } {
+  const tokenized = tokenizeStartupCommand(input, shell)
+  if (!tokenized.ok) {
+    return { ok: false }
   }
-  if (wordStarted) {
-    spans.push({ value: current, raw: input.slice(wordStart) })
+  return {
+    ok: true,
+    spans: tokenized.tokens.map((value, index) => {
+      const span = tokenized.spans[index]!
+      return { value, raw: input.slice(span.start, span.end) }
+    })
   }
-  return spans
 }
 
 export function validateDshProfileName(value: string): DshProfileNameProblem | null {
@@ -86,59 +73,50 @@ export function validateDshProfileName(value: string): DshProfileNameProblem | n
   return null
 }
 
-// Characters that require quoting on POSIX so both Orca's launcher and shell copy treat text literally.
-const POSIX_QUOTE_NEEDED = /[\s"'\\$`!;&|<>()*?[\]{}#~]/
+// Conservative bare-token allowlists; anything outside delegates to Orca's shell-safe `quoteStartupArg`.
+const SAFE_BARE_POSIX_TOKEN = /^[A-Za-z0-9._/@:+=,-]+$/
+const SAFE_BARE_WINDOWS_TOKEN = /^[A-Za-z0-9._/\\:+-]+$/
 
-/** Encodes a token losslessly for `parseShellArgs` and the host shell (preserving POSIX backslashes and mixed quotes). */
-export function quoteDshArgToken(value: string, platform?: NodeJS.Platform): string {
+/** Encodes a literal token safely for both Orca's startup tokenizer and clipboard paste in the target shell. */
+export function quoteDshArgToken(value: string, shell: AgentStartupShell = 'posix'): string {
   if (!value) {
-    return platform === 'win32' ? '""' : "''"
+    return quoteStartupArg(value, shell)
   }
-  if (platform === 'win32') {
-    if (!/[\s"']/.test(value)) {
+  if (shell === 'posix') {
+    const withoutTildePrefix = value.startsWith('~/') ? value.slice(2) : value
+    if (withoutTildePrefix && SAFE_BARE_POSIX_TOKEN.test(withoutTildePrefix)) {
       return value
     }
-    if (!value.includes('"')) {
-      return `"${value}"`
-    }
-    if (!value.includes("'")) {
-      return `'${value}'`
-    }
-    return value
-      .split('"')
-      .map((part) => (part ? `"${part}"` : ''))
-      .join("'\"'")
+    return quoteStartupArg(value, 'posix')
   }
-  // Allow leading `~/` unquoted when no other shell-special character is present.
-  const withoutTildePrefix = value.startsWith('~/') ? value.slice(2) : value
-  if (!POSIX_QUOTE_NEEDED.test(withoutTildePrefix)) {
+  if (SAFE_BARE_WINDOWS_TOKEN.test(value)) {
     return value
   }
-  if (!value.includes("'")) {
-    return `'${value}'`
-  }
-  // Split on `'` and wrap runs in single quotes + literal `'` in double quotes (lossless in POSIX and `parseShellArgs`).
-  return value
-    .split("'")
-    .map((part) => (part ? `'${part}'` : ''))
-    .join(`"'"`)
+  return quoteStartupArg(value, shell)
 }
 
 function encodeFlagAndOperand(
   flag: '--profile' | '--patch',
   operand: string,
-  platform?: NodeJS.Platform
+  shell: AgentStartupShell
 ): string[] {
   // Hyphen-prefixed operands stay in `--flag=value` form so the reader never treats them as a next flag.
   if (operand.startsWith('-')) {
-    return [quoteDshArgToken(`${flag}=${operand}`, platform)]
+    return [quoteDshArgToken(`${flag}=${operand}`, shell)]
   }
-  return [flag, quoteDshArgToken(operand, platform)]
+  return [flag, quoteDshArgToken(operand, shell)]
 }
 
-/** Parses `--profile` and repeatable `--patch` overlays from saved DSH Arguments. */
-export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches {
-  const spans = scanShellArgSpans(argsText)
+/** Parses `--profile` and repeatable `--patch` overlays from saved DSH Arguments using the target host shell. */
+export function readDshProfileAndPatches(
+  argsText: string,
+  shell: AgentStartupShell = 'posix'
+): DshProfileAndPatches {
+  const scanned = scanDshArgSpans(argsText, shell)
+  if (!scanned.ok) {
+    return { profile: '', patches: [], problem: 'unclosedQuote' }
+  }
+  const { spans } = scanned
   let profile: string | undefined
   const patches: string[] = []
   let problem: DshProfileAndPatchesProblem | undefined
@@ -191,26 +169,30 @@ export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches
     patches.push(rawValue)
   }
 
-  const normalizedProfile =
-    profile === undefined || profile === DSH_DEFAULT_ACP_PROFILE ? '' : profile
   return {
-    profile: normalizedProfile,
+    profile: profile ?? '',
     patches,
     ...(problem ? { problem } : {})
   }
 }
 
-/** Rewrites only `--profile` and `--patch` flags in saved Arguments while preserving untouched tokens verbatim. */
+/** Rewrites `--patch` (and optionally `--profile` when provided) while preserving untouched tokens verbatim. */
 export function updateDshProfileAndPatches(
   argsText: string,
   next: {
-    profile: string
+    /** Pass `undefined` on patch-only edits to preserve any existing `--profile` flag verbatim. */
+    profile?: string
     patches: readonly string[]
   },
-  platform?: NodeJS.Platform
+  shell: AgentStartupShell = 'posix'
 ): string {
-  const spans = scanShellArgSpans(argsText)
+  const scanned = scanDshArgSpans(argsText, shell)
+  if (!scanned.ok) {
+    return argsText
+  }
+  const { spans } = scanned
   const keptRaw: string[] = []
+  const existingProfileRaw: string[] = []
   const existingPatchRawByValue = new Map<string, string[][]>()
 
   for (let index = 0; index < spans.length; index += 1) {
@@ -230,11 +212,16 @@ export function updateDshProfileAndPatches(
       continue
     }
     if (rawOption === '--profile') {
+      const consumed: string[] = [span.raw]
       if (separator === -1) {
         const following = spans[index + 1]
         if (following !== undefined && !following.value.startsWith('-')) {
+          consumed.push(following.raw)
           index += 1
         }
+      }
+      if (next.profile === undefined) {
+        existingProfileRaw.push(...consumed)
       }
       continue
     }
@@ -258,10 +245,14 @@ export function updateDshProfileAndPatches(
     keptRaw.push(span.raw)
   }
 
-  const normalizedProfile = next.profile.trim()
   const overlayRaw: string[] = []
-  if (normalizedProfile && normalizedProfile !== DSH_DEFAULT_ACP_PROFILE) {
-    overlayRaw.push(...encodeFlagAndOperand('--profile', normalizedProfile, platform))
+  if (next.profile === undefined) {
+    overlayRaw.push(...existingProfileRaw)
+  } else {
+    const normalizedProfile = next.profile.trim()
+    if (normalizedProfile) {
+      overlayRaw.push(...encodeFlagAndOperand('--profile', normalizedProfile, shell))
+    }
   }
   for (const patch of next.patches) {
     if (!patch.trim()) {
@@ -271,7 +262,7 @@ export function updateDshProfileAndPatches(
     if (reused) {
       overlayRaw.push(...reused)
     } else {
-      overlayRaw.push(...encodeFlagAndOperand('--patch', patch, platform))
+      overlayRaw.push(...encodeFlagAndOperand('--patch', patch, shell))
     }
   }
   return [...overlayRaw, ...keptRaw].join(' ')
@@ -280,23 +271,26 @@ export function updateDshProfileAndPatches(
 export function setDshProfileArg(
   argsText: string,
   profile: string,
-  platform?: NodeJS.Platform
+  shell: AgentStartupShell = 'posix'
 ): string {
-  const current = readDshProfileAndPatches(argsText)
-  return updateDshProfileAndPatches(argsText, { profile, patches: current.patches }, platform)
+  const current = readDshProfileAndPatches(argsText, shell)
+  if (current.problem === 'unclosedQuote') {
+    return argsText
+  }
+  return updateDshProfileAndPatches(argsText, { profile, patches: current.patches }, shell)
 }
 
 export function addDshPatchArg(
   argsText: string,
   patch: string,
-  platform?: NodeJS.Platform
+  shell: AgentStartupShell = 'posix'
 ): string {
-  const current = readDshProfileAndPatches(argsText)
-  if (!patch.trim()) {
+  const current = readDshProfileAndPatches(argsText, shell)
+  if (current.problem === 'unclosedQuote' || !patch.trim()) {
     return argsText
   }
   const patches = current.patches.includes(patch) ? current.patches : [...current.patches, patch]
-  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches }, platform)
+  return updateDshProfileAndPatches(argsText, { patches }, shell)
 }
 
 /** Removes the matching `(targetPatch, occurrence)` in the latest list; returns `argsText` unchanged if absent. */
@@ -304,9 +298,12 @@ export function removeDshPatchArg(
   argsText: string,
   targetPatch: string,
   occurrence = 1,
-  platform?: NodeJS.Platform
+  shell: AgentStartupShell = 'posix'
 ): string {
-  const current = readDshProfileAndPatches(argsText)
+  const current = readDshProfileAndPatches(argsText, shell)
+  if (current.problem === 'unclosedQuote') {
+    return argsText
+  }
   let seen = 0
   const matchIndex = current.patches.findIndex((patch) => {
     if (patch === targetPatch) {
@@ -319,5 +316,5 @@ export function removeDshPatchArg(
     return argsText
   }
   const patches = current.patches.filter((_, index) => index !== matchIndex)
-  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches }, platform)
+  return updateDshProfileAndPatches(argsText, { patches }, shell)
 }
