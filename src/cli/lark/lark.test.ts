@@ -3,11 +3,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BOT_TOOLS_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { LARK_CLI_METHOD_NAMES } from '../../shared/rpc-contract/connectors/lark-cli-params'
+import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { LARK_HANDLERS } from './lark'
 
 describe('LARK_HANDLERS', () => {
   const originalSession = process.env.ORCA_AGENT_SESSION_ID
+  const originalBotToken = process.env[BOT_TOOLS_TOKEN_ENV]
   let tmpDir: string | undefined
 
   afterEach(() => {
@@ -15,6 +19,11 @@ describe('LARK_HANDLERS', () => {
       delete process.env.ORCA_AGENT_SESSION_ID
     } else {
       process.env.ORCA_AGENT_SESSION_ID = originalSession
+    }
+    if (originalBotToken === undefined) {
+      delete process.env[BOT_TOOLS_TOKEN_ENV]
+    } else {
+      process.env[BOT_TOOLS_TOKEN_ENV] = originalBotToken
     }
     if (tmpDir) {
       rmSync(tmpDir, { recursive: true, force: true })
@@ -58,6 +67,16 @@ describe('LARK_HANDLERS', () => {
     const bodyPath = join(tmpDir, 'reply.md')
     writeFileSync(bodyPath, 'Line 1\nLine 2\n', 'utf-8')
     process.env.ORCA_AGENT_SESSION_ID = 'sess-webhook-run'
+    process.env[BOT_TOOLS_TOKEN_ENV] = 'bot-tok-1'
+
+    const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: 'sess-webhook-run' })
+    for (const method of LARK_CLI_METHOD_NAMES) {
+      expect(
+        evidence.envelopeFor(method, { remote: false, mutation: true, requestId: undefined })
+      ).toEqual({
+        orchestrationCompatibilityEvidence: { agentSessionId: 'sess-webhook-run' }
+      })
+    }
 
     const call = vi.fn().mockResolvedValue({
       ok: true,
@@ -86,6 +105,7 @@ describe('LARK_HANDLERS', () => {
       'lark.post',
       expect.objectContaining({
         callerSessionId: 'sess-webhook-run',
+        botToken: 'bot-tok-1',
         target: 'om_msg_100',
         text: 'Line 1\nLine 2\n',
         inThread: true,

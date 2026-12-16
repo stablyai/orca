@@ -197,11 +197,26 @@ export function handleFakeLarkHttp(
     return void res.end(resource.bytes)
   }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
+  if (msgMatch && req.method === 'GET') {
+    const id = decodeURIComponent(msgMatch[1]!)
+    const found = Object.values(app.messages ?? {})
+      .flat()
+      .find((entry) => entry.message_id === id)
+    sendJson(res, 200, { code: 0, data: { items: found ? [found] : [] } })
+    return
+  }
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     if (req.method === 'PATCH' && app.patchError) {
       sendJson(res, app.patchError.httpStatus, {
         code: app.patchError.code,
         msg: app.patchError.msg
+      })
+      return
+    }
+    if (req.method === 'DELETE' && app.deleteError) {
+      sendJson(res, app.deleteError.httpStatus, {
+        code: app.deleteError.code,
+        msg: app.deleteError.msg
       })
       return
     }
@@ -250,12 +265,17 @@ export function handleFakeLarkHttp(
     }
     const url = new URL(req.url ?? '/', state.baseUrl)
     const containerId = url.searchParams.get('container_id') ?? ''
+    const sortType = url.searchParams.get('sort_type') ?? 'ByCreateTimeAsc'
     const pageSize = Number(url.searchParams.get('page_size') ?? '20')
-    const allItems = app.messages?.[containerId] ?? []
-    const items = Number.isFinite(pageSize) && pageSize > 0 ? allItems.slice(0, pageSize) : allItems
+    const baseItems = [...(app.messages?.[containerId] ?? [])]
+    if (sortType === 'ByCreateTimeDesc') {
+      baseItems.reverse()
+    }
+    const items =
+      Number.isFinite(pageSize) && pageSize > 0 ? baseItems.slice(0, pageSize) : baseItems
     sendJson(res, 200, {
       code: 0,
-      data: { items, has_more: items.length < allItems.length }
+      data: { items, has_more: items.length < baseItems.length }
     })
     return
   }

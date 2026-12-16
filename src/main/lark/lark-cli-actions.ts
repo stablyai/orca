@@ -9,7 +9,7 @@ import type {
 } from '../../shared/rpc-contract/connectors/lark-cli-params'
 import { prepareAnswerDelivery } from './lark-cards'
 import { extractReadableLarkMessage, formatLarkCliApiError } from './lark-cli-text'
-import { LarkApiError } from './lark-http-transport'
+import { asLarkRecord, asLarkString, LarkApiError } from './lark-http-transport'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -50,6 +50,7 @@ export async function readLarkCliMessages(
     const page = await ctx.client.listMessages({
       containerId: target,
       containerIdType: containerType,
+      sortType: 'ByCreateTimeDesc',
       pageSize: limit
     })
     const peopleByOpenId = new Map(
@@ -58,7 +59,7 @@ export async function readLarkCliMessages(
         .filter((person) => person.name.trim().length > 0)
         .map((person) => [person.openId, person.name] as const)
     )
-    const messages: LarkCliMessage[] = page.items.map((msg) => {
+    const messages: LarkCliMessage[] = page.items.toReversed().map((msg) => {
       const senderName = msg.senderId ? peopleByOpenId.get(msg.senderId) : undefined
       return {
         messageId: msg.messageId,
@@ -91,9 +92,39 @@ async function resolveThreadRootMessageId(
   const page = await ctx.client.listMessages({
     containerId: threadId,
     containerIdType: 'thread',
+    sortType: 'ByCreateTimeAsc',
     pageSize: 1
   })
   return page.items[0]?.messageId ?? null
+}
+
+export type LarkMessageLocation = {
+  chatId?: string
+  threadId?: string
+  rootId?: string
+}
+
+/** Looks up the chat/thread a message belongs to via GET /open-apis/im/v1/messages/:message_id. */
+export async function fetchLarkMessageLocation(
+  client: LarkRestClient,
+  messageId: string
+): Promise<LarkMessageLocation | null> {
+  try {
+    const raw = await client.authedGet(`/open-apis/im/v1/messages/${encodeURIComponent(messageId)}`)
+    const data = asLarkRecord(raw.data)
+    const items = Array.isArray(data?.items) ? data.items : []
+    const item = asLarkRecord(items[0])
+    if (!item) {
+      return null
+    }
+    return {
+      chatId: asLarkString(item.chat_id),
+      threadId: asLarkString(item.thread_id),
+      rootId: asLarkString(item.root_id)
+    }
+  } catch (error) {
+    throw formatLarkCliApiError(error)
+  }
 }
 
 type PostDestination =
@@ -187,13 +218,27 @@ export async function postLarkCliMessage(
           delivery.summaryCard,
           input.postId ? `${input.postId}:card` : undefined
         )
-        await sendPayload(
-          ctx.client,
-          destination,
-          'file',
-          { file_key: uploaded.fileKey },
-          input.postId ? `${input.postId}:file` : undefined
-        )
+        try {
+          await sendPayload(
+            ctx.client,
+            destination,
+            'file',
+            { file_key: uploaded.fileKey },
+            input.postId ? `${input.postId}:file` : undefined
+          )
+        } catch (fileError) {
+          const formatted = formatLarkCliApiError(fileError)
+          if (sent.messageId) {
+            try {
+              await ctx.client.deleteMessage(sent.messageId)
+            } catch {
+              throw new Error(
+                `Summary card ${sent.messageId} was posted, but attaching reply.md failed (${formatted.message}). Check the chat before retrying.`
+              )
+            }
+          }
+          throw formatted
+        }
       }
     }
 

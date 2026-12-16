@@ -23,6 +23,7 @@ export type FakeLarkAppConfig = {
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
   patchError?: { httpStatus: number; code: number; msg: string }
+  deleteError?: { httpStatus: number; code: number; msg: string }
   sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
   messages?: Record<string, FakeLarkListedMessage[]>

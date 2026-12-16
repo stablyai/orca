@@ -6,9 +6,11 @@ import {
   LarkReadParams
 } from '../../../../../shared/rpc-contract/connectors/lark-cli-params'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { botOfCaller } from '../../../../bots/bot-of-caller'
+import { BOT_TOKEN_ENDED, botOfCaller, botOfToken } from '../../../../bots/bot-of-caller'
+import { sameSession } from '../../../../bots/bot-turn-for'
 import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import {
+  fetchLarkMessageLocation,
   listLarkCliChats,
   postLarkCliMessage,
   reactLarkCliMessage,
@@ -23,6 +25,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 
 type LarkCallerInput = {
   callerSessionId?: string
+  botToken?: string
   botId?: string
   appId?: string
 }
@@ -30,7 +33,7 @@ type LarkCallerInput = {
 type ResolvedLarkCaller = {
   action: LarkCliActionContext
   host: LarkHostService
-  effectiveSessionId?: string
+  verifiedSessionId?: string
 }
 
 async function resolveLarkHost(context: RpcContext): Promise<LarkHostService | null> {
@@ -51,24 +54,39 @@ async function resolveLarkCaller(
   const { runtime, pairedDeviceId } = context
   runtime.bots.assertEnabled()
 
-  // Prefer the transport-verified session over any caller-supplied session id.
+  const tokenCaller = botOfToken(runtime, params.botToken, pairedDeviceId)
+  if (tokenCaller.kind === 'ended') {
+    throw new InvalidArgumentError(BOT_TOKEN_ENDED)
+  }
+  const tokenBot = tokenCaller.kind === 'bot' ? tokenCaller.bot : null
+
+  // Bind session authority strictly to the host-verified orchestrationCaller, never raw request params.
   const verifiedSessionId =
     pairedDeviceId === undefined
       ? sessionCallerOf(context.orchestrationCaller)?.sessionId
       : undefined
-  const effectiveSessionId =
-    verifiedSessionId ?? (pairedDeviceId === undefined ? params.callerSessionId : undefined)
+  if (
+    pairedDeviceId === undefined &&
+    params.callerSessionId !== undefined &&
+    (!verifiedSessionId || !sameSession(params.callerSessionId, verifiedSessionId))
+  ) {
+    throw new InvalidArgumentError('Caller session could not be verified.')
+  }
 
-  if (effectiveSessionId) {
-    if (runtime.lookAround.botOfTidyUp(effectiveSessionId)) {
+  if (verifiedSessionId) {
+    if (runtime.lookAround.botOfTidyUp(verifiedSessionId)) {
       throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
     }
-    if (kind === 'write' && runtime.lookAround.botOfLook(effectiveSessionId)) {
+    if (kind === 'write' && runtime.lookAround.botOfLook(verifiedSessionId)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
   }
 
-  const callerBot = botOfCaller(runtime, effectiveSessionId, pairedDeviceId)
+  const sessionBot = botOfCaller(runtime, verifiedSessionId, pairedDeviceId)
+  if (tokenBot && sessionBot && tokenBot.id !== sessionBot.id) {
+    throw new InvalidArgumentError('A bot can only use its own Feishu / Lark app.')
+  }
+  const callerBot = tokenBot ?? sessionBot
   if (callerBot && params.botId && params.botId !== callerBot.id) {
     throw new InvalidArgumentError('A bot can only use its own Feishu / Lark app.')
   }
@@ -122,7 +140,7 @@ async function resolveLarkCaller(
 
   return {
     host,
-    effectiveSessionId,
+    verifiedSessionId,
     action: {
       client,
       stateStore: host.stateStore,
@@ -133,18 +151,21 @@ async function resolveLarkCaller(
   }
 }
 
+const WAKING_CONVERSATION_REFUSAL =
+  'To answer the Feishu / Lark conversation that woke you, use `orca bot reply` instead.'
+
 /** Prevents duplicate posts into the Feishu / Lark conversation that woke this run. */
-function assertNotWakingLarkConversation(
+async function assertNotWakingLarkConversation(
   resolved: ResolvedLarkCaller,
   context: RpcContext,
   target: string
-): void {
-  if (!resolved.effectiveSessionId) {
+): Promise<void> {
+  if (!resolved.verifiedSessionId) {
     return
   }
   const replyTarget = context.runtime
     .getExternalConversationSeam()
-    ?.replyTarget(chatPaneKey(resolved.effectiveSessionId))
+    ?.replyTarget(chatPaneKey(resolved.verifiedSessionId))
   if (!replyTarget || replyTarget.key.source !== 'lark') {
     return
   }
@@ -152,15 +173,33 @@ function assertNotWakingLarkConversation(
   if (!parsed || parsed.appId !== resolved.action.appId) {
     return
   }
-  const matchesContainer = target === parsed.containerId
-  const matchesThreadRoot =
-    target.startsWith('om_') &&
-    resolved.host.stateStore.findThread(resolved.action.appId, { threadId: parsed.containerId })
-      ?.rootMessageId === target
-  if (matchesContainer || matchesThreadRoot) {
-    throw new InvalidArgumentError(
-      'To answer the Feishu / Lark conversation that woke you, use `orca bot reply` instead.'
-    )
+  if (target === parsed.containerId) {
+    throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+  }
+  if (!target.startsWith('om_')) {
+    return
+  }
+  const threadRoot = resolved.host.stateStore.findThread(resolved.action.appId, {
+    threadId: parsed.containerId
+  })?.rootMessageId
+  if (threadRoot === target) {
+    throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+  }
+  // Resolve the target message's chat/thread so DM replies and non-root thread replies cannot bypass the guard.
+  const location = await fetchLarkMessageLocation(resolved.action.client, target)
+  if (!location) {
+    return
+  }
+  const matchesDmChat =
+    parsed.containerId.startsWith('oc_') && location.chatId === parsed.containerId
+  const matchesThread =
+    parsed.containerId.startsWith('omt_') &&
+    (location.threadId === parsed.containerId ||
+      (threadRoot !== undefined && location.rootId === threadRoot))
+  const matchesRootFallback =
+    parsed.containerId.startsWith('om_') && location.rootId === parsed.containerId
+  if (matchesDmChat || matchesThread || matchesRootFallback) {
+    throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
   }
 }
 
@@ -197,7 +236,7 @@ export const LARK_CLI_METHODS = [
         )
       }
       const resolved = await resolveLarkCaller(params, context, 'write')
-      assertNotWakingLarkConversation(resolved, context, params.target)
+      await assertNotWakingLarkConversation(resolved, context, params.target)
       return postLarkCliMessage(resolved.action, {
         target: params.target,
         text: params.text,

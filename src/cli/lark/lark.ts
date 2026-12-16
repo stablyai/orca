@@ -13,6 +13,7 @@ import {
   getPresentNonBlankStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { callerChat } from '../automations/automation-caller-chat'
 import { findBot } from '../bots/bot'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -25,12 +26,14 @@ const LARK_TIMEOUT_MS = 60_000
 async function resolveCallerParams(
   flags: HandlerContext['flags'],
   client: HandlerContext['client']
-): Promise<{ callerSessionId?: string; botId?: string; appId?: string }> {
+): Promise<{ callerSessionId?: string; botToken?: string; botId?: string; appId?: string }> {
   const selector = getPresentNonBlankStringFlag(flags, 'bot')
   const appId = getPresentNonBlankStringFlag(flags, 'app-id')
   const botId = selector ? (await findBot(client, selector)).id : undefined
+  const botToken = readInjectedBotToken()
   return {
     ...callerChat(),
+    ...(botToken ? { botToken } : {}),
     ...(botId ? { botId } : {}),
     ...(appId ? { appId } : {})
   }

@@ -32,6 +32,15 @@ function collectCardText(node: unknown, out: string[], depth = 0): void {
     }
   }
   const tag = asLarkString(record.tag)
+  if (tag === 'a') {
+    const label = asLarkString(record.text)?.trim() ?? ''
+    const href = asLarkString(record.href)?.trim() ?? ''
+    const formatted = label && href && label !== href ? `${label} (${href})` : label || href
+    if (formatted) {
+      out.push(formatted)
+    }
+    return
+  }
   if (tag === 'markdown' || tag === 'plain_text' || tag === 'lark_md' || tag === 'text') {
     const value = asLarkString(record.content) ?? asLarkString(record.text)
     if (value?.trim()) {

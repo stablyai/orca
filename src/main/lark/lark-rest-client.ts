@@ -170,6 +170,7 @@ export class LarkRestClient {
   async listMessages(input: {
     containerId: string
     containerIdType?: 'chat' | 'thread'
+    sortType?: 'ByCreateTimeAsc' | 'ByCreateTimeDesc'
     pageSize?: number
     pageToken?: string
   }): Promise<PageResult<LarkListedMessage>> {
@@ -177,6 +178,7 @@ export class LarkRestClient {
       {
         container_id_type: input.containerIdType ?? 'chat',
         container_id: input.containerId,
+        ...(input.sortType ? { sort_type: input.sortType } : {}),
         page_size: String(input.pageSize ?? 20)
       },
       input.pageToken
