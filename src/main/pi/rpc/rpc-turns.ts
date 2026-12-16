@@ -43,6 +43,10 @@ export class PiRpcTurns {
       settled: (state) => {
         this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
         this.finish()
+        // Why: the change also voided what this turn measured; Pi recounts for its current model.
+        if (this.context.modelChanged) {
+          this.refreshUsage()
+        }
       },
       failed: deps.failed
     })

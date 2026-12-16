@@ -19,6 +19,8 @@ const statsSchema = lazyZodSchema(() =>
 export class PiRpcContextUsage {
   private model?: PiRpcModel
   private compactedTokens?: number
+  /** Whether the last `setModel` named another model, which makes earlier usage unknown. */
+  modelChanged = false
 
   compacting(): ProviderTimelineEvent[] {
     this.compactedTokens = undefined
@@ -31,7 +33,7 @@ export class PiRpcContextUsage {
   }
 
   setModel(model: PiRpcModel | undefined, at: number): ProviderTimelineEvent[] {
-    const changed = model?.id !== this.model?.id || model?.provider !== this.model?.provider
+    this.modelChanged = model?.id !== this.model?.id || model?.provider !== this.model?.provider
     this.model = model
     return model?.contextWindow && model.contextWindow > 0
       ? [
@@ -39,7 +41,7 @@ export class PiRpcContextUsage {
             type: 'context.usage',
             usage: {
               window: { tokens: model.contextWindow, capturedAt: at },
-              ...(changed ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
+              ...(this.modelChanged ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
             }
           }
         ]
