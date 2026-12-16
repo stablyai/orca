@@ -6,7 +6,12 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { codexSharedServerSpec } from './codex-shared-server-key'
+import {
+  codexSharedServerSpec,
+  type CodexSharedServerFreshStartCheck,
+  type CodexSharedServerOpenOptions
+} from './codex-shared-server-key'
+export type { CodexSharedServerFreshStartCheck, CodexSharedServerOpenOptions }
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
@@ -38,25 +43,6 @@ import {
 
 /** A server with no chats waits this long for the next one before it stops. */
 const IDLE_SERVER_STOP_MS = 60_000
-
-export type CodexSharedServerOpenOptions = {
-  sessionId: string
-  /** Its run may outlive this app; false for a chat whose tools end with it (a bot's). */
-  keepable?: boolean
-  /** skills/extraRoots/set replaces the whole process's list, so the roots are part of the key. */
-  skillRoots: readonly string[]
-  /** What the launch's `codex --version` reported; part of the drain generation. */
-  codexVersion?: string | null
-  /** This open's own read-only check before a new server starts; its gate runs in the same turn. */
-  freshStart?: CodexSharedServerFreshStartCheck
-}
-
-/** Observes the chat's and the new server's launch; the returned gate gives the refusal to throw
- *  instead of starting, or null to start as usual. Never cached: each open checks for itself. */
-export type CodexSharedServerFreshStartCheck = (
-  chatLaunch: CodexAppServerLaunch,
-  serverLaunch: CodexAppServerLaunch
-) => Promise<(() => Error | null) | null>
 
 /** One server per launch key serves every chat on it; a new one starts only once it drains. */
 export class CodexSharedServerPool {
@@ -104,7 +90,12 @@ export class CodexSharedServerPool {
     options: CodexSharedServerOpenOptions
   ): Promise<CodexAppServerConnection> {
     const keepable = options.keepable !== false
-    const launchSpec = await codexSharedServerSpec(launch, options.skillRoots, options.codexVersion)
+    const launchSpec = await codexSharedServerSpec(
+      launch,
+      options.skillRoots,
+      options.codexVersion,
+      options.launchAccount
+    )
     // A chat whose run ends with this app (a bot's) never shares a server that outlives it.
     const spec =
       keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }

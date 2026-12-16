@@ -32,6 +32,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'worktree'
     ],
     repeatableFlags: ['worktree'],
+    booleanFlags: ['offer'],
     notes: [
       "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
       '--on names the saved Orca server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',
@@ -74,6 +75,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Closed chats, such as earlier Home Chats and chats Orca closed once finished or quiet, take no mail and are hidden; --all shows them too.',
       '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.'
     ]
+  },
+  {
+    path: ['bot', 'asks'],
+    summary:
+      'List your newest asks: pending, answered-delivered, answered, answered-not-delivered or cancelled:<cause>',
+    usage: 'orca bot asks [--json]',
+    allowedFlags: [...GLOBAL_FLAGS]
   },
   {
     path: ['bot', 'chats', 'open'],

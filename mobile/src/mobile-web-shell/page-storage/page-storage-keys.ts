@@ -25,6 +25,8 @@ export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
 
 export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   ...TERMINAL_SHORTCUT_STORAGE_KEYS,
+  'orca:defaultSessionView',
+  'orca:newAgentSurface',
   'orca:terminalTextScale',
   'orca:terminalFontStyle',
   'orca:terminalAutocompleteEnabled',
@@ -33,8 +35,14 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
+  'orca:fileExplorerCompactFolders',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
-  'orca:terminal-input-history'
+  'orca:terminal-input-history',
+  /** Predictive local echo mode and style, so an open terminal follows Settings. */
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
+  'orca:browserViewModes'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -62,10 +70,18 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:usagePercentageDisplay',
   /** Whether a sidebar session row opens that session. */
   'orca:selectableSidebarSessions',
+  'orca:fileExplorerCompactFolders',
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
-  'orca:terminal-direction-pad'
+  'orca:terminal-direction-pad',
+  /** Predictive local echo mode and predicted text style. */
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
+  'orca:browserViewModes',
+  /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
+  'orca:nativeChat:recentMentions'
 ] as const
 
 /**
@@ -80,8 +96,13 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
   'orca:selectableSidebarSessions',
+  'orca:fileExplorerCompactFolders',
   'orca:terminal-input-history',
   'orca:terminal-direction-pad',
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  'orca:browserViewModes',
+  'orca:nativeChat:recentMentions',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

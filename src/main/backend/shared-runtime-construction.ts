@@ -1,13 +1,18 @@
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { toAgentStatusIpcPayload } from '../agent-hooks/server/server-status-identity'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { AgentStatusObservedPaneIdentities } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
+import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
+import {
+  AgentStatusObservedPaneIdentities,
+  type AgentStatusObservedPaneIdentityCapture
+} from '../runtime/terminal/identity/agent-status-observed-pane-identity'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-client-mediated-transfer'
 import type {
   RuntimeAccountsHostPort,
@@ -42,7 +47,6 @@ export type SharedRuntimeConstructionResult = {
 
 export type SharedRuntimeHostAttachmentOptions = {
   desktopHost?: RuntimeDesktopHostPorts
-  followSystemAppearance?: boolean
 }
 
 export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstructionOptions): {
@@ -111,16 +115,41 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  if (options.ptyHost?.awaitLocalPtyProviderStartup) {
+    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+  }
+  if (options.ptyHost?.areFreshLocalPtysPersistent) {
+    setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
+  }
   return { runtime, observedPaneIdentities }
 }
 
 export function bindSharedRuntimeAgentHooks(
   runtime: OrcaRuntimeService,
   agentHookServer: AgentHookServer,
-  observedPaneIdentities: AgentStatusObservedPaneIdentities
-): void {
+  observedPaneIdentities: AgentStatusObservedPaneIdentities,
+  observedStatusCapture?: AgentStatusObservedPaneIdentityCapture
+): () => void {
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
   agentHookServer.setClaudePermissionHolds(runtime.terminalWorkerApprovals)
+  // Both desktop main and headless orcad record live resume state for their own panes so crashes preserve agent resume.
+  const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
+    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+  const unsubscribeEnriched = agentHookServer.subscribeEnrichedStatus(recordResume)
+  const unsubscribeClear = agentHookServer.subscribePaneStatusClear((clear) =>
+    runtime.forgetHookStatusResume(clear)
+  )
+  const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
+    runtime.forgetHookStatusResume({ paneKey })
+  )
+  observedStatusCapture?.attach(runtime, recordResume, (clear) =>
+    runtime.forgetHookStatusResume(clear)
+  )
+  return () => {
+    unsubscribeEnriched()
+    unsubscribeClear()
+    unsubscribeDrop()
+  }
 }
 
 /** Rehydrates browser state and attaches optional desktop browser and appearance ports. */
@@ -132,7 +161,7 @@ export function attachSharedRuntimeHostPorts(
   runtime.rehydrateClientHostedBrowserPages()
   dropUnhostedClientBrowserTabs(runtime)
   options.desktopHost?.attachBrowserHost?.(runtime)
-  if (options.followSystemAppearance && options.desktopHost?.systemAppearance) {
+  if (options.desktopHost?.systemAppearance) {
     const { prefersDark, onUpdated } = options.desktopHost.systemAppearance
     runtime.followSystemAppearance(prefersDark, (changed) => {
       onUpdated(changed)

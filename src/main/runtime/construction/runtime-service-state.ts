@@ -43,7 +43,6 @@ import { terminalLastOutput } from '../terminal/output/tail/terminal-tail-read'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
 
@@ -143,7 +142,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       this.buildTerminalListHostScope(targetWorktreeId, terminals, worktrees, queriedHostIds),
     isSleptAgentLeaf: (leaf) => this.isSleptAgentLeaf(leaf),
     unmountedSleptAgents: (worktreeId, handles) => this.unmountedSleptAgents(worktreeId, handles),
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { listsEveryPane: (id) => mainListsEveryPane(this, id) } : {})
+    listsEveryPane: (id) => mainListsEveryPane(this, id)
   })
 
   protected readonly managedWorktreeQueries = new RuntimeManagedWorktreeQueries({

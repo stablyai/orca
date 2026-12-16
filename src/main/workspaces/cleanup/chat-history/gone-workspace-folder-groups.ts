@@ -52,27 +52,15 @@ export type GoneFolderSweepScope<T = unknown> = {
   budgetEndsAt?: number
 }
 
-/**
- * Groups chats by the deleted Orca workspace folder their path is in, then removes each group after
- * re-checking the folder and Orca's rows. `remove` asks `stillGone` right before each chat's
- * removal, after its own slower checks.
- */
-export async function sweepGoneWorkspaceFolderGroups<T>(
-  scope: GoneFolderSweepScope<T>,
-  chats: readonly { path: string; chat: T }[],
-  remove: (
-    folderKey: string,
-    chats: T[],
-    stillGone: () => Promise<boolean>
-  ) => Promise<ChatHistorySweepResult>,
-  onGroupsReady?: (groups: readonly T[][]) => Promise<void> | void
-): Promise<ChatHistorySweepResult> {
-  const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
+export async function groupChatsByGoneFolder<T>(
+  scope: Pick<GoneFolderSweepScope<T>, 'signal' | 'listed' | 'parentIds' | 'kept' | 'onKept'>,
+  chats: readonly { path: string; chat: T }[]
+): Promise<Map<string, { folder: GoneFolder; chats: T[] }>> {
   const goneByPath = new Map<string, Promise<GoneFolder | null>>()
   const byFolder = new Map<string, { folder: GoneFolder; chats: T[] }>()
   for (const { path, chat } of chats) {
     if (scope.signal?.aborted) {
-      return result
+      return new Map()
     }
     let pending = goneByPath.get(path)
     if (!pending) {
@@ -108,6 +96,22 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     group.chats.push(chat)
     byFolder.set(key, group)
   }
+  return byFolder
+}
+
+/** Removes each group after checking the folder and catalog again, including before each chat. */
+export async function sweepGoneWorkspaceFolderGroups<T>(
+  scope: GoneFolderSweepScope<T>,
+  chats: readonly { path: string; chat: T }[],
+  remove: (
+    folderKey: string,
+    chats: T[],
+    stillGone: () => Promise<boolean>
+  ) => Promise<ChatHistorySweepResult>,
+  onGroupsReady?: (groups: readonly T[][]) => Promise<void> | void
+): Promise<ChatHistorySweepResult> {
+  const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
+  const byFolder = await groupChatsByGoneFolder(scope, chats)
 
   // Re-read Orca's rows after each folder was seen gone, but stat them again only when they changed.
   type CurrentRows = {

@@ -39,6 +39,11 @@ export function normalizeTitleText(value: string): string | null {
   return finalizeNormalizedText(normalizeStringText(value, SESSION_TITLE_TEXT_LIMIT))
 }
 
+/** A name the user typed (a rename), so harness markup in it is their text rather than a hidden block. */
+export function normalizeExplicitTitleText(value: string): string | null {
+  return finalizeNormalizedText(normalizeStringText(value, SESSION_TITLE_TEXT_LIMIT, false), false)
+}
+
 /** Remove assistant visual directives from each part before folding preview lines. */
 export function extractPreviewContentText(value: unknown, role?: string): string | null {
   return normalizeContentText(value, SESSION_PREVIEW_TEXT_LIMIT, role === 'assistant')
@@ -82,9 +87,9 @@ function normalizeContentText(
   return finalizeNormalizedText(builder)
 }
 
-function normalizeStringText(value: string, limit: number): TextBuilder {
+function normalizeStringText(value: string, limit: number, dropHiddenBlocks = true): TextBuilder {
   const builder = createTextBuilder(limit)
-  appendNormalizedString(builder, value)
+  appendNormalizedString(builder, value, undefined, dropHiddenBlocks)
   return builder
 }
 
@@ -129,11 +134,16 @@ function appendInterPartSpace(builder: TextBuilder): void {
   }
 }
 
-function appendNormalizedString(builder: TextBuilder, value: string, maxScanLength?: number): void {
+function appendNormalizedString(
+  builder: TextBuilder,
+  value: string,
+  maxScanLength?: number,
+  dropHiddenBlocks = true
+): void {
   const scanEnd = maxScanLength == null ? value.length : Math.min(value.length, maxScanLength)
   let index = 0
   while (index < scanEnd && !builder.truncated) {
-    const hiddenBlockEnd = hiddenTextBlockEnd(value, index)
+    const hiddenBlockEnd = dropHiddenBlocks ? hiddenTextBlockEnd(value, index) : null
     if (hiddenBlockEnd !== null) {
       if (builder.text.length > 0) {
         builder.pendingSpace = true
@@ -243,11 +253,8 @@ function indexOfIgnoreCase(
   return -1
 }
 
-function finalizeNormalizedText(builder: TextBuilder): string | null {
-  if (!builder.text) {
-    return null
-  }
-  if (isSuppressedContextPrefix(builder.text)) {
+function finalizeNormalizedText(builder: TextBuilder, suppressContextPrefix = true): string | null {
+  if (!builder.text || (suppressContextPrefix && isSuppressedContextPrefix(builder.text))) {
     return null
   }
   return builder.truncated ? truncateWithEllipsis(builder.text, builder.limit) : builder.text

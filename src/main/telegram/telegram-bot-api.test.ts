@@ -1,8 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { TelegramApiError } from './telegram-api-types'
 import {
+  buildTelegramReplyParameters,
   TELEGRAM_MAX_INBOUND_FILE_BYTES,
   TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES,
   TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES,
@@ -35,6 +37,7 @@ describe('TelegramBotApiClient', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
     while (closers.length > 0) {
       await closers.pop()!()
     }
@@ -42,8 +45,14 @@ describe('TelegramBotApiClient', () => {
 
   it('calls getMe and classifies 429 retry_after, 409 conflict, and 401 unauthorized without leaking token', async () => {
     let mode: 'ok' | '429' | '409' | '401' = 'ok'
-    const server = await startMockServer((req, _body, res) => {
+    let lastSettingsBody: unknown
+    const server = await startMockServer((req, body, res) => {
       res.setHeader('content-type', 'application/json')
+      if (mode === 'ok' && req.url?.endsWith('/setMySettings')) {
+        lastSettingsBody = JSON.parse(body.toString('utf8'))
+        res.end(JSON.stringify({ ok: true, result: true }))
+        return
+      }
       if (mode === 'ok') {
         res.end(
           JSON.stringify({
@@ -92,6 +101,9 @@ describe('TelegramBotApiClient', () => {
     const me = await client.getMe()
     expect(me.username).toBe('scout_a8f29c_bot')
     expect(me.can_read_all_group_messages).toBe(false)
+
+    expect(await client.setMySettings({ canReadAllGroupMessages: true })).toBe(true)
+    expect(lastSettingsBody).toEqual({ can_read_all_group_messages: true })
 
     mode = '429'
     const err429 = await client.getMe().catch((e: unknown) => e)
@@ -268,5 +280,132 @@ describe('TelegramBotApiClient', () => {
       expect(timeoutErr.kind).toBe('network')
       expect(inspect(timeoutErr)).not.toContain(FAKE_TOKEN)
     }
+  })
+
+  it('omits reply_parameters in private chats and keeps them in groups across JSON and multipart sends', async () => {
+    expect(buildTelegramReplyParameters({ chatId: 500001, replyToMessageId: 42 })).toBeUndefined()
+    expect(buildTelegramReplyParameters({ chatId: '500001', replyToMessageId: 42 })).toBeUndefined()
+    expect(
+      buildTelegramReplyParameters({ chatId: -100500, chatType: 'private', replyToMessageId: 42 })
+    ).toBeUndefined()
+    expect(buildTelegramReplyParameters({ chatId: -100500 })).toBeUndefined()
+    expect(buildTelegramReplyParameters({ chatId: -500, replyToMessageId: 42 })).toEqual({
+      message_id: 42,
+      allow_sending_without_reply: true
+    })
+    expect(
+      buildTelegramReplyParameters({
+        chatId: -100500,
+        chatType: 'supergroup',
+        replyToMessageId: 42
+      })
+    ).toEqual({ message_id: 42, allow_sending_without_reply: true })
+    expect(buildTelegramReplyParameters({ chatId: '-100500', replyToMessageId: 42 })).toEqual({
+      message_id: 42,
+      allow_sending_without_reply: true
+    })
+    expect(buildTelegramReplyParameters({ chatId: '@ops_channel', replyToMessageId: 42 })).toEqual({
+      message_id: 42,
+      allow_sending_without_reply: true
+    })
+
+    const recorded: { method: string; raw: string }[] = []
+    const server = await startMockServer((req, body, res) => {
+      const method = req.url?.split('/').pop() ?? ''
+      const raw = body.toString('utf8')
+      recorded.push({ method, raw })
+      res.setHeader('content-type', 'application/json')
+      if (method === 'sendMessage' && raw.includes('"parse_mode":"HTML"')) {
+        res.statusCode = 400
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error_code: 400,
+            description: "Bad Request: can't parse entities"
+          })
+        )
+        return
+      }
+      res.end(
+        JSON.stringify({
+          ok: true,
+          result: { message_id: 99, chat: { id: 1, type: 'private' }, date: 1700000000 }
+        })
+      )
+    })
+    closers.push(server.close)
+    const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: server.baseUrl })
+
+    for (const chatId of [500001, -100500]) {
+      await client.sendMessage({ chatId, text: 'hello', replyToMessageId: 77 })
+      await client.sendMessageWithHtmlFallback({
+        chatId,
+        html: '<b>broken',
+        plainFallback: 'broken',
+        replyToMessageId: 77
+      })
+      await client.sendPhoto({
+        chatId,
+        photo: Buffer.from('img'),
+        filename: 'shot.png',
+        replyToMessageId: 77
+      })
+      await client.sendDocument({
+        chatId,
+        document: Buffer.from('# doc'),
+        filename: 'reply.md',
+        replyToMessageId: 77
+      })
+    }
+
+    const dmCalls = recorded.slice(0, 5)
+    const groupCalls = recorded.slice(5)
+    expect(dmCalls.map((c) => c.method)).toEqual([
+      'sendMessage',
+      'sendMessage',
+      'sendMessage',
+      'sendPhoto',
+      'sendDocument'
+    ])
+    expect(dmCalls.every((c) => !c.raw.includes('reply_parameters'))).toBe(true)
+    expect(groupCalls).toHaveLength(5)
+    expect(
+      groupCalls.every(
+        (c) =>
+          c.raw.includes('reply_parameters') &&
+          c.raw.includes('"message_id":77') &&
+          c.raw.includes('"allow_sending_without_reply":true')
+      )
+    ).toBe(true)
+  })
+
+  it('routes default Bot API calls through the proxy-aware main HTTP client', async () => {
+    const urls: string[] = []
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (url) => {
+        urls.push(url)
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            result: {
+              id: 100001001,
+              is_bot: true,
+              first_name: 'Scout',
+              username: 'scout_proxy_bot'
+            }
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+    })
+
+    const client = new TelegramBotApiClient({
+      token: FAKE_TOKEN,
+      apiBaseUrl: 'https://api.telegram.org'
+    })
+
+    expect(await client.getMe()).toMatchObject({ username: 'scout_proxy_bot' })
+    expect(urls).toEqual([`https://api.telegram.org/bot${FAKE_TOKEN}/getMe`])
   })
 })

@@ -217,3 +217,20 @@ export function calendarRunEvent(
     google: { account: target.account, ref: summary.ref }
   }
 }
+
+export function groupGoogleTargets<T extends GoogleRuleTarget>(
+  targets: T[],
+  keyOf: (target: T) => string
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>()
+  for (const target of targets) {
+    const key = keyOf(target)
+    const group = groups.get(key)
+    if (group) {
+      group.push(target)
+    } else {
+      groups.set(key, [target])
+    }
+  }
+  return groups
+}

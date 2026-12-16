@@ -6,12 +6,15 @@ import {
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
-} from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+} from '../../../../shared/agent-launch/choices/opencode-model-refusals'
+import { wslBridgeOfflineRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
-// Unanchored so caller-owned context around an Electron wrapper survives.
-const IPC_INVOKE_PREFIX = /Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
+// Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
+const IPC_INVOKE_PREFIX =
+  /Error invoking remote method '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
 const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
-const IPC_HANDLER_PREFIX = /Error occurred in handler for '[^']*':\s*(?:Error:\s*)?/
+const IPC_HANDLER_PREFIX =
+  /Error occurred in handler for '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
 
@@ -39,8 +42,18 @@ export function unwrapIpcErrorMessage(
       return t('agentLaunch.opencode.invalidConfig', OPENCODE_MODEL_CONFIG_REFUSAL)
     case OPENCODE_MODEL_TRANSPORT_REFUSAL:
       return t('agentLaunch.opencode.unsupportedLaunch', OPENCODE_MODEL_TRANSPORT_REFUSAL)
-    default:
+    default: {
+      // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
+      const offlineDistro = wslBridgeOfflineRefusalDistro(unwrapped)
+      if (offlineDistro) {
+        return t(
+          'wslMove.offline.refusal',
+          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
+          { distro: offlineDistro }
+        )
+      }
       return unwrapped || undefined
+    }
   }
 }
 

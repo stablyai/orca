@@ -37,9 +37,10 @@ export function structuredAgentSessionSendTurn(
   send: { clientMessageId: string; fingerprint: string }
 ): StructuredAgentSessionSendTurn {
   const { clientMessageId } = send
+  // A prompt kept across a host restart leaves its original submission rejected and runs via a linked handoff.
   const submission =
-    journal.submissions.find((entry) => entry.clientMessageId === clientMessageId) ??
-    journal.submissions.findLast((entry) => entry.queuedMessageId === clientMessageId)
+    journal.submissions.findLast((entry) => entry.queuedMessageId === clientMessageId) ??
+    journal.submissions.find((entry) => entry.clientMessageId === clientMessageId)
   if (!submission) {
     return { kind: 'unsent' }
   }
@@ -65,8 +66,11 @@ export function structuredAgentSessionSendTurn(
       if (classifyDispatchRejection(submission).verdict === 'failure') {
         return { kind: 'refused', rejection: submission.rejection }
       }
-      // A Stop takes a card's handoff back and the card waits again.
-      return submission.queuedMessageId === clientMessageId ? { kind: 'unsent' } : { kind: 'none' }
+      // A Stop takes a card's handoff back and a host restart keeps the prompt as a queued card.
+      return submission.queuedMessageId === clientMessageId ||
+        submission.rejection?.kind === 'hostRestarted'
+        ? { kind: 'unsent' }
+        : { kind: 'none' }
     case 'accepted': {
       // Answered, yet no ended turn after it names it: it went into a turn another send opened.
       // The running turn the provider recorded it joined; the planned scope is never proof of it.

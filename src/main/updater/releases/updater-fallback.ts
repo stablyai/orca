@@ -100,6 +100,8 @@ export function isGitHubReleaseTransitionFailure(normalizedMessage: string): boo
     normalizedMessage.includes('cannot find channel') ||
     normalizedMessage.includes('latest.yml') ||
     normalizedMessage.includes('latest-arm64.yml') ||
+    normalizedMessage.includes('stable.yml') ||
+    normalizedMessage.includes('stable-arm64.yml') ||
     normalizedMessage.includes('latest-mac.yml') ||
     normalizedMessage.includes('no published versions on github')
   )
@@ -112,6 +114,8 @@ export function isMissingUpdateManifestFailure(message: string): boolean {
     (normalizedMessage.includes('cannot find channel') ||
       normalizedMessage.includes('latest.yml') ||
       normalizedMessage.includes('latest-arm64.yml') ||
+      normalizedMessage.includes('stable.yml') ||
+      normalizedMessage.includes('stable-arm64.yml') ||
       normalizedMessage.includes('latest-mac.yml') ||
       normalizedMessage.includes('latest-linux.yml'))
   )

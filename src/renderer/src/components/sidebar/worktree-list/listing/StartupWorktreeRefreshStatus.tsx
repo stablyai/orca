@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export function StartupWorktreeRefreshStatus(): React.JSX.Element | null {
   const t = useTranslate()
-  const completed = useAppStore((s) => s.startupWorktreeRefreshCompleted)
+  const completed = useAppStoreKey('startupWorktreeRefreshCompleted')
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {

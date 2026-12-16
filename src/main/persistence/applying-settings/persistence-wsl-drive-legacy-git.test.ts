@@ -16,6 +16,7 @@ import { getDefaultPersistedState } from '../../../shared/orca-profiles/constant
 import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type * as NewDefaultModule from '../../wsl/filesystem/wsl-drive-project-new-default'
+import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
 import {
   getLocalProjectWorktreeGitOptions,
@@ -44,11 +45,14 @@ vi.mock('../../wsl/filesystem/wsl-drive-project-new-default', async (importOrigi
   return {
     ...actual,
     applyNewWindowsDriveProjectDefault: (
-      ...[state, repo]: Parameters<typeof actual.applyNewWindowsDriveProjectDefault>
+      ...[readState, repo, onLaterPin]: Parameters<typeof actual.applyNewWindowsDriveProjectDefault>
     ) =>
-      actual.applyNewWindowsDriveProjectDefault(state, repo, {
+      actual.applyNewWindowsDriveProjectDefault(readState, repo, onLaterPin, {
         platform: process.platform,
-        readWorktreeLinks: () => []
+        readWorktreeLinks: () => [],
+        driveLocality: () => 'windows',
+        // The test host ships no server files; this stands in for a build that does.
+        wslHostsTakeNewWork: () => wslHostsOptedIn(readState().settings)
       })
   }
 })
@@ -173,13 +177,17 @@ describe('pre-rollout WSL-drive projects keep their Git split', () => {
     expect(gitDistroFor(store, REPO.path)).toBe('Ubuntu')
   })
 
-  it('records nothing for a fresh profile; a repo added on a WSL default gets the pin', async () => {
+  it('records nothing for a fresh profile; a repo added on a WSL default runs on Windows', async () => {
     const pinned = makeRepo({ id: 'pinned', path: 'C:\\code\\pinned' })
     const first = await loadOnWindows()
+    const broadcasts: unknown[] = []
+    first.onSettingsChanged((updates) => broadcasts.push(updates))
     // Added on the host default, then the default moved: unpinned, yet never pre-rollout.
     await withPlatform('win32', async () => first.addRepo(REPO))
     first.updateSettings({ localWindowsRuntimeDefault: UBUNTU })
     await withPlatform('win32', async () => first.addRepo(pinned))
+    // Main reports the pin itself, so a clone, create, CLI or mobile add reaches the desktop too.
+    expect(broadcasts).toContainEqual({ wslRuntimeRetiredNoticeRepoIds: ['pinned'] })
     await first.flushPendingOrThrowAsync()
     await closeTestStores()
 
@@ -188,8 +196,27 @@ describe('pre-rollout WSL-drive projects keep their Git split', () => {
     const pinnedProject = second
       .getProjects()
       .find((project) => project.sourceRepoIds.includes('pinned'))
-    expect(pinnedProject?.localWindowsRuntimePreference).toEqual({ ...UBUNTU, git: 'windows-host' })
+    expect(pinnedProject?.localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
     expect(gitDistroFor(second, pinned.path)).toBeUndefined()
     expect(gitDistroFor(second, REPO.path)).toBe('Ubuntu')
+    expect(second.getSettings().wslRuntimeRetiredNoticeRepoIds).toEqual(['pinned'])
+  })
+
+  it('drops a queued notice when its repo is removed', async () => {
+    const store = await loadOnWindows()
+    store.updateSettings({ localWindowsRuntimeDefault: UBUNTU })
+    await withPlatform('win32', async () => store.addRepo(REPO))
+    expect(store.getSettings().wslRuntimeRetiredNoticeRepoIds).toEqual([REPO.id])
+    store.removeProjectForHost({ id: REPO.id, executionHostId: 'local' })
+    expect(store.getSettings().wslRuntimeRetiredNoticeRepoIds).toEqual([])
+  })
+
+  it('with WSL hosts off, a repo added on a WSL default keeps inheriting it and queues nothing', async () => {
+    const first = await loadOnWindows()
+    first.updateSettings({ localWindowsRuntimeDefault: UBUNTU, experimentalWslHosts: false })
+    await withPlatform('win32', async () => first.addRepo(REPO))
+    const project = first.getProjects().find((entry) => entry.sourceRepoIds.includes(REPO.id))
+    expect(project?.localWindowsRuntimePreference).toBeUndefined()
+    expect(first.getSettings().wslRuntimeRetiredNoticeRepoIds ?? []).toEqual([])
   })
 })

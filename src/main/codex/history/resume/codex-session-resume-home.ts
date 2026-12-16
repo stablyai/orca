@@ -2,6 +2,7 @@ import { lstat, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   getRuntimePathBasename,
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../shared/file-access/cross-platform-path'
@@ -23,6 +24,8 @@ export type CodexSessionResumePreparation =
       codexHomePath: string
       reconcileSharedRuntimeAuth?: boolean
       windowsRestartKeptOldAccount?: boolean
+      /** Synchronous pre-dispatch check verifying selection and owner eligibility on fresh dispatch. */
+      validateDispatch?: (launchCodexHomePath: string | null) => void
     }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 
@@ -133,19 +136,14 @@ export function claimsCodexRolloutLayout(transcriptPath: string | undefined): bo
   if (!persistedPath) {
     return false
   }
-  return CODEX_ROLLOUT_LAYOUT_PATH.test(persistedPath.replace(/\\/g, '/'))
+  return CODEX_ROLLOUT_LAYOUT_PATH.test(
+    isWindowsAbsolutePathLike(persistedPath) ? persistedPath.replace(/\\/g, '/') : persistedPath
+  )
 }
 
-export async function resolveCodexSessionResumeProvenance(args: {
-  sessionId: string
-  transcriptPath: string | undefined
-  trustedCodexHomes: readonly string[]
-  getSelectedAccountCodexHome: () => string | null
-  systemCodexHomePath: string | null
-  sharedRuntimeCodexHomePath: string | null
-  fileIsRegular?: (filePath: string) => boolean
-  listSessionFiles?: (sessionsRoot: string) => AsyncIterable<string>
-}): Promise<
+export async function resolveCodexSessionResumeProvenance(
+  args: Parameters<typeof findTrustedCodexSessionResume>[0]
+): Promise<
   | { outcome: 'resume'; homePath: string; transcriptPath: string }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 > {

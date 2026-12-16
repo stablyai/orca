@@ -4,7 +4,10 @@ import {
   filesystemPathToFileUri,
   fileUriToFilesystemPath
 } from '../../../../../../shared/file-links/file-uri-path'
-import { parseLineHashFragment } from '../../../../../../shared/file-links/file-link-location'
+import {
+  parseLineHashFragment,
+  toSameFolderFileLinkHref
+} from '../../../../../../shared/file-links/file-link-location'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
@@ -86,7 +89,7 @@ function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL |
       // Convert Windows drive paths to file URLs before URL mistakes the drive letter for a scheme.
       return new URL(filesystemPathHrefToFileUri(rawHref))
     }
-    return new URL(rawHref, toFileUrl(sourceFilePath))
+    return new URL(toSameFolderFileLinkHref(rawHref), toFileUrl(sourceFilePath))
   } catch {
     return null
   }

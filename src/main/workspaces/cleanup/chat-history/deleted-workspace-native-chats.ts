@@ -9,6 +9,8 @@ import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/flo
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner-worker'
+import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-cleanup'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
@@ -76,6 +78,17 @@ export function nativeChatWorkspaceFolder(
   return classified.kind === 'candidate' ? classified.path : null
 }
 
+export function nativeWorkspaceChats(
+  records: readonly AgentSessionRecord[],
+  now: number,
+  botsRootPaths: readonly string[]
+): { path: string; chat: AgentSessionRecord }[] {
+  return records.flatMap((record) => {
+    const path = nativeChatWorkspaceFolder(record, now, botsRootPaths)
+    return path ? [{ path, chat: record }] : []
+  })
+}
+
 /**
  * Only an installed chat host has reconciled every lease since launch and knows which chats are
  * open; without one, every saved lease reads unreconciled and nothing could be proven at rest.
@@ -85,6 +98,11 @@ export function listHostNativeChats(): AgentSessionRecord[] {
   return store && !store.readOnly ? store.listRecords() : []
 }
 
+export type OrcaChatDeletionObserver = {
+  started: (sessionId: string) => void
+  settled: (sessionId: string, deleted: boolean | null) => void
+}
+
 /**
  * Each chat is deleted in its conversation lane, so no open or start can race it. `shouldForget`
  * runs before the lane and again there after any conversion of the chat, right before the store
@@ -92,7 +110,8 @@ export function listHostNativeChats(): AgentSessionRecord[] {
  */
 export async function forgetHostNativeChats(
   chats: readonly AgentSessionRecord[],
-  shouldForget: (chat: AgentSessionRecord) => Promise<boolean>
+  shouldForget: (chat: AgentSessionRecord) => Promise<boolean>,
+  observer?: OrcaChatDeletionObserver
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   for (const chat of [...chats].sort((left, right) => right.createdAt - left.createdAt)) {
@@ -113,17 +132,28 @@ export async function forgetHostNativeChats(
           return false
         }
         const tabShown = host.isSessionTabVisible(sessionId)
-        const deleted = await host.deps.store.forgetIdleChat(
-          { sessionId, location, idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS },
-          () => shouldForget(chat)
-        )
+        let deleted: boolean | 'uncopied'
+        try {
+          deleted = await host.deps.store.forgetIdleChat(
+            { sessionId, location, idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS },
+            () => shouldForget(chat),
+            observer ? () => observer.started(sessionId) : undefined
+          )
+        } catch (error) {
+          observer?.settled(
+            sessionId,
+            error instanceof JournalIndeterminateWriteError ? null : false
+          )
+          throw error
+        }
+        observer?.settled(sessionId, deleted === true)
         if (deleted === true && tabShown) {
           await closeForgottenChatTab(host, sessionId)
         }
         if (deleted === true) {
           // Status readers retain rows; a usage-limit stop would stay on the worker's parent chat.
           host.mutations.removeStatus([{ sessionId, agent: provider }])
-          await host.deleteSessionCheckpoints?.(sessionId)?.catch(() => {})
+          await forgetHostChatFiles(host, chat).catch(() => {})
         }
         return deleted
       })
@@ -164,6 +194,7 @@ export async function sweepNativeChatsWithTelemetry(input: {
     shouldForget: (chat: AgentSessionRecord) => Promise<boolean>
   ) => Promise<ChatHistorySweepResult>
   isOrcaChatsEnabled?: () => boolean
+  nativeBudgetEndsAt?: number
 }): Promise<{
   result: ChatHistorySweepResult
   totals: ChatHistoryCleanupAgentTotals
@@ -210,6 +241,7 @@ export async function sweepNativeChatsWithTelemetry(input: {
       parentIds: input.parentIds,
       botsRoot: input.botsRoot,
       isEnabled: isOrcaChatsEnabled,
+      budgetEndsAt: input.nativeBudgetEndsAt,
       kept: groupKept,
       onKept: () => {
         totals.kept += 1
