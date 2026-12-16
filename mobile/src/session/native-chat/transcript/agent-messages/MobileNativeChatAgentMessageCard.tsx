@@ -181,9 +181,10 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         // The open message shows its first line itself.
         open ? null : preview
       }
-      disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
       onLongPress={onLongPress}
+      sheetTitle={isItemMail ? itemUpdateLabel : senderName}
+      sheetSubtitle={preview ?? undefined}
       details={
         expandable ? (
           <>

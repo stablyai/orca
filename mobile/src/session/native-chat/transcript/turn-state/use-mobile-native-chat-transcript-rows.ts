@@ -285,7 +285,9 @@ export function useMobileNativeChatTranscriptRows({
           liveReasoning: message.id === liveReasoningId
         }
       },
-      (index) => turnKeys[index] === rows[index]!.id
+      // Only your message opens a turn with a break: a worker's report that wakes the agent is a step
+      // in the work, spaced like the rows around it.
+      (index) => turnKeys[index] === rows[index]!.id && rows[index]!.from === undefined
     )
   }, [
     fold,

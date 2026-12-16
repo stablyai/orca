@@ -74,10 +74,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     borderRadius: radii.mark
   },
-  inlineCodeLink: {
-    textDecorationLine: 'underline',
-    textDecorationColor: colors.textMuted
-  },
   callout: {
     borderLeftWidth: 2,
     borderTopRightRadius: radii.surface,

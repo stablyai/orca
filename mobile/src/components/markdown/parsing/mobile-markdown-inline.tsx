@@ -114,12 +114,10 @@ function renderInlineCode(
   const size =
     ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
   const style = [outer, ctx.styles.inlineCode, size, ctx.tone.inlineCode]
+  // A path or code that opens something reads as a link in the text around it: the underline says
+  // it opens, so the code fill would only be a second mark.
   return onPress ? (
-    <MarkdownText
-      key={key}
-      style={[...style, ctx.styles.inlineCodeLink, ctx.tone.link]}
-      onPress={onPress}
-    >
+    <MarkdownText key={key} style={[outer, ctx.styles.link, ctx.tone.link]} onPress={onPress}>
       {code}
     </MarkdownText>
   ) : (
