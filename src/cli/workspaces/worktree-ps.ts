@@ -51,7 +51,12 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) }
   }
   const format = () =>
-    formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots)
+    formatWorktreePs(
+      { ...listed, worktrees: annotate(listed.worktrees) },
+      // Relative ages can shift a byte offset even when the data is unchanged.
+      offset === undefined ? Date.now() : 'absolute',
+      otherBots
+    )
   if (offset !== undefined) {
     printLiveOutputPage(json ? JSON.stringify(response, null, 2) : format(), offset, json)
     return

@@ -93,13 +93,18 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
   return `${finished ? 'earlier work: ' : ''}${parts.join(' · ')}`
 }
 
-function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: number): string[] {
+type ActivityTime = (at: number | undefined) => string | null
+
+function agentLines(
+  agent: RuntimeWorktreePsSummary['agents'][number],
+  formatTime: ActivityTime
+): string[] {
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
   const state =
     !agent.address && agent.hasLivePty
       ? 'open, no handle yet'
       : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
-  const when = ago(agent.updatedAt, now)
+  const when = formatTime(agent.updatedAt)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)
   const said = oneLine(agent.lastAssistantMessage)
@@ -131,9 +136,13 @@ function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, 
   ]
 }
 
-function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>): string {
+function formatRow(
+  row: PsRow,
+  formatTime: ActivityTime,
+  names: ReadonlyMap<string, string>
+): string {
   const owner = row.botHome ? `home of bot ${row.bot}` : row.bot ? `under bot ${row.bot}` : null
-  const active = ago(worktreePsLastActive(row), now)
+  const active = formatTime(worktreePsLastActive(row))
   const header = [
     `${row.displayName || row.branch}`,
     `${row.repo}${row.workspaceKind === 'folder-workspace' ? ' (folder)' : ''}`,
@@ -149,7 +158,9 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
     `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
     ...lineageLines(row, names),
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
-    ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : ['no agent open']),
+    ...(agents.length
+      ? agents.flatMap((agent) => agentLines(agent, formatTime))
+      : ['no agent open']),
     ...(links ? [links] : []),
     `${formatWorktreePsTerminalFields(row)}  unread:${row.unread ? 'yes' : 'no'}${formatWorktreePsProgramStatus(row.agents)}`,
     // An agent's own words say more than its terminal's last line (often a spinner or an error).
@@ -170,7 +181,7 @@ export function formatWorktreePs(
   result: WithAnnotatedHostScope<
     Omit<RuntimeWorktreePsResult, 'worktrees'> & { worktrees: PsRow[] }
   >,
-  now = Date.now(),
+  now: number | 'absolute' = Date.now(),
   otherBots: readonly BotRosterEntry[] = []
 ): string {
   const scope = formatListingHostScope(result.hostScope)
@@ -180,8 +191,12 @@ export function formatWorktreePs(
   const names = new Map(
     result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])
   )
+  const formatTime: ActivityTime =
+    now === 'absolute'
+      ? (at) => (at ? `at ${new Date(at).toISOString()}` : null)
+      : (at) => ago(at, now)
   const body = [
-    ...result.worktrees.map((row) => formatRow(row, now, names)),
+    ...result.worktrees.map((row) => formatRow(row, formatTime, names)),
     ...(otherBots.length ? [formatOtherBots(otherBots)] : [])
   ].join('\n\n')
   const bodyWithScope = `${body}\n\n${scope}`

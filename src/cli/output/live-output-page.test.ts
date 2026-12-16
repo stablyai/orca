@@ -58,9 +58,25 @@ const workspace: RuntimeWorktreePsSummary = {
   hasAttachedPty: false,
   lastOutputAt: null,
   lastActivityAt: NOW,
-  preview: '🧪\\"'.repeat(4000),
+  preview: `${'0123456789'.repeat(320)}${'🧪\\"'.repeat(4000)}`,
   status: 'inactive',
-  agents: []
+  agents: [
+    {
+      paneKey: 'fixture-pane',
+      parentPaneKey: null,
+      state: 'done',
+      agentType: 'claude',
+      prompt: '',
+      taskTitle: null,
+      displayName: null,
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: NOW,
+      updatedAt: NOW
+    }
+  ]
 }
 
 const itemView = {
@@ -79,9 +95,10 @@ const workspaceView = {
     {
       ...workspace,
       worktreeId: 'fixture::last',
-      lastActivityAt: NOW - 1,
+      lastActivityAt: NOW - 60_000,
       displayName: 'WORKSPACE_TAIL_MARKER',
-      preview: ''
+      preview: '',
+      agents: []
     }
   ],
   totalCount: 2,
@@ -110,7 +127,7 @@ it.each([
 ])(
   'round-trips oversized $read through the CLI in both formats',
   async ({ args, read, params, tail }) => {
-    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
     vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
     const rpc = vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method) => {
       const result = {
@@ -137,7 +154,16 @@ it.each([
     }
     for (const json of [false, true]) {
       const command = json ? [...args, '--json'] : args
+      const workspaceText = read === 'worktree.ps' && !json
+      if (workspaceText) {
+        clock.mockReturnValue(NOW + 9 * 60_000)
+      }
       const full = await run(command)
+      const baseline = workspaceText
+        ? full
+            .replaceAll('9m ago', 'at 2026-01-01T00:00:00.000Z')
+            .replace('10m ago', 'at 2025-12-31T23:59:00.000Z')
+        : full
       expect(Buffer.byteLength(full)).toBeGreaterThan(4096)
       expect(full).toContain(tail)
       expect(Buffer.from(full).subarray(0, 4096).toString()).not.toContain(tail)
@@ -158,11 +184,21 @@ it.each([
           expect(footer).not.toBeNull()
           fragments.push(output.slice(0, footer!.index))
           offset = footer![1] === undefined ? null : Number(footer![1])
+          if (workspaceText) {
+            clock.mockReturnValue(NOW + 10 * 60_000)
+          }
         }
       }
       expect(fragments.length).toBeGreaterThan(1)
-      expect(fragments.join('')).toBe(full)
-      expect(full.split(tail)).toHaveLength(2)
+      expect(fragments.join('')).toBe(baseline)
+      expect(fragments.join('').split(tail)).toHaveLength(2)
+      if (workspaceText) {
+        expect(full).toContain('active 9m ago')
+        expect(full).toContain(', 9m ago')
+        const later = await run(command)
+        expect(later).toContain('active 10m ago')
+        expect(later).toContain(', 10m ago')
+      }
     }
   }
 )
