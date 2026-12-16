@@ -1,3 +1,4 @@
+import { getGeminiAppStatusBarToggleSearchEntry } from './appearance-status-bar-gemini-app-toggle-search'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
@@ -78,19 +79,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
         'Show Codex token and cost usage for the active workspace.'
       )
     },
-    {
-      id: 'gemini-app',
-      title: translate('geminiAppUsage.title', 'Gemini App usage'),
-      description: translate(
-        'geminiAppUsage.description',
-        'Read current and weekly limits from the default Orca browser profile every 15 minutes.'
-      ),
-      keywords: ['Gemini App', 'Google', 'usage'],
-      toggleDescription: translate(
-        'geminiAppUsage.description',
-        'Read current and weekly limits from the default Orca browser profile every 15 minutes.'
-      )
-    },
+    getGeminiAppStatusBarToggleSearchEntry(),
     {
       id: 'gemini',
       title: translate('auto.components.settings.appearance.search.585be839e9', 'Gemini usage'),

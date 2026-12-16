@@ -26,6 +26,7 @@ function recordStatusBarToggleInteraction(
     id === 'claude' ||
     id === 'codex' ||
     id === 'gemini' ||
+    id === 'gemini-app' ||
     id === 'antigravity' ||
     id === 'opencode-go' ||
     id === 'kimi' ||

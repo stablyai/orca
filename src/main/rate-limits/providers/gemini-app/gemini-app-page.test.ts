@@ -42,7 +42,13 @@ it('preserves zero and saturation without normalizing an impossible date', () =>
 })
 
 it('rejects ambiguous and missing values instead of silently filling in zero', () => {
-  for (const current of [[], ['12% used', '17% used'], ['-1% used'], ['101% used'], ['NaN% used']]) {
+  for (const current of [
+    [],
+    ['12% used', '17% used'],
+    ['-1% used'],
+    ['101% used'],
+    ['NaN% used']
+  ]) {
     expect(parseGeminiAppUsage({ ...card, current }, fetched)).toEqual({ status: 'unsupported' })
   }
 })

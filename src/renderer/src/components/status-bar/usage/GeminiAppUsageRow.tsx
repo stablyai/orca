@@ -12,6 +12,8 @@ import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limi
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { useResetCountdownClock } from './useResetCountdownClock'
 
+const PRODUCT_NAME = 'Gemini App'
+
 type Props = { usage: GeminiAppUsage; display: UsagePercentageDisplay }
 
 function useReading(usage: GeminiAppUsage): { now: number; status: string } {
@@ -30,7 +32,10 @@ function useReading(usage: GeminiAppUsage): { now: number; status: string } {
     notReady: t('geminiAppUsage.notReady', 'Open the default Orca browser profile and refresh.'),
     unavailable: t('geminiAppUsage.unavailable', 'Unavailable. Try refreshing.'),
     timeout: t('geminiAppUsage.timeout', 'Timed out. Try refreshing.'),
-    signIn: t('geminiAppUsage.signIn', 'Sign in to Gemini in the default Orca browser and refresh.'),
+    signIn: t(
+      'geminiAppUsage.signIn',
+      'Sign in to Gemini in the default Orca browser and refresh.'
+    ),
     unsupported: t(
       'geminiAppUsage.unsupported',
       'Cannot read this page. Check the English usage page.'
@@ -54,7 +59,7 @@ export function GeminiAppChip({
   return (
     <span className="inline-flex items-center gap-1 tabular-nums" title={status || summary}>
       <AgentIcon agent="gemini" size={14} />
-      {compact ? 'App' : 'Gemini App'}{' '}
+      {PRODUCT_NAME}{' '}
       {compact && usage.status === 'ok' && !status
         ? formatBareUsagePercentage(usage.current.usedPercent, display, t)
         : summary}
@@ -69,10 +74,10 @@ export function GeminiAppUsageRow({ usage, display }: Props): React.JSX.Element 
   const date = (time: number | null) =>
     time === null ? t('geminiAppUsage.unknown', 'Unknown') : new Date(time).toLocaleString(locale)
   return (
-    <section aria-label="Gemini App" className="space-y-1 border-b px-2 py-2 text-xs">
+    <section aria-label={PRODUCT_NAME} className="space-y-1 border-b px-2 py-2 text-xs">
       <div className="flex items-center gap-1 font-medium">
         <AgentIcon agent="gemini" size={14} />
-        Gemini App {usage.status === 'ok' ? usage.plan : null}
+        {PRODUCT_NAME} {usage.status === 'ok' ? usage.plan : null}
       </div>
       <div role="status">{status}</div>
       {usage.status === 'ok' && (
@@ -89,7 +94,9 @@ export function GeminiAppUsageRow({ usage, display }: Props): React.JSX.Element 
                 </div>
                 <div className="text-muted-foreground">
                   {t('geminiAppUsage.reset', 'Resets')} · {date(resetsAt)}
-                  {resetsAt !== null && resetsAt > now && ` · ${formatResetDuration(resetsAt - now)}`}
+                  {resetsAt !== null &&
+                    resetsAt > now &&
+                    ` · ${formatResetDuration(resetsAt - now)}`}
                 </div>
               </div>
             )
@@ -102,7 +109,10 @@ export function GeminiAppUsageRow({ usage, display }: Props): React.JSX.Element 
         </>
       )}
       <div className="break-words text-muted-foreground">
-        {t('geminiAppUsage.source', 'Default Orca browser profile. The Mac app account may differ.')}
+        {t(
+          'geminiAppUsage.source',
+          'Default Orca browser profile. The Mac app account may differ.'
+        )}
         <br />
         {GEMINI_APP_USAGE_PAGE}
       </div>

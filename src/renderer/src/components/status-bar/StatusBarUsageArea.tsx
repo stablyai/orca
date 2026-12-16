@@ -87,7 +87,10 @@ export function StatusBarUsageArea({
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(
         geminiApp
-          ? { ...usageWidths, available: Math.max(0, usageWidths.available - (compactApp ? 60 : 158)) }
+          ? {
+              ...usageWidths,
+              available: Math.max(0, usageWidths.available - (compactApp ? 60 : 158))
+            }
           : usageWidths,
         chipFacts
       )
@@ -212,7 +215,9 @@ export function StatusBarUsageArea({
                     remoteOwner.wslDistro !== undefined
                   }
                   extraRow={
-                    geminiApp && <GeminiAppUsageRow usage={geminiApp} display={usagePercentageDisplay} />
+                    geminiApp && (
+                      <GeminiAppUsageRow usage={geminiApp} display={usagePercentageDisplay} />
+                    )
                   }
                   providers={rosterProviders}
                   display={usagePercentageDisplay}
