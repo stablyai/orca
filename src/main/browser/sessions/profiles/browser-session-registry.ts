@@ -23,7 +23,7 @@ import { isValidPersistedBrowserSessionProfile } from './browser-session-persist
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
 import {
   BrowserSessionLazyInitializer,
-  type EnsureBrowserSessionInitOptions
+  type EnsureBrowserSessionInitOptions as InitOptions
 } from './browser-session-lazy-init'
 import {
   clearBrowserProfileCookies,
@@ -133,10 +133,11 @@ class BrowserSessionRegistry {
     return this.lazyInit.needsInitialization(partition)
   }
 
-  ensureSessionInitialized(
-    partition: string,
-    options?: EnsureBrowserSessionInitOptions
-  ): Promise<void> {
+  beginCookieClear(partition: string): (() => void) | null {
+    return this.lazyInit.beginCookieClear(partition)
+  }
+
+  ensureSessionInitialized(partition: string, options?: InitOptions): Promise<void> {
     return this.lazyInit.ensureInitialized(partition, options)
   }
 

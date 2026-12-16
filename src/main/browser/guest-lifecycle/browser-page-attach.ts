@@ -23,6 +23,7 @@ type Attach = {
   url: string
   token: string
   admitted: boolean
+  pendingRestore?: PromiseWithResolvers<boolean>
   /** Asked for after the first prepare (an address entered while the page waited to exist). */
   requested?: boolean
 }
@@ -78,6 +79,7 @@ export function prepareBrowserPageAttach(
   delete page.claim.pendingRendererId
   const previous = page.token ? attachments.get(page.token) : undefined
   if (page.token) {
+    previous?.pendingRestore?.resolve(false)
     attachments.delete(page.token)
     privateNavigations.discard(page.token)
   }
@@ -92,6 +94,34 @@ export function prepareBrowserPageAttach(
   privateNavigations.queue(token, url)
   attachments.set(token, { pageId, page, url: safeUrl, token, admitted: false, requested })
   return MARKER + token
+}
+
+export function deferBrowserPageAttach(marker: string, restore: Promise<void>): void {
+  const attach = attachments.get(marker.slice(MARKER.length))
+  if (attach && !attach.admitted) {
+    // A timed-out marker can only signal readiness. A fresh prepare must recheck session policy.
+    privateNavigations.discard(attach.token)
+    const pending = Promise.withResolvers<boolean>()
+    attach.pendingRestore = pending
+    void pending.promise.catch(() => {})
+    void restore.then(() => pending.resolve(true), pending.reject)
+  }
+}
+
+export async function waitForBrowserPageRestore(
+  marker: string,
+  rendererId: number
+): Promise<boolean> {
+  const token = marker.slice(MARKER.length)
+  const attach = attachments.get(token)
+  if (
+    !marker.startsWith(MARKER) ||
+    !attach?.pendingRestore ||
+    attach.page.rendererId !== rendererId
+  ) {
+    return false
+  }
+  return (await attach.pendingRestore.promise) && attachments.get(token) === attach
 }
 
 export function admitBrowserPageAttach(
@@ -110,6 +140,7 @@ export function admitBrowserPageAttach(
     attach.page.partition !== partition ||
     pages.get(attach.pageId) !== attach.page ||
     attach.page.token !== token ||
+    attach.pendingRestore ||
     attach.admitted
   ) {
     throw new Error('Invalid browser page attach')
@@ -231,6 +262,7 @@ export function startBrowserPageAttach(guest: Electron.WebContents, url?: string
 
 export function forgetBrowserPageAttach(page: Page): void {
   if (page.token) {
+    attachments.get(page.token)?.pendingRestore?.resolve(false)
     attachments.delete(page.token)
     privateNavigations.discard(page.token)
   }

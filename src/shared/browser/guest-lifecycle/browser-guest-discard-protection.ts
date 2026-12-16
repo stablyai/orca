@@ -69,7 +69,8 @@ export type BrowserGuestDiscardApi = {
     retry?: boolean
     /** An address entered while attaching takes precedence over the discarded page's history. */
     requested?: boolean
-  }) => Promise<string>
+  }) => Promise<string | { pendingRestore: string }>
+  waitForPageRestore: (marker: string) => Promise<boolean>
   onPageAttachFailed: (callback: (event: BrowserPageAttachFailedEvent) => void) => () => void
   reserveGuestDiscard: (args: {
     browserPageId: string

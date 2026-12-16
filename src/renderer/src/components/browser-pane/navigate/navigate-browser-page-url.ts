@@ -83,7 +83,11 @@ export function navigateBrowserPageToUrl({
       ? { committed: false, started: false, targetUrl: normalizedBrowserModelUrl }
       : null
     if (webview.dataset.orcaAttachWaiting) {
-      queueKagiPrivateInitialNavigation(browserTabId, targetUrl)
+      queueKagiPrivateInitialNavigation(
+        browserTabId,
+        targetUrl,
+        webview.getAttribute('partition') ?? ''
+      )
       webview.dataset.orcaAttachRequestedUrl = normalizedBrowserModelUrl
     }
     issueBrowserGuestNavigation(webview, () => {

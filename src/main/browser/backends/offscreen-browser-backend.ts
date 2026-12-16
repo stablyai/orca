@@ -68,14 +68,18 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     )
   }
 
-  async createTab(params: BrowserBackendCreateTab): Promise<{ browserPageId: string }> {
+  private assertCanCreate(browserPageId: string): void {
     if (this.shutdownStarted) {
       throw new Error('Offscreen browser backend is shutting down')
     }
-    const browserPageId = params.browserPageId ?? randomUUID()
     if (this.windowsByPageId.has(browserPageId)) {
       throw new Error(`Browser page ${browserPageId} already exists`)
     }
+  }
+
+  async createTab(params: BrowserBackendCreateTab): Promise<{ browserPageId: string }> {
+    const browserPageId = params.browserPageId ?? randomUUID()
+    this.assertCanCreate(browserPageId)
     const profile = resolveOffscreenCreateProfile(params.profileId)
     const identity = {
       partition: profile.partition,
@@ -89,13 +93,11 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     // Only yield when the target profile actually needs lazy initialization; already-ready profiles stay atomic.
     if (needsOffscreenSessionInit(profile.partition)) {
       return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
-        if (this.shutdownStarted) {
-          throw new Error('Offscreen browser backend is shutting down')
-        }
-        if (this.windowsByPageId.has(browserPageId)) {
-          throw new Error(`Browser page ${browserPageId} already exists`)
-        }
+        this.assertCanCreate(browserPageId)
         const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
+        if (needsOffscreenSessionInit(current.partition)) {
+          throw new Error('browser_session_proxy_failed')
+        }
         return this.createTabSynchronously(browserPageId, params, current)
       })
     }

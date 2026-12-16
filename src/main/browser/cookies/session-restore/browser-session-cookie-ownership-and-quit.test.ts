@@ -43,7 +43,15 @@ vi.mock('electron', () => ({
   session: { fromPartition: (partition: string) => sessions.get(partition) }
 }))
 
-vi.mock('../../sessions/profiles/browser-session-registry', () => ({ browserSessionRegistry: {} }))
+vi.mock('../../sessions/profiles/browser-session-registry', () => ({
+  browserSessionRegistry: { ensureSessionInitialized: vi.fn(), beginCookieClear: vi.fn() }
+}))
+vi.mock('../../sessions/partition-policies/browser-session-partition-policies', () => ({
+  installBrowserSessionPartitionPoliciesSync: () => sessions.get(PART_A)
+}))
+vi.mock('../../sessions/requests/browser-session-request-gate', () => ({
+  holdBrowserSessionRequestGate: () => () => {}
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -219,6 +227,52 @@ it('saves new session cookies after the keychain recovers without another change
 })
 
 describe('clear ownership, revocation and receipts (C5.4)', () => {
+  it('keeps Google signed out through a retry of unrelated missing session cookies', async () => {
+    const { jars, snapshots, google } = await launchProfiles()
+    const { BrowserSessionLazyInitializer } =
+      await import('../../sessions/profiles/browser-session-lazy-init')
+    const { BrowserSessionProfileMap } =
+      await import('../../sessions/profiles/browser-session-profile-map')
+    const { browserSessionRegistry } =
+      await import('../../sessions/profiles/browser-session-registry')
+    const profiles = new BrowserSessionProfileMap()
+    profiles.set('a', { id: 'a', partition: PART_A, scope: 'default', label: 'a', source: null })
+    const lazy = new BrowserSessionLazyInitializer(profiles)
+    lazy.deferIfUnmaterialized(PART_A)
+    vi.mocked(browserSessionRegistry.ensureSessionInitialized).mockImplementationOnce(
+      lazy.ensureInitialized.bind(lazy)
+    )
+    vi.mocked(browserSessionRegistry.beginCookieClear).mockImplementationOnce(
+      lazy.beginCookieClear.bind(lazy)
+    )
+    await snapshots.writeSessionCookieSnapshot(fileFor('a'), [
+      sessionCookie('SID', 'google.com'),
+      sessionCookie('HSID', 'google.com'),
+      sessionCookie('other', 'example.com')
+    ])
+    const jar = jars.get('a')!
+    rejectedSets.add('HSID')
+    rejectedSets.add('other')
+    const release = jar.holdFlush()
+    const flushing = jar.flushEntered()
+    const clearing = google.clearGoogleCookiesFromPartition(PART_A)
+    try {
+      await Promise.race([flushing, clearing])
+      rejectedSets.clear()
+      await expect(lazy.ensureInitialized(PART_A)).rejects.toThrow(
+        'browser_session_cookie_clear_in_progress'
+      )
+      expect(jar.names()).toEqual([])
+    } finally {
+      rejectedSets.clear()
+      release()
+    }
+    expect(await clearing).toBe('cleared')
+    expect(storedCookies('a').map((row) => row.name)).toEqual(['other'])
+    await lazy.ensureInitialized(PART_A)
+    expect(jar.names()).toEqual(['other'])
+  })
+
   it('Google clear revoked during held empty census reports unverified and leaves snapshot intact', async () => {
     const setup = await launchProfiles(['a'])
     await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [

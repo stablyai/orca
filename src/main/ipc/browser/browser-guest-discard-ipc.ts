@@ -24,6 +24,11 @@ import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-
 import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import { isLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
 import { isBrowserRoutePartitionRetiring } from '../../browser/routing/partitions/browser-route-partition-retirement-gate'
+import {
+  deferBrowserPageAttach,
+  waitForBrowserPageRestore
+} from '../../browser/guest-lifecycle/browser-page-attach'
+import { CookieRestoreTimeout } from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   freeBrowserClientPageGuest,
@@ -119,9 +124,17 @@ export function registerBrowserGuestDiscardHandlers(): void {
         !isRoute &&
         (args.waited !== true || browserSessionRegistry.needsSessionInitialization(args.partition))
       ) {
-        await browserSessionRegistry.ensureSessionInitialized(args.partition, {
-          retryWait: args.waited !== true && args.retry === true
-        })
+        try {
+          await browserSessionRegistry.ensureSessionInitialized(args.partition, {
+            retryWait: args.waited !== true && args.retry === true
+          })
+        } catch (error) {
+          if (!(error instanceof CookieRestoreTimeout)) {
+            throw error
+          }
+          deferBrowserPageAttach(marker, error.restore)
+          return { pendingRestore: marker }
+        }
       }
       if (args.waited !== true) {
         const { whenBrowserPartitionReadyForPage } =
@@ -134,6 +147,12 @@ export function registerBrowserGuestDiscardHandlers(): void {
       }
       return marker
     }
+  )
+  ipcMain.removeHandler('browser:waitForPageRestore')
+  ipcMain.handle('browser:waitForPageRestore', (event, marker: unknown) =>
+    isTrustedBrowserRenderer(event.sender) && typeof marker === 'string'
+      ? waitForBrowserPageRestore(marker, event.sender.id)
+      : false
   )
   ipcMain.removeAllListeners('browser:reserveGuestDiscard')
   ipcMain.removeHandler('browser:reserveGuestDiscard')

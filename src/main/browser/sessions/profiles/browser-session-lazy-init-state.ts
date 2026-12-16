@@ -31,7 +31,7 @@ type BoundedOutcome<T> =
   | { status: 'timeout' }
 
 const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
-const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
+export const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
 
 function formatCookieRestoreUnreadError(reason: SessionCookieSnapshotUnreadReason | null): string {
   return reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
@@ -76,10 +76,16 @@ function withBoundedOutcome<T>(promise: Promise<T>, timeoutMs: number): Promise<
   )
 }
 
+export class CookieRestoreTimeout extends Error {
+  constructor(readonly restore: Promise<void>) {
+    super('browser_session_cookie_restore_timeout')
+  }
+}
+
 async function awaitBoundedCookieRestoreOrThrow(promise: Promise<void>): Promise<void> {
   const outcome = await withBoundedOutcome(promise, LAZY_SESSION_INIT_BOUND_MS)
   if (outcome.status === 'timeout') {
-    throw new Error('browser_session_cookie_restore_timeout')
+    throw new CookieRestoreTimeout(promise)
   }
   if (outcome.status === 'rejected') {
     throw outcome.error instanceof Error
@@ -127,6 +133,9 @@ export function startPartitionCookieRestore(args: {
       throw new Error('browser_profile_deleted')
     }
     await restoreBrowserSessionCookies([profile])
+    if (!isCurrentState() || !isCurrentProfile()) {
+      throw new Error('browser_profile_deleted')
+    }
     const detail = saveNow.readSessionCookieRestoreDetail(profile.partition)
     if (detail.outcome === 'unread') {
       throw new Error(formatCookieRestoreUnreadError(detail.unreadReason))

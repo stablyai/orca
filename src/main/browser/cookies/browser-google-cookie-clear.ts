@@ -1,4 +1,5 @@
 import { BrowserError } from '../browser-error'
+import { COOKIE_RESTORE_INCOMPLETE_ERROR } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { session, type Cookies } from 'electron'
 import type { GoogleCookieClearResult } from '../../../shared/browser/cookies/browser-google-cookie-clear'
@@ -53,7 +54,31 @@ export async function clearGoogleCookiesFromPartition(
   validate?: () => void,
   filePath?: string
 ): Promise<GoogleCookieClearResult> {
-  await browserSessionRegistry.ensureSessionInitialized?.(partition, { readiness: 'cookies' })
+  // Join or start the restore, then fence retries before yielding, through the snapshot commit.
+  const ready = browserSessionRegistry.ensureSessionInitialized?.(partition, {
+    readiness: 'cookies'
+  })
+  const release = browserSessionRegistry.beginCookieClear?.(partition)
+  try {
+    await ready?.catch((error: unknown) => {
+      if (!(error instanceof Error && error.message === COOKIE_RESTORE_INCOMPLETE_ERROR)) {
+        throw error
+      }
+    })
+    if (release === null) {
+      return 'unverified'
+    }
+    return await clearRestoredGoogleCookies(partition, validate, filePath)
+  } finally {
+    release?.()
+  }
+}
+
+async function clearRestoredGoogleCookies(
+  partition: string,
+  validate?: () => void,
+  filePath?: string
+): Promise<GoogleCookieClearResult> {
   const target = session.fromPartition(partition)
   const isAuthorized = (): boolean => {
     if (!validate) {

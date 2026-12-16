@@ -13,6 +13,7 @@ export const browserGuestDiscardApi = {
     return subscribeToIpc('browser:guest-idle-discard-due', listener)
   },
   preparePageAttach: (args) => ipcRenderer.invoke('browser:preparePageAttach', args),
+  waitForPageRestore: (marker) => ipcRenderer.invoke('browser:waitForPageRestore', marker),
   onPageAttachFailed: (callback): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

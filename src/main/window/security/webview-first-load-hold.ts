@@ -10,6 +10,7 @@ import {
   cancelAdmittedBrowserPageAttach,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-attach'
+import { CookieRestoreTimeout } from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 
 const heldDeferredAttachGuests = new WeakSet<Electron.WebContents>()
@@ -41,7 +42,7 @@ export function gateWebviewAttachForSessionInit(args: {
       args.params,
       resolved.ready,
       args.extensionProfileId,
-      { attachToken: args.attachArgument }
+      { attachToken: args.attachArgument, partition: args.partition }
     )
   } else if (args.extensionProfileId) {
     void browserSessionRegistry.attachExtensions(args.extensionProfileId)
@@ -80,12 +81,12 @@ function holdWebviewFirstLoadUntilReady(
   embedder: Electron.WebContents,
   params: Record<string, string>,
   ready: Promise<void>,
-  extensionProfileId?: string | null,
-  options?: { attachToken?: string | null }
+  extensionProfileId: string | null,
+  options: { attachToken: string | null; partition: string }
 ): void {
   // Suppress unhandled rejections if guest creation is cancelled before web-contents-created fires.
   void ready.catch(() => {})
-  const deferredPageAttach = Boolean(options?.attachToken)
+  const deferredPageAttach = Boolean(options.attachToken)
   const afterReady = extensionProfileId
     ? async (guest: Electron.WebContents): Promise<void> => {
         await browserSessionRegistry.attachExtensions(extensionProfileId)
@@ -137,11 +138,20 @@ function holdWebviewFirstLoadUntilReady(
       embedder.on('did-attach-webview', onAttach)
       guest.once('destroyed', done)
     })
-    // Abort held navigation and extension startup on init failure (e.g., deleted profile, cookie restore timeout, or proxy failure).
+    // A timeout leaves the same restore running. Only its success can release this held load.
     void attached
       .then(() => ready)
+      .catch(async (error: unknown) => {
+        if (!(error instanceof CookieRestoreTimeout)) {
+          throw error
+        }
+        await error.restore
+        if (!navigated && !guest.isDestroyed()) {
+          await browserSessionRegistry.ensureSessionInitialized(options.partition)
+        }
+      })
       .then(async () => {
-        if (!guest.isDestroyed()) {
+        if (!navigated && !guest.isDestroyed()) {
           await afterReady?.(guest)
         }
         heldDeferredAttachGuests.delete(guest)
@@ -173,7 +183,7 @@ function holdWebviewFirstLoadUntilReady(
         if (pageId && !embedder.isDestroyed() && !guest.isDestroyed() && !navigated) {
           embedder.send('browser:attach-failed', {
             browserPageId: pageId,
-            attachToken: options?.attachToken,
+            attachToken: options.attachToken,
             webContentsId: guest.id,
             reason: browserPageAttachFailureReason(error)
           })

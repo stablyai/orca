@@ -1,7 +1,4 @@
-import {
-  takeKagiPrivateInitialNavigation,
-  discardKagiPrivateInitialNavigation
-} from '@/lib/kagi-private-initial-navigation'
+import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { useAppStore } from '@/store/index'
 import {
   browserGuestPreservesRequestedDocument,
@@ -234,7 +231,11 @@ export function bindBrowserPageWebviewListeners({
     })
   })
 
-  const attachFailure = bindBrowserPageDeferredAttachFailureHandler(webview, guestRecovery)
+  const attachFailure = bindBrowserPageDeferredAttachFailureHandler(
+    webview,
+    guestRecovery,
+    browserTabUrlRef
+  )
   const failure = failedBrowserPageAttachments.get(browserTabId)
   const samePartition = failure?.partition === args.webviewPartition
   const retry = needsInitialNavigation && samePartition && failure.retry === true
@@ -243,20 +244,16 @@ export function bindBrowserPageWebviewListeners({
   } else if (needsInitialNavigation) {
     failedBrowserPageAttachments.delete(browserTabId)
     publishNativeChatVisualGuestTheme()
-    const requestedUrl = retry ? failure.requestedUrl : undefined
     const initialUrl =
-      normalizeBrowserGuestSrc(requestedUrl ?? initialBrowserUrlRef.current) ??
-      ORCA_BROWSER_BLANK_URL
+      normalizeBrowserGuestSrc(initialBrowserUrlRef.current) ?? ORCA_BROWSER_BLANK_URL
+    const requestedUrl = retry && failure.requestedUrl === initialUrl ? initialUrl : undefined
     lastKnownWebviewUrlRef.current = initialUrl
     webview.dataset.orcaAttachPending = 'true'
     startBrowserPageDeferredAttach({
       webview,
       browserTabId,
-      initialUrl: takeKagiPrivateInitialNavigation(
-        browserTabId,
-        requestedUrl ?? browserTabUrlRef.current,
-        initialUrl
-      ),
+      initialUrl,
+      modelUrl: browserTabUrlRef.current,
       lastKnownWebviewUrlRef,
       requestedUrl,
       retry
@@ -275,9 +272,8 @@ export function bindBrowserPageWebviewListeners({
     attachFailure.unbind()
     webview.removeEventListener('did-finish-load', attachedNavigationReady)
     webview.removeEventListener('did-fail-load', attachedNavigationReady)
-    // A parked page still waiting to attach opens its latest address when main answers; keep the
-    // private request it queued for that. Close and purge discard it, and it expires on its own.
-    if (!isBrowserPageAttachWaiting(webview) && !webview.dataset.orcaAttachRequestedUrl) {
+    const retrying = failedBrowserPageAttachments.get(browserTabId)?.retry
+    if (!isBrowserPageAttachWaiting(webview) && !retrying) {
       discardKagiPrivateInitialNavigation(browserTabId)
     }
     unsubscribeMetadata()
