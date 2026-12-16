@@ -1,4 +1,5 @@
 import { constants } from 'node:fs'
+import { countTrailingIncompleteUtf8Bytes } from '../../../text/utf8-byte-limits'
 
 export const TRANSCRIPT_READ_MAX_BYTES = 1024 * 1024
 export const TRANSCRIPT_LINE_MAX_BYTES = 256 * 1024
@@ -133,9 +134,11 @@ export function applyJsonlCursorBytes(
     return []
   }
   const skippedPrefix = read.start !== read.from || discardingLine
-  const content = `${skippedPrefix ? '' : carry}${read.bytes.toString('utf8')}`
+  // Re-read up to three bytes if a write stopped mid-code point.
+  const completeBytes = read.bytes.length - countTrailingIncompleteUtf8Bytes(read.bytes)
+  const content = `${skippedPrefix ? '' : carry}${read.bytes.toString('utf8', 0, completeBytes)}`
   const lines = content.split('\n')
-  cursor.offset = read.start + read.bytes.length
+  cursor.offset = read.start + completeBytes
   const tail = lines.pop() ?? ''
   cursor.discardingLine =
     (skippedPrefix && lines.length === 0) ||

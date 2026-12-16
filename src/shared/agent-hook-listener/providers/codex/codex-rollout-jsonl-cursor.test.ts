@@ -80,6 +80,18 @@ describe('readJsonlCursorBytes', () => {
 })
 
 describe('applyJsonlCursorBytes', () => {
+  it('preserves multibyte text across incremental and overlapping reads', () => {
+    const bytes = Buffer.from('{"message":"é中🪐"}\n')
+    for (let split = 1; split < bytes.length; split++) {
+      const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
+      const full = { ...planJsonlRead(cursor, bytes.length), bytes }
+      const prefix = { ...planJsonlRead(cursor, split), bytes: bytes.subarray(0, split) }
+      expect(applyJsonlCursorBytes(cursor, prefix)).toEqual([])
+      expect(applyJsonlCursorBytes(cursor, full)).toEqual([{ message: 'é中🪐' }])
+      expect(cursor.offset).toBe(bytes.length)
+    }
+  })
+
   it('drops an unfinished line once it outgrows the line limit and resumes after its newline', () => {
     const cursor = { filePath: 'rollout.jsonl', offset: 0, carry: '' }
     const append = (text: string) => {
