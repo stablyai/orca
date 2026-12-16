@@ -144,6 +144,22 @@ describe('structured-json-codec', () => {
     expect(roundTripped).not.toBeInstanceOf(Map)
   })
 
+  it('preserves own __proto__ keys without mutating prototypes and rejects circular input', () => {
+    const withProto = JSON.parse('{"__proto__":{"polluted":1},"__orca_sc__":"ordinary"}')
+    const decoded = parseStructuredJson(stringifyStructuredJson(withProto))
+    expect(typeof decoded).toBe('object')
+    expect(decoded).not.toBeNull()
+    if (typeof decoded === 'object' && decoded !== null) {
+      expect(Object.hasOwn(decoded, '__proto__')).toBe(true)
+      expect('polluted' in decoded).toBe(false)
+      expect(Object.getOwnPropertyDescriptor(decoded, '__proto__')?.value).toEqual({ polluted: 1 })
+    }
+
+    const cyclic: Record<string, unknown> = { ok: true }
+    cyclic.self = cyclic
+    expect(() => encodeStructuredValue(cyclic)).toThrow(TypeError)
+  })
+
   it('keeps plain JSON-safe objects and arrays zero-allocation (identity-preserving)', () => {
     const plain = { type: 'json-message', json: '{"ok":true}', more: false, seq: 42, tags: ['a'] }
     expect(encodeStructuredValue(plain)).toBe(plain)

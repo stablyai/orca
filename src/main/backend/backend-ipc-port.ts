@@ -21,6 +21,12 @@ export type BackendParentChannel = {
   postMessage(message: unknown): void
 }
 
+function encodeEnvelope(envelope: BackendIpcEnvelope): BackendIpcEnvelope {
+  return envelope.__orcaBackendIpc === 'port-close'
+    ? envelope
+    : { ...envelope, data: encodeStructuredValue(envelope.data) }
+}
+
 function isBackendIpcEnvelope(value: unknown): value is BackendIpcEnvelope {
   return (
     typeof value === 'object' &&
@@ -61,7 +67,7 @@ function createVirtualNativePort(
   const port: BackendNativePort = {
     postMessage(message: unknown): void {
       if (!closed) {
-        sendEnvelope({ __orcaBackendIpc: 'port-msg', portId, data: encodeStructuredValue(message) })
+        sendEnvelope({ __orcaBackendIpc: 'port-msg', portId, data: message })
       }
     },
     on(
@@ -115,9 +121,14 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
   const sendEnvelope = (envelope: BackendIpcEnvelope): void => {
     if (process.connected && typeof process.send === 'function') {
       try {
-        process.send(envelope)
-      } catch {
-        // Parent channel already closed during shutdown.
+        process.send(encodeEnvelope(envelope))
+      } catch (error) {
+        if (process.connected) {
+          console.warn(
+            '[backend-ipc-port] failed to send child IPC envelope:',
+            error instanceof Error ? error.message : String(error)
+          )
+        }
       }
     }
   }
@@ -157,7 +168,7 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
       return emitter.on(event, listener)
     },
     postMessage(message: unknown) {
-      sendEnvelope({ __orcaBackendIpc: 'child', data: encodeStructuredValue(message) })
+      sendEnvelope({ __orcaBackendIpc: 'child', data: message })
     }
   }
 }
@@ -181,9 +192,14 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
   const sendEnvelope = (envelope: BackendIpcEnvelope): void => {
     if (child.connected) {
       try {
-        child.send(envelope)
-      } catch {
-        // Child exited while a message was in flight.
+        child.send(encodeEnvelope(envelope))
+      } catch (error) {
+        if (child.connected) {
+          console.warn(
+            '[backend-ipc-port] failed to send IPC envelope:',
+            error instanceof Error ? error.message : String(error)
+          )
+        }
       }
     }
   }
@@ -254,11 +270,7 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
         portIds.push(portId)
         bridgedPorts.set(portId, port)
         port.on('message', (event: { data: unknown }) => {
-          sendEnvelope({
-            __orcaBackendIpc: 'port-msg',
-            portId,
-            data: encodeStructuredValue(event.data)
-          })
+          sendEnvelope({ __orcaBackendIpc: 'port-msg', portId, data: event.data })
         })
         port.on('close', () => {
           if (bridgedPorts.delete(portId)) {
@@ -267,7 +279,7 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
         })
       }
       // Send the parent envelope before starting transferred ports so the child creates them first.
-      sendEnvelope({ __orcaBackendIpc: 'parent', data: encodeStructuredValue(message), portIds })
+      sendEnvelope({ __orcaBackendIpc: 'parent', data: message, portIds })
       for (const port of transfer) {
         port.start()
       }

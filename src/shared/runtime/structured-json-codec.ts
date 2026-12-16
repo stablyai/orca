@@ -39,6 +39,19 @@ function base64ToAlignedArrayBuffer(base64: string): ArrayBuffer {
   return copy.buffer
 }
 
+function setOwnProperty(target: Record<string, unknown>, key: string, value: unknown): void {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    })
+  } else {
+    target[key] = value
+  }
+}
+
 function mapArrayCow(items: unknown[], transform: (item: unknown) => unknown): unknown[] {
   let copy: unknown[] | null = null
   for (let i = 0; i < items.length; i += 1) {
@@ -68,26 +81,26 @@ function mapRecordCow(
       copy = {}
       for (let j = 0; j < i; j += 1) {
         const prev = keys[j]!
-        copy[prev] = record[prev]
+        setOwnProperty(copy, prev, record[prev])
       }
     }
     if (copy !== null) {
-      copy[key] = next
+      setOwnProperty(copy, key, next)
     }
   }
   return copy ?? record
 }
 
-function encodeError(error: Error): Record<string, unknown> {
+function encodeError(error: Error, ancestors: Set<object>): Record<string, unknown> {
   const encoded: Record<string, unknown> = { [TAG]: 'Error', n: error.name, m: error.message }
   if (typeof error.stack === 'string') {
     encoded.s = error.stack
   }
   if ('code' in error && error.code !== undefined) {
-    encoded.c = encodeStructuredValue(error.code)
+    encoded.c = encodeValue(error.code, ancestors)
   }
   if ('cause' in error && error.cause !== undefined) {
-    encoded.cause = encodeStructuredValue(error.cause)
+    encoded.cause = encodeValue(error.cause, ancestors)
   }
   return encoded
 }
@@ -181,7 +194,7 @@ function decodeTaggedObject(raw: Record<string, unknown>, tag: string): unknown 
       if (Array.isArray(raw.v)) {
         for (const entry of raw.v) {
           if (Array.isArray(entry) && typeof entry[0] === 'string') {
-            result[entry[0]] = decodeStructuredValue(entry[1])
+            setOwnProperty(result, entry[0], decodeStructuredValue(entry[1]))
           }
         }
       }
@@ -192,12 +205,7 @@ function decodeTaggedObject(raw: Record<string, unknown>, tag: string): unknown 
   }
 }
 
-/**
- * Copy-on-write transform preserving structured-clone values (Map, Set, Date, RegExp, typed arrays,
- * Buffers, BigInt, Error, special numbers, undefined) across JSON IPC between Node/Electron and Bun.
- * Plain JSON-safe trees return their original reference with zero allocation.
- */
-export function encodeStructuredValue(value: unknown): unknown {
+function encodeValue(value: unknown, ancestors: Set<object>): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') {
     return value
   }
@@ -222,21 +230,6 @@ export function encodeStructuredValue(value: unknown): unknown {
   if (typeof value !== 'object') {
     return value
   }
-  if (Array.isArray(value)) {
-    return mapArrayCow(value, encodeStructuredValue)
-  }
-  if (value instanceof Map) {
-    return {
-      [TAG]: 'Map',
-      v: Array.from(value.entries(), ([k, v]) => [
-        encodeStructuredValue(k),
-        encodeStructuredValue(v)
-      ])
-    }
-  }
-  if (value instanceof Set) {
-    return { [TAG]: 'Set', v: Array.from(value.values(), (item) => encodeStructuredValue(item)) }
-  }
   if (value instanceof Date) {
     const ms = value.getTime()
     return { [TAG]: 'Date', v: Number.isNaN(ms) ? null : ms }
@@ -260,20 +253,47 @@ export function encodeStructuredValue(value: unknown): unknown {
   if (value instanceof ArrayBuffer) {
     return { [TAG]: 'ArrayBuffer', b: bytesToBase64(value, 0, value.byteLength) }
   }
-  if (value instanceof Error) {
-    return encodeError(value)
+  if (ancestors.has(value)) {
+    throw new TypeError('Converting circular structure to structured JSON')
   }
-  if (!isRecord(value)) {
-    return value
-  }
-  // Escape plain objects that happen to contain our sentinel key so user payloads never collide.
-  if (Object.hasOwn(value, TAG)) {
-    return {
-      [TAG]: 'Obj',
-      v: Object.keys(value).map((key) => [key, encodeStructuredValue(value[key])])
+  ancestors.add(value)
+  try {
+    const recurse = (child: unknown): unknown => encodeValue(child, ancestors)
+    if (Array.isArray(value)) {
+      return mapArrayCow(value, recurse)
     }
+    if (value instanceof Map) {
+      return {
+        [TAG]: 'Map',
+        v: Array.from(value.entries(), ([k, v]) => [recurse(k), recurse(v)])
+      }
+    }
+    if (value instanceof Set) {
+      return { [TAG]: 'Set', v: Array.from(value.values(), recurse) }
+    }
+    if (value instanceof Error) {
+      return encodeError(value, ancestors)
+    }
+    if (!isRecord(value)) {
+      return value
+    }
+    // Escape plain objects that happen to contain our sentinel key so user payloads never collide.
+    if (Object.hasOwn(value, TAG)) {
+      return { [TAG]: 'Obj', v: Object.keys(value).map((key) => [key, recurse(value[key])]) }
+    }
+    return mapRecordCow(value, recurse)
+  } finally {
+    ancestors.delete(value)
   }
-  return mapRecordCow(value, encodeStructuredValue)
+}
+
+/**
+ * Copy-on-write transform preserving structured-clone values (Map, Set, Date, RegExp, typed arrays,
+ * Buffers, BigInt, Error, special numbers, undefined) across JSON IPC between Node/Electron and Bun.
+ * Plain JSON-safe trees return their original reference with zero allocation.
+ */
+export function encodeStructuredValue(value: unknown): unknown {
+  return encodeValue(value, new Set<object>())
 }
 
 /** Inverse of `encodeStructuredValue`; copy-on-write with zero allocation for plain JSON trees. */
