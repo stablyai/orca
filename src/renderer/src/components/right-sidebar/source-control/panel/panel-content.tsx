@@ -15,13 +15,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
 import { useSourceControlScope } from './worktree-scope'
 import { cn } from '@/lib/class-names'
+import { SourceControlGraphSection } from '../sync/source-control-graph-section'
 
 const noCommentCount = () => 0
 
 export function SourceControlPanelContent({
   fileListHeader = null,
+  showEmbeddedGraph = false,
   ...props
-}: SourceControlPanelReadyProps & { fileListHeader?: ReactNode }) {
+}: SourceControlPanelReadyProps & { fileListHeader?: ReactNode; showEmbeddedGraph?: boolean }) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
   const embedded = useSourceControlScope() !== null
   const t = useTranslate()
@@ -58,9 +60,11 @@ export function SourceControlPanelContent({
     handleUnstage,
     handleUnstagePaths,
     hasUncommittedEntries,
+    isGitHistoryVisible,
     isResolvingConflictsWithAI,
     isCheckingRecoveryAdmission,
     isExecutingBulk,
+    loadCommitFiles,
     normalizedFilter,
     openAllDiffs,
     openBranchAllDiffs,
@@ -78,6 +82,7 @@ export function SourceControlPanelContent({
     revealInExplorer,
     selectedKeySet,
     setBaseRefDialogOpen,
+    setChangeScope,
     sourceControlAiActionsVisible,
     sourceControlViewMode,
     statusReadError,
@@ -343,6 +348,18 @@ export function SourceControlPanelContent({
             />
           ) : null}
         </SourceControlBranchSection>
+      ) : null}
+
+      {isGitHistoryVisible && showEmbeddedGraph ? (
+        <SourceControlGraphSection
+          key={currentWorktreeId}
+          worktreeId={currentWorktreeId}
+          fileListScrollElement={fileListScrollElement}
+          changeScope={changeScope}
+          onSelectCommit={setChangeScope}
+          onOpenCommitDiff={openHistoryCommitDiff}
+          loadCommitFiles={loadCommitFiles}
+        />
       ) : null}
 
       {stickyFilterActive ? (

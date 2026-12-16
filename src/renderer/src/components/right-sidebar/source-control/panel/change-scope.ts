@@ -19,6 +19,8 @@ export type SourceControlChangeScope =
       /** The page the commit was picked from, so later pages can prove it left the branch. */
       pickedBaseOid: string | null
       pickedFromBranchPage: boolean
+      /** 图谱页可能包含分支范围外的提交，不能仅凭分支页缺席就判定提交消失。 */
+      pickedFromGraphPage?: boolean
     }
 
 export type SourceControlCommitScopeFiles =
@@ -97,12 +99,28 @@ export function commitScopeFromPage(
   }
 }
 
+export function commitScopeFromGraphPage(
+  commit: GitHistoryItem,
+  page: GitHistoryResult
+): SourceControlChangeScope {
+  return {
+    kind: 'commit',
+    commit,
+    pickedBaseOid: page.branch?.baseRef.revision ?? null,
+    pickedFromBranchPage: false,
+    pickedFromGraphPage: true
+  }
+}
+
 /** True only when a complete page for the current HEAD and the pick's range lacks the commit. */
 export function provesPickedCommitGone(
   scope: Extract<SourceControlChangeScope, { kind: 'commit' }>,
   page: GitHistoryResult,
   statusHead: string | null
 ): boolean {
+  if (scope.pickedFromGraphPage) {
+    return false
+  }
   if (page.hasMore || !statusHead || page.currentRef?.revision !== statusHead) {
     return false
   }

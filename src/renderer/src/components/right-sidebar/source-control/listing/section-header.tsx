@@ -16,7 +16,7 @@ export function SectionHeader({
   actions
 }: {
   label: string
-  count: number
+  count?: number
   /** Spells out what the count measures — e.g. files changed against a compare base. */
   countTitle?: string
   conflictCount?: number
@@ -50,9 +50,11 @@ export function SectionHeader({
                 {label}
               </span>
               {/* Use title only; aria-label here would replace the parent toggle's accessible name. */}
-              <span className="shrink-0 text-[11px] font-medium tabular-nums" title={countTitle}>
-                {count}
-              </span>
+              {count !== undefined ? (
+                <span className="shrink-0 text-[11px] font-medium tabular-nums" title={countTitle}>
+                  {count}
+                </span>
+              ) : null}
               <ChevronDown
                 className={cn(
                   'size-3.5 shrink-0 transition-transform',

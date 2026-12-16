@@ -3334,6 +3334,12 @@
     }
   },
   "gitGraph": {
+    "deletions_one": "{{count}} deletion(-)",
+    "deletions_other": "{{count}} deletions(-)",
+    "filesChanged_one": "{{count}} file changed",
+    "filesChanged_other": "{{count}} files changed",
+    "insertions_one": "{{count}} insertion(+)",
+    "insertions_other": "{{count}} insertions(+)",
     "moreRefs_one": "{{count}} more branch or tag",
     "moreRefs_other": "{{count}} more branches and tags"
   },

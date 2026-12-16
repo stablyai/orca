@@ -57,6 +57,9 @@ vi.mock('../listing/branch-section', () => ({
     )
   }
 }))
+vi.mock('../sync/source-control-graph-section', () => ({
+  SourceControlGraphSection: () => null
+}))
 
 import { SourceControlPanelContent } from './panel-content'
 

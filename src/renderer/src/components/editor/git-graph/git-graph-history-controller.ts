@@ -20,9 +20,6 @@ const filterFor = (worktreeId: string) =>
 
 export class GitGraphHistoryController {
   readonly actions = new GitGraphCommitActionsController(this)
-  get actionScope() {
-    return this.scope
-  }
   captureActionView(): () => boolean {
     const generation = this.generation
     const navigation = this.navigation
@@ -31,7 +28,7 @@ export class GitGraphHistoryController {
   readonly view = createStore<GitGraphHistoryView>(() => ({ loading: false }))
   scrollOffset = 0
   graphWidth = 132
-  private scope: ReturnType<typeof gitGraphScope>
+  scope: ReturnType<typeof gitGraphScope>
   private filter: GitHistoryRefs
   executionHostId: ExecutionHostId | undefined
   private navigation = 0
@@ -43,7 +40,10 @@ export class GitGraphHistoryController {
   private pending?: Promise<GitHistoryResult | undefined>
   private unsubscribe?: () => void
 
-  constructor(readonly worktreeId: string) {
+  constructor(
+    readonly worktreeId: string,
+    readonly refs?: GitHistoryRefs
+  ) {
     const state = useAppStore.getState()
     const file = state.openFiles.find((file) => file.id === `${worktreeId}::git-graph`)
     this.executionHostId =
@@ -51,7 +51,7 @@ export class GitGraphHistoryController {
       gitGraphScope(worktreeId, state)?.route.executionHostId ??
       undefined
     this.scope = gitGraphScope(worktreeId, state, this.executionHostId)
-    this.filter = filterFor(worktreeId)
+    this.filter = refs ?? filterFor(worktreeId)
   }
 
   attach(): () => void {
@@ -85,7 +85,7 @@ export class GitGraphHistoryController {
     this.executionHostId =
       file?.operationProvenance?.generation.route.executionHostId ?? this.executionHostId
     const scope = gitGraphScope(this.worktreeId, state, this.executionHostId)
-    const filter = filterFor(this.worktreeId)
+    const filter = this.refs ?? filterFor(this.worktreeId)
     if (
       gitGraphOwnerKey(scope) === gitGraphOwnerKey(this.scope) &&
       (filter === this.filter || JSON.stringify(filter) === JSON.stringify(this.filter))

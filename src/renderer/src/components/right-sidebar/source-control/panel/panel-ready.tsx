@@ -218,11 +218,19 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
               members={props.activeWorktree.taskFolderMembers ?? []}
               anchorCheckoutPath={worktreePath}
               anchorContent={
-                <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+                <SourceControlPanelContent
+                  {...props}
+                  fileListHeader={fileListHeader}
+                  showEmbeddedGraph={isGitHistoryVisible && graphSupport.support === true}
+                />
               }
             />
           ) : (
-            <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+            <SourceControlPanelContent
+              {...props}
+              fileListHeader={fileListHeader}
+              showEmbeddedGraph={isGitHistoryVisible && graphSupport.support === true}
+            />
           )}
         </div>
 

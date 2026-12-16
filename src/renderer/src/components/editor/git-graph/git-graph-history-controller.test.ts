@@ -1,12 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getRuntimeGitHistory = vi.hoisted(() => vi.fn())
+const storeState = vi.hoisted(() => {
+  const value: {
+    openFiles: unknown[]
+    gitGraphFiltersByWorktree: Record<string, string>
+  } = {
+    openFiles: [],
+    gitGraphFiltersByWorktree: {}
+  }
+  return { value }
+})
 
 vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
   getRuntimeGitHistory
 }))
 vi.mock('@/store', () => ({
-  useAppStore: { getState: () => ({ openFiles: [], gitGraphFiltersByWorktree: {} }) }
+  useAppStore: { getState: () => storeState.value }
 }))
 vi.mock('@/lib/source-control/graph/git-graph-tab', () => ({
   gitGraphScope: () => ({
@@ -19,6 +29,11 @@ vi.mock('@/lib/source-control/graph/git-graph-tab', () => ({
 }))
 
 const { GitGraphHistoryController } = await import('./git-graph-history-controller')
+
+beforeEach(() => {
+  getRuntimeGitHistory.mockReset()
+  storeState.value = { openFiles: [], gitGraphFiltersByWorktree: {} }
+})
 
 async function historyErrorFor(rejection: Error): Promise<string | undefined> {
   getRuntimeGitHistory.mockRejectedValueOnce(rejection)
@@ -43,5 +58,24 @@ describe('GitGraphHistoryController load errors', () => {
         )
       )
     ).resolves.toBe("WSL distro 'Ubuntu' is not running.")
+  })
+})
+
+describe('GitGraphHistoryController embedded refs', () => {
+  it('keeps the embedded graph on all refs instead of the saved graph filter', async () => {
+    storeState.value.gitGraphFiltersByWorktree = { 'repo-1::/repo': 'head' }
+    getRuntimeGitHistory.mockResolvedValueOnce({
+      items: [],
+      hasIncomingChanges: false,
+      hasOutgoingChanges: false,
+      hasMore: false,
+      limit: 50
+    })
+    const controller = new GitGraphHistoryController('repo-1::/repo', 'all')
+
+    await controller.refresh()
+
+    expect(getRuntimeGitHistory).toHaveBeenCalledOnce()
+    expect(getRuntimeGitHistory.mock.calls[0]?.[1]).toMatchObject({ refs: 'all' })
   })
 })

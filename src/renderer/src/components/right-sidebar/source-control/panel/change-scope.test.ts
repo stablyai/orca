@@ -6,6 +6,7 @@ import type {
 import {
   clearRememberedChangeScope,
   commitScopeFromPage,
+  commitScopeFromGraphPage,
   filterHistoryCommits,
   readRememberedChangeScope,
   rememberChangeScope,
@@ -47,6 +48,14 @@ function page(
 
 function pickFrom(source: GitHistoryResult, id: string) {
   const scope = commitScopeFromPage(item(id), source)
+  if (scope.kind !== 'commit') {
+    throw new Error('expected a commit scope')
+  }
+  return scope
+}
+
+function pickGraphFrom(source: GitHistoryResult, id: string) {
+  const scope = commitScopeFromGraphPage(item(id), source)
   if (scope.kind !== 'commit') {
     throw new Error('expected a commit scope')
   }
@@ -106,6 +115,11 @@ describe('provesPickedCommitGone', () => {
     const plainPick = pickFrom(page(['c2', 'c1']), 'c1')
     expect(provesPickedCommitGone(plainPick, page(['c3'], { head: 'h2' }), 'h2')).toBe(true)
     expect(provesPickedCommitGone(picked, page(['c3'], { head: 'h2' }), 'h2')).toBe(false)
+  })
+
+  it('keeps a graph-picked commit even when the branch page no longer lists it', () => {
+    const graphPick = pickGraphFrom(page(['c2', 'c1']), 'other-branch')
+    expect(provesPickedCommitGone(graphPick, page(['c3'], { head: 'h2' }), 'h2')).toBe(false)
   })
 })
 

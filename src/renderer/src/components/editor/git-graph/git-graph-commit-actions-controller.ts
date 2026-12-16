@@ -48,7 +48,7 @@ export class GitGraphCommitActionsController {
     item: GitHistoryItem,
     branchTarget?: BranchSwitchTarget
   ) => {
-    const scope = this.history.actionScope
+    const scope = this.history.scope
     if (!scope || this.view.getState().running) {
       return
     }
