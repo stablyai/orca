@@ -191,6 +191,7 @@ export function PluginManager({
   const everythingInstalled =
     filter === 'available' &&
     !narrowed &&
+    !browse.onlyNew &&
     !catalog.loading &&
     installedReady &&
     !catalog.error &&
@@ -321,6 +322,7 @@ export function PluginManager({
       <PluginCatalogLayout
         filter={filter}
         onFilterChange={setTab}
+        onAllReselect={browse.showEverything}
         search={search}
         onSearchChange={setSearch}
         installedCount={plugins.length}
@@ -375,17 +377,18 @@ export function PluginManager({
           <PluginAllInstalled onShowInstalled={() => setTab('installed')} />
         ) : browsing ? (
           <div className="@container/plugin-catalog space-y-8">
-            {!narrowed && !catalog.loading && installedReady ? (
+            {!narrowed && !browse.onlyNew && !catalog.loading && installedReady ? (
               <PluginCatalogHighlights
                 entries={allEntries}
                 orcaVersion={orcaVersion}
                 cardHandlers={cardHandlers}
                 onSeeAll={browse.seeAll}
                 onSeeThemes={browse.seeThemes}
+                onSeeNew={browse.seeNew}
               />
             ) : null}
             {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
-            {filter === 'all' || !installedReady ? installedGroup : null}
+            {(filter === 'all' && !browse.onlyNew) || !installedReady ? installedGroup : null}
             {filter === 'available' && !installedReady ? null : (
               <PluginBrowseAll
                 browse={browse}

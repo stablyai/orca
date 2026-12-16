@@ -22619,10 +22619,10 @@
           "seeAll": "See all",
           "popular": "Popular",
           "topThemes": "Top themes",
-          "newThisMonth": "New this month",
           "seeAllLabel": "See all: {{value0}}",
           "popularDetail": "most installed tools",
-          "topThemesDetail": "themes and icons"
+          "topThemesDetail": "themes and icons",
+          "newThisWeek": "New this week"
         },
         "PluginsPage": {
           "close": "Close plugins"
@@ -22632,7 +22632,8 @@
           "sortPopular": "Most installed",
           "sortNewest": "Newest",
           "sortName": "Name",
-          "showMore": "Show more · {{value0}} left"
+          "showMore": "Show more · {{value0}} left",
+          "showEverything": "All plugins"
         }
       },
       "agent-workspace-trust-decision": {

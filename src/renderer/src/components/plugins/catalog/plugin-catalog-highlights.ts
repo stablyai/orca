@@ -1,9 +1,6 @@
 import { needsNewerOrca, type PluginListEntry } from '../list/plugin-list-entries'
 import { pluginFilterKinds } from '../list/plugin-list-filter'
-import {
-  pickNewPlugins,
-  pluginAddedAgeMs
-} from '../../../../../shared/plugins/catalog/plugin-added-at'
+import { pluginAddedAgeMs } from '../../../../../shared/plugins/catalog/plugin-added-at'
 import { pluginListedAt } from '../list/plugin-listed-at'
 
 /** Rows the Popular chart ranks: four rows of the widest (three-column) grid. */
@@ -12,8 +9,11 @@ export const PLUGIN_POPULAR_LIMIT = 12
 /** Cover cards the Top themes row offers; the grid shows as many as fit one row. */
 export const PLUGIN_TOP_THEMES_LIMIT = 4
 
-/** Rows New this month shows: two rows of the widest grid. Every new plugin stays in All plugins. */
+/** Rows New this week shows: two rows of the widest grid. Its See all lists every one. */
 export const PLUGIN_NEWLY_ADDED_LIMIT = 6
+
+/** New this week's window. Shorter than the website's 30-day "New" so the row stays fresh. */
+export const PLUGIN_NEW_THIS_WEEK_DAYS = 7
 
 // Why apart: looks and language packs sell on a picture, and their install counts dwarf tools'.
 const LOOK_KINDS = new Set(['themes', 'icons', 'languages', 'translations'])
@@ -92,18 +92,28 @@ export function pickTopThemes(
   )
 }
 
-/** Newest listings first, inside the website's 30-day window. Empty hides the row. */
+/** Listed in the last week, the rule both New this week and its See all use. */
+export function isNewPlugin(entry: PluginListEntry, now: number): boolean {
+  const age = pluginAddedAgeMs(pluginListedAt(entry), now)
+  return age !== null && age <= PLUGIN_NEW_THIS_WEEK_DAYS * 24 * 60 * 60 * 1000
+}
+
+/** This week's installable plugins, most installed first, newest breaking ties. Empty hides the row. */
 export function pickNewlyAddedPlugins(
   entries: readonly PluginListEntry[],
+  installCounts: Readonly<Record<string, number>>,
   orcaVersion: string | null,
   now: number
 ): PluginListEntry[] {
-  return pickNewPlugins(
-    entries.filter((entry) => isOfferable(entry, orcaVersion)),
-    pluginListedAt,
-    now,
-    { limit: PLUGIN_NEWLY_ADDED_LIMIT }
-  )
+  return sortCatalogEntries(
+    entries.filter((entry) => isOfferable(entry, orcaVersion) && isNewPlugin(entry, now)),
+    'popular',
+    {
+      installCounts,
+      catalogRank: (entry) => pluginAddedAgeMs(pluginListedAt(entry), now) ?? 0,
+      now
+    }
+  ).slice(0, PLUGIN_NEWLY_ADDED_LIMIT)
 }
 
 /**

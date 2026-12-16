@@ -19,6 +19,8 @@ const COMPACT_ONE_COLUMN_CAP = {
 
 type PluginListGroupProps = {
   title: string
+  /** Before the title, e.g. a way back out of a narrowed view. */
+  leading?: React.ReactNode
   group?: 'popular' | 'themes' | 'newest' | 'browse'
   /** Trust and origin after the title, e.g. "verified · stablyai". */
   detail?: React.ReactNode
@@ -39,6 +41,7 @@ type PluginListGroupProps = {
 /** A titled run of plugin cards: a storefront row, All plugins, or Installed. */
 export function PluginListGroup({
   title,
+  leading,
   group,
   detail,
   aside,
@@ -61,6 +64,7 @@ export function PluginListGroup({
           data-layout={layout}
           className="@container/plugin-heading flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 pt-3.5 pb-1.5 data-[layout=compact]:px-0.5 data-[layout=compact]:pt-0 data-[layout=compact]:pb-2.5 data-[layout=grid]:px-0.5 data-[layout=grid]:pt-0 data-[layout=grid]:pb-2.5"
         >
+          {leading ? <span className="-my-1 flex shrink-0 self-center">{leading}</span> : null}
           <h3
             id={headingId}
             data-layout={layout}

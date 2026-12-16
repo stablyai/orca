@@ -10,6 +10,8 @@ export type PluginCatalogFilter = 'all' | 'installed' | 'available' | 'updates'
 type PluginCatalogLayoutProps = {
   filter: PluginCatalogFilter
   onFilterChange: (filter: PluginCatalogFilter) => void
+  /** Clicking All while on All: return from a narrowed view to everything. */
+  onAllReselect?: () => void
   search: string
   onSearchChange: (search: string) => void
   installedCount: number
@@ -30,6 +32,7 @@ function isPluginCatalogFilter(value: string): value is PluginCatalogFilter {
 export function PluginCatalogLayout({
   filter,
   onFilterChange,
+  onAllReselect,
   search,
   onSearchChange,
   installedCount,
@@ -63,7 +66,7 @@ export function PluginCatalogLayout({
               'Plugin filter'
             )}
           >
-            <TabsTrigger value="all">
+            <TabsTrigger value="all" onClick={filter === 'all' ? onAllReselect : undefined}>
               {t('auto.components.pluginCatalog.PluginCatalogLayout.all', 'All')}
               {totalCount !== null ? (
                 <span className="text-xs font-normal tabular-nums text-muted-foreground @max-[300px]/plugin-list:sr-only">

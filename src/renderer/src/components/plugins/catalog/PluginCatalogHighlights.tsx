@@ -34,7 +34,8 @@ export function PluginCatalogHighlights({
   orcaVersion,
   cardHandlers,
   onSeeAll,
-  onSeeThemes
+  onSeeThemes,
+  onSeeNew
 }: {
   /** Installed and listed plugins; the rows offer only ones that can be installed now. */
   entries: readonly PluginListEntry[]
@@ -42,6 +43,7 @@ export function PluginCatalogHighlights({
   cardHandlers: CatalogCardHandlers
   onSeeAll: (sort: PluginCatalogSort) => void
   onSeeThemes: () => void
+  onSeeNew: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -49,7 +51,7 @@ export function PluginCatalogHighlights({
   const now = useNow(60_000)
   const popular = pickPopularPlugins(entries, installCounts, orcaVersion)
   const themes = pickTopThemes(entries, installCounts, orcaVersion)
-  const newlyAdded = pickNewlyAddedPlugins(entries, orcaVersion, now)
+  const newlyAdded = pickNewlyAddedPlugins(entries, installCounts, orcaVersion, now)
   if (popular.length === 0 && themes.length === 0 && newlyAdded.length === 0) {
     return null
   }
@@ -69,10 +71,7 @@ export function PluginCatalogHighlights({
   }
   const popularTitle = t('auto.components.plugins.PluginCatalogHighlights.popular', 'Popular')
   const themesTitle = t('auto.components.plugins.PluginCatalogHighlights.topThemes', 'Top themes')
-  const newTitle = t(
-    'auto.components.plugins.PluginCatalogHighlights.newThisMonth',
-    'New this month'
-  )
+  const newTitle = t('auto.components.plugins.PluginCatalogHighlights.newThisWeek', 'New this week')
   const seeAllLabel = (title: string): string =>
     t('auto.components.plugins.PluginCatalogHighlights.seeAllLabel', 'See all: {{value0}}', {
       value0: title
@@ -125,7 +124,7 @@ export function PluginCatalogHighlights({
           compactMobileCap={3}
           group="newest"
           title={newTitle}
-          aside={<SeeAll label={seeAllLabel(newTitle)} onClick={() => onSeeAll('newest')} />}
+          aside={<SeeAll label={seeAllLabel(newTitle)} onClick={onSeeNew} />}
         >
           {newlyAdded.map((entry) => (
             <CatalogCard

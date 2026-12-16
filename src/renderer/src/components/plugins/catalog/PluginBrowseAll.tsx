@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { Button } from '../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { PluginListGroup } from '../list/PluginListGroup'
 import type { usePluginCatalog } from '../state/use-plugin-catalog'
-import type { usePluginBrowseList } from './use-plugin-browse-list'
+import { scrollingAncestor, type usePluginBrowseList } from './use-plugin-browse-list'
 import {
   CatalogCard,
   CatalogNotice,
@@ -38,7 +38,8 @@ function usePagingSentinel(
           more()
         }
       },
-      { rootMargin: '600px 0px' }
+      // Why the scroller as root: a margin on the default (window) root is clipped by the pane.
+      { root: scrollingAncestor(sentinel), rootMargin: '600px 0px' }
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
@@ -97,6 +98,24 @@ export function PluginBrowseAll({
         group="browse"
         layout="compact"
         title={title}
+        leading={
+          browse.onlyNew ? (
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                browse.showEverything()
+                // Why: this button unmounts with the view; keep keyboard focus on the list's sort.
+                requestAnimationFrame(() =>
+                  ref.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus()
+                )
+              }}
+            >
+              <ArrowLeft />
+              {t('auto.components.plugins.PluginBrowseAll.showEverything', 'All plugins')}
+            </Button>
+          ) : undefined
+        }
         detail={catalog.loading ? undefined : <span className="tabular-nums">{count}</span>}
         aside={
           <Select value={sort} onValueChange={(value) => isSort(value) && setSort(value)}>

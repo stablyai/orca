@@ -298,7 +298,7 @@ function buildCatalog(): {
     const name = `${WORDS[index % WORDS.length]} ${NOUNS[Math.floor(index / WORDS.length) % NOUNS.length]}${index >= 128 ? ` ${Math.floor(index / 128) + 1}` : ''}`
     const key = `maker${index % 211}.${slug(name)}`
     const kind = KINDS[index % KINDS.length]
-    const days = index < 12 ? 1 + index * 2 : 40 + (index % 400)
+    const days = index < 12 ? 0.5 + index * 0.5 : 40 + (index % 400)
     listings.push(
       listing(
         COMMUNITY_ID,
