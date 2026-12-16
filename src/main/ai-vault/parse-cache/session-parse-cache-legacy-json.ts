@@ -5,6 +5,7 @@ import {
   SESSION_PARSE_CACHE_SCHEMA_VERSION,
   type SessionParseCacheDatabase
 } from './session-parse-cache-database'
+import { claudeCachedCwdMismatch } from './session-parse-cache-schema'
 import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import type { PersistedSessionParseCacheEntry } from './session-parse-cache-store'
 
@@ -41,7 +42,11 @@ function readLegacyEntries(text: string): [string, PersistedSessionParseCacheEnt
   }
   return parsed.entries.flatMap((item: unknown) => {
     const entry = parsePersistedSessionParseCacheRow(item)
-    return entry === null ? [] : [entry]
+    if (!entry) {
+      return []
+    }
+    const [path, { session }] = entry
+    return session?.agent === 'claude' && claudeCachedCwdMismatch(path, session.cwd) ? [] : [entry]
   })
 }
 

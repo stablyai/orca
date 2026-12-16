@@ -1,8 +1,4 @@
 // Scanner-owned per-transcript rows persist changes without rewriting or capping the full working set.
-import {
-  claudeProjectBuckets,
-  claudeTranscriptBucketName
-} from '../scanners/claude/claude-project-dir-encoding'
 import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
@@ -22,6 +18,7 @@ import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
 import {
+  claudeCachedCwdMismatch,
   SESSION_PARSE_CACHE_REPAIR_SQL,
   SESSION_PARSE_CACHE_SCHEMA_SQL,
   SESSION_PARSE_CACHE_SCHEMA_VERSION
@@ -298,11 +295,7 @@ function openDatabase(path: string): SyncDatabase {
     pageSize: PAGE_SIZE,
     beforeSchema: (db) => {
       db.function('claude_cwd_mismatch', (transcriptPath, cwd) =>
-        Number(
-          typeof transcriptPath === 'string' &&
-            typeof cwd === 'string' &&
-            !claudeProjectBuckets(cwd).has(claudeTranscriptBucketName(transcriptPath))
-        )
+        Number(claudeCachedCwdMismatch(transcriptPath, cwd))
       )
     },
     afterSchema: ensureSideTables
