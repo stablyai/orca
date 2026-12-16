@@ -55,5 +55,12 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
   }
 
   records.sort((a, b) => a[0] - b[0])
-  return { commits, ranges: records.flat() }
+  const ranges = new Array<number>(records.length * 3)
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i]
+    ranges[i * 3] = record[0]
+    ranges[i * 3 + 1] = record[1]
+    ranges[i * 3 + 2] = record[2]
+  }
+  return { commits, ranges }
 }
