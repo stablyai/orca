@@ -78,9 +78,10 @@ export function resolveMessageRun(
   }
   // Why: `run:` / blank ids are truthy as addresses but falsy as ids, so they skipped run_not_found
   // and stored undeliverable unread mail under the sender's Run (#71488).
-  const namedRunMailbox = params.to?.startsWith('run:') === true
-  const targetRunId = namedRunMailbox ? params.to.slice('run:'.length) : undefined
-  if (namedRunMailbox && !targetRunId.trim()) {
+  const to = params.to
+  const namedRunMailbox = to?.startsWith('run:') === true
+  const targetRunId = namedRunMailbox && to !== undefined ? to.slice('run:'.length) : undefined
+  if (namedRunMailbox && !(targetRunId ?? '').trim()) {
     throw new OrchestrationError(
       'run_not_found',
       'Run address run: needs a Run ID. Nothing was sent.'

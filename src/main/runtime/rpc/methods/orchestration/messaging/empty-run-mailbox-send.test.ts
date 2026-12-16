@@ -19,12 +19,15 @@ describe('orchestration.send empty or unknown run: mailboxes', () => {
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
   }
 
-  const unreadFor = (handle: string) =>
-    db.db
+  const unreadFor = (handle: string): { n: number } => {
+    const row: unknown = db.db
       .prepare(
         `SELECT COUNT(*) AS n FROM messages WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'`
       )
-      .get(handle) as { n: number }
+      .get(handle)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sqlite COUNT(*) returns { n: number }
+    return row as { n: number }
+  }
 
   const send = (to: string) =>
     harness.call(
