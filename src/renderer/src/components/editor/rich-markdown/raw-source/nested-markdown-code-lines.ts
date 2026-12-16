@@ -9,7 +9,8 @@ function collectCodeLines(
   source: string,
   tokens: Token[],
   first: number,
-  ranges: CodeRange[]
+  ranges: CodeRange[],
+  orderedItems = false
 ): boolean {
   let line = first
   let cursor = 0
@@ -29,21 +30,23 @@ function collectCodeLines(
         ranges.push([start, line + Number(!raw.endsWith('\n'))])
       }
     } else if (token.type === 'list') {
-      // Tiptap always parses an ordered item's first line as a paragraph.
-      if (token.ordered) {
-        continue
-      }
       const items: Tokens.ListItem[] = token.items
-      if (!items || !collectCodeLines(raw, items, start, ranges)) {
+      if (!items || !collectCodeLines(raw, items, start, ranges, token.ordered)) {
         return false
       }
     } else if (token.type === 'blockquote' || token.type === 'list_item') {
-      // Marked adds checkbox tokens outside item.text. Tiptap tokenizes tasks separately.
-      if (token.type === 'list_item' && token.task) {
-        continue
-      }
-      if (!token.tokens || !collectCodeLines(token.text, token.tokens, start, ranges)) {
+      const task = token.type === 'list_item' && token.task
+      // Marked puts a synthetic checkbox in loose items’ first paragraph and before tight items.
+      const head = token.tokens?.[0]
+      const checkbox = head?.type === 'paragraph' ? head.tokens?.[0] : head
+      const text = task && checkbox?.type === 'checkbox' ? checkbox.raw + token.text : token.text
+      const rangeIndex = ranges.length
+      if (!token.tokens || !collectCodeLines(text, token.tokens, start, ranges)) {
         return false
+      }
+      // Tiptap reads the first line of ordered and task items as prose before their continuation blocks.
+      if ((orderedItems || task) && ranges[rangeIndex]?.[0] === start) {
+        ranges.splice(rangeIndex, 1)
       }
     }
   }
