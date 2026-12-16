@@ -84,7 +84,8 @@ function sliceInput(
                   cache[key],
                   readBrowserClientHostId(),
                   holds.hidesHosted,
-                  holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined
+                  holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined,
+                  key
                 )
               ]
             ]

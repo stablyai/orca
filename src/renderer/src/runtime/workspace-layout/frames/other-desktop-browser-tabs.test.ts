@@ -14,7 +14,10 @@ import {
 } from '@/store/slices/browser/pages/browser-page-records'
 import * as browserHost from '../../browser/client-hosting/browser-client-host-identity'
 import { expectTabFacts } from '../intents/layout-owner-pending-tab-facts'
-import { workspaceLayoutFrameBuildPatch } from './workspace-layout-frame-builds'
+import {
+  fullLayoutFrameBuildPatch,
+  workspaceLayoutFrameBuildPatch
+} from './workspace-layout-frame-builds'
 import { hostedTabsHiddenBy, withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 
 /** A server's workspace holding its own page, desktop A's hosted page, and desktop A's own tab. */
@@ -125,6 +128,19 @@ it('keeps a pending blank tab but does not recreate a closed desktop tab from se
     const redrawn = draw()
     expect(redrawn.groupsByWorktree?.[WS]?.[0]?.tabOrder).toEqual(['server-page', 'a-hosted-page'])
     expect(redrawn.browserPagesByWorkspace?.['a-own-page']).toBeUndefined()
+
+    // Full and workspace builds stay aligned even if an orphaned browserPagesByWorkspace entry lingers.
+    store.setState({ browserPagesByWorkspace: { 'a-own-page': [page] } })
+    const holds = {
+      keepsTerminalLayout: () => false,
+      newRowFields: () => null,
+      held: NO_HELD_TABS,
+      hidesHosted: 'desktopOnly' as const
+    }
+    const inc = workspaceLayoutFrameBuildPatch(store.getState(), { [WS]: layout }, [WS], holds)
+    const full = fullLayoutFrameBuildPatch(store.getState(), { [WS]: layout }, [WS], holds)
+    expect(inc.groupsByWorktree?.[WS]?.[0]?.tabOrder).toEqual(['server-page', 'a-hosted-page'])
+    expect(full.groupsByWorktree?.[WS]?.[0]?.tabOrder).toEqual(['server-page', 'a-hosted-page'])
   } finally {
     release()
     host.mockRestore()
