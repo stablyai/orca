@@ -26,13 +26,14 @@ import {
 // Each a different next step for the owner; any other kind is the agent's own error.
 const CATEGORY_OF: Partial<Record<AgentSessionFailureKind, ConnectorFailureCategory>> = {
   notSignedIn: 'signed_out',
+  // A bot's own account, signed out or removed: either way the owner signs it in again.
+  claudeBotAccountUnavailable: 'signed_out',
   usageLimitReached: 'usage_limit',
   cliMissing: 'not_set_up',
   runtimeNotInstalled: 'not_set_up',
   agentCommandNotRunnable: 'not_set_up',
   claudeAccountFolderMissing: 'not_set_up',
   claudeAccountSetupFailed: 'not_set_up',
-  claudeBotAccountUnavailable: 'not_set_up',
   launchFolderMissing: 'folder_missing'
 }
 
