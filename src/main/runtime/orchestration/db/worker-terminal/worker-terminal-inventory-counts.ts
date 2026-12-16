@@ -1,9 +1,13 @@
 import type { WorkerTerminalListState } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDbConnection } from '../orchestration-db'
-import type { WorkerTerminalListingSnapshot } from './worker-terminal-listing'
+import {
+  WORKER_LIST_WORKSPACE_ID_SQL,
+  type WorkerTerminalListingSnapshot
+} from './worker-terminal-listing'
 
 type WorkerTerminalInventoryParams = {
   runId?: string
+  worktreeId?: string
   snapshot?: WorkerTerminalListingSnapshot
   terminalState?: WorkerTerminalListState
 }
@@ -18,6 +22,10 @@ function buildInventoryScope(params: WorkerTerminalInventoryParams): {
   if (params.runId) {
     where.push('d.run_id = ?')
     values.push(params.runId)
+  }
+  if (params.worktreeId) {
+    where.push(`${WORKER_LIST_WORKSPACE_ID_SQL} = ?`)
+    values.push(params.worktreeId)
   }
   if (params.snapshot) {
     if ('databaseId' in params.snapshot) {

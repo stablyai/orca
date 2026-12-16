@@ -22,6 +22,7 @@ export type WorkerTerminalListPageReadArgs =
   | {
       mode: 'unpaged'
       runId?: string
+      worktreeId?: string
       terminalState?: WorkerTerminalListState
       maxSnapshotRows: number
     }
@@ -32,6 +33,7 @@ export type WorkerTerminalListPageReadArgs =
   | {
       mode: 'paged'
       runId?: string
+      worktreeId?: string
       terminalState?: WorkerTerminalListState
       limit: number
       maxSnapshotRows: number
@@ -73,6 +75,7 @@ export function readWorkerTerminalListPage(
   if (args.mode === 'unpaged') {
     const rows = listWorkerTerminalResources.call(connection, {
       runId: args.runId,
+      worktreeId: args.worktreeId,
       terminalState: args.terminalState,
       limit: args.maxSnapshotRows + 1
     })
@@ -86,6 +89,7 @@ export function readWorkerTerminalListPage(
     const inventory = args.terminalState
       ? countWorkerTerminalInventory.call(connection, {
           runId: args.runId,
+          worktreeId: args.worktreeId,
           terminalState: args.terminalState
         })
       : summarizeRowsInventory(rows)
@@ -140,6 +144,7 @@ export function readWorkerTerminalListPage(
   try {
     rows = listWorkerTerminalResources.call(connection, {
       runId: args.runId,
+      worktreeId: args.worktreeId,
       terminalState: args.terminalState,
       snapshot,
       after,
@@ -169,6 +174,7 @@ export function readWorkerTerminalListPage(
         ? summarizeRowsInventory(rows)
         : countWorkerTerminalInventory.call(connection, {
             runId: args.runId,
+            worktreeId: args.worktreeId,
             terminalState: args.terminalState,
             snapshot
           })

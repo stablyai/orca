@@ -86,10 +86,13 @@ function resolveAnchorRowId(
   return anchor.rowid
 }
 
+export const WORKER_LIST_WORKSPACE_ID_SQL = 'COALESCE(w.worktree_id, r.worktree_id)'
+
 export function listWorkerTerminalResources(
   this: OrchestrationDbConnection,
   params: {
     runId?: string
+    worktreeId?: string
     limit?: number
     after?: WorkerTerminalOrderingKey
     snapshot?: WorkerTerminalListingSnapshot
@@ -125,6 +128,10 @@ export function listWorkerTerminalResources(
   if (params.runId) {
     where.push('d.run_id = ?')
     values.push(params.runId)
+  }
+  if (params.worktreeId) {
+    where.push(`${WORKER_LIST_WORKSPACE_ID_SQL} = ?`)
+    values.push(params.worktreeId)
   }
   if (params.dispatchIds) {
     if (params.dispatchIds.length === 0) {
