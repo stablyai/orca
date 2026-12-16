@@ -85,6 +85,9 @@ describe('worker Dispatch usage', () => {
     dispatch('term_e', 12, 10, { agent: 'claude' })
     const flakyStart = NOW - 12 * MINUTE
     let flaked = false
+    // A start that failed before any chat or terminal took it launched no agent.
+    const unbound = dispatch('term_g', 4, 3, { agent: 'claude' })
+    db.db.prepare('UPDATE dispatch_contexts SET assignee_handle = NULL WHERE id = ?').run(unbound)
     // A follow-up to this one is admitted while its usage is being read.
     const raced = dispatch('term_f', 8, 7, { agent: 'claude' })
     const racedStart = NOW - 8 * MINUTE
@@ -120,8 +123,9 @@ describe('worker Dispatch usage', () => {
     expect(byAgent.get('claude')).toMatchObject({
       first: { runs: 3, cacheReadTokens: 180_000 },
       resumed: { runs: 0 },
-      // The two that shared a terminal, the raced one and its follow-up in the same terminal.
-      unknownRuns: 4
+      // The two that shared a terminal, the raced one, its follow-up in the same terminal, and the
+      // start that never launched.
+      unknownRuns: 5
     })
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })

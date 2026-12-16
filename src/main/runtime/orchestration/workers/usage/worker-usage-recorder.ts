@@ -69,6 +69,17 @@ function collect(
       )
     )
   }
+  // A worktree-only match would credit it with another session in the same worktree.
+  if (!dispatch.bound) {
+    return Promise.resolve(
+      unavailableAgentUsage(
+        Date.now(),
+        provider,
+        'no_matching_session',
+        'This worker never started an agent.'
+      )
+    )
+  }
   const continuedSoon =
     dispatch.nextStartedAt !== null &&
     dispatch.completedAt !== null &&

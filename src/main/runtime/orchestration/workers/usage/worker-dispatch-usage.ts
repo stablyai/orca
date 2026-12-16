@@ -25,6 +25,8 @@ export type WorkerDispatchAwaitingUsage = {
   agent: string | null
   worktreeId: string | null
   orcaSessionId: string | null
+  /** A chat or terminal took the Dispatch; a start that failed before that launched no agent. */
+  bound: boolean
   resumed: boolean
   /** When a later Dispatch to the same chat or terminal was created; its turns are not this
    *  Dispatch's. Null when none was. */
@@ -187,6 +189,7 @@ export function readWorkerDispatchesAwaitingUsage(
         agent: start.agent,
         worktreeId: start.worktreeId,
         orcaSessionId: text(row.assignee_orca_session_id),
+        bound: text(row.assignee_orca_session_id) !== null || text(row.assignee_handle) !== null,
         resumed: continuesEarlierDispatch(connection, row),
         nextStartedAt: nextStartedAt(connection, row),
         startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),

@@ -66,7 +66,7 @@ export async function collectAutomationRunUsage({
       'Remote automation usage is not available from local usage logs.'
     )
   }
-  return collectAgentWindowUsage(
+  const usage = await collectAgentWindowUsage(
     agent,
     {
       worktreeId: run.workspaceId,
@@ -77,6 +77,8 @@ export async function collectAutomationRunUsage({
     },
     { claudeUsage, codexUsage }
   )
+  // The usage stores measure a session only when it began within the run.
+  return usage.status === 'known' ? { ...usage, continuedSession: false } : usage
 }
 
 export async function writeAutomationRunUsage(input: {
