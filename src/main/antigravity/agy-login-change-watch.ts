@@ -356,7 +356,7 @@ export function followAgyLoginChanges(
       if (followers.size > 0) {
         return
       }
-      if (lingerMs === 0 || !quiet()) {
+      if (lingerMs === 0 || !quiet() || unifiedFlag.agyUnifiedFlagLost()) {
         return stopWatching()
       }
       linger = setTimeout(stopWatching, lingerMs)

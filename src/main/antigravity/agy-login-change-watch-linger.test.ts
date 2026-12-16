@@ -10,7 +10,8 @@ const state = vi.hoisted(() => ({
   login: 'A',
   reads: 0,
   gate: Promise.resolve(),
-  published: [] as string[],
+  published: new Array<string>(),
+  flagLost: false,
   watches: 0,
   open: 0,
   change: (_name: string | null): void => {},
@@ -44,6 +45,7 @@ vi.mock('./agy-unified-flag-watch', () => ({
   releaseAgyUnifiedFlagWatch: () => {},
   readAgyUnifiedFlagChange: async () => undefined,
   agyUnifiedSlotEpoch: () => 0,
+  agyUnifiedFlagLost: () => state.flagLost,
   syncAgyUnifiedFlagSlot: async () => {}
 }))
 
@@ -72,7 +74,7 @@ beforeEach(async () => {
   state.store = join(state.home, 'store')
   await mkdir(state.store)
   Object.assign(state, { login: 'A', reads: 0, gate: Promise.resolve(), published: [], watches: 0 })
-  state.open = 0
+  Object.assign(state, { open: 0, flagLost: false })
 })
 
 afterEach(async () => {
@@ -138,5 +140,13 @@ it('stops rather than watching further down when a folder on the way appears whi
   await first.ready
   first.release()
   state.change('nested')
+  expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
+})
+
+it('stops rather than lingers once the unified flag watch was lost', async () => {
+  state.flagLost = true
+  const first = followAgyLoginChanges(() => {}, 30_000)
+  await first.ready
+  first.release()
   expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
 })
