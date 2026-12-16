@@ -100,14 +100,9 @@ function createDb(directory: string, path: string | null, key = 'PRIMARY KEY(id)
   return db
 }
 
+const linkInput = { threadId, fence: 1, resumed: false, observedAt: NOW }
 const makeLink = (codexRolloutSuffix?: string) =>
-  codexProviderHandleLink({
-    threadId,
-    fence: 1,
-    resumed: false,
-    observedAt: NOW,
-    codexRolloutSuffix
-  })
+  codexProviderHandleLink({ ...linkInput, codexRolloutSuffix })
 
 async function runningRoot(suffix?: string) {
   const journalDatabase = await openTestAgentSessionDatabase(join(temp, 'journal'))
@@ -116,11 +111,10 @@ async function runningRoot(suffix?: string) {
     ...record({ chain: [makeLink(suffix)] }),
     accountHome: { variable: 'CODEX_HOME', path: home }
   })
-  const { session } = await openStructuredAgentSessionConversationJournal(
-    { journalDatabase, logger },
-    view,
-    { acquisition: true }
-  )
+  const deps = { journalDatabase, logger }
+  const { session } = await openStructuredAgentSessionConversationJournal(deps, view, {
+    acquisition: true
+  })
   const { journal } = session
   closeJournal = () => journal.close()
   const turn = await journal.appendItem(
@@ -148,12 +142,11 @@ it('matches the saved turn end and epoch, with timestamp fallback limited to ind
 it('keeps only a validated relative suffix through provider link storage', () => {
   const extended = `\\\\?\\C:\\foreign\\sessions\\${replacement.replaceAll('/', '\\')}`
   expect(extractCodexDatedPlainRolloutSuffix(extended, threadId.toUpperCase())).toBe(replacement)
-  const link = makeLink(replacement)
-  const stored = encodePersistedAgentSessionProviderHandleChain([link])
+  const chain = [makeLink(replacement)]
+  const stored = encodePersistedAgentSessionProviderHandleChain(chain)
   const decode = decodePersistedAgentSessionProviderHandleChain
-  expect(decode(JSON.parse(JSON.stringify(stored)))).toEqual([link])
-  const invalid = [{ ...stored[0], codexRolloutSuffix: 99 }]
-  expect(decode(invalid)?.[0]?.handle.nativeId).toBe(threadId)
+  expect(decode(JSON.parse(JSON.stringify(stored)))).toEqual(chain)
+  expect(decode([{ ...stored[0], codexRolloutSuffix: 99 }])?.[0]?.handle.nativeId).toBe(threadId)
   for (const path of [
     `//wsl.localhost/Ubuntu/sessions/${hint}`,
     `\\\\server\\share\\sessions/${hint}`,
@@ -203,18 +196,21 @@ it('uses relative sqlite_home ahead of env and rejects invalid homes, schemas an
   expect((await lookup(shared, replacementId)).status).toBe('absent')
 })
 
-it.skipIf(process.platform === 'win32')(
-  'rejects a FIFO config and a chained nonlocal symlink',
-  async () => {
-    const config = join(home, 'config.toml')
-    execFileSync('mkfifo', [config])
-    expect((await lookup()).status).toBe('unsupported')
-    rmSync(config)
-    symlinkSync('//wsl.localhost/Ubuntu/config.toml', join(home, 'indirect'))
-    symlinkSync('indirect', config)
-    expect((await lookup()).status).toBe('unsupported')
-  }
-)
+const posixIt = it.skipIf(process.platform === 'win32')
+
+posixIt('checks FIFO, nonlocal and missing local config targets', async () => {
+  const config = join(home, 'config.toml')
+  execFileSync('mkfifo', [config])
+  expect((await lookup()).status).toBe('unsupported')
+  rmSync(config)
+  symlinkSync('//wsl.localhost/Ubuntu/config.toml', join(home, 'indirect'))
+  symlinkSync('indirect', config)
+  expect((await lookup()).status).toBe('unsupported')
+  rmSync(config)
+  symlinkSync('missing-config', config)
+  createDb(temp, `/sessions/${hint}`).close()
+  expect((await lookup(temp)).status).toBe('found')
+})
 
 it('does not fall back from authoritative unsupported or missing rollouts to the hint', async () => {
   const { input, journal } = await runningRoot(hint)
@@ -236,6 +232,9 @@ it('does not fall back from authoritative unsupported or missing rollouts to the
 
 it('rebases a hint through a shared sessions link and preserves a terminal status outside the tail', async () => {
   const { input, journal, itemId } = await runningRoot(hint)
+  if (process.platform !== 'win32') {
+    symlinkSync('missing-db', join(home, 'state_5.sqlite'))
+  }
   const shared = join(temp, 'shared-sessions')
   writeRollout(hint, `${token}\n${end()}`, shared)
   symlinkSync(shared, join(home, 'sessions'), process.platform === 'win32' ? 'junction' : 'dir')
@@ -243,13 +242,10 @@ it('rebases a hint through a shared sessions link and preserves a terminal statu
   expect(await journal.reads.usageLimitCut()).toBeNull()
   expect(await journal.reads.runningTurn({ root: true })).not.toBeNull()
   writeRollout(hint, rollout, shared)
+  const failure = agentSessionFailureFact('usageLimitReached')
   await journal.appendItem(
     { provider: 'orca', clientMessageId: 'old-limit' },
-    {
-      kind: 'status',
-      tone: 'warning',
-      ...agentSessionFailureWords(agentSessionFailureFact('usageLimitReached'), { surface: 'row' })
-    },
+    { kind: 'status', tone: 'warning', ...agentSessionFailureWords(failure, { surface: 'row' }) },
     { fence: 1, turnScope: { kind: 'turn', turnItemId: itemId }, observedAt: failedAt }
   )
   for (let n = 0; n < 33; n++) {
@@ -318,11 +314,12 @@ it('keeps a coalesced worker request alive when one caller cancels', async (test
 
 it('maps a queued deadline and a crashed worker to unavailable', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const worker = inProcessWorker<ForeignSqliteReaderRequest>(({ id }) => ({
+  const respond = ({ id }: ForeignSqliteReaderRequest) => ({
     id,
     ok: true,
     value: { status: 'absent' }
-  }))
+  })
+  const worker = inProcessWorker(respond)
   worker.controls.hangsOn = () => true
   const client = new ForeignSqliteReaderClient({ workerFactory: worker.factory, log: () => {} })
   try {
@@ -366,18 +363,22 @@ it('closes a file that opens after the caller aborts without settling the turn',
   }
 })
 
-it.skipIf(process.platform === 'win32')(
-  'stops before lower homes on a dangling rollout link',
-  async () => {
-    const { input, journal } = await runningRoot(hint)
-    writeRollout(hint, rollout, join(temp, 'managed', 'sessions'))
-    const candidate = join(home, 'sessions', hint)
-    mkdirSync(dirname(candidate), { recursive: true })
-    symlinkSync(join(temp, 'missing'), candidate)
-    await catchUpCodexGoneRun(input)
-    expect(await journal.reads.usageLimitCut()).toBeNull()
-  }
-)
+posixIt('follows lower indexed homes for dangling links inside sessions', async () => {
+  const { input, journal } = await runningRoot(hint)
+  createDb(home, `/sessions/${hint}`).close()
+  const managed = join(temp, 'managed')
+  createDb(managed, `/sessions/${hint}`).close()
+  writeRollout(hint, rollout, join(managed, 'sessions'))
+  const candidate = join(home, 'sessions', hint)
+  mkdirSync(dirname(candidate), { recursive: true })
+  symlinkSync(join(temp, 'missing'), candidate)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.usageLimitCut()).toBeNull()
+  rmSync(candidate)
+  symlinkSync('missing', candidate)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.usageLimitCut()).toMatchObject({ turnEndedAt: failedAt })
+})
 
 it.each(['ENAMETOOLONG', 'EINVAL'])('settles a permanent invalid path error (%s)', async (code) => {
   const { input } = await runningRoot(hint)

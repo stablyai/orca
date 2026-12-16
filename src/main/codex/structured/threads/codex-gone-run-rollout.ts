@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { lstat, open, readlink, realpath, stat } from 'node:fs/promises'
-import { join, parse, relative, sep } from 'node:path'
+import { isAbsolute, join, parse, relative, sep } from 'node:path'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -82,6 +82,7 @@ export function resolveLocalCodexGoneRunPath(base: string, path: string): string
 export async function physicalLocalCodexGoneRunPath(
   path: string,
   signal?: AbortSignal,
+  sessionsRoot?: string,
   depth = 0
 ): Promise<string> {
   const local = localCodexGoneRunPath(path)
@@ -96,17 +97,20 @@ export async function physicalLocalCodexGoneRunPath(
     .filter(Boolean)) {
     throwIfSignalAborted(signal)
     const next = join(current, segment)
-    if ((await lstat(next)).isSymbolicLink()) {
+    const entry = await lstat(next).catch((error: unknown) => {
+      const suffix = sessionsRoot ? relative(sessionsRoot, next) : ''
+      if (
+        isDefinitiveAbsence(error) &&
+        (isAbsolute(suffix) || suffix === '..' || suffix.startsWith(`..${sep}`))
+      ) {
+        throw new UnsupportedCodexGoneRunPath()
+      }
+      throw error
+    })
+    if (entry.isSymbolicLink()) {
       throwIfSignalAborted(signal)
       const target = resolveLocalCodexGoneRunPath(current, await readlink(next))
-      current = await physicalLocalCodexGoneRunPath(target, signal, depth + 1).catch(
-        (error: unknown) => {
-          if (isDefinitiveAbsence(error)) {
-            throw new UnsupportedCodexGoneRunPath()
-          }
-          throw error
-        }
-      )
+      current = await physicalLocalCodexGoneRunPath(target, signal, sessionsRoot, depth + 1)
     } else {
       current = next
     }
@@ -126,7 +130,7 @@ export async function readCodexGoneRunRolloutTail(
 ): Promise<string | null> {
   try {
     const root = await physicalLocalCodexGoneRunPath(join(home, 'sessions'), signal)
-    const file = await physicalLocalCodexGoneRunPath(join(root, ...suffix.split('/')), signal)
+    const file = await physicalLocalCodexGoneRunPath(join(root, ...suffix.split('/')), signal, root)
     const actual = relative(root, file).split(sep).join('/')
     const windows = process.platform === 'win32'
     if (windows ? actual.toLowerCase() !== suffix.toLowerCase() : actual !== suffix) {
