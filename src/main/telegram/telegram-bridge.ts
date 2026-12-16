@@ -33,6 +33,7 @@ import {
   TelegramAnswerProgress
 } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
+import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 
 export { telegramReplyAccount }
 
@@ -71,7 +72,7 @@ export class TelegramBridge {
   startWatching(): void {
     const seam = this.unwatch ? null : this.deps.seam()
     if (seam) {
-      this.unwatch = seam.watch(this.deps.host(), (e) => {
+      this.unwatch = seam.watch(asLocalBridge(this.deps.host()), (e) => {
         void this.handleSeamEvent(e).catch((err: unknown) => console.warn('[telegram-bridge]', err))
       })
     }

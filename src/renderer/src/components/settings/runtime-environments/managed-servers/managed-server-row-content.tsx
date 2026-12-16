@@ -246,7 +246,7 @@ export function ManagedServerConfirmations({
       <ConfirmStrip
         message={t(
           'auto.components.settings.managedServers.row.forgetDescription',
-          'Unlinks this server here without contacting its host. If the host comes back, the server may still be running there.'
+          'Unlink without contacting the host. The server may still be running there.'
         )}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.confirmForget',

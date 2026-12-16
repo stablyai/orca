@@ -3,18 +3,18 @@ import { pathToFileURL } from 'node:url'
 import type * as TranscribeCpp from 'transcribe-cpp'
 import { appendDictationText } from '../../shared/speech/dictation/dictation-transcript-spacing'
 import { resampleToRate } from './stt-audio-resample'
-import { boundedChunks, joinAudio, OFFLINE_DECODE_CHUNK_SECONDS } from './stt-offline-audio-chunker'
-import { LiveDecode, warmUpLiveDecode } from './stt-live-decode'
-import { loadSileroVad, VadPauseSegmenter } from './stt-vad-pause-segmenter'
+import { joinAudio, OFFLINE_DECODE_CHUNK_SECONDS } from './stt-offline-audio-chunker'
+import { type LiveDecode, warmUpLiveDecode } from './stt-live-decode'
+import { loadSileroVad } from './stt-vad-pause-segmenter'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
 import {
   COMMIT_AFTER_SECONDS,
+  createStreamCoverage,
   dropStreamCoverage,
   LIVE_COMMIT_BY_SECONDS,
   notePhraseDecodeSpeed,
   performanceCoreThreads,
   SILENCE_COVERAGE_REPORT_SECONDS,
-  SLOW_PHRASE_DECODES_BEFORE_NO_CUTS,
   type StreamCoverage
 } from './stt-transcribe-cpp-stream'
 
@@ -64,34 +64,20 @@ export async function createTranscribeCppRecognizer(
       ![...streams].some(([id, other]) => id !== streamId && other.live)
     // A VAD stream is per-dictation state, so each dictation gets its own session.
     const vad = vadModel?.createVadSession({ nThreads: 1 }) ?? null
-    const opts = streamOptions(vocabulary)
-    const vadConfig = vad && vadModel ? { vad, frameSamples: vadModel.vadInfo.frameSamples } : null
-    const stream: StreamCoverage = {
-      options: opts,
-      live: live ? new LiveDecode(session, opts, modelRate, vadConfig) : null,
-      segmenter: boundedChunks(modelRate),
+    const stream = createStreamCoverage({
+      session,
+      options: streamOptions(vocabulary),
+      modelRate,
+      live,
       vad,
-      inputSamples: 0,
-      resampledSamples: 0,
-      reportedSamples: 0,
-      decodedSamples: 0,
-      slowPhraseDecodes: 0,
-      speechPending: false,
-      span: { audio: [], samples: 0, texts: [] }
-    }
-    if (vadConfig && !live) {
-      stream.segmenter = new VadPauseSegmenter(
-        vadConfig.vad,
-        modelRate,
-        vadConfig.frameSamples,
-        () => stream.slowPhraseDecodes < SLOW_PHRASE_DECODES_BEFORE_NO_CUTS
-      )
-    }
+      vadFrameSamples: vadModel?.vadInfo.frameSamples
+    })
     const replaced = streams.get(streamId)
     if (replaced) {
       controllers.get(streamId)?.abort()
       dropStreamCoverage(replaced)
     }
+    canceled.delete(streamId)
     controllers.set(streamId, new AbortController())
     streams.set(streamId, stream)
     return stream
@@ -164,6 +150,9 @@ export async function createTranscribeCppRecognizer(
     chunks: Float32Array[],
     live: boolean
   ) => {
+    if (canceled.has(streamId)) {
+      return
+    }
     let undecoded = chunks.reduce((total, chunk) => total + chunk.length, 0)
     const signal = controllers.get(streamId)?.signal
     for (const chunk of chunks) {
@@ -172,6 +161,9 @@ export async function createTranscribeCppRecognizer(
       }
       if (stream.span.samples + chunk.length > spanLimit) {
         await commit(streamId, stream, undecoded)
+        if (canceled.has(streamId)) {
+          return
+        }
       }
       undecoded -= chunk.length
       stream.span.audio.push(chunk)
@@ -199,6 +191,9 @@ export async function createTranscribeCppRecognizer(
     }
     if (stream.resampledSamples - stream.reportedSamples >= COMMIT_AFTER_SECONDS * modelRate) {
       await commit(streamId, stream, 0)
+      if (canceled.has(streamId)) {
+        return
+      }
     }
     const dropped = position(stream, 0) - stream.reportedSamples
     if (stream.span.samples === 0 && dropped >= SILENCE_COVERAGE_REPORT_SECONDS * modelRate) {
@@ -224,6 +219,9 @@ export async function createTranscribeCppRecognizer(
       return
     }
     const update = await live.feed(samples, stream.resampledSamples)
+    if (canceled.has(streamId)) {
+      return
+    }
     if (update?.type === 'partial') {
       post({ type: 'partial', streamId, text: update.text })
     } else if (update) {
@@ -282,6 +280,9 @@ export async function createTranscribeCppRecognizer(
       // Only beside a live dictation, whose native stream each decode ends, so this one decodes only to commit.
       const phraseText = !model.capabilities.supportsStreaming
       await decode(streamId, stream, phrases, phraseText)
+      if (canceled.has(streamId)) {
+        return
+      }
       const textless = !phraseText && stream.span.samples > 0
       notePendingSpeech(streamId, stream, !!stream.segmenter.phraseOpen || textless)
     },
@@ -295,9 +296,15 @@ export async function createTranscribeCppRecognizer(
           await endLive(streamId, stream)
           return
         }
-        await decode(streamId, stream, await stream.segmenter.flush(), false)
+        const flushed = await stream.segmenter.flush()
+        if (canceled.has(streamId)) {
+          return
+        }
+        await decode(streamId, stream, flushed, false)
         await commit(streamId, stream, 0)
-        notePendingSpeech(streamId, stream, false)
+        if (!canceled.has(streamId)) {
+          notePendingSpeech(streamId, stream, false)
+        }
       } finally {
         controllers.delete(streamId)
         dropStreamCoverage(stream)

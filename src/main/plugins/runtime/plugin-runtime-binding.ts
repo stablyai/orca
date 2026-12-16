@@ -127,14 +127,15 @@ export function bindPluginRuntime(
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
-  registerCleanup?.(installPluginOpenedTerminalPruning(service))
-  registerCleanup?.(installPluginAutomationOwnershipEnd(service, runtime))
-  registerCleanup?.(
-    installPluginMcpServerSync(service, () => {
-      runtime.notifyMcpServersChanged()
-      void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
-    })
-  )
+  const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
+  registerCleanup?.(stopOpenedTerminalPruning)
+  const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(service, runtime)
+  registerCleanup?.(stopAutomationOwnershipEnd)
+  const stopMcpServerSync = installPluginMcpServerSync(service, () => {
+    runtime.notifyMcpServersChanged()
+    void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
+  })
+  registerCleanup?.(stopMcpServerSync)
   installPluginResidentWorkerWarmer(service)
   return delegate
 }

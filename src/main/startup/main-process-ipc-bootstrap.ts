@@ -10,7 +10,6 @@ import {
   openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
-import { areHostBotsEnabled } from '../bots/bot-team-policy'
 import {
   onStructuredAgentSessionsHeldChanged,
   structuredAgentSessionsHeld
@@ -99,6 +98,7 @@ export function registerMainProcessIpcHandlers(): void {
   })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async () => {
+    const { areHostBotsEnabled } = await import('../bots/bot-team-policy')
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()

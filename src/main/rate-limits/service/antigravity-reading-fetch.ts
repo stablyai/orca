@@ -8,14 +8,93 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
-import type { AntigravityUsageLoginToken } from '../../antigravity/native-account-usage-reading'
+import type {
+  AntigravityAccountUsageRecorder,
+  AntigravityRecorderSnapshot
+} from '../providers/antigravity/antigravity-account-usage'
+import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
+import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
+import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+
+export type AntigravityUsageRefreshOrigin = 'default' | 'usage-menu'
+export type AntigravityQueuedFetch = AntigravityFetchOptions & { force: boolean }
+export type AntigravityFetchOptions = {
+  force?: boolean
+  allowDisabled?: boolean
+  origin?: AntigravityUsageRefreshOrigin
+  /** Re-read after a mid-fetch login switch; a second switch waits for the next poll. */
+  switchRetry?: boolean
+}
+export type AntigravitySwitchOptions = {
+  outgoingAccountId?: string | null
+  awaitFetch?: boolean
+  skipFetch?: boolean
+  origin?: AntigravityUsageRefreshOrigin
+}
+
+export function mergeAntigravityQueuedFetch(
+  existing: AntigravityQueuedFetch | null,
+  incoming: AntigravityQueuedFetch
+): AntigravityQueuedFetch {
+  const next = incoming.origin ?? 'default'
+  const origin: AntigravityUsageRefreshOrigin =
+    !existing || ((existing.origin ?? 'default') === 'usage-menu' && next === 'usage-menu')
+      ? next
+      : 'default'
+  return {
+    force: incoming.force || Boolean(existing?.force),
+    ...(existing?.allowDisabled || incoming.allowDisabled ? { allowDisabled: true } : {}),
+    ...(incoming.switchRetry ? { switchRetry: true } : {}),
+    origin
+  }
+}
+
+export function runWithAntigravityOriginProbeMode<T>(
+  origin: AntigravityUsageRefreshOrigin | undefined,
+  target: RateLimitRuntimeTarget,
+  operation: () => Promise<T>
+): Promise<T> {
+  return origin === 'usage-menu' && process.platform === 'darwin' && target.runtime === 'host'
+    ? withStrictMacOSProbeRunner(operation)
+    : operation()
+}
 
 export type AntigravityAccountRead = {
+  targetKey: string
   target: RateLimitRuntimeTarget
-  login: AntigravityUsageLoginToken | null
+  signal: AbortSignal
+  isStillValid: () => boolean
+  login: AntigravityRecorderSnapshot['login']
+  readDirect?: AntigravityRecorderSnapshot['readDirect']
+  recorder: AntigravityAccountUsageRecorder
   /** Snapshot generation at read start; an account removal bumps it. */
   snapshotGen: number
+}
+
+export function beforeHostUsage(read: AntigravityAccountRead | null) {
+  if (!read?.readDirect) {
+    return undefined
+  }
+  const { readDirect, isStillValid } = read
+  return async () => {
+    if (!isStillValid()) {
+      return false
+    }
+    let direct
+    try {
+      direct = await readDirect()
+    } catch {
+      return isStillValid()
+    }
+    if (!isStillValid()) {
+      return false
+    }
+    if (direct) {
+      read.login = direct.login
+      read.recorder = direct.recorder
+    }
+    return true
+  }
 }
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
@@ -102,19 +181,32 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
+  beforeHostUsage?: () => Promise<boolean | void>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
   networkProxySettings?: NetworkProxySettings
   isStillValid: () => boolean
+  origin?: AntigravityUsageRefreshOrigin
 }): Promise<ProviderRateLimits | null> {
+  const reducedDarwinHost =
+    options.origin === 'usage-menu' &&
+    options.target.runtime === 'host' &&
+    process.platform === 'darwin'
   return import('../providers/antigravity/antigravity-usage-fetcher')
     .then(({ fetchAntigravityRateLimits }) =>
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
+            beforeHostUsage: options.beforeHostUsage,
             target: options.target,
-            networkProxySettings: options.networkProxySettings
+            networkProxySettings: options.networkProxySettings,
+            ...(reducedDarwinHost
+              ? {
+                  resolveEnvironment: () => hostShellEnvironment(true),
+                  runCommand: runProcessSpecOnPosixWorkerStrict
+                }
+              : {})
           })
         : null
     )

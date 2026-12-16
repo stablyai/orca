@@ -135,7 +135,8 @@ export async function readAgyLoginStoreSnapshot(
   }
   if (store.keychain) {
     const revision = await readAntigravityMacOSCredentialRevision(
-      macosCredentialTargetForSlot(slot)
+      macosCredentialTargetForSlot(slot),
+      options?.signal
     ).catch(() => undefined)
     if (!revision) {
       return revision === null ? NO_LOGIN[slot] : UNREADABLE

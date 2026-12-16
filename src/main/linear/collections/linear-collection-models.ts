@@ -242,6 +242,7 @@ export function mapIssueForWorkspace(
     labelIds: issue.labelIds ?? labelNodes.map((label) => label.id),
     assignee: mapUser(issue.assignee),
     estimate: issue.estimate ?? null,
+    dueDate: issue.dueDate ?? null,
     priority: issue.priority,
     updatedAt: issue.updatedAt,
     workspaceId: entry.workspace.id,

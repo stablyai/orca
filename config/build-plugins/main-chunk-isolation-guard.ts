@@ -1,6 +1,16 @@
 import type { Rollup } from 'vite'
 import {
+  DESKTOP_BOOT_ROOT_SUFFIXES,
+  FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES,
+  FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES,
+  FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES,
+  FORBIDDEN_PRE_READY_MODULE_SUFFIXES,
+  PLUGIN_STARTUP_ROOT_SUFFIXES,
+  PRE_READY_LEAF_ROOT_SUFFIXES
+} from './main-chunk-classification-rules'
+import {
   MAIN_LAZY_DOMAIN_RULES,
+  normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX
@@ -37,21 +47,24 @@ export function collectChunkClosure(
   return result
 }
 
-const PLUGIN_EXCLUDED_CHUNK_NAMES = new Set([
-  'main-startup',
-  `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
+const DESKTOP_STARTUP_CHUNK_NAMES = new Set([
   `${PACKED_LAZY_CHUNK_PREFIX}boot`,
   `${PACKED_LAZY_CHUNK_PREFIX}deferred`,
-  `${PACKED_LAZY_CHUNK_PREFIX}misc`,
-  `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`,
-  'packed-backend-runtime'
+  'packed-backend',
+  'packed-backend-deferred'
 ])
 
-const PLUGIN_CHUNK_NAMES = new Set([
-  `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`,
-  'packed-backend-plugin-startup',
-  `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
-  'packed-backend-lazy-plugins'
+const PLUGIN_EXCLUDED_CHUNK_NAMES = new Set([
+  ...DESKTOP_STARTUP_CHUNK_NAMES,
+  'main-startup',
+  `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`,
+  `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
+  `${PACKED_LAZY_CHUNK_PREFIX}misc`,
+  'packed-backend-bootstrap',
+  'packed-backend-startup',
+  'packed-backend-ready',
+  `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`,
+  'packed-backend-runtime'
 ])
 
 const PLUGIN_STARTUP_CHUNK_NAMES = new Set([
@@ -59,12 +72,44 @@ const PLUGIN_STARTUP_CHUNK_NAMES = new Set([
   'packed-backend-plugin-startup'
 ])
 
-const PLUGIN_STARTUP_FORBIDDEN_CHUNKS = new Set([
+const PLUGIN_CHUNK_NAMES = new Set([
+  ...PLUGIN_STARTUP_CHUNK_NAMES,
+  `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`,
+  `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
+  'packed-backend-lazy-plugins'
+])
+
+const STARTUP_FORBIDDEN_CHUNKS = new Set([
+  'node-cli',
+  `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`,
+  `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`,
   ...MAIN_LAZY_DOMAIN_RULES.map((rule) => rule.chunk),
   `${PACKED_LAZY_CHUNK_PREFIX}misc`,
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
   `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`
 ])
+
+const PRE_READY_FORBIDDEN_CHUNKS = new Set([
+  ...DESKTOP_STARTUP_CHUNK_NAMES,
+  `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
+  'packed-backend-ready',
+  ...STARTUP_FORBIDDEN_CHUNKS
+])
+
+function findForbiddenModuleInClosure(
+  closure: readonly OutputChunk[],
+  forbiddenSuffixes: readonly string[]
+): { chunk: OutputChunk; moduleId: string } | null {
+  for (const dep of closure) {
+    for (const id of Object.keys(dep.modules)) {
+      const normalized = normalizeModulePath(id)
+      if (forbiddenSuffixes.some((suffix) => normalized.endsWith(suffix))) {
+        return { chunk: dep, moduleId: normalized }
+      }
+    }
+  }
+  return null
+}
 
 function findStaticChunkPath(
   start: OutputChunk,
@@ -95,30 +140,13 @@ function findStaticChunkPath(
 export function assertDeferredPluginAndBackendReadyIsolation(
   allMainChunks: readonly OutputChunk[],
   byFileName: Map<string, OutputChunk>,
-  getModuleInfo: (id: string) => Rollup.ModuleInfo | null
+  getModuleInfo: (id: string) => Rollup.ModuleInfo | null,
+  guardedEntryChunks: readonly OutputChunk[] = []
 ): void {
-  for (const chunk of allMainChunks) {
-    if (PLUGIN_STARTUP_CHUNK_NAMES.has(chunk.name)) {
-      const staticClosure = collectChunkClosure(chunk, byFileName, false)
-      const leakedDomain = staticClosure.find((dep) =>
-        PLUGIN_STARTUP_FORBIDDEN_CHUNKS.has(dep.name)
-      )
-      if (leakedDomain) {
-        const path = findStaticChunkPath(chunk, leakedDomain.fileName, byFileName)
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy lazy chunk ` +
-            `"${leakedDomain.fileName}" via ${path.join(' -> ')}. Keep plugin startup isolated.`
-        )
-      }
-      continue
-    }
-    if (!PLUGIN_EXCLUDED_CHUNK_NAMES.has(chunk.name)) {
-      continue
-    }
-    const staticClosure = collectChunkClosure(chunk, byFileName, false)
+  const assertNoPluginLeak = (root: OutputChunk, staticClosure: readonly OutputChunk[]): void => {
     const leakedPlugin = staticClosure.find((dep) => PLUGIN_CHUNK_NAMES.has(dep.name))
     if (leakedPlugin) {
-      const path = findStaticChunkPath(chunk, leakedPlugin.fileName, byFileName)
+      const path = findStaticChunkPath(root, leakedPlugin.fileName, byFileName)
       const caller = byFileName.get(path.at(-2) ?? '')
       const pluginModuleSet = new Set(Object.keys(leakedPlugin.modules))
       const edges: string[] = []
@@ -132,28 +160,159 @@ export function assertDeferredPluginAndBackendReadyIsolation(
         }
       }
       throw new Error(
-        `[main-chunk-budget-guard] "${chunk.name}" statically reaches plugin chunk ` +
+        `[main-chunk-budget-guard] "${root.name}" statically reaches plugin chunk ` +
           `"${leakedPlugin.fileName}" via ${path.join(' -> ')}` +
           `${edges.length > 0 ? ` (${edges.slice(0, 5).join('; ')})` : ''}. ` +
           `Keep startup and misc chunks independent of plugins.`
       )
     }
-    if (chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`) {
-      const leakedDesktopCore = staticClosure.find(
-        (dep) =>
-          dep.name === 'packed-backend' ||
-          dep.name === 'packed-backend-deferred' ||
-          dep.name.startsWith('packed-backend-lazy-') ||
-          dep.name === `${PACKED_LAZY_CHUNK_PREFIX}boot` ||
-          dep.name === `${PACKED_LAZY_CHUNK_PREFIX}deferred` ||
-          dep.name === `${PACKED_LAZY_CHUNK_PREFIX}misc`
+    const leakedModule = findForbiddenModuleInClosure(
+      staticClosure,
+      FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES
+    )
+    if (leakedModule) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${root.name}" statically contains deferred plugin module ` +
+          `"${leakedModule.moduleId.split('/src/')[1] ?? leakedModule.moduleId}" in ` +
+          `"${leakedModule.chunk.fileName}". Keep entry, boot, and misc closures independent of plugins.`
       )
-      if (leakedDesktopCore) {
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" statically reaches desktop-core chunk ` +
-            `"${leakedDesktopCore.fileName}". Keep backend-owned boot isolated from desktop core.`
-        )
+    }
+  }
+
+  const assertPreReadyIsolated = (chunk: OutputChunk, staticClosure: readonly OutputChunk[]) => {
+    const leakedPreReady = staticClosure.find((dep) => PRE_READY_FORBIDDEN_CHUNKS.has(dep.name))
+    if (leakedPreReady) {
+      const path = findStaticChunkPath(chunk, leakedPreReady.fileName, byFileName)
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy chunk ` +
+          `"${leakedPreReady.fileName}" via ${path.join(' -> ')}. Keep pre-ready helpers isolated from controller/menu chunks.`
+      )
+    }
+    const leakedPreReadyModule = findForbiddenModuleInClosure(
+      staticClosure,
+      FORBIDDEN_PRE_READY_MODULE_SUFFIXES
+    )
+    if (leakedPreReadyModule) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically contains controller/menu/boot module ` +
+          `"${leakedPreReadyModule.moduleId.split('/src/')[1] ?? leakedPreReadyModule.moduleId}" in ` +
+          `"${leakedPreReadyModule.chunk.fileName}". Keep pre-ready helpers isolated from controller/menu chunks.`
+      )
+    }
+  }
+
+  const assertBackendReadyIsolated = (
+    chunk: OutputChunk,
+    staticClosure: readonly OutputChunk[]
+  ) => {
+    const leakedDesktopCore = staticClosure.find(
+      (dep) =>
+        dep.name === 'packed-backend' ||
+        dep.name === 'packed-backend-deferred' ||
+        dep.name.startsWith('packed-backend-lazy-') ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}boot` ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}deferred` ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}misc`
+    )
+    if (leakedDesktopCore) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically reaches desktop-core chunk ` +
+          `"${leakedDesktopCore.fileName}". Keep backend-owned boot isolated from desktop core.`
+      )
+    }
+    const leakedDesktopModule = findForbiddenModuleInClosure(
+      staticClosure,
+      FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES
+    )
+    if (leakedDesktopModule) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically contains desktop-core module ` +
+          `"${leakedDesktopModule.moduleId.split('/src/')[1] ?? leakedDesktopModule.moduleId}" in ` +
+          `"${leakedDesktopModule.chunk.fileName}". Keep backend-owned boot isolated from desktop core.`
+      )
+    }
+  }
+
+  const assertStartupIsolated = (chunk: OutputChunk, staticClosure: readonly OutputChunk[]) => {
+    const leakedDomain = staticClosure.find((dep) => STARTUP_FORBIDDEN_CHUNKS.has(dep.name))
+    if (leakedDomain) {
+      const path = findStaticChunkPath(chunk, leakedDomain.fileName, byFileName)
+      const phase = DESKTOP_STARTUP_CHUNK_NAMES.has(chunk.name) ? 'desktop' : 'plugin'
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically reaches heavy lazy chunk ` +
+          `"${leakedDomain.fileName}" via ${path.join(' -> ')}. Keep ${phase} startup isolated.`
+      )
+    }
+    const leakedCatalog = findForbiddenModuleInClosure(
+      staticClosure,
+      FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES
+    )
+    if (leakedCatalog) {
+      throw new Error(
+        `[main-chunk-budget-guard] "${chunk.name}" statically contains catalog/management module ` +
+          `"${leakedCatalog.moduleId.split('/src/')[1] ?? leakedCatalog.moduleId}" in "${leakedCatalog.chunk.fileName}".`
+      )
+    }
+  }
+
+  // Locate pre-ready leaf, backend-ready, and plugin-startup roots by module ID so folding into another chunk never escapes.
+  for (const chunk of byFileName.values()) {
+    const normalizedIds = Object.keys(chunk.modules).map(normalizeModulePath)
+    for (const leafSuffix of PRE_READY_LEAF_ROOT_SUFFIXES) {
+      if (normalizedIds.some((id) => id.endsWith(leafSuffix))) {
+        if (chunk.name !== `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`) {
+          throw new Error(
+            `[main-chunk-budget-guard] pre-ready leaf module "${leafSuffix}" must live in ` +
+              `"${PACKED_LAZY_CHUNK_PREFIX}pre-ready", found in "${chunk.fileName}".`
+          )
+        }
+        assertPreReadyIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
       }
+    }
+    if (
+      normalizedIds.some((id) => id.endsWith('/src/main/startup/main-process-ready-backend.ts'))
+    ) {
+      const closure = collectChunkClosure(chunk, byFileName, false)
+      assertBackendReadyIsolated(chunk, closure)
+      assertNoPluginLeak(chunk, closure)
+    }
+    if (PLUGIN_STARTUP_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
+      assertStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+    }
+    if (DESKTOP_BOOT_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
+      assertNoPluginLeak(chunk, collectChunkClosure(chunk, byFileName, false))
+    }
+  }
+
+  for (const entry of guardedEntryChunks) {
+    const staticClosure = collectChunkClosure(entry, byFileName, false)
+    assertNoPluginLeak(entry, staticClosure)
+    if (entry.name === 'index') {
+      assertPreReadyIsolated(entry, staticClosure)
+    }
+  }
+
+  for (const chunk of allMainChunks) {
+    if (PLUGIN_STARTUP_CHUNK_NAMES.has(chunk.name)) {
+      assertStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
+      continue
+    }
+    if (!PLUGIN_EXCLUDED_CHUNK_NAMES.has(chunk.name)) {
+      continue
+    }
+    const staticClosure = collectChunkClosure(chunk, byFileName, false)
+    assertNoPluginLeak(chunk, staticClosure)
+    if (DESKTOP_STARTUP_CHUNK_NAMES.has(chunk.name)) {
+      assertStartupIsolated(chunk, staticClosure)
+    }
+    if (chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`) {
+      assertPreReadyIsolated(chunk, staticClosure)
+    }
+    if (
+      chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}backend-ready` ||
+      chunk.name === 'packed-backend-ready'
+    ) {
+      assertBackendReadyIsolated(chunk, staticClosure)
     }
   }
 }
