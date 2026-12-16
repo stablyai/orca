@@ -50,9 +50,10 @@ export function installContentScriptRelayFilter(answer?: BrowserExtensionStorage
   }
   // Why: Electron fills sender.tab.active from keyboard focus, so the visible tab reads inactive
   // while the terminal has focus and extensions that ignore background tabs drop its messages.
-  // Orca's tab model (tabs.query, tabs.onActivated) is the answer for the main window.
+  // Orca's tab model (tabs.query, onActivated, onReplaced) is the answer for the main window.
   const tabs = isObject(chromeApi) && isObject(chromeApi.tabs) ? chromeApi.tabs : null
   const activated = tabs && isObject(tabs.onActivated) ? tabs.onActivated : null
+  const replaced = tabs && isObject(tabs.onReplaced) ? tabs.onReplaced : null
   let activeTabId: number | undefined
   if (tabs && activated && isCallable(activated.addListener) && isCallable(tabs.query)) {
     activated.addListener((info: unknown) => {
@@ -60,6 +61,14 @@ export function installContentScriptRelayFilter(answer?: BrowserExtensionStorage
         activeTabId = info.tabId
       }
     })
+    // Why: a discarded active tab that loads takes a new id, announced only as onReplaced.
+    if (replaced && isCallable(replaced.addListener)) {
+      replaced.addListener((addedTabId: unknown, removedTabId: unknown) => {
+        if (removedTabId === activeTabId && typeof addedTabId === 'number') {
+          activeTabId = addedTabId
+        }
+      })
+    }
     // shortcut: a message that wakes the worker can beat this answer and keep Electron's value;
     // a resend is fixed. Ask main synchronously if extensions need the very first message right.
     Promise.resolve(tabs.query({ active: true })).then(

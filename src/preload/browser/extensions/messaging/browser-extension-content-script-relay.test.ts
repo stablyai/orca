@@ -6,9 +6,11 @@ type Listener = (...args: unknown[]) => unknown
 function installChrome(activeTabs: unknown[]): {
   deliver: (sender: unknown) => unknown
   activate: (tabId: number) => void
+  replace: (addedTabId: number, removedTabId: number) => void
 } {
   const nativeListeners: Listener[] = []
   const activatedListeners: Listener[] = []
+  const replacedListeners: Listener[] = []
   const runtime: { id: string; onMessage: Record<string, (listener: Listener) => unknown> } = {
     id: 'ext',
     onMessage: {
@@ -20,7 +22,8 @@ function installChrome(activeTabs: unknown[]): {
     runtime,
     tabs: {
       query: () => Promise.resolve(activeTabs),
-      onActivated: { addListener: (listener: Listener) => activatedListeners.push(listener) }
+      onActivated: { addListener: (listener: Listener) => activatedListeners.push(listener) },
+      onReplaced: { addListener: (listener: Listener) => replacedListeners.push(listener) }
     }
   })
   installContentScriptRelayFilter()
@@ -34,7 +37,9 @@ function installChrome(activeTabs: unknown[]): {
       nativeListeners.forEach((listener) => listener({ action: 'retrieve' }, sender, () => {}))
       return seen.at(-1)
     },
-    activate: (tabId) => activatedListeners.forEach((listener) => listener({ tabId, windowId: 1 }))
+    activate: (tabId) => activatedListeners.forEach((listener) => listener({ tabId, windowId: 1 })),
+    replace: (addedTabId, removedTabId) =>
+      replacedListeners.forEach((listener) => listener(addedTabId, removedTabId))
   }
 }
 
@@ -72,6 +77,23 @@ describe('installContentScriptRelayFilter sender.tab.active', () => {
       tab: { active: false }
     })
     expect(chrome.deliver({ id: 'ext', tab: { id: 8, active: false } })).toMatchObject({
+      tab: { active: true }
+    })
+  })
+
+  it('follows tabs.onReplaced when the active discarded tab loads under a new id', async () => {
+    const chrome = installChrome([{ id: 7, windowType: 'normal' }])
+    await vi.waitFor(() =>
+      expect(chrome.deliver({ id: 'ext', tab: { id: 7, active: false } })).toMatchObject({
+        tab: { active: true }
+      })
+    )
+    chrome.replace(9, 7)
+    expect(chrome.deliver({ id: 'ext', tab: { id: 9, active: false } })).toMatchObject({
+      tab: { active: true }
+    })
+    chrome.replace(11, 10)
+    expect(chrome.deliver({ id: 'ext', tab: { id: 9, active: false } })).toMatchObject({
       tab: { active: true }
     })
   })
