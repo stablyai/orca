@@ -110,6 +110,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     const rowsBeforeReplay = session.pane.terminal.rows
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
     let skippedAltFrame = false
+    let finishSelection: ReturnType<typeof preserveSnapshotSelection>
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
@@ -162,7 +163,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           // Why: an imageless success is not proof the pane is empty; normal replay clears screen and scrollback.
           const snapshotCarriesNoImage =
             snapshot.alternateScreen !== true && snapshot.data === '' && !snapshot.scrollbackAnsi
-          const restoreSelection =
+          finishSelection =
             !snapshotCarriesNoImage &&
             !snapshot.alternateScreen &&
             snapshot.cols === colsBeforeReplay &&
@@ -214,9 +215,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
-          if (isCurrentRestore()) {
-            restoreSelection?.()
-          }
+          finishSelection?.(isCurrentRestore())
+          finishSelection = undefined
           if (session.deps.isVisibleRef.current) {
             presentPaneViewport(session.pane)
             recordTerminalFreezeBreadcrumb('stale-pixel-restore-present', {
@@ -292,6 +292,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
         }
       )
     } finally {
+      finishSelection?.(false)
       if (session.hiddenOutputSnapshotScrollRestore === scrollRestore) {
         session.hiddenOutputSnapshotScrollRestore = null
       }

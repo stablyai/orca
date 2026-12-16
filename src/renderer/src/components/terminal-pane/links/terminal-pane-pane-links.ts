@@ -43,6 +43,7 @@ import {
 } from '@/lib/clipboard/primary-selection/primary-selection'
 import { formatTerminalUrlTooltip } from './terminal-url-tooltip'
 import { terminalSelectionExceedsPrimaryLimit } from '../input/selection/terminal-primary-selection-limit'
+import { onStableTerminalSelectionChange } from '../input/selection/terminal-snapshot-selection'
 import { seedStartupSessionRestoredBanner } from '../session-restore/session-restored-banner-pane-state'
 
 type PaneLinkContext = {
@@ -152,7 +153,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   )
   refs.selectionDisposablesRef.current.set(
     pane.id,
-    pane.terminal.onSelectionChange(() => {
+    onStableTerminalSelectionChange(pane.terminal, () => {
       const shouldWritePrimarySelection = isPrimarySelectionEnabled()
       const shouldWriteClipboard = settingsRef.current?.terminalClipboardOnSelect === true
       if (!shouldWritePrimarySelection && !shouldWriteClipboard) {

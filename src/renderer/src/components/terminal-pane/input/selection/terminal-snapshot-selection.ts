@@ -14,22 +14,73 @@ type SelectionService = {
 }
 type TerminalWithSelection = Terminal & { _core?: { _selectionService?: SelectionService } }
 
-// xterm's public select() removes the drag listeners. Preserve the same gesture across CSI 3J.
-export function preserveSnapshotSelection(terminal: Terminal): (() => void) | undefined {
-  const target: TerminalWithSelection = terminal
-  const service = target._core?._selectionService
-  if (!service?._model || typeof service.refresh !== 'function' || !terminal.buffer.active.baseY) {
-    return
-  }
-  let restore: (() => void) | undefined
-  // A press can arrive after enqueue and before xterm parses the replay.
-  writeXtermParseBarrier(terminal, () => {
-    restore = captureSelection(terminal, service)
-  })
-  return () => restore?.()
+type SnapshotSelection = {
+  shifted: () => boolean
+  restore: () => boolean
+  publish?: () => void
 }
 
-function captureSelection(terminal: Terminal, service: SelectionService): (() => void) | undefined {
+const pending = new WeakMap<Terminal, SnapshotSelection>()
+
+// A mouse release between replay writes must not publish the temporarily shifted text.
+export function onStableTerminalSelectionChange(terminal: Terminal, publish: () => void) {
+  const subscription = terminal.onSelectionChange(() => {
+    const selection = pending.get(terminal)
+    if (selection) {
+      selection.publish = selection.shifted() ? publish : undefined
+      if (selection.publish) {
+        return
+      }
+    }
+    publish()
+  })
+  return {
+    dispose() {
+      subscription.dispose()
+      const selection = pending.get(terminal)
+      if (selection?.publish === publish) {
+        selection.publish = undefined
+      }
+    }
+  }
+}
+
+// xterm's public select() removes the drag listeners. Preserve the same gesture across CSI 3J.
+export function preserveSnapshotSelection(
+  terminal: Terminal
+): ((valid: boolean) => void) | undefined {
+  const target: TerminalWithSelection = terminal
+  const service = target._core?._selectionService
+  if (!service?._model || typeof service.refresh !== 'function') {
+    return
+  }
+  let selection: SnapshotSelection | undefined
+  let finished = false
+  // A press or the first scrollback row can arrive after enqueue and before replay parses.
+  writeXtermParseBarrier(terminal, () => {
+    if (!finished) {
+      selection = captureSelection(terminal, service)
+      if (selection) {
+        pending.set(terminal, selection)
+      }
+    }
+  })
+  return (valid) => {
+    finished = true
+    if (!selection || pending.get(terminal) !== selection) {
+      return
+    }
+    pending.delete(terminal)
+    if (valid && selection.restore()) {
+      selection.publish?.()
+    }
+  }
+}
+
+function captureSelection(
+  terminal: Terminal,
+  service: SelectionService
+): SnapshotSelection | undefined {
   const model = service._model
   const start = model?.selectionStart
   const end = model?.selectionEnd
@@ -65,19 +116,19 @@ function captureSelection(terminal: Terminal, service: SelectionService): (() =>
     }
     lines.push({ text: line.translateToString(true), wrapped: line.isWrapped })
   }
-  return () => {
+  const shifted = (): boolean => model.selectionStart === start && start[1] === startY - baseY
+  const restore = (): boolean => {
     if (
       service._model !== model ||
-      model.selectionStart !== start ||
+      !shifted() ||
       model.isSelectAllActive ||
       terminal.buffer.active !== buffer ||
       terminal.cols !== cols ||
       terminal.rows !== rows ||
       start[0] !== startX ||
-      start[1] !== startY - baseY ||
       (end && model.selectionEnd === end && end[1] !== endY - baseY)
     ) {
-      return
+      return false
     }
     for (const [offset, before] of lines.entries()) {
       const line = buffer.getLine(first + offset)
@@ -86,7 +137,7 @@ function captureSelection(terminal: Terminal, service: SelectionService): (() =>
         line.isWrapped !== before.wrapped ||
         line.translateToString(true) !== before.text
       ) {
-        return
+        return false
       }
     }
     start[1] = startY
@@ -94,5 +145,7 @@ function captureSelection(terminal: Terminal, service: SelectionService): (() =>
       end[1] = endY
     }
     service.refresh()
+    return true
   }
+  return { shifted, restore }
 }
