@@ -1,6 +1,7 @@
 import { basename, delimiter, dirname } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { windowsPathSegmentKey } from '../startup/shell-environment/windows-shell-path-ownership'
 import { getSystem32Dir } from '../windows/windows-command-paths'
@@ -55,7 +56,7 @@ export function agentCliUpdateCommand(
 ): string {
   const link = cli.packageManagerLink
   const command = plan.runnable
-    ? [link ? basename(link) : cli.command, ...plan.args].join(' ')
+    ? [link ? quotePosixShellUnlessPlain(basename(link)) : cli.command, ...plan.args].join(' ')
     : plan.command
   if (!link || !(plan.runnable || command.startsWith('npm '))) {
     return command

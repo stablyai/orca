@@ -45,4 +45,11 @@ describe("the command shown for a CLI behind the user's own link", () => {
   ] as const)('%j', (plan, command) => {
     expect(agentCliUpdateCommand(cli, plan)).toBe(command)
   })
+
+  it('quotes a link name the shell would split', () => {
+    const named = { command: 'omp', packageManagerLink: '/opt/bin/omp; x' }
+    expect(agentCliUpdateCommand(named, { runnable: true, args: ['update'] })).toBe(
+      `PATH="/opt/bin:$PATH" 'omp; x' update`
+    )
+  })
 })

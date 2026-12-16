@@ -107,6 +107,8 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     await link(`../lib/${PACKAGE}`, 'nvm/bin/omp')
     await link(join(dir, 'nvm/bin/omp'), 'home/.local/bin/omp')
     await link('../.local/bin/omp', 'home/two-links/omp')
+    await link('../nvm/lib', 'home/node-lib')
+    await link('../node-lib/../bin/omp', 'home/via-folder-link/omp')
     await link(join(dir, `nvm/lib/${PACKAGE}`), 'home/to-the-file/omp')
     await file(`bun/install/global/${PACKAGE}`)
     await link(`../install/global/${PACKAGE}`, 'bun/bin/omp')
@@ -136,6 +138,7 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     ["the user's link to npm's link", 'home/.local/bin/omp', 'nvm/bin'],
     ["the user's link to bun's link", 'home/bin/omp', 'bun/bin'],
     ["the user's link to their link to npm's link", 'home/two-links/omp', 'nvm/bin'],
+    ["the user's link out of a linked folder", 'home/via-folder-link/omp', 'nvm/bin'],
     ["the user's link straight to the package file", 'home/to-the-file/omp', null],
     ["npm's link", 'nvm/bin/omp', null],
     ["Homebrew's link to a keg's npm link", 'brew/bin/omp', null],

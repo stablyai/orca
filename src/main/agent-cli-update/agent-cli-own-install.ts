@@ -2,7 +2,7 @@
 
 import { readFile, readlink, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, isAbsolute, join, resolve, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, win32 } from 'node:path'
 import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -61,7 +61,9 @@ const INSIDE_AN_INSTALL = /[/\\](?:node_modules|Cellar|Caskroom|(?:nix|gnu)[/\\]
 
 // Named by its real folder, so a linked folder (Homebrew's opt/) can't hide where the target is.
 async function linkTarget(link: string): Promise<string> {
-  const target = resolve(await realpath(dirname(link)), await readlink(link))
+  const named = await readlink(link)
+  // Not path.resolve: it drops `folder/..` as text, which is wrong when the folder is itself a link.
+  const target = isAbsolute(named) ? named : `${await realpath(dirname(link))}/${named}`
   return join(await realpath(dirname(target)), basename(target))
 }
 
