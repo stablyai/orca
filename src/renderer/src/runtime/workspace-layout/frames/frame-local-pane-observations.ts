@@ -36,11 +36,8 @@ export type LocalRetirements = ReadonlyMap<
 function carryHistory(previous: Staged | undefined, current: PublishedPaneBinding) {
   const from = previous?.ptyGeneration
   const to = current.ptyGeneration ?? Infinity
-  if (from === undefined || from > to) {
-    return undefined
-  }
   let history = previous?.superseded
-  if (previous?.ptyId && previous.ptyId !== current.ptyId && from < to) {
+  if (from !== undefined && from < to && previous?.ptyId && previous.ptyId !== current.ptyId) {
     history ??= new Map()
     history.set(previous.ptyId, from)
   }
@@ -49,7 +46,7 @@ function carryHistory(previous: Staged | undefined, current: PublishedPaneBindin
 
 // Merge confirmed history only at flush so discarded deltas cannot mutate it.
 function withDeferred(previous: Staged | undefined, pane: Staged): Staged {
-  const history = carryHistory(previous, pane) ?? previous?.superseded
+  const history = carryHistory(previous, pane)
   if (!history) {
     return pane
   }
@@ -86,10 +83,9 @@ export function noteLocalRecord(
     return
   }
   function invalidate(leafId: string) {
-    if (ws.deferred.has(leafId)) {
-      ws.dirty.set(leafId, { leafId })
-    } else {
-      ws.dirty.delete(leafId)
+    const staged = ws.dirty.get(leafId)
+    if (staged || ws.deferred.has(leafId)) {
+      ws.dirty.set(leafId, { leafId, superseded: carryHistory(staged, { leafId }) })
     }
   }
   for (const id of change.bindings?.removed ?? []) {
@@ -105,8 +101,7 @@ export function noteLocalRecord(
     if (!ptyId || status || gen === undefined || (last && gen <= last.generation)) {
       invalidate(leafId)
     } else {
-      const prev = ws.dirty.get(leafId)
-      const superseded = carryHistory(prev, binding) ?? prev?.superseded
+      const superseded = carryHistory(ws.dirty.get(leafId), binding)
       ws.dirty.set(leafId, superseded ? { ...binding, superseded } : binding)
     }
   }
@@ -137,10 +132,11 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
         !binding.status &&
         typeof ptyGeneration === 'number' &&
         (!last || ptyGeneration > last.generation)
-      if (!live && !prev && !leaf.gap) {
+      if (!live && !prev && !leaf.gap && !binding.superseded) {
         return
       }
-      const pane = withDeferred(prev ?? leaf.gap, live ? binding : { leafId })
+      const current = live ? binding : { leafId, superseded: binding.superseded }
+      const pane = withDeferred(prev ?? leaf.gap, current)
       if (
         !live ||
         holds.keepsTerminalLayout(entityId) ||

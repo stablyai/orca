@@ -1,30 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { collectTabPtyIds } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
 import { holdDrawnTabs } from '../intents/layout-owner-drawn-tab-holds'
 import { holdTabPaneTree } from '../intents/layout-owner-pane-tree-holds'
-import {
-  WT,
-  TAB_ID,
-  LEAF_A,
-  LEAF_B,
-  SINGLE_ROOT,
-  makeLayout,
-  flushMicrotasks,
-  pane,
-  heldHistory,
-  setupFrames,
-  setupLocal
-} from './local-pty-retirement.test-fixture'
+import * as fixtures from './local-pty-retirement.test-fixture'
+const { WT, TAB_ID, LEAF_A, LEAF_B, SINGLE_ROOT, SPLIT_ROOT, makeLayout, pane } = fixtures
+const { flushMicrotasks, attachedHistory, heldPair, heldHistory, setupFrames, setupLocal } =
+  fixtures
 const REMOTE_WT = 'remote-env-1::/work/remote'
-const SPLIT_ROOT: TerminalPaneLayoutNode = {
-  type: 'split',
-  direction: 'vertical',
-  ratio: 0.5,
-  first: { type: 'leaf', leafId: LEAF_A },
-  second: { type: 'leaf', leafId: LEAF_B }
-}
 describe('local replaced PTY retirement on workspace layout frame sync', () => {
   const oracleErrors: string[] = []
   const onError = (error: unknown) => oracleErrors.push(String(error))
@@ -217,13 +200,31 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     await release()
     expect(ids()).toEqual([])
   })
+  it('keeps staged predecessors through a same-flush start without a hold', async () => {
+    const { bind, ids } = await attachedHistory()
+    void bind(2, [pane('b', 2)])
+    void bind(3, [pane('c', 3)])
+    await bind(4, [starting])
+    expect(ids()).toEqual(['a', 'b', 'c'])
+    await bind(5, [pane('d', 5)])
+    expect(ids()).toEqual([])
+  })
   type Held = Awaited<ReturnType<typeof heldHistory>>
+  const start = ({ bind }: Held) => bind(4, [starting])
+  const remove = ({ records }: Held) => records(4, { bindings: { removed: [LEAF_A] } })
+  const unbound = ({ snapshot }: Held) => snapshot('epoch-1', [{ leafId: LEAF_A }], 4)
+  const staged = (gap: typeof start) => (frame: Held) => {
+    void frame.bind(3, [pane('c', 3)])
+    return gap(frame)
+  }
   it.each([
-    ['starting', ({ bind }: Held) => bind(4, [starting])],
-    ['removed binding', ({ records }: Held) => records(4, { bindings: { removed: [LEAF_A] } })],
-    ['unbound snapshot', ({ snapshot }: Held) => snapshot('epoch-1', [{ leafId: LEAF_A }], 4)]
-  ] as const)('waits for replacement when released during %s', async (_, gap) => {
-    const frame = await heldHistory()
+    ['same-flush start', heldPair, staged(start)],
+    ['same-flush removal', heldPair, staged(remove)],
+    ['starting', heldHistory, start],
+    ['removed binding', heldHistory, remove],
+    ['unbound snapshot', heldHistory, unbound]
+  ] as const)('waits for replacement when released during %s', async (_, prepare, gap) => {
+    const frame = await prepare()
     await gap(frame)
     await frame.release()
     expect(frame.ids()).toEqual(['a', 'b', 'c'])

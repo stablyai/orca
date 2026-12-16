@@ -28,6 +28,13 @@ export const TAB_ID = 'tab-1'
 export const LEAF_A = '11111111-1111-4111-8111-111111111111'
 export const LEAF_B = '22222222-2222-4222-8222-222222222222'
 export const SINGLE_ROOT: TerminalPaneLayoutNode = { type: 'leaf', leafId: LEAF_A }
+export const SPLIT_ROOT: TerminalPaneLayoutNode = {
+  type: 'split',
+  direction: 'vertical',
+  ratio: 0.5,
+  first: SINGLE_ROOT,
+  second: { type: 'leaf', leafId: LEAF_B }
+}
 export function makeLayout(
   key: string,
   panes: PublishedPane[],
@@ -71,14 +78,12 @@ export function setupLocal(
   onTestFinished(() => check.uninstall())
   const frame = setupFrames(WT)
   const status = vi.mocked(subscribeRuntimeLayout).mock.lastCall![3]
-  const init = () =>
-    frame.emit({
-      type: 'snapshot',
-      epoch: 'epoch-1',
-      seq: 1,
-      workspaces: [{ key: WT, layout: makeLayout(WT, initialPanes, { root }) }]
-    })
-  return { ...frame, status, check, init }
+  const snapshot = (epoch: string, panes: PublishedPane[], seq = 5) => {
+    const layout = makeLayout(WT, panes, { root })
+    return frame.emit({ type: 'snapshot', epoch, seq, workspaces: [{ key: WT, layout }] })
+  }
+  const init = () => snapshot('epoch-1', initialPanes, 1)
+  return { ...frame, status, check, init, snapshot }
 }
 
 export function setupFrames(key: string, source?: LayoutFrameSource) {
@@ -91,41 +96,40 @@ export function setupFrames(key: string, source?: LayoutFrameSource) {
   const sync = openWorkspaceLayoutFrameSync(store, source)
   onTestFinished(() => sync.close())
   sync.start()
-  const emit = async (frame: WorkspaceLayoutChangeFrame) => {
+  const emit = (frame: WorkspaceLayoutChangeFrame) => {
     sync.receive(frame)
-    await flushMicrotasks()
+    return flushMicrotasks()
   }
   const records = (seq: number, changes: WorkspaceLayoutRecordChanges, epoch = 'epoch-1') =>
-    emit({
-      type: 'records',
-      epoch,
-      seq,
-      workspaces: [{ change: 'records', key, ...changes }]
-    })
+    emit({ type: 'records', epoch, seq, workspaces: [{ change: 'records', key, ...changes }] })
   const bind = (seq: number, set: PublishedPaneBinding[], epoch = 'epoch-1') =>
     records(seq, { bindings: { set } }, epoch)
   return { store, sync, emit, records, bind }
 }
 
 export const pane = (ptyId: string, gen: number) => ({ leafId: LEAF_A, ptyId, ptyGeneration: gen })
-export async function heldHistory() {
+export async function attachedHistory() {
   const frame = setupLocal([pane('a', 1)])
   await frame.init()
   const ids = () => frame.store.getState().ptyIdsByTabId[TAB_ID]
-  const end = holdTabPaneTree(TAB_ID)
-  onTestFinished(end)
   for (const id of ['a', 'b', 'c']) {
     frame.store.getState().updateTabPtyId(TAB_ID, id)
   }
+  return { ...frame, ids }
+}
+export async function heldPair() {
+  const frame = await attachedHistory()
+  const end = holdTabPaneTree(TAB_ID)
+  onTestFinished(end)
   await frame.bind(2, [pane('b', 2)])
-  await frame.bind(3, [pane('c', 3)])
   const release = () => {
     end()
     return flushMicrotasks()
   }
-  const snapshot = (epoch: string, panes: PublishedPane[], seq = 5) => {
-    const layout = makeLayout(WT, panes)
-    return frame.emit({ type: 'snapshot', epoch, seq, workspaces: [{ key: WT, layout }] })
-  }
-  return { ...frame, release, ids, snapshot }
+  return { ...frame, release }
+}
+export async function heldHistory() {
+  const frame = await heldPair()
+  await frame.bind(3, [pane('c', 3)])
+  return frame
 }
