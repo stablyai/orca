@@ -35,7 +35,7 @@ export function getMiniMaxStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.minimaxToggleDescription',
-      'Show MiniMax subscription usage for the active workspace.'
+      'Subscription usage for the active workspace.'
     )
   }
 }

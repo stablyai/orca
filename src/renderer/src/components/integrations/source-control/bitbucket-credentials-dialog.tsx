@@ -1,6 +1,10 @@
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
-import type { BitbucketAuthMode } from '../../../../../shared/bitbucket/bitbucket-credentials'
+import type {
+  BitbucketAuthMode,
+  BitbucketConnectArgs,
+  BitbucketConnectResult
+} from '../../../../../shared/bitbucket/bitbucket-credentials'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,6 +41,7 @@ type BitbucketCredentialsDialogProps = {
   environmentManaged?: boolean
   /** The host the card shows; secrets go only there, never to another host. */
   target: RuntimeClientTarget
+  connect?: (args: BitbucketConnectArgs) => Promise<BitbucketConnectResult>
   onConnected?: () => void
   overlayClassName?: string
 }
@@ -49,6 +54,7 @@ export function BitbucketCredentialsDialog({
   initialBaseUrl,
   environmentManaged = false,
   target,
+  connect,
   onConnected,
   overlayClassName
 }: BitbucketCredentialsDialogProps): React.JSX.Element {
@@ -126,7 +132,8 @@ export function BitbucketCredentialsDialog({
     setConnectState('connecting')
     setConnectError(null)
     try {
-      const result = await bitbucketConnect(target, {
+      const save = connect ?? ((args: BitbucketConnectArgs) => bitbucketConnect(target, args))
+      const result = await save({
         authMode,
         accessToken: isTokenMode ? accessToken.trim() : null,
         email: isTokenMode ? null : email.trim(),

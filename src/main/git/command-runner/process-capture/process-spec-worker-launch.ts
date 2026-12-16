@@ -49,6 +49,15 @@ export function launchProcessSpecOnWindowsWorker(
   )
 }
 
+export function isSupportedPosixWorkerSpec(spec: ProcessSpec): boolean {
+  return (
+    process.platform !== 'win32' &&
+    (spec.terminationBarrier === undefined || typeof spec.terminationBarrier === 'boolean') &&
+    !spec.onChildTerminated &&
+    isPlainPiped(spec)
+  )
+}
+
 /** Main's default runProcess launcher on POSIX: posix_spawn blocks its calling thread, for minutes under memory or disk pressure.
  * Supports plain piped specs and boolean `terminationBarrier: true` (using the worker's owned POSIX process group).
  * Specs with `'wait-for-posix-group'`, custom barriers, or `onChildTerminated` keep their proven launch on main.
@@ -57,19 +66,9 @@ export function launchPlainProcessSpecOnPosixWorker(
   spec: ProcessSpec,
   outputCapture: 'head' | 'tail' = 'head'
 ): LaunchedProcess | null {
-  const unsupportedBarrier =
-    spec.terminationBarrier !== undefined &&
-    spec.terminationBarrier !== false &&
-    spec.terminationBarrier !== true
-  if (
-    process.platform === 'win32' ||
-    unsupportedBarrier ||
-    spec.onChildTerminated ||
-    !spawnWorkerReadyNow()
-  ) {
-    return null
-  }
-  return launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
+  return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow()
+    ? launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
+    : null
 }
 
 function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<

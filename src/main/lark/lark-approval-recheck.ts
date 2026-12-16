@@ -18,7 +18,7 @@ export async function recheckLarkApproval(
   options: { lastCheckedAt: Map<string, number>; now?: number }
 ): Promise<void> {
   const { appId } = app
-  if (app.groupMsgStatus !== 'pending_admin') {
+  if (app.groupMsgStatus !== 'pending_admin' && app.appEnabled !== false) {
     return
   }
   const now = options.now ?? Date.now()
@@ -29,15 +29,27 @@ export async function recheckLarkApproval(
   options.lastCheckedAt.set(appId, now)
   try {
     const probe = await host.getRestClient(appId)?.probeAccess()
-    if (probe && probe.status !== 'auth_error' && probe.groupMsgStatus !== app.groupMsgStatus) {
+    const changed =
+      probe &&
+      probe.status !== 'auth_error' &&
+      probe.groupMsgStatus !== 'unknown' &&
+      (probe.groupMsgStatus !== app.groupMsgStatus ||
+        (probe.appEnabled !== undefined && probe.appEnabled !== app.appEnabled))
+    if (changed && host.getRestClient(appId)) {
       await host.updateAppMetadata(
         appId,
         {
           groupMsgStatus: probe.groupMsgStatus,
+          ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
           ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
           ...(probe.botName ? { botName: probe.botName } : {})
         },
-        (existing) => existing.installationId === app.installationId && existing.botId === app.botId
+        (existing) =>
+          existing.installationId === app.installationId &&
+          existing.botId === app.botId &&
+          existing.updatedAt === app.updatedAt &&
+          existing.groupMsgStatus === app.groupMsgStatus &&
+          existing.appEnabled === app.appEnabled
       )
     }
   } catch {

@@ -21,6 +21,7 @@ export const GitTaskFolderCommitMember = lazyZodSchema(() =>
 export const GitTaskFolderMemberDiff = lazyZodSchema(() =>
   GitTaskFolderMember.extend({
     filePath: z.string().min(1, 'Missing file path'),
+    oldPath: z.string().min(1).optional(),
     untracked: z.boolean().optional()
   })
 )

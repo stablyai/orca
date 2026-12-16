@@ -3,6 +3,7 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   dismissAutomaticAccountSwitchCuts
 } from '../../../shared/settings/host-owned-settings'
+import { pruneProviderCooldownMarks } from '../../providers/accounts/automatic-switch-source-recording'
 import {
   normalizePausedAccounts,
   samePausedAccountIds,
@@ -39,12 +40,29 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
       }
       if (provider === 'claude' || provider === 'codex') {
         const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
-        if (nextAccounts && ids?.length) {
+        if (nextAccounts) {
           const liveIds = new Set(nextAccounts.map((account) => account.id))
-          const filtered = ids.filter((id) => liveIds.has(id))
-          if (filtered.length !== ids.length) {
-            ids = filtered.length > 0 ? filtered : undefined
-            touched = true
+          const previousAccounts = current[MANAGED_ROSTER_KEYS[provider]] ?? []
+          const removedIds = new Set(
+            previousAccounts.filter((a) => !liveIds.has(a.id)).map((a) => a.id)
+          )
+          const prunedCooldowns = pruneProviderCooldownMarks(
+            (updates.accountCooldowns ?? current.accountCooldowns)?.[provider],
+            provider,
+            removedIds
+          )
+          if (prunedCooldowns) {
+            updates.accountCooldowns = {
+              ...(updates.accountCooldowns ?? current.accountCooldowns),
+              [provider]: prunedCooldowns
+            }
+          }
+          if (ids?.length) {
+            const filtered = ids.filter((id) => liveIds.has(id))
+            if (filtered.length !== ids.length) {
+              ids = filtered.length > 0 ? filtered : undefined
+              touched = true
+            }
           }
         }
       }

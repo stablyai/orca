@@ -38,7 +38,9 @@ export function unsavedTextViewIds(state: AppState, file: OpenFile): string[] {
 /** The freshest text of `file`: its mounted code model, else a draft a sharing view holds. */
 export function currentUnsavedText(state: AppState, file: OpenFile): string | undefined {
   const registry = isCodeViewTab(state, file) ? editorModelRegistry.get() : null
-  const model = registry?.editor.getModel(registry.Uri.parse(editorTabModelUri(state, file)))
+  const model = registry
+    ? registry.editor.getModel(registry.Uri.parse(editorTabModelUri(state, file, registry.Uri)))
+    : undefined
   // Why attached only: a retained model can hold older text than a restored draft.
   if (model?.isAttachedToEditor()) {
     return getModelText(model)

@@ -9,6 +9,7 @@ import {
 } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import {
+  capturePrevPaneHandles,
   capturePrevPaneRoots,
   extractRemoteStructuralDelta,
   type RemoteLayoutStructuralDelta,
@@ -201,6 +202,8 @@ export class RemoteServerUpstreamSession {
     }
     const prevPaneRoots =
       frame.type === 'records' ? capturePrevPaneRoots(this.cache, frame.workspaces) : undefined
+    const prevPaneHandles =
+      frame.type === 'records' ? capturePrevPaneHandles(this.cache, frame.workspaces) : undefined
     const applied = this.cache.applyFrame(frame)
     if (applied.kind === 'resync') {
       this.resync(gen, applied.reason)
@@ -219,7 +222,7 @@ export class RemoteServerUpstreamSession {
     }
     this.fanout.fanout(applied)
     this.settleSeqWaiters(applied.kind === 'reset')
-    const structuralDelta = extractRemoteStructuralDelta(applied, prevPaneRoots)
+    const structuralDelta = extractRemoteStructuralDelta(applied, prevPaneRoots, prevPaneHandles)
     if (structuralDelta) {
       this.deps.onCommitted(structuralDelta)
     }

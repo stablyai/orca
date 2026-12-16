@@ -1,6 +1,7 @@
 // Publish and track the child before handshaking so startup cancellation can reach it.
 
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
+import { acpLaunchAccountProof } from './start/acp-launch-account-proof'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
@@ -122,11 +123,17 @@ export async function acquireAcpStructuredSession(input: {
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
+      let steeringChanged = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
-        routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        steeringChanged = routeAcpSessionEvent(
+          { lane: slot.lane, options },
+          event,
+          now(),
+          slot.reattaching
+        )
         if (event.kind === 'known') {
           const isReplay =
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
@@ -154,7 +161,12 @@ export async function acquireAcpStructuredSession(input: {
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
+        reportAcpReadySessionUpdate(
+          session,
+          event.notification.update,
+          deps.onEvent,
+          steeringChanged
+        )
       }
     })
   )
@@ -229,6 +241,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
+    ...(spawnedLaunch.visualsScratchFolder
+      ? { visualsScratchFolder: spawnedLaunch.visualsScratchFolder }
+      : {}),
     ...launchPermission,
     connection,
     lane: null,
@@ -282,18 +297,9 @@ export async function acquireAcpStructuredSession(input: {
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
+  const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
   return {
-    acquisition: {
-      process,
-      acquisitionGeneration: generation,
-      ...(spec.account.recordsLaunchHome && spawnedLaunch.accountHome
-        ? { accountHome: spawnedLaunch.accountHome }
-        : {}),
-      // The chat keeps the home this launch moved it to.
-      ...(spawnedLaunch.launchedAccountHome
-        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
-        : {})
-    },
+    acquisition: { process, acquisitionGeneration: generation, launchAccount },
     session: child
   }
 }

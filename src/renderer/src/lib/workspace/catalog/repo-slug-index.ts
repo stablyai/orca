@@ -1,6 +1,6 @@
 // Index project owner/repo slugs to path-backed Repo rows lazily via owner-routed gh.repoSlug. Exclude unresolved repos and retain unknown-repo fallback; rebuild on catalog changes, with cached main-process remote resolution.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -153,7 +153,7 @@ export type RepoSlugIndexState = {
 
 /** Return slug lookup/readiness for the current repo snapshot; preserve lookup identity until repos change. */
 export function useRepoSlugIndex(): RepoSlugIndexState {
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const [index, setIndex] = useState<SlugIndex>(() => new Map())
   const [upstreamIndex, setUpstreamIndex] = useState<SlugIndex>(() => new Map())
   const [ready, setReady] = useState(false)
