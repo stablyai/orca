@@ -1,4 +1,5 @@
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
+import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-cache'
@@ -95,7 +96,10 @@ function remountTerminalTabsAwaitingHostHydration(): void {
 }
 
 export function installAppLifetimeIpcEvents(): () => void {
-  const unsubs: (() => void)[] = [installBrowserInitializationPresentationLifetime()]
+  const unsubs = [
+    installBrowserInitializationPresentationLifetime(),
+    installAppBrowserClientHostReclaim()
+  ]
   if (window.api.ui.onSleepingMailChanged) {
     unsubs.push(window.api.ui.onSleepingMailChanged(applySleepingMailWorktrees))
     // Changes sent while no listener was attached were lost; start from the whole set.

@@ -9,10 +9,12 @@ import {
 } from '../../../../shared/agent-launch/choices/opencode-model-refusals'
 import { wslBridgeOfflineRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
-// Unanchored so caller-owned context around an Electron wrapper survives.
-const IPC_INVOKE_PREFIX = /Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
+// Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
+const IPC_INVOKE_PREFIX =
+  /Error invoking remote method '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
 const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
-const IPC_HANDLER_PREFIX = /Error occurred in handler for '[^']*':\s*(?:Error:\s*)?/
+const IPC_HANDLER_PREFIX =
+  /Error occurred in handler for '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
 
