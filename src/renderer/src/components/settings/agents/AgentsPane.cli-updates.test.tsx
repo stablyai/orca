@@ -18,7 +18,6 @@ import {
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import * as rpc from '@/runtime/rpc/calls/runtime-rpc-call'
 import * as owner from '@/store/slices/runtime-status/views/runtime-status-owner'
-import * as views from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { queuedConsent, useConsentFleet } from './agent-cli-consent-fleet'
 import { AgentCliUpdateCheckSetting, MachineUpdates } from './AgentsPane'
@@ -136,7 +135,6 @@ describe('desktop machine consent', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     statuses.clear()
-    vi.spyOn(views, 'useRuntimeStatusByEnvironmentId').mockReturnValue(statuses)
     vi.spyOn(owner, 'readRuntimeStatuses').mockReturnValue(statuses)
   })
   afterEach(async () => {
@@ -202,6 +200,7 @@ describe('desktop machine consent', () => {
     const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
     const { result } = renderHook(() => useConsentFleet(local))
     await advance()
+    act(() => result.current.readAll())
     await advance()
     call.mockImplementation(async (target, method) => {
       if (method.endsWith('Set') || target.kind === 'environment') {
@@ -360,13 +359,18 @@ describe('desktop machine consent', () => {
       pair(`server-${i}`)
     }
     const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
-    const { unmount } = renderHook(() => useConsentFleet(scope('server-19')))
+    const { result, unmount } = renderHook(() => useConsentFleet(scope('server-19')))
     await advance()
     await advance()
-    expect(call.mock.calls[1][0]).toEqual(scope('server-19').target)
+    expect(call.mock.calls.map(([target]) => target)).toEqual([
+      local.target,
+      scope('server-19').target
+    ])
+    act(() => result.current.readAll())
+    await advance()
     unmount()
     await advance(20000)
-    expect(call).toHaveBeenCalledTimes(4)
+    expect(call).toHaveBeenCalledTimes(5)
   })
 
   it('keeps older and locked machines read-only with a visible active segment and named outcomes', async () => {
@@ -383,6 +387,7 @@ describe('desktop machine consent', () => {
     expect(screen.getByRole('radio', { checked: true }).className).toContain('bg-accent')
     expect(screen.getByRole('combobox').title).toMatch(/Auto-update unavailable/)
     rerender(<MachineUpdates settings={settings} hostScope={scope('managed')} />)
+    await advance()
     expect(screen.getByText('Managed by your team')).toBeTruthy()
     for (const button of screen.getAllByRole('radio')) {
       expect(button.className).toContain('cursor-not-allowed')
@@ -404,6 +409,7 @@ describe('desktop machine consent', () => {
       .mockResolvedValue(consent)
     const { result } = renderHook(() => useConsentFleet(local))
     await advance()
+    act(() => result.current.readAll())
     await advance(1000)
     call.mockImplementation(async (target, method) => {
       if (method.endsWith('Set')) {
@@ -431,6 +437,63 @@ describe('desktop machine consent', () => {
       { expectedRevision: 'refreshed', mode: 'off' },
       expect.objectContaining({ expectedEnvironmentPairingRevision: 1 })
     )
+  })
+  it('reads only this machine and the selected one until the all-machines control opens', async () => {
+    pair('one')
+    pair('two')
+    pair('three')
+    const call = vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
+    render(<MachineUpdates settings={settings} hostScope={scope('two')} />)
+    await advance(5000)
+    expect(call.mock.calls.map(([target]) => target)).toEqual([local.target, scope('two').target])
+    const all = screen.getByRole('combobox', { name: 'All connected machines' })
+    expect(all.textContent).toBe('Choose…')
+    fireEvent.keyDown(all, { key: 'Enter' })
+    await advance(5000)
+    expect(call).toHaveBeenCalledTimes(4)
+    expect(all.textContent).toBe('Update reminder')
+  })
+  it('saves this machine without waiting behind remote reads', async () => {
+    for (const id of ['a', 'b', 'c', 'd']) {
+      pair(id)
+    }
+    const gate = Promise.withResolvers<void>()
+    vi.spyOn(rpc, 'callRuntimeRpc').mockImplementation(async (target, method) => {
+      if (target.kind === 'environment') {
+        await gate.promise
+        return consent
+      }
+      return method.endsWith('Set')
+        ? { ...consent, explicit: true, stored: 'off', effective: 'off' }
+        : consent
+    })
+    const { result } = renderHook(() => useConsentFleet(local))
+    await advance()
+    act(() => result.current.readAll())
+    await advance()
+    act(() => result.current.save('off', [result.current.current!]))
+    await advance()
+    expect(result.current.batch?.results.map((r) => r.outcome)).toEqual(['saved'])
+    gate.resolve()
+  })
+  it('ignores host status writes that change nothing the fleet reads', async () => {
+    pair('one')
+    vi.spyOn(rpc, 'callRuntimeRpc').mockResolvedValue(consent)
+    let renders = 0
+    renderHook(() => {
+      renders++
+      return useConsentFleet(local)
+    })
+    await advance()
+    const publish = () =>
+      act(() => useAppStore.setState({ runtimeStatusByEnvironmentId: new Map(statuses) }))
+    const before = renders
+    statuses.get('one')!.snapshot!.checkedAt = 2
+    publish()
+    expect(renders).toBe(before)
+    statuses.get('one')!.snapshot!.transport = 'connecting'
+    publish()
+    expect(renders).toBe(before + 1)
   })
   it('never sends queued writes through a disconnected or replaced pairing', async () => {
     pair('one')

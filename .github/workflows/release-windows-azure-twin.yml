@@ -1,0 +1,1767 @@
+name: Windows Azure Signing Twin
+
+# Builds, Azure-signs (inner .exe/.dll/.node, NSIS uninstaller, elevate.exe, and outer installer),
+# verifies, and uploads a parallel Azure Artifact Signing x64 copy ("twin") of the Windows installer
+# to the public R2 download mirror (https://downloads.orca.dev) to build SmartScreen reputation
+# for "Lovecast Inc. d/b/a Stably AI" before cutting over from SignPath.
+#
+# Trigger: manual `workflow_dispatch` on `main` at this revision (automatic post-publish dispatch
+# from `release-cut.yml` is stacked separately in PR #68991 so this workflow cannot run during a
+# release until proven end-to-end via `mode=test`).
+#
+# Hard safety invariants:
+# - Never uses contents:write; cannot touch GitHub Releases, tags, latest*.yml, or stable*.yml.
+# - Never submits SignPath requests or reads/writes SignPath PE caches.
+# - Only builds trusted commits: published stable release tags (mode=release) or commits on main
+#   (mode=test); PR heads are rejected.
+# - Azure signing runs exclusively behind the protected windows-signing environment approval on main
+#   and holds no R2 keys. R2 publication runs in a separate serialized job after verification.
+# - Per-version paths (`releases/<tag>/azure/*`) are immutable: existing twins are verified and
+#   never overwritten or re-signed.
+# - R2 contract (see PR & verify-windows-azure-twin.mjs):
+#     release mode:
+#       https://downloads.orca.dev/releases/<tag>/azure/orca-windows-setup.exe     (immutable)
+#       https://downloads.orca.dev/releases/<tag>/azure/release.json               (immutable)
+#       https://downloads.orca.dev/latest/azure/orca-windows-setup.exe             (pointer, updated only after versioned URL verifies for current latest stable)
+#       https://downloads.orca.dev/latest/azure/release.json                       (pointer metadata, written last)
+#     test mode (non-release proof):
+#       https://downloads.orca.dev/test/azure-twin/<run_id>/orca-windows-setup.exe (never touches releases/ or latest/)
+#       https://downloads.orca.dev/test/azure-twin/<run_id>/metadata.json
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test = non-release proof upload to test/azure-twin/<run_id>/; release = build published stable tag and upload to releases/<tag>/azure/ (+ latest/azure/)'
+        required: true
+        type: choice
+        default: test
+        options:
+          - test
+          - release
+      tag:
+        description: 'release mode only: published stable desktop release tag (e.g. v1.4.310). Must be blank in test mode.'
+        required: false
+        type: string
+        default: ''
+      source_sha:
+        description: 'test mode only: optional 40-char commit SHA on main (defaults to main HEAD).'
+        required: false
+        type: string
+        default: ''
+      update_latest:
+        description: 'release mode only: advance latest/azure/ when tag is still the latest published stable release at upload time'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Per-tag/per-test concurrency so one unapproved run cannot stall or cancel later release twins.
+concurrency:
+  group: release-windows-azure-twin-${{ inputs.mode }}-${{ inputs.mode == 'release' && inputs.tag || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+
+jobs:
+  preflight:
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.validate.outputs.mode }}
+      tag: ${{ steps.validate.outputs.tag }}
+      version: ${{ steps.validate.outputs.version }}
+      source_sha: ${{ steps.validate.outputs.source_sha }}
+      workflow_sha: ${{ steps.validate.outputs.workflow_sha }}
+      already_published: ${{ steps.validate.outputs.already_published }}
+      should_update_latest: ${{ steps.validate.outputs.should_update_latest }}
+      ships_orcad_template: ${{ steps.validate.outputs.ships_orcad_template }}
+      supports_signing_provider_marker: ${{ steps.validate.outputs.supports_signing_provider_marker }}
+    steps:
+      - name: Validate mode, trusted main/tag commit, and immutability gate
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          TAG: ${{ inputs.tag }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          UPDATE_LATEST: ${{ inputs.update_latest }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "::error::Refusing rerun (run_attempt=$RUN_ATTEMPT). Dispatch a fresh workflow run so build, digests, and windows-signing approval stay bound."
+            exit 1
+          fi
+
+          ALREADY_PUBLISHED="false"
+          SHOULD_UPDATE_LATEST="false"
+          RESOLVED_TAG=""
+          RESOLVED_SHA=""
+          RESOLVED_VERSION=""
+
+          if [ "$MODE" = "release" ]; then
+            if [ -n "$SOURCE_SHA" ]; then
+              echo "::error::source_sha must be blank in release mode (the commit is resolved authoritatively from the published release tag)."
+              exit 1
+            fi
+            if ! [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::release mode requires a stable desktop tag vX.Y.Z (got '$TAG'). RCs are never published as Azure twins."
+              exit 1
+            fi
+            RELEASE_JSON="$(gh api "repos/stablyai/orca/releases/tags/${TAG}")"
+            IS_DRAFT="$(jq -r '.draft' <<<"$RELEASE_JSON")"
+            IS_PRE="$(jq -r '.prerelease' <<<"$RELEASE_JSON")"
+            if [ "$IS_DRAFT" != "false" ] || [ "$IS_PRE" != "false" ]; then
+              echo "::error::Release $TAG must be a published non-prerelease release (draft=$IS_DRAFT, prerelease=$IS_PRE)."
+              exit 1
+            fi
+
+            REF_JSON="$(gh api "repos/stablyai/orca/git/ref/tags/${TAG}")"
+            OBJ_SHA="$(jq -r '.object.sha' <<<"$REF_JSON")"
+            OBJ_TYPE="$(jq -r '.object.type' <<<"$REF_JSON")"
+            if [ "$OBJ_TYPE" = "tag" ]; then
+              RESOLVED_SHA="$(gh api "repos/stablyai/orca/git/tags/${OBJ_SHA}" --jq '.object.sha')"
+            else
+              RESOLVED_SHA="$OBJ_SHA"
+            fi
+            if ! [[ "$RESOLVED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Could not resolve tag $TAG to a 40-char commit SHA (got '$RESOLVED_SHA')."
+              exit 1
+            fi
+
+            RESOLVED_TAG="$TAG"
+            RESOLVED_VERSION="${TAG#v}"
+
+            # Immutability check before spending build or Azure signing quota: never overwrite releases/<tag>/azure/*.
+            VERSIONED_EXE_URL="https://downloads.orca.dev/releases/${TAG}/azure/orca-windows-setup.exe"
+            VERSIONED_META_URL="https://downloads.orca.dev/releases/${TAG}/azure/release.json"
+            EXE_HEADERS="${RUNNER_TEMP}/existing-exe-headers.txt"
+            HTTP_CODE="$(curl -sS -I -D "$EXE_HEADERS" -o /dev/null -w '%{http_code}' "$VERSIONED_EXE_URL")"
+            if [ "$HTTP_CODE" = "200" ]; then
+              EXISTING_SIZE="$(tr -d '\r' <"$EXE_HEADERS" | awk 'tolower($1)=="content-length:" {print $2; exit}')"
+              META_BODY="${RUNNER_TEMP}/existing-release.json"
+              META_CODE="$(curl -sS -o "$META_BODY" -w '%{http_code}' "$VERSIONED_META_URL")"
+              if [ "$META_CODE" != "200" ]; then
+                echo "::error::Immutable installer already exists at ${VERSIONED_EXE_URL}, but ${VERSIONED_META_URL} returned HTTP ${META_CODE}; refusing to overwrite."
+                exit 1
+              fi
+              META_TAG="$(jq -r '.tag // ""' "$META_BODY")"
+              META_COMMIT="$(jq -r '.commit // ""' "$META_BODY")"
+              META_SIZE="$(jq -r '.assets.x64.size // ""' "$META_BODY")"
+              META_URL="$(jq -r '.assets.x64.url // ""' "$META_BODY")"
+              if [ "$META_TAG" != "$TAG" ] || [ "$META_COMMIT" != "$RESOLVED_SHA" ] || [ "$META_SIZE" != "$EXISTING_SIZE" ] || [ "$META_URL" != "$VERSIONED_EXE_URL" ]; then
+                echo "::error::Existing immutable twin at ${VERSIONED_EXE_URL} failed verification (meta tag=${META_TAG} commit=${META_COMMIT} size=${META_SIZE} url=${META_URL}; expected tag=${TAG} commit=${RESOLVED_SHA} size=${EXISTING_SIZE})."
+                exit 1
+              fi
+              ALREADY_PUBLISHED="true"
+              echo "Verified existing immutable Azure twin for ${TAG} (${EXISTING_SIZE} bytes); skipping build and signing (0 Azure signatures spent)."
+              {
+                echo "### Windows Azure Signing Twin — Already Published"
+                echo ""
+                echo "- **Tag**: \`${TAG}\` (\`${RESOLVED_SHA}\`)"
+                echo "- **Verified existing URL**: \`${VERSIONED_EXE_URL}\` (${EXISTING_SIZE} bytes)"
+                echo "- **Action**: Skipped build, signing, and upload to preserve immutable per-version artifact (0 Azure signatures spent)."
+              } >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$HTTP_CODE" != "404" ]; then
+              echo "::error::Unexpected HTTP ${HTTP_CODE} checking existing twin at ${VERSIONED_EXE_URL}."
+              exit 1
+            fi
+
+            LATEST_TAG="$(gh api "repos/stablyai/orca/releases/latest" --jq '.tag_name')"
+            if [ "$UPDATE_LATEST" = "true" ] && [ "$LATEST_TAG" = "$TAG" ]; then
+              SHOULD_UPDATE_LATEST="true"
+            fi
+            echo "Release mode verified: tag=$TAG sha=$RESOLVED_SHA latest_tag=$LATEST_TAG should_update_latest=$SHOULD_UPDATE_LATEST already_published=$ALREADY_PUBLISHED"
+          elif [ "$MODE" = "test" ]; then
+            if [ -n "$TAG" ]; then
+              echo "::error::tag must be blank in test mode (got '$TAG')."
+              exit 1
+            fi
+            RESOLVED_SHA="${SOURCE_SHA:-$WORKFLOW_SHA}"
+            if ! [[ "$RESOLVED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::source_sha must be a 40-char lowercase hex SHA in stablyai/orca (got '$RESOLVED_SHA')."
+              exit 1
+            fi
+            gh api "repos/stablyai/orca/commits/${RESOLVED_SHA}" --jq '.sha' >/dev/null
+
+            COMPARE_STATUS="$(gh api "repos/stablyai/orca/compare/${RESOLVED_SHA}...main" --jq '.status')"
+            if [ "$COMPARE_STATUS" != "identical" ] && [ "$COMPARE_STATUS" != "ahead" ]; then
+              echo "::error::Refusing source_sha ${RESOLVED_SHA}: test mode only builds and signs commits on main (compare status=${COMPARE_STATUS})."
+              exit 1
+            fi
+
+            BASE_VERSION="$(gh api "repos/stablyai/orca/contents/package.json?ref=${RESOLVED_SHA}" --jq '.content' | base64 -d | jq -r '.version')"
+            RESOLVED_VERSION="${BASE_VERSION}+azuretwin.${RUN_ID}"
+            echo "Test mode verified (main commit): sha=$RESOLVED_SHA version=$RESOLVED_VERSION"
+          else
+            echo "::error::Unsupported mode '$MODE'; expected test or release."
+            exit 1
+          fi
+
+          # Distinguish confirmed HTTP 404 (older commit) from API/decode failures so transient errors never skip checks.
+          fetch_repo_file_optional() {
+            local file_path="$1"
+            local out_file="$2"
+            local status_file="${out_file}.http"
+            local err_file="${out_file}.err"
+            rm -f "$out_file" "$status_file" "$err_file"
+            local raw
+            if raw="$(gh api -i "repos/stablyai/orca/contents/${file_path}?ref=${RESOLVED_SHA}" 2>"$err_file")"; then
+              printf '%s\n' "$raw" | awk 'BEGIN{body=0} /^\r?$/{if(!body){body=1;next}} body{print}' >"$out_file"
+              echo "200" >"$status_file"
+              return 0
+            fi
+            if grep -q 'HTTP 404' "$err_file"; then
+              echo "404" >"$status_file"
+              return 0
+            fi
+            echo "::error::Failed to query ${file_path} at ${RESOLVED_SHA}: $(cat "$err_file")"
+            exit 1
+          }
+
+          TEMPLATE_META="${RUNNER_TEMP}/orcad-template-meta.json"
+          fetch_repo_file_optional "config/scripts/orcad-distribution/template/packaged-orcad-template.cjs" "$TEMPLATE_META"
+          if [ "$(cat "${TEMPLATE_META}.http")" = "200" ]; then
+            SHIPS_ORCAD_TEMPLATE="true"
+          else
+            SHIPS_ORCAD_TEMPLATE="false"
+          fi
+
+          MARKER_META="${RUNNER_TEMP}/short-version-meta.json"
+          fetch_repo_file_optional "config/scripts/desktop-distribution/windows/windows-pe-short-version.cjs" "$MARKER_META"
+          if [ "$(cat "${MARKER_META}.http")" = "404" ]; then
+            SUPPORTS_MARKER="false"
+          else
+            MARKER_CONTENT="$(jq -er '.content' "$MARKER_META" | base64 -d)"
+            if grep -Fq 'ORCA_WINDOWS_SIGNING_PROVIDER' <<<"$MARKER_CONTENT"; then
+              SUPPORTS_MARKER="true"
+            else
+              SUPPORTS_MARKER="false"
+            fi
+          fi
+
+          {
+            echo "mode=$MODE"
+            echo "tag=$RESOLVED_TAG"
+            echo "version=$RESOLVED_VERSION"
+            echo "source_sha=$RESOLVED_SHA"
+            echo "workflow_sha=$WORKFLOW_SHA"
+            echo "already_published=$ALREADY_PUBLISHED"
+            echo "should_update_latest=$SHOULD_UPDATE_LATEST"
+            echo "ships_orcad_template=$SHIPS_ORCAD_TEMPLATE"
+            echo "supports_signing_provider_marker=$SUPPORTS_MARKER"
+          } >> "$GITHUB_OUTPUT"
+
+  orcad-template:
+    needs: preflight
+    if: needs.preflight.result == 'success' && needs.preflight.outputs.already_published != 'true' && needs.preflight.outputs.ships_orcad_template == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qualified-orcad-template.yml
+    with:
+      ref: ${{ needs.preflight.outputs.source_sha }}
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
+
+  release-javascript:
+    needs: preflight
+    if: needs.preflight.result == 'success' && needs.preflight.outputs.already_published != 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ needs.preflight.outputs.source_sha }}
+      dev_build: ${{ inputs.mode == 'test' }}
+      runner: ubuntu-latest
+    secrets:
+      ORCA_POSTHOG_WRITE_KEY: ${{ inputs.mode == 'release' && secrets.ORCA_POSTHOG_WRITE_KEY || '' }}
+
+  build-unsigned:
+    needs:
+      - preflight
+      - orcad-template
+      - release-javascript
+    if: >-
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.preflight.outputs.already_published != 'true' &&
+      needs.release-javascript.result == 'success' &&
+      (needs.orcad-template.result == 'success' ||
+        (needs.orcad-template.result == 'skipped' && needs.preflight.outputs.ships_orcad_template == 'false'))
+    runs-on: windows-2022
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ needs.preflight.outputs.ships_orcad_template == 'true' && '1' || '' }}
+      WIN_UNPACKED_DIR: dist/win-unpacked
+      JOBS: max
+    steps:
+      - name: Refuse rerun
+        shell: pwsh
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if ($env:RUN_ATTEMPT -ne '1') {
+            throw "Refusing rerun (run_attempt=$env:RUN_ATTEMPT). Dispatch a fresh run."
+          }
+
+      - name: Enable parallel Windows checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout validated source SHA
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Verify checked-out commit and restore verification helper from workflow ref
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.preflight.outputs.source_sha }}
+          WORKFLOW_SHA: ${{ needs.preflight.outputs.workflow_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$EXPECTED_SHA" ]; then
+            echo "::error::Checked out HEAD '$actual' does not match validated source_sha '$EXPECTED_SHA'."
+            exit 1
+          fi
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+
+      - name: Ensure Rust toolchain for Windows native helpers
+        shell: bash
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          cargo --version
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-win-x64-
+            electron-builder-win-
+
+      - name: Install dependencies (Windows)
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+
+      - name: Install mobile dependencies (fallback when shared JS unsupported)
+        if: needs.release-javascript.outputs.supported != 'true'
+        uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Download release JavaScript
+        if: needs.release-javascript.outputs.supported == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-javascript
+          path: .build/release-javascript
+
+      - name: Build app host output
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          SHARED_JAVASCRIPT: ${{ needs.release-javascript.outputs.supported }}
+          ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.source_sha }}
+          ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ inputs.mode == 'test' && 'dev' || '' }}
+          ORCA_BUILD_IDENTITY: ${{ inputs.mode == 'release' && 'stable' || '' }}
+          ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
+          ORCA_POSTHOG_WRITE_KEY: ${{ inputs.mode == 'release' && secrets.ORCA_POSTHOG_WRITE_KEY || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$SHARED_JAVASCRIPT" = "true" ]; then
+            node config/scripts/release/javascript-artifacts/release-javascript-artifact.mjs restore
+            pnpm run build:release:host
+          else
+            pnpm run build:release
+          fi
+
+      - name: Download the orcad deployment template
+        if: needs.preflight.outputs.ships_orcad_template == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
+
+      - name: Package unsigned Windows x64 app and export NSIS uninstaller
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: 'node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never'
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_WINDOWS_SIGNING_PROVIDER: azure
+          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+          ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
+
+      - name: Verify Windows node-pty ConPTY runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runtimeDir = "$env:WIN_UNPACKED_DIR/resources/node_modules/node-pty/build/Release"
+          $requiredFiles = @(
+            "$runtimeDir/conpty.node",
+            "$runtimeDir/conpty/conpty.dll",
+            "$runtimeDir/conpty/OpenConsole.exe",
+            "$env:WIN_UNPACKED_DIR/resources/bin/orca-terminal-host.exe"
+          )
+          foreach ($file in $requiredFiles) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "Missing Windows node-pty runtime file: $file"
+            }
+          }
+
+      - name: Verify packaged app-update.yml dual publishers, signing marker, and telemetry constants
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ needs.preflight.outputs.version }}
+          SUPPORTS_MARKER: ${{ needs.preflight.outputs.supports_signing_provider_marker }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $markerArg = if ($env:SUPPORTS_MARKER -eq 'true') { 'azure' } else { 'skip' }
+          if ($markerArg -eq 'skip') {
+            Write-Host '::warning::Source commit predates ORCA_WINDOWS_SIGNING_PROVIDER; skipping orcaSigningProvider marker check.'
+          }
+          node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-extracted $env:WIN_UNPACKED_DIR --version $env:EXPECTED_VERSION --signing-provider $markerArg
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:MODE -eq 'release') {
+            node config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Stage unsigned inner PE files and NSIS uninstaller for Azure signing
+        id: stage-inner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Resolve-Path $env:WIN_UNPACKED_DIR
+          $stage = New-Item -ItemType Directory -Force -Path 'signing-stage'
+          $list = New-Object System.Collections.Generic.List[string]
+          $skipped = New-Object System.Collections.Generic.List[string]
+
+          Get-ChildItem -Path $root -Recurse -File |
+            Where-Object { $_.Extension -in '.exe', '.dll', '.node' } |
+            ForEach-Object {
+              $relative = [System.IO.Path]::GetRelativePath($root, $_.FullName)
+              # Non-Windows orcad template payloads are SSH host data, not Windows PE files.
+              if ($relative -match '^resources[\\/]orcad-template[\\/]targets[\\/](?!win32-)') {
+                $skipped.Add("$relative  <non-Windows orcad template payload>")
+                return
+              }
+              $signature = Get-AuthenticodeSignature -FilePath $_.FullName
+              if ($signature.Status -eq 'Valid') {
+                $skipped.Add("$relative  <already signed: $($signature.SignerCertificate.Subject)>")
+                return
+              }
+              $destination = Join-Path $stage.FullName $relative
+              New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+              Copy-Item -Path $_.FullName -Destination $destination -Force
+              $list.Add($relative)
+            }
+
+          if (-not ($list -contains 'Orca.exe')) {
+            throw 'Orca.exe was not staged for signing; unpacked layout changed?'
+          }
+          if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
+            throw 'node-pty conpty_console_list.node was not staged.'
+          }
+          if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
+            throw 'resources\bin\orca-terminal-host.exe was not staged for signing.'
+          }
+
+          Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
+          Write-Host "Staged $($list.Count) unsigned PE files for Azure signing:"
+          $list | ForEach-Object { Write-Host "  $_" }
+          Write-Host "Skipped $($skipped.Count) already-signed or non-PE files:"
+          $skipped | ForEach-Object { Write-Host "  $_" }
+
+          $exportedUninstaller = Join-Path $env:RUNNER_TEMP 'uninstaller-signing\unsigned\orca-uninstaller.exe'
+          if (-not (Test-Path -LiteralPath $exportedUninstaller -PathType Leaf)) {
+            throw "No exported NSIS uninstaller at $exportedUninstaller."
+          }
+          $uninstallerStagePath = Join-Path $stage.FullName 'uninstaller\orca-uninstaller.exe'
+          New-Item -ItemType Directory -Force -Path (Split-Path $uninstallerStagePath) | Out-Null
+          Copy-Item -LiteralPath $exportedUninstaller -Destination $uninstallerStagePath -Force
+          Write-Host 'Staged the NSIS uninstaller for Azure signing: uninstaller\orca-uninstaller.exe'
+
+      - name: Upload unsigned inner binaries stage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-twin-inner-stage-${{ github.run_id }}
+          path: |
+            signing-stage/**
+            inner-signing-list.txt
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: false
+
+      - name: Upload unpacked app for signed repack
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-twin-unpacked-${{ github.run_id }}
+          path: dist/win-unpacked/**
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: false
+
+  stage-for-approval:
+    needs:
+      - preflight
+      - build-unsigned
+    if: >-
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.preflight.outputs.already_published != 'true' &&
+      needs.build-unsigned.result == 'success'
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      batch_artifact_id: ${{ steps.upload-batch.outputs.artifact-id }}
+      digests_sha256: ${{ steps.combine-and-hash.outputs.digests_sha256 }}
+      unique_inner_count: ${{ steps.combine-and-hash.outputs.unique_inner_count }}
+      total_signature_count: ${{ steps.combine-and-hash.outputs.total_signature_count }}
+    steps:
+      - name: Refuse rerun
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "::error::Refusing rerun (run_attempt=$RUN_ATTEMPT). Dispatch a fresh run."
+            exit 1
+          fi
+
+      - name: Checkout signing batch scripts from workflow ref
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.workflow_sha }}
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/desktop-distribution/windows/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download x64 unsigned inner stage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: azure-twin-inner-stage-${{ github.run_id }}
+          path: ${{ runner.temp }}/inner-in/x64
+
+      - name: Deduplicate inner PE batch, build signing catalog, and hash approval dossier
+        id: combine-and-hash
+        env:
+          INNER_IN: ${{ runner.temp }}/inner-in
+          BATCH_DIR: ${{ runner.temp }}/azure-twin-batch
+          MODE: ${{ needs.preflight.outputs.mode }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          WORKFLOW_SHA: ${{ needs.preflight.outputs.workflow_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SHOULD_UPDATE_LATEST: ${{ needs.preflight.outputs.should_update_latest }}
+        run: |
+          set -euo pipefail
+          rm -rf "$BATCH_DIR"
+          mkdir -p "$BATCH_DIR/combined-inner-stage" "$BATCH_DIR/lists"
+
+          # Zero SignPath cache: combine purely for intra-run SHA-256 deduplication.
+          node config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs combine \
+            "$INNER_IN" \
+            "$BATCH_DIR/combined-inner-stage" \
+            "$BATCH_DIR/inner-signing-manifest.json" \
+            "$BATCH_DIR/lists" \
+            --arches x64
+
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const batchDir = process.env.BATCH_DIR;
+            const stageDir = path.join(batchDir, "combined-inner-stage");
+            const manifest = JSON.parse(fs.readFileSync(path.join(batchDir, "inner-signing-manifest.json"), "utf8"));
+
+            const uniqueStaged = new Set();
+            for (const entry of Object.values(manifest.entries.x64 || {})) {
+              if (entry.source !== "signed" || !entry.stagedPath) {
+                throw new Error(`Unexpected manifest entry in Azure batch: ${JSON.stringify(entry)}`);
+              }
+              uniqueStaged.add(entry.stagedPath);
+            }
+            const sortedStaged = [...uniqueStaged].sort();
+            if (sortedStaged.length === 0) {
+              throw new Error("No inner PE files staged for Azure signing.");
+            }
+            for (const rel of sortedStaged) {
+              if (rel.includes(",")) throw new Error(`Comma in staged path: ${rel}`);
+            }
+
+            // Relative Windows paths inside combined-inner-stage/ for Azure/artifact-signing-action files-catalog.
+            const catalogContent = sortedStaged.map((p) => p.replaceAll("/", "\\")).join("\r\n") + "\r\n";
+            fs.writeFileSync(path.join(stageDir, "files-catalog.txt"), catalogContent, "utf8");
+
+            const files = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                const st = fs.lstatSync(full);
+                if (st.isSymbolicLink()) throw new Error(`Refusing symlink in batch: ${full}`);
+                if (st.isDirectory()) walk(full);
+                else {
+                  const rel = path.relative(batchDir, full).split(path.sep).join("/");
+                  const data = fs.readFileSync(full);
+                  files.push({
+                    relPath: rel,
+                    size: data.length,
+                    sha256: crypto.createHash("sha256").update(data).digest("hex"),
+                  });
+                }
+              }
+            }
+            walk(batchDir);
+            files.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
+
+            const totalSignatures = sortedStaged.length + 1;
+            const dossier = {
+              mode: process.env.MODE,
+              tag: process.env.TAG || null,
+              version: process.env.VERSION,
+              workflowSha: process.env.WORKFLOW_SHA,
+              sourceSha: process.env.SOURCE_SHA,
+              runId: process.env.RUN_ID,
+              runAttempt: Number(process.env.RUN_ATTEMPT),
+              arch: "x64",
+              shouldUpdateLatest: process.env.SHOULD_UPDATE_LATEST === "true",
+              uniqueInnerCount: sortedStaged.length,
+              dedupedInnerCount: manifest.stats.dedupedFiles,
+              installerCount: 1,
+              totalSignatureCount: totalSignatures,
+              files,
+            };
+            const bytes = Buffer.from(JSON.stringify(dossier, null, 2) + "\n", "utf8");
+            fs.writeFileSync(path.join(batchDir, "batch-digests.json"), bytes);
+            const digestsSha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              [
+                `digests_sha256=${digestsSha256}`,
+                `unique_inner_count=${sortedStaged.length}`,
+                `total_signature_count=${totalSignatures}`,
+              ].join("\n") + "\n"
+            );
+            console.log(`Prepared Azure signing batch: ${sortedStaged.length} unique inner PEs (+ 1 x64 installer = ${totalSignatures} Azure signatures); batch-digests.json sha256=${digestsSha256}`);
+          '
+
+      - name: Upload immutable unsigned signing batch for approval
+        id: upload-batch
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-twin-signing-batch-${{ github.run_id }}
+          path: ${{ runner.temp }}/azure-twin-batch
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: false
+
+      - name: Write approval dossier to step summary
+        env:
+          DOSSIER_PATH: ${{ runner.temp }}/azure-twin-batch/batch-digests.json
+          BATCH_ARTIFACT_ID: ${{ steps.upload-batch.outputs.artifact-id }}
+          DIGESTS_SHA256: ${{ steps.combine-and-hash.outputs.digests_sha256 }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const doc = JSON.parse(fs.readFileSync(process.env.DOSSIER_PATH, "utf8"));
+            const targetUrl =
+              doc.mode === "release"
+                ? `https://downloads.orca.dev/releases/${doc.tag}/azure/orca-windows-setup.exe` +
+                  (doc.shouldUpdateLatest ? " (and latest/azure/orca-windows-setup.exe if still latest at upload)" : "")
+                : `https://downloads.orca.dev/test/azure-twin/${doc.runId}/orca-windows-setup.exe (test path only)`;
+            const lines = [
+              "### Windows Azure Signing Twin — Approval Dossier",
+              "",
+              `- **Mode**: \`${doc.mode}\``,
+              `- **Tag**: \`${doc.tag || "<non-release test>"}\``,
+              `- **Version**: \`${doc.version}\``,
+              `- **Source SHA (trusted tag / main)**: \`${doc.sourceSha}\``,
+              `- **Workflow SHA (main)**: \`${doc.workflowSha}\``,
+              "- **Architecture**: `x64`",
+              `- **Azure signature budget**: **${doc.totalSignatureCount}** (${doc.uniqueInnerCount} unique inner PE/uninstaller files, ${doc.dedupedInnerCount} deduped, + 1 outer installer)`,
+              `- **Immutable Batch Artifact ID**: \`${process.env.BATCH_ARTIFACT_ID}\``,
+              `- **batch-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,
+              `- **Target R2 URL**: \`${targetUrl}\``,
+              "- **Safety**: Signing runner holds no R2 keys, never runs PR-head code, and does NOT touch GitHub Releases, `latest*.yml`, `stable*.yml`, SignPath, or `latest/orca-windows-setup*.exe`.",
+              "",
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"), "utf8");
+          '
+
+  # Privileged signing job: checks out the validated tag/main source SHA so `--prepackaged` repacks
+  # with the exact tag's electron-builder config and NSIS scripts, restores only verification/signing
+  # helpers from main, signs with Azure OIDC, and hands verified bytes to publish-r2. Holds no R2 keys.
+  sign-verify:
+    needs:
+      - preflight
+      - build-unsigned
+      - stage-for-approval
+    if: >-
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.preflight.outputs.already_published != 'true' &&
+      needs.build-unsigned.result == 'success' &&
+      needs.stage-for-approval.result == 'success'
+    runs-on: windows-2022
+    environment: windows-signing
+    timeout-minutes: 60
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    outputs:
+      signed_artifact_id: ${{ steps.upload-signed.outputs.artifact-id }}
+      verified_json_sha256: ${{ steps.verify-final.outputs.verified_json_sha256 }}
+    steps:
+      - name: Refuse rerun
+        shell: pwsh
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if ($env:RUN_ATTEMPT -ne '1') {
+            throw "Refusing rerun in windows-signing (run_attempt=$env:RUN_ATTEMPT). Dispatch a fresh run."
+          }
+
+      - name: Enable parallel Windows checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      # Check out the validated release tag commit (or main commit in test mode) so repack uses that
+      # exact commit's electron-builder version, config/electron-builder.config.cjs, and config/nsis/.
+      - name: Checkout validated source SHA
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Verify checked-out commit and restore verification helpers from main workflow ref
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          WORKFLOW_SHA: ${{ needs.preflight.outputs.workflow_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$SOURCE_SHA" ]; then
+            echo "::error::Checked out HEAD '$actual' does not match validated source_sha '$SOURCE_SHA'."
+            exit 1
+          fi
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- \
+            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs \
+            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs \
+            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs \
+            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs \
+            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs \
+            config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Restore electron-builder downloads cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-win-x64-
+            electron-builder-win-
+
+      - name: Install repack and verification dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download exact immutable signing batch by artifact ID
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BATCH_ARTIFACT_ID: ${{ needs.stage-for-approval.outputs.batch_artifact_id }}
+          DIGESTS_SHA256: ${{ needs.stage-for-approval.outputs.digests_sha256 }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$BATCH_ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid batch_artifact_id '$BATCH_ARTIFACT_ID'."
+            exit 1
+          fi
+          if ! [[ "$DIGESTS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid digests_sha256 '$DIGESTS_SHA256'."
+            exit 1
+          fi
+          META="$(gh api "repos/stablyai/orca/actions/artifacts/${BATCH_ARTIFACT_ID}")"
+          ART_RUN_ID="$(jq -r '.workflow_run.id' <<<"$META")"
+          ART_EXPIRED="$(jq -r '.expired' <<<"$META")"
+          if [ "$ART_RUN_ID" != "$RUN_ID" ] || [ "$ART_EXPIRED" != "false" ]; then
+            echo "::error::Artifact $BATCH_ARTIFACT_ID does not belong to active run $RUN_ID (got run=$ART_RUN_ID, expired=$ART_EXPIRED)."
+            exit 1
+          fi
+          WORK_DIR="${RUNNER_TEMP}/azure-sign-work"
+          rm -rf "$WORK_DIR"
+          mkdir -p "$WORK_DIR"
+          gh api "repos/stablyai/orca/actions/artifacts/${BATCH_ARTIFACT_ID}/zip" > "${WORK_DIR}/batch.zip"
+
+      - name: Extract and verify approved batch digests before Azure signing
+        id: prepare-batch
+        shell: pwsh
+        env:
+          DIGESTS_SHA256: ${{ needs.stage-for-approval.outputs.digests_sha256 }}
+          MODE: ${{ needs.preflight.outputs.mode }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          WORKFLOW_SHA: ${{ needs.preflight.outputs.workflow_sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workDir = Join-Path $env:RUNNER_TEMP 'azure-sign-work'
+          $batchZip = Join-Path $workDir 'batch.zip'
+          $batchDir = Join-Path $workDir 'batch'
+          New-Item -ItemType Directory -Force -Path $batchDir | Out-Null
+
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)) {
+            $sevenZip = (node config/scripts/archives/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
+          }
+          & $sevenZip x -y "-o$batchDir" $batchZip | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to extract approved signing batch zip (exit $LASTEXITCODE)"
+          }
+
+          $env:BATCH_DIR = $batchDir
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const root = process.env.BATCH_DIR;
+            const dossierPath = path.join(root, "batch-digests.json");
+            const dossierBytes = fs.readFileSync(dossierPath);
+            const actualSha = crypto.createHash("sha256").update(dossierBytes).digest("hex");
+            if (actualSha !== process.env.DIGESTS_SHA256) {
+              throw new Error(`batch-digests.json SHA-256 mismatch: got ${actualSha}, expected ${process.env.DIGESTS_SHA256}`);
+            }
+            const doc = JSON.parse(dossierBytes.toString("utf8"));
+            if (
+              doc.mode !== process.env.MODE ||
+              (doc.tag || "") !== (process.env.TAG || "") ||
+              doc.version !== process.env.VERSION ||
+              doc.sourceSha !== process.env.SOURCE_SHA ||
+              doc.workflowSha !== process.env.WORKFLOW_SHA ||
+              String(doc.runId) !== process.env.RUN_ID ||
+              doc.runAttempt !== 1
+            ) {
+              throw new Error("batch-digests.json provenance mismatch");
+            }
+            const diskFiles = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                const st = fs.lstatSync(full);
+                if (st.isSymbolicLink()) throw new Error(`Refusing symlink in batch: ${full}`);
+                if (st.isDirectory()) walk(full);
+                else {
+                  const rel = path.relative(root, full).split(path.sep).join("/");
+                  if (rel !== "batch-digests.json") diskFiles.push(rel);
+                }
+              }
+            }
+            walk(root);
+            diskFiles.sort();
+            const expectedPaths = doc.files.map((f) => f.relPath).sort();
+            if (JSON.stringify(diskFiles) !== JSON.stringify(expectedPaths)) {
+              throw new Error("Extracted batch file list mismatch against approved batch-digests.json");
+            }
+            for (const rec of doc.files) {
+              const data = fs.readFileSync(path.join(root, rec.relPath));
+              const sha = crypto.createHash("sha256").update(data).digest("hex");
+              if (data.length !== rec.size || sha !== rec.sha256) {
+                throw new Error(`Digest mismatch for ${rec.relPath}: expected ${rec.sha256}, got ${sha}`);
+              }
+            }
+            console.log(`Approved batch verified: ${doc.files.length} files (${doc.uniqueInnerCount} unique inner PEs)`);
+          '
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $catalogPath = Join-Path $batchDir 'combined-inner-stage\files-catalog.txt'
+          if (-not (Test-Path -LiteralPath $catalogPath -PathType Leaf)) {
+            throw "Missing files-catalog.txt at $catalogPath"
+          }
+          "batch_dir=$batchDir" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "files_catalog=$catalogPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Download unpacked x64 app
+        timeout-minutes: 30
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: azure-twin-unpacked-${{ github.run_id }}
+          path: dist/win-unpacked
+
+      - name: Preflight NSIS elevate.exe cache availability before spending Azure signatures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Azure-sign staged inner PE binaries and NSIS uninstaller
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-catalog: ${{ steps.prepare-batch.outputs.files_catalog }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+
+      - name: Verify signed inner binaries, reseal template, swap elevate.exe, and rebuild NSIS installer
+        id: rebuild-nsis
+        shell: pwsh
+        env:
+          BATCH_DIR: ${{ steps.prepare-batch.outputs.batch_dir }}
+          SHIPS_ORCAD_TEMPLATE: ${{ needs.preflight.outputs.ships_orcad_template }}
+          MODE: ${{ needs.preflight.outputs.mode }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stageDir = Join-Path $env:BATCH_DIR 'combined-inner-stage'
+          $manifest = Get-Content -LiteralPath (Join-Path $env:BATCH_DIR 'inner-signing-manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+          $unpacked = 'dist/win-unpacked'
+          $installerName = 'orca-windows-setup.exe'
+
+          if (-not (Test-Path -LiteralPath "$unpacked/Orca.exe" -PathType Leaf)) {
+            throw "Missing unpacked Orca.exe at $unpacked/Orca.exe"
+          }
+
+          $root = Resolve-Path $unpacked
+          $listFile = Join-Path $env:BATCH_DIR 'lists\inner-signing-list-x64.txt'
+          $archEntries = $manifest.entries['x64']
+          $failures = New-Object System.Collections.Generic.List[string]
+
+          foreach ($relative in Get-Content -LiteralPath $listFile) {
+            $normalizedRel = $relative.Trim() -replace '\\', '/'
+            if ([string]::IsNullOrWhiteSpace($normalizedRel)) { continue }
+            $entry = $archEntries[$normalizedRel]
+            if ($null -eq $entry -or [string]::IsNullOrWhiteSpace($entry.stagedPath)) {
+              $failures.Add("[x64] missing stagedPath mapping for $relative")
+              continue
+            }
+            $signedFile = Join-Path $stageDir ($entry.stagedPath -replace '/', '\')
+            if (-not (Test-Path -LiteralPath $signedFile -PathType Leaf)) {
+              $failures.Add("[x64] missing Azure-signed file: $signedFile")
+              continue
+            }
+            $sig = Get-AuthenticodeSignature -LiteralPath $signedFile
+            if ($sig.Status -ne 'Valid' -or $null -eq $sig.SignerCertificate -or $null -eq $sig.TimeStamperCertificate) {
+              $failures.Add("[x64] invalid or untimestamped Azure signature on $relative (Status=$($sig.Status), hasTs=$($null -ne $sig.TimeStamperCertificate))")
+              continue
+            }
+            node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $sig.SignerCertificate.Subject | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              $failures.Add("[x64] signer CN mismatch on $relative ($($sig.SignerCertificate.Subject))")
+              continue
+            }
+            Copy-Item -LiteralPath $signedFile -Destination (Join-Path $root $relative) -Force
+          }
+          if ($failures.Count -gt 0) {
+            $failures | ForEach-Object { Write-Host "::error::$_" }
+            throw "Azure-signed inner binaries failed verification ($($failures.Count) error(s))."
+          }
+
+          if ($env:SHIPS_ORCAD_TEMPLATE -eq 'true') {
+            node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed $unpacked $listFile
+            if ($LASTEXITCODE -ne 0) {
+              throw "Resealing orcad template failed (exit $LASTEXITCODE)"
+            }
+          }
+
+          $uEntry = $archEntries['uninstaller/orca-uninstaller.exe']
+          $signedUninstallerSrc = Join-Path $stageDir ($uEntry.stagedPath -replace '/', '\')
+          $uSig = Get-AuthenticodeSignature -LiteralPath $signedUninstallerSrc
+          if ($uSig.Status -ne 'Valid' -or $null -eq $uSig.SignerCertificate -or $null -eq $uSig.TimeStamperCertificate) {
+            throw "Azure-signed NSIS uninstaller failed signature/timestamp check (Status=$($uSig.Status))."
+          }
+          node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $uSig.SignerCertificate.Subject
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $signedUninstallerDir = Join-Path $env:RUNNER_TEMP 'uninstaller-signing\signed\x64'
+          New-Item -ItemType Directory -Force -Path $signedUninstallerDir | Out-Null
+          $stagedUninstaller = Join-Path $signedUninstallerDir 'orca-uninstaller.exe'
+          Copy-Item -LiteralPath $signedUninstallerSrc -Destination $stagedUninstaller -Force
+
+          $signedElevate = "$unpacked/resources/elevate.exe"
+          if (-not (Test-Path -LiteralPath $signedElevate -PathType Leaf)) {
+            throw "Missing signed elevate.exe at $signedElevate"
+          }
+          $eSig = Get-AuthenticodeSignature -LiteralPath $signedElevate
+          if ($eSig.Status -ne 'Valid' -or $null -eq $eSig.SignerCertificate -or $null -eq $eSig.TimeStamperCertificate) {
+            throw "$unpacked elevate.exe is not validly Azure-signed + timestamped."
+          }
+          node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $eSig.SignerCertificate.Subject
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          node config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs $signedElevate
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cached elevate.exe swap failed (exit $LASTEXITCODE)."
+          }
+
+          $env:ORCA_WINDOWS_SIGNING_PROVIDER = 'azure'
+          $env:ORCA_LOCAL_BUILD_VERSION = if ($env:MODE -eq 'test') { $env:VERSION } else { '' }
+          $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
+          $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $unpacked
+          & pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never --prepackaged $prepackagedDir
+          if ($LASTEXITCODE -ne 0) {
+            throw "electron-builder --prepackaged failed (exit $LASTEXITCODE)"
+          }
+
+          $builtInstaller = (Resolve-Path "dist/$installerName").Path
+          $preSig = Get-AuthenticodeSignature -LiteralPath $builtInstaller
+          if ($preSig.Status -ne 'NotSigned') {
+            throw "Expected newly rebuilt outer installer $builtInstaller to be NotSigned before Azure signing, got $($preSig.Status)"
+          }
+
+          "installer_file=$builtInstaller" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Azure-sign outer NSIS installer
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ steps.rebuild-nsis.outputs.installer_file }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+
+      - name: Verify final signed installer, inner payload, uninstaller, and app-update.yml before handoff
+        id: verify-final
+        shell: pwsh
+        env:
+          BATCH_DIR: ${{ steps.prepare-batch.outputs.batch_dir }}
+          MODE: ${{ needs.preflight.outputs.mode }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          SUPPORTS_MARKER: ${{ needs.preflight.outputs.supports_signing_provider_marker }}
+          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ needs.preflight.outputs.ships_orcad_template == 'true' && '1' || '' }}
+          ORCA_WINDOWS_EXPECTED_SIGNERS: 'CN=Lovecast Inc. d/b/a Stably AI'
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $signtool = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if ($null -eq $signtool) {
+            $signtool = Get-ChildItem -Path "$env:LOCALAPPDATA\ArtifactSigning\Microsoft.Windows.SDK.BuildTools\*\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+          }
+          if ($null -eq $signtool) {
+            throw 'Could not locate signtool.exe in Windows Kits or ArtifactSigning BuildTools'
+          }
+
+          $7za = (node config/scripts/archives/seven-zip/resolve-7za-path.mjs | Out-String).Trim()
+          if ([string]::IsNullOrWhiteSpace($7za) -or -not (Test-Path -LiteralPath $7za -PathType Leaf)) {
+            throw "Invalid 7za path: $7za"
+          }
+
+          $evidenceDir = Join-Path $env:RUNNER_TEMP 'azure-twin-evidence'
+          $handoffDir = Join-Path $env:RUNNER_TEMP 'azure-twin-verified-handoff'
+          New-Item -ItemType Directory -Force -Path $evidenceDir, $handoffDir | Out-Null
+
+          $installerName = 'orca-windows-setup.exe'
+          $installerPath = (Resolve-Path "dist/$installerName").Path
+          $report = New-Object System.Collections.Generic.List[string]
+          $failures = New-Object System.Collections.Generic.List[string]
+
+          # 1. Outer installer Authenticode + exact builder-util-runtime CN + RFC 3161 timestamp + signtool /pa.
+          $sig = Get-AuthenticodeSignature -LiteralPath $installerPath
+          $signer = $sig.SignerCertificate
+          $tsCert = $sig.TimeStamperCertificate
+          if ($sig.Status -ne 'Valid' -or $null -eq $signer -or $null -eq $tsCert) {
+            $failures.Add("[x64] outer installer $installerName failed Authenticode/timestamp check (Status=$($sig.Status), hasTs=$($null -ne $tsCert))")
+          } else {
+            node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $signer.Subject
+            if ($LASTEXITCODE -ne 0) {
+              $failures.Add("[x64] outer installer $installerName CN mismatch: $($signer.Subject)")
+            }
+          }
+
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          $verifyOut = & $signtool.FullName verify /pa /v $installerPath 2>&1
+          $verifyExit = $LASTEXITCODE
+          $ErrorActionPreference = $prevEap
+          $tsText = '<missing>'
+          if ($verifyExit -ne 0) {
+            $verifyOut | ForEach-Object { $report.Add("$_"); Write-Host $_ }
+            $failures.Add("[x64] signtool verify /pa /v failed on $installerName (exit $verifyExit)")
+          } else {
+            $tsLine = ($verifyOut | Where-Object { "$_" -match 'The signature is timestamped:' } | Select-Object -First 1)
+            if ($null -eq $tsLine) {
+              $failures.Add("[x64] signtool verify /pa /v did not report a timestamp on $installerName")
+            } else {
+              $tsText = "$tsLine".Trim()
+            }
+          }
+          $report.Add("OUTER INSTALLER: $installerName | Status=$($sig.Status) | Subject=$(if ($signer) { $signer.Subject } else { '<none>' }) | Thumbprint=$(if ($signer) { $signer.Thumbprint } else { '<none>' }) | $tsText")
+
+          # 2. NSIS archive codecs & orcad-template manifest completeness.
+          node config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs $installerPath
+          if ($LASTEXITCODE -ne 0) {
+            $failures.Add("[x64] verify-windows-installer-archive.cjs failed for $installerName")
+          }
+
+          # 3. Embedded signed NSIS uninstaller receipt + signature + timestamp.
+          $signedUninstaller = Join-Path $env:RUNNER_TEMP 'uninstaller-signing\signed\x64\orca-uninstaller.exe'
+          $receipt = "$signedUninstaller.embedded-sha256"
+          if (-not (Test-Path -LiteralPath $receipt -PathType Leaf)) {
+            $failures.Add('[x64] sign hook did not record embedded uninstaller receipt')
+          } else {
+            $embedded = (Get-Content -LiteralPath $receipt -Raw).Trim()
+            $actual = (Get-FileHash -LiteralPath $signedUninstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+            $uSig = Get-AuthenticodeSignature -LiteralPath $signedUninstaller
+            if ($embedded -ne $actual) {
+              $failures.Add("[x64] embedded uninstaller digest mismatch ($embedded vs $actual)")
+            } elseif ($uSig.Status -ne 'Valid' -or $null -eq $uSig.SignerCertificate -or $null -eq $uSig.TimeStamperCertificate) {
+              $failures.Add('[x64] embedded uninstaller lacks valid timestamped signature')
+            } else {
+              node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $uSig.SignerCertificate.Subject | Out-Null
+              if ($LASTEXITCODE -ne 0) {
+                $failures.Add("[x64] embedded uninstaller CN mismatch: $($uSig.SignerCertificate.Subject)")
+              }
+            }
+            $report.Add("UNINSTALLER: embedded-sha256=$embedded | Status=$($uSig.Status) | Subject=$(if ($uSig.SignerCertificate) { $uSig.SignerCertificate.Subject } else { '<none>' })")
+          }
+
+          # 4. Extract embedded 7z app payload from final signed installer and inspect every PE + app-update.yml + app.asar.
+          $extractDir = Join-Path $env:RUNNER_TEMP 'azure-twin-extract-x64'
+          if (Test-Path -LiteralPath $extractDir) {
+            Remove-Item -LiteralPath $extractDir -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+          & $7za x -t7z $installerPath "-o$extractDir" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $failures.Add("[x64] failed to extract embedded 7z payload from $installerPath (exit $LASTEXITCODE)")
+          } else {
+            $listFile = Join-Path $env:BATCH_DIR 'lists\inner-signing-list-x64.txt'
+            $targets = @(Get-Content -LiteralPath $listFile | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            foreach ($req in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe', 'resources\elevate.exe')) {
+              if ($targets -notcontains $req) { $targets += $req }
+            }
+            foreach ($rel in $targets) {
+              $full = Join-Path $extractDir $rel
+              if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+                $failures.Add("[x64] missing from final installer payload: $rel")
+                continue
+              }
+              $innerSig = Get-AuthenticodeSignature -LiteralPath $full
+              $innerSubj = if ($null -eq $innerSig.SignerCertificate) { '<none>' } else { $innerSig.SignerCertificate.Subject }
+              $report.Add("[x64] $($innerSig.Status.ToString().PadRight(10)) $rel  <$innerSubj>  ts=$($null -ne $innerSig.TimeStamperCertificate)")
+              if ($innerSig.Status -ne 'Valid' -or $null -eq $innerSig.SignerCertificate -or $null -eq $innerSig.TimeStamperCertificate) {
+                $failures.Add("[x64] invalid or untimestamped inner PE: $rel ($($innerSig.Status), $innerSubj)")
+                continue
+              }
+              node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-cn $innerSubj | Out-Null
+              if ($LASTEXITCODE -ne 0) {
+                $failures.Add("[x64] inner PE CN mismatch: $rel ($innerSubj)")
+              }
+            }
+
+            # Whole-payload PE scan: every .exe/.dll/.node must carry Azure CN or trusted Microsoft vendor signature.
+            $payloadSummaryPath = Join-Path $evidenceDir 'payload-summary-x64.json'
+            $payloadOut = @(node config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs $extractDir --summary $payloadSummaryPath)
+            if ($LASTEXITCODE -ne 0) {
+              $payloadOut | ForEach-Object { Write-Host $_ }
+              $failures.Add('[x64] whole-payload signature scan rejected one or more Windows binaries')
+            }
+            $payloadOut | ForEach-Object { $report.Add($_) }
+
+            # Verify packaged app-update.yml dual publishers, app.asar version & signing_provider=azure, and x64 PE arch.
+            $markerArg = if ($env:SUPPORTS_MARKER -eq 'true') { 'azure' } else { 'skip' }
+            node config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs verify-extracted $extractDir --version $env:VERSION --signing-provider $markerArg
+            if ($LASTEXITCODE -ne 0) {
+              $failures.Add('[x64] verify-windows-azure-twin.mjs verify-extracted failed')
+            }
+            if ($env:MODE -eq 'release') {
+              node config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs $extractDir
+              if ($LASTEXITCODE -ne 0) {
+                $failures.Add('[x64] verify-telemetry-constants.mjs failed on extracted final installer')
+              }
+            }
+          }
+
+          Set-Content -LiteralPath (Join-Path $evidenceDir 'evidence-x64.txt') -Value ($report -join "`n") -Encoding utf8
+          if ($failures.Count -gt 0) {
+            $failures | ForEach-Object { Write-Host "::error::$_" }
+            throw "Pre-upload verification failed with $($failures.Count) error(s); refusing handoff to publish-r2."
+          }
+
+          Copy-Item -LiteralPath $installerPath -Destination (Join-Path $handoffDir $installerName) -Force
+          $fileItem = Get-Item -LiteralPath $installerPath
+          $sha256 = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $record = [PSCustomObject]@{
+            arch               = 'x64'
+            filename           = $installerName
+            size               = $fileItem.Length
+            sha256             = $sha256
+            signerSubject      = $signer.Subject
+            signerThumbprint   = $signer.Thumbprint
+            timestamp          = $tsText
+            timeStamperSubject = $tsCert.Subject
+          }
+          $verifiedJsonPath = Join-Path $handoffDir 'verified-installer.json'
+          $record | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $verifiedJsonPath -Encoding utf8NoBOM
+          Copy-Item -LiteralPath $verifiedJsonPath -Destination (Join-Path $evidenceDir 'verified-installer.json') -Force
+          $verifiedJsonSha256 = (Get-FileHash -LiteralPath $verifiedJsonPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "Pre-upload verification PASSED ($installerName, $($fileItem.Length) bytes, sha256=$sha256, thumbprint=$($signer.Thumbprint))"
+          "verified_json_sha256=$verifiedJsonSha256" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Upload verified signed installer handoff for publish-r2
+        id: upload-signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-twin-verified-signed-${{ github.run_id }}
+          path: ${{ runner.temp }}/azure-twin-verified-handoff
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: false
+
+      - name: Upload Azure twin verification evidence (always, including failures)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-twin-verification-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/azure-twin-evidence
+          retention-days: 7
+          if-no-files-found: ignore
+          overwrite: false
+
+  # Trusted publication job: serialized per mode to protect latest/azure/* pointer updates without
+  # stalling signing approvals. Never overwrites an existing immutable releases/<tag>/azure/* object.
+  publish-r2:
+    needs:
+      - preflight
+      - stage-for-approval
+      - sign-verify
+    if: >-
+      !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.preflight.outputs.already_published != 'true' &&
+      needs.sign-verify.result == 'success'
+    concurrency:
+      group: release-windows-azure-twin-publish-r2-${{ inputs.mode }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      already_published: ${{ steps.upload-r2.outputs.already_published }}
+      versioned_url: ${{ steps.upload-r2.outputs.versioned_url }}
+      latest_url: ${{ steps.upload-r2.outputs.latest_url }}
+    steps:
+      - name: Refuse rerun
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "::error::Refusing rerun in publish-r2 (run_attempt=$RUN_ATTEMPT). Dispatch a fresh run."
+            exit 1
+          fi
+
+      - name: Checkout R2 path helper from trusted main workflow ref
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.workflow_sha }}
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download verified signed artifact by ID and verify SHA-256 digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_ARTIFACT_ID: ${{ needs.sign-verify.outputs.signed_artifact_id }}
+          VERIFIED_JSON_SHA256: ${{ needs.sign-verify.outputs.verified_json_sha256 }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SIGNED_ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid signed_artifact_id '$SIGNED_ARTIFACT_ID'."
+            exit 1
+          fi
+          if ! [[ "$VERIFIED_JSON_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid verified_json_sha256 '$VERIFIED_JSON_SHA256'."
+            exit 1
+          fi
+          META="$(gh api "repos/stablyai/orca/actions/artifacts/${SIGNED_ARTIFACT_ID}")"
+          ART_RUN_ID="$(jq -r '.workflow_run.id' <<<"$META")"
+          ART_EXPIRED="$(jq -r '.expired' <<<"$META")"
+          if [ "$ART_RUN_ID" != "$RUN_ID" ] || [ "$ART_EXPIRED" != "false" ]; then
+            echo "::error::Signed artifact $SIGNED_ARTIFACT_ID does not belong to active run $RUN_ID (run=$ART_RUN_ID, expired=$ART_EXPIRED)."
+            exit 1
+          fi
+          HANDOFF_DIR="${RUNNER_TEMP}/publish-handoff"
+          rm -rf "$HANDOFF_DIR"
+          mkdir -p "$HANDOFF_DIR"
+          gh api "repos/stablyai/orca/actions/artifacts/${SIGNED_ARTIFACT_ID}/zip" > "${RUNNER_TEMP}/signed.zip"
+          unzip -q "${RUNNER_TEMP}/signed.zip" -d "$HANDOFF_DIR"
+
+          ACTUAL_JSON_SHA="$(sha256sum "${HANDOFF_DIR}/verified-installer.json" | awk '{print $1}')"
+          if [ "$ACTUAL_JSON_SHA" != "$VERIFIED_JSON_SHA256" ]; then
+            echo "::error::verified-installer.json SHA-256 mismatch: expected $VERIFIED_JSON_SHA256, got $ACTUAL_JSON_SHA"
+            exit 1
+          fi
+
+          HANDOFF_DIR="$HANDOFF_DIR" node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = process.env.HANDOFF_DIR;
+            const rec = JSON.parse(fs.readFileSync(path.join(dir, "verified-installer.json"), "utf8"));
+            const full = path.join(dir, rec.filename);
+            const bytes = fs.readFileSync(full);
+            const sha = crypto.createHash("sha256").update(bytes).digest("hex");
+            if (bytes.length !== Number(rec.size) || sha !== rec.sha256) {
+              throw new Error(`Signed installer digest mismatch for ${rec.filename}: expected ${rec.sha256} (${rec.size}B), got ${sha} (${bytes.length}B)`);
+            }
+            console.log(`Verified handoff installer: ${rec.filename} (${bytes.length}B, sha256=${sha})`);
+          '
+
+      - name: Upload verified Azure twin installer to R2 (downloads.orca.dev)
+        id: upload-r2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HANDOFF_DIR: ${{ runner.temp }}/publish-handoff
+          MODE: ${{ needs.preflight.outputs.mode }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
+          UPDATE_LATEST_INPUT: ${{ inputs.update_latest }}
+          RUN_ID: ${{ github.run_id }}
+          TOTAL_SIGNATURES: ${{ needs.stage-for-approval.outputs.total_signature_count }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::error::R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets are required to upload Azure twin installers."
+            exit 1
+          fi
+
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="auto"
+          export AWS_EC2_METADATA_DISABLED="true"
+          export AWS_REQUEST_CHECKSUM_CALCULATION="when_required"
+          export AWS_RESPONSE_CHECKSUM_VALIDATION="when_required"
+
+          BUCKET="orca-downloads"
+          PUBLIC_BASE="https://downloads.orca.dev"
+          R2_ENDPOINT="https://57e6ddd3bb755dbf8e8dc7ff557e9014.r2.cloudflarestorage.com"
+
+          retry() {
+            local attempts="$1"; shift
+            local n=1 delay=3
+            until "$@"; do
+              if (( n >= attempts )); then return 1; fi
+              echo "Attempt $n failed, retrying in ${delay}s..." >&2
+              sleep "$delay"
+              n=$((n + 1))
+              delay=$(( delay < 60 ? delay * 2 : 60 ))
+            done
+          }
+
+          verify_public_url() {
+            local url="$1"
+            local expected_size="${2:-}"
+            local hdrs="${HANDOFF_DIR}/verify-headers.txt"
+            local code=""
+            local cl=""
+            local n=1 delay=3
+            while true; do
+              rm -f "$hdrs"
+              code="$(curl -fsS -I -D "$hdrs" -o /dev/null -w '%{http_code}' "$url" || true)"
+              cl=""
+              if [ -f "$hdrs" ]; then
+                cl="$(awk '{sub(/\r$/, "")} tolower($1)=="content-length:" {print $2; exit}' "$hdrs")"
+              fi
+              if [ "$code" = "200" ] && { [ -z "$expected_size" ] || [ "$cl" = "$expected_size" ]; }; then
+                echo "Verified public download OK: ${url}${expected_size:+ (${expected_size} bytes)}"
+                return 0
+              fi
+              if (( n >= 5 )); then
+                echo "::error::Public reachability check failed for ${url} (HTTP ${code:-<none>}${expected_size:+, Content-Length ${cl:-<missing>} expected ${expected_size}})."
+                exit 1
+              fi
+              echo "Attempt $n for ${url} got HTTP ${code:-<none>}${expected_size:+ (Content-Length ${cl:-<missing>}, expected ${expected_size})}, retrying in ${delay}s..." >&2
+              sleep "$delay"
+              n=$((n + 1))
+              delay=$(( delay < 60 ? delay * 2 : 60 ))
+            done
+          }
+
+          REC_FILE="${HANDOFF_DIR}/verified-installer.json"
+          FILENAME="$(jq -r '.filename' "$REC_FILE")"
+          SIZE="$(jq -r '.size' "$REC_FILE")"
+          SHA256="$(jq -r '.sha256' "$REC_FILE")"
+          THUMBPRINT="$(jq -r '.signerThumbprint' "$REC_FILE")"
+
+          KEY_ARGS=(config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs r2-keys --mode "$MODE" --run-id "$RUN_ID")
+          if [ -n "$TAG" ]; then
+            KEY_ARGS+=(--tag "$TAG")
+          fi
+          KEYS_JSON="$(node "${KEY_ARGS[@]}")"
+          VERSIONED_EXE_KEY="$(jq -r '.versionedExeKey' <<<"$KEYS_JSON")"
+          LATEST_EXE_KEY="$(jq -r '.latestExeKey // ""' <<<"$KEYS_JSON")"
+          VERSIONED_META_KEY="$(jq -r '.versionedMetaKey' <<<"$KEYS_JSON")"
+          LATEST_META_KEY="$(jq -r '.latestMetaKey // ""' <<<"$KEYS_JSON")"
+
+          VERSIONED_URL="${PUBLIC_BASE}/${VERSIONED_EXE_KEY}"
+          VERSIONED_META_URL="${PUBLIC_BASE}/${VERSIONED_META_KEY}"
+
+          # Authoritative immutability guard: if releases/<tag>/azure/* already exists in R2, verify and stop without overwriting.
+          if [ "$MODE" = "release" ]; then
+            HEAD_OUT="${HANDOFF_DIR}/head-exe.json"
+            HEAD_ERR="${HANDOFF_DIR}/head-exe.err"
+            if aws s3api head-object --bucket "$BUCKET" --key "$VERSIONED_EXE_KEY" --endpoint-url "$R2_ENDPOINT" >"$HEAD_OUT" 2>"$HEAD_ERR"; then
+              EXISTING_LEN="$(jq -r '.ContentLength // ""' "$HEAD_OUT")"
+              EXISTING_META="${HANDOFF_DIR}/existing-release.json"
+              retry 5 aws s3 cp "s3://${BUCKET}/${VERSIONED_META_KEY}" "$EXISTING_META" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+              EXISTING_TAG="$(jq -r '.tag // ""' "$EXISTING_META")"
+              EXISTING_COMMIT="$(jq -r '.commit // ""' "$EXISTING_META")"
+              EXISTING_META_SIZE="$(jq -r '.assets.x64.size // ""' "$EXISTING_META")"
+              if [ "$EXISTING_TAG" != "$TAG" ] || [ "$EXISTING_COMMIT" != "$SOURCE_SHA" ] || [ "$EXISTING_META_SIZE" != "$EXISTING_LEN" ]; then
+                echo "::error::Existing immutable ${VERSIONED_EXE_KEY} failed verification (tag=${EXISTING_TAG} commit=${EXISTING_COMMIT} size=${EXISTING_META_SIZE}/${EXISTING_LEN}); refusing overwrite."
+                exit 1
+              fi
+              verify_public_url "$VERSIONED_URL" "$EXISTING_LEN"
+              echo "::notice::Immutable Azure twin already exists at ${VERSIONED_URL}; verified and stopped without re-uploading."
+              {
+                echo "### Windows Azure Signing Twin — Already Published"
+                echo ""
+                echo "- **Tag**: \`${TAG}\` (\`${SOURCE_SHA}\`)"
+                echo "- **Verified existing URL**: \`${VERSIONED_URL}\` (${EXISTING_LEN} bytes)"
+                echo "- **Action**: Verified existing immutable object and stopped without re-uploading."
+              } >> "$GITHUB_STEP_SUMMARY"
+              {
+                echo "already_published=true"
+                echo "versioned_url=${VERSIONED_URL}"
+                echo "latest_url="
+              } >> "$GITHUB_OUTPUT"
+              exit 0
+            elif ! grep -Eq '404|Not Found|NoSuchKey' "$HEAD_ERR"; then
+              echo "::error::Unexpected R2 error checking ${VERSIONED_EXE_KEY}: $(cat "$HEAD_ERR")"
+              exit 1
+            fi
+          fi
+
+          # Recheck current latest published stable tag live right before uploading/promoting.
+          PROMOTE_LATEST="false"
+          PROMOTE_NOTE=""
+          LATEST_URL=""
+          if [ "$MODE" = "release" ] && [ "$UPDATE_LATEST_INPUT" = "true" ] && [ -n "$LATEST_EXE_KEY" ]; then
+            if CURRENT_LATEST_TAG="$(gh api "repos/stablyai/orca/releases/latest" --jq '.tag_name')"; then
+              if [ "$CURRENT_LATEST_TAG" = "$TAG" ]; then
+                PROMOTE_LATEST="true"
+                LATEST_URL="${PUBLIC_BASE}/${LATEST_EXE_KEY}"
+              else
+                PROMOTE_NOTE="Skipped latest/azure/ promotion: current latest release is ${CURRENT_LATEST_TAG} (this run is ${TAG})."
+                echo "::notice::${PROMOTE_NOTE}"
+              fi
+            else
+              PROMOTE_NOTE="Skipped latest/azure/ promotion: failed to query current latest release tag."
+              echo "::warning::${PROMOTE_NOTE}"
+            fi
+          fi
+
+          if [ "$MODE" = "release" ]; then
+            CACHE_CONTROL="public, max-age=31536000, immutable"
+          else
+            CACHE_CONTROL="public, max-age=60"
+          fi
+          DISPOSITION="attachment; filename=\"${FILENAME}\""
+
+          # Phase 1: upload immutable versioned (or test-path) installer and metadata.
+          retry 5 aws s3 cp "${HANDOFF_DIR}/${FILENAME}" "s3://${BUCKET}/${VERSIONED_EXE_KEY}" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/vnd.microsoft.portable-executable" \
+            --cache-control "$CACHE_CONTROL" \
+            --content-disposition "$DISPOSITION" \
+            --only-show-errors
+          echo "Uploaded ${VERSIONED_URL}"
+
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          META_PATH="${HANDOFF_DIR}/r2-metadata.json"
+          jq -n \
+            --arg mode "$MODE" \
+            --arg tag "$TAG" \
+            --arg version "$VERSION" \
+            --arg commit "$SOURCE_SHA" \
+            --arg publishedAt "$PUBLISHED_AT" \
+            --arg runId "$RUN_ID" \
+            --arg filename "$FILENAME" \
+            --arg url "$VERSIONED_URL" \
+            --arg latestUrl "$LATEST_URL" \
+            --argjson size "$SIZE" \
+            --arg sha256 "$SHA256" \
+            --arg thumb "$THUMBPRINT" \
+            '{
+              mode: $mode,
+              tag: (if $tag == "" then null else $tag end),
+              version: $version,
+              commit: $commit,
+              signingProvider: "azure",
+              publisherCn: "Lovecast Inc. d/b/a Stably AI",
+              publishedAt: $publishedAt,
+              workflowRunId: $runId,
+              assets: {
+                x64: {
+                  filename: $filename,
+                  url: $url,
+                  latestUrl: (if $latestUrl == "" then null else $latestUrl end),
+                  size: $size,
+                  sha256: $sha256,
+                  signerThumbprint: $thumb
+                }
+              }
+            }' > "$META_PATH"
+
+          retry 5 aws s3 cp "$META_PATH" "s3://${BUCKET}/${VERSIONED_META_KEY}" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/json" \
+            --cache-control "$CACHE_CONTROL" \
+            --only-show-errors
+          echo "Uploaded ${VERSIONED_META_URL}"
+
+          # Phase 2: verify public reachability of the versioned (or test) URL BEFORE moving latest/azure/*.
+          verify_public_url "$VERSIONED_URL" "$SIZE"
+          verify_public_url "$VERSIONED_META_URL"
+
+          # Phase 3: promote latest/azure/orca-windows-setup.exe, verify it, and write latest/azure/release.json LAST.
+          if [ "$PROMOTE_LATEST" = "true" ]; then
+            retry 5 aws s3 cp "s3://${BUCKET}/${VERSIONED_EXE_KEY}" "s3://${BUCKET}/${LATEST_EXE_KEY}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --metadata-directive REPLACE \
+              --content-type "application/vnd.microsoft.portable-executable" \
+              --cache-control "public, max-age=300" \
+              --content-disposition "$DISPOSITION" \
+              --only-show-errors
+            echo "Updated latest pointer ${LATEST_URL}"
+            verify_public_url "$LATEST_URL" "$SIZE"
+
+            retry 5 aws s3 cp "$META_PATH" "s3://${BUCKET}/${LATEST_META_KEY}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --content-type "application/json" \
+              --cache-control "public, max-age=60" \
+              --only-show-errors
+            echo "Updated latest metadata ${PUBLIC_BASE}/${LATEST_META_KEY}"
+            verify_public_url "${PUBLIC_BASE}/${LATEST_META_KEY}"
+          fi
+
+          {
+            echo "### Windows Azure Signing Twin — Published"
+            echo ""
+            echo "- **Mode**: \`${MODE}\`"
+            echo "- **Tag / Version**: \`${TAG:-<test>}\` / \`${VERSION}\`"
+            echo "- **Commit**: \`${SOURCE_SHA}\`"
+            echo "- **Azure signatures spent**: **${TOTAL_SIGNATURES}**"
+            echo "- **Metadata URL**: \`${VERSIONED_META_URL}\`"
+            if [ -n "$PROMOTE_NOTE" ]; then
+              echo "- **Latest pointer**: ${PROMOTE_NOTE}"
+            fi
+            echo ""
+            echo "| Arch | Versioned / Test URL | Latest Pointer | Size (bytes) | SHA-256 | Cert Thumbprint |"
+            echo "| --- | --- | --- | ---: | --- | --- |"
+            echo "| \`x64\` | \`${VERSIONED_URL}\` | \`${LATEST_URL:-<not moved>}\` | ${SIZE} | \`${SHA256}\` | \`${THUMBPRINT}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "already_published=false"
+            echo "versioned_url=${VERSIONED_URL}"
+            echo "latest_url=${LATEST_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+  notify-slack:
+    needs:
+      - preflight
+      - orcad-template
+      - release-javascript
+      - build-unsigned
+      - stage-for-approval
+      - sign-verify
+      - publish-r2
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'stablyai/orca' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.mode == 'release' &&
+      !(needs.preflight.result == 'success' && needs.preflight.outputs.already_published == 'true') &&
+      !(needs.publish-r2.result == 'success' && needs.publish-r2.outputs.already_published == 'true')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: Notify Slack with final Azure twin result
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          INPUT_TAG: ${{ inputs.tag }}
+          SIG_COUNT: ${{ needs.stage-for-approval.outputs.total_signature_count }}
+          VERSIONED_URL: ${{ needs.publish-r2.outputs.versioned_url }}
+          LATEST_URL: ${{ needs.publish-r2.outputs.latest_url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          ORCAD_RESULT: ${{ needs.orcad-template.result }}
+          JS_RESULT: ${{ needs.release-javascript.result }}
+          BUILD_RESULT: ${{ needs.build-unsigned.result }}
+          STAGE_RESULT: ${{ needs.stage-for-approval.result }}
+          SIGN_RESULT: ${{ needs.sign-verify.result }}
+          PUBLISH_RESULT: ${{ needs.publish-r2.result }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL not set; skipping Slack notification."
+            exit 0
+          fi
+
+          LABEL="${TAG:-${INPUT_TAG:-unknown}}"
+
+          if [ "$PUBLISH_RESULT" = "success" ]; then
+            LINK_LINE="<${VERSIONED_URL}|${VERSIONED_URL}>"
+            if [ -n "$LATEST_URL" ]; then
+              LINK_LINE="${LINK_LINE} · <${LATEST_URL}|latest/azure>"
+            fi
+            TEXT="$(printf 'Orca Windows Azure twin (x64) `%s` published (%s Azure signatures).\n%s' "$LABEL" "${SIG_COUNT:-?}" "$LINK_LINE")"
+          else
+            FAILED=()
+            [ "$PREFLIGHT_RESULT" = "failure" ] && FAILED+=("preflight")
+            [ "$ORCAD_RESULT" = "failure" ] && FAILED+=("orcad-template")
+            [ "$JS_RESULT" = "failure" ] && FAILED+=("release-javascript")
+            [ "$BUILD_RESULT" = "failure" ] && FAILED+=("build-unsigned")
+            [ "$STAGE_RESULT" = "failure" ] && FAILED+=("stage-for-approval")
+            [ "$SIGN_RESULT" = "failure" ] && FAILED+=("sign-verify")
+            [ "$PUBLISH_RESULT" = "failure" ] && FAILED+=("publish-r2")
+            if [ "${#FAILED[@]}" -eq 0 ]; then
+              echo "No job failed (likely cancelled); skipping Slack notification."
+              exit 0
+            fi
+            FAILED_LIST="$(printf '%s, ' "${FAILED[@]}")"
+            FAILED_LIST="${FAILED_LIST%, }"
+            TEXT="$(printf 'Orca Windows Azure twin (x64) `%s` failed (%s).\n<%s|Open failed GitHub Actions run>' "$LABEL" "$FAILED_LIST" "$RUN_URL")"
+          fi
+
+          jq -n --arg text "$TEXT" '{text: $text}' | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" >/dev/null

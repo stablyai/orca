@@ -268,7 +268,7 @@ export async function executeWorktreeRemoval(
           repo,
           undefined,
           localWorktreeGitOptions,
-          { identity: { worktreeId: args.worktreeId }, hooks }
+          { identity: { worktreeId: args.worktreeId }, hooks, projectStore: store }
         )
         archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
           worktreePath: canonicalWorktreePath,

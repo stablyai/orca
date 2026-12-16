@@ -1,5 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
+import { FileMode } from 'expo-file-system'
 import {
   ImageLibraryPermissionError,
   MOBILE_PICKED_FILE_MAX_BYTES,
@@ -107,11 +108,11 @@ async function* readFileBytes(
   file: ReturnType<MobileImageFileFactory>,
   byteLength: number
 ): AsyncGenerator<Uint8Array> {
-  const handle = file.open()
+  const handle = file.open(FileMode.ReadOnly)
   try {
     let read = 0
     for (;;) {
-      const bytes = handle.readBytesSync(FILE_READ_CHUNK_BYTES)
+      const bytes = await handle.readBytes(FILE_READ_CHUNK_BYTES)
       if (bytes.byteLength === 0) {
         break
       }

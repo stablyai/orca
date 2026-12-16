@@ -12,13 +12,21 @@ import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['open'],
-    summary: 'Launch Orca and wait for the runtime to be reachable',
-    usage: 'orca open [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    summary: 'Launch Orca, or open a project, workspace, or bot in a new window',
+    usage: 'orca open [--new-window [<project|workspace> | --bot <bot>]] [--host <host>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'new-window', 'target', 'project', 'worktree', 'bot', 'host'],
+    positionalArgs: ['target'],
     notes: [
-      'Starts Orca without taking the foreground and does nothing when an Orca window is already open. Agents should run it only when the user asks or `orca status --json` reports Orca is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.'
+      'Without --new-window, starts Orca without taking the foreground and does nothing when an Orca window is already open. Agents should run it only when the user asks or `orca status --json` reports Orca is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.',
+      'With --new-window <project|workspace> or --new-window --bot <bot>, opens that project, workspace, or bot in its own desktop window (starting Orca first if needed). Pass --project, --worktree, or --bot to disambiguate, and --host when the same target exists on multiple hosts.'
     ],
-    examples: ['orca open', 'orca open --json']
+    examples: [
+      'orca open',
+      'orca open --json',
+      'orca open --new-window acme-api',
+      'orca open --new-window branch:fix-login',
+      'orca open --new-window --bot layout-owner'
+    ]
   },
   ...SERVE_COMMAND_SPECS,
   {

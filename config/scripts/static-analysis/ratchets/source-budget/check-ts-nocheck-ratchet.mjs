@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runEntryRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet gate for the `@ts-nocheck` directive.
 //
@@ -60,9 +63,10 @@ export function hasTsNoCheck(sourceText) {
 
 // Collect every currently tracked file that carries a `@ts-nocheck` header.
 export function collectCurrentTsNoCheckFiles(root = process.cwd()) {
-  const sources = readTrackedSources(
+  const sources = readTrackedSourcesMatching(
     root,
     ['*.ts', '*.tsx', '*.mts', '*.cts'],
+    ['@ts-nocheck'],
     (rel) => !SELF_FILES.has(rel)
   )
   return [...sources]

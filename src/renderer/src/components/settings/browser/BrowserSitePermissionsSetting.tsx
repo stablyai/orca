@@ -20,7 +20,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { appStoreActions } from '@/store/actions'
@@ -97,8 +97,11 @@ const NO_PROFILES: readonly BrowserSessionProfile[] = []
 /** Remembered answers live on this computer, so only its own browser profiles are listed. */
 export function BrowserSitePermissionsSetting(): React.JSX.Element {
   const t = useTranslate()
-  const profiles =
-    useAppStore((s) => s.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]) ?? NO_PROFILES
+  const profiles = useAppStoreEntry(
+    'browserSessionProfilesByHostId',
+    LOCAL_EXECUTION_HOST_ID,
+    (entry) => entry ?? NO_PROFILES
+  )
   const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
   const [selectedProfileId, setSelectedProfileId] = useState('default')
   const profileId = profiles.some((profile) => profile.id === selectedProfileId)
@@ -114,7 +117,7 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
   const selectedProfile =
     profiles.length > 1 ? profiles.find((profile) => profile.id === profileId) : undefined
   const selectedProfileLabel = selectedProfile
-    ? translateBrowserSessionProfileLabel(selectedProfile.label, selectedProfile.id)
+    ? translateBrowserSessionProfileLabel(selectedProfile.label, selectedProfile.id, t)
     : undefined
 
   // Startup may load server profiles; this computer’s permissions need local profiles explicitly.
@@ -187,7 +190,7 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
             <SelectContent align="end">
               {profiles.map((profile) => (
                 <SelectItem key={profile.id} value={profile.id}>
-                  {translateBrowserSessionProfileLabel(profile.label, profile.id)}
+                  {translateBrowserSessionProfileLabel(profile.label, profile.id, t)}
                 </SelectItem>
               ))}
             </SelectContent>

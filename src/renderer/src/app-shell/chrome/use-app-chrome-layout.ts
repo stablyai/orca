@@ -6,7 +6,12 @@ import { canShowRightSidebarForView } from '@/components/right-sidebar/visibilit
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  isBotWindow,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
 import {
@@ -24,23 +29,26 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 
 /** Derive titlebar, tab-strip ownership and surface mount decisions from store state. */
 export function useAppChromeLayout() {
-  const activeView = useAppStore((s) => s.activeView)
-  const savedSidebarOpen = useAppStore((s) => s.sidebarOpen)
-  const sidebarWidth = useAppStore((s) => s.sidebarWidth)
+  const workspaceWindowMode = isSingleWorkspaceWindow()
+  const botWindowMode = isBotWindow()
+  const activeView = useAppStoreKey('activeView')
+  const savedSidebarOpen = useAppStoreKey('sidebarOpen')
+  const sidebarWidth = useAppStoreKey('sidebarWidth')
   // With the rail on, a rail page fills the width: the list collapses for layout only and the saved state is kept.
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
-  const isFullScreen = useAppStore((s) => s.isFullScreen)
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
+  const isFullScreen = useAppStoreKey('isFullScreen')
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
   const {
     showTitlebarAppNameSetting,
     leftSidebarAppearanceMode,
     leftSidebarTintColor,
     leftSidebarTintOpacity
-  } = useAppStore(
+  } = useAppStoreFields(
+    ['settings'],
     useShallow((s) => ({
       showTitlebarAppNameSetting: s.settings?.showTitlebarAppName,
       leftSidebarAppearanceMode: s.settings?.leftSidebarAppearanceMode,
@@ -48,10 +56,11 @@ export function useAppChromeLayout() {
       leftSidebarTintOpacity: s.settings?.leftSidebarTintOpacity
     }))
   )
-  const appRailVisible = useAppStore(selectAppRailVisible)
+  const appRailVisible = useAppStore(selectAppRailVisible) && !workspaceWindowMode
   // Zero while the rail auto-hides: it floats over the content instead of taking a column.
-  const appRailWidth = useAppStore(selectAppRailWidth)
-  const activePendingCreationId = useAppStore((s) => s.activePendingCreationId)
+  const rawAppRailWidth = useAppStore(selectAppRailWidth)
+  const appRailWidth = workspaceWindowMode ? 0 : rawAppRailWidth
+  const activePendingCreationId = useAppStoreKey('activePendingCreationId')
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
   const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
     useAppStore(
@@ -86,8 +95,10 @@ export function useAppChromeLayout() {
   )
 
   // Floating tabs need workbench unsaved-close/quit protection even without an active workspace.
-  const floatingWorkspaceHasTabs = useAppStore(
-    (s) => (s.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
+  const floatingWorkspaceHasTabs = useAppStoreKey(
+    'unifiedTabsByWorktree',
+    (unifiedTabsByWorktree) =>
+      (unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
   )
   const canMountTerminalWorkbenchNow =
     hasActiveWorktree || backgroundTerminalMountRequested || floatingWorkspaceHasTabs
@@ -102,7 +113,7 @@ export function useAppChromeLayout() {
   const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
   const workspaceChromeActive =
     activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
-  // Activity/Space own full pages and hide the workspace sidebar.
+  // Activity/Space own full pages and hide the workspace sidebar; popped-out windows show a scoped sidebar.
   const showSidebar = showsWorkspaceSidebarForView(activeView)
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
   const stackedSidebarOpen =
@@ -156,6 +167,7 @@ export function useAppChromeLayout() {
   )
   const showRightSidebarControls = canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
+  const statusBarShown = statusBarVisible && !workspaceWindowMode
 
   return useMemo(
     () => ({
@@ -164,6 +176,7 @@ export function useAppChromeLayout() {
       activeTabCanExpand,
       appRailVisible,
       appRailWidth,
+      botWindowMode,
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
@@ -187,11 +200,12 @@ export function useAppChromeLayout() {
       sidebarWidth,
       listHiddenByRailPage,
       stackedSidebarOpen,
-      statusBarShown: statusBarVisible,
+      statusBarShown,
       // Retained workbench panes need a separate visibility condition.
       terminalWorkbenchVisible: workspaceChromeActive,
       titlebarLeftControlsRef,
-      workspaceChromeActive
+      workspaceChromeActive,
+      workspaceWindowMode
     }),
     [
       activePendingCreationId,
@@ -199,6 +213,7 @@ export function useAppChromeLayout() {
       activeView,
       appRailVisible,
       appRailWidth,
+      botWindowMode,
       creationLayoutActive,
       effectiveCollapsedSidebarHeaderWidth,
       hasActiveWorktree,
@@ -218,8 +233,9 @@ export function useAppChromeLayout() {
       sidebarOpen,
       sidebarWidth,
       stackedSidebarOpen,
-      statusBarVisible,
-      workspaceChromeActive
+      statusBarShown,
+      workspaceChromeActive,
+      workspaceWindowMode
     ]
   )
 }

@@ -34,7 +34,8 @@ export type StructuredAgentSessionAttachContext = {
     publish: (
       sessionId: string,
       journal: AgentSessionJournal,
-      activity?: AgentSessionTurnActivity | null
+      activity?: AgentSessionTurnActivity | null,
+      renewActivity?: boolean
     ) => void
   }
   tasks: StructuredAgentSessionTaskQueue

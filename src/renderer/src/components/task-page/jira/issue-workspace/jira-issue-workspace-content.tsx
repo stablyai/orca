@@ -264,13 +264,18 @@ export function JiraIssueCommentComposer({
   handleSubmitComment: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const commentPlaceholder = t(
+    'auto.components.JiraIssueWorkspace.a585fd204e',
+    'Add a Jira comment...'
+  )
   return (
     <div className="flex-none border-t border-border/50 bg-background px-3 py-3">
       <div className="flex gap-2">
         <textarea
           value={commentDraft}
           onChange={(event) => setCommentDraft(event.target.value)}
-          placeholder={t('auto.components.JiraIssueWorkspace.a585fd204e', 'Add a Jira comment...')}
+          aria-label={commentPlaceholder}
+          placeholder={commentPlaceholder}
           rows={2}
           disabled={commentSubmitting}
           className="min-h-10 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"

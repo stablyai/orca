@@ -12,7 +12,7 @@ type Props = { fleet: ReturnType<typeof useConsentFleet>; labels: Record<Mode, s
 export function BulkCliConsent({ fleet, labels }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const { machines, batch, saving, retry, save, multiple } = fleet
+  const { machines, batch, saving, retry, save, multiple, allRequested, readAll } = fleet
   const editable = machines.filter((m) => m.consent && !exclusion(m))
   const loading = machines.some((m) => !m.skip && m.consent === undefined)
   const veto = editable.find((m) => !m.consent?.canAuto)
@@ -24,7 +24,9 @@ export function BulkCliConsent({ fleet, labels }: Props) {
   const consensus =
     !loading && editable.every((m) => m.consent?.effective === value) ? (value ?? '') : ''
   const placeholder = loading
-    ? t('agentCliUpdate.loading', 'Loading…')
+    ? allRequested
+      ? t('agentCliUpdate.loading', 'Loading…')
+      : t('agentCliUpdate.choose', 'Choose…')
     : !value
       ? t('agentCliUpdate.none', 'No editable machines')
       : t('agentCliUpdate.mixed', 'Mixed')
@@ -72,7 +74,8 @@ export function BulkCliConsent({ fleet, labels }: Props) {
         control={
           <Select
             value={consensus}
-            disabled={loading || !value || saving}
+            disabled={(!loading && !value) || saving}
+            onOpenChange={(next) => next && readAll()}
             onValueChange={(next) => {
               const mode = modes.find((m) => m === next)
               if (mode) {
@@ -83,12 +86,12 @@ export function BulkCliConsent({ fleet, labels }: Props) {
             <SelectTrigger size="sm" aria-label={label} title={reason} aria-description={reason}>
               <SelectValue placeholder={placeholder} />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent position="popper" align="end">
               {modes.map((m) => (
                 <SelectItem
                   key={m}
                   value={m}
-                  disabled={m === 'auto' && !!veto}
+                  disabled={loading || !value || (m === 'auto' && !!veto)}
                   title={m === 'auto' ? reason : undefined}
                 >
                   {labels[m]}

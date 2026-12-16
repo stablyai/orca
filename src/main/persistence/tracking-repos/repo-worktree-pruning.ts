@@ -113,14 +113,21 @@ export function pruneWorktreeStateForRepo(
     )!
   }
   if (state.workspaceSessionsByHostId) {
+    let nextByHost = state.workspaceSessionsByHostId
     for (const [partitionHostId, session] of Object.entries(state.workspaceSessionsByHostId)) {
       if (!pruneAllHostPartitions && partitionHostId !== hostId) {
         continue
       }
       const pruned = removeWorkspaceSessionOwners(session, ownerKeysToPrune)
-      if (pruned) {
-        state.workspaceSessionsByHostId[partitionHostId] = pruned
+      if (pruned && pruned !== session) {
+        if (nextByHost === state.workspaceSessionsByHostId) {
+          nextByHost = { ...state.workspaceSessionsByHostId }
+        }
+        nextByHost[partitionHostId] = pruned
       }
+    }
+    if (nextByHost !== state.workspaceSessionsByHostId) {
+      state.workspaceSessionsByHostId = nextByHost
     }
   }
   for (const [childId, lineage] of Object.entries(state.worktreeLineageById)) {

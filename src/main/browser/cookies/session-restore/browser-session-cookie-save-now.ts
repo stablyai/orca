@@ -4,6 +4,7 @@ import {
   flushBrowserSessionCookiesOnQuit,
   saveSessionCookies
 } from './browser-session-cookie-restore'
+import { canSealSessionCookies } from './browser-session-cookie-snapshot-file'
 import {
   admittedSessionCookieTracker,
   cancelPendingSave,
@@ -30,6 +31,61 @@ export async function saveSessionCookiesAfterImport(partition: string): Promise<
     tracker.fullRead = true
     await saveSessionCookies(tracker)
   }).catch((error: unknown) => console.warn('[browser-session-cookies] Save failed:', error))
+}
+
+/** Throws unless the partition's session-cookie tracker is admitted and its launch restore succeeded. */
+export async function assertSessionCookieRestoreCompleteOrThrow(
+  partition: string,
+  options: { requireAllRestored?: boolean } = {}
+): Promise<void> {
+  const target = session.fromPartition(partition)
+  const tracker = admittedSessionCookieTracker(target)
+  if (!tracker) {
+    throw new Error('browser_session_cookie_tracker_unavailable')
+  }
+  await tracker.restored
+  if (admittedSessionCookieTracker(target) !== tracker) {
+    throw new Error('browser_session_cookie_tracker_retired')
+  }
+  if (tracker.reading || tracker.savedFile === 'unread') {
+    throw new Error('browser_session_cookie_restore_incomplete')
+  }
+  if (options.requireAllRestored && tracker.unrestored.size > 0) {
+    throw new Error('browser_session_cookie_restore_incomplete')
+  }
+}
+
+/** Saves session cookies and throws unless the sealed snapshot was durably written to disk. */
+export async function saveSessionCookiesDurablyOrThrow(partition: string): Promise<void> {
+  const target = session.fromPartition(partition)
+  const tracker = admittedSessionCookieTracker(target)
+  if (!tracker) {
+    throw new Error('browser_session_cookie_tracker_unavailable')
+  }
+  await queueSnapshotWrite(tracker, async () => {
+    await tracker.restored
+    if (admittedSessionCookieTracker(target) !== tracker) {
+      throw new Error('browser_session_cookie_tracker_retired')
+    }
+    if (tracker.savedFile === 'unread') {
+      throw new Error('browser_session_cookie_snapshot_unread')
+    }
+    if (!canSealSessionCookies()) {
+      throw new Error('browser_session_cookie_seal_unavailable')
+    }
+    const failuresBefore = tracker.captureFailures
+    cancelPendingSave(tracker)
+    tracker.fullRead = true
+    await saveSessionCookies(tracker)
+    if (
+      admittedSessionCookieTracker(target) !== tracker ||
+      tracker.fullRead ||
+      tracker.savedFile !== 'same' ||
+      tracker.captureFailures > failuresBefore
+    ) {
+      throw new Error('browser_session_cookie_save_failed')
+    }
+  })
 }
 
 /** For exits that skip will-quit (relaunch, GPU recovery, Windows logoff): the same final save, bounded. */
