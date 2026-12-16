@@ -1,9 +1,17 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { Components } from 'react-markdown'
 import type { Position } from 'unist'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommentMarkdownBlockSourceContext } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { NativeChatCopyButton } from '../messages/actions/NativeChatCopyButton'
+import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
+import { readGitHubCalloutKind } from '../../../../../shared/github/markdown/github-callouts'
 import { nativeChatBlockquoteCopyText } from './native-chat-blockquote-copy-text'
+import {
+  QUOTE_CONTAINER_COLUMN_PROPERTY,
+  readQuoteContainerColumn,
+  remarkNativeChatQuoteContainerColumn
+} from './native-chat-blockquote-container-column'
 
 // A nested quote copies with its outer one; two buttons would show on one hover.
 const InsideNativeChatBlockquote = createContext(false)
@@ -48,4 +56,37 @@ export function NativeChatBlockquote({
       </div>
     </div>
   )
+}
+
+/** Adds the quote copy button to an extension: the column plugin, its attribute and the wrapper. */
+export function withNativeChatQuoteCopy(
+  extension: CommentMarkdownExtension,
+  DocumentBlockquote: Components['blockquote']
+): CommentMarkdownExtension {
+  if (typeof DocumentBlockquote !== 'function') {
+    return extension
+  }
+  const { sanitizeAttributes } = extension
+  return {
+    ...extension,
+    remarkPlugins: [...extension.remarkPlugins, remarkNativeChatQuoteContainerColumn],
+    sanitizeAttributes: {
+      ...sanitizeAttributes,
+      blockquote: [...(sanitizeAttributes.blockquote ?? []), QUOTE_CONTAINER_COLUMN_PROPERTY]
+    },
+    components: {
+      ...extension.components,
+      blockquote: (props) => (
+        <NativeChatBlockquote
+          position={props.node?.position}
+          containerColumn={readQuoteContainerColumn(
+            props.node?.properties[QUOTE_CONTAINER_COLUMN_PROPERTY]
+          )}
+          callout={readGitHubCalloutKind(props.node?.properties.dataCallout) !== null}
+        >
+          <DocumentBlockquote {...props} />
+        </NativeChatBlockquote>
+      )
+    }
+  }
 }
