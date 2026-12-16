@@ -11,10 +11,7 @@ import {
   nativeChatFindGeometry,
   nativeChatFindScrollDelta
 } from '../find/native-chat-find-visibility'
-import {
-  isHiddenTranscriptPress,
-  nativeChatReadableViewportRect
-} from './use-native-chat-viewport-inset'
+import { NATIVE_CHAT_DOCK_SHIELD_ATTR } from './use-native-chat-viewport-inset'
 
 const READER_SCROLL_KEYS = new Set([
   'ArrowUp',
@@ -142,8 +139,11 @@ export function nativeChatReaderScrollInputHandlers({
         report({ kind: 'scrollbar-press' }, event)
         return
       }
-      // A press on content hidden under the dock is no reading.
-      if (isHiddenTranscriptPress(event.nativeEvent)) {
+      // The shield over the transcript's hidden end, under the dock, is no reading.
+      if (
+        event.target instanceof Element &&
+        event.target.hasAttribute(NATIVE_CHAT_DOCK_SHIELD_ATTR)
+      ) {
         return
       }
       onReaderAct?.()
@@ -232,7 +232,7 @@ export function useNativeChatReaderScrollInput(
       }
       const delta = nativeChatFindScrollDelta(
         match.getBoundingClientRect(),
-        nativeChatReadableViewportRect(transcript),
+        geometry.readableRect(),
         bar
       )
       const maxScrollTop = transcript.scrollHeight - transcript.clientHeight

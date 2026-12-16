@@ -19,7 +19,10 @@ import {
   NativeChatTranscriptScrollContext,
   type NativeChatToolRunScroll
 } from './viewport/scroll/native-chat-transcript-scroll-context'
-import { useNativeChatViewportInset } from './viewport/scroll/use-native-chat-viewport-inset'
+import {
+  NATIVE_CHAT_DOCK_SHIELD_ATTR,
+  useNativeChatViewportInset
+} from './viewport/scroll/use-native-chat-viewport-inset'
 
 function copyNativeChatTranscriptSelection(event: ClipboardEvent<HTMLDivElement>): void {
   const scroller = event.currentTarget.querySelector('[data-native-chat-scroll]')
@@ -96,6 +99,14 @@ export function NativeChatTranscriptViewport({
             <NativeChatTranscriptScrollContext.Provider value={toolRunScroll}>
               {children}
             </NativeChatTranscriptScrollContext.Provider>
+            {extendBehindDock ? (
+              // Sticks under the dock over the masked end, inside the end padding (no extra scroll).
+              <div
+                aria-hidden
+                {...{ [NATIVE_CHAT_DOCK_SHIELD_ATTR]: '' }}
+                className="pointer-events-auto sticky bottom-0 -mt-[var(--native-chat-viewport-bottom-inset,0px)] h-[var(--native-chat-viewport-bottom-inset,0px)]"
+              />
+            ) : null}
           </div>
           {overlays}
           <NativeChatJumpToLatest visible={showJump} onJump={onJump} />

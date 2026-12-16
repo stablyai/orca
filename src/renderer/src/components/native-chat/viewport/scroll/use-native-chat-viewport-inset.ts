@@ -7,6 +7,9 @@ export const NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR = '--native-chat-viewport-bot
 export const NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR = '--native-chat-scrollbar-track-reserve'
 // The scroller's own per-side classic track (0 for overlay bars), which the mask keeps unmasked.
 export const NATIVE_CHAT_SCROLLBAR_TRACK_VAR = '--native-chat-scrollbar-track'
+// Covers the transcript's masked end under the dock so it takes no hover or presses, while wheel
+// input there still scrolls the transcript it belongs to.
+export const NATIVE_CHAT_DOCK_SHIELD_ATTR = 'data-native-chat-dock-shield'
 
 const OVERLAY_TRACK_MIN = 'calc(var(--spacing) * 3)'
 
@@ -39,22 +42,6 @@ export function nativeChatReadableViewportRect(scroller: Element): DOMRect {
   return chipRoom > 0
     ? new DOMRect(rect.x, rect.y, rect.width, Math.max(0, rect.height - chipRoom))
     : rect
-}
-
-/** A press on extended-transcript content hidden under the dock: the mask keeps that content
- *  hit-testable (so wheel input there still scrolls), but it must not act on presses. */
-export function isHiddenTranscriptPress(event: MouseEvent): boolean {
-  const target = event.target
-  if (!(target instanceof Element)) {
-    return false
-  }
-  const scroller = target.closest(`[${NATIVE_CHAT_VIEWPORT_ATTR}] > [data-native-chat-scroll]`)
-  return (
-    scroller !== null &&
-    scroller !== target &&
-    event.clientY >
-      (nativeChatReadableViewport(scroller) ?? scroller).getBoundingClientRect().bottom
-  )
 }
 
 /** TanStack Virtualizer rect observer that reports the readable wrapper's height while keeping the scroller's inner width. */
@@ -137,40 +124,7 @@ export function useNativeChatViewportInset({
     if (!wrapper || !dockTranscript || !pane || !scroller) {
       return
     }
-    // Presses on transcript content hidden under the dock must not reach links or start selections.
-    const blockHidden = (event: MouseEvent): void => {
-      if (isHiddenTranscriptPress(event)) {
-        event.preventDefault()
-        // pointerdown still bubbles so open popovers see an outside press; handlers that respect
-        // defaultPrevented (Radix triggers) ignore it.
-        if (event.type === 'pointerdown') {
-          return
-        }
-        event.stopPropagation()
-        // Outside-dismiss logic (Radix popovers track mousedown and click) still needs the press;
-        // hand it one outside any React tree.
-        const { type, clientX, clientY, button } = event
-        if (type === 'contextmenu') {
-          return
-        }
-        scroller.ownerDocument.documentElement.dispatchEvent(
-          new MouseEvent(type, { bubbles: true, clientX, clientY, button })
-        )
-      }
-    }
-    const presses = new AbortController()
-    const pressEvents = ['pointerdown', 'mousedown', 'click', 'auxclick', 'dblclick'] as const
-    for (const type of pressEvents) {
-      scroller.addEventListener(type, blockHidden, { capture: true, signal: presses.signal })
-    }
-    // The pane's context menu takes the press in its own capture handler, above the scroller, so
-    // only the window's capture phase runs first; other press types keep their outside listeners.
-    scroller.ownerDocument.defaultView?.addEventListener('contextmenu', blockHidden, {
-      capture: true,
-      signal: presses.signal
-    })
     return () => {
-      presses.abort()
       wrapper.style.removeProperty(NATIVE_CHAT_VIEWPORT_BOTTOM_INSET_VAR)
       pane.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)
       scroller.style.removeProperty(NATIVE_CHAT_SCROLLBAR_TRACK_VAR)

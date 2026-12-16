@@ -110,11 +110,7 @@ function TestPane({
 
   const viewport = (
     <div ref={viewportRef} data-native-chat-viewport="">
-      <div ref={scrollRef} data-native-chat-scroll="">
-        <a href="#hidden-link" data-testid="transcript-link">
-          link
-        </a>
-      </div>
+      <div ref={scrollRef} data-native-chat-scroll="" />
     </div>
   )
 
@@ -203,62 +199,17 @@ describe('useNativeChatViewportInset', () => {
     expect(pane.style.getPropertyValue(NATIVE_CHAT_SCROLLBAR_TRACK_RESERVE_VAR)).toBe('')
   })
 
-  it('cancels presses on transcript content hidden under the dock but not on visible content or the scrollbar', () => {
+  it('excludes the worker chip band from the readable rectangle, read once per Find pass', () => {
     vi.stubGlobal('ResizeObserver', FakeResizeObserver)
     const { container } = render(<TestPane enabled isVisible />)
     const viewport = container.querySelector<HTMLElement>('[data-native-chat-viewport]')!
     const scroller = container.querySelector<HTMLElement>('[data-native-chat-scroll]')!
-    const link = container.querySelector<HTMLElement>('[data-testid="transcript-link"]')!
     setBox(viewport, { top: 0, bottom: 560, width: 800 })
-    // The pane's own capture handler (its context menu) must never see a hidden press.
-    const reachedPane: string[] = []
-    container
-      .querySelector('[data-native-chat-root]')!
-      .addEventListener('contextmenu', (event) => reachedPane.push(event.type), true)
-    const press = (target: HTMLElement, type: string, clientY: number): boolean =>
-      target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY }))
-
-    for (const type of [
-      'pointerdown',
-      'click',
-      'mousedown',
-      'auxclick',
-      'dblclick',
-      'contextmenu'
-    ]) {
-      expect(press(link, type, 600)).toBe(false)
-      expect(press(link, type, 500)).toBe(true)
-    }
-    expect(reachedPane).toEqual(['contextmenu'])
-    // Text just above the dock (beside the worker chip) is visible, so presses there act; Find
-    // treats the chip's band as out of view and scrolls matches clear of it.
     scroller.style.setProperty('--native-chat-worker-chip-room', '26px')
-    expect(press(link, 'click', 545)).toBe(true)
     expect(nativeChatReadableViewportRect(scroller).bottom).toBe(534)
-    scroller.style.removeProperty('--native-chat-worker-chip-room')
-    // A hidden pointerdown is cancelled but still bubbles to document outside-dismiss listeners.
-    const reachedDocument: boolean[] = []
-    const onDocumentPointerDown = (event: Event): void => {
-      reachedDocument.push(event.defaultPrevented)
-    }
-    document.addEventListener('pointerdown', onDocumentPointerDown)
-    press(link, 'pointerdown', 600)
-    document.removeEventListener('pointerdown', onDocumentPointerDown)
-    expect(reachedDocument).toEqual([true])
-    // Hidden mousedown/click are stopped at the transcript; outside listeners get a plain one instead.
-    const documentPresses: string[] = []
-    const onDocumentPress = (event: Event): void => {
-      documentPresses.push(`${event.type}:${event.target === document.documentElement}`)
-    }
-    document.addEventListener('mousedown', onDocumentPress)
-    document.addEventListener('click', onDocumentPress)
-    press(link, 'mousedown', 600)
-    press(link, 'click', 600)
-    document.removeEventListener('mousedown', onDocumentPress)
-    document.removeEventListener('click', onDocumentPress)
-    expect(documentPresses).toEqual(['mousedown:true', 'click:true'])
-    // The scroller's own presses (its scrollbar) still work under the dock.
-    expect(press(scroller, 'mousedown', 600)).toBe(true)
+    const geometry = nativeChatFindGeometry(scroller)
+    expect(geometry.readableRect()).toBe(geometry.readableRect())
+    expect(geometry.readableRect().bottom).toBe(534)
   })
 
   it('stays isolated outside NativeChatDockTranscript (e.g. standalone list or subagent sheet)', () => {
