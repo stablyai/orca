@@ -83,7 +83,7 @@ const MemberReader = memo(function MemberReader({
   const scopedNow = useScopedMemberNow(bot, memberKey, chatIds, readItems, list, shownRead, now)
   // The list's parts, not the object the hook builds each render, so a report goes up only on change.
   const { read: listRead, scoped, items: listItems, shown, staleDays } = list
-  const { closedTotal, loadMoreClosed, closedEnded, closedEndAt } = list
+  const { closedTotal, loadMoreClosed, pendingClosed, closedEnded, closedEndAt } = list
   const memberRead = useMemo<MemberRead>(
     () => ({
       bot,
@@ -96,6 +96,7 @@ const MemberReader = memo(function MemberReader({
         staleDays,
         closedTotal,
         loadMoreClosed,
+        pendingClosed,
         closedEnded,
         closedEndAt
       },
@@ -112,6 +113,7 @@ const MemberReader = memo(function MemberReader({
       staleDays,
       closedTotal,
       loadMoreClosed,
+      pendingClosed,
       closedEnded,
       closedEndAt,
       scopedNow,
@@ -385,6 +387,7 @@ export function useBotGroupItems(
     list: {
       groups,
       waitingClosed,
+      pendingClosed: () => shownReads.flatMap((read) => read.list.pendingClosed()),
       closedTotal: shownReads.reduce((sum, read) => sum + read.list.closedTotal, 0),
       loadMoreClosed,
       closedEnded: shownReads.every((read) => read.list.closedEnded)

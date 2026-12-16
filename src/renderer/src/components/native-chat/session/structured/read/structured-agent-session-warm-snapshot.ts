@@ -3,6 +3,7 @@ import { currentRequestsState } from '../../../../../../../shared/agent-session/
 import { trimStructuredAgentSessionHistory } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { runningStructuredAgentSessionTurnId } from '../../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { pendingStructuredSessionPrompts } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { isNativeChatOrcaCard } from '../../../../../../../shared/native-chat/native-chat-orca-card'
 import { projectNativeChatTranscriptMessages } from '../../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatRowRendersContent } from '../../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -98,11 +99,21 @@ export function buildCompactWarmReadSnapshot(
     return null
   }
   const runningTurn = runningStructuredAgentSessionTurnId(state)
+  const oldestPrompt =
+    state.currentRequests === undefined
+      ? pendingStructuredSessionPrompts({
+          journalItems: state.items,
+          actionablePromptIds: state.actionablePromptIds
+        })[0]
+      : undefined
   let withoutProvider: StructuredAgentSessionReadSnapshot | null = null
   for (const ownLimit of WARM_SNAPSHOT_OWN_ITEM_STEPS) {
     const trimmed = trimStructuredAgentSessionHistory(state, ownLimit)
-    // Cursor resume skips hydration, so older hosts need the running turn row in the tail.
-    if (runningTurn !== null && runningStructuredAgentSessionTurnId(trimmed) !== runningTurn) {
+    // Cursor resume skips hydration, so older hosts need the running turn and pending prompts in the tail.
+    if (
+      (runningTurn !== null && runningStructuredAgentSessionTurnId(trimmed) !== runningTurn) ||
+      (oldestPrompt && !trimmed.items.includes(oldestPrompt))
+    ) {
       break
     }
     const candidate: StructuredAgentSessionReadSnapshot = {

@@ -16,7 +16,7 @@ type Open = {
   uid: string
   /** Null when no section of the list it opened over holds it (a chat chip's item not loaded or filtered out). */
   walk: BotItemWalk | null
-  waitingClosed?: ReadonlySet<string>
+  waitingClosed?: Set<string>
   /** Deleted while open: it leaves the walk once stepped away from. */
   gone: boolean
   /** Reopened from memory as the panel remounted: gone, it falls back to the list. */
@@ -48,6 +48,7 @@ export type BotItemWalkState = {
 export type BotItemWalkList = Pick<BotItemsShownList, 'groups' | 'closedTotal' | 'closedEnded'> & {
   /** Loaded group rows awaiting another member's page to settle their order. */
   waitingClosed?: ReadonlySet<string>
+  pendingClosed?: BotItemsShownList['pendingClosed']
   loadMoreClosed: ((waitingClosed?: Set<string>) => Promise<BotItemsClosedPage>) | null
 }
 
@@ -77,7 +78,17 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
 
   const open = (uid: string): void => {
     const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
-    const waitingClosed = walk && walk.total > walk.uids.length ? list.waitingClosed : undefined
+    const waitingClosed =
+      walk && walk.total > walk.uids.length ? new Set(list.waitingClosed) : undefined
+    if (waitingClosed) {
+      // Show more can land after open. Only its older rows belong to this walk.
+      for (const page of list.pendingClosed?.() ?? []) {
+        void page.then(
+          ({ items }) => items.forEach((item) => waitingClosed.add(item.uid)),
+          () => {} // The caller handles the failed read.
+        )
+      }
+    }
     settle({ uid, walk, waitingClosed, gone: false })
   }
 
@@ -111,14 +122,14 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     const uid = current.uid
     setPending(true)
     setFailed(null)
-    // Only older pages can add to the rows waiting when the walk opened.
-    const waitingClosed = new Set(current.waitingClosed)
+    const waitingClosed = current.waitingClosed ?? new Set<string>()
+    const loaded = waitingClosed.size
+      ? list.groups.closed.filter((item) => waitingClosed.has(item.uid))
+      : []
     const pageRead =
-      loadMore?.(waitingClosed) ??
-      Promise.resolve({
-        items: list.groups.closed.filter((item) => waitingClosed.has(item.uid)),
-        more: false
-      })
+      loadMore && loaded.length === 0
+        ? loadMore(waitingClosed)
+        : Promise.resolve({ items: loaded, more: !list.closedEnded })
     pageRead
       .then((page) => {
         if (generation.current !== mine) {

@@ -1,7 +1,7 @@
 // The Items list as the filter shows it: the bot's read (or one chat's), Closed as deep as loaded,
 // filtered and grouped. Read above the list/item switch, so an open item walks the same list and Back finds it.
 import { translate } from '@/i18n/i18n'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -38,6 +38,8 @@ export type BotItemsShownList = {
   closedTotal: number
   /** Reads the next Closed page; null when there is none or Closed isn't in this list. */
   loadMoreClosed: (() => Promise<BotItemsClosedPage>) | null
+  /** Older pages already reading when an item opens. */
+  pendingClosed: () => readonly Promise<BotItemsClosedPage>[]
   /** Every Closed item this list counts is loaded. */
   closedEnded: boolean
   /** The last activity of the loaded Closed end, while more pages remain. */
@@ -102,6 +104,13 @@ export function useBotItemsShownGroups(
       more: Boolean(after.nextClosedCursor)
     }
   }, [items, filtered, chatMore, hostId, id, cursor])
+  const pending = useRef(new Set<Promise<BotItemsClosedPage>>())
+  const pendingClosed = useCallback(() => [...pending.current], [])
+  const loadMoreClosed = useCallback(() => {
+    const page = loadMore()
+    pending.current.add(page)
+    return page.finally(() => pending.current.delete(page))
+  }, [loadMore])
   const staleDays = botItemStaleDays(bot.itemsStale)
   const shown = useMemo(() => filterBotItems(items, filter), [items, filter])
   const groups = useMemo(
@@ -120,7 +129,8 @@ export function useBotItemsShownGroups(
       filter.needsYou || !read
         ? groups.closed.length
         : (read.counts.done ?? 0) + (read.counts.canceled ?? 0),
-    loadMoreClosed: filter.needsYou || !cursor ? null : loadMore,
+    loadMoreClosed: filter.needsYou || !cursor ? null : loadMoreClosed,
+    pendingClosed,
     closedEnded: filter.needsYou || (read !== null && !cursor),
     closedEndAt: filter.needsYou ? null : (botItemCursorPlace(cursor)?.at ?? null)
   }
