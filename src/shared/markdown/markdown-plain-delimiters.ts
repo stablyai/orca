@@ -1,7 +1,7 @@
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
-const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u
+export const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
 const WORD_CHAR = /\w/

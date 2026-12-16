@@ -19,6 +19,10 @@ import {
 } from 'marked'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
+import {
+  cjkFriendlyEmphasisPrevChar,
+  maskCjkBesidePunctuatedAsterisks
+} from './rich-markdown-cjk-emphasis'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
@@ -77,6 +81,10 @@ class RichMarkdownTokenizer extends Tokenizer {
     return undefined
   }
 
+  emStrong(src: string, maskedSrc: string, prevChar = ''): Tokens.Em | Tokens.Strong | undefined {
+    return super.emStrong(src, maskedSrc, cjkFriendlyEmphasisPrevChar(src, prevChar))
+  }
+
   // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
   url(source: string): Tokens.Link | undefined {
     const token = super.url(source)
@@ -86,7 +94,7 @@ class RichMarkdownTokenizer extends Tokenizer {
 }
 
 export function createTiptapMarkedFacade(): typeof marked {
-  const registry = new Marked()
+  const registry = new Marked({ hooks: { emStrongMask: maskCjkBesidePunctuatedAsterisks } })
 
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
