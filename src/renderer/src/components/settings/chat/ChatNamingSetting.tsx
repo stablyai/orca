@@ -2,7 +2,12 @@ import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import {
+  CUSTOM_AGENT_ID,
+  resolveCommitMessageAgentChoice
+} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { chatAgentNamingPath } from '../../../../../shared/source-control/ai/generation/chat-agent-naming-path'
+import { isNativeChatAgent } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -126,6 +131,17 @@ export function ChatNamingSetting({
     : cliRecipe
       ? t('settings.chat.names.configuredCliAgentUnknown', 'Use configured CLI agent')
       : t('settings.chat.names.useChatAgent', 'Use chat agent')
+  const followedAgent = resolveCommitMessageAgentChoice(
+    null,
+    settings.defaultTuiAgent,
+    settings.disabledTuiAgents
+  )
+  // Only an agent with a chat that the recipe names runs the Chat name Model and Effort.
+  const defaultAgentRunsPick =
+    !cliRecipe &&
+    followedAgent !== null &&
+    isNativeChatAgent(followedAgent) &&
+    chatAgentNamingPath(followedAgent) === 'cli'
   const searchEntry = getChatNamingSearchEntry()
   // Skip the whole group, not just its row, so a filtered-out row leaves no titled empty card.
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
@@ -197,6 +213,7 @@ export function ChatNamingSetting({
               writeSourceControlAiSettings={writeSourceControlAiSettings}
               selectedAgent={recipe?.agentId ?? null}
               defaultAgentLabel={defaultAgentLabel}
+              defaultAgentRunsPick={defaultAgentRunsPick}
               defaultAgentSupportText={
                 cliRecipe && !cliRecipe.ok
                   ? cliRecipe.error
