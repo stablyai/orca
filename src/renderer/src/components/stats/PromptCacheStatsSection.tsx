@@ -225,7 +225,7 @@ export function PromptCacheStatsTable({
       {breakdown.pending ? (
         <p className="mt-2 text-xs text-muted-foreground">
           {t(
-            'auto.components.automations.promptCache.recording',
+            'auto.components.stats.promptCache.recording',
             'Still recording worker usage; these numbers may be incomplete.'
           )}
         </p>

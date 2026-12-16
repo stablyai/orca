@@ -418,7 +418,6 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'automation.runs': { phone: 'execution-host', teammate: 'refused' },
   'automation.show': { phone: 'execution-host', teammate: 'refused' },
   'automation.update': { phone: 'execution-host', teammate: 'refused' },
-  'automation.workerPromptCache': { phone: 'refused', teammate: 'refused' },
   'bitbucket.connect': { phone: 'refused', teammate: 'refused' },
   'bitbucket.disconnect': { phone: 'refused', teammate: 'refused' },
   'bitbucket.status': { phone: 'refused', teammate: 'refused' },
