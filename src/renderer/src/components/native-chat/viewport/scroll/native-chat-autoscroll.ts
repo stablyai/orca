@@ -76,6 +76,10 @@ export function nextFollowingEnd(intent: FollowIntent): boolean {
     }
     return true
   }
+  // Shrinking content can clamp a reader up to a temporary end while rows remeasure.
+  if (intent.previous && intent.geometry.scrollTop < intent.previous.scrollTop) {
+    return false
+  }
   if (distanceFromBottom(intent.geometry) > intent.previousDistanceFromEnd) {
     return false
   }

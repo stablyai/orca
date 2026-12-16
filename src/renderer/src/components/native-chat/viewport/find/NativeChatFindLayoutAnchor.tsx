@@ -1,6 +1,15 @@
 import { Component, type ReactNode } from 'react'
 import {
+  observeReadingLine,
+  readingLineOffset,
+  settleReadingLine
+} from './native-chat-reading-line'
+import {
   captureNativeChatLayoutAnchor,
+  captureClampedResize,
+  stableFocusTop,
+  placeChatControl,
+  textSizeChanged,
   watchNativeChatReflow,
   type NativeChatLayoutAnchor as Anchor
 } from './native-chat-layout-anchor'
@@ -21,16 +30,7 @@ type Props = {
   children: ReactNode
 }
 
-const focusTargets = new WeakMap<HTMLElement, { top: number; version: number }>()
-
 type Viewport = NativeChatTranscriptWindow['viewport']
-
-function textSizeChanged(before: Viewport['typography'] | undefined, next: Props): boolean {
-  const after = next.layout?.viewport.typography
-  return (
-    before?.spacingScale !== after?.spacingScale || before?.lineHeightPx !== after?.lineHeightPx
-  )
-}
 
 /** Keep the reader's position across Find, resize and text zoom. */
 export class NativeChatFindLayoutAnchor extends Component<
@@ -38,6 +38,7 @@ export class NativeChatFindLayoutAnchor extends Component<
   Record<string, never>,
   Anchor | null
 > {
+  private stopReading?: () => void
   private parked?: { transcriptKey?: string; viewport: Viewport; anchor: Anchor; version: number }
   private pendingInset: { anchor: Anchor; version: number } | null = null
   private resizing?: { anchor: Anchor; version: number }
@@ -45,6 +46,7 @@ export class NativeChatFindLayoutAnchor extends Component<
 
   // React Activity disconnects layout effects before hiding a tab and reconnects them on reveal.
   componentWillUnmount(): void {
+    this.stopReading?.()
     this.cancelReflow()
     const { layout, transcript, isFollowingEnd } = this.props
     if (layout?.viewport.isVisible) {
@@ -56,6 +58,9 @@ export class NativeChatFindLayoutAnchor extends Component<
   }
 
   componentDidMount(): void {
+    this.stopReading = observeReadingLine(this.props.transcript.current, () =>
+      this.props.isFollowingEnd()
+    )
     if (this.parked && this.props.layout?.viewport.isVisible) {
       this.resume()
     }
@@ -86,7 +91,7 @@ export class NativeChatFindLayoutAnchor extends Component<
     ) {
       return
     }
-    const changedSize = textSizeChanged(saved.viewport.typography, this.props)
+    const changedSize = textSizeChanged(saved.viewport, layout.viewport)
     if (changedSize || saved.viewport.width !== layout.viewport.width) {
       this.restore(saved.anchor, changedSize)
     }
@@ -102,7 +107,7 @@ export class NativeChatFindLayoutAnchor extends Component<
     const { layout, transcriptKey, unfolded } = this.props
     const before = previous.layout
     const changedFind = previous.unfolded !== unfolded
-    const changedSize = textSizeChanged(before?.viewport.typography, this.props)
+    const changedSize = textSizeChanged(before?.viewport, layout?.viewport)
     const changedWidth =
       before?.viewport.width &&
       layout?.viewport.width &&
@@ -174,9 +179,12 @@ export class NativeChatFindLayoutAnchor extends Component<
     const resized =
       previous.layout?.viewport.width !== layout?.viewport.width && previous.unfolded === unfolded
     if (anchor || resized) {
-      this.restore(anchor, textSizeChanged(previous.layout?.viewport.typography, this.props))
+      this.restore(anchor, textSizeChanged(previous.layout?.viewport, layout?.viewport))
     } else {
       this.reflow?.measure()
+      if (!this.resizing && layout && !this.props.isFollowingEnd()) {
+        this.resizing = captureClampedResize(this.props.transcript.current, previous.layout, layout)
+      }
     }
   }
 
@@ -197,6 +205,7 @@ export class NativeChatFindLayoutAnchor extends Component<
       }
       return
     }
+    this.cancelReflow()
     // The scaled header inset reaches the virtualizer on its next measurement.
     if (layout && changedSize) {
       this.pendingInset =
@@ -214,32 +223,17 @@ export class NativeChatFindLayoutAnchor extends Component<
         element === transcript.ownerDocument.activeElement
       ) {
         const version = layout?.readerInputVersion()
-        const old = focusTargets.get(element)
-        // Fractional row sizes can otherwise add a pixel on every trip across a layout breakpoint.
-        const desired =
-          old && old.version === version && Math.abs(old.top - top) <= 1 ? old.top : top
-        const target = Math.min(Math.max(0, scroll.clientHeight - element.offsetHeight), desired)
-        if (version !== undefined) {
-          focusTargets.set(element, { top: target, version })
-        }
-        this.placeElement(element, target)
+        const target = stableFocusTop(element, scroll, top, version)
+        placeChatControl(layout, element, target)
         this.settleReflow(element, scroll, target)
       }
-    } else if (scroll && anchor.rowOffset !== undefined) {
-      this.props.restore(anchor.messageId, anchor.offset, anchor.rowOffset)
-      this.settleReflow(anchor, scroll, -anchor.offset)
     } else {
-      this.props.restore(anchor.messageId, anchor.offset)
+      const offset = readingLineOffset(anchor.line, scroll) ?? anchor.offset
+      this.props.restore(anchor.messageId, offset, anchor.rowOffset)
+      if (scroll && (anchor.rowOffset !== undefined || anchor.line)) {
+        this.settleReflow(anchor, scroll, -offset)
+      }
     }
-  }
-
-  private placeElement(control: HTMLElement, top: number): void {
-    // Use the folded member's drawn position. Summing offsetTop inside nested windows rounds at each level.
-    const member = control.closest<HTMLElement>('[data-native-chat-bot-fold-member]')
-    const inset = member
-      ? control.getBoundingClientRect().top - member.getBoundingClientRect().top
-      : 0
-    this.props.layout?.alignToViewportTop(member ?? control, 'start', inset - top)
   }
 
   private settleReflow(
@@ -254,7 +248,8 @@ export class NativeChatFindLayoutAnchor extends Component<
     this.cancelReflow()
     const { transcriptKey, unfolded, layout, transcript } = this.props
     const version = layout?.readerInputVersion()
-    const nested = 'messageId' in origin || origin.closest('[data-native-chat-bot-fold-member]')
+    const nested =
+      'messageId' in origin ? !origin.line : origin.closest('[data-native-chat-bot-fold-member]')
     if (target !== null && version !== undefined) {
       const anchor = 'messageId' in origin ? origin : { element: origin, top: target }
       this.resizing = { anchor, version }
@@ -271,6 +266,11 @@ export class NativeChatFindLayoutAnchor extends Component<
           version !== layout.readerInputVersion()
         ) {
           return 'stop'
+        }
+        if ('messageId' in origin && origin.line) {
+          return settleReadingLine(origin.line, scroll, (offset) =>
+            this.props.restore(origin.messageId, offset)
+          )
         }
         const control =
           'messageId' in origin
@@ -303,7 +303,7 @@ export class NativeChatFindLayoutAnchor extends Component<
         if (Math.abs(y - top) <= 0.5) {
           return layout.viewport.width === scroll.clientWidth ? 'stable' : 'moving'
         }
-        this.placeElement(control, top)
+        placeChatControl(layout, control, top)
         return 'moving'
       },
       () => this.cancelReflow()

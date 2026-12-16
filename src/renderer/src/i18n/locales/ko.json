@@ -3721,7 +3721,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Orca에서 Linear가 작동하는 방식, 설정 체크리스트, 에이전트 스킬, 프롬프트 예시입니다.",
         "pluginsTitle": "플러그인",
-        "pluginsDescription": "Orca 플러그인을 설치하고 관리합니다(알파).",
+        "pluginsDescription": "Orca 플러그인을 설치하고 관리합니다.",
         "tasksDescription": "공급자를 연결하고 Linear 스킬을 설치한 다음 작업에 표시할 항목을 선택하세요.",
         "automationsTitle": "자동화",
         "automationsDescription": "에이전트 작업을 예약하고 사이드바에 자동화 표시 여부를 선택합니다.",
@@ -14060,7 +14060,6 @@
           "settingsUpdateFailed": "플러그인 설정을 저장할 수 없습니다.",
           "install": "플러그인 설치",
           "title": "플러그인",
-          "alpha": "알파",
           "description": "테마, 언어, 명령 등.",
           "logsFailed": "플러그인 로그를 로드할 수 없습니다.",
           "rollbackFailed": "이 플러그인을 롤백할 수 없습니다.",
@@ -14165,7 +14164,7 @@
         "plugins": {
           "search": {
             "title": "플러그인",
-            "description": "Orca 플러그인을 설치하고 관리합니다(알파).",
+            "description": "Orca 플러그인을 설치하고 관리합니다.",
             "install": "플러그인 설치",
             "permissions": "플러그인 권한",
             "logs": "플러그인 로그",
@@ -15400,9 +15399,6 @@
           "inUse": "사용 중",
           "useName": "{{value0}} 사용",
           "use": "사용"
-        },
-        "PluginsAlphaNotice": {
-          "body": "플러그인 인터페이스는 변경될 수 있습니다. 세부 동작이 달라질 수 있습니다."
         },
         "PluginStatus": {
           "needsReview": "검토 필요",
@@ -21215,6 +21211,7 @@
         "streamConnectionUnreachable": "원격 서버에 연결할 수 없습니다.",
         "streamRestartFailed": "원격 브라우저 스트림을 다시 시작하지 못했습니다.",
         "streamCapabilityUnsupported": "선택한 런타임은 원격 브라우저 스트리밍을 지원하지 않습니다.",
+        "streamBrowserConnectionLost": "원격 브라우저와의 연결이 끊어졌습니다.",
         "streamBrowserUnavailable": "원격 브라우저를 사용할 수 없습니다. 서버에서 설정을 확인하세요."
       },
       "native": {
@@ -24150,7 +24147,8 @@
         "notHeld": "다시 보낼 수 없음"
       },
       "needsYou": {
-        "tag": "확인 필요"
+        "tag": "확인 필요",
+        "answered": "답변함"
       },
       "botFold": {
         "count": "업데이트 {{count}}개",

@@ -60,6 +60,7 @@ export function codexConnectionOpener(
     | 'appBoundGrants'
     | 'ephemeral'
     | 'threadConfig'
+    | 'launchAccount'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -172,6 +173,7 @@ export function codexConnectionOpener(
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
         ...(freshStart ? { freshStart } : {}),
+        ...(launch.launchAccount ? { launchAccount: launch.launchAccount } : {}),
         // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
         // history to rebuild after a restart, so either ends with this app.
         keepable: !appBound

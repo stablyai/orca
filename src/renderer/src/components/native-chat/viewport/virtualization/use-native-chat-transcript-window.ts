@@ -80,7 +80,8 @@ export function useNativeChatTranscriptWindow({
     newRowsMarkerIndex,
     transcriptKey
   )
-  const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
+  // CSS rounds each spacer independently. Use the same gap for drawn and virtual rows.
+  const scaledGapPx = Math.round(NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale)
   const [inset, setInset] = useState<KeyedTranscriptState<number>>({ key: transcriptKey, value: 0 })
   const jumpDrawnAbovePx = inset.key === transcriptKey ? inset.value : 0
   const setJumpDrawnAbovePx = useCallback(

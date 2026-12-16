@@ -12,6 +12,10 @@ export function nativeChatScrollOffsetWithin(
   element: HTMLElement,
   container: HTMLElement
 ): number | null {
+  // Preserve fractional top padding at larger text sizes. offsetTop rounds to a CSS pixel.
+  if (element.offsetParent && element.hasAttribute('data-native-chat-window')) {
+    return rectOffsetWithin(element, container)
+  }
   let top = 0
   let node: HTMLElement | null = element
   while (node !== null && node !== container) {

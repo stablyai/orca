@@ -1,14 +1,45 @@
+import { readingLineAt, type ReadingLine } from './native-chat-reading-line'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import type { NativeChatTranscriptWindow } from '../virtualization/native-chat-transcript-window-types'
 
 export type NativeChatLayoutAnchor =
-  | { messageId: string; offset: number; rowOffset?: number }
+  | { messageId: string; offset: number; rowOffset?: number; line?: ReadingLine }
   | { element: HTMLElement; top: number }
+
+type Layout = Pick<NativeChatTranscriptWindow, 'viewport' | 'virtualItems'>
+
+export function textSizeChanged(before?: Layout['viewport'], next?: Layout['viewport']): boolean {
+  const a = before?.typography
+  const b = next?.typography
+  return a?.spacingScale !== b?.spacingScale || a?.lineHeightPx !== b?.lineHeightPx
+}
+
+// The browser can deliver the shrink scroll before the virtualizer sees a wider pane.
+export function captureClampedResize(
+  transcript: HTMLElement | null,
+  before: Layout | undefined,
+  next: Layout & Pick<NativeChatTranscriptWindow, 'readerInputVersion'>
+): { anchor: NativeChatLayoutAnchor; version: number } | undefined {
+  if (!before?.viewport.width || before.viewport.offset <= next.viewport.offset) {
+    return
+  }
+  const scroll = transcript?.closest('[data-native-chat-scroll]')
+  if (
+    !scroll ||
+    next.viewport.width === scroll.clientWidth ||
+    before.viewport.offset <= scroll.scrollHeight - scroll.clientHeight
+  ) {
+    return
+  }
+  const anchor = captureNativeChatLayoutAnchor(transcript, 'zoom', before, true)
+  return anchor ? { anchor, version: next.readerInputVersion() } : undefined
+}
 
 export function captureNativeChatLayoutAnchor(
   transcript: HTMLElement | null,
   mode: 'find' | 'zoom' | 'hide',
-  previous?: Pick<NativeChatTranscriptWindow, 'viewport' | 'virtualItems'>
+  previous?: Layout,
+  clamped = false
 ): NativeChatLayoutAnchor | null {
   const scroll = transcript?.closest('[data-native-chat-scroll]')
   if (!transcript || !scroll || !scroll.clientHeight) {
@@ -22,7 +53,7 @@ export function captureNativeChatLayoutAnchor(
       : undefined
   // Widening a short list can clamp scrollTop before the virtualizer gets the resize.
   const offset =
-    beforeResize && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1
+    beforeResize && (clamped || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1)
       ? Math.max(scroll.scrollTop, previous?.viewport.offset ?? 0)
       : scroll.scrollTop
   const position = (row: HTMLElement): { top: number; bottom: number } => {
@@ -32,6 +63,7 @@ export function captureNativeChatLayoutAnchor(
     }
     return relativePosition(row, bounds.top)
   }
+  const offsetOf = (top: number): number => (mode === 'zoom' ? -Math.round(top) : -top)
   const focused = transcript.ownerDocument.activeElement
   if (mode === 'zoom' && focused instanceof HTMLElement && transcript.contains(focused)) {
     const box = focused.getBoundingClientRect()
@@ -63,13 +95,20 @@ export function captureNativeChatLayoutAnchor(
       const messageId = member.dataset.nativeChatBotFoldMember
       if (rect.top <= 0 && messageId) {
         // A reflow can unmount the inner window. Use the group position until the member is drawn.
-        const anchor = { messageId, offset: mode === 'zoom' ? -Math.round(rect.top) : -rect.top }
+        const anchor = { messageId, offset: offsetOf(rect.top) }
         return mode === 'find' ? anchor : { ...anchor, rowOffset: -box.top }
       }
       break
     }
     const messageId = row.dataset.nativeChatMessageId ?? row.dataset.nativeChatRowKey
-    return messageId ? { messageId, offset: -box.top } : null
+    if (!messageId) {
+      return null
+    }
+    const line =
+      mode !== 'find' && box.top < 0 && box.bottom - box.top > bounds.height
+        ? readingLineAt(scroll, row, -box.top, !!beforeResize)
+        : undefined
+    return { messageId, offset: offsetOf(box.top), line }
   }
   return null
 }
@@ -83,6 +122,36 @@ type UpdateBounds = { start: number; end: number }
 type BoundsOf = (key: string) => UpdateBounds | undefined
 const updateWindows = new WeakMap<HTMLElement, { boundsOf: BoundsOf; inset: number }>()
 const focusInsets = new WeakMap<HTMLElement, number>()
+const focusTargets = new WeakMap<HTMLElement, { top: number; version: number }>()
+
+export function placeChatControl(
+  layout: Pick<NativeChatTranscriptWindow, 'alignToViewportTop'> | undefined,
+  control: HTMLElement,
+  top: number
+): void {
+  // Use the folded member's drawn position. Summing offsetTop inside nested windows rounds at each level.
+  const member = control.closest<HTMLElement>('[data-native-chat-bot-fold-member]')
+  const inset = member
+    ? control.getBoundingClientRect().top - member.getBoundingClientRect().top
+    : 0
+  layout?.alignToViewportTop(member ?? control, 'start', inset - top)
+}
+
+export function stableFocusTop(
+  element: HTMLElement,
+  scroll: HTMLElement,
+  top: number,
+  version: number | undefined
+): number {
+  const old = focusTargets.get(element)
+  // Fractional row sizes can otherwise add a pixel on every trip across a layout breakpoint.
+  const desired = old && old.version === version && Math.abs(old.top - top) <= 1 ? old.top : top
+  const target = Math.min(Math.max(0, scroll.clientHeight - element.offsetHeight), desired)
+  if (version !== undefined) {
+    focusTargets.set(element, { top: target, version })
+  }
+  return target
+}
 
 /** Long groups use their inner virtualizer. Short groups draw every update at once. */
 export function registerBotUpdateWindow(

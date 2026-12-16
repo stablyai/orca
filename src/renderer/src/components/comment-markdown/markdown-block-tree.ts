@@ -1,4 +1,5 @@
 import type { Nodes } from 'mdast'
+import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 
 export function hasLiteralMath(node: Nodes | undefined): boolean {
   if (!node) {
@@ -26,7 +27,11 @@ export function shiftMarkdownPositions(node: Nodes, offset: number, lines: numbe
 }
 
 // Each saved string must point into this version. Otherwise every row can retain an older reply.
-export function rereadMarkdownNode<T extends Nodes>(node: T, text: string): T | undefined {
+export function rereadMarkdownNode<T extends Nodes>(
+  node: T,
+  text: string,
+  allowLinks = true
+): T | undefined {
   if (node.data && node.type !== 'listItem') {
     return
   }
@@ -41,6 +46,7 @@ export function rereadMarkdownNode<T extends Nodes>(node: T, text: string): T | 
     return value === node.value ? { ...node, value } : undefined
   }
   if (
+    (node.type !== 'link' || !allowLinks) &&
     node.type !== 'listItem' &&
     node.type !== 'tableCell' &&
     node.type !== 'paragraph' &&
@@ -52,11 +58,20 @@ export function rereadMarkdownNode<T extends Nodes>(node: T, text: string): T | 
   }
   const children: Nodes[] = []
   for (const child of node.children) {
-    const updated = rereadMarkdownNode(child, text)
+    const updated = rereadMarkdownNode(child, text, allowLinks)
     if (!updated) {
       return
     }
     children.push(updated)
+  }
+  if (node.type === 'link') {
+    // Destinations and titles may be decoded. Keep their values without pinning an older reply.
+    return {
+      ...node,
+      children,
+      url: ownRetainedString(node.url),
+      ...(node.title ? { title: ownRetainedString(node.title) } : {})
+    }
   }
   return { ...node, children }
 }

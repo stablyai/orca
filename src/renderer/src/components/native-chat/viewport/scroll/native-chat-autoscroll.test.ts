@@ -86,6 +86,19 @@ it('detaches follow-end on an unmarked upward scroll with unchanged extent, and 
   ).toBe(true)
 })
 
+it('stays detached when shrinking rows clamp a reader up to the temporary end', () => {
+  expect(
+    nextFollowingEnd({
+      following: false,
+      previous: { scrollTop: 2800, scrollHeight: 3500, clientHeight: 500 },
+      previousDistanceFromEnd: 200,
+      geometry: atEnd,
+      programmatic: false,
+      settling: false
+    })
+  ).toBe(false)
+})
+
 it('keeps following on a scrollbar-box press at the end and detaches only once away from the end', () => {
   expect(readerGestureLeavesEnd({ kind: 'scrollbar-press' }, atEnd)).toBe(false)
   expect(
