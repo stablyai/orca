@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   GitHubPRMergeabilityRecheck,
   MERGEABILITY_RECHECK_IDLE_ENTRIES,
-  MERGEABILITY_RECHECK_MAX_MISSES,
   withGitHubPRMergeability,
   type GitHubPRMergeabilityRead
 } from './pull-request-mergeability-recheck'
@@ -135,16 +134,18 @@ it("never resolves from an empty reply or another head's answer, and reads nothi
   expect(recheck.resolved(KEY, { headSha: 'h1' })).toMatchObject({ mergeable: 'MERGEABLE' })
 })
 
-it('retries a refused read without spending an attempt, a bounded number of times', async () => {
+it('keeps retrying refused reads with backoff until the host admits one, without spending attempts', async () => {
   const recheck = new GitHubPRMergeabilityRecheck()
-  const refused = surface(true, [null, null, { mergeable: 'MERGEABLE' }])
+  // A busy host budget refuses for several minutes, then admits the read.
+  const refused = surface(true, [...Array<null>(6).fill(null), { mergeable: 'MERGEABLE' }])
   recheck.subscribe(KEY, refused)
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(recheck.resolved(KEY)).toBeNull()
+  // At 2.5s, then 10s, 20s, 40s and 80s apart; the next waits 160s, then the 5-minute cap.
+  expect(refused.read).toHaveBeenCalledTimes(5)
+  await vi.advanceTimersByTimeAsync(5.5 * 60_000)
+  expect(refused.read).toHaveBeenCalledTimes(7)
   expect(recheck.resolved(KEY)).toMatchObject({ mergeable: 'MERGEABLE' })
-  const never = surface(true, Array<null>(20).fill(null))
-  recheck.subscribe(`${KEY}/x`, never)
-  await vi.advanceTimersByTimeAsync(600_000)
-  expect(never.read).toHaveBeenCalledTimes(MERGEABILITY_RECHECK_MAX_MISSES)
 })
 
 it('keeps a bounded number of closed PRs', () => {

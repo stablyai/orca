@@ -27,8 +27,12 @@ export type GitHubPRMergeabilitySurface = {
 
 /** GitHub starts computing on the first read, so the first re-read usually resolves; later ones back off. */
 export const MERGEABILITY_RECHECK_DELAYS_MS = [2_500, 5_000, 10_000] as const
-/** Reads that came back with nothing (refused by the host's budget or failed) retry this often at most. */
-export const MERGEABILITY_RECHECK_MAX_MISSES = 3
+/**
+ * Reads that came back with nothing (refused by the host's budget or failed) spend no attempt and
+ * retry while a surface still shows the PR, backing off from the last step to this, about the
+ * host's background budget window, so a busy budget delays the answer instead of ending it.
+ */
+export const MERGEABILITY_RECHECK_MISS_MAX_DELAY_MS = 5 * 60_000
 /** PRs no surface shows any more keep their attempts and answer, newest first, up to this many. */
 export const MERGEABILITY_RECHECK_IDLE_ENTRIES = 64
 /** A kept answer older than this is read again when a surface next shows the PR still computing. */
@@ -210,15 +214,14 @@ export class GitHubPRMergeabilityRecheck {
       entry.reading ||
       entry.resolved ||
       entry.attempts >= MERGEABILITY_RECHECK_DELAYS_MS.length ||
-      entry.misses >= MERGEABILITY_RECHECK_MAX_MISSES ||
       !Array.from(entry.surfaces).some((surface) => surface.canRead?.() !== false)
     ) {
       return
     }
-    // A miss waits the longest step so a spent budget is not asked again at once.
+    const lastStep = MERGEABILITY_RECHECK_DELAYS_MS.at(-1) ?? 0
     const delay =
       entry.misses > 0
-        ? MERGEABILITY_RECHECK_DELAYS_MS.at(-1)
+        ? Math.min(lastStep * 2 ** (entry.misses - 1), MERGEABILITY_RECHECK_MISS_MAX_DELAY_MS)
         : MERGEABILITY_RECHECK_DELAYS_MS[entry.attempts]
     entry.timer = setTimeout(() => {
       entry.timer = null
