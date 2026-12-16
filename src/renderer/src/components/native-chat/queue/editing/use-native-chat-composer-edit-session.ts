@@ -185,9 +185,14 @@ export function useNativeChatComposerEditSession({
 
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
-    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) =>
-      structuredTransport ? sendStructured(`/${command.name}`) : dispatchPtyPickerCommand(command),
-    [structuredTransport, sendStructured, dispatchPtyPickerCommand]
+    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) => {
+      if (!structuredTransport) {
+        dispatchPtyPickerCommand(command)
+      } else if (!holdSendForMode?.()) {
+        sendStructured(`/${command.name}`)
+      }
+    },
+    [holdSendForMode, structuredTransport, sendStructured, dispatchPtyPickerCommand]
   )
   const fieldOverrides = editSession
     ? {
