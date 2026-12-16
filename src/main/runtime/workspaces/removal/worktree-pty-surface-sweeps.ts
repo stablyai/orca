@@ -60,7 +60,11 @@ export async function sweepProviderByPrefix(
     ownedSessions,
     WORKTREE_TEARDOWN_CONCURRENCY,
     async (session) => {
-      // stopPty records a session reached too late as a failed stop, so removal refuses it.
+      if (Date.now() >= deadline) {
+        // Record queued sessions as unstopped so strict removal refuses to prune them.
+        await stopPty(session.id, async () => false)
+        return 0
+      }
       const stopResult = await stopPty(session.id, async () => {
         if (Date.now() >= deadline) {
           return false
@@ -105,6 +109,8 @@ export async function sweepRegistryForWorktree(
     WORKTREE_TEARDOWN_CONCURRENCY,
     async (entry) => {
       if (Date.now() >= deadline) {
+        // Record the skipped session as unstopped so the strict verdict still checks it.
+        await stopPty(entry.ptyId, async () => false)
         return 0
       }
       const stopResult = await stopPty(entry.ptyId, async () => {
