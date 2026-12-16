@@ -9,8 +9,7 @@ import { Button } from '@/components/ui/button'
 import { NativeChatWorkingStatus } from '../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../native-chat/viewport/virtualization/NativeChatTranscriptItems'
-import { createStructuredQuestionProjection } from '../../../../shared/native-chat/transcript/messages/structured-agent-question-projection'
-import { projectStructuredOrcaCardItem } from '../../../../shared/structured-automation-saved-projection'
+import { desktopStructuredTranscript } from '../native-chat/conversation/projection/structured-agent-session-message-projection'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../native-chat/subagents/use-native-chat-subagent-scope'
@@ -51,7 +50,6 @@ import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-gr
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
-const botTranscript = createStructuredQuestionProjection(projectStructuredOrcaCardItem)
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -194,7 +192,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             },
     [lifecycle, savedStatus, settledLifecycle]
   )
-  const projection = useMemo(() => botTranscript.transcript(items), [items])
+  const projection = useMemo(() => desktopStructuredTranscript.transcript(items), [items])
   const project = useMemo(() => createNativeChatMessageListProjection(), [])
   const projected = useMemo(
     () => project(projection.messages, { items, submissions }),

@@ -58,8 +58,6 @@ export const NATIVE_CHAT_SOURCE_PRIORITY: Record<NativeChatSource, number> = {
 export const NATIVE_CHAT_ROLES = ['user', 'assistant', 'tool', 'reasoning', 'system'] as const
 export type NativeChatRole = (typeof NATIVE_CHAT_ROLES)[number]
 
-export type NativeChatDisplayTextBlock = NativeChatTextBlock & { restartFailureId?: string }
-
 export type NativeChatTextBlock = {
   type: 'text'
   text: string
@@ -254,7 +252,6 @@ export type NativeChatBlock =
 
 /** Structured rows preserve journal producer linkage; terminal-backed rows omit it. */
 export type NativeChatMessage = NativeChatJournalRowFields & {
-  restartArtifact?: 'instruction' | 'note' | 'startFailure'
   /** Client projection: this answer preceded a goal check grouped into its goal row. */
   goalCheckAnswer?: true
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
@@ -306,6 +303,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
    *  owner's card answer: nothing, since the card shows its receipt. On Orca's turn handing the bot a
    *  workspace: a divider, and the owner's goal as their words. */
   orcaNotice?: 'bot-created' | 'card-answer' | 'took-over'
+  restartContinuation?: true
   /** Beside `took-over`: what its divider and goal show. */
   tookOver?: TookOverNotice
   /** On a bot automation run's message: the run, drawn as the automation's row, never the person's. */
@@ -363,8 +361,9 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
 
 /** Split reasoning and its answer share the provider's row identity. */
 export function nativeChatSemanticRowId(message: NativeChatMessage): string {
-  const { role, id } = message
-  return role === 'reasoning' && id.endsWith(':reasoning') ? id.slice(0, -':reasoning'.length) : id
+  return message.role === 'reasoning' && message.id.endsWith(':reasoning')
+    ? message.id.slice(0, -':reasoning'.length)
+    : message.id
 }
 
 /** New hosts expose the cursor; older messages retain their reasoning/answer id convention. */

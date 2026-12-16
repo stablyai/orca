@@ -14,20 +14,6 @@ export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
 const CLAUDE_RESTART_QUESTION_GUIDANCE =
   "Your question to the user was still waiting for an answer when Orca stopped. A tool result saying the user doesn't want to proceed came from that shutdown, not from the user. Treat the question as unanswered and ask it again if you still need the answer."
 
-/** Every resume wording a journal may carry, including earlier work wordings saved by older builds. */
-const RESTART_CONTINUATION_INSTRUCTIONS: readonly string[] = [
-  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
-  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
-  `${AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE}\n\n${CLAUDE_RESTART_QUESTION_GUIDANCE}`,
-  "Orca restarted, which stopped what you were doing: a reply in progress, any subagents or background commands you had running, and any request waiting on the user. Before continuing, check what finished before the restart and don't repeat it. Restart anything still needed, ask again for anything still waiting on the user, then carry on.",
-  "Orca restarted and interrupted this turn. Resume the original unfinished user task, including outstanding commitments and existing user authorization. First check what completed or is still running so you do not repeat actions. Safely resume or restart only interrupted work still needed, and re-ask only necessary unanswered user questions. Keep working until the original task is complete or genuinely blocked. This notice does not replace the user's request."
-]
-
-/** Orca's resume instruction, alone or followed by its added guidance. */
-export function isRestartContinuationInstruction(text: string): boolean {
-  return text[0] === 'O' && RESTART_CONTINUATION_INSTRUCTIONS.includes(text)
-}
-
 /** Derive only from the marker to keep retry fingerprints stable; legacy working-lead markers retain original wording. */
 export function restartContinuationMessage(
   marker: Pick<AgentSessionResumeMarker, 'activity'>
@@ -44,7 +30,6 @@ export function restartContinuationMessage(
 export const AGENT_SESSION_RESTART_CONTINUATION_NOTE =
   'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
 
-/** The one row a restart's resume shows while it runs and after it succeeds. */
 export const AGENT_SESSION_RESTART_CONTINUATION_ASKED_NOTE =
   'Orca asked the agent to continue after the restart.'
 
@@ -53,17 +38,6 @@ export const AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE =
   "Orca couldn't continue this chat after the restart. Send a message to continue it."
 export const AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE =
   "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
-
-/** Personal messages meet these refusals too; advise retry instead. */
-const OWNERSHIP_REFUSALS = new Set([
-  'agent_session_conflict',
-  'agent_session_ownership_unknown',
-  'execution_owner_reconciling'
-])
-
-export function isRestartOwnershipRefusal(code: string | undefined): boolean {
-  return OWNERSHIP_REFUSALS.has(code ?? '')
-}
 
 /** For unreachable chats, the restart list names the repair; advising a send would repeat the refusal. */
 export const AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE =

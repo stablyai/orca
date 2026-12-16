@@ -7,10 +7,10 @@ import {
   projectStructuredAgentSessionMessages as projectMessages
 } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { createStructuredAgentSessionMessageProjection } from '../../../../../../shared/agent-session/view/structured-agent-session-message-stream'
-import { createNativeChatDisplayProjection } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-question-projection'
+import { createStructuredQuestionProjection } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { projectStructuredOrcaCardItem } from '../../../../../../shared/structured-automation-saved-projection'
 
-export const desktopStructuredTranscript = createNativeChatDisplayProjection(
+export const desktopStructuredTranscript = createStructuredQuestionProjection(
   projectStructuredOrcaCardItem
 )
 
@@ -20,19 +20,10 @@ export function projectStructuredAgentSessionMessages(
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   submissions: readonly AgentJournalSubmission[]
 ) {
-  return projectMessages(
-    items,
-    optimistic,
-    submissions,
-    desktopStructuredTranscript.messages,
-    desktopStructuredTranscript.messageFor
-  )
+  return projectMessages(items, optimistic, submissions, desktopStructuredTranscript.messages)
 }
 
 /** One mounted chat's messages across journal commits. */
 export function createDesktopStructuredAgentSessionMessageProjection() {
-  return createStructuredAgentSessionMessageProjection(
-    desktopStructuredTranscript.messages,
-    desktopStructuredTranscript.messageFor
-  )
+  return createStructuredAgentSessionMessageProjection(desktopStructuredTranscript.messages)
 }

@@ -21,7 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { NativeChatDisplayTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeLook,
@@ -50,8 +50,6 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
-import { agentSessionRestartFailureDetail } from './agent-session-restart-note-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
@@ -80,7 +78,7 @@ export function NativeChatNoticeRow({
   hostAgentName,
   suppressUsageLimitRow = true
 }: {
-  block: NativeChatDisplayTextBlock
+  block: NativeChatTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
   messageId?: string
   timestamp?: number | null
@@ -255,33 +253,24 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  const text =
-    block.restartFailureId && failure?.kind === 'notSignedIn'
-      ? t(
-          'components.native-chat.notices.restartContinueSignIn',
-          "Orca couldn't continue this chat after the restart. Sign in to {{agent}}, then send a message to continue.",
-          {
-            agent: agentName || sayAgentSessionFailureTranslated('theAgent')
-          }
-        )
-      : named
-        ? nativeChatOrcaStopRowText(
-            orcaStop.cause,
-            machine,
-            { continueAvailable, remoteHost },
-            sayNativeChatOrcaStopTranslated
-          )
-        : (hostCopyStatusRowText(block, t) ??
-          nativeChatFailureNoticeText({
-            text: block.text,
-            failure,
-            agentName,
-            hostAgentName,
-            hostLabel,
-            remoteHost,
-            wslDistro,
-            t
-          }))
+  const text = named
+    ? nativeChatOrcaStopRowText(
+        orcaStop.cause,
+        machine,
+        { continueAvailable, remoteHost },
+        sayNativeChatOrcaStopTranslated
+      )
+    : (hostCopyStatusRowText(block, t) ??
+      nativeChatFailureNoticeText({
+        text: block.text,
+        failure,
+        agentName,
+        hostAgentName,
+        hostLabel,
+        remoteHost,
+        wslDistro,
+        t
+      }))
   const failureDetail = agentSessionFailureDetailText(failure)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
@@ -296,12 +285,7 @@ export function NativeChatNoticeRow({
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
-  const shownDetail = agentSessionRestartFailureDetail(
-    block.text,
-    failure,
-    detail && nativeChatHostDetailText(detail, t),
-    agentName
-  )
+  const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
   const Icon =
     tone === 'warning'
@@ -312,14 +296,14 @@ export function NativeChatNoticeRow({
           ? Info
           : null
   const details =
-    block.providerFrame || shownDetail ? (
+    block.providerFrame || detail ? (
       <Details.ProviderFrameRow
         block={block}
         detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
       />
     ) : null
-  const row = (resolved: boolean, action?: React.ReactNode): React.JSX.Element => (
+  const row = (resolved: boolean): React.JSX.Element => (
     <div
       // A usage-limit notice copies its error through the transcript's Copy message.
       data-native-chat-message-id={
@@ -333,42 +317,17 @@ export function NativeChatNoticeRow({
     >
       <div className="flex items-start gap-2">
         {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
-          {resolved && block.restartFailureId
-            ? t(
-                'components.native-chat.notices.restartContinueResolved',
-                "Orca couldn't continue this chat after the restart."
-              )
-            : text}
-        </p>
+        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
         ) : null}
       </div>
-      {action !== undefined ? (
-        action
-      ) : (
-        <NativeChatSetupButton
-          failureKind={block.failure?.kind}
-          rowId={block.restartFailureId ?? messageId}
-        />
-      )}
+      <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
-      {resolved && block.restartFailureId ? null : details}
+      {details}
     </div>
   )
   if (!named && failure?.kind === 'notSignedIn') {
-    if (block.restartFailureId) {
-      return (
-        <NativeChatTranscriptSignInNotice
-          restart
-          agentName={agentName}
-          account={failure.account}
-          rowId={block.restartFailureId}
-          fallback={row}
-        />
-      )
-    }
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
@@ -399,7 +358,7 @@ export function NativeChatNoticeRow({
   }
   // Only setup failures read the setup context, so other rows skip its changes.
   return isNativeChatSetupFailureKind(block.failure?.kind) ? (
-    <NativeChatSetupFailureRow rowId={block.restartFailureId ?? messageId} row={row} />
+    <NativeChatSetupFailureRow rowId={messageId} row={row} />
   ) : (
     row(false)
   )

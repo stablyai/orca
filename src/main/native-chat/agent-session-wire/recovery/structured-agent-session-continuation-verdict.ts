@@ -10,8 +10,7 @@ import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
-  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE,
-  isRestartOwnershipRefusal
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type {
@@ -21,6 +20,13 @@ import type {
 } from './structured-agent-session-restart-continuation'
 
 export const RESTART_CONTINUATION_UNANSWERED = 'agent_session_restart_continuation_unanswered'
+
+/** Personal messages meet these refusals too; advise retry instead. */
+const OWNERSHIP_REFUSALS = new Set([
+  'agent_session_conflict',
+  'agent_session_ownership_unknown',
+  'execution_owner_reconciling'
+])
 
 export type ContinuationSubmission = {
   dispatchState?: string
@@ -278,7 +284,7 @@ export async function noteContinuationOutcome(
       sessionId,
       result.outcome !== 'refused'
         ? 'unconfirmed'
-        : isRestartOwnershipRefusal(result.reason)
+        : OWNERSHIP_REFUSALS.has(result.reason ?? '')
           ? 'not-connected'
           : 'refused'
     )

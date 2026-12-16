@@ -10,7 +10,7 @@ import { createStructuredAgentSessionMessageProjection } from '../../../../../..
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { withNativeChatCutTurnNotices } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { omitNativeChatThreadGoalRows } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
-import { createNativeChatDisplayProjection } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
+import { createStructuredQuestionProjection } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { projectStructuredAgentStartItem } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import {
   projectAutomationRunNotStartedItem,
@@ -18,7 +18,7 @@ import {
   projectBotItemNoteItem
 } from '../../../../../../src/shared/structured-automation-saved-projection'
 
-const mobileStructuredTranscript = createNativeChatDisplayProjection(
+const mobileStructuredTranscript = createStructuredQuestionProjection(
   (item) =>
     projectAutomationRunNotStartedItem(item) ??
     projectAutomationSavedItem(item) ??
@@ -72,11 +72,7 @@ export function useMobileStructuredTranscript(
     [agent, floor, state.items]
   )
   const projectMessages = useMemo(
-    () =>
-      createStructuredAgentSessionMessageProjection(
-        mobileStructuredTranscript.messages,
-        mobileStructuredTranscript.messageFor
-      ),
+    () => createStructuredAgentSessionMessageProjection(mobileStructuredTranscript.messages),
     []
   )
   const questionTranscript = useMemo(() => mobileStructuredTranscript.stream(), [])

@@ -137,7 +137,7 @@ export async function isIndependentTargetlessTurn(
     return false
   }
   if (submission.origin === 'host' && submission.source === undefined) {
-    return body.origin !== undefined
+    return body.origin !== undefined && body.origin !== 'restart-continuation'
   }
   return true
 }

@@ -17,8 +17,9 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import type * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
 import {
   MobileNativeChatForkedFromContext,
@@ -40,7 +41,7 @@ import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-s
 import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { noticeDetailText, noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
+import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -54,7 +55,6 @@ import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatu
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
-import { sheetSecondaryButtonStylesSheet } from '../../../../components/sheets/SheetSecondaryButton'
 import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 
@@ -70,7 +70,7 @@ export function MobileNativeChatNoticeRow({
   cardId,
   timestamp
 }: {
-  blocks: readonly Chat.NativeChatBlock[]
+  blocks: readonly NativeChatBlock[]
   fontScale: number
   onLongPress?: () => void
   /** The row's message id, for a bot card's fold and answer. */
@@ -81,15 +81,14 @@ export function MobileNativeChatNoticeRow({
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
-  const secondary = useThemedStyles(sheetSecondaryButtonStylesSheet)
-  const primary = useThemedStyles(sheetPrimaryButtonStylesSheet)
+  const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
   const copy = nativeChatNoticeCopy(t)
   const names = useContext(MobileNativeChatNoticeContext)
   const openForkSource = useContext(MobileNativeChatForkedFromContext)
-  const notice: Chat.NativeChatDisplayTextBlock | undefined = nativeChatNoticeBlock(blocks)
+  const notice = nativeChatNoticeBlock(blocks)
   const quiet = { fontScale, onLongPress, disclosureKey: cardId && `notice:${cardId}` }
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return (
@@ -128,11 +127,16 @@ export function MobileNativeChatNoticeRow({
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const failureDetail = noticeDetailText(notice, agentSessionFailureDetailText(failure), names, t)
-  const { signIn, shownText, detail, signedIn, resolved } = nativeChatNoticeSignIn({
-    failure,
+  const failureDetail = agentSessionFailureDetailText(failure)
+  // A setup failure a later successful turn resolved reads as history: muted, with no action.
+  const resolved =
+    isAgentSessionSetupFailureKind(failure?.kind) &&
+    cardId !== undefined &&
+    names.unresolvedFailureRows !== undefined &&
+    !names.unresolvedFailureRows.has(cardId)
+  const { signIn, shownText, detail, signedIn } = nativeChatNoticeSignIn({
+    failure: failure?.kind === 'notSignedIn' && !resolved ? failure : null,
     rowId: cardId,
-    restartFailureId: notice.restartFailureId,
     names,
     lineText,
     failureDetail,
@@ -347,13 +351,12 @@ export function MobileNativeChatNoticeRow({
               accessibilityHint={signIn.hint}
               onPress={signIn.onPress}
               style={({ pressed }) => [
-                primary.button,
-                notice.restartFailureId && secondary.button,
+                sheetPrimaryButtonStyles.button,
                 styles.action,
-                pressed && primary.pressed
+                pressed && sheetPrimaryButtonStyles.pressed
               ]}
             >
-              <Text style={notice.restartFailureId ? secondary.label : primary.label}>
+              <Text style={sheetPrimaryButtonStyles.label}>
                 {t('chat.notice.signIn', 'Sign in')}
               </Text>
             </Pressable>

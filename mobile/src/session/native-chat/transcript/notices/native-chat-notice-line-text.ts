@@ -1,13 +1,10 @@
 import {
   isTextBlock,
   type NativeChatBlock,
-  type NativeChatDisplayTextBlock,
   type NativeChatTextBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
-import { quotedProviderDetail } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
-import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { botCodedText } from '../../../../../../src/shared/bots/bot-failure-copy'
 import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/bot-look-around-off-note'
@@ -35,7 +32,7 @@ export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate
 
 // The phone always reads its Orca host as remote.
 export function noticeLineText(
-  notice: NativeChatDisplayTextBlock,
+  notice: NativeChatTextBlock,
   names: MobileNativeChatNoticeView,
   t: Translate
 ): string {
@@ -78,15 +75,6 @@ export function noticeLineText(
     })
   }
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  if (notice.restartFailureId && failure?.kind === 'notSignedIn') {
-    return t(
-      'chat.restartNote.signIn',
-      "Orca couldn't continue this chat after the restart. Sign in to {{agent}}, then send a message to continue.",
-      {
-        agent: names.agentName || t('session.nativeChatRenderData.defaultAgentLabel', 'the agent')
-      }
-    )
-  }
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }
@@ -117,26 +105,4 @@ export function noticeLineText(
   return failure && surface
     ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
-}
-
-/** A restart row's Details lead with the failed start's cause; other notices keep the raw detail. */
-export function noticeDetailText(
-  notice: NativeChatTextBlock,
-  detail: string | undefined,
-  names: MobileNativeChatNoticeView,
-  t: Translate
-): string | undefined {
-  const failure = readWholeAgentSessionFailureFact(notice.failure)
-  if (!failure || nativeChatRestartNoteText(notice.text, t) === undefined) {
-    return detail
-  }
-  const cause = agentSessionFailureSentence(
-    failure,
-    'row',
-    { agentName: names.agentName, retryControl: true },
-    mobileAgentSessionFailureSay(t)
-  )
-  const shown = detail && nativeChatHostDetailText(detail, t)
-  // A cause that quotes the provider's words already says them.
-  return shown && !cause.includes(quotedProviderDetail(shown)) ? `${cause}\n\n${shown}` : cause
 }
