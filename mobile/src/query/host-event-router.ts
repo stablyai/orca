@@ -36,27 +36,19 @@ function afterReadsOf(queryClient: QueryClient): Map<string, AfterRead> {
     const after = pending.get(query.queryHash)
     if (type === 'updated' && after && query.state.fetchStatus === 'idle') {
       pending.delete(query.queryHash)
-      if (after === 'refetch' && query.isActive()) {
+      if (after === 'refetch' && query.isActive() && focusManager.isFocused()) {
         refetchHostQueryAfterInFlight(queryClient, query)
       } else {
-        void markStale(queryClient, query)
+        query.invalidate()
       }
     }
   })
   return pending
 }
 
-function markStale(queryClient: QueryClient, query: Query): Promise<void> {
-  return queryClient.invalidateQueries({
-    queryKey: query.queryKey,
-    exact: true,
-    refetchType: 'none'
-  })
-}
-
 // A read already out may predate the change, and its answer would clear the mark; mark again once it lands.
 function markStaleAfterInFlight(queryClient: QueryClient, query: Query): void {
-  void markStale(queryClient, query)
+  query.invalidate()
   const pending = afterReadsOf(queryClient)
   if (query.state.fetchStatus === 'fetching' && !pending.has(query.queryHash)) {
     pending.set(query.queryHash, 'stale')
@@ -72,10 +64,9 @@ export function refetchHostQueryAfterInFlight(queryClient: QueryClient, query: Q
     afterReadsOf(queryClient).set(query.queryHash, 'refetch')
     return
   }
-  void queryClient.refetchQueries(
-    { queryKey: query.queryKey, exact: true, type: 'active' },
-    { cancelRefetch: false }
-  )
+  if (query.isActive() && !query.isStatic()) {
+    void query.fetch().catch(() => {})
+  }
 }
 
 type RouterHandle = {
@@ -151,16 +142,15 @@ function startHostEventRouter(
         }
         continue
       }
-      if (
-        query.state.dataUpdatedAt >= readSince ||
-        signalOf(query)?.catchUp?.(query.queryKey, same) === false
-      ) {
+      if (query.state.dataUpdatedAt >= readSince) {
         continue
       }
+      if (signalOf(query)?.catchUp?.(query.queryKey, same) === false) {
+        continue
+      }
+      query.invalidate()
       if (readsNow(query)) {
-        void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true })
-      } else {
-        void markStale(queryClient, query)
+        refetchHostQueryAfterInFlight(queryClient, query)
       }
     }
   }

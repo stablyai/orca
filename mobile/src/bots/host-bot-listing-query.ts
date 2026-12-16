@@ -1,18 +1,12 @@
 import * as Query from '@tanstack/react-query'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+import * as Host from '../../../src/shared/execution-host/execution-host'
 import { refetchHostQueryAfterInFlight } from '../query/host-event-router'
 import { defineHostQuery, hostObserverOptions } from '../query/host-query'
 import type { HostQueryKey, HostQueryParams } from '../query/host-query-key'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import {
-  botsChangeScopeOf,
-  HOST_REFRESH_FALLBACK_MS
-} from '../worktree/execution-hosts/host-worktree-refresh'
+import * as refresh from '../worktree/execution-hosts/host-worktree-refresh'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { botRelayFeeds, relayInstall } from './host-bots-read'
 import { mergeHostBotListing, type HostBotListing } from './host-bot-listing'
@@ -33,10 +27,10 @@ const listingQuery = defineHostQuery<HostQueryParams, Answer>({
   signal: {
     events: ['botsChanged'],
     matches(event, target, key) {
-      if (!key || target.exec !== LOCAL_EXECUTION_HOST_ID) {
+      if (!key || target.exec !== Host.LOCAL_EXECUTION_HOST_ID) {
         return false
       }
-      const scope = botsChangeScopeOf(event)
+      const scope = refresh.botsChangeScopeOf(event)
       const owed = pending.get(key) ?? reads.NO_FACTS
       pending.set(key, {
         threads: owed.threads || scope === 'host-threads',
@@ -53,15 +47,12 @@ const listingQuery = defineHostQuery<HostQueryParams, Answer>({
   }
 })
 
-export function refreshBotListing(cache: Query.QueryClient, hostId: string, exec: ExecutionHostId) {
-  for (const query of cache
-    .getQueryCache()
-    .findAll({ queryKey: ['orca', hostId, listingQuery.family, { exec }] })) {
+export function refreshBotListing(qc: Query.QueryClient, id: string, exec: Host.ExecutionHostId) {
+  const queryKey = ['orca', id, listingQuery.family, { exec }]
+  for (const query of qc.getQueryCache().findAll({ queryKey })) {
     pending.set(query.queryKey, reads.ALL_FACTS)
     query.invalidate()
-    if (query.isActive() || query.state.fetchStatus === 'fetching') {
-      refetchHostQueryAfterInFlight(cache, query)
-    }
+    refetchHostQueryAfterInFlight(qc, query)
   }
 }
 
@@ -118,7 +109,7 @@ export function listingOptions(
           throw new ReadCrossedReconnectError()
         }
       }
-      const server = exec !== LOCAL_EXECUTION_HOST_ID
+      const server = exec !== Host.LOCAL_EXECUTION_HOST_ID
       const reply = await reads.readHostBotListing(target, server, facts, assertCurrent)
       assertCurrent()
       if (!reply || reply.kind === 'read-failed') {
@@ -137,17 +128,14 @@ export function deadlineFor(key: Query.QueryKey, result: Query.UseQueryResult<An
   const { data, error, dataUpdatedAt, errorUpdatedAt, fetchStatus } = result
   const count = data?.listing.kind === 'listed' ? data.listing.needsYouChangeInMs : undefined
   const countsAt = count === undefined ? Infinity : Math.max(count, 0) + 1000
-  const groupsAt = data?.missingGroups ? HOST_REFRESH_FALLBACK_MS : Infinity
+  const groupsAt = data?.missingGroups ? refresh.HOST_REFRESH_FALLBACK_MS : Infinity
   const failures = result.errorUpdateCount - (data?.errors ?? 0)
   const scheduled = Math.min(countsAt, groupsAt)
-  if (
-    fetchStatus !== 'idle' ||
-    (!error && (!data || scheduled === Infinity)) ||
-    failures > MAX_RETRIES
-  ) {
+  const noDeadline = !error && (!data || scheduled === Infinity)
+  if (fetchStatus !== 'idle' || noDeadline || failures > MAX_RETRIES) {
     return null
   }
-  const delay = error ? HOST_REFRESH_FALLBACK_MS * 2 ** (failures - 1) : scheduled
+  const delay = error ? refresh.HOST_REFRESH_FALLBACK_MS * 2 ** (failures - 1) : scheduled
   const stamp = error ? errorUpdatedAt : dataUpdatedAt
   const due = stamp + Math.min(delay, 2 ** 31 - 1)
   return { hash: Query.hashKey(key), due, stamp, countsOnly: !error && countsAt < groupsAt }

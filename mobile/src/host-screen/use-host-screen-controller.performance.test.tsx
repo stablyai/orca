@@ -364,7 +364,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       let generation = 1
       client.getLastConnectedAt = () => generation
       const gate = () => Promise.withResolvers<void>()
-      const [rows, bots, discovery] = [gate(), gate(), gate()]
+      const [rows, bots, discovery, old] = [gate(), gate(), gate(), gate()]
       const first = relays[0]!
       const core = `bots.list worktree.lineageList bots.upNext.unseen
         folderWorkspace.list bots.chats.own bots.groups.list`.split(/\s+/)
@@ -375,7 +375,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       const send = client.sendRequest
       let fail = ''
       const hostId = relays[4]!
-      const groups = [{ id: 'saved', name: 'Saved' }]
+      const groups = answered === 3 ? [{ id: 'saved', name: 'Saved' }] : []
       const saved = { kind: 'listed', hostId, installationId: hostId, bots: [], groups }
       disk = answered === 3 ? [saved] : []
       let missingGroups = answered === 3 ? hostId : ''
@@ -402,15 +402,14 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
         if (method === 'worktree.ps') {
           await rows.promise
         }
-        if (['bots.groups.list', 'bots.chats.own'].includes(method) && exec === missingGroups) {
+        const partial =
+          exec === missingGroups && ['bots.groups.list', 'bots.chats.own'].includes(method)
+        if (partial || (method === 'bots.list' && exec === fail)) {
           throw new Error('unavailable')
         }
         if (method === 'bots.list') {
           if (hosts.indexOf(exec) >= answered) {
             await hold.promise
-          }
-          if (exec === fail) {
-            throw new Error('offline')
           }
           return rpcSuccess('bots', {
             botsEnabled: true,
@@ -473,9 +472,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       } else {
         await tick(bots.resolve)
       }
-      if (answered === 3) {
-        expect(screen!.bots.find((l) => l.hostId === hostId)).toMatchObject({ groups })
-      }
+      expect(screen!.bots.find((l) => l.hostId === hostId)).toMatchObject({ groups })
       order = relays.toReversed()
       const relayChanged = () => tick(() => emit('relayHostsChanged'))
       await relayChanged()
@@ -512,13 +509,13 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       expectFirst(1)
       await pull()
       expectFirst(1)
-      const exhaust = async () => {
+      const exhaust = async (expected: number) => {
         for (const ms of [3000, 6000, 12000, 24000, 48000, 96000]) {
           await advance(ms)
         }
+        expectFirst(expected)
       }
-      await exhaust()
-      expectFirst(5)
+      await exhaust(5)
       fail = ''
       await pull()
       expectFirst(1)
@@ -545,8 +542,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       expectFirst(2)
       fail = first
       await advance(5000)
-      await exhaust()
-      expectFirst(6)
+      await exhaust(6)
       expect(server()).toMatchObject({ kind: 'listed', groups: [], ownChats: {} })
       fail = ''
       expires = 0
@@ -563,13 +559,11 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       expect(takeStarts().sort()).toEqual([...hosts].sort())
       expect(server()).toMatchObject({ groups: [], ownChats: {} })
       fail = first
-      await exhaust()
-      expectFirst(6)
-      hold = gate()
+      await exhaust(6)
+      hold = old
       const stale = detailRead()
       await advance(10)
       generation++
-      const old = hold
       hold = bots
       const current = detailRead()
       await advance(10)
