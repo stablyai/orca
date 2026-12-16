@@ -75,16 +75,17 @@ export function encodeLiteralEntitiesOutsideCode(value: string): string {
     : encodeLiteralEntities(value)
 }
 
-/** Outside code spans, spell out brackets that would end or nest a link label on the next read. */
+const bracketReference = (bracket: string) => `&#${bracket.charCodeAt(0)};`
+
+/** Outside code spans, spells out the brackets that would end or nest a link label on the next read. */
 export function encodeLinkLabelText(value: string): string {
-  const encode = (plain: string) =>
-    encodeLiteralEntities(plain).replace(/[[\]]/g, (char) => (char === '[' ? '&#91;' : '&#93;'))
+  const encode = (plain: string) => encodeLiteralEntities(plain).replace(/[[\]]/g, bracketReference)
   return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
 }
 
-/** An image alt ends at its first closing bracket, so that bracket is kept as a reference. */
-export function encodeImageAltText(value: string): string {
-  return encodeLiteralEntities(value).replace(/\]/g, '&#93;')
+/** An image alt ends at its first `]`, so that is kept as a reference; inside a link label a `[` can end it too. */
+export function encodeImageAltText(value: string, openingToo: boolean): string {
+  return encodeLiteralEntities(value).replace(openingToo ? /[[\]]/g : /\]/g, bracketReference)
 }
 
 export function escapeLiteralHtml(value: string): string {
