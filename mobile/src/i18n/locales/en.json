@@ -4021,6 +4021,7 @@
       "queueChangedMove": "This queue changed. Try moving the message again.",
       "reconnectToEdit": "Reconnect to edit.",
       "couldNotSend": "Couldn't send",
+      "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
       "sendFailedWaitForAgent": "Couldn't send — tap Send to retry once the agent finishes",
       "stoppedBeforeSent": "Stopped before it was sent"
     },

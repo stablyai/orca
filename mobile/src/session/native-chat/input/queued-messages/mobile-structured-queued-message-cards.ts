@@ -30,7 +30,8 @@ function queuedMessageCardCaption(
   agentName: string | undefined,
   statedFailures: readonly AgentSessionFailureFact[],
   t: Translate,
-  hostUpdate: string | undefined
+  hostUpdate: string | undefined,
+  agentWorking: boolean
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -49,7 +50,12 @@ function queuedMessageCardCaption(
       }
       // A run has no send button of its own, so its caption names none.
       if (card.automationRun) {
-        return t('chat.queuedMessages.couldNotSend', "Couldn't send")
+        return agentWorking
+          ? t(
+              'chat.queuedMessages.couldNotSendRetryAfterTurn',
+              "Couldn't send · retry after this turn"
+            )
+          : t('chat.queuedMessages.couldNotSend', "Couldn't send")
       }
       return card.waitsForAgent
         ? t(
@@ -99,7 +105,8 @@ export function mobileQueuedMessageCards(
       facts.agentName,
       facts.statedFailures ?? [],
       t,
-      facts.hostUpdate
+      facts.hostUpdate,
+      facts.agentWorking === true
     )
   }))
 }
