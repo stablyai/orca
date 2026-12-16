@@ -24176,8 +24176,6 @@
         "openRun": "Çalıştırmayı aç",
         "notRead": "{{name}} bunu henüz okumadı. Sonraki mesajınızla birlikte gönderilecek.",
         "read": "{{name}} bunu sonraki mesajınızla birlikte okudu.",
-        "sentWithOne": "1 otomasyon sonucuyla birlikte gönderildi",
-        "sentWithMany": "{{count}} otomasyon sonucuyla birlikte gönderildi",
         "cleared": "Sohbet temizlenmeden önce ulaştı. {{name}} bunu görmeyecek."
       },
       "githubPeek": {
