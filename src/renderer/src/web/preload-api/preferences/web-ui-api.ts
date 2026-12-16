@@ -66,10 +66,11 @@ export function createWebUiApi(): WebUiApi {
     }
   }
   let zoomLevel = readLocalWebUIState().uiZoomLevel
-  const persistLocalUpdates = (updates: UIUpdates): void => {
+  const persistLocalUpdates = (updates: UIUpdates) => {
     const next = mergeWebUIState(readLocalWebUIState(), updates)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
+    return next
   }
   const persistHostState = (hostUI: PairedUiState) => {
     const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
@@ -111,7 +112,7 @@ export function createWebUiApi(): WebUiApi {
     },
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
-      persistLocalUpdates(updates)
+      const next = persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
       const { environmentId, hostUpdates } = prepareHostUpdates(updates)
       try {
@@ -120,6 +121,11 @@ export function createWebUiApi(): WebUiApi {
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
+      if (updates.botSidebarFolders === undefined) {
+        return
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ui.set stays Promise<void> for every other writer; this reply is the layout main or browser storage kept.
+      return { botSidebarFolders: next.botSidebarFolders } as unknown as void
     },
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
     setWithAck: async (updates) => {

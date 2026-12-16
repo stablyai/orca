@@ -49,7 +49,9 @@ export function useBotsSidebarReveal(
   listShown: boolean,
   entries: readonly BotsRevealEntry[],
   /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
-  beforeReveal: () => void
+  beforeReveal: () => void,
+  /** False when this sidebar lists bots flat, so Reveal current must not open a shared folder. */
+  rendersFolders = true
 ): BotsRevealContextValue {
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
   const live = useRef<LiveRequest | null>(null)
@@ -57,9 +59,11 @@ export function useBotsSidebarReveal(
   const nonceRef = useRef(0)
   const entriesRef = useRef(entries)
   const beforeRevealRef = useRef(beforeReveal)
+  const rendersFoldersRef = useRef(rendersFolders)
   useLayoutEffect(() => {
     entriesRef.current = entries
     beforeRevealRef.current = beforeReveal
+    rendersFoldersRef.current = rendersFolders
   })
 
   const stop = useCallback((entry: LiveRequest | null) => {
@@ -219,7 +223,7 @@ export function useBotsSidebarReveal(
           store.toggleCollapsedGroup(key)
         }
       }
-      expandCollapsedBotSidebarFolder(plan.target.entryKey)
+      expandCollapsedBotSidebarFolder(plan.target.entryKey, rendersFoldersRef.current)
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {

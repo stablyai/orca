@@ -2,6 +2,7 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import {
   EMPTY_BOT_SIDEBAR_FOLDERS,
+  normalizeBotSidebarFolders,
   uniqueBotSidebarFolderName,
   withBotSidebarEntryFolder,
   withBotSidebarFolderCollapsed,
@@ -16,10 +17,21 @@ import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
+import { translate } from '@/i18n/i18n'
+import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 import {
-  ackBotSidebarFoldersWrite,
-  noteBotSidebarFoldersWrite
+  noteBotSidebarFoldersWrite,
+  settleBotSidebarFoldersWrite
 } from './bot-sidebar-folders-hydration'
+
+function folderLayoutFromSetResult(
+  value: { botSidebarFolders?: ReturnType<typeof normalizeBotSidebarFolders> } | void
+): ReturnType<typeof normalizeBotSidebarFolders> | undefined {
+  if (!value || typeof value !== 'object' || value.botSidebarFolders === undefined) {
+    return undefined
+  }
+  return value.botSidebarFolders
+}
 
 function commitBotSidebarFolders(
   set: UISliceSet,
@@ -29,12 +41,34 @@ function commitBotSidebarFolders(
   if (botSidebarFolders === get().botSidebarFolders) {
     return
   }
+  const base = get().botSidebarFolders
   const write = noteBotSidebarFoldersWrite()
   set({ botSidebarFolders })
-  // Ack only the latest write, so an older save's broadcast cannot roll a newer edit back.
-  window.api.ui.set({ botSidebarFolders }).then(
-    () => ackBotSidebarFoldersWrite(write),
-    () => ackBotSidebarFoldersWrite(write)
+  const finish = (ok: boolean, authoritative?: ReturnType<typeof normalizeBotSidebarFolders>) => {
+    const decision = settleBotSidebarFoldersWrite({
+      written: write,
+      ok,
+      shown: get().botSidebarFolders,
+      base,
+      authoritative
+    })
+    if (!persistedUIValuesEqual(decision.shown, get().botSidebarFolders)) {
+      set({ botSidebarFolders: decision.shown })
+    }
+    if (decision.reportFailure) {
+      void import('sonner').then(({ toast }) => {
+        toast.error(translate('bots.folders.saveFailed', 'Could not save the folder layout.'))
+      })
+    }
+  }
+  window.api.ui.set({ botSidebarFolders, botSidebarFoldersBase: base }).then(
+    (saved) => {
+      finish(
+        true,
+        normalizeBotSidebarFolders(folderLayoutFromSetResult(saved) ?? botSidebarFolders)
+      )
+    },
+    () => finish(false)
   )
 }
 

@@ -74,6 +74,7 @@ import type {
   RemoteCliBrowserScopeReply
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
+import type { BotSidebarFolders } from '../../../shared/bots/bot-sidebar-folders'
 
 export type CloseActiveTabPayload = { sourceId: string }
 
@@ -83,7 +84,9 @@ export type UiCommandEventApi = {
   getJiraSavedFilters?: () => Promise<JiraSavedFilterState>
   mutateJiraSavedFilters?: (mutation: JiraSavedFilterMutation) => Promise<JiraSavedFilterState>
   get: () => Promise<PersistedUIState>
-  set: (args: Partial<PersistedUIState>) => Promise<void>
+  set: (
+    args: Partial<PersistedUIState> & { botSidebarFoldersBase?: BotSidebarFolders }
+  ) => Promise<void>
   /** Unlike web set, rejects transport failures so the diff writer retries unacknowledged patches. */
   setWithAck?: (args: Partial<PersistedUIState>) => Promise<void>
   /** Activity marks per key, so another device's change to a different key is never overwritten. Desktop only. */

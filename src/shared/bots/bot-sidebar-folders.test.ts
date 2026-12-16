@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  collapsedBotSidebarFolderToExpand,
   EMPTY_BOT_SIDEBAR_FOLDERS,
   layoutBotSidebarRows,
   normalizeBotSidebarFolders,
@@ -91,6 +92,16 @@ it('renames a folder and ignores a blank name', () => {
   })
   expect(withRenamedBotSidebarFolder(state, 'work', '   ').folders[0]?.name).toBe('Work')
   expect(withRenamedBotSidebarFolder(state, 'work', 'Client').folders[0]?.name).toBe('Client')
+})
+
+it('opens a collapsed folder only for a sidebar that renders folders', () => {
+  const state = {
+    folders: [{ id: 'work', name: 'Work', collapsed: true }],
+    membership: { 'local/a': 'work' }
+  }
+  expect(collapsedBotSidebarFolderToExpand(state, 'local/a', true)).toBe('work')
+  expect(collapsedBotSidebarFolderToExpand(state, 'local/a', false)).toBeNull()
+  expect(collapsedBotSidebarFolderToExpand(state, 'local/b', true)).toBeNull()
 })
 
 it('deletes a folder by returning its bots to the top level', () => {

@@ -50,7 +50,8 @@ export function useBotSidebarSearch({
   listRef,
   savedEntries,
   onOpenBot,
-  enabled = true
+  enabled = true,
+  rendersFolders = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   savedEntries: readonly (
@@ -59,6 +60,8 @@ export function useBotSidebarSearch({
   )[]
   onOpenBot: () => void
   enabled?: boolean
+  /** False when this sidebar lists bots flat and must not open a shared folder. */
+  rendersFolders?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -117,10 +120,11 @@ export function useBotSidebarSearch({
           (focusIsNowhere() || !!regionRef.current?.contains(document.activeElement)),
         focusName: true,
         defer: false,
+        rendersFolders,
         getList: () => listRef.current
       })
     },
-    [listRef]
+    [listRef, rendersFolders]
   )
 
   const select = useCallback(

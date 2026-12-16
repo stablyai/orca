@@ -113,9 +113,16 @@ export function registerUIHandlers(
     return sharedUI
   })
 
-  ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', (event, args: Parameters<typeof store.updateUI>[0]) => {
+    const folderResult = () =>
+      args.botSidebarFolders !== undefined
+        ? { botSidebarFolders: store.getUI().botSidebarFolders }
+        : undefined
     // A window a WSL move rewrote under is stale until main reloads it.
-    if (!isWslMoveWindowWriteHeld()) {
+    if (isWslMoveWindowWriteHeld()) {
+      return folderResult()
+    }
+    {
       const senderWindow = windowOfSender(event.sender)
       if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
         const { perWindow, shared } = partitionSecondaryUIUpdates(args)
@@ -139,10 +146,11 @@ export function registerUIHandlers(
         if (Object.keys(shared).length > 0) {
           store.updateUI(shared)
         }
-        return
+        return folderResult()
       }
       store.updateUI(args)
     }
+    return folderResult()
   })
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.

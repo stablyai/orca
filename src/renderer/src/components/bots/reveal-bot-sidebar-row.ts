@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { folderIdOfBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-folders'
+import { collapsedBotSidebarFolderToExpand } from '../../../../shared/bots/bot-sidebar-folders'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -52,6 +52,7 @@ export function revealBotSidebarRow({
   isCurrent,
   focusName,
   defer = true,
+  rendersFolders = true,
   getList = () => document.querySelector<HTMLElement>('[data-bot-sidebar-list]')
 }: {
   /** `botSidebarEntryKey`: the row's `data-bot-sidebar-entry`, host-qualified. */
@@ -60,6 +61,8 @@ export function revealBotSidebarRow({
   focusName: boolean
   /** Sidebar search has already committed its list with flushSync. */
   defer?: boolean
+  /** False in a popped-out sidebar that lists bots flat and must not change shared folders. */
+  rendersFolders?: boolean
   /** The scrolling list; read at the frame, after the unfold has mounted it. */
   getList?: () => HTMLElement | null
 }): () => void {
@@ -80,7 +83,7 @@ export function revealBotSidebarRow({
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
   // Search commits its list first, then this expands the folder, so the row is not mounted yet.
-  const expandedFolder = expandCollapsedBotSidebarFolder(sidebarKey)
+  const expandedFolder = expandCollapsedBotSidebarFolder(sidebarKey, rendersFolders)
   let retries = defer || expandedFolder ? 8 : 0
   let seekDeadline: number | null = null
   const step = (): void => {
@@ -119,14 +122,16 @@ export function revealBotSidebarRow({
 let sidebarSearchHasQuery = false
 
 /** Opens a collapsed folder that contains this sidebar row. Returns whether it changed. */
-export function expandCollapsedBotSidebarFolder(entryId: string): boolean {
-  const folders = useAppStore.getState().botSidebarFolders
-  const folderId = folderIdOfBotSidebarEntry(folders, entryId)
-  const folder = folderId ? folders?.folders.find((item) => item.id === folderId) : undefined
-  if (!folder?.collapsed) {
+export function expandCollapsedBotSidebarFolder(entryId: string, rendersFolders = true): boolean {
+  const folderId = collapsedBotSidebarFolderToExpand(
+    useAppStore.getState().botSidebarFolders,
+    entryId,
+    rendersFolders
+  )
+  if (!folderId) {
     return false
   }
-  appStoreActions.setBotSidebarFolderCollapsed(folder.id, false)
+  appStoreActions.setBotSidebarFolderCollapsed(folderId, false)
   return true
 }
 

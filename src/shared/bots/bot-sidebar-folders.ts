@@ -190,6 +190,20 @@ export function folderIdOfBotSidebarEntry(
   return folderId && state.folders.some((folder) => folder.id === folderId) ? folderId : null
 }
 
+/** A collapsed folder to open so this row can show. A flat sidebar must not change the shared layout. */
+export function collapsedBotSidebarFolderToExpand(
+  state: BotSidebarFolders | undefined,
+  entryId: string,
+  rendersFolders: boolean
+): string | null {
+  if (!rendersFolders) {
+    return null
+  }
+  const folderId = folderIdOfBotSidebarEntry(state, entryId)
+  const folder = folderId ? state?.folders.find((item) => item.id === folderId) : undefined
+  return folder?.collapsed ? folder.id : null
+}
+
 /**
  * Folders, then their members in `entries` order, then entries in no folder.
  * No folders means the entries themselves, in the same order.

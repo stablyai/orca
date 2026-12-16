@@ -180,7 +180,8 @@ export function SidebarBotsSection({
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
-  const listing = useBotSidebarFolderListing(entries, windowScoped || tabScoped)
+  const rendersFolders = !windowScoped && !tabScoped
+  const listing = useBotSidebarFolderListing(entries, !rendersFolders)
   const selectionForEntry = useBotSidebarSelection({
     entries: listing.entries,
     activeWorkspaceId: activeBotMatchWorkspaceId,
@@ -192,7 +193,13 @@ export function SidebarBotsSection({
   const showSearch = tabScoped ? false : windowScoped ? savedEntries.length >= 2 : hasEntries
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
-  const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
+  const search = useBotSidebarSearch({
+    listRef,
+    savedEntries,
+    onOpenBot,
+    enabled: showSearch,
+    rendersFolders
+  })
   const { open: searchOpen, endForReveal } = search
   const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   // Only the saved order can be dragged, as for workspaces.
@@ -226,20 +233,26 @@ export function SidebarBotsSection({
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
-  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
+  const reveal = useBotsSidebarReveal(
+    listRef,
+    listShown,
+    savedEntries,
+    search.endForReveal,
+    rendersFolders
+  )
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   useBotsKeyboardCyclePublication({ entries: listing.entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeBotMatchWorkspaceId, entries)
   const handleRenameEntry = useCallback(
     (entryKey: string) => {
       endForReveal()
-      expandCollapsedBotSidebarFolder(entryKey)
+      expandCollapsedBotSidebarFolder(entryKey, rendersFolders)
       setPendingRenameKey(entryKey)
       if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
         appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
       }
     },
-    [endForReveal]
+    [endForReveal, rendersFolders]
   )
   if (pendingRenameKey !== null && !entries.some((entry) => entry.id === pendingRenameKey)) {
     setPendingRenameKey(null)

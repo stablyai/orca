@@ -1,7 +1,11 @@
-import type { BotSidebarFolders } from '../../../../../shared/bots/bot-sidebar-folders'
+import {
+  normalizeBotSidebarFolders,
+  type BotSidebarFolders
+} from '../../../../../shared/bots/bot-sidebar-folders'
 
 let epoch = 0
 let acked = 0
+let persisted: BotSidebarFolders | null = null
 
 export function noteBotSidebarFoldersWrite(): number {
   epoch += 1
@@ -41,10 +45,54 @@ export function botSidebarFoldersAfterHydration(
   incoming: BotSidebarFolders,
   local: BotSidebarFolders
 ): BotSidebarFolders {
-  return chooseBotSidebarFoldersOnSync({
+  const pending = readBotSidebarFoldersHydration().pending
+  const chosen = chooseBotSidebarFoldersOnSync({
     sync: source === 'sync',
-    pending: readBotSidebarFoldersHydration().pending,
+    pending,
     incoming,
     local
   })
+  // A sync we ignore is not the saved layout. Startup and an accepted broadcast are.
+  if (source !== 'sync' || !pending) {
+    persisted = chosen
+  }
+  return chosen
+}
+
+export function resolveBotSidebarFoldersWrite(args: {
+  latest: boolean
+  ok: boolean
+  shown: BotSidebarFolders
+  persisted: BotSidebarFolders | null
+  base: BotSidebarFolders
+  authoritative?: BotSidebarFolders
+}): { shown: BotSidebarFolders; persisted: BotSidebarFolders | null; reportFailure: boolean } {
+  if (args.ok) {
+    const next = normalizeBotSidebarFolders(args.authoritative ?? args.shown)
+    return { shown: args.latest ? next : args.shown, persisted: next, reportFailure: false }
+  }
+  if (!args.latest) {
+    return { shown: args.shown, persisted: args.persisted, reportFailure: false }
+  }
+  return { shown: args.persisted ?? args.base, persisted: args.persisted, reportFailure: true }
+}
+
+export function settleBotSidebarFoldersWrite(args: {
+  written: number
+  ok: boolean
+  shown: BotSidebarFolders
+  base: BotSidebarFolders
+  authoritative?: BotSidebarFolders
+}): { shown: BotSidebarFolders; reportFailure: boolean } {
+  const decision = resolveBotSidebarFoldersWrite({
+    latest: args.written === epoch,
+    ok: args.ok,
+    shown: args.shown,
+    persisted,
+    base: args.base,
+    authoritative: args.authoritative
+  })
+  persisted = decision.persisted
+  ackBotSidebarFoldersWrite(args.written)
+  return { shown: decision.shown, reportFailure: decision.reportFailure }
 }

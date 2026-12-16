@@ -34613,7 +34613,8 @@
       "moveTo": "Move to folder",
       "noFolder": "No folder",
       "new": "New folder",
-      "newName": "New folder"
+      "newName": "New folder",
+      "saveFailed": "Could not save the folder layout."
     }
   },
   "plugins": {
