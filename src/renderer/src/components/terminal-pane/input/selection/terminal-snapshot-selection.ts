@@ -24,12 +24,14 @@ type SnapshotSelection = {
 const pending = new WeakMap<Terminal, SnapshotSelection>()
 let latestSelection = 0
 
+type AutomaticCopyTargets = { primary: boolean; clipboard: boolean }
 type StableSelectionReader = (read: () => void) => void
 
 // A mouse release or a primary-selection timer can land between replay writes.
 export function onStableTerminalSelectionChange(
   terminal: Terminal,
-  publish: (whenStable: StableSelectionReader) => void
+  getCopyTargets: () => AutomaticCopyTargets,
+  publish: (whenStable: StableSelectionReader, targets: AutomaticCopyTargets) => void
 ) {
   let disposed = false
   const subscription = terminal.onSelectionChange(() => {
@@ -41,6 +43,10 @@ export function onStableTerminalSelectionChange(
       return
     }
     const revision = ++latestSelection
+    const enabled = getCopyTargets()
+    if (!enabled.primary && !enabled.clipboard) {
+      return
+    }
     let deferred = false
     const whenStable: StableSelectionReader = (read) => {
       // Both clipboards are shared. A deferred release cannot supersede a newer pane’s copy.
@@ -55,7 +61,14 @@ export function onStableTerminalSelectionChange(
       }
       read()
     }
-    whenStable(() => publish(whenStable))
+    whenStable(() => {
+      // A later opt-in cannot authorize an earlier gesture.
+      const current = deferred ? getCopyTargets() : enabled
+      publish(whenStable, {
+        primary: enabled.primary && current.primary,
+        clipboard: enabled.clipboard && current.clipboard
+      })
+    })
   })
   return {
     dispose() {

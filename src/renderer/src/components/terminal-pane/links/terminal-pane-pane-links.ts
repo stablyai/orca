@@ -153,49 +153,54 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   )
   refs.selectionDisposablesRef.current.set(
     pane.id,
-    onStableTerminalSelectionChange(pane.terminal, (whenStable) => {
-      const shouldWritePrimarySelection = isPrimarySelectionEnabled()
-      const shouldWriteClipboard = settingsRef.current?.terminalClipboardOnSelect === true
-      if (!shouldWritePrimarySelection && !shouldWriteClipboard) {
-        return
-      }
-      if (!pane.terminal.hasSelection()) {
-        return
-      }
-      if (
-        shouldWritePrimarySelection &&
-        !shouldWriteClipboard &&
-        terminalSelectionExceedsPrimaryLimit(pane.terminal)
-      ) {
-        return
-      }
-      if (shouldWritePrimarySelection) {
-        const existingTimer = refs.selectionCaptureTimersRef.current.get(pane.id)
-        if (existingTimer !== undefined) {
-          window.clearTimeout(existingTimer)
+    onStableTerminalSelectionChange(
+      pane.terminal,
+      () => ({
+        primary: isPrimarySelectionEnabled(),
+        clipboard: settingsRef.current?.terminalClipboardOnSelect === true
+      }),
+      (whenStable, { primary: shouldWritePrimarySelection, clipboard: shouldWriteClipboard }) => {
+        if (!shouldWritePrimarySelection && !shouldWriteClipboard) {
+          return
         }
-        const timer = window.setTimeout(() => {
-          refs.selectionCaptureTimersRef.current.delete(pane.id)
-          whenStable(() => {
-            if (!isPrimarySelectionEnabled() || !pane.terminal.hasSelection()) {
-              return
-            }
-            if (terminalSelectionExceedsPrimaryLimit(pane.terminal)) {
-              return
-            }
-            const selection = readTerminalClipboardSelection(pane.terminal)
-            if (selection) {
-              setPrimarySelectionText(selection)
-            }
-          })
-        }, 100)
-        refs.selectionCaptureTimersRef.current.set(pane.id, timer)
+        if (!pane.terminal.hasSelection()) {
+          return
+        }
+        if (
+          shouldWritePrimarySelection &&
+          !shouldWriteClipboard &&
+          terminalSelectionExceedsPrimaryLimit(pane.terminal)
+        ) {
+          return
+        }
+        if (shouldWritePrimarySelection) {
+          const existingTimer = refs.selectionCaptureTimersRef.current.get(pane.id)
+          if (existingTimer !== undefined) {
+            window.clearTimeout(existingTimer)
+          }
+          const timer = window.setTimeout(() => {
+            refs.selectionCaptureTimersRef.current.delete(pane.id)
+            whenStable(() => {
+              if (!isPrimarySelectionEnabled() || !pane.terminal.hasSelection()) {
+                return
+              }
+              if (terminalSelectionExceedsPrimaryLimit(pane.terminal)) {
+                return
+              }
+              const selection = readTerminalClipboardSelection(pane.terminal)
+              if (selection) {
+                setPrimarySelectionText(selection)
+              }
+            })
+          }, 100)
+          refs.selectionCaptureTimersRef.current.set(pane.id, timer)
+        }
+        if (!shouldWriteClipboard) {
+          return
+        }
+        void copyTerminalSelectionFromUserInput(pane.terminal, 'selection').catch(() => {})
       }
-      if (!shouldWriteClipboard) {
-        return
-      }
-      void copyTerminalSelectionFromUserInput(pane.terminal, 'selection').catch(() => {})
-    })
+    )
   )
   if (settingsRef.current?.terminalMouseHideWhileTyping) {
     refs.mouseHideDisposablesRef.current.set(
