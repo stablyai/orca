@@ -77,7 +77,10 @@ vi.mock('./bot-memory-tidy-up', () => ({
 vi.mock('./bot-memory-ops-pilot', () => ({ ownerTypedSegments: (text: string) => [text] }))
 vi.mock('./bot-automation-sessions', () => ({
   botTurns: { running: () => false },
-  runtimeBotAutomationSessions: () => ({ startConversation: mocks.startConversation })
+  runtimeBotAutomationSessions: () => ({
+    startConversation: mocks.startConversation,
+    release: vi.fn()
+  })
 }))
 vi.mock('./bot-run-turn-watch', () => ({
   watchBotTurnEnds: () => ({
@@ -161,7 +164,8 @@ it('reviews only the owner chat, applies guidance, and does not rerun on duplica
     { by: 'owner', text: 'Please keep replies concise.' },
     { by: 'owner', text: 'Always include one concrete example.' }
   ]
-  mocks.reply = '{"guidance":["Prefers concise replies.","Include one concrete example."]}'
+  mocks.reply =
+    '{"guidance":["Include one concrete example."],"replacements":[{"from":"Prefers concise replies.","to":"Prefers detailed replies."}]}'
 
   const secondReview = reviewClosedBotChat(runtime, 'source-chat')
   await Promise.resolve()
@@ -175,17 +179,76 @@ it('reviews only the owner chat, applies guidance, and does not rerun on duplica
 
   expect(mocks.startConversation).toHaveBeenCalledTimes(2)
   const soul = await readFile(join(folder, 'SOUL.md'), 'utf8')
-  expect(soul).toContain('- Prefers concise replies.')
+  expect(soul).toContain('- Prefers detailed replies.')
+  expect(soul).not.toContain('- Prefers concise replies.')
   expect(soul).toContain('- Include one concrete example.')
-  expect(store.get('bot-a').closeReviews).toHaveLength(1)
-  expect(store.get('bot-a').closeReviews?.[0]).toMatchObject({
+  expect(store.get('bot-a').closeReviews).toHaveLength(2)
+  expect(store.get('bot-a').closeReviews?.[1]).toMatchObject({
     sourceSessionId: 'source-chat',
     inputVersion: expect.any(String),
+    status: 'completed',
     settled: true
   })
-  expect(store.botOfCloseReview(firstReviewSession!)).toBeNull()
-  const latestReviewSession = store.get('bot-a').closeReviews?.[0]?.sessionId
+  expect(store.botOfCloseReview(firstReviewSession!)).toBe('bot-a')
+  const latestReviewSession = store.get('bot-a').closeReviews?.[1]?.sessionId
   expect(latestReviewSession).toBeDefined()
   expect(store.botOfCloseReview(latestReviewSession!)).toBe('bot-a')
   expect(toolFreeSession('close-review')).toBe(true)
+})
+
+it('records terminal provider failures as retryable and completes the replay after recovery', async () => {
+  folder = await mkdtemp(join(tmpdir(), 'orca-close-review-retry-'))
+  mocks.home = folder
+  mocks.journal = {
+    cursor: { epoch: 'retry-epoch', sequence: 1 },
+    items: [
+      {
+        itemId: 'owner-message-retry',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'message',
+          role: 'user',
+          typedBy: { by: 'host' },
+          blocks: [{ type: 'text', text: 'Please use detailed answers.' }]
+        }
+      }
+    ],
+    submissions: [mocks.ownerSend('owner-message-retry')]
+  }
+  mocks.ownerLines = [{ by: 'owner', text: 'Please use detailed answers.' }]
+  mocks.reply = 'invalid provider response'
+  mocks.host.deps.store.getConversation.mockReturnValue({
+    location: { workspaceId: 'folder:bot-home' }
+  })
+  mocks.records.getRecord.mockReturnValue({ location: { workspaceId: 'folder:bot-home' } })
+  mocks.records.listRecordsInWorkspace.mockReturnValue([{ sessionId: 'source-retry' }])
+  const store = new BotLookAroundStore({ read: () => null, write: async () => {} }, () => {})
+  mocks.startConversation.mockImplementation(async () => ({
+    sessionId: `review-retry-${mocks.startConversation.mock.calls.length}`
+  }))
+  const runtimeValue = {
+    requireStore: () => ({ getSettings: () => ({ learnFromClosedBotChats: true }) }),
+    bots: {
+      enabled: () => true,
+      list: () => [{ id: 'bot-a', folderWorkspaceId: 'bot-home', agent: 'antigravity' }]
+    },
+    lookAround: store
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test mocks the runtime dependencies used by the runner.
+  const runtime = runtimeValue as unknown as OrcaRuntimeService
+  await writeFile(join(folder, 'SOUL.md'), '# Bot\n')
+
+  await reviewClosedBotChat(runtime, 'source-retry')
+  expect(store.get('bot-a').closeReviews?.[0]).toMatchObject({ status: 'failed', settled: false })
+  expect(await readFile(join(folder, 'SOUL.md'), 'utf8')).toBe('# Bot\n')
+
+  mocks.reply = '{"guidance":["Owner prefers detailed answers."],"replacements":[]}'
+  await reviewClosedBotChat(runtime, 'source-retry')
+  expect(mocks.startConversation).toHaveBeenCalledTimes(2)
+  expect(store.get('bot-a').closeReviews?.[1]).toMatchObject({ status: 'completed', settled: true })
+  expect(await readFile(join(folder, 'SOUL.md'), 'utf8')).toContain(
+    '- Owner prefers detailed answers.'
+  )
 })
