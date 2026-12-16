@@ -232,7 +232,8 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
     expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
     // The person didn't write it, so it never steers or interrupts: it runs after the turn.
-    expect(queuedMessageCardSendNowAction(card!, true, false)).toBe('next')
-    expect(queuedMessageCardSendNowAction(card!, true, true)).toBe('next')
+    const action = held.state === 'returned' ? 'send' : 'next'
+    expect(queuedMessageCardSendNowAction(card!, true, false)).toBe(action)
+    expect(queuedMessageCardSendNowAction(card!, true, true)).toBe(action)
   }
 })

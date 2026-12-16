@@ -19,8 +19,9 @@ export function queuedMessageCardSendNowAction(
   if (!agentWorking || card.command) {
     return 'send'
   }
+  // An automation run never joins or ends the turn; a returned one is resent once the turn ends.
   if (card.automationRun) {
-    return 'next'
+    return card.hold === 'returned' ? 'send' : 'next'
   }
   if (steerInterrupts || card.targetsOtherAgent || card.interruptsTurn) {
     return 'interrupt'
