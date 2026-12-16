@@ -1,14 +1,48 @@
-import { expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import {
-  acquireActiveScopedBotItemsRead,
-  scopedBotItemsReadKey
-} from './items/bot-items-kept-cache'
+import type { BotItem } from '../../../../shared/bots/bot-items'
+import { scopedBotItemsReadKey } from './items/bot-items-kept-cache'
 import type { BotItemsClosedPage } from './items/use-bot-items-shown-list'
-import { runGroupClosedPageLoad } from './bot-group-closed-page-load'
+import {
+  groupClosedReports,
+  runGroupClosedPageLoad,
+  type GroupClosedMemberRead
+} from './bot-group-closed-page-load'
+import { useGroupPagedClosedItems } from './bot-group-items-scope'
+
+afterEach(cleanup)
+
+function member(
+  bot: GroupClosedMemberRead['bot'],
+  scopeKey: string,
+  page: Promise<BotItemsClosedPage> | null,
+  items: BotItem[] = []
+): GroupClosedMemberRead {
+  return {
+    bot,
+    scopeKey,
+    state: 'ready',
+    itemsFresh: true,
+    retry: () => {},
+    list: {
+      read: { items, counts: {}, seenEventId: 'e1', nextClosedCursor: page ? '30:4' : undefined },
+      loadMoreClosed: page ? () => page : null
+    }
+  }
+}
+
+function memberClosed({ list }: GroupClosedMemberRead) {
+  return {
+    closed: list.read?.items ?? [],
+    more: Boolean(list.loadMoreClosed),
+    endAt: list.loadMoreClosed ? 30 : null
+  }
+}
 
 it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', async (when) => {
   const local = makeTestBot()
@@ -18,16 +52,13 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
   const activeLoads = new Set<() => void>()
   const pagedOwners = new Map<string, typeof local>()
   const members = new Map([local, paired].map((bot) => [botRefKey(bot), botRefKey(bot)]))
+  const reads = [paired, local].map((bot) =>
+    member(bot, botRefKey(bot), (bot === paired ? left : remaining).promise)
+  )
   const page = runGroupClosedPageLoad({
-    shownReads: [paired, local].map((bot) => ({
-      bot,
-      scopeKey: botRefKey(bot),
-      list: {
-        loadMoreClosed: () => (bot === paired ? left : remaining).promise
-      }
-    })),
-    memberClosed: () => ({ closed: [], more: true, endAt: null }),
-    current: () => members,
+    memberClosed,
+    current: () => groupClosedReports(members, reads, null),
+    keepRetry: () => {},
     activeLoads,
     pagedOwners
   })
@@ -67,14 +98,13 @@ it('merges refreshed local rows before the paired member’s final page when a t
   const pending = Promise.withResolvers<BotItemsClosedPage>()
   const pagedOwners = new Map<string, (typeof bots)[number]>()
   const activeLoads = new Set<() => void>()
+  const reads = bots.map((bot) =>
+    member(bot, scopes.get(botRefKey(bot))!, (bot === local ? settled : pending).promise)
+  )
   const page = runGroupClosedPageLoad({
-    shownReads: bots.map((bot) => ({
-      bot,
-      scopeKey: scopes.get(botRefKey(bot))!,
-      list: { loadMoreClosed: () => (bot === local ? settled : pending).promise }
-    })),
-    memberClosed: () => ({ closed: [], more: true, endAt: null }),
-    current: () => scopes,
+    memberClosed,
+    current: () => groupClosedReports(scopes, reads, null),
+    keepRetry: () => {},
     activeLoads,
     pagedOwners
   })
@@ -89,10 +119,11 @@ it('merges refreshed local rows before the paired member’s final page when a t
   pending.resolve({ items: [item], more: false })
   await Promise.resolve()
   const fresh = { ...localRow, title: 'Refreshed' }
-  const lease = acquireActiveScopedBotItemsRead(botRefKey(local), scope, null)
-  lease.update({ items: [fresh], counts: { done: 1 }, seenEventId: 'e1' })
+  const newlyClosed = makeTestBotItem(4, { status: 'done', lastActivityAt: 40 })
+  reads[0] = { ...member(local, scope, null, [newlyClosed]), itemsFresh: false }
   activeLoads.forEach((reconcile) => reconcile())
-  lease.release(null)
+  reads[0] = member(local, scope, null, [newlyClosed, fresh])
+  activeLoads.forEach((reconcile) => reconcile())
   await expect(page).resolves.toEqual({ items: [fresh, item], more: false })
   expect(activeLoads.size).toBe(0)
   expect(pagedOwners).toEqual(
@@ -102,3 +133,61 @@ it('merges refreshed local rows before the paired member’s final page when a t
     ])
   )
 })
+
+it.each([false, true])(
+  'waits for a missing selected member and preserves the final paired page (refresh failed: %s)',
+  async (fails) => {
+    const local = makeTestBot()
+    const paired = stampBotHost('runtime:away', local)
+    const hidden = makeTestBot({ id: 'other' })
+    const oldScope = scopedBotItemsReadKey(local, ['room'], 'default')
+    const newScope = scopedBotItemsReadKey(local, ['room', 'thread'], 'default')
+    const pairedScope = scopedBotItemsReadKey(paired, null, 'default')
+    const pending = Promise.withResolvers<BotItemsClosedPage>()
+    const remote = member(paired, pairedScope, pending.promise)
+    const filter = { botIds: [local.id], needsYou: false }
+    const { result, rerender } = renderHook(
+      ({ scope, reads }) =>
+        useGroupPagedClosedItems(
+          reads,
+          new Map([
+            [botRefKey(local), scope],
+            [botRefKey(paired), pairedScope],
+            [botRefKey(hidden), 'hidden']
+          ]),
+          filter,
+          new Map(),
+          memberClosed
+        ),
+      {
+        initialProps: { scope: oldScope, reads: [member(local, oldScope, pending.promise), remote] }
+      }
+    )
+    rerender({ scope: newScope, reads: [remote] })
+    let page = result.current.loadMoreClosed!()
+    const last = makeTestBotItem(2, { status: 'done', lastActivityAt: 10 })
+    await act(async () => pending.resolve({ items: [last], more: false }))
+    const spent = member(paired, pairedScope, null)
+    const older = makeTestBotItem(3, { status: 'done', lastActivityAt: 30 })
+    const newer = makeTestBotItem(5, { status: 'done', lastActivityAt: 30 })
+    const fresh = member(local, newScope, null, [newer, older])
+    const seed = { ...member(local, newScope, null), itemsFresh: false }
+    rerender({ scope: newScope, reads: [seed, spent] })
+    if (fails) {
+      const resumed = Promise.withResolvers<GroupClosedMemberRead>()
+      const failed = { ...seed, state: 'failed' as const, retry: () => resumed.resolve(fresh) }
+      rerender({ scope: newScope, reads: [failed, spent] })
+      await expect(page).rejects.toThrow('group_closed_page_refresh_failed')
+      act(() => {
+        page = result.current.loadMoreClosed!()
+      })
+      rerender({ scope: newScope, reads: [{ ...failed }, spent] })
+      rerender({ scope: newScope, reads: [await resumed.promise, spent] })
+    } else {
+      rerender({ scope: newScope, reads: [fresh, spent] })
+    }
+    await expect(page).resolves.toEqual({ items: [older, last], more: false })
+    expect(result.current.botOfUid(last.uid)).toEqual(paired)
+    expect(result.current.loadMoreClosed).toBeNull()
+  }
+)

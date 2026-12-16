@@ -193,28 +193,30 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     }
   }, [hostId, id, uid, attempt, checkOwner])
 
+  const retryAfterMove = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const retry = retryAfterMove.current
+    retryAfterMove.current = null
+    retry?.()
+  }, [hostId, id, uid])
+
   const loadEarlier = useCallback(() => {
     const before = current.current.loaded?.earlierCursor
     if (!before) {
       return
     }
+    retryAfterMove.current = null
     const stillCurrent = () => {
       const view = current.current
       return view.hostId === hostId && view.uid === uid && view.loaded?.earlierCursor === before
     }
-    const read = (owner: string) =>
-      showBotItem({ hostId, id: owner }, uid, { newest: true, before })
-    void read(id)
-      .catch((error: unknown) => {
-        if (stillCurrent() && current.current.id !== id) {
-          return read(current.current.id)
-        }
-        throw error
-      })
-      .then((page) => {
+    const read = async (owner: string): Promise<void> => {
+      try {
+        const page = await showBotItem({ hostId, id: owner }, uid, { newest: true, before })
         if (!stillCurrent()) {
           return
         }
+        retryAfterMove.current = null
         setEarlierFailed(false)
         setLoaded((prev) =>
           prev?.earlierCursor === before
@@ -225,14 +227,27 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
               }
             : prev
         )
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         if (!stillCurrent()) {
           return
         }
+        if (owner === id) {
+          if (current.current.id !== id) {
+            void read(current.current.id)
+            return
+          }
+          // The old owner can reject before the new owner commits.
+          retryAfterMove.current = () => {
+            if (stillCurrent() && current.current.id !== id) {
+              void read(current.current.id)
+            }
+          }
+        }
         console.warn('[bots] items: reading earlier activity failed', error)
         setEarlierFailed(true)
-      })
+      }
+    }
+    void read(id)
   }, [hostId, id, uid])
 
   return {

@@ -36,7 +36,7 @@ it('stays unrefreshed while a change that arrived during the first read is still
   expect(result.current.refreshed).toBe(true)
 })
 
-async function reassignDuringEarlierRead(number: number) {
+async function startEarlierRead(number: number) {
   const item = makeTestBotItem(number, {
     owner: { botId: bot.id, name: null },
     description: 'Description',
@@ -64,12 +64,12 @@ async function reassignDuringEarlierRead(number: number) {
   )
   await act(async () => first.resolve({ item, events: [event('e2')], earlierCursor: 'e2' }))
   act(() => result.current.loadEarlier())
-  rerender(listed)
-  return { item, listed, event, earlier, refresh, result }
+  return { item, listed, event, earlier, refresh, result, reassign: () => rerender(listed) }
 }
 
 it('keeps detail and merges an earlier page that lands during reassignment', async () => {
-  const { item, listed, event, earlier, refresh, result } = await reassignDuringEarlierRead(2)
+  const { item, listed, event, earlier, refresh, result, reassign } = await startEarlierRead(2)
+  reassign()
   await act(async () => earlier.resolve({ item, events: [event('e1')], earlierCursor: null }))
   expect(result.current.item).toEqual({ ...item, owner: listed.owner })
   expect(result.current.hasEarlier).toBe(false)
@@ -80,12 +80,15 @@ it('keeps detail and merges an earlier page that lands during reassignment', asy
   expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2', 'e3'])
 })
 
-it.each([false, true])(
-  'retries earlier activity after reassignment (retry fails: %s)',
-  async (fails) => {
-    const { listed, event, earlier, refresh, result } = await reassignDuringEarlierRead(
-      fails ? 3 : 4
-    )
+it.each([
+  [3, 'before', true],
+  [4, 'before', false],
+  [5, 'after', true],
+  [6, 'after', false]
+] as const)(
+  'retries earlier activity for item %i rejected %s reassignment (retry fails: %s)',
+  async (number, when, fails) => {
+    const { listed, event, earlier, refresh, result, reassign } = await startEarlierRead(number)
     if (fails) {
       showBotItem.mockRejectedValueOnce(new Error('Earlier activity unavailable'))
     }
@@ -95,7 +98,14 @@ it.each([false, true])(
       }
       return { item: listed, events: [event('e1')], earlierCursor: null }
     })
+    if (when === 'after') {
+      reassign()
+    }
     await act(async () => earlier.reject(new Error('Reassigned')))
+    if (when === 'before') {
+      expect(result.current.failed).toBe(true)
+      reassign()
+    }
     await act(async () => refresh.resolve({ item: listed, events: [], earlierCursor: null }))
     if (fails) {
       expect(result.current.failed).toBe(true)
