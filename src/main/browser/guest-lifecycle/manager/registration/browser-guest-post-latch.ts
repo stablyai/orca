@@ -128,6 +128,8 @@ export function createGuestProtectionRefresher(args: {
   let stopWatchingUnload: (() => void) | undefined
   let retryEpisode: ReturnType<typeof readBrowserGuestHiddenEpisode>
   let retry: ReturnType<typeof setTimeout> | undefined
+  const canRetry = (episode: NonNullable<typeof retryEpisode>): boolean =>
+    !episode.retriedRefresh && episode === readBrowserGuestHiddenEpisode(args.guest)
   const cancelRetry = (): void => {
     waitingForLoad = false
     stopWatchingUnload?.()
@@ -138,25 +140,27 @@ export function createGuestProtectionRefresher(args: {
   }
   const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
     const next = args.readProtection()
+    const episode = retryEpisode
     const clean =
       !waitingForLoad &&
-      (hadPictureInPicture || retryEpisode !== undefined) &&
+      (hadPictureInPicture || episode !== undefined) &&
       next.protection === 'discardable' &&
       !hasRecentBrowserGuestAudio(args.guest, publish)
     const cleared = hadPictureInPicture && clean
     if (cleared) {
       cancelRetry()
-    } else if (retryEpisode && clean && !retry) {
-      const episode = retryEpisode
+    } else if (episode && clean && !retry && canRetry(episode) && !args.guest.isLoading()) {
       // Clean reports can request one new admission, never authorize the interrupted attempt.
       retry = setTimeout(() => {
         retry = undefined
-        if (episode !== readBrowserGuestHiddenEpisode(args.guest) || episode.retriedRefresh) {
+        if (!canRetry(episode)) {
           retryEpisode = undefined
           return
         }
         if (
           args.readProtection().protection !== 'discardable' ||
+          // did-stop-loading publishes again without spending this episode's retry.
+          args.guest.isLoading() ||
           hasRecentBrowserGuestAudio(args.guest, publish)
         ) {
           return
@@ -190,8 +194,7 @@ export function createGuestProtectionRefresher(args: {
     finish?.('reject')
   }
   const rememberInterruption = (episode: typeof retryEpisode): boolean => {
-    const current = readBrowserGuestHiddenEpisode(args.guest)
-    if (!episode || episode.retriedRefresh || episode !== current) {
+    if (!episode || !canRetry(episode)) {
       return false
     }
     if (retryEpisode && episode !== retryEpisode) {
@@ -276,11 +279,7 @@ export function createGuestProtectionRefresher(args: {
       }
       waitingForLoad = false
       // If the native veto is still pending, its callback will start the fresh challenges.
-      return (
-        retryEpisode !== undefined &&
-        retryEpisode === readBrowserGuestHiddenEpisode(args.guest) &&
-        args.challengeAllFrames()
-      )
+      return Boolean(retryEpisode && canRetry(retryEpisode) && args.challengeAllFrames())
     },
     abortForSameDocumentNavigation(): void {
       if (finish) {

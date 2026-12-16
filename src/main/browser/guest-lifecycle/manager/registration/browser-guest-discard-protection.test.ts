@@ -665,11 +665,16 @@ describe('browser guest discard protection across subframes', () => {
     }
   })
 
-  it.each(['dispatch', 'admission'])(
-    'rearms only once when a child is awaiting verification at idle %s',
-    (stage) => {
+  it.each([
+    { stage: 'dispatch', loading: 'never' },
+    { stage: 'admission', loading: 'never' },
+    { stage: 'admission', loading: 'before verification' },
+    { stage: 'admission', loading: 'during backoff' }
+  ])(
+    'rearms once after a child verifies at idle $stage (loading: $loading)',
+    ({ stage, loading }) => {
       vi.useFakeTimers()
-      const { guest, emitter, mainFrame, reportClean, verifyClean } = createFakeGuest()
+      const { guest, emitter, mainFrame, reportClean, verifyClean, setLoading } = createFakeGuest()
       const child = createFakeFrame(2, 7, mainFrame)
       let rearms = 0
       const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
@@ -691,7 +696,19 @@ describe('browser guest discard protection across subframes', () => {
         reportClean(child, 'stale')
         vi.runAllTimers()
         expect(rearms).toBe(0)
+        setLoading(loading === 'before verification')
         reportClean(child)
+        if (loading === 'during backoff') {
+          vi.advanceTimersByTime(1_000)
+          setLoading(true)
+        }
+        if (loading !== 'never') {
+          vi.runAllTimers()
+          expect(rearms).toBe(0)
+          setLoading(false)
+          emitter.emit('did-stop-loading')
+          emitter.emit('did-stop-loading')
+        }
         vi.runAllTimers()
         expect(rearms).toBe(1)
 

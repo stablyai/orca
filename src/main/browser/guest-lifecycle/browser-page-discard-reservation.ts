@@ -69,8 +69,8 @@ export async function reserveBrowserPageDiscard(
       },
       canClose: () =>
         pages.get(pageId) === page &&
-        isDiscardable(page, guest) &&
         admitted() &&
+        isDiscardable(page, guest) &&
         !browserGuestShowsFormPost(guest),
       onDestroyed: () => {
         if (pages.get(pageId) !== page || page.guest !== guest) {
