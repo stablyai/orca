@@ -178,13 +178,25 @@ export function quitResumeRecords(args: {
   launchConfigOf: PaneLaunchConfigOf
   capturedAt: number
 }): SleepingAgentSessionRecord[] {
+  const tabs = new Map<string, Map<string, ResumeRecordTab>>()
   return args.statuses.flatMap((status) => {
     const existing = args.session.sleepingAgentSessionsByPaneKey?.[status.paneKey]
     const statement = args.launchConfigOf(status.paneKey, status.agentType)
     if (keepsSleepSnapshot(statement, existing, status)) {
       return []
     }
-    const tabFor = tabOf(args.session, status.paneKey)
+    const tabId = parsePaneKey(status.paneKey)?.tabId
+    if (!tabId) {
+      return []
+    }
+    const tabFor = (worktreeId: string): ResumeRecordTab | undefined => {
+      let index = tabs.get(worktreeId)
+      if (!index) {
+        index = new Map(args.session.tabsByWorktree[worktreeId]?.map((tab) => [tab.id, tab]))
+        tabs.set(worktreeId, index)
+      }
+      return index.get(tabId)
+    }
     const record = capturedResumeRecord({
       entry: status,
       existing,
