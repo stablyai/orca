@@ -1,8 +1,14 @@
 import { setImmediate } from 'node:timers/promises'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput as Advance } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
-import { storeReconcileSuccess } from './antigravity-transcript-reconcile-cache'
-import type { AntigravityTranscriptSource } from './antigravity-transcript-source-discovery'
+import {
+  storeReconcileSuccess,
+  storeReconcileBoundary
+} from './antigravity-transcript-reconcile-cache'
+import {
+  type AntigravityTranscriptSource,
+  revalidateAntigravitySourceStamp
+} from './antigravity-transcript-source-discovery'
 import {
   antigravityAssistantsMatch,
   antigravityUserPromptsMatch,
@@ -17,6 +23,7 @@ export async function hasAntigravityAdvance(
     signal: AbortSignal
     providerSessionId: string
     identityKey: string
+    boundary: string
     hasPriorConversation: boolean
   }
 ): Promise<boolean> {
@@ -69,6 +76,7 @@ export async function hasAntigravityAdvance(
     return false
   }
   if (baseline.hasActiveWork) {
+    storeReconcileBoundary(record.sessionId, identityKey, source, input.boundary, 'busy')
     return false
   }
   const saved = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
@@ -88,11 +96,36 @@ export async function hasAntigravityAdvance(
       (turn) =>
         !turn.user ||
         !turn.hasAssistText ||
+        !turn.assistants.at(-1)?.finalReply ||
         (antigravityUserPromptsMatch(last, turn) && antigravityAssistantsMatch(last, turn))
     )
   ) {
     remember()
     return false
   }
+  storeReconcileBoundary(record.sessionId, identityKey, source, input.boundary, 'advanced')
   return true
+}
+
+export function recheckAntigravityAdvance(
+  source: AntigravityTranscriptSource,
+  deadline: number,
+  closed?: AbortSignal
+) {
+  return async (interrupt?: AbortSignal) => {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
+      return false
+    }
+    const signals = [AbortSignal.timeout(remaining)]
+    if (closed) {
+      signals.push(closed)
+    }
+    if (interrupt) {
+      signals.push(interrupt)
+    }
+    return (
+      (await revalidateAntigravitySourceStamp(source, AbortSignal.any(signals))) === source.stamp
+    )
+  }
 }

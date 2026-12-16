@@ -141,8 +141,7 @@ export async function readAntigravityTranscriptTurns(
   if (afterStamp !== input.source.stamp) {
     return { ok: false, reason: 'file-changed' }
   }
-  const turns = turnOverlay.materializeTranscriptTurns(overlay)
-  return { ok: true, turns, tailSettled: overlay.tailSettled }
+  return turnOverlay.transcriptResult(overlay)
 }
 
 async function readMonolithicTranscript(
@@ -230,7 +229,7 @@ async function readMonolithicTranscript(
       ) {
         return { ok: false, reason: 'file-changed' }
       }
-      const turns = turnOverlay.materializeTranscriptTurns(overlay)
+      const result = turnOverlay.transcriptResult(overlay)
       restorable = undefined
       if (anchors) {
         turnCheckpoint.storeTranscriptCheckpoint(filePath, {
@@ -243,7 +242,7 @@ async function readMonolithicTranscript(
         // Unterminated trailing line: keep the prior newline-aligned checkpoint untouched.
         turnCheckpoint.restoreTranscriptCheckpoint(filePath, checkpoint)
       }
-      return { ok: true, turns, tailSettled: overlay.tailSettled }
+      return result
     }
   } finally {
     if (restorable) {
@@ -265,7 +264,7 @@ function applyTranscriptLine(
     return { ok: false, reason: 'malformed' }
   }
   const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
-  turnOverlay.observeTranscriptProgress(overlay, parsedRecord, decoded?.message.role)
+  const finalReply = turnOverlay.observeProgress(overlay, parsedRecord, decoded?.message.role)
   if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
     turnOverlay.recordTranscriptSystemMessage(overlay)
     return null
@@ -295,6 +294,7 @@ function applyTranscriptLine(
     decoded.message.blocks[0].text !== rawText
   const step: DecodedAntigravityStep = {
     recordId: decoded.recordId,
+    finalReply,
     role: decoded.message.role,
     body,
     bodyDigest: digestAntigravityText(serializedBody),

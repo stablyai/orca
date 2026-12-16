@@ -20,15 +20,19 @@ import {
   TEST_PROVIDER_SESSION_ID as provider
 } from './antigravity-transcript-reconcile.test-fixture'
 
-const { calls, count } = vi.hoisted(() => {
+const { calls, count, stall } = vi.hoisted(() => {
   const calls: string[] = []
+  const stall = { stat: false }
   const count =
     (name: string, fn: (...args: never[]) => unknown) =>
     (...args: never[]) => {
       calls.push(name)
+      if (name === 'stat' && stall.stat) {
+        return new Promise(() => {})
+      }
       return fn(...args)
     }
-  return { calls, count }
+  return { calls, count, stall }
 })
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof Promises>()
@@ -50,6 +54,7 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 afterEach(async () => {
+  stall.stat = false
   vi.useRealTimers()
   vi.restoreAllMocks()
   await cleanupAntigravityReconcileHarnesses()
@@ -190,7 +195,17 @@ async function setup(name: string, warm: boolean) {
     await vi.advanceTimersByTimeAsync(0)
     return [...calls]
   }
-  return { focus, write, journal, close, turnItem, opened, view }
+  return {
+    focus,
+    write,
+    journal,
+    close,
+    turnItem,
+    opened,
+    view,
+    shown,
+    finished: () => flight.promise
+  }
 }
 
 const mono = 'transcript_full.jsonl'
@@ -303,6 +318,88 @@ it('rechecks large journal bounds only when the source or settled identity chang
     opened.child = { ...opened.child!, generation: 'two' }
     opened.lastProviderTurnCommit = { ...opened.lastProviderTurnCommit!, generation: 'two' }
     expect(await focus()).toContain('retire')
+  } finally {
+    close()
+  }
+})
+
+it('reuses a proven advance while dispatch holds the child, then retries retirement', async () => {
+  const { focus, write, opened, close, journal } = await setup('focus-held', true)
+  try {
+    await write(mono, [...base, ...outside])
+    expect(await focus()).toContain('retire')
+    let blocked = true
+    opened.lastProviderTurnCommit!.dispatchBlocked = () => blocked
+    for (let i = 0; i < 100; i++) {
+      expect(await focus()).toEqual(['stat'])
+    }
+    blocked = false
+    expect(await focus()).toEqual(['stat', 'retire'])
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'running' },
+      { kind: 'turn', turnId: 'active', state: 'running' },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const active = await focus()
+    expect(active).toContain('journal')
+    expect(active).not.toContain('retire')
+    expect(await focus()).toEqual(['stat'])
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'running' },
+      { kind: 'turn', turnId: 'active', state: 'completed' },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    expect(await focus()).toContain('journal')
+  } finally {
+    close()
+  }
+})
+
+it('requires the final assistant of each new exchange after step replacement', async () => {
+  const { focus, write, close } = await setup('focus-replay', true)
+  try {
+    const tool = JSON.stringify({
+      step_index: 3,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      content: 'Working',
+      tool_calls: [{ name: 'inspect' }]
+    })
+    await write(mono, [...base, outside[0]!, tool, base[1]!])
+    expect(await focus()).not.toContain('retire')
+    await write(mono, [
+      ...base,
+      outside[0]!,
+      reply(3, 'Failed', 'ERROR'),
+      prompt(4, 'Again'),
+      reply(5, 'Done')
+    ])
+    expect(await focus()).not.toContain('retire')
+    await write(mono, [...base, outside[0]!, tool, base[1]!, reply(3, 'Done')])
+    expect(await focus()).toContain('retire')
+  } finally {
+    close()
+  }
+})
+
+it('frees the live proof flight at the existing deadline when a transcript stat stalls', async () => {
+  const { shown, finished, focus, write, close } = await setup('focus-deadline', true)
+  try {
+    await write(mono, base)
+    calls.length = 0
+    stall.stat = true
+    shown(true)
+    await vi.advanceTimersByTimeAsync(350)
+    expect(calls).toEqual(['stat'])
+    let ended = false
+    void finished().then(() => {
+      ended = true
+    })
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(ended).toBe(true)
+    stall.stat = false
+    expect(await focus()).toContain('open')
   } finally {
     close()
   }

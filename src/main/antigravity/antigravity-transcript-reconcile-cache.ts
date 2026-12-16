@@ -10,7 +10,8 @@ export type ReconcileCacheEntry = {
   source?: AntigravityTranscriptSource
   cacheKey: string
   identityKey: string
-  outcome: 'ok' | 'cooldown'
+  outcome: 'ok' | 'cooldown' | 'advanced' | 'busy'
+  boundary?: string
   expiresAt?: number
 }
 
@@ -50,5 +51,21 @@ export function storeReconcileCooldown(
     identityKey,
     outcome: 'cooldown',
     expiresAt: Date.now() + FAILURE_COOLDOWN_MS
+  })
+}
+
+export function storeReconcileBoundary(
+  sessionId: string,
+  identityKey: string,
+  source: AntigravityTranscriptSource,
+  boundary: string,
+  outcome: 'advanced' | 'busy'
+): void {
+  reconciledStamps.set(sessionId, {
+    source,
+    cacheKey: source.cacheKey,
+    identityKey,
+    boundary,
+    outcome
   })
 }

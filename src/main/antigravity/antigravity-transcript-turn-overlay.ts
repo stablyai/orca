@@ -169,9 +169,7 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
   return base
 }
 
-export function materializeTranscriptTurns(
-  overlay: TranscriptReadOverlay
-): AntigravityTranscriptTurn[] {
+function materializeTranscriptTurns(overlay: TranscriptReadOverlay): AntigravityTranscriptTurn[] {
   const { base, patchedTurns, appendedTurns } = overlay
   const baseCount = base.rawTurns.length
   const turns: AntigravityTranscriptTurn[] = []
@@ -201,11 +199,11 @@ export function materializeTranscriptTurns(
   return turns
 }
 
-export function observeTranscriptProgress(
+export function observeProgress(
   overlay: TranscriptReadOverlay,
   record: Record<string, unknown>,
   role?: string
-): void {
+): boolean {
   const { step_index: index, status, tool_calls: calls } = record
   const key = typeof index === 'number' || typeof index === 'string' ? String(index) : null
   const pending = status === 'RUNNING'
@@ -217,6 +215,7 @@ export function observeTranscriptProgress(
   }
   overlay.heapBytes += (overlay.pendingSteps.size - before) * (160 + 2 * (key?.length ?? 0))
   const tools = Array.isArray(calls) && calls.length > 0
+  const finalReply = role === 'assistant' && status === 'DONE' && !tools
   if (
     role ||
     pending ||
@@ -224,7 +223,15 @@ export function observeTranscriptProgress(
     record.type === 'PLANNER_RESPONSE' ||
     record.type === 'SYSTEM_MESSAGE'
   ) {
-    overlay.tailSettled =
-      role === 'assistant' && status === 'DONE' && !tools && !overlay.pendingSteps.size
+    overlay.tailSettled = finalReply && !overlay.pendingSteps.size
+  }
+  return finalReply
+}
+
+export function transcriptResult(overlay: TranscriptReadOverlay) {
+  return {
+    ok: true as const,
+    turns: materializeTranscriptTurns(overlay),
+    tailSettled: overlay.tailSettled
   }
 }
