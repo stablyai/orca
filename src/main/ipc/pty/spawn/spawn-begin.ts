@@ -4,7 +4,7 @@ import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey
 } from '../pane/spawn-pane-coordinates'
-import { consumeExitedPaneOperation } from '../pane/adopt-stable'
+import { consumeExitedPaneOperation } from '../pane/consume-exited-pane-operation'
 import { codexReattachedHomeRouteField, snapshotCodexPaneHomeRoutes } from '../host-env/codex-home'
 import { allocatePtyLifecycleSequence } from '../host-env/types'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
