@@ -1,3 +1,4 @@
+import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +7,10 @@ import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provi
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
-import { prepareDaemonReplacement } from '../../launch/daemon-replacement-preflight'
+import {
+  prepareDaemonReplacement,
+  reclaimPreviousBootDaemonPid
+} from '../../launch/daemon-replacement-preflight'
 import * as retiredMac from '../../executable-host/macos/macos-retired-primary'
 import * as launcher from '../../launch/daemon-out-of-process-launcher'
 import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
@@ -31,6 +35,29 @@ import {
   registerDeferredDaemonProviderInitializer,
   shutdownDaemon
 } from './daemon-provider-state'
+
+it('preserves a live PID record when another cleanup briefly holds it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-restart-'))
+  const pidPath = getDaemonPidPath(dir)
+  const record = JSON.stringify({ pid: process.pid })
+  try {
+    await writeFile(pidPath, record)
+    const realReadFile = fsPromises.readFile
+    using _reads = vi
+      .spyOn(fsPromises, 'readFile')
+      .mockImplementationOnce(realReadFile)
+      .mockRejectedValueOnce(Object.assign(new Error('held'), { code: 'ENOENT' }))
+    const reclaimed = await reclaimPreviousBootDaemonPid(
+      pidPath,
+      getDaemonSocketPath(dir),
+      () => false
+    )
+    expect(await realReadFile(pidPath, 'utf8')).toBe(record)
+    expect(reclaimed).toBe(false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
 
 it('reclaims dead endpoint records only with proof of PID reuse across boots or users', async () => {
   const runtimeDir = await mkdtemp(join(tmpdir(), 'orca-restart-'))

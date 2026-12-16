@@ -1,4 +1,3 @@
-import { dirname } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
@@ -21,7 +20,7 @@ import {
 } from '../endpoint/publication/daemon-endpoint-probe'
 import { readPidRecord } from './daemon-cleanup-probes'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
-import { legacyDaemonMayStillRun } from './daemon-legacy-process-liveness'
+import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -93,9 +92,9 @@ export async function reclaimPreviousBootDaemonPid(
   if (!record || (expected && !sameEndpointIdentity(expected, record.owner))) {
     return false
   }
-  // Startup recognizes both previous boots and PIDs proven to belong to another user.
+  // Another cleanup can temporarily hold the path, so prove exit from the captured record.
   return (
-    !(await legacyDaemonMayStillRun(dirname(pidPath), PROTOCOL_VERSION)) &&
+    !(await daemonMayStillRunFromPidRecord(record.contents)) &&
     !isCanceled() &&
     endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
     claimAndUnlinkDaemonPidFile(pidPath, (text) => text === record.contents && !isCanceled())
