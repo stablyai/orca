@@ -3,8 +3,10 @@
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
 import type {
   StructuredAgentSessionHostDeps,
@@ -40,6 +42,7 @@ export type ProviderSwitchHostContext = Pick<
   | 'serialize'
   | 'openConversation'
   | 'publish'
+  | 'clearPromptSuggestion'
   | 'publishWorkChanged'
   | 'readChildWork'
   | 'childWorkOpen'
@@ -64,6 +67,18 @@ export function hostSupportsTargetAgent(
 
 export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'
 
+/** An exited agent cannot run the wake-up turn its settled child work waits for. */
+function wakeUpChildWork(
+  context: ProviderSwitchHostContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession
+): AgentChildWorkView[] | undefined {
+  const record = session.child === null ? context.deps.store.getRecord(sessionId) : null
+  return record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
+    ? undefined
+    : context.readChildWork(sessionId)
+}
+
 /** Persistent work on the outgoing agent that would park handover past turn end. */
 export async function sessionProviderSwitchOwedWorkBlock(
   context: ProviderSwitchHostContext,
@@ -81,7 +96,7 @@ export async function sessionProviderSwitchOwedWorkBlock(
   if (context.childWorkOpen(sessionId)) {
     return 'backgroundTasksRunning'
   }
-  if (context.readChildWork(sessionId)?.some((work) => work.settledAt !== undefined)) {
+  if (wakeUpChildWork(context, sessionId, session)?.some((work) => work.settledAt !== undefined)) {
     const workHost = { store: context.deps.store, sessions: context.sessions }
     const current = await readHostStructuredAgentSessionWork(workHost, sessionId, {
       kind: 'child-work'
@@ -90,7 +105,7 @@ export async function sessionProviderSwitchOwedWorkBlock(
       context.childWorkOpen(sessionId) ||
       structuredAgentSessionChildOwesWakeUp(
         current.newestTurnCompletedAt,
-        context.readChildWork(sessionId)
+        wakeUpChildWork(context, sessionId, session)
       )
     ) {
       return 'backgroundTasksRunning'
@@ -124,7 +139,7 @@ export async function sessionOwesWorkForProviderSwitch(
   return structuredAgentSessionChildOwesWork({
     currentWork: () =>
       readHostStructuredAgentSessionWork(workHost, sessionId, { kind: 'child-work' }),
-    childWork: () => context.readChildWork(sessionId),
+    childWork: () => wakeUpChildWork(context, sessionId, session),
     childWorkOpen: () => context.childWorkOpen(sessionId),
     hasOpenDispatch: () => {
       const record = context.deps.store.getConversation(sessionId)
@@ -201,6 +216,10 @@ export async function commitProviderSwitchOnRecord(
       now
     }
   })
+  const providerChanged = record.provider !== target.provider
+  if (providerChanged) {
+    context.clearPromptSuggestion?.(sessionId)
+  }
   const conversation = context.deps.store.getConversation(sessionId)
   if (conversation) {
     session.params = attachParamsForRecord(conversation, {
@@ -209,7 +228,7 @@ export async function commitProviderSwitchOnRecord(
     })
   }
   let journalChanged = await writeOwedProviderSwitchDivider(session.journal, updated)
-  if (record.provider !== target.provider) {
+  if (providerChanged) {
     const pauses = await session.journal.queuedMessages.pauses()
     if (
       pauses.length > 0 &&
@@ -246,7 +265,10 @@ export function createHostProviderSwitchHooks(
   > & {
     openConversation: ProviderSwitchHostContext['openConversation']
     clientDelivery: {
-      subscribers: { publish: ProviderSwitchHostContext['publish'] }
+      subscribers: {
+        publish: ProviderSwitchHostContext['publish']
+        promptSuggestions: { publish: (sessionId: string, suggestion: null) => void }
+      }
       publishGenerationEnded: ProviderSwitchHostContext['publishWorkChanged']
       readChildWork: ProviderSwitchHostContext['readChildWork']
       childWorkOpen: ProviderSwitchHostContext['childWorkOpen']
