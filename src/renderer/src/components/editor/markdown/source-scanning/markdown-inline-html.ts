@@ -1,4 +1,5 @@
-const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
+const INLINE_HTML_PATTERN =
+  /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>/
 
 export function matchMarkdownInlineHtmlEnd(
   source: string,

@@ -139,10 +139,10 @@ export function markdownToDocText(markdown: string): MarkdownText {
     const trimmed = line.trim()
     const inCode = fence.insideFence
     if (!inCode) {
-      fence.consume(trimmed)
-      // Preserve deeply indented examples without allowing them to close a top-level fence.
-      indentedFence = fence.insideFence && /^(?: {4}| {0,3}\t)/.test(line)
-    } else if (/^(?:`+|~+)$/.test(trimmed)) {
+      // Docs already accepts deeply indented backticks. New tilde fences follow the shared scanner.
+      indentedFence = /^(?: {4}| {0,3}\t)[ \t]*```/.test(line)
+      fence.consume(indentedFence ? trimmed : line)
+    } else if (/^[ \t]*(?:`+|~+)[ \t]*$/.test(line)) {
       fence.consume(indentedFence ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
