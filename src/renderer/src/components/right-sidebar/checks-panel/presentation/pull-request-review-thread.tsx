@@ -89,7 +89,8 @@ export function ActivityEventRow(p: { e: ActivityEventEntry; now: number }): Rea
         {e.pre && `${e.pre} `}
         {e.actor && <span className="font-medium text-foreground">{e.actor}</span>}
         {e.txt && `${e.actor ? ' ' : ''}${e.txt}`}
-        {e.code && <code className="ml-1 font-mono text-2xs">{e.code}</code>}
+        {/* A branch name reads as part of the sentence, in its face. */}
+        {e.code && ` ${e.code}`}
         {e.at && (
           <span className="ml-1.5 whitespace-nowrap text-2xs tabular-nums text-muted-foreground/70">
             {formatPrCommentRelativeTime(e.at, now, t)}
