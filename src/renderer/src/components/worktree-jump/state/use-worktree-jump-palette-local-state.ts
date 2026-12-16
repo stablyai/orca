@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import type { PaletteSettingsState } from './palette-settings-load'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { prepareCmdJMiddleQuery } from '@/components/cmd-j/palette-results'
 import type { PaletteFilterSelection } from '@/components/cmd-j/palette-filter'
@@ -19,6 +20,7 @@ export function useWorktreeJumpPaletteLocalState({
   )
   const seededQuery = typeof openSession?.query === 'string' ? openSession.query : ''
   const [query, setQuery] = useState(seededQuery)
+  const [settingsState, setSettingsState] = useState<PaletteSettingsState>('loading')
   // 'bots' while the @ scope is on; the @ itself is never part of the query.
   const [scope, setScope] = useState<'all' | 'bots'>('all')
   // What the other sections last searched, held while scoped so their work stays memoized.
@@ -74,10 +76,13 @@ export function useWorktreeJumpPaletteLocalState({
   const [expandedSectionCaps, setExpandedSectionCaps] = useState<Record<string, number>>({})
 
   // Reset expansion and seed each open before the palette paints.
-  const [previousSession, setPreviousSession] = useState(openSession)
-  if (previousSession !== openSession) {
-    setPreviousSession(openSession)
+  const [opening, setOpening] = useState({ session: openSession, key: 0 })
+  if (opening.session !== openSession) {
+    setOpening({ session: openSession, key: openSession ? opening.key + 1 : opening.key })
     if (openSession) {
+      if (!Array.isArray(settingsState)) {
+        setSettingsState('loading')
+      }
       setExpandedSectionCaps({})
       setQuery(seededQuery)
       setSelectedItemId('')
@@ -88,7 +93,11 @@ export function useWorktreeJumpPaletteLocalState({
   }
   return {
     openSession,
+    openingKey: opening.key,
+    settingsState,
+    setSettingsState,
     includesSettings,
+    showingRecents: !scoped && !query.trim() && !paletteSearchQuery,
     query,
     setQuery,
     scope,

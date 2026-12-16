@@ -16,16 +16,11 @@ import { buildOtherWindowPaletteEntries } from './other-window-palette-entries'
 
 const EMPTY_OVERVIEW: readonly OtherWindowTabOverview[] = []
 
-type OverviewState = {
-  readonly session: object
-  readonly snapshotKey: string
-  readonly entries: readonly OtherWindowTabOverview[]
-}
-
 /** Fetch cross-window tab overview for split workspaces and other bot windows while Cmd+J is open; zero IPC otherwise. */
-export function useOtherWindowTabsOverview(
-  session: object | null
-): readonly OtherWindowTabOverview[] | null {
+export function useOtherWindowTabsOverview(session: object | null): {
+  entries: readonly OtherWindowTabOverview[]
+  ready: boolean
+} {
   const snapshot = useWindowOwnershipSnapshot()
   const split = snapshot.splitByWorkspace
   const hasSplitWorkspaces = split !== undefined && Object.keys(split).length > 0
@@ -38,45 +33,42 @@ export function useOtherWindowTabsOverview(
     .map((entry) => entry.windowKey)
   const listOtherWindowTabs =
     typeof window !== 'undefined' ? window.api?.ownership?.listOtherWindowTabs : undefined
-  const shouldFetch =
-    session !== null &&
-    (hasSplitWorkspaces || otherBotWindowKeys.length > 0) &&
-    typeof listOtherWindowTabs === 'function'
-  // Keyed on split + bot-window ownership so a stale response from a prior open never sticks.
-  const requestKey = shouldFetch
-    ? JSON.stringify({ split: split ?? null, bots: otherBotWindowKeys })
-    : ''
-  const [state, setState] = useState<OverviewState | null>(null)
+  const requestKey =
+    session && (hasSplitWorkspaces || otherBotWindowKeys.length > 0)
+      ? JSON.stringify({ split: split ?? null, bots: otherBotWindowKeys })
+      : null
+  // A suspended overview can resume in the same session with the same ownership key.
+  const request = useMemo(
+    () => (requestKey && listOtherWindowTabs ? { session, requestKey, listOtherWindowTabs } : null),
+    [listOtherWindowTabs, requestKey, session]
+  )
+  const [state, setState] = useState<{
+    request: NonNullable<typeof request>
+    entries: readonly OtherWindowTabOverview[]
+  } | null>(null)
 
   useEffect(() => {
-    if (!shouldFetch || !listOtherWindowTabs) {
+    if (!request) {
       return
     }
     let cancelled = false
-    void listOtherWindowTabs()
+    void request
+      .listOtherWindowTabs()
+      .catch(() => [])
       .then((entries) => {
         if (!cancelled) {
-          setState({
-            session,
-            snapshotKey: requestKey,
-            entries: Array.isArray(entries) ? entries : []
-          })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setState({ session, snapshotKey: requestKey, entries: EMPTY_OVERVIEW })
+          setState({ request, entries: Array.isArray(entries) ? entries : [] })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [listOtherWindowTabs, requestKey, session, shouldFetch])
+  }, [request])
 
-  if (!shouldFetch) {
-    return EMPTY_OVERVIEW
+  return {
+    entries: request && state?.request.session === session ? state.entries : EMPTY_OVERVIEW,
+    ready: !request || state?.request === request
   }
-  return state?.session === session && state.snapshotKey === requestKey ? state.entries : null
 }
 
 type MergeOtherWindowEntriesArgs = {
@@ -113,9 +105,9 @@ export function useOtherWindowMergedPaletteEntries({
   readonly workspaceTabEntries: SearchableWorkspaceTab[]
   readonly otherWindowOverview: readonly OtherWindowTabOverview[] | null
 } {
-  const otherWindowOverview = useOtherWindowTabsOverview(session)
+  const { entries: otherWindowOverview, ready } = useOtherWindowTabsOverview(session)
   const otherWindowPaletteEntries = useMemo(() => {
-    if (!otherWindowOverview?.length) {
+    if (!otherWindowOverview.length) {
       return null
     }
     const localWorkspaceTabIds = new Set(
@@ -185,6 +177,6 @@ export function useOtherWindowMergedPaletteEntries({
     browserPageEntries,
     simulatorTabEntries,
     workspaceTabEntries,
-    otherWindowOverview
+    otherWindowOverview: ready ? otherWindowOverview : null
   }
 }

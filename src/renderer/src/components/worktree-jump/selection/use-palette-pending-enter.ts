@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { consumeCmdJRowIndex } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
+import { getPaletteEnterAction } from './palette-enter-action'
 import { isPaletteNavigationKey } from './use-palette-keyboard-selection-reveal'
 
 type PendingEnter = { openInComposer: boolean } | null
@@ -15,7 +17,7 @@ export function usePalettePendingEnter({
   filterSelection,
   includesSettings,
   waitingForSettings,
-  settingsStatus,
+  settingsUnavailable,
   resultsReady,
   selectionMovedByUserRef,
   selectedItemId,
@@ -28,12 +30,15 @@ export function usePalettePendingEnter({
   const droppedNavigation = useRef(false)
   const cancel = useCallback(() => {
     pending.current = null
-  }, [])
+    if (openSession) {
+      consumeCmdJRowIndex(openSession)
+    }
+  }, [openSession])
 
   useLayoutEffect(() => {
     droppedNavigation.current = false
-    return cancel
-  }, [cancel, openSession, query, scope, filterSelection])
+    pending.current = null
+  }, [openSession, query, scope, filterSelection])
   useLayoutEffect(() => {
     if (!visible) {
       return
@@ -51,7 +56,7 @@ export function usePalettePendingEnter({
     if (resultsReady) {
       droppedNavigation.current = false
     }
-    if (includesSettings && settingsStatus === 'failed') {
+    if (includesSettings && settingsUnavailable) {
       cancel()
       return
     }
@@ -86,7 +91,7 @@ export function usePalettePendingEnter({
     listRef,
     query,
     resultsReady,
-    settingsStatus,
+    settingsUnavailable,
     taskItems,
     waitingForSettings
   ])
@@ -105,15 +110,23 @@ export function usePalettePendingEnter({
       if (event.key !== 'Enter' || event.defaultPrevented) {
         return
       }
-      const explicitSelection =
-        resultsReady && selectionMovedByUserRef.current && selectedItemId === commandSelectedItemId
-      if (!waitingForSettings || explicitSelection) {
-        cancel()
+      const action = getPaletteEnterAction({
+        query,
+        deferredQuery,
+        waitingForSettings,
+        explicitSelection:
+          resultsReady &&
+          selectionMovedByUserRef.current &&
+          selectedItemId === commandSelectedItemId,
+        droppedNavigation: droppedNavigation.current
+      })
+      cancel()
+      if (action === 'activate') {
         return
       }
       event.preventDefault()
       event.stopPropagation()
-      if (!droppedNavigation.current) {
+      if (action === 'defer') {
         pending.current = { openInComposer }
       }
     }

@@ -370,7 +370,7 @@ export function PaletteRetryButton({
   source,
   onRetry
 }: {
-  source: 'settings' | 'tasks'
+  source: 'settings' | 'tasks' | 'wait'
   onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -379,16 +379,20 @@ export function PaletteRetryButton({
       variant="ghost"
       size="sm"
       aria-label={
-        source === 'settings'
-          ? t('worktreeJumpPalette.retrySettings', 'Retry settings')
-          : t('worktreeJumpPalette.retryTasks', 'Retry tasks')
+        source === 'wait'
+          ? t('worktreeJumpPalette.waitForSettings', 'Wait again for settings')
+          : source === 'settings'
+            ? t('worktreeJumpPalette.retrySettings', 'Retry settings')
+            : t('worktreeJumpPalette.retryTasks', 'Retry tasks')
       }
       onKeyDown={handlePaletteButtonKeyDown}
       onClick={onRetry}
     >
-      {source === 'settings'
-        ? t('common.retry', 'Retry')
-        : t('worktreeJumpPalette.taskSearchRetry', 'Retry')}
+      {source === 'wait'
+        ? t('worktreeJumpPalette.waitAgain', 'Wait again')
+        : source === 'settings'
+          ? t('common.retry', 'Retry')
+          : t('worktreeJumpPalette.taskSearchRetry', 'Retry')}
     </Button>
   )
 }

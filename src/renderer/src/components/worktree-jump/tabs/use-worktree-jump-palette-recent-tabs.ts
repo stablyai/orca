@@ -27,11 +27,15 @@ import { encodePaletteIdentity } from '../../../../../shared/palette-match/palet
 
 type WorktreeJumpPaletteRecentTabsInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteOpenTabs &
-  Pick<WorktreeJumpPaletteWorktrees, 'resolveWorktree' | 'hasQuery'> &
+  Pick<WorktreeJumpPaletteWorktrees, 'resolveWorktree'> &
   Pick<WorktreeJumpPaletteFilter, 'filter'> &
   Pick<
     WorktreeJumpPaletteLocalState,
-    'openSession' | 'query' | 'autoSelectedItemIdRef' | 'setSelectedItemId'
+    | 'openSession'
+    | 'showingRecents'
+    | 'selectionMovedByUserRef'
+    | 'autoSelectedItemIdRef'
+    | 'setSelectedItemId'
   >
 
 type RecentTabOrderSnapshot = {
@@ -59,8 +63,8 @@ export function useWorktreeJumpPaletteRecentTabs({
   unreadAgentCompletionPanes,
   openSession,
   resultsReady,
-  hasQuery,
-  query,
+  showingRecents,
+  selectionMovedByUserRef,
   filter,
   autoSelectedItemIdRef,
   setSelectedItemId
@@ -160,11 +164,8 @@ export function useWorktreeJumpPaletteRecentTabs({
   )
   const [snapshot, setSnapshot] = useState<RecentTabOrderSnapshot | null>(null)
   const recentTabSnapshot =
-    snapshot?.session === openSession &&
-    snapshot.filter === filter &&
-    snapshot.otherWindowOverview === otherWindowOverview
-      ? snapshot
-      : null
+    snapshot?.session === openSession && snapshot.filter === filter ? snapshot : null
+  const orderCurrent = recentTabSnapshot?.otherWindowOverview === otherWindowOverview
   const recentOrderAttentionIncomplete = useMemo(() => {
     for (const { item, worktree, row } of openTabRecentRows) {
       if (
@@ -185,11 +186,12 @@ export function useWorktreeJumpPaletteRecentTabs({
       autoSelectedItemIdRef.current = null
       return
     }
-    if (!resultsReady || hasQuery || query.length > 0) {
+    if (!resultsReady || !showingRecents) {
       return
     }
     if (
       recentTabSnapshot &&
+      (orderCurrent || otherWindowOverview === null) &&
       recentTabSnapshot.order.length > 0 &&
       (recentTabSnapshot.attentionReady || recentOrderAttentionIncomplete)
     ) {
@@ -214,7 +216,7 @@ export function useWorktreeJumpPaletteRecentTabs({
       }
     }
     const order = orderRecentWorkspaceTabs({ rows })
-    if (order.length === 0 && recentTabSnapshot?.order.length === 0) {
+    if (orderCurrent && order.length === 0 && recentTabSnapshot?.order.length === 0) {
       return
     }
     setSnapshot({
@@ -224,7 +226,7 @@ export function useWorktreeJumpPaletteRecentTabs({
       otherWindowOverview,
       attentionReady: !recentOrderAttentionIncomplete
     })
-    if (!order.length) {
+    if (!order.length || selectionMovedByUserRef.current) {
       return
     }
     setSelectedItemId((current) =>
@@ -233,11 +235,12 @@ export function useWorktreeJumpPaletteRecentTabs({
   }, [
     autoSelectedItemIdRef,
     filter,
-    hasQuery,
+    showingRecents,
+    selectionMovedByUserRef,
     openSession,
     openTabRecentRows,
     otherWindowOverview,
-    query.length,
+    orderCurrent,
     recentOrderAttentionIncomplete,
     recentTabSnapshot,
     recentTabPaneSources,
@@ -260,7 +263,7 @@ export function useWorktreeJumpPaletteRecentTabs({
     recentTabItems,
     openTabRecentRows,
     // null means the overview is in flight. An empty response still settles the digit.
-    recentTabsReady: resultsReady && otherWindowOverview !== null && recentTabSnapshot !== null
+    recentTabsReady: showingRecents && resultsReady && otherWindowOverview !== null && orderCurrent
   }
 }
 

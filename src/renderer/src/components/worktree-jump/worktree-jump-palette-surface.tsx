@@ -45,6 +45,10 @@ export function WorktreeJumpPaletteSurface({
   const filterMenuRef = useRef<PaletteFilterMenuHandle>(null)
   const { resultsReady, settingsStatus, visible, includesSettings } = controller
   const pendingEnter = usePalettePendingEnter(controller)
+  const handleFilterChange = (filter: typeof controller.filter): void => {
+    pendingEnter.cancel()
+    controller.setFilter(filter)
+  }
   const keyboardSelectionReveal = usePaletteKeyboardSelectionReveal(controller, pendingEnter.cancel)
   const selectedTask =
     resultsReady &&
@@ -178,10 +182,11 @@ export function WorktreeJumpPaletteSurface({
         trailing={
           <div ref={controller.setDialogElementFromNode} className="shrink-0">
             <PaletteFilterMenu
+              key={controller.openingKey}
               ref={filterMenuRef}
               model={controller.filterModel}
               filter={controller.filter}
-              onFilterChange={controller.setFilter}
+              onFilterChange={handleFilterChange}
               onRequestInputFocus={controller.focusPaletteInput}
               portalContainer={controller.dialogElement}
               pausedReason={
@@ -216,7 +221,7 @@ export function WorktreeJumpPaletteSurface({
         <PaletteFilterChips
           model={controller.filterModel}
           filter={controller.filter}
-          onFilterChange={controller.setFilter}
+          onFilterChange={handleFilterChange}
         />
       )}
       <CommandList
@@ -269,14 +274,16 @@ export function WorktreeJumpPaletteSurface({
           {t('onboarding.language.loadingSettings', 'Loading settings…')}
         </div>
       ) : null}
-      {includesSettings && settingsStatus === 'failed' ? (
+      {includesSettings && controller.settingsUnavailable ? (
         <div
           className="mx-6 mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground"
           role="status"
         >
-          {t('worktreeJumpPalette.settingsSearchFailed', 'Settings could not be searched')}
+          {settingsStatus === 'timed-out'
+            ? t('worktreeJumpPalette.settingsSearchTimedOut', 'Settings search timed out')
+            : t('worktreeJumpPalette.settingsSearchFailed', 'Settings could not be searched')}
           <PaletteRetryButton
-            source="settings"
+            source={settingsStatus === 'timed-out' ? 'wait' : 'settings'}
             onRetry={() => {
               controller.setSettingsState('retrying')
               controller.focusPaletteInput()

@@ -4,67 +4,61 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createWorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PALETTE_CLOSE_LINGER_MS } from './worktree-jump-palette-model'
 import { WorktreeJumpPaletteSurface } from './worktree-jump-palette-surface'
-import { useWorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
+import {
+  useWorktreeJumpPaletteController,
+  type WorktreeJumpPaletteController
+} from './use-worktree-jump-palette-controller'
 import { useResultsReadyAfterOpeningPaint } from './state/use-results-ready-after-opening-paint'
 import type WorktreeJumpPaletteSettings from './state/WorktreeJumpPaletteSettings'
-import type { WorktreeJumpPaletteStoreState } from './state/use-worktree-jump-palette-store-state'
+import { createPaletteSettingsLoader } from './state/palette-settings-load'
 
 const SETTINGS_PENDING_MS = 150
-const SETTINGS_TIMEOUT_MS = 2000
 
-const importPaletteSettings = () => import('./state/WorktreeJumpPaletteSettings')
+const waitForSettings = createPaletteSettingsLoader(() =>
+  loadLazyWithRetry(() => import('./state/WorktreeJumpPaletteSettings'), {
+    canRecover: () => false
+  })
+)
 
 const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
-  visible,
+  openSession,
   paintReady,
   settingsStatus,
+  settingsUnavailable,
   setSettingsState
-}: Pick<WorktreeJumpPaletteStoreState, 'visible' | 'settingsStatus' | 'setSettingsState'> & {
+}: Pick<
+  WorktreeJumpPaletteController,
+  'openSession' | 'settingsStatus' | 'settingsUnavailable' | 'setSettingsState'
+> & {
   paintReady: boolean
 }) {
   const [PaletteSettings, setPaletteSettings] = useState<typeof WorktreeJumpPaletteSettings>()
-  const failed = settingsStatus === 'failed'
-  const retrying = settingsStatus === 'retrying'
-  const ready = settingsStatus === 'ready'
   useLayoutEffect(() => {
-    if (!visible) {
-      if (!ready) {
-        setSettingsState('loading')
-      }
+    if (!openSession || settingsStatus !== 'loading' || PaletteSettings) {
       return
     }
-    if (failed || ready || PaletteSettings) {
+    const pending = window.setTimeout(() => setSettingsState('slow'), SETTINGS_PENDING_MS)
+    return () => window.clearTimeout(pending)
+  }, [openSession, settingsStatus, setSettingsState, PaletteSettings])
+
+  useLayoutEffect(() => {
+    if (!openSession || settingsUnavailable || PaletteSettings) {
       return
     }
-    let active = true
-    const fail = (): void => {
-      if (active) {
-        active = false
-        setSettingsState('failed')
+    const controller = new AbortController()
+    void waitForSettings(controller.signal).then((result) => {
+      if (!result || controller.signal.aborted) {
+        return
       }
-    }
-    const timeout = window.setTimeout(fail, SETTINGS_TIMEOUT_MS)
-    const pending = window.setTimeout(() => {
-      if (active && !retrying) {
-        setSettingsState('slow')
+      if (result.status === 'loaded') {
+        setPaletteSettings(() => result.module.default)
+      } else {
+        setSettingsState(result.status)
       }
-    }, SETTINGS_PENDING_MS)
-    // Each attempt owns its import so a timed-out promise cannot capture a later Retry.
-    void loadLazyWithRetry(importPaletteSettings, {
-      canRecover: () => false
-    }).then((module) => {
-      if (active) {
-        active = false
-        setPaletteSettings(() => module.default)
-      }
-    }, fail)
-    return () => {
-      active = false
-      window.clearTimeout(timeout)
-      window.clearTimeout(pending)
-    }
-  }, [visible, failed, ready, retrying, setSettingsState, PaletteSettings])
-  return visible && paintReady && PaletteSettings ? (
+    })
+    return () => controller.abort()
+  }, [openSession, settingsUnavailable, setSettingsState, PaletteSettings])
+  return openSession && paintReady && PaletteSettings ? (
     <PaletteSettings onSections={setSettingsState} />
   ) : null
 })
@@ -115,7 +109,8 @@ function WorktreeJumpPaletteContent({
   return (
     <>
       <PaletteSettingsLoader
-        visible={visible}
+        openSession={controller.openSession}
+        settingsUnavailable={controller.settingsUnavailable}
         paintReady={paintReady}
         settingsStatus={controller.settingsStatus}
         setSettingsState={controller.setSettingsState}

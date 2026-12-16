@@ -12,6 +12,7 @@ export type WorktreeJumpPaletteCreateWorktreeInput = Pick<
   Pick<WorktreeJumpPaletteFilter, 'repoMap'> &
   Pick<
     WorktreeJumpPaletteLocalState,
+    | 'openSession'
     | 'createLookupGuard'
     | 'createWorktreeName'
     | 'liveQueryRef'

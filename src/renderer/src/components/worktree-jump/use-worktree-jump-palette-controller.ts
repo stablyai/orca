@@ -41,6 +41,7 @@ export function useWorktreeJumpPaletteController({
     visible,
     lingering,
     paintReady,
+    settingsState: localState.settingsState,
     includesSettings: localState.includesSettings
   })
   const othersLocal = scoped
@@ -79,7 +80,7 @@ export function useWorktreeJumpPaletteController({
   const paletteSearchContext = usePaletteSearchEvaluationContext(paletteEvaluationSnapshot)
   const evaluation = { paletteSearchContext }
   const taskUrl = useWorktreeJumpPaletteTaskUrl({
-    visible,
+    openSession: localState.openSession,
     createWorktreeName: othersLocal.createWorktreeName,
     taskSourceUrl: localState.taskSourceUrl,
     createLookupGuard

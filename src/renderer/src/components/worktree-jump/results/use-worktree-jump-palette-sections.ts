@@ -54,6 +54,7 @@ export function useWorktreeJumpPaletteSections({
   worktreeItems,
   openTabItems,
   recentTabItems,
+  recentTabsReady,
   projectTargetItems,
   middleItems,
   extraSections,
@@ -124,9 +125,12 @@ export function useWorktreeJumpPaletteSections({
     () => new Map(middleItems.map((item, index) => [item.id, index])),
     [middleItems]
   )
+  const tabs = hasQuery ? openTabItems : recentTabItems
+  const tabCap =
+    hasQuery || expandedSectionCaps['open-tabs'] ? openTabsCap : EMPTY_QUERY_RECENT_TAB_CAP
   const openTabIndexById = useMemo(
-    () => new Map(openTabItems.map((item, index) => [item.id, index])),
-    [openTabItems]
+    () => new Map(tabs.map((item, index) => [item.id, index])),
+    [tabs]
   )
   const worktreeIndexById = useMemo(
     () => new Map(worktreeItems.map((item, index) => [item.id, index])),
@@ -135,9 +139,7 @@ export function useWorktreeJumpPaletteSections({
   const retainedMiddleId =
     hasQuery && (middleIndexById.get(selectedItemId) ?? -1) >= middleCap ? selectedItemId : null
   const retainedOpenTabId =
-    hasQuery && (openTabIndexById.get(selectedItemId ?? '') ?? -1) >= openTabsCap
-      ? selectedItemId
-      : null
+    (openTabIndexById.get(selectedItemId) ?? -1) >= tabCap ? selectedItemId : null
   const retainedWorktreeId =
     hasQuery && (worktreeIndexById.get(selectedItemId ?? '') ?? -1) >= typedWorktreeCap
       ? selectedItemId
@@ -146,13 +148,7 @@ export function useWorktreeJumpPaletteSections({
   const paletteSections = useMemo(() => {
     const retainOpenTab = (item: { id: string }): boolean => item.id === retainedOpenTabId
     const retainWorktree = (item: { id: string }): boolean => item.id === retainedWorktreeId
-    // See more removes the trim in one step, up to the shared render cap.
-    const recentTabsCap = expandedSectionCaps['open-tabs']
-      ? openTabsCap
-      : EMPTY_QUERY_RECENT_TAB_CAP
-    const openTabs = hasQuery
-      ? capPaletteSection(openTabItems, openTabsCap, retainOpenTab)
-      : capPaletteSection(recentTabItems, recentTabsCap)
+    const openTabs = capPaletteSection<PaletteItem>(tabs, tabCap, retainOpenTab)
     const baseWorktreeCap = hasQuery
       ? Infinity
       : Math.min(
@@ -244,7 +240,8 @@ export function useWorktreeJumpPaletteSections({
     openTabsLeadSections,
     openTabsCap,
     projectTargetItems,
-    recentTabItems,
+    tabs,
+    tabCap,
     scoped,
     retainedMiddleId,
     retainedOpenTabId,
@@ -253,29 +250,15 @@ export function useWorktreeJumpPaletteSections({
     worktreeItems
   ])
 
-  // Number only snapshotted recent rows: typed queries and expanded rows cannot advertise unavailable numeric shortcuts.
-  const recentTabShortcutIndexByItem = useMemo(
-    () =>
-      new Map(
-        hasQuery
-          ? []
-          : paletteSections.visibleOpenTabItems
-              .slice(0, DIGIT_INDEX_ADDRESSABLE_ROWS)
-              .map((item, index) => [item, index])
-      ),
-    [hasQuery, paletteSections]
-  )
-  const recentTabShortcutIndexById = useMemo(
-    () =>
-      new Map(
-        hasQuery
-          ? []
-          : paletteSections.visibleOpenTabItems
-              .slice(0, DIGIT_INDEX_ADDRESSABLE_ROWS)
-              .map((item, index) => [item.id, index])
-      ),
-    [hasQuery, paletteSections]
-  )
+  const { recentTabShortcutIndexByItem, recentTabShortcutIndexById } = useMemo(() => {
+    const rows = recentTabsReady
+      ? paletteSections.visibleOpenTabItems.slice(0, DIGIT_INDEX_ADDRESSABLE_ROWS)
+      : []
+    return {
+      recentTabShortcutIndexByItem: new Map(rows.map((item, index) => [item, index])),
+      recentTabShortcutIndexById: new Map(rows.map((item, index) => [item.id, index]))
+    }
+  }, [paletteSections, recentTabsReady])
   const digitShortcutModifiers =
     useShortcutKeyComboDetails(DIGIT_INDEX_ACTION_ID)[0]?.keys.slice(0, -1) ?? []
 

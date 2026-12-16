@@ -11,7 +11,6 @@ import type { WorktreeJumpPaletteSections } from '../results/use-worktree-jump-p
 import type { useWorktreeJumpPaletteSelectionActions } from '../selection/use-worktree-jump-palette-selection-actions'
 import type { WorktreeJumpPaletteSelectionLifecycle } from '../selection/use-worktree-jump-palette-selection-lifecycle'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
-import type { WorktreeJumpPaletteWorktrees } from './use-worktree-jump-palette-worktrees'
 import type { WorktreeJumpPaletteTaskUrl } from '../tasks/use-worktree-jump-palette-task-url'
 import { createWorktreeJumpPaletteWorktreeHandler } from './worktree-jump-palette-create-worktree'
 
@@ -22,8 +21,7 @@ type WorktreeJumpPaletteCreateActionInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteSections &
   ReturnType<typeof useWorktreeJumpPaletteSelectionActions> &
   WorktreeJumpPaletteSelectionLifecycle &
-  WorktreeJumpPaletteTaskUrl &
-  Pick<WorktreeJumpPaletteWorktrees, 'hasQuery'> & {
+  WorktreeJumpPaletteTaskUrl & {
     recentTabsReady: boolean
     revealResultsNow: () => void
   }
@@ -31,9 +29,7 @@ type WorktreeJumpPaletteCreateActionInput = WorktreeJumpPaletteStoreState &
 export function useWorktreeJumpPaletteCreateAction({
   openSession,
   paletteSections,
-  hasQuery,
-  query,
-  scope,
+  showingRecents,
   handleSelectItem,
   inputRef,
   setDialogElement,
@@ -44,7 +40,6 @@ export function useWorktreeJumpPaletteCreateAction({
   const index = useSyncExternalStore(subscribeCmdJRowIndexJump, () =>
     pendingCmdJRowIndex(openSession)
   )
-  const showingRecents = !hasQuery && !query && scope === 'all'
   useLayoutEffect(() => {
     if (!openSession || index === undefined) {
       return
@@ -69,7 +64,10 @@ export function useWorktreeJumpPaletteCreateAction({
     showingRecents
   ])
 
-  const handleCreateWorktree = createWorktreeJumpPaletteWorktreeHandler(createWorktreeInput)
+  const handleCreateWorktree = createWorktreeJumpPaletteWorktreeHandler({
+    ...createWorktreeInput,
+    openSession
+  })
 
   const handleCloseAutoFocus = useCallback((event: Event) => event.preventDefault(), [])
   const focusPaletteInput = useCallback(() => inputRef.current?.focus(), [inputRef])

@@ -22,6 +22,7 @@ import { isWorktreePaletteCreateActivationAllowed } from '@/lib/workspace/search
 
 export function createWorktreeJumpPaletteWorktreeHandler({
   workspaces,
+  openSession,
   closeModal,
   createLookupGuard,
   createWorktreeName,
@@ -43,7 +44,15 @@ export function createWorktreeJumpPaletteWorktreeHandler({
 }: WorktreeJumpPaletteCreateWorktreeInput): () => void {
   return () => {
     const trimmed = createWorktreeName.trim()
-    if (liveQueryRef.current.trim() !== trimmed) {
+    const isCurrent = (): boolean => {
+      const { activeModal, modalData } = useAppStore.getState()
+      return (
+        activeModal === 'worktree-palette' &&
+        modalData === openSession &&
+        liveQueryRef.current.trim() === trimmed
+      )
+    }
+    if (!isCurrent()) {
       return
     }
     if (
@@ -64,9 +73,11 @@ export function createWorktreeJumpPaletteWorktreeHandler({
       )
       closeModal()
       recordFeatureInteraction('cmd-j-create-workspace')
-      queueMicrotask(() =>
-        openModal('new-workspace-composer', { ...data, telemetrySource: 'command_palette' })
-      )
+      queueMicrotask(() => {
+        if (useAppStore.getState().activeModal === 'none') {
+          openModal('new-workspace-composer', { ...data, telemetrySource: 'command_palette' })
+        }
+      })
     }
 
     if (linearIssueUrlIntent) {
@@ -87,12 +98,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         }
         queueMicrotask(() => {
           lease.commit(view, false, (_, preview) => {
-            if (
-              !preview ||
-              linearLookupRef.current !== lookup ||
-              liveQueryRef.current.trim() !== trimmed ||
-              useAppStore.getState().activeModal !== 'worktree-palette'
-            ) {
+            if (!preview || linearLookupRef.current !== lookup || !isCurrent()) {
               return false
             }
             const data = preview.issue
@@ -130,8 +136,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
           !preview ||
           lookup?.query !== trimmed ||
           githubLookupRef.current !== lookup ||
-          liveQueryRef.current.trim() !== trimmed ||
-          useAppStore.getState().activeModal !== 'worktree-palette'
+          !isCurrent()
         ) {
           return
         }

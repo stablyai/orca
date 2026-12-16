@@ -63,6 +63,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   setExpandedSectionCaps,
   selectionMovedByUserRef,
   taskSourceUrl,
+  inputRef,
   listRef,
   preserveCreateLookupOnCloseRef,
   selectedItemId,
@@ -147,8 +148,9 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     if (openSession) {
       selectionMovedByUserRef.current = false
       listRef.current?.scrollTo(0, 0)
+      inputRef.current?.focus()
     }
-  }, [listRef, openSession, selectionMovedByUserRef])
+  }, [inputRef, listRef, openSession, selectionMovedByUserRef])
   const commandSelectedItemId =
     selectedItemId === CREATE_WORKTREE_ITEM_ID &&
     !selectionMovedByUserRef.current &&
@@ -182,7 +184,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     if (sourceChanged && selectionMovedByUserRef.current) {
       return
     }
-    if (!deferredQuery) {
+    if (!deferredQuery.trim()) {
       setSelectedItemId('')
       return
     }

@@ -27,7 +27,7 @@ export function usePaletteKeyboardSelectionReveal(
     listEntryRenderKeys,
     selectionMovedByUserRef
   }: WorktreeJumpPaletteController,
-  cancelPendingEnter: () => void
+  cancelPendingActivation: () => void
 ) {
   const keyboardMoveRef = useRef(false)
   const previousId = useRef('')
@@ -75,6 +75,8 @@ export function usePaletteKeyboardSelectionReveal(
         !isImeCompositionKeyDown(event) &&
         isPaletteNavigationKey(event)
       if (keyboardMoveRef.current) {
+        // cmdk skips onValueChange when navigation lands on the implicit highlight.
+        setSelectedItemId(selectedItemId)
         selectionMovedByUserRef.current = true
       }
     },
@@ -84,7 +86,7 @@ export function usePaletteKeyboardSelectionReveal(
         event.target instanceof Element &&
         event.target.closest<HTMLElement>(ENABLED_ITEM)?.dataset.value
       if (id) {
-        cancelPendingEnter()
+        cancelPendingActivation()
         selectionMovedByUserRef.current = true
         // cmdk skips onValueChange when the pointer confirms an implicit highlight.
         setSelectedItemId(id)
