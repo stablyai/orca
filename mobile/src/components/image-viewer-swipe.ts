@@ -143,3 +143,100 @@ export function imageViewerDismissTarget(
   const span = Math.max(Math.hypot(windowWidth, windowHeight), distance, 1)
   return { x: (translationX / distance) * span, y: (translationY / distance) * span }
 }
+
+/** A fitted image follows the finger in any direction. Zoomed pans and pinches never report one. */
+export type MobilePanZoomDismiss = {
+  onMove: (translationX: number, translationY: number) => void
+  onRelease: (
+    translationX: number,
+    translationY: number,
+    velocityX: number,
+    velocityY: number
+  ) => void
+  onCancel: () => void
+  /** Fitted Back closes the viewer. While this is set, the claim also blocks the iOS edge swipe. */
+  onBack: () => void
+}
+
+export function beginDismissPointer(
+  current: ImageViewerSwipe | null,
+  point: Point,
+  time: number,
+  pointerCount: number,
+  atBaseZoom: boolean,
+  enabled: boolean
+): { swipe: ImageViewerSwipe | null; cancelTracking: boolean; pinch: boolean } {
+  if (!enabled) {
+    return { swipe: null, cancelTracking: false, pinch: pointerCount >= 2 }
+  }
+  if (pointerCount >= 2) {
+    return {
+      swipe: current
+        ? {
+            ...current,
+            phase: 'pinch',
+            translationX: 0,
+            translationY: 0,
+            velocityX: 0,
+            velocityY: 0
+          }
+        : null,
+      cancelTracking: current?.phase === 'tracking',
+      pinch: true
+    }
+  }
+  return {
+    swipe: beginImageViewerSwipe(point, time, atBaseZoom),
+    cancelTracking: false,
+    pinch: false
+  }
+}
+
+/** A gallery step owns this drag, so the dismiss gesture must not also follow the finger. */
+export function parkImageViewerDismiss(current: ImageViewerSwipe | null): ImageViewerSwipe | null {
+  return current ? { ...current, phase: 'pan' } : null
+}
+
+export function stepImageViewerDismiss(
+  current: ImageViewerSwipe | null,
+  point: Point,
+  time: number,
+  pointerCount: number
+): {
+  swipe: ImageViewerSwipe | null
+  translation: { x: number; y: number } | null
+  cancel: boolean
+} {
+  if (!current || current.phase === 'pan' || current.phase === 'pinch') {
+    return { swipe: current, translation: null, cancel: false }
+  }
+  const before = current.phase
+  const next = moveImageViewerSwipe(current, point, time, pointerCount)
+  return {
+    swipe: next,
+    translation: next.phase === 'tracking' ? { x: next.translationX, y: next.translationY } : null,
+    cancel: before === 'tracking' && next.phase !== 'tracking'
+  }
+}
+
+export function releaseImageViewerDismiss(
+  current: ImageViewerSwipe | null,
+  time: number,
+  cancelled: boolean,
+  pointerCount: number
+): { cancel: boolean; x: number; y: number; vx: number; vy: number } | null {
+  if (current?.phase !== 'tracking' || pointerCount !== 0) {
+    return null
+  }
+  if (cancelled) {
+    return { cancel: true, x: 0, y: 0, vx: 0, vy: 0 }
+  }
+  const velocity = imageViewerReleaseVelocity(current, time)
+  return {
+    cancel: false,
+    x: current.translationX,
+    y: current.translationY,
+    vx: velocity.x,
+    vy: velocity.y
+  }
+}

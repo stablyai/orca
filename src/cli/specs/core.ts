@@ -12,13 +12,21 @@ import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['open'],
-    summary: 'Launch Orca and wait for the runtime to be reachable',
-    usage: 'orca open [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    summary: 'Launch Orca, or open a project, workspace, or bot in a new window',
+    usage: 'orca open [--new-window [<project|workspace> | --bot <bot>]] [--host <host>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'new-window', 'target', 'project', 'worktree', 'bot', 'host'],
+    positionalArgs: ['target'],
     notes: [
-      'Starts Orca without taking the foreground and does nothing when an Orca window is already open. Agents should run it only when the user asks or `orca status --json` reports Orca is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.'
+      'Without --new-window, starts Orca without taking the foreground and does nothing when an Orca window is already open. Agents should run it only when the user asks or `orca status --json` reports Orca is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.',
+      'With --new-window <project|workspace> or --new-window --bot <bot>, opens that project, workspace, or bot in its own desktop window (starting Orca first if needed). Pass --project, --worktree, or --bot to disambiguate, and --host when the same target exists on multiple hosts.'
     ],
-    examples: ['orca open', 'orca open --json']
+    examples: [
+      'orca open',
+      'orca open --json',
+      'orca open --new-window acme-api',
+      'orca open --new-window branch:fix-login',
+      'orca open --new-window --bot layout-owner'
+    ]
   },
   ...SERVE_COMMAND_SPECS,
   {
@@ -177,6 +185,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus', 'keep-open'],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
+      'With --json, pass result.terminal.handle to --terminal on the same host.',
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
       'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
       '--shell picks the shell the terminal IS on a Windows host (cmd.exe, powershell.exe, pwsh.exe, wsl.exe, bash.exe, git-bash); --command is typed into whatever shell the host started, so `--command cmd.exe` leaves a cmd running INSIDE the default shell and exiting it drops back to that shell.',

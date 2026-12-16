@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import {
@@ -11,12 +11,12 @@ import { appStoreActions } from '@/store/actions'
 export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
   useWorktreeGitStatusObservation(null, options)
   const enabled = options.enabled ?? true
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const allWorktrees = useAllWorktrees()
   const repoMap = useRepoMap()
-  const conflictOperationByWorktree = useAppStore((s) => s.gitConflictOperationByWorktree)
+  const conflictOperationByWorktree = useAppStoreKey('gitConflictOperationByWorktree')
   const setConflictOperation = appStoreActions.setConflictOperation
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
   const isConnectionReady = useCallback(
     (id: string | null | undefined) => !id || sshConnectionStates.get(id)?.status === 'connected',
     [sshConnectionStates]

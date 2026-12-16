@@ -1,6 +1,8 @@
 import { markdownParserAliases } from './build-plugins/markdown-parser-exports.ts'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './build-plugins/katex-woff2-only.ts'
@@ -15,20 +17,21 @@ import {
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
 } from './build-plugins/rollup-warning-filter.ts'
 import { reactPluginOptions } from './build-plugins/react-compiler.ts'
-import {
-  createDarkBuildMarkerPlugin,
-  darkBuildDefinesWithFold,
-  layoutOwnerSwitchFoldPlugins
-} from './build-plugins/layout-owner-switch-fold.ts'
+import { createDarkBuildMarkerPlugin } from './build-plugins/dark-build-marker.ts'
 import { resolveBuildSourceCommit } from './scripts/build-identity/build-source-commit.mjs'
+
+const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
+  import.meta.url
+)('./dark-build-switches.cjs')
 
 export default defineConfig({
   root: resolve('src/renderer'),
+  // Keep direction selectors in sync with the desktop renderer.
+  css: { lightningcss: { exclude: Features.DirSelector } },
   cacheDir: resolve('.cache/vite/web'),
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
   base: './',
   plugins: [
-    ...layoutOwnerSwitchFoldPlugins(),
     createDarkBuildMarkerPlugin(),
     react(reactPluginOptions()),
     tailwindcss(),
@@ -43,7 +46,7 @@ export default defineConfig({
   ],
   define: {
     ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
-    ...darkBuildDefinesWithFold()
+    ...darkBuildDefines()
   },
   resolve: {
     alias: {

@@ -96,7 +96,7 @@ export const getTerminalWindowsPowershellImplementationSearchEntry = createLocal
     ),
     description: translate(
       'auto.components.settings.terminal.windows.search.41a69bc24d',
-      'Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.'
+      'Choose Windows PowerShell or PowerShell 7+ for new PowerShell panes.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -143,7 +143,7 @@ export const getTerminalRightClickToPasteSearchEntry = createLocalizedCatalog(()
     ),
     description: translate(
       'auto.components.settings.terminal.windows.search.8ba875c132',
-      'Right-click pastes the clipboard into the terminal. Use Ctrl+right-click to open the context menu.'
+      'Right-click pastes. Ctrl+right-click opens the menu.'
     ),
     keywords: [
       ...translateSearchKeyword(

@@ -1,3 +1,4 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { FileText, Trash2 } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
@@ -21,7 +22,6 @@ import { FooterKey } from '@/components/worktree-jump/rows/worktree-jump-palette
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store/index'
 import { requestBrowserFocus } from '../host-guest/input/browser-focus'
 import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
@@ -49,7 +49,7 @@ type BrowserHistoryDialogProps = {
 export default function BrowserHistoryDialog(
   props: BrowserHistoryDialogProps
 ): React.JSX.Element | null {
-  const open = useAppStore((s) => s.browserHistoryPageId === props.pageId)
+  const open = useAppStoreKey('browserHistoryPageId', (id) => id === props.pageId)
   return open ? <BrowserHistoryDialogContent {...props} /> : null
 }
 
@@ -110,8 +110,8 @@ function BrowserHistoryDialogContent({
 }: BrowserHistoryDialogProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
-  const workspaceDocHistory = useAppStore((s) => s.workspaceDocHistory)
+  const browserUrlHistory = useAppStoreKey('browserUrlHistory')
+  const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
   const setBrowserHistoryPageId = appStoreActions.setBrowserHistoryPageId
   const clearBrowserHistory = appStoreActions.clearBrowserHistory
   const restoreBrowserHistory = appStoreActions.restoreBrowserHistory

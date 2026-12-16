@@ -40,7 +40,6 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
-import { toolFreeSession } from '../../../bots/bot-look-around-policy'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -84,10 +83,10 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const isToolFree = (sessionId: string): boolean =>
-    toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
+  const isReadOnly = (sessionId: string): boolean =>
+    (deps.readOnlySession?.(sessionId) ?? null) !== null
   const nameProvider = (record: AgentSessionRecord): void => {
-    if (!isToolFree(record.sessionId)) {
+    if (!isReadOnly(record.sessionId)) {
       void providerNaming.push(record)
     }
   }
@@ -95,7 +94,7 @@ export async function installOnJournal(
     store,
     adapter,
     nameProviderConversation: (record) => {
-      if (!isToolFree(record.sessionId)) {
+      if (!isReadOnly(record.sessionId)) {
         void providerNaming.push(record, true)
       }
     },
@@ -112,6 +111,7 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
       : {}),
@@ -122,12 +122,17 @@ export async function installOnJournal(
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
+    ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.resolveDefaultTargetSelection
+      ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
+      : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
+    bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
     ...(deps.sessionMembershipCurrent
       ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
@@ -149,7 +154,8 @@ export async function installOnJournal(
     ...(deps.onPermissionPicked ? { onPermissionPicked: deps.onPermissionPicked } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
-    toolFreeSession: isToolFree,
+    isReadOnlySession: isReadOnly,
+    ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })

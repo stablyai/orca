@@ -64,7 +64,7 @@ describe('useMobilePanZoom dismiss', () => {
     dismiss?: MobilePanZoomDismiss | null
     content: PanZoomSize | null
   }): null {
-    const zoom = useMobilePanZoom(content, false, dismiss)
+    const zoom = useMobilePanZoom(content, false, undefined, null, dismiss)
     useEffect(() => {
       zoom.setCanvas(canvas)
     }, [zoom.setCanvas])

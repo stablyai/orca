@@ -6,6 +6,7 @@ import {
   waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
 import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
+import { prepareLinuxFdClosingLaunch } from '../daemon/launch/daemon-fd-closing-exec'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION, record } from './mcp-skill-entries'
@@ -85,15 +86,14 @@ async function openStdioSkillsConnection(
 ): Promise<McpSkillsConnection> {
   signal?.throwIfAborted()
   const launch = await waitForPromiseWithSignal(
-    prepareMcpCommandLaunch({ ...server, args: [...server.args] }, server.cwd),
+    prepareLinuxFdClosingLaunch(() =>
+      prepareMcpCommandLaunch({ ...server, args: [...server.args] }, server.cwd)
+    ),
     signal
   )
   signal?.throwIfAborted()
   const child = spawnProcess({
-    program: launch.program,
-    args: launch.args,
-    cwd: launch.cwd,
-    env: launch.env,
+    ...launch,
     stdio: 'pipe',
     // Own process group on POSIX so stopping it also terminates wrapper children like npx.
     detached: process.platform !== 'win32',

@@ -17,6 +17,7 @@ import {
   MCP_STARTER_CONFIG
 } from '../../../../../../shared/mcp/configuration/mcp-config'
 import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '../../../../store/slices/runtime-status/views/use-runtime-status-view'
 import { selectRuntimeAwareSshStatus } from '../../../../store/slices/ssh/runtime-environment-ssh-selectors'
 import {
@@ -51,8 +52,8 @@ export function useRepoMcpConfigs(repo: Repo) {
   const setActiveView = appStoreActions.setActiveView
   const setActiveWorktree = appStoreActions.setActiveWorktree
   const ensureWorktreeRootGroup = appStoreActions.ensureWorktreeRootGroup
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const repos = useAppStore((state) => state.repos)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const repos = useAppStoreKey('repos')
   const allWorktreesForRepo = useAppStore(
     (state) => selectWorktreesByRepo(state)[repo.id] ?? EMPTY_WORKTREES
   )

@@ -10,6 +10,7 @@ import {
   type WorktreeOperationRouteState
 } from '../../workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import {
   useActiveWorktree,
@@ -139,8 +140,8 @@ export type ChecksPanelHostTarget = {
 }
 
 export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const isSidebarOpen = rightSidebarOpen && rightSidebarTab === 'checks'
   const defaultActiveWorktree = useActiveWorktree()
   const { worktree: activeWorktree } = useChecksPanelTerminalWorktree({

@@ -2,6 +2,7 @@ import type { SubmissionRejectionFact } from '../../../shared/agent-session/fail
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpSessionSteering } from '../acp-dialects/acp-steering-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -27,14 +28,18 @@ export type AcpTurnSend = {
   prompt: ContentBlock[]
   requestedAt: number
   adopted?: true
+  steerCommand?: () => ReturnType<AcpStructuredConnection['prompt']> | undefined
   /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
   rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 
 export type AcpStructuredTurnsDeps = {
-  connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
-  steeringSessionId?: string
+  connection: Pick<
+    AcpStructuredConnection,
+    'prompt' | 'cancel' | 'requestExtension' | 'steerSession'
+  >
+  steering?: { sessionId: string; protocol: AcpSessionSteering }
   withdrawRequests: () => void
   /** Withdraw requests the agent abandoned when this prompt answered. */
   withdrawPromptRequests: (clientMessageId: string) => void
@@ -42,6 +47,8 @@ export type AcpStructuredTurnsDeps = {
   agentName: string
   dialect?: AcpDialect
   compactCommand?: string
+  /** Compacts outside the prompt when the agent's ACP cannot; an abort stops it. */
+  compactSession?: (signal: AbortSignal) => Promise<void>
   now: () => number
   settle: (settlement: AcpDispatchSettlement) => void
   /** Replace the child so the next send reopens the session. */

@@ -16,6 +16,7 @@ export type AcpStructuredChild = Pick<
   | 'acquisitionGeneration'
   | 'spec'
   | 'cwd'
+  | 'visualsScratchFolder'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
@@ -47,6 +48,8 @@ export type AcpStructuredChild = Pick<
   resumed?: boolean
   /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
   loginInvalidated?: boolean
+  /** True once an unpooled child's auth config was retired (`scope === 'auth'`). */
+  authRetired?: boolean
   closing?: Promise<boolean>
   releaseSpawnWindow?: () => void
   dispose: () => void
@@ -56,6 +59,11 @@ export function isAcpReadySession(
   session: AcpStructuredChild | null | undefined
 ): session is AcpStructuredSession & AcpStructuredChild {
   return session != null && session.lane !== null && session.turns !== null
+}
+
+/** A fresh child keeps a session loss its agent can only recover from by resuming the chat. */
+export function acpKeepsSessionAfterLoss(child: AcpStructuredChild, error: Error): boolean {
+  return !child.resumed && child.spec.dialect.sessionLossNeedsResume?.(error) === true
 }
 
 /** A ready child whose agent takes a send now, reading it with the messages already waiting. */

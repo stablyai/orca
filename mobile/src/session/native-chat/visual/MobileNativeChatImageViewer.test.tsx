@@ -34,10 +34,13 @@ vi.mock('react-native', () => {
       multiply: (left: unknown) => left
     },
     Easing: { bezier: () => () => 0 },
+    ActivityIndicator: 'ActivityIndicator',
     Modal: 'Modal',
     Platform: { OS: 'web' },
     Pressable: 'Pressable',
     StyleSheet: { create: (styles: unknown) => styles },
+    Text: 'Text',
+    View: 'View',
     useWindowDimensions: () => ({ width: 390, height: 844 })
   }
 })
