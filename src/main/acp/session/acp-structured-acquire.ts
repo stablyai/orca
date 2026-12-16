@@ -1,6 +1,7 @@
 // Publish and track the child before handshaking so startup cancellation can reach it.
 
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
+import { acpLaunchAccountProof } from './start/acp-launch-account-proof'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
@@ -296,18 +297,9 @@ export async function acquireAcpStructuredSession(input: {
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
+  const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
   return {
-    acquisition: {
-      process,
-      acquisitionGeneration: generation,
-      ...(spec.account.recordsLaunchHome && spawnedLaunch.accountHome
-        ? { accountHome: spawnedLaunch.accountHome }
-        : {}),
-      // The chat keeps the home this launch moved it to.
-      ...(spawnedLaunch.launchedAccountHome
-        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
-        : {})
-    },
+    acquisition: { process, acquisitionGeneration: generation, launchAccount },
     session: child
   }
 }

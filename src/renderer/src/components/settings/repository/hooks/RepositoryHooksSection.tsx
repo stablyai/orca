@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type {
   HookCommandSourcePolicy,
   OrcaHooks,
@@ -77,7 +76,6 @@ export function RepositoryHooksSection({
   onUpdateHookSettings
 }: RepositoryHooksSectionProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
   const repos = useAppStoreKey('repos')
   const isRepoIdOnSeveralHosts = useMemo(
@@ -146,16 +144,16 @@ export function RepositoryHooksSection({
           !showArchive
             ? t(
                 'settings.groupHooks.description',
-                'Scripts that run in this folder when a workspace is created. Every workspace shares the folder. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.'
+                'Run in the shared folder when creating a workspace. Local scripts stay here. Your team shares `orca.yaml`.'
               )
             : isFolder
               ? t(
                   'components.settings.RepositoryHooksSection.folderDescription',
-                  'Scripts that run in this folder when a workspace is created or removed. Every workspace shares the folder. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.'
+                  'Run in the shared folder when creating or removing a workspace. Local scripts stay here. Your team shares `orca.yaml`.'
                 )
               : t(
                   'auto.components.settings.RepositoryHooksSection.8567127a40',
-                  'Scripts that run when worktrees are created or archived. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.'
+                  'Run when creating or archiving worktrees. Local scripts stay on this computer. Your team shares `orca.yaml`.'
                 )
         }
       >

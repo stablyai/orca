@@ -59,6 +59,11 @@ import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-widt
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
 
+const RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
+
+// Tracked across unmounts so a route request fired while the lazy sidebar was closed still focuses vault search on first mount.
+let seenVaultFocusRouteRequestId = 0
+
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
   const contextPlugin = useActivityBarContextPlugin()
@@ -74,7 +79,7 @@ function RightSidebarInner(): React.JSX.Element {
   const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
   const routeFocusesVaultSearch = useAppStoreKey('rightSidebarRouteFocusesVaultSearch')
   const settingsFocusRequested = useAppStoreKey('aiVaultSearchFocusRequested')
-  const lastRouteRequestId = useRef(routeRequestId)
+  const lastRouteRequestId = useRef(seenVaultFocusRouteRequestId)
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
@@ -123,10 +128,12 @@ function RightSidebarInner(): React.JSX.Element {
     () => orderedItems.filter((item) => !hidden.includes(item.id) || !item.pluginKey),
     [orderedItems, hidden]
   )
+  const tabTitle = orderedItems.find((item) => item.id === effectiveTab)?.title
+  const visibleItemIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems])
   const hiddenActiveItem = orderedItems.find(
     (item) => item.id === effectiveTab && hidden.includes(item.id) && item.pluginKey
   )
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(useSensor(PointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
   useEffect(() => cancelActivityBarFocusHandoff, [])
 
   useEffect(() => {
@@ -137,6 +144,7 @@ function RightSidebarInner(): React.JSX.Element {
       return
     }
     lastRouteRequestId.current = routeRequestId
+    seenVaultFocusRouteRequestId = routeRequestId
     setFocusVaultSearch(
       routeFocusesVaultSearch &&
         rightSidebarOpen &&
@@ -216,6 +224,7 @@ function RightSidebarInner(): React.JSX.Element {
         <RightSidebarGutterResizeProvider value={gutterResize}>
           <RightSidebarPanelContent
             effectiveTab={effectiveTab}
+            tabTitle={tabTitle}
             rightSidebarOpen={rightSidebarOpen}
             focusVaultSearch={focusVaultSearch}
             onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
@@ -338,7 +347,7 @@ function RightSidebarInner(): React.JSX.Element {
             /* The 40px activity bar absorbs part of the 138px window-control overlay; inset the header by the remaining 98px. */
             <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-sidebar-border px-3 right-sidebar-header-side-inset right-sidebar-header-drag">
               <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-foreground">
-                {orderedItems.find((item) => item.id === effectiveTab)?.title ?? ''}
+                {tabTitle}
               </span>
               <TooltipProvider>
                 <div className="flex items-center">{closeButton}</div>
@@ -375,10 +384,7 @@ function RightSidebarInner(): React.JSX.Element {
             >
               <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
                 <TooltipProvider>
-                  <SortableContext
-                    items={visibleItems.map((item) => item.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
+                  <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
                     {sideActivityBarIcons}
                   </SortableContext>
                   {hiddenActiveItem && (

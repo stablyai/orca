@@ -255,8 +255,10 @@ close returns a failing `unverifiable` result rather than claiming the processes
 `terminal stop` remains only for compatibility with older tooling.
 
 <Callout title="Terminal handles">
-  Terminal handles are runtime-scoped. If Orca restarts or a command reports a stale terminal
-  handle, run `orca terminal list --json` and reacquire the handle.
+  `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to
+  `--terminal` on the same host. The handle belongs to that Orca runtime. If Orca restarts or
+  reports a stale handle, run `orca terminal list --json` on that host. Check that the terminal is
+  still there before using its current handle.
 </Callout>
 
 `terminal list` reports each terminal's `executionHostId` when Orca can verify it, plus a result-level `hostScope` with covered and omitted host IDs. Treat a missing host identity or scope as **unverifiable**, not local. A missing terminal is evidence that it exited only when its execution host is listed in `hostScope.hostIds`.
