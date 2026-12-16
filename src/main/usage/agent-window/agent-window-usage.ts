@@ -4,7 +4,6 @@ import { agentSessionProviderHandleChainHead } from '../../../shared/agent-sessi
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT, sumChatResponseUsage } from './chat-response-usage-ledger'
 import { readAntigravityWindowUsage } from './antigravity-transcript-usage'
-import { clineWindowUsage } from './cline-window-usage'
 import {
   chatProviderSessionIds,
   knownUsage,
@@ -27,8 +26,7 @@ export function agentUsageProvider(
   return agentId === 'claude' ||
     agentId === 'codex' ||
     agentId === 'grok' ||
-    agentId === 'antigravity' ||
-    agentId === 'cline'
+    agentId === 'antigravity'
     ? agentId
     : null
 }
@@ -170,9 +168,6 @@ export async function collectAgentWindowUsage(
   }
   if (provider === 'antigravity') {
     return antigravityWindowUsage(input)
-  }
-  if (provider === 'cline') {
-    return clineWindowUsage(input)
   }
   const client = provider === 'claude' ? clients.claudeUsage : clients.codexUsage
   const label = PROVIDER_LABEL[provider]

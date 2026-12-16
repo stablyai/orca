@@ -224,7 +224,7 @@ describe('paired-server worker Dispatch usage', () => {
           `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, start_options)
            VALUES (?, 'succeeded', 'accepted', 'wt-remote', ?)`
         )
-        .run(id, JSON.stringify({ agent: 'cline', on: 'env-a' }))
+        .run(id, JSON.stringify({ agent: 'grok', on: 'env-a' }))
       db.db
         .prepare(
           `INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name, peer_fingerprint)

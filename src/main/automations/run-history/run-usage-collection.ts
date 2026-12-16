@@ -69,11 +69,11 @@ export async function collectAutomationRunUsage({
     )
   }
   const chatSessionId = run.sessionKind === 'chat' ? run.chatSessionId : null
-  // Grok, agy and Cline are read over a time window of the chat; in a chat that had turns before
-  // the run, a turn queued ahead of the run's would fall inside it.
+  // Grok and agy are read over a time window of the chat; in a chat that had turns before the run,
+  // a turn queued ahead of the run's would fall inside it.
   const chatCreated = chatCreatedAt(chatSessionId)
   if (
-    (provider === 'grok' || provider === 'antigravity' || provider === 'cline') &&
+    (provider === 'grok' || provider === 'antigravity') &&
     chatCreated !== null &&
     chatCreated < run.createdAt
   ) {
