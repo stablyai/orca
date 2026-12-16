@@ -20,8 +20,9 @@ import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 
 const LFS_IMAGE_READ_TIMEOUT_MS = 5_000
-// Two sides of one diff can read together without occupying every default libuv worker.
+// Keep room for unrelated work even when an object store stops responding.
 const imageReads = new PrioritySemaphore(2)
+const stores = new Map<string, PrioritySemaphore>()
 
 // Smudge can download objects, write logs and install hooks. Preview only verified local bytes.
 export async function readCachedLfsImage(
@@ -35,22 +36,42 @@ export async function readCachedLfsImage(
   // Network storage can stall in open(). Stop waiting while the read still owns any late handle.
   const timeout = AbortSignal.timeout(LFS_IMAGE_READ_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-  const read = imageReads.acquire(0, signal).then(async (release) => {
+  const read = withImagePermit(signal, () =>
+    resolveStorage(worktreePath, { ...options, signal })
+  ).then(async (storage) => {
+    if (!storage || signal.aborted) {
+      return null
+    }
+    // Queue behind this store before taking a global slot so a stalled store can hold only one.
+    const store = stores.get(storage) ?? new PrioritySemaphore(1)
+    stores.set(storage, store)
+    const release = await store.acquire(0, signal)
     try {
-      signal.throwIfAborted()
-      return await findCachedImage(worktreePath, pointer, { ...options, signal })
+      return await withImagePermit(signal, () => readObject(storage, pointer, signal))
     } finally {
+      if (store.pendingCount === 0) {
+        stores.delete(storage)
+      }
       release()
     }
   })
   return waitForPromiseWithSignal(read, signal).catch(() => null)
 }
 
-async function findCachedImage(
+async function withImagePermit<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
+  const release = await imageReads.acquire(0, signal)
+  try {
+    signal.throwIfAborted()
+    return await operation()
+  } finally {
+    release()
+  }
+}
+
+async function resolveStorage(
   worktreePath: string,
-  pointer: GitLfsPointer,
   options: GitRuntimeOptions
-): Promise<Buffer | null> {
+): Promise<string | null> {
   const dirs = await findEnclosingGitDir(worktreePath, options)
   if (!dirs || options.signal?.aborted) {
     return null
@@ -59,10 +80,9 @@ async function findCachedImage(
   const configured = config
     ? config.values.get('lfs.storage')
     : await readUnstampedStorage(worktreePath, options)
-  const storage = configured
+  return configured
     ? resolveGitPathValue(dirs.commonDir, configured, options)
     : join(dirs.commonDir, 'lfs')
-  return storage && !options.signal?.aborted ? readObject(storage, pointer, options.signal) : null
 }
 
 async function readUnstampedStorage(
