@@ -95,21 +95,29 @@ export function resolveDashboardRowOwner(
   row: DashboardAgentRow,
   twins: readonly ActiveDashboardWorkspace[] | undefined
 ): Bot | 'workspace' | undefined | null {
+  if (!twins && !botLineage) {
+    return 'workspace'
+  }
   const context = botLineage ? row.entry.orchestration : undefined
   const workspaceHost = getWorktreeExecutionHostId(workspace.worktree, workspace.repo ?? undefined)
   const taskId =
     botLineage && !context && row.entry.prompt ? getOrcaDispatchTaskId(row.entry.prompt) : null
+  const stampedHost = state.unifiedTabsByWorktree?.[workspace.worktree.id]?.find(
+    (tab) => tab.contentType === 'terminal' && tab.entityId === row.tab.id
+  )?.executionHostId
   if (
     !twins &&
     !context &&
     !taskId &&
-    !botLineage?.parents.has(botRefKey({ hostId: workspaceHost, id: row.paneKey }))
+    !botLineage?.parents.has(
+      botRefKey({ hostId: stampedHost ?? workspaceHost, id: row.paneKey })
+    ) &&
+    (stampedHost === undefined ||
+      stampedHost === workspaceHost ||
+      !botLineage?.parents.has(botRefKey({ hostId: workspaceHost, id: row.paneKey })))
   ) {
     return 'workspace'
   }
-  const stampedHost = state.unifiedTabsByWorktree?.[workspace.worktree.id]?.find(
-    (tab) => tab.contentType === 'terminal' && tab.entityId === row.tab.id
-  )?.executionHostId
   const paneKey = row.activationPaneKey ?? row.paneKey
   const paneHost = getAgentPaneExecutionHost(
     state,
