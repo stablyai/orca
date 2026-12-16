@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { botToolNameTaken, inheritedTools, type BotToolsHome } from './bot-tools-host'
 
@@ -12,6 +12,10 @@ describe('inherited tools: the servers the owner keeps on in their agent config'
     root = mkdtempSync(join(tmpdir(), 'bot-tools-host-'))
     folder = join(root, 'bot')
     mkdirSync(folder)
+    // Orca's own environment never reaches the owner's real OpenCode config.
+    vi.stubEnv('OPENCODE_CONFIG_DIR', join(root, 'orca-env-config'))
+    vi.stubEnv('OPENCODE_CONFIG', '')
+    vi.stubEnv('OPENCODE_CONFIG_CONTENT', '')
   })
 
   afterEach(() => {
@@ -19,21 +23,47 @@ describe('inherited tools: the servers the owner keeps on in their agent config'
     rmSync(root, { recursive: true, force: true })
   })
 
-  const home = (agent: 'opencode'): BotToolsHome => ({
+  function writeJson(path: string, value: unknown): string {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, JSON.stringify(value))
+    return path
+  }
+
+  const home = (env?: Record<string, string>): BotToolsHome => ({
     botId: 'bot-1',
     folder,
     signInFolder: join(root, 'sign-in'),
     otherBotFolders: [],
-    agent
+    agent: 'opencode',
+    ...(env ? { env } : {})
+  })
+
+  const codexHome = (accountHome: string): BotToolsHome => ({
+    botId: 'bot-1',
+    folder,
+    signInFolder: join(root, 'sign-in'),
+    otherBotFolders: [],
+    agent: 'codex',
+    command: 'codex',
+    prefixArgs: [],
+    env: {},
+    accountHome
   })
 
   function openCodeConfig(mcp: Record<string, unknown>): void {
     const dir = join(root, 'opencode')
-    mkdirSync(dir)
-    writeFileSync(join(dir, 'opencode.json'), JSON.stringify({ mcp }))
+    writeJson(join(dir, 'opencode.json'), { mcp })
     vi.stubEnv('OPENCODE_CONFIG_DIR', dir)
-    vi.stubEnv('OPENCODE_CONFIG', '')
   }
+
+  function codexConfig(lines: string[]): string {
+    const dir = join(root, 'codex')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'config.toml'), [...lines, ''].join('\n'))
+    return dir
+  }
+
+  const remote = { type: 'remote', url: 'https://mcp.example.com/mcp' }
 
   it("lists an OpenCode bot's enabled servers and leaves out a disabled one", async () => {
     openCodeConfig({
@@ -41,7 +71,7 @@ describe('inherited tools: the servers the owner keeps on in their agent config'
       notes: { type: 'local', command: ['notes-mcp'], enabled: false }
     })
 
-    expect(await inheritedTools(home('opencode'))).toEqual([{ name: 'linear' }])
+    expect(await inheritedTools(home())).toEqual([{ name: 'linear' }])
   })
 
   it('refuses an own tool named like an enabled OpenCode server, not like a disabled one', async () => {
@@ -50,41 +80,84 @@ describe('inherited tools: the servers the owner keeps on in their agent config'
       notes: { type: 'local', command: ['notes-mcp'], enabled: false }
     })
 
-    const taken = await botToolNameTaken(home('opencode'), 'linear')
+    const taken = await botToolNameTaken(home(), 'linear')
     expect(taken?.data.botFailure).toEqual({
       code: 'toolNameTakenByAgent',
       params: { agent: 'OpenCode', name: 'linear' }
     })
-    expect(await botToolNameTaken(home('opencode'), 'notes')).toBeNull()
+    expect(await botToolNameTaken(home(), 'notes')).toBeNull()
+  })
+
+  it('reads the config of the environment its OpenCode chats launch with, not Orca’s own', async () => {
+    openCodeConfig({ orcaOnly: remote })
+    const accountDir = join(root, 'account-config')
+    writeJson(join(accountDir, 'opencode.json'), { mcp: { linear: remote } })
+
+    expect(await inheritedTools(home({ OPENCODE_CONFIG_DIR: accountDir }))).toEqual([
+      { name: 'linear' }
+    ])
+  })
+
+  it("adds the bot folder's project config and the inline config, never the bot's own tools", async () => {
+    const userDir = join(root, 'user-config')
+    writeJson(join(userDir, 'opencode.json'), { mcp: { linear: remote } })
+    writeJson(join(folder, 'opencode.json'), { mcp: { docs: remote } })
+    writeJson(join(folder, '.orca', 'bot-tools.json'), {
+      servers: [{ name: 'own', url: 'https://own.example.com/mcp' }]
+    })
+    const env = {
+      OPENCODE_CONFIG_DIR: userDir,
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({ mcp: { inline: remote } })
+    }
+
+    expect(await inheritedTools(home(env))).toEqual([
+      { name: 'linear' },
+      { name: 'docs' },
+      { name: 'inline' }
+    ])
+    expect((await botToolNameTaken(home(env), 'inline'))?.data.botFailure.code).toBe(
+      'toolNameTakenByAgent'
+    )
+  })
+
+  it('takes the last file to name a server, as OpenCode does', async () => {
+    const userDir = join(root, 'user-config')
+    writeJson(join(userDir, 'opencode.json'), {
+      mcp: { notes: remote, wiki: { ...remote, enabled: false } }
+    })
+    const custom = writeJson(join(root, 'custom.json'), {
+      mcp: { notes: { ...remote, enabled: false }, wiki: { ...remote, enabled: true } }
+    })
+    const env = { OPENCODE_CONFIG_DIR: userDir, OPENCODE_CONFIG: custom }
+
+    expect(await inheritedTools(home(env))).toEqual([{ name: 'wiki' }])
+    expect(await botToolNameTaken(home(env), 'notes')).toBeNull()
   })
 
   it("leaves out a Codex server with enabled = false from the account's config.toml", async () => {
-    const codexHome = join(root, 'codex')
-    mkdirSync(codexHome)
-    writeFileSync(
-      join(codexHome, 'config.toml'),
-      [
-        '[mcp_servers.linear]',
-        'url = "https://mcp.linear.app/mcp"',
-        '',
-        '[mcp_servers.notes]',
-        'command = "notes-mcp"',
-        'enabled = false',
-        ''
-      ].join('\n')
-    )
-    const codex: BotToolsHome = {
-      botId: 'bot-1',
-      folder,
-      signInFolder: join(root, 'sign-in'),
-      otherBotFolders: [],
-      agent: 'codex',
-      command: 'codex',
-      prefixArgs: [],
-      env: {},
-      accountHome: codexHome
-    }
+    const accountHome = codexConfig([
+      '[mcp_servers.linear]',
+      'url = "https://mcp.linear.app/mcp"',
+      '',
+      '[mcp_servers.notes]',
+      'command = "notes-mcp"',
+      'enabled = false'
+    ])
 
-    expect(await inheritedTools(codex)).toEqual([{ name: 'linear' }])
+    expect(await inheritedTools(codexHome(accountHome))).toEqual([{ name: 'linear' }])
+  })
+
+  it("keeps a switched-off Codex server's name taken: Codex merges a bot tool into it", async () => {
+    const accountHome = codexConfig([
+      '[mcp_servers.notes]',
+      'command = "notes-mcp"',
+      'enabled = false'
+    ])
+
+    const taken = await botToolNameTaken(codexHome(accountHome), 'notes')
+    expect(taken?.data.botFailure).toEqual({
+      code: 'toolNameTakenByAgent',
+      params: { agent: 'Codex', name: 'notes' }
+    })
   })
 })

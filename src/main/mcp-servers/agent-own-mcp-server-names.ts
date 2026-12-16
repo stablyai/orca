@@ -57,11 +57,15 @@ export async function agentOwnMcpServerNames(
   return [...new Set([...names, ...bridged])]
 }
 
-/** What `agent` loads from its user files and `cwd`'s (none of a folder's with a null `cwd`). */
+/**
+ * What `agent` loads from its user files and `cwd`'s (none of a folder's with a null `cwd`), and
+ * with `inlineConfig` OpenCode's inline config in `env`; entries come in the order it reads them.
+ */
 export async function agentOwnMcpConfig(
   agent: string,
   env: NodeJS.ProcessEnv,
-  cwd: string | null
+  cwd: string | null,
+  { inlineConfig = false }: { inlineConfig?: boolean } = {}
 ): Promise<AgentOwnMcpConfig> {
   const configAgent = configAgentOf(agent)
   if (!configAgent) {
@@ -80,7 +84,8 @@ export async function agentOwnMcpConfig(
   // Claude's user file holds a block per folder it ever opened; only this one's is read.
   const { names, bridges, folderDisabled } = await readAgentMcpServerNames(configAgent, context, {
     ...(cwd === null ? {} : { projectPath: cwd }),
-    skipProject: (projectPath) => !inFolder({ projectPath })
+    skipProject: (projectPath) => !inFolder({ projectPath }),
+    inlineConfig
   })
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null
   const bridged: string[] = []

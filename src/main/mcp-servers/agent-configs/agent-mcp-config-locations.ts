@@ -177,6 +177,21 @@ export async function agentMcpConfigLocations(
   ]
 }
 
+/** Config the agent reads from `env` after every file: OpenCode's `OPENCODE_CONFIG_CONTENT`. */
+export function agentMcpInlineConfig(
+  agent: McpConfigAgent,
+  env: NodeJS.ProcessEnv
+): { location: AgentMcpConfigLocation; text: string }[] {
+  const text = agent === 'opencode' ? env.OPENCODE_CONFIG_CONTENT?.trim() : undefined
+  const location = {
+    agent,
+    path: 'OPENCODE_CONFIG_CONTENT',
+    format: 'json',
+    scope: 'user'
+  } as const
+  return text ? [{ location, text }] : []
+}
+
 export type AgentMcpServerBlock = {
   /** The key path of the object holding the servers, by name. */
   path: string[]

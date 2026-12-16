@@ -85,26 +85,52 @@ export function codexSession<T>(
 }
 
 /**
- * The tools the bot gets from its owner's own agent config: the user servers it keeps on (Claude
- * Code's plugins too). Codex reads the account its turns run on, another agent the owner's files.
+ * The tools the bot gets from its owner's own agent config, as its chats load them: the servers
+ * kept on (Claude Code's plugins too). Codex reads the account its turns run on; another agent
+ * reads the files its launch environment names, the bot folder's and OpenCode's inline config.
  */
 export async function inheritedTools(cli: BotToolsHome): Promise<BotInheritedTool[]> {
-  if (cli.agent === 'claude') {
-    return await readClaudeInheritedTools(cli.accountHome)
-  }
-  if (cli.agent === 'codex') {
-    return cli.accountHome ? await enabledUserServers('codex', { CODEX_HOME: cli.accountHome }) : []
-  }
-  return await enabledUserServers(cli.agent, process.env)
+  return (await ownerServers(cli)).inherited
 }
 
-async function enabledUserServers(agent: string, env: NodeJS.ProcessEnv) {
-  const { entries, orcaOwned } = await agentOwnMcpConfig(agent, env, null)
-  const names = entries.flatMap(({ name, disabled }) =>
-    disabled || orcaOwned.has(name) ? [] : [name]
-  )
-  return [...new Set(names)].map((name): BotInheritedTool => ({ name }))
+/** The inherited tools, and the names an own tool can't take. */
+async function ownerServers(
+  cli: BotToolsHome
+): Promise<{ inherited: BotInheritedTool[]; taken: ReadonlySet<string> }> {
+  if (cli.agent === 'claude') {
+    const inherited = await readClaudeInheritedTools(cli.accountHome)
+    return { inherited, taken: new Set(inherited.flatMap((t) => (t.plugin ? [] : [t.name]))) }
+  }
+  if (cli.agent === 'codex') {
+    if (!cli.accountHome) {
+      return { inherited: [], taken: new Set() }
+    }
+    const off = await ownServersOff('codex', { CODEX_HOME: cli.accountHome }, null)
+    // Codex merges a bot's server into the owner's of its name, and a switched-off one stays off.
+    return { inherited: keptOn(off), taken: new Set(off.keys()) }
+  }
+  const inherited = keptOn(await ownServersOff(cli.agent, cli.env ?? process.env, cli.folder))
+  return { inherited, taken: new Set(inherited.map(({ name }) => name)) }
 }
+
+/** Whether each own server of the agent is off: the last file naming it wins, as in the agent. */
+async function ownServersOff(
+  agent: string,
+  env: NodeJS.ProcessEnv,
+  cwd: string | null
+): Promise<Map<string, boolean>> {
+  const { entries, orcaOwned } = await agentOwnMcpConfig(agent, env, cwd, { inlineConfig: true })
+  const off = new Map<string, boolean>()
+  for (const { name, disabled } of entries) {
+    if (!orcaOwned.has(name)) {
+      off.set(name, disabled)
+    }
+  }
+  return off
+}
+
+const keptOn = (off: ReadonlyMap<string, boolean>): BotInheritedTool[] =>
+  [...off].flatMap(([name, disabled]) => (disabled ? [] : [{ name }]))
 
 /** The owner's Codex stdio servers, read from the same config.toml as its inherited tools. */
 export async function codexStdioToolNames(cli: BotToolsCli): Promise<ReadonlySet<string>> {
@@ -228,17 +254,12 @@ export async function botToolNameTaken(
   name: string,
   editingName?: string
 ): Promise<BotFailureError | null> {
-  const [servers, inherited] = await Promise.all([
-    readBotToolServers(cli.folder),
-    inheritedTools(cli)
-  ])
+  const [servers, owner] = await Promise.all([readBotToolServers(cli.folder), ownerServers(cli)])
   if (servers.some((server) => server.name === name && server.name !== editingName)) {
     return new BotFailureError('toolNameTaken', { name })
   }
   const agent = cli.agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(cli.agent)
-  return inherited.some((tool) => !tool.plugin && tool.name === name)
-    ? new BotFailureError('toolNameTakenByAgent', { agent, name })
-    : null
+  return owner.taken.has(name) ? new BotFailureError('toolNameTakenByAgent', { agent, name }) : null
 }
 
 export async function addBotTool(

@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../shared/bot-tools'
+import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import {
   botToolSignInFailureWords,
   botToolSignInPastedQuery,
@@ -20,8 +21,6 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-interrupts'
 import { callBots, findBot } from './bot'
 import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-in-driver'
-
-const AGENT_NAMES: Readonly<Record<string, string>> = { claude: 'Claude Code', codex: 'Codex' }
 
 async function target(context: Pick<HandlerContext, 'flags' | 'client'>) {
   const selector = getPresentStringFlag(context.flags, 'bot')
@@ -46,19 +45,13 @@ export function formatBotTools(
     const problem = problems[tool.name]
     return `${tool.name}  ${tool.detail}${problem ? `  (${problemText(problem)})` : ''}`
   })
-  // Only Claude Code's and Codex's own config is read for the tools a bot inherits.
-  const agent = AGENT_NAMES[tools.agent]
+  // Bots name their agent as the product does; any agent's own config can add inherited tools.
+  const agent = tools.agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(tools.agent)
   return [
     ...(own.length > 0 ? own : ['No tools of its own yet.']),
-    ...(agent
-      ? [
-          `${tools.inherited.length} more from your ${agent}${
-            tools.inherited.length > 0
-              ? `: ${tools.inherited.map((tool) => tool.name).join(', ')}`
-              : ''
-          }`
-        ]
-      : []),
+    `${tools.inherited.length} more from your ${agent}${
+      tools.inherited.length > 0 ? `: ${tools.inherited.map((tool) => tool.name).join(', ')}` : ''
+    }`,
     // Undefined is an older host that doesn't report the switch.
     ...(tools.hostMcpServers === false
       ? [
