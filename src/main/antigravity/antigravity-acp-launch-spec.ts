@@ -38,10 +38,12 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
 import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
+import { forgetReconcileCacheEntry } from './antigravity-transcript-reconcile-cache'
 import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
+import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
@@ -73,6 +75,7 @@ import {
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
 import { readAntigravityOwnHttpMcpServers } from './antigravity-own-mcp-servers'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS } from './antigravity-session-store-hooks'
+import { classifyAntigravityAuthError } from './antigravity-oauth-network-error'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -112,9 +115,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.command,
   ignoreAgentCommandSetting: true,
-  args: ({ fullAccess }) => [
+  args: ({ fullAccess, additionalDirs = [] }) => [
     ...ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.args,
-    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])
+    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : []),
+    ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
   ],
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
@@ -152,6 +156,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       }
     }
   },
+  classifyAuthError: classifyAntigravityAuthError,
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
   modelDiscovery: agySessionModelDiscovery(),
   modelConfigFiles: ({ env, homePath }) =>
@@ -197,11 +202,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
+  // Sent on session/new only; acpSessionOpenFields drops resolved antigravity.systemPrompt on reopen (#53195).
+  resolveSessionMeta: async ({ initialized }) => antigravityOrcaHostSessionMeta(initialized),
   ownMcpServers: readAntigravityOwnHttpMcpServers,
   directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
+  forgetAtRestHistory: forgetReconcileCacheEntry,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,

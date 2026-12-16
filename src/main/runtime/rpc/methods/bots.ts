@@ -41,6 +41,7 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
@@ -62,7 +63,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
     rootOf: createChatOrcaSessionIdResolver()
   })
   // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
+  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of, caller)
   return { sessionId }
 }
 
@@ -98,6 +99,7 @@ export const BOT_METHODS = [
           ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
         }
       }
+      const viewer = itemsViewerOf(context)
       const webhooks = runtime.getWebhooks()
       const signInServer = orcaSignInServer(runtime)
       return {
@@ -105,6 +107,7 @@ export const BOT_METHODS = [
         // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
         bots: listing.bots.map((bot) => ({
           ...bot,
+          itemsSeen: itemsSeenForViewer(viewer, bot),
           itemActivityMarks: bot.itemActivityMarks ?? {}
         })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.

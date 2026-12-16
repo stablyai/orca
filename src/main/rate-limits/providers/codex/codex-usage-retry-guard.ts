@@ -7,7 +7,7 @@ import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-option
 import type { CodexProbeContact } from './codex-rpc-failure-kind'
 
 type Outcome = 'ok' | 'strike' | 'hold' | 'none'
-type Slot = { failures: number; inFlight: number; last?: ProviderRateLimits }
+type Slot = { failures: number; inFlight: number; last?: ProviderRateLimits; refusal?: number }
 
 const MAX_AUTOMATIC_FAILURES = 3
 // Rotated-out bearers keep their strikes; evicting the oldest stops them crowding out new logins.
@@ -81,11 +81,12 @@ export async function sendGuardedCodexGet(
   const key = `${new URL(url).pathname}\n${fingerprint(bearer)}`
   const slot = reserve(directSlots, key, refreshRetryFor(options))
   if (!slot) {
-    if (!directSlots.get(key)?.failures) {
+    const held = directSlots.get(key)
+    if (!held?.failures) {
       throw new Error('Codex usage check is held')
     }
     // Replays the saved refusal without sending.
-    return new Response(null, { status: 401, statusText: 'Unauthorized' })
+    return new Response(null, { status: held.refusal ?? 401 })
   }
   let status: number | null = null
   try {
@@ -93,12 +94,17 @@ export async function sendGuardedCodexGet(
     status = response.status
     return response
   } finally {
-    // Only an observed 401 counts; network errors, 429 and 5xx release the reservation.
+    // Only an observed refusal counts, 403 included: a blocked account stays blocked, so
+    // resending on a timer only adds refused traffic. Network errors, 429 and 5xx release the reservation.
+    const refusal = status === 401 || status === 403 ? status : undefined
+    if (refusal) {
+      slot.refusal = refusal
+    }
     settle(
       directSlots,
       key,
       slot,
-      status === 401 ? 'strike' : status !== null && status < 300 ? 'ok' : 'none'
+      refusal ? 'strike' : status !== null && status < 300 ? 'ok' : 'none'
     )
   }
 }
@@ -120,6 +126,15 @@ export function heldCodexProbeReplay(
   return isHeld(probeSlots, key) && !refreshRetryFor(options)?.available
     ? (probeSlots.get(key)?.last ?? null)
     : undefined
+}
+
+// A provider 429 or 5xx spends a Refresh but is not a strike, matching the direct GET.
+const PROBE_OUTCOMES: Record<CodexProbeContact, Outcome> = {
+  ok: 'ok',
+  refused: 'hold',
+  unknown: 'strike',
+  unavailable: 'none',
+  none: 'none'
 }
 
 /** Runs one app-server probe under the home's cap; callers hold the home process lock. */
@@ -146,7 +161,7 @@ export async function runGuardedCodexProbe(
       // Nothing reached the provider, so a held direct GET may still use the Refresh.
       retry.available = true
     }
-    const outcome = contact === 'refused' ? 'hold' : contact === 'unknown' ? 'strike' : contact
+    const outcome = PROBE_OUTCOMES[contact]
     if ((outcome === 'hold' || outcome === 'strike') && result && !options?.signal?.aborted) {
       slot.last = result
     }

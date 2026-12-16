@@ -4,9 +4,9 @@ import type { ConnectorActionArgs } from '../../shared/connector-action-contract
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -41,11 +41,8 @@ export async function readMessageText(
   return text
 }
 
-// A list's tasks: each --item as given, blanks dropped; none is a mistake.
 function listItems(flags: HandlerContext['flags']): string[] {
-  const items = getRepeatedStringFlag(flags, 'item')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0)
+  const items = getPresentNonBlankRepeatedStringFlag(flags, 'item').map((item) => item.trim())
   if (items.length === 0) {
     throw new RuntimeClientError('invalid_argument', 'A list needs at least one --item.')
   }
@@ -126,8 +123,8 @@ export async function actionArgs(
       }
     case 'read': {
       const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-      const before = getOptionalStringFlag(flags, 'before')
-      const download = getOptionalStringFlag(flags, 'download')
+      const before = getPresentNonBlankStringFlag(flags, 'before')
+      const download = getPresentNonBlankStringFlag(flags, 'download')
       if (download) {
         refuseForwardedShell()
       }
@@ -192,8 +189,8 @@ export async function actionArgs(
     case 'check':
       return flags.get('join') === true ? { join: true } : {}
     case 'find': {
-      const workspace = getOptionalStringFlag(flags, 'workspace')
-      const text = getOptionalStringFlag(flags, 'search')
+      const workspace = getPresentNonBlankStringFlag(flags, 'workspace')
+      const text = getPresentNonBlankStringFlag(flags, 'search')
       const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
       return {
         ...(workspace ? { workspace } : {}),

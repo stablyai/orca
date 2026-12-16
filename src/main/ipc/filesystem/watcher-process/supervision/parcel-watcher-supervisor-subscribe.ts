@@ -9,9 +9,12 @@ import {
 import { subscribeWithInProcessWatcher } from '../native-subscriptions/parcel-watcher-in-process-fallback'
 import {
   installPendingSubscribeControls,
-  resetPendingSubscribeAttempt
+  resetPendingSubscribeAttempt,
+  takePendingSubscribe
 } from './parcel-watcher-pending-subscribe'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
+import { isFilesystemDriveRoot } from '../../../../../shared/file-watch/filesystem-drive-root'
+import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../../shared/file-watch/runtime-file-watch-limits'
 import {
   rewriteWatcherEvents,
   resolveWatcherRootPaths
@@ -127,11 +130,25 @@ export function subscribeThroughWatcherSupervisor({
   }
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
   const { watchRoot, rewriteEventPath } = resolveWatcherRootPaths(dir)
+  if (opts.mode !== 'shallow' && isFilesystemDriveRoot(watchRoot)) {
+    return Promise.reject(
+      new WatcherProcessFailure(
+        `refusing recursive watch on filesystem root: ${watchRoot}`,
+        'subscription',
+        'subscribe_failed'
+      )
+    )
+  }
+  // Bound every recursive crawl so no subscriber can evade the crash fuse via repeated canary restarts.
+  const effectiveHooks: WatcherProcessHooks =
+    opts.mode !== 'shallow' && hooks.subscribeTimeoutMs === undefined
+      ? { ...hooks, subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS }
+      : hooks
   const callback: WatcherProcessCallback = (error, events) =>
     rawCallback(error, rewriteWatcherEvents(events, rewriteEventPath))
   // Vitest mocks Parcel in-process instead of forking a watcher child.
   if (process.env.VITEST && useInProcessVitestFallback) {
-    return subscribeWithInProcessWatcher(watchRoot, callback, opts, hooks)
+    return subscribeWithInProcessWatcher(watchRoot, callback, opts, effectiveHooks)
   }
   if (!existsSync(entryPath)) {
     return Promise.reject(
@@ -147,7 +164,7 @@ export function subscribeThroughWatcherSupervisor({
     dir: watchRoot,
     opts,
     callback,
-    hooks,
+    hooks: effectiveHooks,
     interrupted: false,
     crawlStarted: false
   }
@@ -164,23 +181,29 @@ export function subscribeThroughWatcherSupervisor({
       return
     }
     records.set(record.id, record)
-    record.pendingSubscribe = {
-      resolve: () =>
-        resolve(
-          createHostWatcherSubscription({
-            record,
-            records,
-            pendingUnsubscribes,
-            getChild,
-            getTerminationPromise,
-            killWatcherChildIfIdle,
-            terminateUnavailableChild,
-            sendToChild
-          })
-        ),
-      reject
-    }
-    installPendingSubscribeControls(record, (error) => cancelPendingSubscribe(record, error))
+    const release = (): WatcherProcessSubscription =>
+      createHostWatcherSubscription({
+        record,
+        records,
+        pendingUnsubscribes,
+        getChild,
+        getTerminationPromise,
+        killWatcherChildIfIdle,
+        terminateUnavailableChild,
+        sendToChild
+      })
+    record.pendingSubscribe = { resolve: () => resolve(release()), reject }
+    installPendingSubscribeControls(record, (error) => {
+      const pending = opts.mode === 'shallow' ? takePendingSubscribe(record) : undefined
+      if (!pending) {
+        cancelPendingSubscribe(record, error)
+        return
+      }
+      // Cancelling a setup mid-crawl restarts the shared child; unsubscribe waits out a brief shallow setup.
+      void release()
+        .unsubscribe()
+        .then(() => pending.reject(error), pending.reject)
+    })
     sendSubscribe(child, record)
   })
 }

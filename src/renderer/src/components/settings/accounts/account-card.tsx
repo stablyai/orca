@@ -1,16 +1,19 @@
-import { Check, Loader2 } from 'lucide-react'
+import { AccountRowMoreMenu } from './account-row-more-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { Button } from '../../ui/button'
+import { LoadingSpinner } from '../../ui/LoadingSpinner'
+import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
+import { returnFocusToCard } from './account-card-focus'
+import { PausedAccountBadge } from './paused-account-badge'
 
 const TAG_VARIANTS = {
-  active: 'accountTag',
   runtime: 'accountRuntimeTag',
   attention: 'accountAttentionTag'
 } as const
 
-/** A small tag after an account card's name: its runtime, Active, or a sign-in to fix. */
+/** A small tag after an account card's name: its runtime or a sign-in to fix. */
 export function AccountCardTag({
   tone,
   children
@@ -18,7 +21,26 @@ export function AccountCardTag({
   tone: keyof typeof TAG_VARIANTS
   children: React.ReactNode
 }): React.JSX.Element {
-  return <Badge variant={TAG_VARIANTS[tone]}>{children}</Badge>
+  return (
+    <Badge
+      variant={TAG_VARIANTS[tone]}
+      className="h-auto min-h-4 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+    >
+      {children}
+    </Badge>
+  )
+}
+
+/** Why a sibling: the badge must stay focusable and undimmed, never nested in the name's button. */
+function withPausedBadge(primary: React.ReactNode, paused: boolean): React.ReactNode {
+  return paused ? (
+    <span className="flex min-w-0 max-w-full items-center gap-1.5 justify-self-start">
+      {primary}
+      <PausedAccountBadge />
+    </span>
+  ) : (
+    primary
+  )
 }
 
 /** Stands in for account cards while there are none to show, such as no saved accounts yet. */
@@ -34,11 +56,9 @@ export function AccountCardPlaceholder({
   )
 }
 
-/** One saved account in Settings → Accounts. With `onSelect` the whole card picks it; its actions
- *  sit on top and keep their own clicks. `attention` marks something the user must fix, and as a
- *  string also tags the card with it. */
 export function AccountCard({
   title,
+  label,
   orderHandle,
   tags,
   active = false,
@@ -47,152 +67,178 @@ export function AccountCard({
   renaming = false,
   attention,
   detail,
-  tooltip,
+  info,
   usage,
   actions,
+  stackActions = false,
   onSelect,
+  selecting = false,
   selectDisabled = false
 }: {
   title: React.ReactNode
+  label?: string
   orderHandle?: React.ReactNode
-  /** Tags before Active, such as the account's runtime. */
   tags?: React.ReactNode
   active?: boolean
   paused?: boolean
-  /** Renders the body as a non-selecting container while editing the account name inline. */
   editing?: boolean
   renaming?: boolean
   attention?: boolean | string
   detail?: React.ReactNode
-  /** Optional tooltip for the card's primary area (e.g. last signed-in time), reachable even when disabled. */
-  tooltip?: string
+  info?: React.ReactNode
   usage?: React.ReactNode
   actions?: React.ReactNode
+  stackActions?: boolean
   onSelect?: () => void
+  selecting?: boolean
   selectDisabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const body = (
-    <>
-      <div className="flex min-w-0 items-center gap-1.5">
-        {editing ? (
-          <div className="min-w-0 text-sm font-medium">{title}</div>
-        ) : (
-          <span
-            className={cn(
-              'truncate text-sm font-medium',
-              paused && 'text-muted-foreground opacity-75',
-              renaming && 'opacity-60'
-            )}
-          >
-            {title}
-          </span>
+  const identity = label ?? (typeof title === 'string' ? title : '')
+  const currentText = t('accounts.directory.active', 'Active')
+  const switchText = t('accounts.directory.switch', 'Switch')
+  const rowActions =
+    actions ??
+    (active && onSelect && !selectDisabled ? (
+      <AccountRowMoreMenu accountLabel={identity} reapply={{ disabled: !!selecting, onSelect }} />
+    ) : null)
+  const name = (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <span
+        className={cn(
+          'min-w-0 text-sm font-medium',
+          (renaming || (paused && !editing)) && 'opacity-60'
         )}
-        {renaming && !editing ? (
-          <Loader2
-            className="size-3 shrink-0 animate-spin text-muted-foreground"
-            aria-hidden="true"
-          />
-        ) : null}
-        {tags}
-        {active ? (
-          <AccountCardTag tone="active">
-            <Check className="size-2.5 stroke-[2.5]" aria-hidden="true" />
-            {t('auto.components.settings.AccountsPane.e74831fb6b', 'Active')}
-          </AccountCardTag>
-        ) : null}
-        {typeof attention === 'string' ? (
-          <AccountCardTag tone="attention">{attention}</AccountCardTag>
-        ) : null}
-      </div>
-      {detail ? (
-        <div
-          className={cn(
-            'flex min-w-0 items-center gap-1.5 text-2xs max-sm:flex-wrap',
-            attention ? 'text-destructive' : 'text-muted-foreground',
-            paused && !attention && 'opacity-75'
-          )}
-        >
-          {detail}
-        </div>
-      ) : null}
-    </>
-  )
-  const primaryContent =
-    onSelect && !editing ? (
-      <button
-        type="button"
-        data-account-card-primary=""
-        onClick={() => {
-          if (selectDisabled) {
-            return
-          }
-          onSelect()
-        }}
-        aria-disabled={selectDisabled || undefined}
-        // The stretched hit area makes the card's padding pick the account too; aria-disabled keeps tooltip focus/hover reachable.
-        className="flex w-full min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0 after:rounded-md aria-disabled:cursor-default"
       >
-        {body}
-      </button>
-    ) : (
-      <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">{body}</div>
-    )
-  const content = (
-    <div
-      className={cn(
-        'flex min-w-0 items-center justify-between gap-2.5 @max-[420px]:flex-col @max-[420px]:items-start',
-        orderHandle ? 'flex-1' : 'w-full'
-      )}
-    >
-      {tooltip && !editing ? (
-        <Tooltip>
-          <TooltipTrigger asChild>{primaryContent}</TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {tooltip}
-          </TooltipContent>
-        </Tooltip>
-      ) : (
-        primaryContent
-      )}
-      {usage || actions ? (
-        <div className="relative flex shrink-0 items-center justify-end gap-3 @max-[420px]:w-full">
-          {usage ? (
-            <div className="flex shrink-0 items-center gap-1.5 empty:hidden">{usage}</div>
-          ) : null}
-          {actions ? (
-            <div className="flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:ml-auto">
-              {actions}
-            </div>
-          ) : null}
-        </div>
+        {title}
+      </span>
+      {renaming && !editing ? <LoadingSpinner className="size-3" /> : null}
+      {active && <Badge variant="accountTag">{currentText}</Badge>}
+      {tags}
+      {typeof attention === 'string' ? (
+        <AccountCardTag tone="attention">{attention}</AccountCardTag>
       ) : null}
-    </div>
+    </span>
   )
   return (
     <div
       data-account-card=""
-      className={cn(
-        '@container relative rounded-md border px-3 py-2.5 transition-colors',
-        orderHandle && 'pl-6',
-        attention
-          ? 'border-destructive/50 bg-destructive/5'
-          : active
-            ? 'border-foreground/20 bg-accent/15'
-            : cn(
-                'border-border/70',
-                onSelect && !editing && 'hover:border-border hover:bg-accent/8'
-              )
-      )}
+      data-settings-row=""
+      data-current={active || undefined}
+      data-paused={paused || undefined}
+      className={cn('@container relative min-w-0 py-2', orderHandle && 'pl-6')}
     >
-      {orderHandle ? (
-        <div className="flex w-full min-w-0 items-start gap-1.5">
-          {orderHandle}
-          {content}
+      {orderHandle}
+      <span role="status" className="sr-only">
+        {active ? `${currentText} · ${identity}` : null}
+      </span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto] @max-[460px]:gap-y-1">
+        <div
+          className={cn(
+            'min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]',
+            editing ? 'basis-full @max-[460px]:col-span-2' : '@max-[460px]:contents'
+          )}
+        >
+          {withPausedBadge(
+            info && !editing ? (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="link-quiet"
+                    size="inlineInherit"
+                    data-account-card-primary=""
+                    className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
+                    aria-label={`${t('accounts.directory.details', 'Details')} · ${identity}`}
+                  >
+                    {name}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  tone="panel"
+                  align="start"
+                  collisionPadding={8}
+                  aria-label={identity}
+                  className="w-80 max-w-[calc(100vw-1rem)]"
+                >
+                  <div className="scrollbar-sleek max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-4 text-xs [overflow-wrap:anywhere]">
+                    <div className="font-medium">{identity}</div>
+                    {info}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            ) : (
+              <div data-account-card-primary="" tabIndex={-1}>
+                {name}
+              </div>
+            ),
+            paused && !editing
+          )}
+          {detail ? (
+            <div
+              className={cn(
+                'min-w-0 text-settings-detail @max-[460px]:col-span-2 [&_.truncate]:whitespace-normal',
+                attention ? 'text-destructive' : 'text-muted-foreground',
+                paused && 'opacity-60'
+              )}
+            >
+              {detail}
+            </div>
+          ) : null}
         </div>
-      ) : (
-        content
-      )}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1 @max-[460px]:contents">
+          {usage ? (
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-2 @max-[460px]:justify-start">
+              {usage}
+            </div>
+          ) : null}
+          <div
+            className={cn(
+              'flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden',
+              stackActions
+                ? '@max-[460px]:col-span-2 @max-[460px]:justify-start @max-[250px]:gap-1'
+                : '@max-[460px]:col-start-2',
+              !editing && !stackActions && '@max-[460px]:row-start-1'
+            )}
+          >
+            {active ? (
+              <span aria-hidden="true" className="w-16 shrink-0 @max-[460px]:hidden" />
+            ) : onSelect ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="toolbar"
+                disabled={selectDisabled || selecting || editing}
+                aria-busy={selecting || undefined}
+                aria-label={`${switchText} · ${identity}`}
+                data-account-switch=""
+                onClick={(event) => {
+                  if (event.currentTarget === document.activeElement) {
+                    returnFocusToCard(event.currentTarget)
+                  }
+                  onSelect()
+                }}
+                className="relative min-w-16"
+              >
+                <span
+                  className={cn(selecting && 'opacity-0 transition-opacity delay-200 duration-0')}
+                >
+                  {switchText}
+                </span>
+                {selecting && (
+                  <span className="absolute inline-flex transition-opacity delay-200 duration-0 starting:opacity-0">
+                    <LoadingSpinner className="size-3.5" />
+                  </span>
+                )}
+              </Button>
+            ) : null}
+            {rowActions}
+            {onSelect && !rowActions ? (
+              <span className="size-7 shrink-0" aria-hidden="true" />
+            ) : null}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

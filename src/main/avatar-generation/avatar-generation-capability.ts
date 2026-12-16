@@ -7,7 +7,11 @@ import {
   type AvatarImageAgent
 } from '../../shared/avatar-generation/avatar-generation-contract'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
+import { withCliCommandLookupPass } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  findSourceControlAgentBinary,
+  spawnSourceControlAgent
+} from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
 
 const PROBE_TIMEOUT_MS = 10_000
@@ -15,11 +19,19 @@ const PROBE_TIMEOUT_MS = 10_000
 type AgentProbe = 'ready' | 'signed-out' | 'unavailable'
 
 /** stdout of a quick, prompt-free CLI call, or null when it can't run or fails. */
-function quickOutput(
-  binary: string,
+async function quickOutput(
+  command: string,
   args: string[],
   env: NodeJS.ProcessEnv | undefined
 ): Promise<string | null> {
+  const binary = await findSourceControlAgentBinary({
+    binary: command,
+    env,
+    useCwdForNative: false
+  })
+  if (!binary) {
+    return null
+  }
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawnSourceControlAgent>
     try {
@@ -98,14 +110,17 @@ const AGENT_PROBES: Record<
 export async function probeAvatarGenerationCapability(
   envFor: AvatarAgentEnv
 ): Promise<AvatarGenerationCapability> {
-  const probes = await Promise.all(
-    AVATAR_IMAGE_AGENTS.map(async (agent) => {
-      const env = await envFor(agent)
-      if (env === null) {
-        return { agent, probe: 'unavailable' as const }
-      }
-      return { agent, probe: await AGENT_PROBES[agent](env) }
-    })
+  // One pass, so Codex's second call reuses its first lookup.
+  const probes = await withCliCommandLookupPass(() =>
+    Promise.all(
+      AVATAR_IMAGE_AGENTS.map(async (agent) => {
+        const env = await envFor(agent)
+        if (env === null) {
+          return { agent, probe: 'unavailable' as const }
+        }
+        return { agent, probe: await AGENT_PROBES[agent](env) }
+      })
+    )
   )
   return {
     agents: probes.flatMap(({ agent, probe }) =>

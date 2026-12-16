@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Copy, FileText } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { withFrontMatterAsCode } from '../markdown/mobile-markdown-front-matter'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import {
@@ -20,7 +21,6 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { recomputeOn } from '../../hooks/recompute-on'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
@@ -31,30 +31,29 @@ import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
 import {
-  MobilePreviewSourceTabs,
-  type MobilePreviewMode
-} from '../preview/documents/MobilePreviewSourceTabs'
-import {
   MobileHtmlPreview,
   MobileHtmlPreviewFullScreenButton
 } from '../preview/documents/MobileHtmlPreview'
+import {
+  MobilePreviewSourceTabs,
+  previewSourceSwitchLabels,
+  type MobilePreviewMode
+} from '../preview/documents/MobilePreviewSourceTabs'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
+import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
+import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
-  formatAttachmentPreviewError,
-  MobileChatAttachmentPreview
-} from './MobileChatAttachmentPreview'
-import {
-  createMobileChatAttachmentReader,
-  TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+  TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
+  useMobileChatAttachmentReader,
+  useStableMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
 import {
   readMobileChatAttachmentDocument,
   type MobileChatAttachmentDocumentContent
 } from './mobile-chat-attachment-document-read'
-import type { MobileChatAttachmentDocumentFormat } from './mobile-chat-attachment-viewer'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
   useState,
@@ -71,14 +70,18 @@ type State =
 function ChatAttachmentPagedSource({
   path,
   read,
+  ready,
   hostId
 }: {
   path: string
   read: AttachmentTextRead
+  ready: boolean
   hostId: string
 }) {
   const t = useMobileTranslation()
-  const { source, revision, error, demand, retry } = useAttachmentTextPreview(path, read)
+  const stableRead = useStableMobileChatAttachmentReader(read)
+  const { source, revision, error, demand, retry } = useAttachmentTextPreview(path, stableRead)
+  useRetryOnReadyResource(ready ? read : null, revision > 0 && error === '', retry)
   if (error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR) {
     return (
       <HostUpdateNotice
@@ -99,10 +102,10 @@ function ChatAttachmentPagedSource({
 
 export function MobileChatAttachmentDocumentPreview({
   params,
-  format
+  kind
 }: {
   params: MobileFilePreviewRouteParams
-  format: MobileChatAttachmentDocumentFormat
+  kind: 'markdown' | 'html'
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
@@ -116,26 +119,28 @@ export function MobileChatAttachmentDocumentPreview({
     path,
     t('chat.textAttachmentPreview.pastedText', 'Pasted text')
   )
-  const connectedAt = client?.getLastConnectedAt()
-  const generation = client?.getGeneration?.()
-  const read = useMemo(
-    () =>
-      recomputeOn([connectedAt, generation, clientState], () =>
-        createMobileChatAttachmentReader(client)
-      ),
-    [client, connectedAt, generation, clientState]
-  )
+  const read = useMobileChatAttachmentReader(client, clientState)
   const insets = useSafeAreaInsets()
   const { message: toast, showToast } = useTransientToast()
   const [mode, setMode] = useState<MobilePreviewMode>('preview')
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<State>({ status: 'loading' })
+  const stateRef = useRef(state)
+  const loadedKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    stateRef.current = state
+  })
 
   useEffect(() => {
+    const loadKey = `${path}\0${attempt}`
+    if (loadedKeyRef.current === loadKey && stateRef.current.status === 'ready') {
+      return
+    }
     if (!client || clientState !== 'connected') {
       setState({ status: 'waiting' })
       return
     }
+    loadedKeyRef.current = loadKey
     const controller = new AbortController()
     setState({ status: 'loading' })
     void readMobileChatAttachmentDocument(read, path, controller.signal).then(
@@ -175,6 +180,10 @@ export function MobileChatAttachmentDocumentPreview({
     [clientState, forceReconnect, params.hostId, retry, state.status]
   )
   const hasContent = state.status === 'ready' && state.content.length > 0
+  const labels =
+    state.status === 'ready' && hasContent
+      ? previewSourceSwitchLabels({ ...state, kind }, false, t)
+      : null
   const canCopy = state.status === 'ready' && !state.truncated && state.content.length > 0
   const copy = useCallback(() => {
     if (state.status !== 'ready' || state.truncated || state.content.length === 0) {
@@ -202,10 +211,6 @@ export function MobileChatAttachmentDocumentPreview({
     )
   }, [clipboard, showToast, state, t])
 
-  // Like workspace files, partial HTML is not rendered (a cut-off document can drop closing tags or styles); the text viewer keeps its full-source Copy.
-  if (format === 'html' && state.status === 'ready' && state.truncated) {
-    return <MobileChatAttachmentPreview params={params} />
-  }
   let body: React.ReactNode
   if (state.status === 'loading') {
     body = (
@@ -234,52 +239,58 @@ export function MobileChatAttachmentDocumentPreview({
     body = (
       <MobileStateView icon={FileText} title={t('files.filePreviewBody.emptyFile', 'Empty file')} />
     )
-  } else {
-    const ready = state
-    const renderSource = () =>
-      ready.truncated ? (
-        <ChatAttachmentPagedSource path={path} read={read} hostId={params.hostId} />
+  } else if (state.truncated && (kind === 'html' || mode === 'source')) {
+    body = (
+      <ChatAttachmentPagedSource
+        path={path}
+        read={read}
+        ready={client !== null && clientState === 'connected'}
+        hostId={params.hostId}
+      />
+    )
+  } else if (kind === 'html' || mode === 'source') {
+    const renderSource = () => (
+      <MobileFilePreviewSourceText
+        relativePath={name}
+        content={state.content}
+        truncated={false}
+        byteLength={state.byteLength}
+      />
+    )
+    body =
+      kind === 'html' ? (
+        <MobileHtmlPreview html={state.content} mode={mode} renderSource={renderSource} />
       ) : (
-        <MobileFilePreviewSourceText
-          relativePath={name}
-          content={ready.content}
-          truncated={false}
-          byteLength={ready.byteLength}
+        renderSource()
+      )
+  } else {
+    body = (
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.markdownContent,
+          { paddingBottom: insets.bottom + spacing.xl }
+        ]}
+      >
+        {state.truncated ? (
+          <Text style={styles.truncatedNote}>
+            {t(
+              'chat.attachmentPreview.markdownTruncated',
+              'Showing first {{loaded}} of {{total}}. Tap Source for the rest.',
+              {
+                loaded: formatPreviewByteLength(state.loadedBytes, t, locale),
+                total: formatPreviewByteLength(state.byteLength, t, locale)
+              }
+            )}
+          </Text>
+        ) : null}
+        <MobileMarkdown
+          content={withFrontMatterAsCode(state.content)}
+          textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
+          onOpenFile={openFile}
         />
-      )
-    if (format === 'html') {
-      body = <MobileHtmlPreview html={ready.content} mode={mode} renderSource={renderSource} />
-    } else if (mode === 'source') {
-      body = renderSource()
-    } else {
-      body = (
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[
-            styles.markdownContent,
-            { paddingBottom: insets.bottom + spacing.xl }
-          ]}
-        >
-          {ready.truncated ? (
-            <Text style={styles.truncatedNote}>
-              {t(
-                'chat.attachmentPreview.markdownTruncated',
-                'Showing first {{loaded}} of {{total}}. Tap Source for the rest.',
-                {
-                  loaded: formatPreviewByteLength(ready.loadedBytes, t, locale),
-                  total: formatPreviewByteLength(ready.byteLength, t, locale)
-                }
-              )}
-            </Text>
-          ) : null}
-          <MobileMarkdown
-            content={ready.content}
-            textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
-            onOpenFile={openFile}
-          />
-        </ScrollView>
-      )
-    }
+      </ScrollView>
+    )
   }
 
   return (
@@ -310,27 +321,13 @@ export function MobileChatAttachmentDocumentPreview({
             ) : null
           }
           accessory={
-            hasContent ? (
+            labels ? (
               <MobilePreviewSourceTabs
                 mode={mode}
                 onModeChange={setMode}
-                {...(format === 'html'
-                  ? {
-                      previewLabel: t(
-                        'components.htmlPreview.previewRenderedHtml',
-                        'Preview rendered HTML'
-                      ),
-                      sourceLabel: t('components.htmlPreview.viewHtmlSource', 'View HTML source')
-                    }
-                  : {
-                      previewLabel: t(
-                        'files.fileMarkdownPreview.viewPreview',
-                        'View rendered Markdown preview'
-                      ),
-                      sourceLabel: t('files.fileMarkdownPreview.viewSource', 'View Markdown source')
-                    })}
+                {...labels}
                 trailing={
-                  format === 'html' && mode === 'preview' && state.status === 'ready' ? (
+                  kind === 'html' && mode === 'preview' && state.status === 'ready' ? (
                     <MobileHtmlPreviewFullScreenButton
                       html={state.content}
                       title={name}

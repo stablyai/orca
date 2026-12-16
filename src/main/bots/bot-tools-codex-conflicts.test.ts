@@ -97,6 +97,59 @@ describe('openWithoutRefusedCodexServers', () => {
     })
   })
 
+  it('after the first refusal, reads once and leaves out every clash the read shows', async () => {
+    const config = {
+      'mcp_servers.notion.url': 'https://n/mcp',
+      'mcp_servers.docs.command': 'npx',
+      'mcp_servers.jira.url': 'https://j/mcp',
+      'mcp_servers.linear.url': 'https://l/mcp'
+    }
+    const loaded = { notion: { command: 'n' }, docs: { url: 'https://d' }, jira: { command: 'j' } }
+    const readConfig = vi.fn(async () => ({ config: { mcp_servers: loaded } }))
+    const open = vi.fn(async (sent: Record<string, unknown> | undefined) => {
+      for (const name of ['notion', 'docs', 'jira']) {
+        if (Object.keys(sent ?? {}).some((key) => key.startsWith(`mcp_servers.${name}.`))) {
+          throw refusal('thread/resume', name)
+        }
+      }
+      return 'opened'
+    })
+    expect(await openWithoutRefusedCodexServers(config, open, { readConfig })).toEqual({
+      opened: 'opened',
+      leftOut: ['notion', 'docs', 'jira']
+    })
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(readConfig).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenLastCalledWith({ 'mcp_servers.linear.url': 'https://l/mcp' })
+  })
+
+  it('reads nothing when the open succeeds, and refuses one at a time when the read fails', async () => {
+    const readConfig = vi.fn(async () => ({}))
+    const ok = vi.fn(async () => 'opened')
+    await openWithoutRefusedCodexServers({ 'mcp_servers.notion.url': 'u' }, ok, { readConfig })
+    expect(readConfig).not.toHaveBeenCalled()
+
+    const failing = vi.fn(async () => {
+      throw new Error('config/read timed out')
+    })
+    const open = vi.fn(async (sent: Record<string, unknown> | undefined) => {
+      if (sent?.['mcp_servers.notion.url']) {
+        throw refusal('thread/start', 'notion')
+      }
+      if (sent?.['mcp_servers.docs.command']) {
+        throw refusal('thread/start', 'docs')
+      }
+      return 'opened'
+    })
+    const config = { 'mcp_servers.notion.url': 'u', 'mcp_servers.docs.command': 'npx' }
+    expect(await openWithoutRefusedCodexServers(config, open, { readConfig: failing })).toEqual({
+      opened: 'opened',
+      leftOut: ['notion', 'docs']
+    })
+    expect(failing).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledTimes(3)
+  })
+
   it('keeps a key turning the refused name off', async () => {
     const config = {
       'mcp_servers.notion.url': 'https://n/mcp',

@@ -16,17 +16,22 @@ const BILLING_ENV = [
 ]
 
 /** True when Claude is set up to bill an API key or other endpoint, which has no subscription windows. */
-export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise<boolean> {
+export async function claudeUsesNonSubscriptionAuth(
+  configDir?: string,
+  launchEnv?: Record<string, string>
+): Promise<boolean> {
   // The router resolves CLAUDE_CONFIG_DIR from the login shell, as the Keychain lookup does.
-  const userDir = getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
-  const configEnv: Record<string, string> = userDir ? { CLAUDE_CONFIG_DIR: userDir } : {}
+  const userDir = launchEnv
+    ? readUserClaudeConfigDir(launchEnv)
+    : (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
+  const configEnv = launchEnv ?? (userDir ? { CLAUDE_CONFIG_DIR: userDir } : {})
   const [shellEnv, user, managed, globalConfig] = await Promise.all([
     // Cached only: a usage poll never starts shell work.
-    hostShellEnvironment(true).catch(() => ({})),
+    launchEnv ?? hostShellEnvironment(true).catch(() => ({})),
     readClaudeSettingsFile(
       join(configDir || userDir || join(homedir(), '.claude'), 'settings.json')
     ),
-    readClaudeSettingsFile(claudeManagedSettingsFile()),
+    readClaudeSettingsFile(claudeManagedSettingsFile(launchEnv)),
     readClaudeGlobalConfig(configEnv)
   ])
   if (
@@ -37,7 +42,7 @@ export async function claudeUsesNonSubscriptionAuth(configDir?: string): Promise
   }
   // Claude layers settings env over its launch env, managed settings last.
   const effective = new Map<string, unknown>()
-  for (const env of [process.env, shellEnv, user.env, managed.env]) {
+  for (const env of [launchEnv ? {} : process.env, shellEnv, user.env, managed.env]) {
     for (const [key, value] of Object.entries(env)) {
       // Windows env names ignore case.
       effective.set(process.platform === 'win32' ? key.toUpperCase() : key, value)

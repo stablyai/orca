@@ -1,9 +1,11 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
-import { fetchWithNodeEnvProxy } from '../network/node-env-proxy-fetch'
+import { mainSessionFetch } from '../network/main-session-fetch'
+import { isPrivateTelegramChatId } from './telegram-addressing'
 import {
   TelegramApiError,
   redactTelegramTokenFromText,
-  type TelegramApiResponse
+  type TelegramApiResponse,
+  type TelegramChatType
 } from './telegram-api-types'
 
 export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
@@ -12,6 +14,29 @@ export const TELEGRAM_MAX_INBOUND_FILE_BYTES = 20 * 1024 * 1024
 export const DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS = 30_000
 
 export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>
+
+export type TelegramReplyParameters = {
+  message_id: number
+  allow_sending_without_reply: true
+}
+
+/** Private chats omit quote-replies; groups and supergroups keep the reply target. */
+export function buildTelegramReplyParameters(params: {
+  chatId: number | string
+  chatType?: TelegramChatType
+  replyToMessageId?: number
+}): TelegramReplyParameters | undefined {
+  if (params.replyToMessageId === undefined) {
+    return undefined
+  }
+  const isPrivate =
+    params.chatType !== undefined
+      ? params.chatType === 'private'
+      : isPrivateTelegramChatId(params.chatId)
+  return isPrivate
+    ? undefined
+    : { message_id: params.replyToMessageId, allow_sending_without_reply: true }
+}
 
 export function resolveTelegramApiBaseUrl(explicit?: string): string {
   const raw = (explicit ?? process.env[TELEGRAM_API_BASE_URL_ENV] ?? DEFAULT_TELEGRAM_API_BASE_URL)
@@ -58,7 +83,7 @@ export class TelegramHttpTransport {
   }) {
     this.token = options.token.trim()
     this.baseUrl = resolveTelegramApiBaseUrl(options.apiBaseUrl)
-    this.fetchFn = options.fetchFn ?? fetchWithNodeEnvProxy
+    this.fetchFn = options.fetchFn ?? mainSessionFetch
     this.defaultTimeoutMs = options.requestTimeoutMs ?? DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS
   }
 
@@ -86,6 +111,7 @@ export class TelegramHttpTransport {
     bytes: Uint8Array,
     params: {
       chatId: number | string
+      chatType?: TelegramChatType
       filename: string
       mimeType?: string
       caption?: string
@@ -106,17 +132,24 @@ export class TelegramHttpTransport {
     if (params.messageThreadId !== undefined) {
       form.append('message_thread_id', String(params.messageThreadId))
     }
-    if (params.replyToMessageId !== undefined) {
-      form.append(
-        'reply_parameters',
-        JSON.stringify({ message_id: params.replyToMessageId, allow_sending_without_reply: true })
-      )
+    const replyParameters = buildTelegramReplyParameters(params)
+    if (replyParameters !== undefined) {
+      form.append('reply_parameters', JSON.stringify(replyParameters))
     }
     const blob = new Blob([Buffer.from(bytes)], {
       type: params.mimeType ?? 'application/octet-stream'
     })
     form.append(fieldName, blob, params.filename)
-    return this.execute(method, { method: 'POST', body: form, signal: params.signal })
+    return this.callFormData(method, form, params.signal)
+  }
+
+  callFormData<T>(
+    method: string,
+    form: FormData,
+    signal?: AbortSignal,
+    timeoutMs?: number
+  ): Promise<T> {
+    return this.execute(method, { method: 'POST', body: form, signal }, timeoutMs)
   }
 
   /** At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large. */
@@ -137,7 +170,11 @@ export class TelegramHttpTransport {
     const effectiveSignal = combinedSignal(signal, this.defaultTimeoutMs)
     let response: Response
     try {
-      response = await this.fetchFn(url, { method: 'GET', signal: effectiveSignal })
+      response = await this.fetchFn(url, {
+        method: 'GET',
+        redirect: 'error',
+        signal: effectiveSignal
+      })
     } catch (error) {
       if (signal?.aborted) {
         throw error

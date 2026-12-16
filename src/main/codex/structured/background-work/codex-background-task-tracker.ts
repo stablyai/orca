@@ -182,6 +182,21 @@ export class CodexBackgroundTaskTracker {
     this.commands.markUnproven(threadId, itemIds)
   }
 
+  hasPendingSubagentEffort(threadId: string): boolean {
+    return this.executions.find(threadId)?.unresolvedEffort != null
+  }
+
+  takePendingSubagentEfforts(): readonly string[] {
+    return this.childWork.effortChecks.take()
+  }
+
+  /** Applies the child thread's configured effort (or falls back when null); callers then publish. */
+  settleSubagentEffort(threadId: string, configuredEffort: string | null): void {
+    if (this.executions.settleEffort(threadId, configuredEffort)) {
+      this.childWork.restateChild(threadId)
+    }
+  }
+
   /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
   endUnlisted(
     threadId: string,

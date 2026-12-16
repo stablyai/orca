@@ -21,7 +21,11 @@ import {
 } from './api-runtime/browser-extension-namespace-registry'
 import { readBrowserExtensionProfileGrants } from './permissions/browser-extension-session-permissions'
 import { setBrowserExtensionProfilePresence } from './profile-sessions/browser-extension-profile-presence'
-import { observeBrowserExtensionTabLifecycle } from './tabs-and-windows/browser-extension-tab-lifecycle'
+import {
+  announceRegisteredBrowserExtensionTab,
+  observeBrowserExtensionTabLifecycle
+} from './tabs-and-windows/browser-extension-tab-lifecycle'
+import { recordActiveBrowserPage } from './tabs-and-windows/browser-extension-tab-model'
 import { observeBrowserExtensionWebNavigation } from './api/web-navigation'
 import { observeBrowserExtensionCommands } from './api/commands'
 import { observeBrowserExtensionDnrContents } from './declarative-net-request/session/browser-extension-dnr-contents'
@@ -31,17 +35,34 @@ import {
   notifyBrowserExtensionListChanged,
   setBrowserExtensionListChangedListener
 } from './installation/browser-extension-list-changes'
-import { getBrowserExtensionMainWindow } from './tabs-and-windows/browser-extension-window-model'
+import {
+  getBrowserExtensionMainWindow,
+  trackBrowserExtensionMainWindow
+} from './tabs-and-windows/browser-extension-window-model'
 import {
   installIdleBrowserExtensionProfiles,
   isBrowserExtensionPageContents,
   trackBrowserExtensionPage
 } from './profile-sessions/browser-extension-idle-profiles'
-import { isBrowserExtensionSidePanelGuest } from './side-panel/browser-extension-side-panel-guests'
 import {
+  associateBrowserExtensionSidePanelGuest,
+  isBrowserExtensionSidePanelGuest
+} from './side-panel/browser-extension-side-panel-guests'
+import {
+  admitBrowserExtensionSidePanelAttach,
+  isBrowserExtensionSidePanelAttachMarker,
+  startBrowserExtensionSidePanelGuest
+} from './side-panel/browser-extension-side-panel-attach'
+import { getBrowserExtensionSessionForProfile } from './profile-sessions/browser-extension-session-loader'
+import { isBrowserExtensionEnabledInProfile } from './web-store/browser-extension-webstore-service'
+import { holdWebviewFirstLoadForExtensions } from './profile-sessions/browser-extension-page-start'
+import {
+  noteWindowSessionSaveUnchanged,
   setSavedBrowserTabsSource,
   type SavedBrowserTabsSource
 } from './tabs-and-windows/browser-extension-discarded-tabs'
+import { registerBrowserExtensionRuntimeHooks } from './browser-extension-runtime-hooks'
+import { guardBrowserExtensionOffscreenDocumentMedia } from './profile-sessions/browser-extension-offscreen-media-guard'
 
 const FIRST_UPDATE_CHECK_DELAY_MS = 60_000
 
@@ -122,6 +143,21 @@ function installBrowserExtensionSupport(): void {
     return
   }
   initialized = true
+  registerBrowserExtensionRuntimeHooks({
+    trackMainWindow: trackBrowserExtensionMainWindow,
+    recordActivePage: recordActiveBrowserPage,
+    announceRegisteredTab: announceRegisteredBrowserExtensionTab,
+    noteWindowSessionSaveUnchanged,
+    getSessionForProfile: getBrowserExtensionSessionForProfile,
+    isEnabledInProfile: isBrowserExtensionEnabledInProfile,
+    holdWebviewFirstLoad: holdWebviewFirstLoadForExtensions,
+    observeGuestContents: observeExtensionContents,
+    linkToRouteSession: linkBrowserExtensionsToRouteSession,
+    isSidePanelAttachMarker: isBrowserExtensionSidePanelAttachMarker,
+    admitSidePanelAttach: admitBrowserExtensionSidePanelAttach,
+    startSidePanelGuest: startBrowserExtensionSidePanelGuest,
+    associateSidePanelGuest: associateBrowserExtensionSidePanelGuest
+  })
   setSavedBrowserTabsSource(savedBrowserTabs ?? takePendingSavedBrowserTabs(), (profileId) =>
     browserSessionRegistry.resolveKnownPartition(profileId)
   )
@@ -167,7 +203,10 @@ function installBrowserExtensionSupport(): void {
   }, FIRST_UPDATE_CHECK_DELAY_MS).unref()
   installIdleBrowserExtensionProfiles(observeExtensionContents)
   // Why synchronous: loadURL right after construction emits did-start-loading before a microtask runs.
-  app.on('web-contents-created', (_event, contents) => observeExtensionContents(contents))
+  app.on('web-contents-created', (_event, contents) => {
+    guardBrowserExtensionOffscreenDocumentMedia(contents)
+    observeExtensionContents(contents)
+  })
 }
 
 const observedContents = new WeakSet<Electron.WebContents>()

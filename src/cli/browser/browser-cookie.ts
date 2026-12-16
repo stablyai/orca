@@ -7,12 +7,14 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
+import { BROWSER_COOKIE_IMPORT_HANDLERS } from './browser-cookie-import'
 
 function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number | undefined {
   if (!flags.has('expires')) {
@@ -30,6 +32,7 @@ function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number |
 }
 
 export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
+  ...BROWSER_COOKIE_IMPORT_HANDLERS,
   'cookie get': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
     const target = await getBrowserCommandTarget(flags, cwd, client)
@@ -50,8 +53,8 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const params: Record<string, unknown> = { name, value }
     const domain = getPresentStringFlag(flags, 'domain')
-    const path = getOptionalStringFlag(flags, 'path')
-    const sameSite = getOptionalStringFlag(flags, 'sameSite')
+    const path = getPresentNonBlankStringFlag(flags, 'path')
+    const sameSite = getPresentNonBlankStringFlag(flags, 'sameSite')
     const expires = getOptionalCookieExpiry(flags)
     if (domain) {
       params.domain = domain
@@ -73,9 +76,14 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call<BrowserCookieSetResult>('browser.cookie.set', params)
-    printResult(result, json, (v) =>
-      v.success ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
+    const set = result.result.set === true
+    printResult(result, json, () =>
+      set ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
     )
+    // A reported failure should stop shell chains like `orca cookie set ... && next`.
+    if (!set) {
+      process.exitCode = 1
+    }
   },
   'cookie delete': async ({ flags, client, cwd, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
@@ -90,8 +98,13 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call<BrowserCookieDeleteResult>('browser.cookie.delete', params)
-    printResult(result, json, (v) =>
-      v.deleted === false ? `No cookie "${name}" found` : `Cookie "${name}" deleted`
+    const deleted = result.result.deleted !== false
+    printResult(result, json, () =>
+      deleted ? `Cookie "${name}" deleted` : `No cookie "${name}" found`
     )
+    // No matching cookie means nothing was deleted, so `cookie delete && next` stops.
+    if (!deleted) {
+      process.exitCode = 1
+    }
   }
 }

@@ -3,6 +3,10 @@ import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLa
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 import { driveRootOf, isDrivePath } from '../../../../../shared/file-access/host-browse-paths'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type DirEntry = {
   name: string
@@ -26,8 +30,8 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
   if (!trimmedFilter) {
     return entries
   }
-  const q = trimmedFilter.toLowerCase()
-  return entries.filter((e) => e.name.toLowerCase().includes(q))
+  const query = toComposedSearchQuery(trimmedFilter)
+  return entries.filter((e) => includesComposedSearchText(e.name.toLowerCase(), query))
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.

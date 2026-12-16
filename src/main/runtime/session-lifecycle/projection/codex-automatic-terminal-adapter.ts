@@ -1,5 +1,8 @@
+import {
+  offHostLimitRecorder,
+  type CooldownStore
+} from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
@@ -7,8 +10,8 @@ import {
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
-import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import { detectCodexTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { readCodexThreadGoalStatusFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -22,7 +25,7 @@ import { readAgentPaneForeground } from './agent-pane-foreground-read'
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
   Parameters<typeof hostSelectionId>[1]
 export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'store'> & {
-  readonly store: () => { getSettings(): CodexSettings } | undefined
+  readonly store: () => CooldownStore<CodexSettings> | undefined
   codexPaneAccount(ptyId: string): CodexPaneAccountRecord | null
   /** The home a host-account Codex launches in; null is ~/.codex, undefined unknown. */
   codexLaunchHome?(): string | null | undefined
@@ -72,16 +75,8 @@ export function createCodexAutomaticTerminalAdapter(
     get resumes() {
       return isCodexHistorySharedAcrossAccounts(settings())
     },
-    limit: (row, now) => {
-      const failure = row.mainAgent?.failure
-      if (failure?.error !== 'usage_limit_exceeded') {
-        return null
-      }
-      const resetsAt =
-        usageLimitResetsAt(failure.resetsAt, now) ??
-        codexUsageLimitResetFromText(failure.message ?? '', row.mainAgent?.stateStartedAt ?? now)
-      return resetsAt !== undefined ? { resetsAt } : {}
-    },
+    limit: detectCodexTerminalUsageLimit,
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex'),
     hostAccount: () => hostSelectionId('codex', settings()),
     get paneForKey() {
       return rt.isCodexPaneAccountsWarm && !rt.isCodexPaneAccountsWarm()

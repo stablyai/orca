@@ -4,8 +4,22 @@ import {
 } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
+import { nativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
+import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
+import { isMarkdownPath } from '../explorer/file-tree'
 
-/** Match the workspace file preview budget so larger Markdown and HTML attachments preview cleanly too. */
+export function mobileChatAttachmentPreviewKind(path: string) {
+  const kind = nativeChatAttachmentPreviewKind(path)
+  if (kind !== 'text') {
+    return kind
+  }
+  if (classifyMobileArtifact(path) === 'html') {
+    return 'html'
+  }
+  return isMarkdownPath(path) ? 'markdown' : 'text'
+}
+
+/** Match the workspace file preview budget so larger document attachments preview cleanly too. */
 const MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES = 512 * 1024
 
 export type MobileChatAttachmentDocumentContent = {
@@ -94,7 +108,11 @@ export async function readMobileChatAttachmentDocument(
       parts.push(bytes)
       offset += bytes.length
     }
-    if (eof) {
+    // Oversized HTML goes straight to paged source, so don't fetch a second preview chunk.
+    if (
+      eof ||
+      (size > MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES && classifyMobileArtifact(path) === 'html')
+    ) {
       break
     }
   }

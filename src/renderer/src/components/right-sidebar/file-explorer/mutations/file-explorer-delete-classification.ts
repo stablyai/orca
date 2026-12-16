@@ -1,5 +1,6 @@
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   getFileExplorerOperationRoute,
   getFileExplorerOwnerUnresolvedMessage
@@ -15,16 +16,14 @@ export function isLocalDeleteNode(node: TreeNode): boolean {
   return (node.operationOwner ?? { kind: 'unresolved' as const }).kind === 'local'
 }
 
-export function getFileDeleteErrorMessage(error: unknown): string | null {
-  if (!(error instanceof Error)) {
-    return null
-  }
-  return error.message === getFileExplorerOwnerUnresolvedMessage()
+export function getFileDeleteErrorMessage(error: unknown): string | undefined {
+  const message = readIpcErrorDetail(error)
+  return message === getFileExplorerOwnerUnresolvedMessage()
     ? translate(
         'auto.components.right.sidebar.useFileDeletion.8b8ee9d22f',
         "Couldn't determine which host owns this file. Check the workspace connection and try again."
       )
-    : error.message
+    : message
 }
 
 // Remote deletes bypass Trash and may be unrecoverable.

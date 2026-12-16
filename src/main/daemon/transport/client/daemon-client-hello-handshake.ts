@@ -174,6 +174,8 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelayUnendableCap?: unknown
     toolRelayFront?: unknown
     shellStartupPlan?: unknown
+    retainedForChats?: unknown
+    windowsReleasableHostJob?: unknown
     launchSocketPath?: unknown
     launchTokenPath?: unknown
   }
@@ -203,6 +205,10 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
     ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),
+    ...(identity.retainedForChats === true ? { retainedForChats: true as const } : {}),
+    ...(identity.windowsReleasableHostJob === true
+      ? { windowsReleasableHostJob: true as const }
+      : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,

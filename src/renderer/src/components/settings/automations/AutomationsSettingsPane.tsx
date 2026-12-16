@@ -3,8 +3,8 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { Button } from '@/components/ui/button'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export function AutomationsSettingsPane({
   settings,
@@ -14,10 +14,10 @@ export function AutomationsSettingsPane({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const openAutomationsPage = useAppStore((state) => state.openAutomationsPage)
+  const openAutomationsPage = appStoreActions.openAutomationsPage
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         <SettingsSwitchRow
           label={t('auto.components.settings.automations.d92f253d2d', 'Show automations button')}

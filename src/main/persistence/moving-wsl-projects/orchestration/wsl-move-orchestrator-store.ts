@@ -12,6 +12,11 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  parkReason,
+  wslMoveOrchestratorNoticeSchema,
+  wslMoveOrchestratorToldSkippedSchema
+} from './wsl-move-orchestrator-notice-schema'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
 const FILE_NAME = 'wsl-move-orchestrator.json'
@@ -48,30 +53,26 @@ const stateSchema = lazyZodSchema(() =>
       blockers: z.array(blockerSchema),
       rechecks: z.number().int().nonnegative().default(0)
     }),
-    z.object({ kind: z.literal('moving') }),
+    z.object({
+      kind: z.literal('moving'),
+      waits: z.number().int().nonnegative().optional().catch(undefined),
+      retries: z.number().int().nonnegative().optional().catch(undefined)
+    }),
     z.object({ kind: z.literal('waiting-for-host'), migrationId: z.string() }),
     z.object({
       kind: z.literal('backoff'),
       nextAttemptAt: z.number(),
       reason: z.string(),
-      waits: z.number().int().nonnegative().optional()
+      waits: z.number().int().nonnegative().optional(),
+      retries: z.number().int().nonnegative().optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
-      reason: z.enum([
-        'export-incomplete',
-        'manifest-too-large',
-        'host-update-required',
-        'attempts-exhausted',
-        'not-now',
-        'declined',
-        'removal-pending',
-        'stuck',
-        'finish-pending'
-      ]),
+      reason: parkReason(),
       until: z.number().optional(),
       cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
-      stateLost: z.literal(true).optional()
+      stateLost: z.literal(true).optional(),
+      conflictPath: z.string().max(4_096).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('done'),
@@ -120,6 +121,9 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
+    notice: wslMoveOrchestratorNoticeSchema(),
+    toldOf: parkReason().optional().catch(undefined),
+    toldSkipped: wslMoveOrchestratorToldSkippedSchema(),
     newDistroProjects: z
       .object({
         projects: z

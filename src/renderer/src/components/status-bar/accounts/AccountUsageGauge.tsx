@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -23,7 +23,7 @@ import {
 import { getUsageHealthTone } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
-import { InlineUsageBars, InlineUsageSkeleton } from '../usage/InlineProviderUsage'
+import { InlineUsageBars } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
@@ -33,7 +33,31 @@ export function useNotCheckedDescription(): string {
   return t('auto.components.status.bar.tooltip.claude.waiting.label', 'Updates when Claude runs')
 }
 
-/** Muted placeholder for an account Orca has not read yet; the reason is a tooltip, not visible text. */
+/** Muted state for an account whose usage read is in flight. */
+export function AccountUsageReading(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span data-usage-reading className="flex justify-end text-[11px] text-muted-foreground">
+      {t('accounts.usageRead.reading', 'Reading usage…')}
+    </span>
+  )
+}
+
+/** Muted state for an account whose read ended without a reading; the reason is a tooltip. */
+export function AccountUsageUnavailable({ reason }: { reason?: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span
+      data-usage-unavailable
+      title={reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")}
+      className="flex justify-end text-[11px] text-muted-foreground"
+    >
+      {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
+    </span>
+  )
+}
+
+/** Muted placeholder for a reading that says nothing about ordinary requests (Fable only). */
 export function AccountUsageNotChecked(): React.JSX.Element {
   const t = useTranslate()
   const description = useNotCheckedDescription()
@@ -69,10 +93,9 @@ export function AccountUsageGauge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
-  const usageMode = normalizeStatusBarUsageMode(useAppStore((state) => state.statusBarUsageMode))
+  const notCheckedDescription = useNotCheckedDescription()
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
@@ -85,9 +108,12 @@ export function AccountUsageGauge({
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
   if (!headline) {
-    if (usedSections(limits, t).length > 0 || isClaudeAccountNotChecked(limits)) {
+    if (usedSections(limits, t).length > 0) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
       return <AccountUsageNotChecked />
+    }
+    if (isClaudeAccountNotChecked(limits)) {
+      return <AccountUsageUnavailable reason={notCheckedDescription} />
     }
     if (limits.status !== 'error') {
       return null
@@ -207,13 +233,14 @@ export function renderClaudeRowUsage(
     liveActive &&
     matchesClaudeReadingAccount(target, liveActive)
   const limits = active ? liveActive : inactive?.rateLimits
+  // A lapsed-token reading says nothing new while a fresh read is in flight.
+  if (!active && inactive?.isFetching && (!limits || isClaudeAccountNotChecked(limits))) {
+    return <AccountUsageReading />
+  }
   if (limits) {
     const fetching = active ? liveActive.status === 'fetching' : Boolean(inactive?.isFetching)
     return <AccountUsageGauge limits={limits} isFetching={fetching} detailed />
   }
-  if (inactive?.isFetching) {
-    return <InlineUsageSkeleton />
-  }
-  // Why local only: an older host publishes no per-account readings, so "not checked" could be false.
-  return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageNotChecked /> : null
+  // Why local only: an older host publishes no per-account readings, so "unavailable" could be false.
+  return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageUnavailable /> : null
 }

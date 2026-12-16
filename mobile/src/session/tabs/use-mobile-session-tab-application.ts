@@ -6,6 +6,7 @@ import { orphanedMarkdownDraftTabs } from '../../files/session-documents/orphane
 import {
   pendingSelectionHandle,
   pendingSelectionTabId,
+  pinsLaunchedTerminal,
   resolveLaunchedSelection,
   withoutPendingHandle,
   withoutPendingTabId
@@ -79,8 +80,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     unsubscribeTerminal,
     lastKnownTerminalCountRef,
     clientRef,
-    creatingTerminalRef,
-    setCreating,
     setSplitTerminalHandles
   } = scope
   const { applySenderResult, ...senderSync } = useMobileSessionSenderSync(hostId, worktreeId)
@@ -206,18 +205,20 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         const pending = pendingSelectionRef.current
         const launch = resolveLaunchedSelection(pending, nextTabs)
         pendingSelectionRef.current = launch.selection
-        if (launch.landedTabId) {
-          setPendingOpenTarget(scopeRef.current, launch.landedTabId)
-        }
-        if (launch.landedTabId && pending?.kind === 'launched') {
+        if (launch.landed && pending?.kind === 'launched') {
           // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
-          releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, pending.lock)
+          releaseTerminalCreateLock(scopeRef.current, pending.lock)
+          // Pin before arming the open target: choosing the terminal view clears it as an explicit open.
+          if (pinsLaunchedTerminal(pending, launch.landed, scopeRef.current.nativeChatController)) {
+            scopeRef.current.nativeChatController.setTabView(launch.landed.id, 'terminal')
+          }
+          setPendingOpenTarget(scopeRef.current, launch.landed.id)
         }
-        if (launch.landedTabId && clientRef.current) {
+        if (launch.landed && clientRef.current) {
           // Launches carry no navigation; persist the pick or this device stays on its old host tab.
           void activateMobileSessionTab(clientRef.current, {
             worktree: `id:${result.worktree}`,
-            tabId: launch.landedTabId,
+            tabId: launch.landed.id,
             notifyClients: false,
             navigation: 'caller',
             intent: 'user'

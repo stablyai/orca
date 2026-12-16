@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   TerminalPreviewConnectResult,
   TerminalPreviewDataPayload
@@ -28,7 +29,6 @@ export const terminalPreviewApi = {
       _event: Electron.IpcRendererEvent,
       payload: TerminalPreviewDataPayload
     ): void => callback(payload)
-    ipcRenderer.on('terminalPreview:data', listener)
-    return () => ipcRenderer.removeListener('terminalPreview:data', listener)
+    return subscribeToIpc('terminalPreview:data', listener)
   }
 } satisfies PreloadApi['terminalPreview']

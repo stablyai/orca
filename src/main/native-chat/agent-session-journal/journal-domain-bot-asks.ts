@@ -24,9 +24,9 @@ function askKey(itemId: string): string {
     : itemId
 }
 
-/** Plain `answered` claims no delivery: Orca records only a failed handoff, as `<item>#delivery`.
- *  A Codex answer is held until every question is answered, so a cancelled sibling means it was
- *  never sent. */
+/** `answered-delivered` once each answer carries the handoff mark; plain `answered` is unknown, as on
+ *  rows from before the mark. A failed handoff leaves `<item>#delivery`, and a Codex answer held
+ *  for its request's other questions is never sent once one of them is cancelled. */
 function askState(rows: readonly Question[], undelivered: (itemId: string) => boolean): string {
   const resolutions = rows.map((row) => row.body.resolution)
   if (resolutions.some((resolution) => resolution.state === 'pending')) {
@@ -37,9 +37,10 @@ function askState(rows: readonly Question[], undelivered: (itemId: string) => bo
   if (answered.length === 0) {
     return cancelled?.cancelCause ? `cancelled:${cancelled.cancelCause}` : resolutions[0].state
   }
-  return cancelled || answered.some((row) => undelivered(row.itemId))
-    ? 'answered-not-delivered'
-    : 'answered'
+  if (cancelled || answered.some((row) => undelivered(row.itemId))) {
+    return 'answered-not-delivered'
+  }
+  return answered.every((row) => row.body.resolution.delivered) ? 'answered-delivered' : 'answered'
 }
 
 /** The epoch's newest `limit` asks, newest first. */

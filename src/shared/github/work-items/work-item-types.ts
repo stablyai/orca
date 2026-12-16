@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { PRCheckDetail } from '../checks/check-types'
 import type { GitHubIssueTimelineItem, PRComment } from '../comments/comment-types'
 import type {
+  CheckStatus,
   GitHubAssignableUser,
   GitHubPRFile,
   GitHubPRMergeMethodSettings,
@@ -16,12 +17,16 @@ import type {
   GitHubRepositoryIdentity
 } from '../repositories/repository-identity'
 
+export type GitHubIssueStateReason = 'completed' | 'not_planned' | 'duplicate' | 'reopened'
+
 export type GitHubWorkItem = {
   id: string
   type: 'issue' | 'pr'
   number: number
   title: string
   state: 'open' | 'closed' | 'merged' | 'draft'
+  /** Issue-only; older hosts omit it. */
+  stateReason?: GitHubIssueStateReason | null
   url: string
   labels: string[]
   updatedAt: string
@@ -46,11 +51,14 @@ export type GitHubWorkItem = {
   reviewRequests?: GitHubAssignableUser[]
   latestReviews?: GitHubPRReviewSummary[]
   assignees?: GitHubAssignableUser[]
+  checksStatus?: CheckStatus
   checksSummary?: ProviderCheckSummary
   mergeable?: PRMergeableState
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  /** False only when GitHub reports the viewer lacks write access to the PR's repository. */
+  viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   maintainerCanModify?: boolean

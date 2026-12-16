@@ -10,6 +10,15 @@ it('keeps the parentheses that belong to a link address', () => {
   })
 })
 
+it('keeps the path after nested parentheses in a link destination', () => {
+  expect(
+    markdownToDocText('See [map](https://example.test/api/map(fn(x))/docs) now.')
+  ).toMatchObject({
+    text: 'See map now.',
+    spans: [{ start: 4, end: 7, link: 'https://example.test/api/map(fn(x))/docs' }]
+  })
+})
+
 it('still ends a link address at the parenthesis that closes it', () => {
   expect(
     markdownToDocText('See [a](https://example.com/a) (and [b](https://example.com/b)).')
