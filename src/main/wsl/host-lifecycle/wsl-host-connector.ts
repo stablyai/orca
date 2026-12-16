@@ -1,5 +1,5 @@
 import { WslOrcadBridgeActivity, wslHostBridgeEvents } from '../orcad/wsl-orcad-bridge-activity'
-import { waitForIdleStoppedOrcadExit } from './wsl-host-idle-stop'
+import { isWslHostIdleStopped, waitForIdleStoppedOrcadExit } from './wsl-host-idle-stop'
 import { listenWslOrcadStdioBridge } from '../orcad/wsl-orcad-stdio-bridge'
 import { createWslOrcadPairingRecovery } from '../orcad/wsl-orcad-pairing-repair'
 import {
@@ -195,6 +195,11 @@ export function createWslHostConnector(options: {
         options.intent || options.freshPairing || options.requireVerifiedIdentity
       )
       if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
+        // While the pending connect waits out an idle-stopped orcad's exit, `get` still names the
+        // fenced server and no bridge connect runs yet: share that connect's replacement.
+        if (isWslHostIdleStopped(defaultWslOrcadEnvironmentId(distro))) {
+          return pending.promise
+        }
         // While the bridge connect runs, `get` names the server it replaces: wait for the new one.
         return manager.isConnecting(distro)
           ? manager.ensure(distro, options)

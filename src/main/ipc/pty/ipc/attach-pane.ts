@@ -1,4 +1,5 @@
 // Layout-owner build: a main-owned pane's view attaches to the terminal main started; it never starts one.
+import type { IpcMainInvokeEvent } from 'electron'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
@@ -6,7 +7,6 @@ import {
   type PaneAttachMiss,
   type PaneAttachReply
 } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
@@ -18,14 +18,19 @@ const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,
-  raw: unknown
+  raw: unknown,
+  event?: IpcMainInvokeEvent
 ): Promise<PaneAttachReply<PtySpawnResult>> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    throw new Error('pane_attach_request_invalid')
-  }
   const request = parsePaneAttachRequest(raw)
   if (!request || !deps.runtime) {
     throw new Error('pane_attach_request_invalid')
+  }
+  if (
+    event &&
+    deps.ptyWindowHolders &&
+    deps.ptyWindowHolders.resolveSlotForSender(event.sender) === null
+  ) {
+    return { state: 'unknown' }
   }
   await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(null))
   const { worktreeId, tabId, leafId, cols, rows, initiallyHidden } = request
@@ -33,6 +38,22 @@ export async function attachPaneView(
   const found = await deps.runtime.settledPaneForAttach({ worktreeId, tabId, leafId })
   if (found.ptyId === null) {
     return { state: 'unknown' }
+  }
+  if (
+    found.ptyId &&
+    event &&
+    deps.ptyWindowHolders &&
+    !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, found.ptyId)
+  ) {
+    return { state: 'unknown' }
+  }
+  const start = found.start
+  // A main-retained exited pane stays exited until an explicit Restart; skip futile attach attempts.
+  if (start?.status === 'exited') {
+    return {
+      state: 'exited',
+      ...(start.exitCode !== undefined ? { exitCode: start.exitCode } : {})
+    }
   }
   if (found.ptyId) {
     const sessionId = found.ptyId
@@ -70,18 +91,17 @@ export async function attachPaneView(
       }
     }
   }
-  const start = found.start
-  if (
-    start &&
-    (start.status === 'sleeping' || start.status === 'held' || start.status === 'failed')
-  ) {
+  if (start && (start.status === 'held' || start.status === 'failed')) {
     return { state: start.status, ...(start.reason ? { reason: start.reason } : {}) }
   }
+  if (found.consumed) {
+    return { state: 'exited' }
+  }
   // A slept pane (its terminal stopped, its record kept): the view asks main to wake it.
-  if (found.resumable) {
+  if (start?.status === 'sleeping' || found.resumable || found.ptyId) {
     return { state: 'sleeping' }
   }
-  return found.consumed || found.ptyId ? { state: 'exited' } : { state: 'unstarted' }
+  return { state: 'unstarted' }
 }
 
 /** A close or another owner's start that won the race with this attach: an answer, not an error. */

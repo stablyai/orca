@@ -13,6 +13,7 @@ export type WorkerThreadChildSpec = {
   /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted. */
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
+  boundOutputAfterExit?: true
 }
 
 export type WorkerThreadProviderOwnerSpec = {

@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -94,10 +94,8 @@ export function AccountUsageGauge({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const notCheckedDescription = useNotCheckedDescription()
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
-  const usageMode = normalizeStatusBarUsageMode(useAppStore((state) => state.statusBarUsageMode))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)

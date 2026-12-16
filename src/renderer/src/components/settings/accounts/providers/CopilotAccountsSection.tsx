@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { CopilotAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -75,7 +75,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
-  const copilotUsage = useAppStore((s) => s.rateLimits.copilot)
+  const copilotUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.copilot)
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -160,7 +160,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
       }
       description={t(
         'auto.components.settings.CopilotAccountsSection.subtitle',
-        'Shows AI credit usage for your Copilot CLI sign-in on this computer. Orca never uses or stores your GitHub token.'
+        'Read credits from your local Copilot CLI login. Orca never uses or stores your GitHub token.'
       )}
       action={
         <a
@@ -175,14 +175,14 @@ export function CopilotAccountsSection(): React.JSX.Element {
         </a>
       }
     >
-      <div className="flex items-start gap-3 py-3">
+      <div className="flex flex-wrap items-start gap-3 py-3">
         <ShieldCheck
           className={cn(
             'mt-0.5 size-4 shrink-0',
             signedIn && buckets.length > 0 ? 'text-foreground' : 'text-muted-foreground'
           )}
         />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-44 space-y-1">
           {loading ? (
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.CopilotAccountsSection.loading', 'Loading…')}

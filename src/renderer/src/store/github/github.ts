@@ -1,6 +1,6 @@
 import { createGitHubSourceCollections } from './sources/source-collections-sync'
 import { createGitHubTaskRecordCache } from './task-records/task-record-cache'
-import type { StateCreator } from 'zustand'
+import { createStore, type StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { GitHubSlice } from './github-slice-contract'
 import {
@@ -44,8 +44,7 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
   prRefreshSequences: {},
   prRefreshStates: {},
   prVisibleRefreshGeneration: 0,
-  visibleReviewWorktreeIds: [],
-  visibleReviewCardWorktreeIds: [],
+  reviewVisibility: createStore(() => ({ cards: [], reported: [] })),
   visibleItemPageReviewWorktreeIds: [],
   workItemsCache: {},
   workItemsInvalidationNonce: 0,

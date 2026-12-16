@@ -7,6 +7,10 @@ import {
   type AgentJournalItemBody
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { isAntigravityReconcileContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import {
+  boundInlineText,
+  type JournalPayloadLimits
+} from '../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { HistoryCatchUpPlan } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type {
@@ -101,7 +105,10 @@ export function matchesAntigravityAttachmentPromptText(
   return false
 }
 
-export function extractAntigravityMessageText(body: AgentJournalItemBody): {
+export function extractAntigravityMessageText(
+  body: AgentJournalItemBody,
+  transformText?: (text: string) => string
+): {
   text: string
   hasNonText: boolean
 } {
@@ -112,14 +119,27 @@ export function extractAntigravityMessageText(body: AgentJournalItemBody): {
   let hasNonText = false
   for (const block of body.blocks) {
     if (block.type === 'text') {
-      if (block.text.length > 0) {
-        texts.push(block.text)
+      const text = transformText ? transformText(block.text) : block.text
+      if (text.length > 0) {
+        texts.push(text)
       }
     } else {
       hasNonText = true
     }
   }
   return { text: normalizeAntigravityText(texts.join('\n')), hasNonText }
+}
+
+export function extractAntigravityBoundedMessageText(
+  body: AgentJournalItemBody,
+  limits: JournalPayloadLimits
+): string {
+  return extractAntigravityMessageText(
+    body,
+    body.kind === 'message' && body.role === 'assistant'
+      ? (text) => boundInlineText(text, limits).text
+      : undefined
+  ).text
 }
 
 /** Revises pre-fix imported user steps in-place without tombstoning or rewinding later native turns. */

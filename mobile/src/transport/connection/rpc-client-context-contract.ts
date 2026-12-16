@@ -12,7 +12,9 @@ export type RpcClientContextValue = {
   acquire: (
     hostId: string,
     acquisition: HostClientAcquisition,
-    host?: HostProfile
+    host?: HostProfile,
+    /** A list or tab asking in passing: it never redials a computer the user disconnected. */
+    passive?: boolean
   ) => RpcClient | null
   release: (hostId: string, acquisition: HostClientAcquisition) => void
   releaseAndCloseIfUnused: (hostId: string, acquisition: HostClientAcquisition) => void

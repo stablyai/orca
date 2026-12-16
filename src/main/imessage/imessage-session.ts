@@ -1,6 +1,6 @@
+import { receivingAddresses } from '../../shared/imessage-address'
 import { createIMessageDiagnostics } from './imessage-diagnostics'
 import { randomUUID } from 'node:crypto'
-import { runProcess } from '@orca/process-host'
 import type { IMessageCard, IMessageProblem } from '../../shared/connector-imessage-contract'
 import type { IMessageManagement } from '../../shared/rpc-contract/bots-connector-setup-params'
 import type { messagesAccounts } from './imessage-permissions'
@@ -12,22 +12,6 @@ type Deps = BridgeDeps & {
   readable: () => Promise<boolean>
   changed: () => void
   openMessages: (recipient?: string) => Promise<void>
-}
-
-export async function openMessages(recipient?: string) {
-  const result = await runProcess({
-    program: '/usr/bin/open',
-    args: [
-      '-b',
-      'com.apple.MobileSMS',
-      ...(recipient ? [`sms:${encodeURIComponent(recipient)}`] : [])
-    ],
-    timeoutMs: 5000,
-    maxOutputBytes: 4096
-  })
-  if (result.code !== 0 || result.timedOut) {
-    throw new Error('IMESSAGE_OPEN_FAILED')
-  }
 }
 
 function isProblem(value: unknown): value is IMessageProblem {
@@ -43,6 +27,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
   let bridge: ReturnType<typeof createIMessageBridge> | undefined
   let stopped = false
   let changing: ReturnType<typeof update> | undefined
+  let destinations: string[] = []
   let checked = 0
   let interval = 60000
   let interruptedBefore = false
@@ -97,10 +82,22 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     }
     retryAt = 0
     publish(reason)
-    await deps.call({ kind: 'pause', generation: binding.generation, automatic })
+    const result = await deps.call({ kind: 'pause', generation: binding.generation, automatic })
+    if (result.outcome === 'unknown') {
+      uncertain()
+    }
+  }
+  function uncertain() {
+    fence()
+    diagnostics.record('delivery-unknown')
+    awaitingSend = false
+    binding.deliveryUnknown = true
+    binding.pause = 'manual'
+    status = 'paused'
+    deps.changed()
   }
   async function inspect(allow: boolean, checkDisk: boolean) {
-    const { automation, accounts, unverified } = await deps.accounts(allow).catch((error) => {
+    const { automation, accounts, ...info } = await deps.accounts(allow).catch((error) => {
       diagnostics.record('account-check')
       throw error
     })
@@ -116,11 +113,12 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
             : 'connected'
           : accounts.some((a) => a.id === binding.accountId && a.address === binding.address)
             ? 'connected'
-            : unverified
+            : info.unverified
               ? 'not-ready'
               : accounts.length
                 ? 'account'
                 : 'signed-out'
+    destinations = receivingAddresses(binding.address, info.aliases, destinations)
     return { reason, automation, readable } as const
   }
   async function refused(reason: 'permission' | IMessageProblem) {
@@ -138,19 +136,16 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     const active = () => !stopped && before === revision && !!bridge
     const verify = async () => {
       const { reason } = await inspect(false, false)
-      if (!active()) {
-        return false
-      }
-      if (reason !== 'connected') {
+      if (active() && reason !== 'connected') {
         await suspend(reason)
-        return false
       }
-      return true
+      return active() && reason === 'connected'
     }
     if (!active() || (command.kind === 'reply' && (deps.now() < retryAt || !(await verify())))) {
       return {}
     }
-    const result = await deps.call(command)
+    const check = command.kind === 'scan' || command.kind === 'reply'
+    const result = await deps.call(check ? { ...command, destinations } : command)
     if (!active() || (result.rows?.length && !(await verify()))) {
       return {}
     }
@@ -166,12 +161,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     }
     if (result.outcome === 'unknown') {
       // The sender reserved this attempt before invoking Messages. Never resend blindly.
-      fence()
-      diagnostics.record('delivery-unknown')
-      awaitingSend = false
-      binding.deliveryUnknown = true
-      binding.pause = 'manual'
-      publish('paused')
+      uncertain()
     } else if (result.outcome === 'paused') {
       diagnostics.record('reader-paused')
       await suspend('paused')
@@ -179,7 +169,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
     return result
   }
   function refresh(allow = false, resume = false) {
-    if (stopped || (!resume && binding.pause === 'manual')) {
+    if (stopped || (!resume && binding.pause === 'manual' && status === 'paused')) {
       return
     }
     changing ??= update(allow).finally(() => {
@@ -195,7 +185,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       return
     }
     if (access.reason !== 'connected') {
-      if (binding.pause === 'access') {
+      if (binding.pause) {
         interrupted(access.reason)
         publish(access.reason)
       } else {
@@ -204,7 +194,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       return access
     }
     if (binding.pause) {
-      const next = await deps.call({ kind: 'resume', generation: binding.generation })
+      const next = await deps.call({ kind: 'resume', generation: binding.generation, destinations })
       if (!next.binding) {
         const issue =
           isProblem(next.outcome) || next.outcome === 'permission' ? next.outcome : 'database'
@@ -213,8 +203,8 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
         return access
       }
       binding = next.binding
-      failures = retryAt = 0
       if (!awaitingSend) {
+        failures = retryAt = 0
         actionToken = randomUUID()
       }
       if (stopped || before !== revision) {
@@ -234,7 +224,7 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       if (stopped || changing) {
         return
       }
-      if (binding.pause === 'manual') {
+      if (binding.pause === 'manual' && status === 'paused') {
         return
       }
       if (!checked || deps.now() - checked >= interval) {
@@ -270,21 +260,31 @@ export function createIMessageSession(initial: Binding, deps: Deps) {
       }
       switch (action.operation) {
         case 'diagnostics':
-          return diagnostics.snapshot(deps.call, binding.generation, state(''), {
-            failures,
-            retryAt,
-            checked,
-            interval,
-            automatic: binding.pause !== 'manual',
-            awaitingSend
-          })
+          return diagnostics.snapshot(deps.call, binding.generation, () => ({
+            card: state(''),
+            retry: {
+              failures,
+              retryAt,
+              checked,
+              interval,
+              automatic: binding.pause !== 'manual',
+              awaitingSend
+            }
+          }))
         case 'open':
           await deps.openMessages(status === 'signed-out' ? undefined : binding.owner)
-          return refresh()
+          return refresh(false, status === 'signed-out')
         case 'pause':
           return suspend('paused')
         case 'remove':
-          return this.disconnect()
+          try {
+            await this.disconnect()
+          } catch (error) {
+            stopped = false
+            checked = 0
+            throw error
+          }
+          return
         case 'refresh':
         case 'resume':
         case 'allow':

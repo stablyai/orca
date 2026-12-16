@@ -87,6 +87,8 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   terminalTitle?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
+  /** Main delegated this hook to a fallback window while the owning main window is closed (D10). */
+  ownerWindowClosed?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
 }
@@ -204,7 +206,10 @@ export function dispatchTerminalNotification(
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(state)
+    createTerminalAttentionSurface(
+      state,
+      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
+    )
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {

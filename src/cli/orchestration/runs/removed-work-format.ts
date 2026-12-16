@@ -6,7 +6,8 @@ import type {
 
 const count = (n: number, noun: string, plural = `${noun}s`): string =>
   `${n} ${n === 1 ? noun : plural}`
-const listCommand = (runId: string): string => `orca orchestration run-show --id ${runId} --removed`
+const listCommand = (runId: string, serverFlag?: string): string =>
+  `orca orchestration run-show --id ${runId} --removed${serverFlag ? ` ${serverFlag}` : ''}`
 
 function partialNote(removed: RunRemovedWork): string {
   return removed.coverage === 'partial'
@@ -15,7 +16,11 @@ function partialNote(removed: RunRemovedWork): string {
 }
 
 /** The run-show line, or nothing when the Run has no removed work or the host sent no record. */
-export function formatRunRemovedWorkLine(runId: string, removed?: RunRemovedWork): string {
+export function formatRunRemovedWorkLine(
+  runId: string,
+  removed?: RunRemovedWork,
+  serverFlag?: string
+): string {
   if (!removed || removed.tasks + removed.dispatches + removed.workers + removed.terminals === 0) {
     return ''
   }
@@ -28,7 +33,7 @@ export function formatRunRemovedWorkLine(runId: string, removed?: RunRemovedWork
     removed.workers > 0 ? `${count(removed.workers, 'worker')}${running}` : '',
     removed.terminals > 0 ? count(removed.terminals, 'terminal') : ''
   ].filter(Boolean)
-  return `\nremoved work: ${kinds.join(', ')}${partialNote(removed)}. List it: ${listCommand(runId)}`
+  return `\nremoved work: ${kinds.join(', ')}${partialNote(removed)}. List it: ${listCommand(runId, serverFlag)}`
 }
 
 function formatEntry(entry: RemovedWorkEntry): string {
@@ -62,7 +67,8 @@ function formatEntry(entry: RemovedWorkEntry): string {
 export function formatRemovedWorkListing(
   runId: string,
   removed?: RunRemovedWork,
-  cursor?: string
+  cursor?: string,
+  serverFlag?: string
 ): string {
   if (!removed) {
     // Also shown when a host could not read its record; run-show omits the field either way.
@@ -76,12 +82,15 @@ export function formatRemovedWorkListing(
   }
   const lines = [`Removed work in ${runId}${partialNote(removed)}`, ...entries.map(formatEntry)]
   if (removed.page?.nextCursor) {
-    lines.push(`More: ${listCommand(runId)} --cursor ${removed.page.nextCursor}`)
+    lines.push(`More: ${listCommand(runId, serverFlag)} --cursor ${removed.page.nextCursor}`)
   }
   return lines.join('\n')
 }
 
-export function formatResetResult(result: { reset: string; removed?: ResetRemovedWork }): string {
+export function formatResetResult(
+  result: { reset: string; removed?: ResetRemovedWork },
+  serverFlag?: string
+): string {
   const removed = result.removed
   if (
     !removed ||
@@ -97,15 +106,15 @@ export function formatResetResult(result: { reset: string; removed?: ResetRemove
   return (
     `Reset: ${result.reset}. Removed ${count(removed.tasks, 'task')}, ` +
     `${count(removed.dispatches, 'dispatch', 'dispatches')} and ${count(removed.workers, 'worker')} ` +
-    `from ${count(removed.runs, 'Run')}.${runningNote}${listHint(removed.runIds ?? [])}`
+    `from ${count(removed.runs, 'Run')}.${runningNote}${listHint(removed.runIds ?? [], serverFlag)}`
   )
 }
 
-function listHint(runIds: readonly string[]): string {
+function listHint(runIds: readonly string[], serverFlag?: string): string {
   if (runIds.length === 1) {
-    return ` List what was removed: ${listCommand(runIds[0])}`
+    return ` List what was removed: ${listCommand(runIds[0], serverFlag)}`
   }
   return runIds.length > 1
-    ? ` Runs: ${runIds.join(', ')}. List what was removed in one: orca orchestration run-show --removed --id RUN_ID`
+    ? ` Runs: ${runIds.join(', ')}. List what was removed in one: ${listCommand('RUN_ID', serverFlag)}`
     : ''
 }
