@@ -24,13 +24,14 @@ const request = { ...pane, cols: 80, rows: 24, initiallyHidden: true }
 type Settled = Awaited<ReturnType<OrcaRuntimeService['settledPaneForAttach']>>
 type Found = Omit<Settled, 'resumable'> & { resumable?: boolean }
 
-function depsFor(found: Found, live = true): PtySpawnIpcDeps {
+function depsFor(found: Found, live = true, currentExitCode?: number): PtySpawnIpcDeps {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach reads only these members.
   return {
     getLocalPtyStartupPromise: () => undefined,
     runtime: {
       settledPaneForAttach: async (): Promise<Settled> => ({ resumable: false, ...found }),
-      isAttachedTerminalLive: () => live
+      isAttachedTerminalLive: () => live,
+      paneExitCodeForAttach: () => currentExitCode
     }
   } as unknown as PtySpawnIpcDeps
 }
@@ -78,6 +79,20 @@ describe('attachPaneView', () => {
     const bound = depsFor({ ptyId: 'pty-1', consumed: true, start: null, exitCode: 1 })
     spawned.next = new Error(PANE_NOT_LIVE_ERROR)
     await expect(attachPaneView(bound, request)).resolves.toEqual({ state: 'exited', exitCode: 1 })
+
+    // Exited while the view registered: current exit facts win over the earlier settle.
+    spawned.next = null
+    const raced = depsFor({ ptyId: 'pty-1', consumed: true, start: null }, false, 2)
+    await expect(attachPaneView(raced, request)).resolves.toEqual({ state: 'exited', exitCode: 2 })
+
+    // Unknown at settle, known after registration.
+    spawned.next = new Error(PANE_NOT_LIVE_ERROR)
+    const lateExit = depsFor({ ptyId: 'pty-1', consumed: true, start: null }, true, 3)
+    await expect(attachPaneView(lateExit, request)).resolves.toEqual({
+      state: 'exited',
+      exitCode: 3
+    })
+
     spawned.next = new Error('terminal_pane_closed')
     await expect(attachPaneView(bound, request)).resolves.toEqual({ state: 'unknown' })
     spawned.next = new Error('terminal_pane_owner_changed')

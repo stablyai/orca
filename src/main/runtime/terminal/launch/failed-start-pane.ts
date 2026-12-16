@@ -269,6 +269,17 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     )
   }
 
+  /** Layout-owner build: the current proven exit code main holds for a terminal, if any. */
+  paneExitCodeForAttach(ptyId: string): number | undefined {
+    const verdict = this.getPtyLivenessVerdict(ptyId)
+    if (verdict?.status === 'exited' && verdict.cause?.kind === 'exited') {
+      return verdict.cause.exitCode
+    }
+    const pty = this.ptysById.get(ptyId)
+    const lastExitCode = pty && !pty.connected ? pty.lastExitCode : null
+    return typeof lastExitCode === 'number' && lastExitCode >= 0 ? lastExitCode : undefined
+  }
+
   /** Layout-owner build: what a view's attach finds once any start of the pane settled. */
   async settledPaneForAttach(pane: { worktreeId: string; tabId: string; leafId: string }): Promise<{
     ptyId: string | null | undefined
@@ -279,16 +290,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     exitCode?: number
   }> {
     const found = await this.settledPaneStart(pane)
-    const verdict = found.ptyId ? this.getPtyLivenessVerdict(found.ptyId) : null
-    const cause = verdict?.status === 'exited' ? verdict.cause : undefined
-    const pty = found.ptyId ? this.ptysById.get(found.ptyId) : undefined
-    const lastExitCode = pty && !pty.connected ? pty.lastExitCode : null
-    const exitCode =
-      cause?.kind === 'exited'
-        ? cause.exitCode
-        : typeof lastExitCode === 'number' && lastExitCode >= 0
-          ? lastExitCode
-          : undefined
+    const exitCode = found.ptyId ? this.paneExitCodeForAttach(found.ptyId) : undefined
     return {
       ...found,
       resumable: storedPaneResumeRecordIn(

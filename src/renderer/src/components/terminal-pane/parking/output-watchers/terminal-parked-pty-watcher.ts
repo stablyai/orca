@@ -100,6 +100,15 @@ export function startParkedPtyWatcher(args: {
       return
     }
     retireNotice()
+    const keepsFailedExitInMainLayout =
+      code !== 0 && runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId) === null
+    if (keepsFailedExitInMainLayout) {
+      // Retain the failed pane for its recovery card; consume the exit so reveal cannot close it.
+      entry.disposersByPtyId.get(ptyId)?.()
+      entry.disposersByPtyId.delete(ptyId)
+      consumePreHandlerPtyState(ptyId)
+      return
+    }
     if (entry.disposersByPtyId.size > 1) {
       discardPreHandlerPtyState(ptyId)
       collapseParkedExitedLeaf(tab.id, ptyId)
@@ -113,9 +122,7 @@ export function startParkedPtyWatcher(args: {
       return
     }
     // Match the sole-newborn guard: keep an untouched startup shell’s failure readable instead of stranding the user on Landing.
-    const keepsFailedExitInMainLayout =
-      code !== 0 && runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId) === null
-    if (pane.untouchedFreshSpawn || keepsFailedExitInMainLayout) {
+    if (pane.untouchedFreshSpawn) {
       entry.disposersByPtyId.get(ptyId)?.()
       entry.disposersByPtyId.delete(ptyId)
       // Consume newborn exit instead of retaining a sleep tombstone: replay on reveal would bypass the fresh-spawn guard and close the tab. Retained paneIdByPtyId prevents re-registration.

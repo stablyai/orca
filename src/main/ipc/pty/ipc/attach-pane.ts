@@ -70,7 +70,7 @@ export async function attachPaneView(
       // It exited while the view registered: the same answer as a terminal already gone.
       return deps.runtime.isAttachedTerminalLive(terminal.id)
         ? { state: 'attached', terminal }
-        : { state: 'exited', ...(found.exitCode !== undefined ? { exitCode: found.exitCode } : {}) }
+        : exitedPaneReply(deps.runtime, terminal.id, found.exitCode)
     } catch (error) {
       const miss = attachRaceMiss(error)
       if (miss) {
@@ -94,8 +94,19 @@ export async function attachPaneView(
     return { state: 'sleeping' }
   }
   return found.consumed || found.ptyId
-    ? { state: 'exited', ...(found.exitCode !== undefined ? { exitCode: found.exitCode } : {}) }
+    ? exitedPaneReply(deps.runtime, found.ptyId, found.exitCode)
     : { state: 'unstarted' }
+}
+
+function exitedPaneReply(
+  runtime: NonNullable<PtySpawnIpcDeps['runtime']>,
+  ptyId: string | null | undefined,
+  fallbackExitCode: number | undefined
+): PaneAttachMiss {
+  const exitCode = ptyId
+    ? (runtime.paneExitCodeForAttach?.(ptyId) ?? fallbackExitCode)
+    : fallbackExitCode
+  return { state: 'exited', ...(exitCode !== undefined ? { exitCode } : {}) }
 }
 
 /** A close or another owner's start that won the race with this attach: an answer, not an error. */
