@@ -2959,7 +2959,8 @@
         "howToUpdate": "How to update",
         "updatingCount": "{{value0}} updating",
         "failedCount": "{{value0}} failed",
-        "failed": "Failed"
+        "failed": "Failed",
+        "updateAnywayOne": "Update anyway {{name}}"
       },
       "action": {
         "update": "Update",
