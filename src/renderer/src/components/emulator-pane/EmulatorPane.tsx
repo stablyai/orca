@@ -48,12 +48,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     tabId: tab?.id,
     autoAttachOnMount: isActive
   })
-  const { inputError, checkOnInteraction } = useEmulatorInputCheck(
+  const { deviceHubNotice, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
-  const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
@@ -93,12 +92,21 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
         </p>
       )}
-      {visibleError ? (
+      {deviceHubNotice && !error ? (
+        <p
+          role="status"
+          data-emulator-device-hub=""
+          className="border-b border-border px-3 py-2 text-xs text-muted-foreground"
+        >
+          {deviceHubNotice}
+        </p>
+      ) : null}
+      {error ? (
         <div
           data-emulator-error=""
           className="wrap-anywhere border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
         >
-          {visibleError}
+          {error}
         </div>
       ) : null}
 
@@ -126,6 +134,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             isActive={isActive}
+            deviceHubInput={deviceHubNotice !== null}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
             onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
