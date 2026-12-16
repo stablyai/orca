@@ -67,7 +67,7 @@ export class AttachmentTextSource {
     this.demand = null
     this.blocks.clear()
     this.rowCounts.clear()
-    this.rowWidths.clear()
+    this.widestRow=0
     this.abort.abort()
   }
   get disposed(): boolean {
@@ -179,7 +179,7 @@ export class AttachmentTextSource {
       }
       widest = Math.max(widest,units)
     }
-    this.rowWidths.set(index,widest)
+    this.widestRow=Math.max(this.widestRow,widest)
     }
     const keep = this.demand ? this.windowBlocks(this.demand.window) : [index]
     for (const key of this.blocks.keys()) {
@@ -191,9 +191,9 @@ export class AttachmentTextSource {
   }
 
   private readonly rowCounts = new Map<number, number>()
-  private readonly rowWidths = new Map<number, number>()
+  private widestRow=0
   get displayUnits(): number {
-    return Math.max(0, ...this.rowWidths.values())
+    return this.widestRow
   }
   private demand: { window: AttachmentTextWindow; publish: (error?: unknown) => void } | null = null
   private reading = false
