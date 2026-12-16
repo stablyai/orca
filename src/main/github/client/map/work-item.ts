@@ -7,7 +7,7 @@ import {
   usersFromUnknown,
   latestReviewsFromUnknown,
   numberFromUnknown,
-  normalizeIssueStateReason,
+  issueStateReasonFieldFromUnknown,
   normalizePRMergeable,
   normalizeReviewDecision,
   isAutoMergeEnabled,
@@ -18,16 +18,15 @@ export function mapIssueWorkItem(
   item: Record<string, unknown>,
   ownerRepo: OwnerRepo | null = null
 ): MainWorkItem {
-  const stateReason = normalizeIssueStateReason(
-    'state_reason' in item ? item.state_reason : item.stateReason
-  )
   return {
     id: `issue:${String(item.number)}`,
     type: 'issue',
     number: Number(item.number),
     title: String(item.title ?? ''),
     state: String(item.state ?? 'open').toLowerCase() === 'closed' ? 'closed' : 'open',
-    ...(stateReason !== undefined ? { stateReason } : {}),
+    ...issueStateReasonFieldFromUnknown(
+      'state_reason' in item ? item.state_reason : item.stateReason
+    ),
     url: String(item.html_url ?? item.url ?? ''),
     labels: Array.isArray(item.labels)
       ? item.labels
