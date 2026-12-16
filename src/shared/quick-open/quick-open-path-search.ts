@@ -128,15 +128,17 @@ export class QuickOpenPathRanker {
     if (this.normalizedQuery === null) {
       return
     }
-    const file = prepareQuickOpenFile(path, this.inputIndex++)
-    const score = scoreQuickOpenTerms(this.normalizedQuery, file)
+    const inputIndex = this.inputIndex++
+    const score = this.normalizedQuery.length === 0
+      ? 0
+      : scoreQuickOpenTerms(this.normalizedQuery, prepareQuickOpenFile(path, inputIndex))
     if (score === null) {
       return
     }
     this.matchCount++
     retainTopResult(
       this.retained,
-      { path: file.path, score, inputIndex: file.inputIndex },
+      { path, score, inputIndex },
       this.limit
     )
   }
