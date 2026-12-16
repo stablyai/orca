@@ -7,8 +7,9 @@ import { mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WslTranscriptFsAccess from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import type * as OrcaJournalWorker from '../orca-journal/session-scanner-orca-journal-worker'
 
 const counts = vi.hoisted(() => ({
   slotReaddirs: 0,
@@ -28,11 +29,25 @@ vi.mock('../../../native-chat/transcript-filesystem/wsl-transcript-fs-access', a
   return { ...actual, wslGatedReaddir }
 })
 
-vi.mock('../orca-journal/session-scanner-orca-journal-worker', async (importOriginal) =>
-  (
-    await import('../orca-journal/session-scanner-orca-journal-worker.test-fixture')
-  ).realOrcaJournalWorker(await importOriginal())
-)
+vi.mock('../orca-journal/session-scanner-orca-journal-worker', async (importOriginal) => {
+  const actual = await importOriginal<typeof OrcaJournalWorker>()
+  const { handleOrcaJournalSqliteRequest } =
+    await import('../orca-journal/session-scanner-orca-journal-sqlite-dispatch')
+  const { inProcessWorker } = await import('../../../worker-threads/in-process-worker.test-fixture')
+  const client = new actual.OrcaJournalSqliteWorkerClient({
+    workerFactory: inProcessWorker(handleOrcaJournalSqliteRequest).factory
+  })
+  return {
+    ...actual,
+    getOrcaJournalSqliteClient: async () => client,
+    discoverOrcaJournalRowsViaWorker: (args: Parameters<typeof client.discover>[0]) =>
+      client.discover(args),
+    parseOrcaJournalSessionViaWorker: (args: Parameters<typeof client.parse>[0]) =>
+      client.parse(args),
+    captureOrcaJournalSessionViaWorker: (args: Parameters<typeof client.capture>[0]) =>
+      client.capture(args)
+  }
+})
 
 vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-client', async () => {
   const { OpenCodeSqliteWorkerClient } =
@@ -63,7 +78,6 @@ import {
   writeAntigravityTranscript
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../../session-scanner'
-import { disposeRealOrcaJournalWorker } from '../orca-journal/session-scanner-orca-journal-worker.test-fixture'
 import {
   acpHandle,
   makeRecord,
@@ -143,8 +157,6 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     resetSessionParseCacheForTests()
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   })
-
-  afterAll(disposeRealOrcaJournalWorker)
 
   async function createWorkspaces(): Promise<string[]> {
     const cwds = Array.from({ length: 6 }, (_, i) => join(root, `repo-${i}`))
