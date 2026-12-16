@@ -15,6 +15,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { WorkspaceChatSplitBadge } from '@/components/native-chat/workspace-split/WorkspaceChatSplitBadge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
@@ -305,6 +306,12 @@ export const CARD_IDENTITY_PARTS = {
   )),
   NotificationsMuted: part([], (_props, _children, card) => (
     <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
+  )),
+  ChatSplit: part([], (_props, _children, { worktree, repo }) => (
+    <WorkspaceChatSplitBadge
+      worktreeId={worktree.id}
+      owner={getWorktreeExecutionHostId(worktree, repo)}
+    />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction
