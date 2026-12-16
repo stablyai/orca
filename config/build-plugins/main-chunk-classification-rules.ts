@@ -112,6 +112,11 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts',
   '/src/main/runtime/rpc/methods/session-tabs/session-tabs.ts',
   '/src/main/runtime/rpc/methods/session-tabs/session-tab-open-file-method.ts',
+  // A populated profile checks repo hooks, git status/ignores, and PR status on boot.
+  '/src/main/ipc/hooks/register-worktree-hook-check-handler.ts',
+  '/src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts',
+  '/src/main/ipc/source-control/hosted-review-for-branch.ts',
+  '/src/main/gitlab/projects/gitlab-project-slug.ts',
   // Updater setup runs after first paint, even when no check is due.
   '/src/main/updater/updater-service.ts',
   '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
