@@ -51,18 +51,29 @@ type WslOrcadHostTransportOptions = {
   signal?: AbortSignal
 }
 
+/** Reads the whole command from stdin, then runs it with stdin closed like a loop command. */
+export const WSL_STDIN_COMMAND_SCRIPT = 'c=$(cat) || exit 99; exec sh -c "$c" </dev/null'
+
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
   options: WslOrcadHostTransportOptions
 ): WslOrcadHostTransport {
   const spawn = options.spawn ?? spawnProcess
   const { target } = options
-  const spawnWsl = (shellArgs: string[]) => {
+  const wslCommandLine = (shellArgs: string[]): { program: string; args: string[] } => {
     const program = resolveWslExecutablePath()
     const args = buildWslExecArgs(target.distro, shellArgs, {
       user:
         options.user === null ? undefined : (options.user ?? pinnedWslHostLinuxUser(target.distro))
     })
+    return { program, args }
+  }
+  const fitsCommandLine = (shellArgs: string[]): boolean => {
+    const { program, args } = wslCommandLine(shellArgs)
+    return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
+  }
+  const spawnWsl = (shellArgs: string[]) => {
+    const { program, args } = wslCommandLine(shellArgs)
     if (commandLineLength([program, ...args]) > MAX_COMMAND_LINE_CHARS) {
       throw new Error('WSL command exceeds the Windows command-line limit')
     }
@@ -85,39 +96,53 @@ export function createWslOrcadHostTransport(
           spawnLoop: (marker) =>
             spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker])
         })
+  const open = async (
+    shellArgs: string[],
+    execOptions?: SshExecOptions,
+    stdinPayload?: string
+  ): Promise<RemoteCommandChannel> => {
+    if (execOptions?.signal?.aborted || options.signal?.aborted) {
+      throw createSshOperationAbortError()
+    }
+    const child = spawnWsl(shellArgs)
+    const channel = wrapWslCommandProcess(child)
+    if (stdinPayload !== undefined) {
+      child.stdin.end(stdinPayload)
+    }
+    const endOnAbort = (): void => {
+      channel.destroy(createSshOperationAbortError())
+    }
+    options.signal?.addEventListener('abort', endOnAbort, { once: true })
+    channel.once('close', () => options.signal?.removeEventListener('abort', endOnAbort))
+    // Reject spawn failure while opening the channel, matching SSH, rather than as a later stream error.
+    const spawnError = (error: Error): void => {
+      channel.destroy(error)
+    }
+    channel.on('error', spawnError)
+    try {
+      await once(child, 'spawn')
+    } finally {
+      channel.off('error', spawnError)
+    }
+    return channel
+  }
   // A fence runs before every guest command of a derived transport; the loops stay shared.
   const build = (fence: string | null): WslOrcadHostTransport => {
     const fenced = (command: string): string => (fence ? `${fence} ${command}` : command)
     const transport: WslOrcadHostTransport = {
       // wrapCommand is SSH-only; WSL starts sh directly without a login shell.
-      async exec(command: string, execOptions?: SshExecOptions): Promise<RemoteCommandChannel> {
-        if (execOptions?.signal?.aborted || options.signal?.aborted) {
-          throw createSshOperationAbortError()
-        }
-        const child = spawnWsl(['sh', '-c', fenced(command)])
-        const channel = wrapWslCommandProcess(child)
-        const endOnAbort = (): void => {
-          channel.destroy(createSshOperationAbortError())
-        }
-        options.signal?.addEventListener('abort', endOnAbort, { once: true })
-        channel.once('close', () => options.signal?.removeEventListener('abort', endOnAbort))
-        // Reject spawn failure while opening the channel, matching SSH, rather than as a later stream error.
-        const spawnError = (error: Error): void => {
-          channel.destroy(error)
-        }
-        channel.on('error', spawnError)
-        try {
-          await once(child, 'spawn')
-        } finally {
-          channel.off('error', spawnError)
-        }
-        return channel
-      },
+      exec: (command, execOptions) => open(['sh', '-c', fenced(command)], execOptions),
       async execWithClosedStdin(command, execOptions) {
-        return (
-          (await loops?.run(fenced(command), execOptions?.signal)) ??
-          transport.exec(command, execOptions)
-        )
+        const line = fenced(command)
+        const looped = await loops?.run(line, execOptions?.signal)
+        if (looped) {
+          return looped
+        }
+        // Off the loop (cold-boot self-test timeout, all loops busy) a launch script can outgrow
+        // argv; its stdin is unused, so it carries the script instead.
+        return fitsCommandLine(['sh', '-c', line])
+          ? open(['sh', '-c', line], execOptions)
+          : open(['sh', '-c', WSL_STDIN_COMMAND_SCRIPT], execOptions, line)
       },
       // The base transport owns the loops; a fenced one shares them.
       dispose: () => (fence ? undefined : loops?.dispose()),
