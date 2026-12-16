@@ -750,7 +750,9 @@
       "permissionAppliesNextMessageCompact": "{{saved}} · следующее сообщение",
       "permissionAppliesNextMessageTiming": "Применится к следующему сообщению · сейчас действует {{active}}",
       "modelsLoading": "Загрузка моделей…",
-      "signInForModels": "Войдите, чтобы увидеть доступные вам модели."
+      "signInForModels": "Войдите, чтобы увидеть доступные вам модели.",
+      "defaultModel": "По умолчанию",
+      "futureOptionsRequireUpdate": "Обновите Orca на этом компьютере, чтобы выбирать параметры следующих сообщений."
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "Отправлено агенту — получение не подтверждено",

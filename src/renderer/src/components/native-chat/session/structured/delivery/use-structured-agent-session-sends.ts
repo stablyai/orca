@@ -58,6 +58,7 @@ export function useStructuredAgentSessionSends(args: {
     cursor,
     fence,
     historyLoaded,
+    isModelWritePending,
     isWorking = false,
     queue,
     queuedMessageIds,
@@ -163,6 +164,7 @@ export function useStructuredAgentSessionSends(args: {
     },
     [
       activeAgent,
+      isModelWritePending,
       isWorking,
       queue,
       queuedMessageIds,

@@ -178,6 +178,8 @@ export const AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
 // The host takes targetSelection on agentSession.send. v1 named the removed agentSession.switchProvider RPC; never advertise it.
+export const AGENT_SESSION_DEFAULT_MODEL_RUNTIME_CAPABILITY =
+  'agent-session.default-model.v1' as const
 export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v2' as const
 
 // The host persists a passive staged next-turn target via agentSession.setTargetSelection and mirrors it on status summaries.
@@ -250,6 +252,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
     AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_DEFAULT_MODEL_RUNTIME_CAPABILITY,
     AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,

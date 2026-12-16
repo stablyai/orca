@@ -5,10 +5,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type {
-  StructuredAgentSessionSendControl,
-  StructuredAgentSessionTargetSelection
-} from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type * as wire from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { StructuredAgentSessionComposerOptions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
@@ -78,9 +75,9 @@ export function useMobileStructuredSendWithOutcome(args: {
   onSendError: MobileNativeChatSendErrorReporter
   // Older hosts accept neither per-chat model nor effort.
   /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
-  sendSelection?: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
+  sendSelection?: () => Pick<wire.StructuredAgentSessionSendControl, 'options' | 'selection'>
   sendOptions?: () => Readonly<Record<string, string>> | undefined
-  targetSelection?: StructuredAgentSessionTargetSelection
+  targetSelection?: wire.StructuredAgentSessionTargetSelection
   preserveHostStagedTarget?: boolean
   hostSupport?: Pick<
     StructuredAgentSessionHostSupport,
@@ -224,7 +221,8 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (commandOutcome !== null) {
         return commandOutcome
       }
-      if (interactionModePrefix && commandPending.current) {
+      if (a.isModelWritePending?.()) {
+        onSendError('Message not sent (model selection is still updating)')
         return 'rejected'
       }
       const skills = a.hostSupport?.sendSkills === true ? (pickedSkills ?? []) : []

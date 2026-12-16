@@ -24238,7 +24238,10 @@
         "mentionChecking": "Проверка чата бота…",
         "clearingHold": "Очистка этого чата…",
         "sendingPreviousMessage": "Отправка предыдущего сообщения…",
-        "sendTemporarilyBlocked": "Отправка временно недоступна. Дождитесь завершения текущего действия."
+        "sendTemporarilyBlocked": "Отправка временно недоступна. Дождитесь завершения текущего действия.",
+        "defaultModel": "По умолчанию",
+        "defaultModelDescription": "Модель, настроенная в агенте",
+        "futureOptionsRequireUpdate": "Обновите Orca на этом сервере, чтобы менять параметры следующих ответов во время работы агента."
       },
       "tool": {
         "exitCode": "код {{value0}}",

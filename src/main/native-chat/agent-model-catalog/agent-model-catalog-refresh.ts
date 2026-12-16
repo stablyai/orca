@@ -1,3 +1,4 @@
+import { agentModelCatalogReleasedOwner } from './agent-model-catalog-read-scope'
 import { resolveAgentModelCatalogAccount } from './agent-model-catalog-account-resolution'
 import type { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
@@ -16,7 +17,6 @@ import { scopedAgentModelCatalogLister } from './agent-model-catalog-scoped-list
 import { seedAccountList } from './agent-model-catalog-account-list'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import {
-  agentModelCatalogReleasedOwner,
   bindAgentModelCatalogScope,
   type AgentModelCatalogBinding
 } from './agent-model-catalog-snapshot'
@@ -31,6 +31,7 @@ export type AgentModelCatalogLaunch = {
   legacy?: boolean
   /** Resolves saved scope only and lists nothing (a saved-only read, or a deleted chat's). */
   passive: boolean
+  requireConfiguredDefault?: true
   bindingKey: string
   identity: string
 }
@@ -205,14 +206,11 @@ export function createAgentModelCatalogRefreshes(context: {
             return
           }
           if (deps.store.isListing(fingerprint)) {
-            if (holder) {
-              attach(holder)
-            } else {
-              for (const live of holders) {
-                attach(live)
-              }
+            for (const live of holder ? [holder] : holders) {
+              attach(live)
             }
           } else if (
+            launch.requireConfiguredDefault ||
             deps.store.probeDue(fingerprint) ||
             [...targets].some((model) => deps.store.efforts.due(fingerprint, model))
           ) {
@@ -246,7 +244,6 @@ export function createAgentModelCatalogRefreshes(context: {
         await bounded(seeded)
       }
     }
-    const end = (): void => ended.abort()
     const held: Held = {
       current: () => current() && refreshes.get(key) === held,
       hold: (reader) => {
@@ -285,7 +282,7 @@ export function createAgentModelCatalogRefreshes(context: {
         }
       },
       workspaceId: launch.records.record?.location.workspaceId,
-      end
+      end: () => ended.abort()
     }
     refreshes.set(key, held)
     held.done = run()

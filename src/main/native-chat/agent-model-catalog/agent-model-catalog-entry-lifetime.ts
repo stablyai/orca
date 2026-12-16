@@ -1,12 +1,10 @@
+import { agentModelListingExpired } from './agent-model-listing-expiry'
+export { agentModelCatalogEntryIsStale } from './agent-model-listing-expiry'
 import {
   isPersistedAgentModelCatalogEntryFresh,
   withAgentModelCatalogVerification
 } from './agent-model-catalog-hydration'
-import {
-  EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
-  expiresAgentModelListing,
-  independentAgentModelCatalog
-} from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
@@ -20,27 +18,6 @@ import {
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
-
-function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
-  if (!expiresAgentModelListing(entry.agent) || !entry.discovered) {
-    return false
-  }
-  const age = now - (entry.verifiedAt ?? entry.discovered.at)
-  return age < 0 || age >= EXPIRING_AGENT_MODEL_LISTING_TTL_MS
-}
-
-export function agentModelCatalogEntryIsStale(
-  entry: AgentModelCatalogEntry,
-  due: boolean,
-  now: number
-): boolean {
-  return (
-    due ||
-    !entry.discovered ||
-    now >= (entry.seen?.relistAfter ?? Infinity) ||
-    agentModelListingExpired(entry, now)
-  )
-}
 
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
@@ -118,6 +95,18 @@ export function createAgentModelCatalogEntryFactory(
       seenAgentModelRows(agent, previous?.seen, success.models, source, clock)
     )
   }
+}
+
+export function agentModelCatalogDefaultVerified(
+  entry: AgentModelCatalogEntry,
+  attempts: ReadonlyMap<string, unknown>,
+  requireDefault: boolean
+): boolean {
+  return (
+    !requireDefault ||
+    !independentAgentModelCatalog(entry.agent) ||
+    (entry.discovered?.complete === true && !attempts.has(entry.fingerprint))
+  )
 }
 
 function writeAgentModelCatalogSuccess(

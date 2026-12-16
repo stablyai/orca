@@ -1,8 +1,4 @@
-import {
-  configuredDeclarationModels,
-  mergedAgentModelCatalogModels,
-  withoutDefaultModelFlags
-} from './agent-model-catalog-models'
+import * as catalogModels from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
   configuredDefaultFacts,
@@ -63,6 +59,7 @@ export type AgentModelCatalogLiveListing = {
   configuredDefault?: AgentModelCatalogConfiguredChoice | null
 }
 
+/** null effort means config sets none; absent means a session pick obscured config. */
 export function withLiveCatalogListing<
   T extends Pick<AgentModelCatalogLiveListing, 'models' | 'fastModeSupport'>
 >(
@@ -107,11 +104,21 @@ export function agentModelCatalogResultFromEntry(
   const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
   return {
     origin: entry.origin,
-    models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
+    models: models.map((m) =>
+      namesDefault ? { ...m } : catalogModels.withoutDefaultModelFlags(m, entry.agent)
+    ),
     ...(entry.fastModeSupport ? { fastModeSupport: entry.fastModeSupport } : {}),
     fetchedAt: entry.fetchedAt,
     listingNamesConfiguredModel:
-      namesDefault && (listingNamesConfiguredModel || (useConfigured && entry.configured !== null))
+      namesDefault && (listingNamesConfiguredModel || (useConfigured && entry.configured !== null)),
+    ...(namesDefault && useConfigured && entry.configured
+      ? {
+          defaultModelOptions: {
+            model: entry.configured.modelId,
+            ...(entry.configured.effort ? { effort: entry.configured.effort } : {})
+          }
+        }
+      : {})
   }
 }
 
@@ -137,16 +144,18 @@ export function agentModelCatalogEntry(
     discovered,
     live,
     configured,
-    models: mergedAgentModelCatalogModels(
-      discovered,
-      live,
-      configured,
-      modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
-    ).map((model) =>
-      modelCatalogOwnership.independentAgentModelCatalog(agent) && discovered?.complete !== true
-        ? withoutDefaultModelFlags(model, agent)
-        : model
-    ),
+    models: catalogModels
+      .mergedAgentModelCatalogModels(
+        discovered,
+        live,
+        configured,
+        modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
+      )
+      .map((model) =>
+        modelCatalogOwnership.independentAgentModelCatalog(agent) && discovered?.complete !== true
+          ? catalogModels.withoutDefaultModelFlags(model, agent)
+          : model
+      ),
     ...(fastModeSupport ? { fastModeSupport } : {}),
     origin: newer.origin,
     fetchedAt: newer.at,
@@ -211,7 +220,7 @@ function buildEntryWithSuccess(
       identity.agent,
       identity.fingerprint,
       {
-        models: configuredDeclarationModels(
+        models: catalogModels.configuredDeclarationModels(
           success.models.map((row) => ({ ...row })),
           choice ? { ...choice, effort: success.configured?.effort } : undefined
         ),
@@ -244,7 +253,7 @@ function buildEntryWithSuccess(
   const settings = source === 'discovery' ? success.configured : undefined
   const choice = settings?.model ? { modelId: settings.model, effort: settings.effort } : undefined
   const listing: AgentModelCatalogListing = {
-    models: configuredDeclarationModels(
+    models: catalogModels.configuredDeclarationModels(
       models.map((model) => ({ ...model })),
       choice
     ),
@@ -281,7 +290,9 @@ export function entryWithConfiguredDefault(
   const next = configuredDefaultFacts(choice, entry.configured)
   const { agent, fingerprint, discovered, live } = entry
   const models =
-    live && live === source ? configuredDeclarationModels(live.models, choice) : live?.models
+    live && live === source
+      ? catalogModels.configuredDeclarationModels(live.models, choice)
+      : live?.models
   const samePolicy =
     JSON.stringify(next) === JSON.stringify(configuredDefaultFacts(entry.configured))
   if (samePolicy && models === live?.models) {
@@ -300,30 +311,7 @@ export function entryWithConfiguredDefault(
   return withSeenRows(rebuilt, entry.seen)
 }
 
-/** Display observations share listing lifetime but are never durable facts. */
-export function serializedAgentModelCatalogListing(
-  listing: AgentModelCatalogListing | null
-): AgentModelCatalogListing | null {
-  return (
-    listing && {
-      ...listing,
-      models: listing.models.map(({ declaredDefaultEffort: _declaration, ...model }) => model)
-    }
-  )
-}
-
-/** Exclude clocks so unchanged catalog facts do not trigger disk writes. */
-export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): string {
-  const facts = (listing: AgentModelCatalogListing | null): unknown =>
-    listing && [
-      listing.origin,
-      serializedAgentModelCatalogListing(listing)?.models,
-      listing.fastModeSupport ?? null,
-      listing.complete ?? null
-    ]
-  return JSON.stringify([
-    facts(entry.discovered),
-    facts(entry.live),
-    configuredDefaultFacts(entry.configured)
-  ])
-}
+export {
+  agentModelCatalogListingKey,
+  serializedAgentModelCatalogListing
+} from './agent-model-catalog-listing-key'

@@ -18,13 +18,7 @@ import type {
 // Use plain JSON and optional additions after structured.v1; hosts/clients update independently (docs/reference/remote-wire-compatibility.md).
 
 import type { AgentJournalCursor } from './journal/agent-session-journal-identity'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalResetReason,
-  AgentJournalResolution,
-  AgentJournalSubmission,
-  AgentJournalTurnLifecycle
-} from './journal/agent-session-journal-types'
+import type * as journalTypes from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
@@ -52,7 +46,7 @@ export type AgentSessionLatestTurn = {
   itemId: string
   /** Host clock at the record's creation, as on its own row; a revision does not move it. */
   observedAt: number
-  turn: AgentJournalTurnLifecycle
+  turn: journalTypes.AgentJournalTurnLifecycle
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
@@ -94,11 +88,11 @@ export type AgentSessionHistoryPage = {
    *  checkpoint without forcing a second attach or a redundant snapshot. */
   fence?: number
   direction: AgentSessionHistoryDirection
-  items: AgentJournalRenderItem[]
+  items: journalTypes.AgentJournalRenderItem[]
   /** Populated by `after` reads so a disconnected client can apply tombstones. */
   removedItemIds: string[]
   /** Include overlapping submissions so uncertain bubbles retain their dispatch state. */
-  submissions: AgentJournalSubmission[]
+  submissions: journalTypes.AgentJournalSubmission[]
   /** Return the next same-direction request cursor. An empty page keeps the request cursor, except
    *  that an `after` page moves past newer writes that saved no history. */
   window: {
@@ -139,7 +133,7 @@ export type AgentSessionHistoryResult =
    *  remote outbound admission or require another call before resubscribing. */
   | {
       ok: false
-      reset: AgentJournalResetReason
+      reset: journalTypes.AgentJournalResetReason
       page: AgentSessionHistoryPage
       fence?: number
       providerSession?: AgentProviderSessionMetadata
@@ -148,9 +142,9 @@ export type AgentSessionHistoryResult =
 /** Publish cursor-qualified current reduced states, not deltas, so duplicate batches converge. */
 export type AgentSessionJournalBatch = {
   cursor: AgentJournalCursor
-  items: AgentJournalRenderItem[]
+  items: journalTypes.AgentJournalRenderItem[]
   removedItemIds: string[]
-  submissions: AgentJournalSubmission[]
+  submissions: journalTypes.AgentJournalSubmission[]
 }
 
 export type AgentSessionSubscribeEvent =
@@ -194,7 +188,7 @@ export type AgentSessionSubscribeEvent =
   | ({
       type: 'reset'
       sessionId: string
-      reset: AgentJournalResetReason
+      reset: journalTypes.AgentJournalResetReason
       page: AgentSessionHistoryPage
       fence: number
       backgroundTasks?: AgentSessionBackgroundTaskState | null
@@ -238,7 +232,9 @@ export type AgentSessionStatusSummary = {
   latestPrompt: string
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string
-  /** Legacy host execution report; clients use the saved model for option invalidation. */
+  /** The chat follows the agent's default model, which `model` names once known. Absent from older hosts. */
+  modelDefault?: boolean
+  /** Current child's reported execution model, independent of the next-turn selection. */
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
@@ -372,7 +368,7 @@ export type AgentSessionMutationResult<TValue> =
 
 export type AgentSessionAttachResult = {
   /** Create's committed opening message, even when its row is outside the returned history page. */
-  firstMessage?: AgentJournalSubmission
+  firstMessage?: journalTypes.AgentJournalSubmission
   sessionId: string
   fence: number
   page: AgentSessionHistoryPage
@@ -390,13 +386,13 @@ export type AgentSessionQueuedSendReceipt = {
 }
 
 export type AgentSessionSendResult =
-  | { clientMessageId: string; submission: AgentJournalSubmission }
+  | { clientMessageId: string; submission: journalTypes.AgentJournalSubmission }
   | { clientMessageId: string; queued: AgentSessionQueuedSendReceipt }
 
 /** Undefined while the input is a waiting row rather than a handed-off submission. */
 export function agentSessionSendSubmission(
   result: AgentSessionSendResult | undefined
-): AgentJournalSubmission | undefined {
+): journalTypes.AgentJournalSubmission | undefined {
   return result !== undefined && 'submission' in result ? result.submission : undefined
 }
 
@@ -409,7 +405,7 @@ export type AgentSessionCancelResult = {
 export type AgentSessionPromptResult = {
   itemId: string
   revision: number
-  resolution: AgentJournalResolution
+  resolution: journalTypes.AgentJournalResolution
 }
 
 export type AgentSessionOptionResult = {

@@ -4,6 +4,8 @@ import { translate, type Translate } from '../../../../i18n/mobile-i18n'
 export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessionOptionSay {
   return (id, values) => {
     switch (id) {
+      case 'defaultModel':
+        return t('chat.sessionOptionCopy.defaultModel', 'Default')
       case 'model':
         return t('chat.sessionOptionCopy.model', 'Model')
       case 'effort':

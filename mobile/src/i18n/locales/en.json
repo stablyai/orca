@@ -4115,7 +4115,9 @@
       "permissionAppliesNextMessageCompact": "{{saved}} · next message",
       "permissionAppliesNextMessageTiming": "Applies next message · running {{active}}",
       "modelsLoading": "Loading models…",
-      "signInForModels": "Sign in to see the models you can use."
+      "signInForModels": "Sign in to see the models you can use.",
+      "defaultModel": "Default",
+      "futureOptionsRequireUpdate": "Update Orca on this host to change future-turn choices while the agent works."
     },
     "streamFrame": {
       "streamFailed": "Transcript stream failed",
