@@ -1,9 +1,10 @@
-import { getWindowHiddenDeadline } from './terminal-webgl-window-hidden-deadline'
+import { getWindowHiddenDeadline, invokeBestEffort } from './terminal-webgl-window-hidden-deadline'
 
 // Stagger invisible prewarmed restores one per frame after visible panes paint on unminimize.
 const STAGGERED_RESTORE_FALLBACK_MS = 16
 
 export type StaggeredRestoreEntry = {
+  terminalKey?: object
   view: Window & typeof globalThis
   tracked: boolean
   released: boolean
@@ -11,9 +12,22 @@ export type StaggeredRestoreEntry = {
   restoreFromStaggeredQueue: () => void
 }
 
+const staggeredRestoreListeners = new WeakMap<object, Set<() => void>>()
 const staggeredRestoreQueue = new Set<StaggeredRestoreEntry>()
 let staggeredRestoreScheduled = false
 let staggeredRestoreCancel: (() => void) | null = null
+
+export function subscribeStaggeredWebglRestore(terminal: object, listener: () => void): () => void {
+  const listeners = staggeredRestoreListeners.get(terminal) ?? new Set<() => void>()
+  staggeredRestoreListeners.set(terminal, listeners)
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size) {
+      staggeredRestoreListeners.delete(terminal)
+    }
+  }
+}
 
 function clearStaggeredRestoreSchedule(): void {
   staggeredRestoreCancel?.()
@@ -55,6 +69,9 @@ function scheduleNextStaggeredRestore(afterPaint: boolean): void {
         continue
       }
       next.restoreFromStaggeredQueue()
+      if (next.terminalKey) {
+        staggeredRestoreListeners.get(next.terminalKey)?.forEach(invokeBestEffort)
+      }
       break
     }
     if (staggeredRestoreQueue.size > 0) {

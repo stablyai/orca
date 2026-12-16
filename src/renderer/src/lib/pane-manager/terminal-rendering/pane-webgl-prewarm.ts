@@ -15,6 +15,7 @@ import {
   isTerminalWebglBackingReleased,
   setWebglPaneSuspended
 } from './terminal-webgl-hidden-canvas-release'
+import { subscribeStaggeredWebglRestore } from './terminal-webgl-staggered-restore'
 import {
   releasePendingWebglPrewarm,
   reserveHiddenWebglPrewarm,
@@ -136,32 +137,52 @@ function prewarmHiddenPaneRendering(
 // Collect all group effects in this commit before spending the worktree's spare slots.
 export function createWorktreePanePrewarm(
   focusedTabId: string | null,
-  onFocusedReady?: (stillReady: () => boolean) => void
+  readiness?: {
+    targetTabIds: ReadonlySet<string>
+    onFocusedReady: (stillReady: () => boolean) => void
+  }
 ): SchedulePanePrewarm {
   const managers = new Map<string, PrewarmManager>()
   const lease = Symbol()
   let scheduled = false
   let cancelAddonWait: (() => void) | undefined
+  let cancelRestoreWait: (() => void) | undefined
   const getFocus = (): PrewarmFocus =>
     focusedTabId === null ? null : (managers.get(focusedTabId) ?? 'pending')
   const isReady = (): boolean => {
-    if (scheduled || cancelAddonWait || !managers.size || getFocus() === 'pending') {
+    if (scheduled || cancelAddonWait || !readiness?.targetTabIds.size) {
       return false
     }
+    cancelRestoreWait?.()
+    cancelRestoreWait = undefined
     // A real tab can evict any speculative pane between the flush and the idle callback.
-    for (const manager of managers.values()) {
+    for (const tabId of readiness.targetTabIds) {
+      const manager = managers.get(tabId)
+      if (!manager) {
+        return false
+      }
       const activeId = manager.getActivePane()?.id
       let hasActivePane = false
       let healthy = true
       manager.forEachInternalPane((pane) => {
         hasActivePane ||= pane.id === activeId
-        healthy &&= hasLiveRenderer(pane) && !isTerminalWebglBackingReleased(pane.terminal)
+        healthy &&= hasLiveRenderer(pane)
+        if (healthy && isTerminalWebglBackingReleased(pane.terminal)) {
+          // Wait only on the first missing backing because each restore rechecks the worktree.
+          healthy = false
+          cancelRestoreWait = subscribeStaggeredWebglRestore(pane.terminal, notifyIfReady)
+        }
       })
       if (!hasActivePane || !healthy) {
         return false
       }
     }
     return true
+  }
+  const notifyIfReady = (): void => {
+    if (isReady()) {
+      readiness?.onFocusedReady(isReady)
+    }
   }
   const flush = (): void => {
     scheduled = false
@@ -181,8 +202,8 @@ export function createWorktreePanePrewarm(
         cancelAddonWait = undefined
         flush()
       })
-    } else if (isReady()) {
-      onFocusedReady?.(isReady)
+    } else {
+      notifyIfReady()
     }
   }
   return (tabId, manager) => {
@@ -192,6 +213,8 @@ export function createWorktreePanePrewarm(
       queueMicrotask(flush)
     }
     return () => {
+      cancelRestoreWait?.()
+      cancelRestoreWait = undefined
       managers.delete(tabId)
       if (managers.size === 0) {
         releasePendingWebglPrewarm(lease)

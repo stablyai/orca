@@ -134,19 +134,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     return null
   }, [activeGroupId, assignments])
 
-  const focusedPrewarmTabId =
-    activeTerminalTabId &&
-    shouldMountBackgroundWorktreeTab(backgroundMountTabIds, activeTerminalTabId)
-      ? activeTerminalTabId
-      : null
-  const prewarm = useMemo(
-    () =>
-      hiddenTerminalPrewarm && hiddenTerminalPrewarm !== 'layout'
-        ? createWorktreePanePrewarm(focusedPrewarmTabId, hiddenTerminalPrewarm.onFocusedReady)
-        : hiddenTerminalPrewarm,
-    [focusedPrewarmTabId, hiddenTerminalPrewarm]
-  )
-
   const parkedEquivalentMountTabIds = useMemo(
     () =>
       withUnadmittedMountTabIds(activationDeferredMountTabIds, backgroundMountTabIds, terminalTabs),
@@ -170,6 +157,40 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     () => reportTerminalOverlayParkedVerdict(worktreeId, parkedTerminalTabIds),
     [worktreeId, parkedTerminalTabIds]
   )
+
+  // Keep the same lease across title updates, including while a sibling hydrates scrollback.
+  const prewarmTabIds = useShallow((tabs: readonly TerminalTab[]) => {
+    if (!hiddenTerminalPrewarm || isWorktreeActive) {
+      return null
+    }
+    const ids = new Set<string>()
+    for (const { id } of tabs) {
+      if (
+        assignments.get(id)?.isActiveInGroup &&
+        shouldMountBackgroundWorktreeTab(backgroundMountTabIds, id) &&
+        !parkedTerminalTabIds.has(id) &&
+        !findActivityTerminalPortal(activityTerminalPortals, { worktreeId, tabId: id })
+      ) {
+        ids.add(id)
+      }
+    }
+    return ids
+  })(terminalTabs)
+
+  const prewarm = useMemo(() => {
+    if (!prewarmTabIds || !hiddenTerminalPrewarm) {
+      return null
+    }
+    if (hiddenTerminalPrewarm === 'layout') {
+      return 'layout'
+    }
+    const focus =
+      activeTerminalTabId && prewarmTabIds.has(activeTerminalTabId) ? activeTerminalTabId : null
+    return createWorktreePanePrewarm(focus, {
+      targetTabIds: prewarmTabIds,
+      onFocusedReady: hiddenTerminalPrewarm.onFocusedReady
+    })
+  }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds])
 
   if (!worktreePath) {
     return null
@@ -215,7 +236,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isWorktreeActive={isWorktreeActive}
             isVisible={isVisible}
             isActive={isActive}
-            hiddenPrewarm={assignment?.isActiveInGroup === true ? prewarm : null}
+            hiddenPrewarm={prewarmTabIds?.has(terminalTab.id) ? prewarm : null}
             unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
