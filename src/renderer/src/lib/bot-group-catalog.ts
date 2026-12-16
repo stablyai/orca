@@ -139,7 +139,9 @@ export async function openBotGroupRoom(
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */
-export function selectActiveBotGroupRoomId(state: AppState): string | null {
+export function selectActiveBotGroupRoomId(
+  state: Parameters<typeof selectFrontTab>[0]
+): string | null {
   const tab = selectFrontTab(state)
   return tab?.contentType === 'room' ? tab.entityId : null
 }

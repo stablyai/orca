@@ -5,6 +5,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+import { SEAM_FRONT_TAB_FIELDS } from '@/store/slices/tabs/active-tab-selection'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -69,21 +72,23 @@ export function SidebarBotsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
-  const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
-  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const activeWorkspaceId = useAppStore((s) =>
-    s.activeView === 'tasks' ||
-    s.activeView === 'activity' ||
-    selectActiveBotGroupRoomId(s) !== null
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
+  const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(BOTS_GROUP_KEY))
+  const { activeRoomId, activeWorkspaceId } = useAppStoreFields(
+    SEAM_FRONT_TAB_FIELDS,
+    useShallow((s) => {
+      const activeRoomId = selectActiveBotGroupRoomId(s)
+      const activeWorkspaceId =
+        s.activeView === 'tasks' || s.activeView === 'activity' || activeRoomId !== null
+          ? null
+          : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
+      return { activeRoomId, activeWorkspaceId }
+    })
   )
   const activeBotMatchWorkspaceId =
     tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
   const { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown } =
     useBotWindowScopedLists(windowScoped, scopedClaims)
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
-  const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
   const deleteGroup = useBotGroupDelete()
   const [newBotOpen, setNewBotOpen] = useState(false)
@@ -133,7 +138,7 @@ export function SidebarBotsSection({
   const { open: searchOpen, endForReveal } = search
   const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   const canReorder =
-    useAppStore((s) => s.botSidebarView.sortBy === 'manual') &&
+    useAppStoreKey('botSidebarView', (s) => s.sortBy === 'manual') &&
     !searchOpen &&
     !windowScoped &&
     !tabScoped
@@ -181,10 +186,10 @@ export function SidebarBotsSection({
       unfoldGroupFor(entryKey)
       setPendingRenameKey(entryKey)
       if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
-        toggleCollapsedGroup(BOTS_GROUP_KEY)
+        appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
       }
     },
-    [endForReveal, toggleCollapsedGroup, unfoldGroupFor]
+    [endForReveal, unfoldGroupFor]
   )
   if (pendingRenameKey !== null && !entries.some((entry) => entry.id === pendingRenameKey)) {
     setPendingRenameKey(null)
@@ -218,7 +223,7 @@ export function SidebarBotsSection({
   )
   const toggleBots = (): void => {
     if (!search.endForFold()) {
-      toggleCollapsedGroup(BOTS_GROUP_KEY)
+      appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
     }
   }
   const collapseLabel = collapsed

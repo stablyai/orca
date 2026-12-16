@@ -1,4 +1,5 @@
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
 
 /** The active group's active tab in a worktree. */
 export function selectActiveTabForWorktree(
@@ -22,6 +23,15 @@ export function selectActiveTabForWorktree(
   )
 }
 
+export const SEAM_FRONT_TAB_FIELDS = [
+  'activeView',
+  'activeWorkspaceKey',
+  'activeWorktreeId',
+  'activeGroupIdByWorktree',
+  'groupsByWorktree',
+  'unifiedTabsByWorktree'
+] as const
+
 /** The tab in front of the window: the active workspace's, while its tabs are the view. */
 export function selectFrontTab(state: {
   activeView: string
@@ -33,6 +43,6 @@ export function selectFrontTab(state: {
 }): Tab | null {
   const workspaceId = state.activeWorkspaceKey ?? state.activeWorktreeId
   return workspaceId && state.activeView === 'terminal'
-    ? selectActiveTabForWorktree(state, workspaceId)
+    ? selectActiveTabForWorktree(state, normalizeWorkspaceSessionKeyToWorkspaceId(workspaceId))
     : null
 }

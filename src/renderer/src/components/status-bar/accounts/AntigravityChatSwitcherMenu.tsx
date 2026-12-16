@@ -28,6 +28,8 @@ import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent
 import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
+import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 // Chats run on the host itself, never in a WSL distro.
 const HOST: AntigravityAccountTarget = { runtime: 'host' }
@@ -90,6 +92,7 @@ export function AntigravityChatSwitcherMenu({
   const focusHandoff = useStatusBarMenuFocusHandoff()
   const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
     useAgyAccountList(owner, HOST, { follow: true })
+  const pausedAccounts = useHostPausedAccounts(runtimeTargetEnvironmentId(owner), open)
 
   const select = async (accountId: string): Promise<void> => {
     if (switching) {
@@ -158,6 +161,7 @@ export function AntigravityChatSwitcherMenu({
                 label={label}
                 detail={detail}
                 active={active}
+                paused={isAccountPaused(pausedAccounts, 'antigravity', account.id)}
                 disabled={switching || active}
                 onSelect={(event) => {
                   event.preventDefault()

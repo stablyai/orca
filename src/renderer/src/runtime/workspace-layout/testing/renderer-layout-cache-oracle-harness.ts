@@ -13,7 +13,10 @@ import {
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
-import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
+import {
+  fullLayoutFrameBuildPatch,
+  frameRetiredLocalRowBindingsPatch
+} from '../frames/workspace-layout-frame-builds'
 import { frameRowLiveBindingsPatch } from '../frames/frame-row-live-bindings'
 import type { PendingWorkspaceChanges } from '../frames/workspace-layout-frame-pending'
 import type { LayoutFrameApplyObservation } from './workspace-layout-frame-apply-observer'
@@ -242,6 +245,7 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
     held,
     hidesHosted,
     bindsRows,
+    retiredLocalPtyIds,
     selectTakenMovedTabs,
     liveTitles
   } = observation
@@ -260,15 +264,15 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
     held
   })
   const builtState = Object.assign({}, before, builtPatch)
+  const isHeld = (key: string, tabId: string): boolean =>
+    isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
   const boundPatch = bindsRows
-    ? frameRowLiveBindingsPatch(
-        builtState,
-        cache,
-        keys,
-        (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId),
-        before.terminalLayoutsByTabId
-      )
-    : {}
+    ? frameRowLiveBindingsPatch(builtState, cache, keys, isHeld, before.terminalLayoutsByTabId)
+    : retiredLocalPtyIds
+      ? frameRetiredLocalRowBindingsPatch(builtState, retiredLocalPtyIds, (key) =>
+          keys.includes(key)
+        )
+      : {}
   const built = shownFullBuild(
     selectTakenMovedTabs(Object.assign({}, builtState, boundPatch)),
     before,

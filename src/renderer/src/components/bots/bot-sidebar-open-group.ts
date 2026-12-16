@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import {
   BOT_GROUP_OPEN_KEY_PREFIX,
@@ -34,7 +35,7 @@ export function selectOpenBotGroupId(state: {
 
 /** Unfolds `groupId` and folds whichever group was open; null folds every group. */
 export function setOpenBotGroup(groupId: string | null): void {
-  const { collapsedGroups, setCollapsedGroups } = useAppStore.getState()
+  const { collapsedGroups } = useAppStore.getState()
   const wanted = groupId === null ? null : getBotGroupOpenKey(groupId)
   const stale = [...collapsedGroups].filter(
     (key) => key.startsWith(BOT_GROUP_OPEN_KEY_PREFIX) && key !== wanted
@@ -49,7 +50,7 @@ export function setOpenBotGroup(groupId: string | null): void {
   if (wanted !== null) {
     next.add(wanted)
   }
-  setCollapsedGroups(
+  appStoreActions.setCollapsedGroups(
     recordCollapsedGroupChanges(collapsedGroups, next, wanted === null ? stale : [...stale, wanted])
   )
 }

@@ -3,6 +3,7 @@ import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assem
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobile/pairing/unpaired-device-auth-notification'
 import { subscribeToDesktopPairingNotifications } from '../../components/mobile/pairing/desktop-pairing-notification-subscription'
 import { showDesktopPairingNotificationToast } from '../../components/mobile/pairing/DesktopPairingNotificationToast'
@@ -214,7 +215,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
         }
         return
       }
-      store.openModal('worktree-palette')
+      store.openModal('worktree-palette', {
+        floatingWorkspaceFocused: isFloatingWorkspacePanelFocused()
+      })
     })
   )
 

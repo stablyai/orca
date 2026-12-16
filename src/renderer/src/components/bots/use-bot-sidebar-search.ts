@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   BOTS_GROUP_KEY,
   getLineageGroupKey
@@ -66,7 +68,9 @@ export function useBotSidebarSearch({
   const buttonRef = useRef<HTMLButtonElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
   const generation = useRef(0)
-  const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
+  const savedCollapsed = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    collapsedGroups.has(BOTS_GROUP_KEY)
+  )
 
   const endSession = useCallback((): number => {
     generation.current += 1
@@ -101,9 +105,8 @@ export function useBotSidebarSearch({
       // Closing takes the field and results away; move focus to the row only if it would go with them.
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(document.activeElement)
       flushSync(() => {
-        const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-        if (collapsedGroups.has(BOTS_GROUP_KEY)) {
-          toggleCollapsedGroup(BOTS_GROUP_KEY)
+        if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
+          appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
         }
         unfoldGroupFor(entryId)
         setOpen(false)

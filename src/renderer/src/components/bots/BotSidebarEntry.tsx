@@ -5,6 +5,7 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -94,10 +95,15 @@ export function BotSidebarEntry({
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
-  const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    collapsedGroups.has(groupKey)
+  )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const newCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsNewWorktreeCards
+  )
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
@@ -119,7 +125,10 @@ export function BotSidebarEntry({
   const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
-  const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
+  const listedOnlyHere = useAppStoreKey(
+    'hideBotCreatedWorkspaces',
+    (hideBotCreatedWorkspaces) => hideBotCreatedWorkspaces !== false
+  )
   useEffect(() => {
     if (windowMarkerKey) {
       return

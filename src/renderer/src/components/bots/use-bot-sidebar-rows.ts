@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   getBotSidebarListRows,
   getVisibleBotSidebarEntries
@@ -107,7 +107,7 @@ export function useBotSidebarRows({
     () => entries.flatMap((entry) => factsByKey.get(entry.id) ?? []),
     [factsByKey, entries]
   )
-  const openGroupId = useAppStore(selectOpenBotGroupId)
+  const openGroupId = useAppStoreFields(['collapsedGroups'], selectOpenBotGroupId)
   const rows = useMemo(
     () => getBotSidebarListRows(entries, botGroupMemberEntryKeys, openGroupId),
     [entries, openGroupId]

@@ -14,8 +14,8 @@ import type {
 } from './profile-state-store-factory'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 
-/** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after idle periods (~22 ms reopen). */
-export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 120_000
+/** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after 45 s idle (past 30 s vacuum, ~22 ms reopen). */
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 45_000
 
 export type ProfileStateStartupRuntime = 'desktop' | 'orcad'
 

@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AccountUsageNotChecked,
   AccountUsageReading,
@@ -117,7 +117,7 @@ export function canOfferAccountReset({
 }
 
 function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
-  return normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
 }
 
 export function AccountUsageDetails({
@@ -273,6 +273,7 @@ export function AccountCardUsage({
   provider,
   reading,
   isRefreshing,
+  paused = false,
   onRefresh,
   refreshDisabled = false,
   unreadAccountId,
@@ -282,6 +283,7 @@ export function AccountCardUsage({
   provider: 'claude' | 'codex' | 'antigravity'
   reading: ProviderRateLimits | null
   isRefreshing: boolean
+  paused?: boolean
   onRefresh?: () => void
   refreshDisabled?: boolean
   /** Local Claude account whose missing reading shows as reading or unavailable. */
@@ -290,10 +292,10 @@ export function AccountCardUsage({
   t?: Translate
 }): React.JSX.Element | null {
   const [now, setNow] = useState(() => Date.now())
-  const accountReadInFlight = useAppStore((s) =>
+  const accountReadInFlight = useAppStoreKey('rateLimits', (rateLimits) =>
     unreadAccountId === undefined || (reading && !isClaudeAccountNotChecked(reading))
       ? false
-      : s.rateLimits.inactiveClaudeAccounts.some(
+      : rateLimits.inactiveClaudeAccounts.some(
           (account) => account.accountId === unreadAccountId && account.isFetching
         )
   )
@@ -362,7 +364,13 @@ export function AccountCardUsage({
           }}
         />
       ) : null}
-      {summary}
+      {paused ? (
+        <span className="flex min-w-0 max-w-full items-center opacity-60 @max-[340px]/providers:w-full">
+          {summary}
+        </span>
+      ) : (
+        summary
+      )}
     </>
   )
 }

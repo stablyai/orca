@@ -21,6 +21,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
@@ -62,6 +63,32 @@ async function commitActionDiffRefs(
 // git commit's status trailer for an empty commit; Orca pins Git output to English.
 const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
 
+// `git ls-files -u` records contain `<mode> <oid> <stage>\t`; unanchored matching ignores WSL login-shell noise even without a trailing newline.
+const UNMERGED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
+
+async function hasUnmergedEntries(
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<boolean> {
+  let found = false
+  let tail = ''
+  await gitStreamStdout(['ls-files', '-u'], {
+    cwd: execution.cwd,
+    ...(execution.wslDistro ? { wslDistro: execution.wslDistro } : {}),
+    ...(execution.signal ? { signal: execution.signal } : {}),
+    ...(execution.admissionTier ? { admissionTier: execution.admissionTier } : {}),
+    onStdout: (chunk) => {
+      const window = tail + chunk
+      if (UNMERGED_STAGE_RECORD.test(window)) {
+        found = true
+        return true
+      }
+      tail = window.length > 80 ? window.slice(-80) : window
+      return undefined
+    }
+  })
+  return found
+}
+
 async function finishEmptyCommitAction(
   operation: GitCommitAction,
   execution: ReturnType<typeof gitOptionsForWorktree>,
@@ -81,8 +108,7 @@ async function finishEmptyCommitAction(
     if (inProgress !== operation && !emptyWithoutOperationState) {
       return undefined
     }
-    const { stdout: unmerged } = await gitExecFileAsync(['ls-files', '-u'], execution)
-    if (unmerged.trim()) {
+    if (await hasUnmergedEntries(execution)) {
       return undefined
     }
     await gitExecFileAsync(
@@ -203,11 +229,10 @@ export async function applyCommit(
     if (empty) {
       return empty
     }
-    const { stdout: conflicts } = await gitExecFileAsync(
-      ['diff', '--name-only', '--diff-filter=U'],
-      execution
-    )
-    if (conflicts.trim() && (await detectConflictOperation(worktreePath, options)) === operation) {
+    if (
+      (await hasUnmergedEntries(execution)) &&
+      (await detectConflictOperation(worktreePath, options)) === operation
+    ) {
       return { outcome: 'conflicted' }
     }
     return {

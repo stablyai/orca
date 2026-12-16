@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -76,9 +77,8 @@ export function revealBotSidebarRow({
   if (!isCurrent()) {
     return cancel
   }
-  const store = useAppStore.getState()
-  if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
-    store.toggleCollapsedGroup(BOTS_GROUP_KEY)
+  if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
+    appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
   const list = getList()
   if (list) {

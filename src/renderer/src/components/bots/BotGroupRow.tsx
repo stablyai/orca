@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup } from '@/lib/bot-group-catalog'
@@ -39,8 +39,11 @@ import { BotRowHostIcon } from './BotRow'
 import { useBotHostLabel } from './use-bot-host-label'
 
 const createBotGroupStatusSelector = () =>
-  createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
-    botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
+      group: Pick<BotGroup, 'members' | 'threads'>
+    ) => botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
   )
 
 /** Set for a group with members listed: its fold strip, which unfolds them under its row. */
@@ -95,7 +98,9 @@ export function BotGroupRow({
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
-  const status = useAppStore((state) => selectGroupStatus(state, group))
+  const status = useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (state) =>
+    selectGroupStatus(state, group)
+  )
   const hostLabel = useBotHostLabel(group.hostId)
   const line: BotRowLine = {
     kind: 'activity',
