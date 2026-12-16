@@ -56,9 +56,13 @@ function isDefaultAsyncProbeOptions(options: AsyncGitBashPathOptions): boolean {
 
 export function isGitBashAvailable(): boolean {
   const available = resolveGitBashPath() !== null
+  seedDefaultGitBashAvailability(available)
+  return available
+}
+
+export function seedDefaultGitBashAvailability(available: boolean): void {
   gitBashCacheGeneration += 1
   cachedGitBashAvailability = { available, checkedAt: Date.now() }
-  return available
 }
 
 async function probeGitBashAvailabilityAsync(

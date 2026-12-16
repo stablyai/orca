@@ -1,3 +1,5 @@
+import { resolveWindowsGitBashShellPath } from '../pty/shell-startup/git-bash'
+import { resolveWindowsPowerShellSpawnChain } from '../providers/shell-launch/windows/powershell-executable'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   nativeExecutableResolver,
@@ -12,11 +14,26 @@ import {
 } from '../windows/windows-process-table'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
+  DiscoveryQuery,
+  DiscoveryResult,
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
+import { selectWindowsShell } from '../startup/shell-environment/select-windows-shell'
+import { readRegistryHives } from '../pty/environment/windows-environment-path'
+
+async function discover(query: DiscoveryQuery): Promise<DiscoveryResult> {
+  if (query.kind === 'shell') {
+    return selectWindowsShell(
+      query,
+      resolveWindowsGitBashShellPath,
+      resolveWindowsPowerShellSpawnChain
+    )
+  }
+  return { kind: 'registry', reads: await readRegistryHives(process.env, ';') }
+}
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
 const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
@@ -184,6 +201,14 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
   }
 
   const handle = (request: WorkerThreadChildRequest): void => {
+    if (request.type === 'discover') {
+      const id = request.id
+      void discover(request.query).then(
+        (result) => port.postMessage({ type: 'discovered', id, result }),
+        () => port.postMessage({ type: 'discovered', id })
+      )
+      return
+    }
     if (request.type === 'spawn-provider-owner') {
       void spawnWorkerThreadProviderOwner(port, request.id, request.spec)
       return

@@ -8,6 +8,8 @@ import {
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
 import type {
+  DiscoveryQuery,
+  DiscoveryResult,
   WorkerThreadChildEvent,
   WorkerThreadChildRequest,
   WorkerThreadChildSpec,
@@ -46,6 +48,7 @@ export class WorkerThreadChildProcessHost {
   >()
   // Detached provider owners whose uv_process_t lives on this worker; keep the worker alive until they exit so they are reaped.
   private readonly liveProviderOwners = new Set<number>()
+  private readonly discoveries = new Map<number, (result?: DiscoveryResult) => void>()
   private nextId = 1
   private workerAnswered = false
   private workerError: string | null = null
@@ -69,10 +72,7 @@ export class WorkerThreadChildProcessHost {
             ? `Child process worker exited with code ${code}`
             : `Child process worker failed: ${this.workerError}`
         ),
-      isIdle: () =>
-        this.children.size === 0 &&
-        this.providerOwners.size === 0 &&
-        this.liveProviderOwners.size === 0,
+      isIdle: () => this.idle(),
       onUnavailable: (error) =>
         console.warn(
           `[worker-thread-child-process] worker unavailable. ${error instanceof Error ? error.message : String(error)}`
@@ -127,7 +127,10 @@ export class WorkerThreadChildProcessHost {
       child.receive({
         type: 'spawn-error',
         id,
-        error: { message: 'Child process worker is unavailable' }
+        error: {
+          message: 'Child process worker is unavailable',
+          code: 'ERR_ORCA_WORKER_UNAVAILABLE'
+        }
       })
     )
     return child
@@ -155,19 +158,50 @@ export class WorkerThreadChildProcessHost {
     })
   }
 
-  private scheduleIdleIfEmpty(): void {
-    if (
+  discover(query: DiscoveryQuery): Promise<DiscoveryResult> {
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      if (!this.ensureWorker()) {
+        throw new Error('Discovery worker unavailable')
+      }
+      this.host.clearIdleTimer()
+      const finish = (result?: DiscoveryResult): void => {
+        clearTimeout(timer)
+        this.discoveries.delete(id)
+        this.scheduleIdleIfEmpty()
+        if (result) {
+          resolve(result)
+        } else {
+          reject(new Error('Windows discovery failed'))
+        }
+      }
+      const timer = setTimeout(finish, 10_000)
+      timer.unref?.()
+      this.discoveries.set(id, finish)
+      if (!this.post({ type: 'discover', id, query })) {
+        finish()
+      }
+    })
+  }
+
+  private idle(): boolean {
+    return (
+      this.discoveries.size === 0 &&
       this.children.size === 0 &&
       this.providerOwners.size === 0 &&
       this.liveProviderOwners.size === 0
-    ) {
+    )
+  }
+
+  private scheduleIdleIfEmpty(): void {
+    if (this.idle()) {
       this.host.scheduleIdleTeardown()
     }
   }
 
   private post(request: WorkerThreadChildRequest): boolean {
     const worker = this.host.current
-    if (!worker || !this.children.has(request.id)) {
+    if (!worker || (request.type !== 'discover' && !this.children.has(request.id))) {
       return false
     }
     try {
@@ -180,6 +214,10 @@ export class WorkerThreadChildProcessHost {
 
   private route(event: WorkerThreadChildEvent): void {
     this.workerAnswered = true
+    if (event.type === 'discovered') {
+      this.discoveries.get(event.id)?.(event.result)
+      return
+    }
     if (event.type === 'ready') {
       this.ready?.settle(true)
       // Every launch that started this worker may have been cancelled while it loaded.
@@ -244,6 +282,9 @@ export class WorkerThreadChildProcessHost {
     this.providerOwners.clear()
     this.liveProviderOwners.clear()
     this.host.destroy()
+    for (const finish of this.discoveries.values()) {
+      finish()
+    }
     for (const owner of abandonedOwners) {
       owner.reject(Object.assign(new Error(message), { code: WORKER_CHILD_ABANDONED_CODE }))
     }
@@ -298,5 +339,12 @@ export function spawnProviderOwnerOnWorkerThread(
 
 /** True when a spawn now would reach a live worker; callers that must not fail can spawn locally instead. */
 export function canSpawnOnWorkerThread(): boolean {
-  return shared().available()
+  return !workerDisabled() && shared().available()
+}
+
+export async function queryWindowsDiscovery(query: DiscoveryQuery): Promise<DiscoveryResult> {
+  if (workerDisabled()) {
+    throw new Error('Discovery worker disabled')
+  }
+  return shared().discover(query)
 }

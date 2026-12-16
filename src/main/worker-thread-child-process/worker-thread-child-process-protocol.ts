@@ -1,3 +1,13 @@
+import type { WindowsPowerShellImplementation } from '../providers/shell-launch/windows/powershell'
+import type { RegistryPathRead } from '../pty/environment/windows-path-registry-fallback'
+
+export type DiscoveryQuery =
+  | { kind: 'shell'; shell: string; implementation?: WindowsPowerShellImplementation }
+  | { kind: 'registry' }
+export type DiscoveryResult =
+  | { kind: 'shell'; shell: string; gitBashPath: string | null; fallback: string | null }
+  | { kind: 'registry'; reads: RegistryPathRead[] }
+
 export type WorkerThreadGitEnvRecipe = {
   optionalLocksDisabled?: true
   nonInteractive?: true
@@ -26,6 +36,7 @@ export type WorkerThreadProviderOwnerSpec = {
 }
 
 export type WorkerThreadChildRequest =
+  | { type: 'discover'; id: number; query: DiscoveryQuery }
   | { type: 'spawn'; id: number; spec: WorkerThreadChildSpec }
   | { type: 'spawn-provider-owner'; id: number; spec: WorkerThreadProviderOwnerSpec }
   | { type: 'stdin-write'; id: number; data: string | Uint8Array }
@@ -50,6 +61,7 @@ export type WorkerThreadChildErrorPayload = {
 }
 
 export type WorkerThreadChildEvent =
+  | { type: 'discovered'; id: number; result?: DiscoveryResult }
   // Posted once the server listens, before it handles any request: a worker lost before it ran nothing.
   | { type: 'ready' }
   // Posted in the same turn the process is created, so a worker lost after that still reported the pid and Windows creation time.
