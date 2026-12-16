@@ -211,7 +211,14 @@ it.each([true, false])('recovers after a proxy timeout with history=%s', async (
     .mockReturnValueOnce(ready.promise)
   const { guest, pageId, release, url } = attachDuringClear()
   if (withHistory) {
-    pages.get(pageId)!.history = { entries: [{ url, title: 'Saved page' }], index: 0 }
+    pages.get(pageId)!.history = {
+      entries: [
+        { url: 'https://example.com/back', title: 'Back' },
+        { url, title: 'Current' },
+        { url: 'https://example.com/forward', title: 'Forward' }
+      ],
+      index: 1
+    }
   }
   try {
     const command = waitForBrowserPageReady(pageId, guest)
@@ -224,6 +231,8 @@ it.each([true, false])('recovers after a proxy timeout with history=%s', async (
     await waitForBrowserPageReady(pageId, guest, true)
     await guest.loadURL(url)
     await waitForBrowserPageReady(pageId, guest)
+    expect(guest.navigationHistory.canGoBack()).toBe(withHistory)
+    expect(guest.navigationHistory.canGoForward()).toBe(withHistory)
   } finally {
     pending.mockRestore()
     release?.()

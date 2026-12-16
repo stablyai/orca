@@ -12,7 +12,7 @@ import {
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-attach'
 import { observeBrowserPageHistoryRestore } from '../../browser/guest-lifecycle/browser-page-history-restore'
-import { pages } from '../../browser/guest-lifecycle/browser-page-memory-state'
+import { pages, type Page } from '../../browser/guest-lifecycle/browser-page-memory-state'
 import { setBrowserGuestSessionHold } from '../../browser/guest-lifecycle/navigation/browser-guest-metadata'
 import {
   CookieClearInProgress,
@@ -86,6 +86,11 @@ function discardStoppedAttach(guest: Electron.WebContents): boolean {
   if (!pageId || !page) {
     return false
   }
+  restoreHistoryOnNextLoad(pageId, page, guest)
+  return true
+}
+
+function restoreHistoryOnNextLoad(pageId: string, page: Page, guest: Electron.WebContents): void {
   const snapshot = page.history
   const { loadURL } = guest
   guest.loadURL = (url, options) => {
@@ -107,7 +112,6 @@ function discardStoppedAttach(guest: Electron.WebContents): boolean {
       }
     })
   }
-  return true
 }
 
 // Electron forwards webview.loadURL to the guest. Queue it before Chromium starts the request.
@@ -298,7 +302,7 @@ function holdWebviewFirstLoadUntilReady(options: WebviewSessionInit, ready: Prom
         const pageId = deferredPageAttach ? discardPendingBrowserPageAttach(guest) : null
         const page = pageId && pages.get(pageId)
         if (pageId && page && !embedder.isDestroyed() && current()) {
-          observeBrowserPageHistoryRestore(pageId, page, guest)
+          restoreHistoryOnNextLoad(pageId, page, guest)
           embedder.send('browser:attach-failed', {
             browserPageId: pageId,
             attachToken: deferredPageAttach,

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type { Session } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
@@ -19,11 +20,61 @@ vi.mock('../browser-cookie-clear-store', async (importOriginal) => ({
   ...(await importOriginal<typeof ClearStore>()),
   openCookieClearStore: ({ cookies }: Session) => ({
     readAllCdpCookies: () => cookies.get({}),
-    writeCookieIdentity: ({ url, name, value }: CookieClearIdentity) =>
-      cookies.set({ url, name, value }),
+    writeCookieIdentity: (identity: CookieClearIdentity) => cookies.set(identity),
     dispose: () => {}
   })
 }))
+
+it('keeps both live partitions inserted during an earlier CDP write', async () => {
+  const first = sessionCookie('first', 'example.com')
+  const twins = ['https://a.example', 'https://b.example'].map((topLevelSite) => ({
+    ...sessionCookie('sid', 'example.com'),
+    partitionKey: { topLevelSite, hasCrossSiteAncestor: true }
+  }))
+  const live = new Map<string, typeof first>()
+  const cookies = Object.assign(new EventEmitter(), {
+    get: async () => [...live.values()],
+    set: async (cookie: CookieClearIdentity) => {
+      live.set(cookie.partitionKey?.topLevelSite ?? '', { ...cookie, session: true })
+      if (cookie.name === 'first') {
+        for (const [index, twin] of twins.entries()) {
+          const fresh = { ...twin, value: `fresh-${index}` }
+          live.set(twin.partitionKey.topLevelSite, fresh)
+          cookies.emit('changed', {}, fresh, 'inserted', false)
+        }
+      }
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the cookie jar is used.
+  const target = { cookies } as unknown as Session
+  await restoreLeftoverCookies(target, [first, ...twins], 'route')
+  expect(live.get('https://a.example')?.value).toBe('fresh-0')
+  expect(live.get('https://b.example')?.value).toBe('fresh-1')
+})
+
+it('releases the sign-out watch when a failed restore is retired before retry', async () => {
+  const jar = fakeSession()
+  const cookies = Object.assign(new EventEmitter(), { get: jar.cookies.get })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the cookie jar is used.
+  const target = { cookies } as unknown as Session
+  const tracker = createSessionCookieTracker(
+    'route',
+    target,
+    () => false,
+    () => {}
+  )
+  const saved = sessionCookie('sid', 'example.com')
+  tracker.unrestored.set(cdpCookieScopeKey(saved)!, [saved])
+  jar.failNextRead()
+  try {
+    await expect(restoreUnpartitionedCookies(target, [saved])).rejects.toThrow(
+      'cookie store unavailable'
+    )
+  } finally {
+    stopTrackingSessionCookies(tracker.filePath)
+  }
+  expect(cookies.listenerCount('changed')).toBe(0)
+})
 
 it.each(['slot wait', 'merge'])(
   'keeps a sign-out during the CDP %s through a partial retry',

@@ -39,7 +39,7 @@ type UnpartitionedRestoreResult = {
 // Keep sign-outs blocked through the CDP slot wait and any retry. Inserts need an exact CDP check.
 const pendingScopes = new WeakMap<
   SessionCookieTracker,
-  { keys: Set<string>; dispose: () => void }
+  { keys: Set<string>; onChanged: SessionCookieTracker['onChanged'] }
 >()
 
 function watchRestoreScopes(tracker: SessionCookieTracker, saved: CdpCookie[]): Set<string> {
@@ -52,21 +52,24 @@ function watchRestoreScopes(tracker: SessionCookieTracker, saved: CdpCookie[]): 
       keys.add(key)
     }
   }
-  previous?.dispose()
-  const onChanged: SessionCookieTracker['onChanged'] = (_, cookie, cause, removed) => {
+  // Use the tracker's single listener so stopping it also detaches a failed restore's watch.
+  const listen = (listener: SessionCookieTracker['onChanged']): void => {
     if (admittedSessionCookieTracker(target) !== tracker) {
-      dispose()
-    } else if (removed && cause !== 'overwrite') {
+      return
+    }
+    target.cookies.off('changed', tracker.onChanged)
+    tracker.onChanged = listener
+    target.cookies.on('changed', listener)
+  }
+  const onChanged = previous?.onChanged ?? tracker.onChanged
+  pendingScopes.set(tracker, { keys, onChanged })
+  listen((event, cookie, cause, removed) => {
+    onChanged(event, cookie, cause, removed)
+    if (removed && cause !== 'overwrite') {
       keys.delete(liveCookieScopeKey(cookie) ?? '')
     }
-  }
-  const dispose = (): void => {
-    target.cookies.off('changed', onChanged)
-    pendingScopes.delete(tracker)
-  }
-  pendingScopes.set(tracker, { keys, dispose })
-  target.cookies.on('changed', onChanged)
-  void tracker.restored?.then(() => {
+  })
+  const finish = (): void => {
     if (pendingScopes.get(tracker)?.keys !== keys) {
       return
     }
@@ -76,9 +79,11 @@ function watchRestoreScopes(tracker: SessionCookieTracker, saved: CdpCookie[]): 
       }
     }
     if (!keys.size) {
-      dispose()
+      pendingScopes.delete(tracker)
+      listen(onChanged)
     }
-  })
+  }
+  void tracker.restored?.then(finish, finish)
   return keys
 }
 
@@ -178,21 +183,22 @@ async function mergeRestoredCookies(
         sameJar: true
       })
       let copied = 0
+      let refreshed: ReadonlySet<string> | undefined
       for (const identity of writes) {
         const key = cdpCookieScopeKey(identity)
         if (!key || !canRestore(key)) {
           continue
         }
         // A new insert since the CDP read might be the live login or a partitioned twin.
-        if (changed.delete(key)) {
-          const live = exactCookieIdentitySet(await store.readAllCdpCookies())
-          if (
-            changed.has(key) ||
-            !canRestore(key) ||
-            live.has(exactCookieIdentity(identity) ?? '')
-          ) {
+        if (changed.has(key)) {
+          changed.clear()
+          refreshed = exactCookieIdentitySet(await store.readAllCdpCookies())
+          if (changed.has(key) || !canRestore(key)) {
             continue
           }
+        }
+        if (refreshed?.has(exactCookieIdentity(identity) ?? '')) {
+          continue
         }
         try {
           await store.writeCookieIdentity(identity)
