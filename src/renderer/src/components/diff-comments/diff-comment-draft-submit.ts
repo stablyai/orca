@@ -16,13 +16,11 @@ export type InFlightDiffCommentSubmission = {
 
 export type QueuedDiffCommentDraft = {
   pending: CarriedDiffCommentDraft
-  toastId?: string | number
+  dismissToast?: () => void
 }
 
-export function dismissQueuedDraftToast({ toastId }: QueuedDiffCommentDraft): void {
-  if (toastId !== undefined) {
-    toast.dismiss(toastId)
-  }
+export function dismissQueuedDraftToast(queued: QueuedDiffCommentDraft): void {
+  queued.dismissToast?.()
 }
 
 function takeQueuedDraft(
@@ -85,11 +83,27 @@ export function useFailedDiffCommentSubmitQueue(args: {
       if (unmountedRef.current) {
         return
       }
+      const current = draftZoneRef.current
+      // Pending images have display markers in the textarea but no markdown in the snapshot yet.
+      const displayed = current?.domNode.querySelector('textarea')?.value
+      if (displayed !== undefined && displayed !== current?.body) {
+        toast.info(
+          translate(
+            'components.native-chat.composer.waitingForUpload',
+            'Waiting for upload to finish…'
+          ),
+          {
+            id: 'diff-comment-waiting-for-upload',
+            duration: 2000,
+            className: FAILED_DRAFT_TOAST_ACTION_CLASS
+          }
+        )
+        return
+      }
       const pending = takeQueuedDraft(failedSubmitQueueRef.current, queued)
       if (!pending) {
         return
       }
-      const current = draftZoneRef.current
       if (current && !current.submitting && current.body.trim().length > 0) {
         failedSubmitQueueRef.current.unshift({ pending: snapshotDiffCommentDraft(current) })
       }
@@ -131,7 +145,7 @@ export function useFailedDiffCommentSubmitQueue(args: {
         const queued: QueuedDiffCommentDraft = { pending }
         failedSubmitQueueRef.current.push(queued)
         syncDraftProtection()
-        queued.toastId = notifyDisplacedFailedDiffCommentSubmit({
+        queued.dismissToast = notifyDisplacedFailedDiffCommentSubmit({
           queued,
           onRestore: restoreQueuedFailedSubmit,
           onDiscard: discardQueuedFailedSubmit
@@ -180,30 +194,46 @@ export function notifyDisplacedFailedDiffCommentSubmit(args: {
   queued: QueuedDiffCommentDraft
   onRestore: (queued: QueuedDiffCommentDraft) => void
   onDiscard: (queued: QueuedDiffCommentDraft) => void
-}): string | number {
-  const { queued, onRestore, onDiscard } = args
-  return toast.error(
+}): () => void {
+  // Sonner keeps dismissed toasts in history. Release both the snapshot and the editor callbacks.
+  let actions: typeof args | null = args
+  const release = (): void => {
+    actions = null
+  }
+  const toastId = toast.error(
     translate(
       'auto.components.diff.comments.displacedFailedSubmit',
       'Failed to save comment on line {{line}}',
-      { line: queued.pending.draft.lineNumber }
+      { line: args.queued.pending.draft.lineNumber }
     ),
     {
       duration: 12_000,
+      onDismiss: release,
+      onAutoClose: release,
       classNames: {
         actionButton: FAILED_DRAFT_TOAST_ACTION_CLASS,
         cancelButton: FAILED_DRAFT_TOAST_ACTION_CLASS
       },
       action: {
         label: translate('auto.components.diff.comments.restoreDraft', 'Restore'),
-        onClick: () => onRestore(queued)
+        onClick: (event) => {
+          // The queue dismisses the toast only when Restore can take the draft.
+          event.preventDefault()
+          actions?.onRestore(actions.queued)
+        }
       },
       cancel: {
         label: translate('auto.components.diff.comments.discardDraft', 'Discard'),
-        onClick: () => onDiscard(queued)
+        onClick: () => actions?.onDiscard(actions.queued)
       }
     }
   )
+  return () => {
+    if (actions) {
+      release()
+      toast.dismiss(toastId)
+    }
+  }
 }
 
 /** Runs an inline diff comment submit while keeping its live draft protected against parking across model swaps. */
