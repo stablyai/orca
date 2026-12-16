@@ -22,7 +22,10 @@ export type BrowserTargetWindowOwnerStore = {
 }
 
 export type BrowserTargetWindowOwnerRuntime = {
-  readonly windowOwnership: Pick<WindowOwnershipService, 'hasNonMainOwners' | 'groups'>
+  readonly windowOwnership: Pick<
+    WindowOwnershipService,
+    'hasNonMainOwners' | 'onStateChanged' | 'groups'
+  >
   readonly remoteServerLayouts?: {
     readWorkspace(ws: WorkspaceIdentity): WorkspaceLayout | undefined
     readonly partitions?: { readonly activePureEnvs: ReadonlySet<string> }
@@ -30,6 +33,42 @@ export type BrowserTargetWindowOwnerRuntime = {
   resolveWorkspaceIdentity(worktreeId: string, hostHint?: ExecutionHostId | null): WorkspaceIdentity
   findWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null
   findWorkspaceForTab(tabId: string): WorkspaceIdentity | null
+}
+
+type OwnershipRef = BrowserTargetWindowOwnerRuntime['windowOwnership']
+const nonMainIndexByOwnership = new WeakMap<
+  OwnershipRef,
+  { index: Map<string, WorkspaceIdentity[]> | null }
+>()
+
+function nonMainClaimsForWorktree(
+  ownership: OwnershipRef,
+  worktreeId: string
+): readonly WorkspaceIdentity[] {
+  let cache = nonMainIndexByOwnership.get(ownership)
+  if (!cache) {
+    cache = { index: null }
+    const ref = cache
+    ownership.onStateChanged(() => {
+      ref.index = null
+    })
+    nonMainIndexByOwnership.set(ownership, cache)
+  }
+  if (!cache.index) {
+    const index = new Map<string, WorkspaceIdentity[]>()
+    for (const keys of ownership.groups.nonMainWorkspaceKeySets()) {
+      for (const ws of keys) {
+        const key = getWorktreeIdFromHostIdentity(ws)
+        const list = index.get(key) ?? []
+        if (!list.includes(ws)) {
+          list.push(ws)
+          index.set(key, list)
+        }
+      }
+    }
+    cache.index = index
+  }
+  return cache.index.get(worktreeId) ?? []
 }
 
 function isKnownStoreWorkspace(
@@ -52,26 +91,32 @@ function isKnownStoreWorkspace(
       )
 }
 
-function findRemoteWorkspace(
+function matchTwinWorkspace(
   runtime: BrowserTargetWindowOwnerRuntime,
-  worktreeId: string | undefined,
+  direct: WorkspaceIdentity,
+  worktreeId: string,
+  nonMainForWt: readonly WorkspaceIdentity[],
   match: (layout: WorkspaceLayout) => boolean
 ): WorkspaceIdentity | null {
   const remote = runtime.remoteServerLayouts
-  if (!remote) {
-    return null
-  }
-  for (const envId of worktreeId ? (remote.partitions?.activePureEnvs ?? []) : []) {
-    const ws = workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId!)
-    const layout = remote.readWorkspace(ws)
+  const { groups } = runtime.windowOwnership
+  for (const ws of nonMainForWt) {
+    const layout =
+      ws !== direct ? (remote?.readWorkspace(ws) ?? groups.readWorkspaceLayout(ws)) : undefined
     if (layout && match(layout)) {
       return ws
     }
   }
-  return runtime.windowOwnership.groups.findNonMainWorkspace((ws) => {
-    const layout = remote.readWorkspace(ws)
-    return layout !== undefined && match(layout)
-  })
+  for (const envId of groups.hasNonMainClaim(direct)
+    ? (remote?.partitions?.activePureEnvs ?? [])
+    : []) {
+    const ws = workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
+    const layout = ws !== direct ? remote?.readWorkspace(ws) : undefined
+    if (layout && match(layout)) {
+      return ws
+    }
+  }
+  return null
 }
 
 /** Resolve the window key owning a browser page, anchor tab, or workspace. */
@@ -89,31 +134,39 @@ export function resolveBrowserTargetOwnerWindowKey(
     return MAIN_WINDOW_KEY
   }
   const { groups } = windowOwnership
-  let direct: WorkspaceIdentity | null = null
-  if (worktreeId) {
-    const resolved = runtime.resolveWorkspaceIdentity(worktreeId, hostId)
-    direct =
-      hostId || groups.hasNonMainClaim(resolved) || isKnownStoreWorkspace(store, worktreeId)
-        ? resolved
-        : (groups.findNonMainWorkspace((ws) => getWorktreeIdFromHostIdentity(ws) === worktreeId) ??
-          resolved)
+  const nonMainForWt = worktreeId ? nonMainClaimsForWorktree(windowOwnership, worktreeId) : []
+  const direct = worktreeId
+    ? (() => {
+        const resolved = runtime.resolveWorkspaceIdentity(worktreeId, hostId)
+        return hostId ||
+          groups.hasNonMainClaim(resolved) ||
+          isKnownStoreWorkspace(store, worktreeId)
+          ? resolved
+          : (nonMainForWt[0] ?? resolved)
+      })()
+    : null
+  const resolveScoped = (
+    match: (layout: WorkspaceLayout) => boolean,
+    findUnscoped: () => WorkspaceIdentity | null
+  ): WorkspaceIdentity | null => {
+    if (direct && worktreeId) {
+      return hostId
+        ? direct
+        : (matchTwinWorkspace(runtime, direct, worktreeId, nonMainForWt, match) ?? direct)
+    }
+    const remote = runtime.remoteServerLayouts
+    for (const keys of remote ? groups.nonMainWorkspaceKeySets() : []) {
+      for (const ws of keys) {
+        const layout = remote?.readWorkspace(ws)
+        if (layout && match(layout)) {
+          return ws
+        }
+      }
+    }
+    return findUnscoped()
   }
-  const preferLookup =
-    !direct ||
-    (!hostId &&
-      (groups.hasNonMainClaim(direct) ||
-        groups.findNonMainWorkspace(
-          (ws) => ws !== direct && getWorktreeIdFromHostIdentity(ws) === worktreeId
-        ) !== null))
-  const pick = (
-    matchRemote: (layout: WorkspaceLayout) => boolean,
-    findLocal: () => WorkspaceIdentity | null
-  ) =>
-    !preferLookup
-      ? direct
-      : (findRemoteWorkspace(runtime, worktreeId, matchRemote) ?? findLocal() ?? direct)
   if (pageId) {
-    const ws = pick(
+    const ws = resolveScoped(
       (l) => l.browserTabs?.some((t) => t.id === pageId || t.pageIds?.includes(pageId)) === true,
       () => runtime.findWorkspaceForBrowserPage(pageId)
     )
@@ -122,7 +175,7 @@ export function resolveBrowserTargetOwnerWindowKey(
     }
   }
   if (tabId) {
-    const ws = pick(
+    const ws = resolveScoped(
       (l) => l.tabs.some((t) => t.id === tabId),
       () => runtime.findWorkspaceForTab(tabId)
     )

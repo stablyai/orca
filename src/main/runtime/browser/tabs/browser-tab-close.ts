@@ -103,12 +103,7 @@ export class RuntimeBrowserTabClose {
               .then((id) => ({ worktreeId: id, hostId: undefined })))
         : undefined
     const worktreeId = selected?.worktreeId ?? explicitWs?.id ?? fallbackTarget?.worktreeId
-    const ownerHostId =
-      explicitWs?.hostId ??
-      fallbackTarget?.hostId ??
-      (selected && params.worktree
-        ? (await this.host.resolveWorkspaceSelector(params.worktree).catch(() => undefined))?.hostId
-        : undefined)
+    const ownerHostId = explicitWs?.hostId ?? fallbackTarget?.hostId
 
     let tabId: string | null = null
     if (namedPageId !== null) {

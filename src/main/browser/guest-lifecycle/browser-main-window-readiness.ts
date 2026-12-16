@@ -102,6 +102,12 @@ export function watchBrowserMainWindowReadiness(window: BrowserWindow): void {
   watchBrowserWindowReadiness(window, { isMain: true })
 }
 
+/** True when `windowId` is already accepting browser tab requests. */
+export function isBrowserWindowReady(windowId: number): boolean {
+  const entry = watchedById.get(windowId)
+  return Boolean(entry?.ready && !entry.window.isDestroyed?.())
+}
+
 /** True once `windowId` accepts tab requests; false immediately if unwatched/closed or after `timeoutMs`. */
 export function whenBrowserWindowReady(windowId: number, timeoutMs: number): Promise<boolean> {
   const entry = watchedById.get(windowId)

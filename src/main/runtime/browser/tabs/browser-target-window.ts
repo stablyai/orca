@@ -74,6 +74,9 @@ export async function resolveReadyBrowserTargetWindowId(
     return resolved.windowId
   }
   let windowId = resolved.windowId
+  if (desktop.isBrowserTabsReady?.(windowId)) {
+    return windowId
+  }
   const deadline = Date.now() + timeoutMs
   for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
     const remaining = Math.max(0, deadline - Date.now())

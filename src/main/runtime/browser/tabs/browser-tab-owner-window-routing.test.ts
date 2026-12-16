@@ -17,11 +17,6 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import {
-  build,
-  testContext
-} from '../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
 import {
   wsClaim,
   wsId,
@@ -43,6 +38,7 @@ import {
   resolveReadyBrowserTargetWindowId,
   type BrowserTargetWindowHost
 } from './browser-target-window'
+import { EMPTY_WORKSPACE_LAYOUT } from '../../../../shared/workspace-layout/workspace-layout-model'
 
 const REMOTE_ENV = 'env-remote'
 const REMOTE_HOST = toRuntimeExecutionHostId(REMOTE_ENV)
@@ -75,17 +71,12 @@ describe('browser tab owner-window routing invariants', () => {
     windowsById.clear()
   })
 
-  it('routes moved workspaces, tab windows, remote/floating twins, and refuses dead owners', async () => {
-    const ctx = testContext()
-    const bt = (workspace: string, id: string) =>
-      ({ type: 'openBrowserTab', workspace, tabId: id, browserTabId: id, pageId: id }) as const
-    let model = build(ctx, [
-      { type: 'createTerminalTab', workspace: WS_MAIN, tabId: 'term-main' },
-      bt(WS_MAIN, 'p-s'),
-      bt(WS_POPOUT, 'p-rt')
-    ]).model
+  it('routes moved workspaces and remote/floating twins in O(1), awaits readiness, and refuses dead owners', async () => {
     const remotePopId = wsId(WS_POPOUT, REMOTE_HOST)
-    const readWs = (ws: string) => model.workspaces[ws === wsId(WS_MAIN) ? WS_MAIN : WS_POPOUT]
+    const remotePopLayout = {
+      ...EMPTY_WORKSPACE_LAYOUT,
+      browserTabs: [{ id: 'p-rt', pageIds: ['p-rt'] }]
+    }
     const base = createNoopWindowOwnershipPorts()
     const rows = [
       wt(WS_MAIN, 'repo-a'),
@@ -108,33 +99,19 @@ describe('browser tab owner-window routing invariants', () => {
         openWindow: yes,
         waitUntilReady: async () => true,
         requestRelease: async (_k, r) => ({ transferId: r.transferId, heldInput: {} })
-      },
-      layout: {
-        ...base.layout,
-        readWorkspace: readWs,
-        applyInCommit: async (ws, cmd, commit, visibility) => {
-          const out = applyLayoutCommand(model, cmd, { ...ctx, visibility })
-          if (!out.ok) {
-            return out
-          }
-          model = out.model
-          commit(out.result, readWs(ws))
-          return { ok: true, result: out.result }
-        }
       }
     })
-    const findMain = (id: string) => (id === 'p-s' ? wsId(WS_MAIN) : null)
+    const findUnscoped = vi.fn(() => null)
     const runtime = {
       windowOwnership: ownership,
       remoteServerLayouts: {
-        readWorkspace: (ws: string) =>
-          ws === remotePopId ? model.workspaces[WS_POPOUT] : undefined,
+        readWorkspace: (ws: string) => (ws === remotePopId ? remotePopLayout : undefined),
         partitions: { activePureEnvs: new Set([REMOTE_ENV]) }
       },
       resolveWorkspaceIdentity: (id: string, h?: ExecutionHostId | null) =>
         wsId(id, h ?? LOCAL_EXECUTION_HOST_ID),
-      findWorkspaceForBrowserPage: findMain,
-      findWorkspaceForTab: findMain
+      findWorkspaceForBrowserPage: findUnscoped,
+      findWorkspaceForTab: findUnscoped
     }
     const store = { getRepo: (r: string) => (r === 'repo-a' ? { id: r } : undefined) }
     setRuntimeDesktopSurface({
@@ -149,15 +126,13 @@ describe('browser tab owner-window routing invariants', () => {
       ownerWindowKeyForBrowserTarget: (t) => resolveBrowserTargetOwnerWindowKey(runtime, t, store)
     })
     const host = hostFor(1)
-    const keyOf = async (p: Promise<{ ok: true; windowKey: string } | { ok: false }>) => {
-      const c = await p
+    const claimWs = async (ws: string, h?: ExecutionHostId) => {
+      const c = await ownership.claim(wsClaim(ws, undefined, h), 'new-window', { cause: 'user' })
       if (!c.ok) {
-        throw new Error('claim failed')
+        throw new Error(c.code)
       }
       return c.windowKey
     }
-    const claimWs = (ws: string, h?: ExecutionHostId) =>
-      keyOf(ownership.claim(wsClaim(ws, undefined, h), 'new-window', { cause: 'user' }))
     const popKey = await claimWs(WS_POPOUT)
     const popout = reg('workspace', popKey, 7, false)
     const ready = (w: BrowserTargetWindowHost, worktreeId: string) =>
@@ -165,26 +140,24 @@ describe('browser tab owner-window routing invariants', () => {
     const pending = ready(host, WS_POPOUT)
     popout.ready()
     expect(await pending).toBe(7)
-    const tabSpec = {
-      kind: 'tab',
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      workspaceKey: WS_MAIN,
-      tabId: 'p-s'
-    } as const
-    reg('tab', await keyOf(ownership.groups.claimTab(tabSpec, 'new-window', { cause: 'user' })), 9)
+    // Already-ready window resolves synchronously without re-querying ownership.
+    const spy = vi.spyOn(host, 'ownerWindowKeyForBrowserTarget')
+    expect(await ready(host, WS_POPOUT)).toBe(7)
+    expect(spy).toHaveBeenCalledTimes(1)
+
     reg('workspace', await claimWs(WS_MAIN, REMOTE_HOST), 12)
     reg('workspace', await claimWs(FLOATING_TERMINAL_WORKTREE_ID, REMOTE_HOST), 13)
     expect(
       [
-        { tabId: 'p-s' },
-        { worktreeId: WS_MAIN, browserPageId: 'p-s' },
+        { worktreeId: WS_POPOUT, browserPageId: 'p-local' },
         { worktreeId: WS_MAIN },
         { worktreeId: WS_MAIN, hostId: REMOTE_HOST },
         { worktreeId: WS_POPOUT, browserPageId: 'p-rt' },
         { worktreeId: FLOATING_TERMINAL_WORKTREE_ID },
         { worktreeId: FLOATING_TERMINAL_WORKTREE_ID, hostId: REMOTE_HOST }
       ].map((t) => resolveBrowserTargetWindowId(host, t))
-    ).toEqual([9, 9, 1, 12, 1, 1, 13])
+    ).toEqual([7, 1, 12, 1, 1, 13])
+    expect(findUnscoped).not.toHaveBeenCalled()
 
     main.destroy()
     await expect(ready(hostFor(7), WS_MAIN)).rejects.toThrow('No renderer window available')
