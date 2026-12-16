@@ -86,6 +86,7 @@ export function matchAntigravityTranscript(
 function unansweredFailure(turn: AntigravityJournalTurn): boolean {
   return (
     turn.nativeCompletion?.outcome === 'failure' &&
+    turn.turnItemIds.size === 1 &&
     !turn.hasAssistText &&
     !turn.hasNonText &&
     !turn.userTextEmpty
@@ -136,7 +137,8 @@ function alignRecordedRetries(
   }
   // A later external repeat can make the original prompt-only prefix look complete.
   if (aligned.length < matchedPrefix) {
-    const end = aligned[lastNative]?.nativeCompletion?.completedAt
+    const last = aligned[lastNative]?.nativeCompletion
+    const end = last?.wakeups?.at(-1)?.completedAt ?? last?.completedAt
     const next = transcript[aligned.length]?.user?.observedAt
     if (end === undefined || next === undefined || next <= end) {
       return undefined

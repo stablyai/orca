@@ -3,7 +3,8 @@ import type { AgentJournalTurnLifecycle } from '../../shared/agent-session/journ
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type {
   AntigravityJournalTurn,
-  AntigravityTranscriptTurn
+  AntigravityTranscriptTurn,
+  AntigravityWakeupWindow
 } from './antigravity-transcript-turn-matching'
 
 export function readAntigravityCompletion(
@@ -17,6 +18,41 @@ export function readAntigravityCompletion(
     sentAt: turn.requestedAt ?? turn.startedAt,
     completedAt: turn.completedAt
   }
+}
+
+export function completionWithWakeups(
+  entry: Pick<AntigravityJournalTurn, 'nativeCompletion' | 'turnItemIds' | 'userItemId'>,
+  turns: ReadonlyMap<
+    string,
+    { userItemId?: string; completion?: AntigravityJournalTurn['nativeCompletion'] }
+  >
+): AntigravityJournalTurn['nativeCompletion'] {
+  const primary = entry.nativeCompletion
+  if (!primary || entry.turnItemIds.size === 1) {
+    return primary
+  }
+  const wakeups: AntigravityWakeupWindow[] = []
+  let end = primary.completedAt
+  for (const id of entry.turnItemIds) {
+    const turn = turns.get(id)
+    if (turn?.userItemId === entry.userItemId) {
+      continue
+    }
+    const start = turn?.completion?.sentAt
+    const finish = turn?.completion?.completedAt
+    if (
+      end === undefined ||
+      start === undefined ||
+      finish === undefined ||
+      start < end ||
+      finish < start
+    ) {
+      return undefined
+    }
+    wakeups.push({ sentAt: start, completedAt: finish })
+    end = finish
+  }
+  return { ...primary, wakeups }
 }
 
 function sameImportedStep(itemId: string | null, recordId: string | undefined): boolean {
@@ -40,17 +76,38 @@ export function antigravityExecutionMatches(
   const sentAt = journal.nativeCompletion?.sentAt
   const completedAt = journal.nativeCompletion?.completedAt
   const request = transcript.user?.observedAt
-  return (
-    sentAt !== undefined &&
-    completedAt !== undefined &&
-    request !== undefined &&
-    request >= sentAt &&
-    request <= completedAt &&
-    transcript.assistants.every(
-      ({ observedAt, afterSystemMessage }) =>
-        observedAt !== undefined &&
-        observedAt >= request &&
-        (observedAt <= completedAt || (afterSystemMessage && journal.turnItemIds.size > 1))
-    )
-  )
+  if (
+    sentAt === undefined ||
+    completedAt === undefined ||
+    request === undefined ||
+    request < sentAt ||
+    request > completedAt
+  ) {
+    return false
+  }
+  // A folded background turn must have its own recorded reply in its own execution window.
+  const wakeups = journal.nativeCompletion?.wakeups
+  let previous = request
+  let end = completedAt
+  let next = 0
+  for (const { observedAt, afterSystemMessage } of transcript.assistants) {
+    if (observedAt === undefined || observedAt < previous) {
+      return false
+    }
+    if (observedAt > end) {
+      const wakeup = wakeups?.[next]
+      if (
+        !afterSystemMessage ||
+        !wakeup ||
+        observedAt < wakeup.sentAt ||
+        observedAt > wakeup.completedAt
+      ) {
+        return false
+      }
+      next++
+      end = wakeup.completedAt
+    }
+    previous = observedAt
+  }
+  return next === (wakeups?.length ?? 0)
 }

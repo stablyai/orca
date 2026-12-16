@@ -2,6 +2,7 @@
 
 import { setImmediate } from 'node:timers/promises'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
+import { completionWithWakeups } from './antigravity-transcript-execution'
 import {
   agyRecordedSlashCommandPrompt,
   digestAntigravityText,
@@ -110,13 +111,13 @@ export async function buildAntigravityJournalTurns(input: {
   conversationFloorPosition: PositionedJournalItem | null
   journalTurns: AntigravityJournalTurn[]
 }> {
-  const { priorBoundaryPosition } = input
-  let conversationFloorPosition = priorBoundaryPosition
+  const floor = input.priorBoundaryPosition
+  let conversationFloorPosition = floor
   if (input.hasForeignHistory) {
     let firstOwnAfterBoundary: PositionedJournalItem | null = null
     const itemsById = new Map(input.rootItems.map((item) => [item.itemId, item]))
     for (const item of input.rootItems) {
-      if (priorBoundaryPosition && compareAgentJournalItems(item, priorBoundaryPosition) <= 0) {
+      if (floor && compareAgentJournalItems(item, floor) <= 0) {
         continue
       }
       const start =
@@ -141,9 +142,7 @@ export async function buildAntigravityJournalTurns(input: {
       sequence: firstOwnAfterBoundary.sequence,
       sequenceIndex: (firstOwnAfterBoundary.sequenceIndex ?? 0) - 1
     }
-    conversationFloorPosition = priorBoundaryPosition
-      ? maxJournalPosition(priorBoundaryPosition, candidateFloor)
-      : candidateFloor
+    conversationFloorPosition = floor ? maxJournalPosition(floor, candidateFloor) : candidateFloor
   }
 
   const builders: JournalTurnBuilder[] = []
@@ -300,7 +299,7 @@ export async function buildAntigravityJournalTurns(input: {
           hasNonText: entry.hasNonText,
           importedOnly: entry.importedOnly,
           importedAssistantIds: entry.importedAssistantIds,
-          nativeCompletion: entry.nativeCompletion,
+          nativeCompletion: completionWithWakeups(entry, input.turnById),
           hasAssistText,
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
           startPosition: entry.startPosition,
