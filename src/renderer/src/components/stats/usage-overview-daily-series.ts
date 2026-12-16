@@ -96,21 +96,17 @@ function formatLocalDay(date: Date): string {
 
 const HEATMAP_DAY_COUNT = 42
 
-export function getLoadedUsageDayCount(input: UsageOverviewInput): number {
+export function getLoadedUsageRanges(
+  input: UsageOverviewInput
+): UsageOverviewModel['loadedRanges'] {
   // The summary belongs to the loaded snapshot, even while a new range is being fetched.
-  let days = 0
-  for (const { scanState, summary } of Object.values(input)) {
-    if (!scanState?.enabled || !summary) {
-      continue
-    }
-    const count = summary.range === '7d' ? 7 : summary.range === '30d' ? 30 : HEATMAP_DAY_COUNT
-    days = Math.max(days, count)
-  }
-  return days
+  return Object.values(input).flatMap(({ scanState, summary }) =>
+    scanState?.enabled && summary ? [summary] : []
+  )
 }
 
 export function getRecentUsageDays(
-  { daily, loadedDayCount }: Pick<UsageOverviewModel, 'daily' | 'loadedDayCount'>,
+  { daily, loadedRanges }: Pick<UsageOverviewModel, 'daily' | 'loadedRanges'>,
   anchorDate = new Date()
 ): UsageHeatmapDay[] {
   const byDay = new Map(daily.map((entry) => [entry.day, entry]))
@@ -122,12 +118,15 @@ export function getRecentUsageDays(
     const date = new Date(end)
     date.setDate(end.getDate() - offset)
     const day = formatLocalDay(date)
-    // Keep actual rows across host timezone boundaries. Only a loaded day may default to zero.
+    const loaded = loadedRanges.some(({ rangeStartDay, range }) => {
+      // Older hosts send only the range name.
+      return rangeStartDay
+        ? day >= rangeStartDay
+        : offset < (range === '7d' ? 7 : range === '30d' ? 30 : HEATMAP_DAY_COUNT)
+    })
     result.push(
       byDay.get(day) ??
-        (offset < loadedDayCount
-          ? { ...emptyDailyTotals(day), intensity: 0 }
-          : { day, totalTokens: null })
+        (loaded ? { ...emptyDailyTotals(day), intensity: 0 } : { day, totalTokens: null })
     )
   }
   return result

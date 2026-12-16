@@ -57,6 +57,8 @@ export type UsageOverviewDailyPoint = {
 
 export type UsageHeatmapDay = UsageOverviewDailyPoint | { day: string; totalTokens: null }
 
+type UsageSummary = NonNullable<UsageOverviewInput[keyof UsageOverviewInput]['summary']>
+
 export type UsageOverviewModel = {
   providers: UsageProviderOverview[]
   enabledProviderCount: number
@@ -75,7 +77,7 @@ export type UsageOverviewModel = {
   hasPartialCost: boolean
   cacheShare: number | null
   daily: UsageOverviewDailyPoint[]
-  loadedDayCount: number
+  loadedRanges: Pick<UsageSummary, 'range' | 'rangeStartDay'>[]
   bestDay: UsageOverviewDailyPoint | null
   lastUpdatedAt: number | null
 }
