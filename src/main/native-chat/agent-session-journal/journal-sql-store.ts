@@ -123,11 +123,12 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       options.keptWriter ? 'keptWriter' : options.recover,
       options.signal
     )
-    const journal = new SqlAgentSessionJournal(database, identity, target, now, commit)
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }
-    return journal
+    // The database drains admitted writes on close. An opening command takes no edit leases.
+    options.signal?.throwIfAborted()
+    return new SqlAgentSessionJournal(database, identity, target, now, commit)
   }
 
   /** The immutable physical position this handle opened at; never the reopen floor. */

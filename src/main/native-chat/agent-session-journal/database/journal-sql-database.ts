@@ -223,11 +223,13 @@ export class JournalSqlDatabase {
     recover?: JournalOpenRecovery,
     signal?: AbortSignal
   ) {
+    signal?.throwIfAborted()
     return this.serialize(identity.sessionId, async () => {
       signal?.throwIfAborted()
       assertJournalChatReadable(this.readOnly)
       let epoch = await this.conversions.ensure(identity.sessionId)
       if (epoch === null) {
+        signal?.throwIfAborted()
         const founded = await this.writer.maintain({
           kind: 'import-finish',
           header: {
@@ -255,10 +257,8 @@ export class JournalSqlDatabase {
       signal?.throwIfAborted()
       const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
       try {
-        return {
-          target,
-          commit: await this.writer.write({ target, operation: { kind: 'open', recover }, savedAt })
-        }
+        const operation = { kind: 'open' as const, recover }
+        return { target, commit: await this.writer.write({ target, operation, savedAt }) }
       } catch (error) {
         if (!this.writer.recordsPending) {
           throw error
