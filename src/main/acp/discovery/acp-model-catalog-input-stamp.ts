@@ -61,7 +61,6 @@ export async function acpModelCatalogProbeStamp(
   input: {
     homePath: string
     workspace: string
-    launchDirectory?: string
     resolveLaunchArgs?: () => Promise<string[]> | string[]
     operation?: StructuredAgentResolutionOperation
   }
@@ -78,13 +77,11 @@ export async function acpModelCatalogProbeStamp(
   configEffortsInput: AcpModelConfigInput
 }> {
   const { spec, command, prefixArgs, env } = invocation
+  const forwardsUserArgs =
+    spec.modelDiscovery.kind === 'session' && spec.modelDiscovery.forwardsUserLaunchArgs === true
   const userArgs =
-    spec.userLaunchArgs && input.resolveLaunchArgs
-      ? spec.userLaunchArgs(
-          await input.resolveLaunchArgs(),
-          env,
-          input.workspace || input.launchDirectory || input.homePath
-        )
+    forwardsUserArgs && spec.userLaunchArgs && input.resolveLaunchArgs
+      ? spec.userLaunchArgs(await input.resolveLaunchArgs(), env, input.workspace || input.homePath)
       : []
   assertStructuredAgentResolutionCurrent(input.operation)
   const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {

@@ -143,6 +143,8 @@ export type AcpSessionModelDiscovery = {
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
+  /** Forwards `spec.userLaunchArgs` into model discovery probes and input stamping. */
+  forwardsUserLaunchArgs?: true
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
    *  over ACP. */
   discardSession?(session: AcpListingSession): Promise<void>

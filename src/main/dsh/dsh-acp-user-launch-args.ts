@@ -141,7 +141,8 @@ export function parseDshUserLaunchArgs(
       profile = trimmed
       continue
     }
-    patches.push(resolvePatchPath(rawValue.trim(), homePath, cwd, platform))
+    // Keep the original operand verbatim so quoted filenames with leading/trailing spaces stay intact.
+    patches.push(resolvePatchPath(rawValue, homePath, cwd, platform))
   }
 
   return { ...(profile !== undefined ? { profile } : {}), patches }
@@ -153,9 +154,10 @@ export function resolveDshUserLaunchArgs(
   cwd?: string,
   platform: NodeJS.Platform = process.platform
 ): string[] {
+  const homePath = dshUserHome(env, platform)
   const { profile, patches } = parseDshUserLaunchArgs(tokens, {
-    homePath: dshUserHome(env, platform),
-    cwd,
+    homePath,
+    cwd: cwd ?? homePath,
     platform
   })
   return [
@@ -194,16 +196,16 @@ export function readDshLaunchArgsSelection(
       continue
     }
     if (token === '--patch') {
-      const value = args[index + 1]?.trim()
-      if (value) {
+      const value = args[index + 1]
+      if (value && value.trim()) {
         patches.push(value)
         index += 1
       }
       continue
     }
     if (token?.startsWith('--patch=')) {
-      const value = token.slice('--patch='.length).trim()
-      if (value) {
+      const value = token.slice('--patch='.length)
+      if (value.trim()) {
         patches.push(value)
       }
     }

@@ -111,7 +111,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     readDshLaunchArgsSelection(userArgs).hasExplicitProfile
       ? []
       : [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
-  userLaunchArgs: (tokens, env, cwd) => resolveDshUserLaunchArgs(tokens, env, cwd),
+  userLaunchArgs: (tokens, env) => resolveDshUserLaunchArgs(tokens, env),
   env: {},
   scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
@@ -126,6 +126,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
+    forwardsUserLaunchArgs: true,
     argsInSessionFolder: dshSessionFolderArgs
   },
   modelConfigFiles: ({ env, homePath, userArgs }) => {

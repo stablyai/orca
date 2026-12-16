@@ -10,6 +10,7 @@ import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { createAcpModelCatalogProbe } from '../acp/discovery/acp-model-catalog-probe'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
+import { COPILOT_LAUNCH_SPEC } from '../copilot/copilot-acp-launch-spec'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { structuredAgentLaunchEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { composeStructuredLaunch } from '../runtime/agent-session/launch/structured-agent-launch-composition'
@@ -140,7 +141,6 @@ describe('DSH tool-free session store (#67933)', () => {
 describe('DSH configurable --profile and --patch launch args (#57788)', () => {
   it('replaces the default acp profile without duplicating --profile and keeps tool-free runs isolated', async () => {
     const root = tempDir('dsh-acp-profile-args-')
-    const workspace = join(root, 'workspace')
     const inheritedEnv: NodeJS.ProcessEnv = {}
 
     const customProfileChat = await resolveDshLaunch({
@@ -149,11 +149,12 @@ describe('DSH configurable --profile and --patch launch args (#57788)', () => {
       sessionId: 'dsh-custom-1',
       launchArgs: ['--profile', 'web', '--patch', './acp-overlay.yml']
     })
+    // Global relative --patch paths resolve against user home so chats and account-wide probes agree.
     expect(customProfileChat.args).toEqual([
       '--profile',
       'web',
       '--patch',
-      join(workspace, 'acp-overlay.yml')
+      join(root, 'acp-overlay.yml')
     ])
 
     const patchOnlyChat = await resolveDshLaunch({
@@ -181,11 +182,9 @@ describe('DSH configurable --profile and --patch launch args (#57788)', () => {
   it('forwards --profile/--patch to model catalog probes and invalidates inputStamp on overlay edits', async () => {
     const root = tempDir('dsh-acp-probe-args-')
     const dshHome = join(root, '.dsh')
-    const workspace = join(root, 'workspace')
     const profilePatch = join(dshHome, 'profiles', 'custom-acp', 'cordis.patch.yml')
-    const extraPatch = join(workspace, 'providers.yml')
+    const extraPatch = join(root, 'providers.yml')
     mkdirSync(join(dshHome, 'profiles', 'custom-acp'), { recursive: true })
-    mkdirSync(workspace, { recursive: true })
     writeFileSync(profilePatch, '[]\n')
     writeFileSync(extraPatch, '[]\n')
 
@@ -244,7 +243,7 @@ describe('DSH configurable --profile and --patch launch args (#57788)', () => {
     })
 
     const accountHome = { variable: 'DSH_HOME' as const, path: dshHome }
-    const resolvedBefore = await probe.resolve!(accountHome, '', 'recover', undefined, workspace)
+    const resolvedBefore = await probe.resolve!(accountHome, '', 'recover')
     await resolvedBefore.run()
 
     expect(seenLaunchArgs).toHaveLength(1)
@@ -259,24 +258,34 @@ describe('DSH configurable --profile and --patch launch args (#57788)', () => {
     expect(seenLaunchArgs[0]![5]).toContain('session-persistence.patch.json')
 
     writeFileSync(extraPatch, '- id: custom-provider\n')
-    const resolvedAfterExtraEdit = await probe.resolve!(
-      accountHome,
-      '',
-      'recover',
-      undefined,
-      workspace
-    )
+    const resolvedAfterExtraEdit = await probe.resolve!(accountHome, '', 'recover')
     expect(resolvedAfterExtraEdit.inputStamp).not.toBe(resolvedBefore.inputStamp)
 
     writeFileSync(profilePatch, '- id: custom-profile-change\n')
-    const resolvedAfterProfileEdit = await probe.resolve!(
-      accountHome,
-      '',
-      'recover',
-      undefined,
-      workspace
-    )
+    const resolvedAfterProfileEdit = await probe.resolve!(accountHome, '', 'recover')
     expect(resolvedAfterProfileEdit.inputStamp).not.toBe(resolvedAfterExtraEdit.inputStamp)
+  })
+
+  it('does not forward userLaunchArgs into model probes for specs that do not opt in', async () => {
+    const root = tempDir('copilot-probe-no-user-args-')
+    let called = false
+    const probe = createAcpModelCatalogProbe(COPILOT_LAUNCH_SPEC, {
+      resolveEnvironment: async () => ({ HOME: root, PATH: '/usr/bin:/bin' }),
+      resolveCommand: () => '/usr/local/bin/copilot',
+      resolveLaunchArgs: () => {
+        called = true
+        return ['--add-dir', './nonexistent-workspace-dir']
+      },
+      homePath: root,
+      dataDirectory: join(root, 'data')
+    })
+
+    const resolved = await probe.resolve!(
+      { variable: 'COPILOT_HOME', path: join(root, '.copilot') },
+      ''
+    )
+    expect(called).toBe(false)
+    expect(resolved.identity).not.toHaveProperty('userArgs')
   })
 })
 

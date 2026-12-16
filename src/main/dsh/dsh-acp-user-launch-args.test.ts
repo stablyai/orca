@@ -70,6 +70,25 @@ describe('DSH ACP user launch arguments', () => {
       hasExplicitProfile: true,
       patches: ['/a.yml']
     })
+
+    // Preserves quoted trailing/leading whitespace in patch filenames across resolution and parsing.
+    const spaced = resolveDshUserLaunchArgs(
+      ['--patch', '/tmp/overlay.yml ', '--patch= lead.yml'],
+      { HOME: '/Users/floatshell' },
+      undefined,
+      'darwin'
+    )
+    expect(spaced).toEqual([
+      '--patch',
+      '/tmp/overlay.yml ',
+      '--patch',
+      '/Users/floatshell/ lead.yml'
+    ])
+    expect(readDshLaunchArgsSelection(spaced)).toEqual({
+      profile: 'acp',
+      hasExplicitProfile: false,
+      patches: ['/tmp/overlay.yml ', '/Users/floatshell/ lead.yml']
+    })
   })
 
   it('rejects duplicate --profile, desktop/traversal profiles, and missing flag values with round-trippable argument problems', () => {

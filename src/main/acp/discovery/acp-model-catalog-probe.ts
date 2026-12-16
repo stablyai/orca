@@ -77,8 +77,7 @@ export function createAcpModelCatalogProbe(
     accountHome: Parameters<AgentModelCatalogProbe>[0],
     workspace: string,
     lookup: AgentModelCatalogLookup = 'recover',
-    operation?: StructuredAgentResolutionOperation,
-    launchDirectory?: string
+    operation?: StructuredAgentResolutionOperation
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
     // A host install can list differently from Orca's managed one, so the account picks the spec.
@@ -101,7 +100,6 @@ export function createAcpModelCatalogProbe(
       {
         homePath: cwd,
         workspace,
-        launchDirectory,
         resolveLaunchArgs: deps.resolveLaunchArgs,
         operation
       }
@@ -290,11 +288,10 @@ export function createAcpModelCatalogProbe(
     }
   }
   const probe: AgentModelCatalogProbe = (home, options) =>
-    resolve(home, options?.workspacePath ?? '', 'recover', options?.operation, options?.cwd).then(
-      (resolved) =>
-        resolved
-          .run(options?.signal, options?.operation, options?.selectedModels, options?.publish)
-          .catch(signedOutAsUnavailable(agentSpec.dialect, resolved.answerSignIn))
+    resolve(home, options?.workspacePath ?? '', 'recover', options?.operation).then((resolved) =>
+      resolved
+        .run(options?.signal, options?.operation, options?.selectedModels, options?.publish)
+        .catch(signedOutAsUnavailable(agentSpec.dialect, resolved.answerSignIn))
     )
   return Object.assign(probe, {
     resolve: async (...args: Parameters<typeof resolve>) => {
