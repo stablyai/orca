@@ -75,9 +75,9 @@ export class UsageLimitColdCuts {
   }
 
   /** One chat that can't be read (a corrupt journal) is skipped this pass instead of failing it. */
-  async readForSweep(id: string): Promise<HostUsageLimitCut | null | 'unreadable'> {
+  async readForSweep(id: string, cold = false): Promise<HostUsageLimitCut | null | 'unreadable'> {
     try {
-      const cut = await this.readJournal(id)
+      const cut = await this.readJournal(id, cold)
       this.sweepFailures.delete(id)
       return cut
     } catch (error) {

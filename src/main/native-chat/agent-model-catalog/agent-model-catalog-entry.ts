@@ -1,6 +1,7 @@
 import {
   configuredDeclarationModels,
-  mergedAgentModelCatalogModels
+  mergedAgentModelCatalogModels,
+  withoutDefaultModelFlags
 } from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
@@ -37,7 +38,7 @@ export type AgentModelCatalogSuccess = {
   canPersistVerification?: false
   /** True when the CLI fell back to a bundled list after failing to refresh remotely. */
   offlineFallback?: true
-  configured?: { model?: string; effort?: string }
+  configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
   /** Successful model listings can still report that chats cannot start. */
@@ -103,15 +104,14 @@ export function agentModelCatalogResultFromEntry(
   listingNamesConfiguredModel: boolean,
   useConfigured = true
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const namesConfigured =
-    listingNamesConfiguredModel || (useConfigured && entry.configured !== null)
   const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
   return {
     origin: entry.origin,
-    models: models.map((model) => (namesDefault ? { ...model } : { ...model, isDefault: false })),
+    models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
     ...(entry.fastModeSupport ? { fastModeSupport: entry.fastModeSupport } : {}),
     fetchedAt: entry.fetchedAt,
-    listingNamesConfiguredModel: namesDefault && namesConfigured
+    listingNamesConfiguredModel:
+      namesDefault && (listingNamesConfiguredModel || (useConfigured && entry.configured !== null))
   }
 }
 
@@ -144,7 +144,7 @@ export function agentModelCatalogEntry(
       modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
     ).map((model) =>
       modelCatalogOwnership.independentAgentModelCatalog(agent) && discovered?.complete !== true
-        ? { ...model, isDefault: false }
+        ? withoutDefaultModelFlags(model, agent)
         : model
     ),
     ...(fastModeSupport ? { fastModeSupport } : {}),

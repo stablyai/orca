@@ -170,10 +170,18 @@ export function installMainWindowFocusLifecycle(args: {
         )
     }, launchRetryDelayMs ?? 250)
   }
+  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
+  // Re-runs recovery a held-back death skipped, through the same timer, breaker and watchdog.
+  const unsubscribeRecoveryResume = opts?.subscribeRendererRecoveryResume?.(() => {
+    if (!disposed && rendererProcessGone && lastGoneDetails && !mainWindow.isDestroyed()) {
+      scheduleRendererRecovery(lastGoneDetails)
+    }
+  })
   const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()
     rendererProcessGone = true
+    lastGoneDetails = details
     retireBrowserClientPageRenderer(rendererWebContents)
     browserRouteWebContentsRegistry.retireRenderer(rendererWebContentsId)
     resetAllFocus()
@@ -204,6 +212,7 @@ export function installMainWindowFocusLifecycle(args: {
 
   const dispose = (): void => {
     disposed = true
+    unsubscribeRecoveryResume?.()
     recoveryEpoch += 1
     resetAllFocus()
     clearRendererRecoveryTimer()

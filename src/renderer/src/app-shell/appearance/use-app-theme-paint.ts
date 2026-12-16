@@ -3,7 +3,7 @@ import { useShallow } from '@/store/shallow'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../shared/plugins/appearance/plugin-theme-settings'
 import type { PluginThemeRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import { useAppStore } from '../../store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginThemeStore, usePluginThemes } from '../../store/plugins/appearance/plugin-themes'
 import { useDocumentDarkTheme, useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
@@ -26,7 +26,8 @@ import {
 function useTerminalAppTheme(selected: boolean): TerminalAppTheme | null {
   const systemPrefersDark = useSystemPrefersDark()
   // Why only these fields: unrelated settings writes must not re-derive and repaint the theme.
-  const inputs = useAppStore(
+  const inputs = useAppStoreFields(
+    ['settings'],
     useShallow((s) =>
       selected && s.settings
         ? {
@@ -67,11 +68,11 @@ export type AppThemePaintState = {
 /** Paints the document in the selected app theme (a plugin's or Match Terminal's) and its mode.
  *  Every Orca window runs this, so pop-outs follow the main window's theme. */
 export function useAppThemePaint(): AppThemePaintState {
-  const theme = useAppStore((s) => s.settings?.theme)
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme)
   const requestedDark = useSettingsDarkTheme()
   const dark = useDocumentDarkTheme()
-  const selected = useAppStore((s) =>
-    requestedDark ? s.settings?.pluginAppThemeDark : s.settings?.pluginAppThemeLight
+  const selected = useAppStoreKey('settings', (settings) =>
+    requestedDark ? settings?.pluginAppThemeDark : settings?.pluginAppThemeLight
   )
   const pluginThemes = usePluginThemes()
   const matchTerminal = selected === MATCH_TERMINAL_APP_THEME
