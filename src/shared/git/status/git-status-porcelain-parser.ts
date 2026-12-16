@@ -79,7 +79,11 @@ export class StatusPorcelainParser {
     limit: number
   ): boolean {
     const records: StatusPorcelainRecord[] = []
+    const cap = limit === 0 ? Infinity : limit + 1
     for (const record of this.statusRecords) {
+      if (records.length >= cap) {
+        break
+      }
       const files =
         record.type === 'entry' && record.entry.area === 'untracked'
           ? filesByDirectory.get(record.entry.path)
@@ -90,13 +94,13 @@ export class StatusPorcelainParser {
       }
       for (const path of files) {
         records.push({ type: 'entry', entry: { path, status: 'untracked', area: 'untracked' } })
+        if (records.length >= cap) {
+          break
+        }
       }
     }
     // Untracked rows follow every changed row and count one each, so -uall stops at exactly limit + 1.
     const exceeded = limit !== 0 && records.length > limit
-    if (exceeded) {
-      records.length = limit + 1
-    }
     this.statusRecords.length = 0
     this.entries.length = 0
     for (const record of records) {
