@@ -3721,7 +3721,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear 在 Orca 中的用法、设置清单、技能与提示示例",
         "pluginsTitle": "插件",
-        "pluginsDescription": "安装和管理 Orca 插件（Alpha 版）",
+        "pluginsDescription": "安装和管理 Orca 插件",
         "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
         "artifactsTitle": "产物",
         "artifactsDescription": "与团队分享 HTML 和 Markdown 文件，并管理其公开链接",
@@ -4771,6 +4771,8 @@
         "linearModeHasWorktree": "有工作区",
         "linearModeHasWorktreeTooltip": "已关联 Orca 工作区的 Linear 工单",
         "linearEmptyHasWorktree": "还没有关联到 Orca 工作区的 Linear 工单，从 Linear 议题开始工作后会显示在这里",
+        "linearDueDate": "{{date}} 截止",
+        "linearOverdue": "已逾期 · {{date}}",
         "linearOpenAttachedWorkspace": "打开关联到 {{value0}} 的工作区",
         "linearWorktreesColumn": "工作区",
         "jiraSortAscending": "升序",
@@ -14058,7 +14060,6 @@
           "settingsUpdateFailed": "无法保存插件设置",
           "install": "安装插件",
           "title": "插件",
-          "alpha": "Alpha 版",
           "description": "主题、语言、命令等",
           "logsFailed": "无法加载插件日志",
           "rollbackFailed": "无法回滚此插件",
@@ -14163,7 +14164,7 @@
         "plugins": {
           "search": {
             "title": "插件",
-            "description": "安装和管理 Orca 插件（Alpha 版）",
+            "description": "安装和管理 Orca 插件",
             "install": "安装插件",
             "permissions": "插件权限",
             "logs": "插件日志",
@@ -15403,9 +15404,6 @@
           "inUse": "使用中",
           "useName": "使用 {{value0}}",
           "use": "使用"
-        },
-        "PluginsAlphaNotice": {
-          "body": "插件接口可能会变化，细节可能有所不同"
         },
         "PluginStatus": {
           "needsReview": "需要审查",
@@ -21213,6 +21211,7 @@
         "streamConnectionUnreachable": "无法访问远程服务器",
         "streamRestartFailed": "重启远程浏览器串流失败",
         "streamCapabilityUnsupported": "所选运行时不支持远程浏览器串流",
+        "streamBrowserConnectionLost": "与远程浏览器的连接已断开。",
         "streamBrowserUnavailable": "远程浏览器不可用，请检查其在服务器上的设置"
       },
       "native": {
@@ -23221,9 +23220,7 @@
         "copyFailed": "复制失败",
         "copyIdentity": "复制 {{value0}}",
         "detachedCommit": "提交 {{head}}（非分支）",
-        "mainCheckout": "主工作树",
-        "turnWorking": "请等待此聊天回合完成",
-        "worktree": "工作树"
+        "turnWorking": "请等待此聊天回合完成"
       },
       "explicitChatWindows": "此智能体的聊天暂不支持 Windows。请改为在终端中打开",
       "fork": {
@@ -23468,12 +23465,12 @@
       },
       "creationChatNotOpened": "你的工作树已就绪，但聊天未能打开，请重试以打开聊天并带上你的消息",
       "usage": {
-        "description": "显示此聊天所用 Codex 账户的用量",
-        "loading": "正在加载 Codex 用量…",
-        "failed": "无法加载 Codex 用量，请重试",
+        "description": "显示此聊天的账号和用量",
+        "loading": "正在加载 {{provider}} 用量…",
+        "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",
         "apiKeyAuth": "使用 API 密钥时无法查看 Codex 用量，请使用 ChatGPT 账户登录 Codex 以查看用量",
-        "title": "Codex 用量",
+        "title": "{{provider}} 用量",
         "account": "此聊天使用的账户",
         "retry": "重试",
         "resetFailed": "无法重置 Codex 限额，请重试",
@@ -23484,7 +23481,14 @@
           "nothingToReset": "目前没有需要重置的内容",
           "noCredit": "此账户已没有剩余的 Codex 重置额度",
           "alreadyRedeemed": "该重置额度已被使用"
-        }
+        },
+        "noQuota": "无法获取此账号的配额。",
+        "claudeAccount": "Claude 账号",
+        "googleAccount": "已保存的 Google 账号",
+        "customAuth": "API 密钥或自定义端点",
+        "geminiKey": "Gemini API 密钥",
+        "signedOut": "未登录",
+        "unknown": "账号不可用"
       },
       "mcpApp": {
         "closed": "{{server}} 应用已关闭",
@@ -24040,7 +24044,8 @@
         "notHeld": "无法重新发送"
       },
       "needsYou": {
-        "tag": "需要你"
+        "tag": "需要你",
+        "answered": "已回答"
       },
       "botFold": {
         "count": "{{count}} 条更新",
@@ -27692,7 +27697,6 @@
         "google": "谷歌",
         "accounts": "账户"
       },
-      "authMethod": "登录方式",
       "personal": "Google 账户",
       "gcpProject": "Google Cloud 项目",
       "settingsIncomplete": "请选择 Antigravity 账户类型并输入其 Google Cloud 项目和位置",
@@ -27746,8 +27750,6 @@
       "terminalDescription": "使用 agy 自己保存的账户。切换会应用于新的 agy 会话",
       "addAccountHelp": "要添加账户，请在 agy 中运行 /logout 并重新登录，然后在这里点击“保存”",
       "apiKeyGet": "获取 API 密钥",
-      "addAccount": "添加账户",
-      "addAccountInApp": "登录另一个 Google 账户。两个账户都会保存在这里，可随时切换",
       "chatCancelSignIn": "取消登录",
       "chatCopied": "已复制",
       "chatCopySignInLink": "复制登录链接",
@@ -27805,7 +27807,6 @@
       "terminalAccountFallbackDescription": "无法使用 {{selected}}：{{reason}}",
       "errors": {
         "accountsLoadFailed": "无法加载 Antigravity 账户。",
-        "incompleteAuthConfig": "Antigravity 账户设置不完整。请选择账户类型，并为 Gemini Enterprise 输入 Google Cloud 项目和区域。",
         "missingGcpFields": "请输入 Google Cloud 项目和区域。"
       },
       "addAdc": "此主机使用 gcloud。取消设置 AGY_ADC_AUTH 以添加 Google 账户。",
@@ -31939,9 +31940,7 @@
         "skipQuestion": "跳过此问题",
         "answered": "已回答",
         "answeredCount": "已回答 {{count}}/{{total}}",
-        "change": "更改",
-        "gotIt": "知道了",
-        "navigateTip": "导航"
+        "change": "更改"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {

@@ -4,6 +4,10 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { syncParkedTerminalTabWatchers } from '../output-watchers/terminal-parked-tab-watchers'
 import { disposeParkedTerminalWatchersForWorktree } from '../output-watchers/terminal-parked-watcher-registry'
 import {
+  clearPreservedParkedWatcherEviction,
+  consumePreservedParkedWatcherEviction
+} from '../output-watchers/parked-watcher-eviction-preservation'
+import {
   subscribeTerminalParkingInputs,
   terminalParkingInputRevision
 } from '../terminal-parking-input-events'
@@ -26,7 +30,15 @@ export function useParkedTerminalWatcherSynchronization(args: {
 }): void {
   const { worktreeId, terminalTabs, parkedTabIds, parkedEquivalentMountTabIds } = args
   const inputs = useTerminalParkingWorkspaceInputs(worktreeId)
-  useEffect(() => () => disposeParkedTerminalWatchersForWorktree(worktreeId), [worktreeId])
+  useEffect(() => {
+    clearPreservedParkedWatcherEviction(worktreeId)
+    return () => {
+      if (consumePreservedParkedWatcherEviction(worktreeId)) {
+        return
+      }
+      disposeParkedTerminalWatchersForWorktree(worktreeId)
+    }
+  }, [worktreeId])
   // Not useEffectEvent: React 19.2 never refreshes it in memo() components, and our caller is memoized.
   const synchronize = useLatestHandler(() => {
     syncParkedTerminalTabWatchers({

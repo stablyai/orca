@@ -1,5 +1,4 @@
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   isDisplayOnlySentRequest,
   type JournalWriterCommit
@@ -97,24 +96,6 @@ export class StructuredAgentSessionConversations extends Map<
         return
       }
       if (!isDisplayOnlySentRequest(commit)) {
-        const live = this.get(sessionId)
-        if (live?.child) {
-          let turnAt: number | undefined
-          for (const item of commit.publication?.items ?? []) {
-            const turn = readAgentJournalTurn(item.body)
-            if (turn && turn.state !== 'running') {
-              turnAt = Math.max(turnAt ?? 0, turn.completedAt ?? 0)
-            }
-          }
-          if (turnAt !== undefined) {
-            live.lastProviderTurnCommit = {
-              physicalCursor: journal.physicalCursor(),
-              committedAt: Math.max(this.delivery.now(), turnAt),
-              fence: live.child.fence,
-              generation: live.child.generation
-            }
-          }
-        }
         operational = true
         this.publish(sessionId, 'commit', commit)
         session.workChanged?.()

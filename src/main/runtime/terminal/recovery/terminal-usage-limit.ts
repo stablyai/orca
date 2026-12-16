@@ -1,3 +1,4 @@
+import { isFreshTerminalLimit, noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -188,10 +189,8 @@ export class TerminalUsageLimit {
       return UNMOVED
     }
     const agy = adapter.provider === 'antigravity'
-    if (
-      agy &&
-      (!pane.session?.id || (row.providerSession && row.providerSession.id !== pane.session.id))
-    ) {
+    const session = pane.session?.id
+    if (agy && (!session || (row.providerSession && row.providerSession.id !== session))) {
       return UNMOVED
     }
     const mover = this.deps.paneMover()
@@ -202,25 +201,19 @@ export class TerminalUsageLimit {
     const limitMove = mover.noteLimitedPane(adapter.provider, paneKey)
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
-      const after = adapter.after()
-      const stamp = row.stateStartedAt
       const isCurrent = () =>
-        isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, stamp)
-      const isPredictionDenied = limit.cause === 'prediction-denied'
+        isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, row.stateStartedAt)
+      const prediction = limit.cause === 'prediction-denied'
       const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
-      const fresh =
-        Number.isFinite(after) &&
-        turnEndedAt > after &&
-        turnEndedAt <= now &&
-        (isPredictionDenied || resetAt > now)
-      if (
-        !isPredictionDenied &&
-        (!onward || onward.cause === 'quota') &&
-        fresh &&
-        terminal.hostAccount() !== account &&
-        isCurrent()
-      ) {
-        terminal.noteOffHostLimit?.(account, resetAt, now)
+      const fresh = isFreshTerminalLimit(adapter, turnEndedAt, resetAt, now, prediction)
+      limitMove.canMove = () => {
+        const target = terminal.hostAccount()
+        return (
+          isCurrent() &&
+          terminal.paneAccount(pane) === account &&
+          (!agy || !!target) &&
+          adapter.targetHold?.(target, limit.group, this.deps.now()) === undefined
+        )
       }
       const originalCut = onward?.originalCut ?? terminalCut(turnEndedAt, limit)
       let result: AutomaticAccountSwitchResult | undefined
@@ -238,24 +231,19 @@ export class TerminalUsageLimit {
           return UNMOVED
         }
         const switchPromise = runTerminalSwitch({
-          paneKey,
-          pane,
+          ...move,
           row,
-          adapter,
           limit,
           turnEndedAt,
-          account,
           onward: onward ?? undefined,
           onwardAccount: onwardAccount ?? undefined,
           hostLaunchHome: this.deps.hostLaunchHome,
           isCurrent
         })
         // Antigravity serializes per service and evaluates each pane's own quota group.
-        if (agy) {
-          result = await switchPromise
-          break
+        if (!agy) {
+          this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
         }
-        this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
         try {
           result = await switchPromise
         } finally {
@@ -265,18 +253,28 @@ export class TerminalUsageLimit {
         }
         break
       }
-      const reasonOutcome = terminalSwitchReasonOutcome(
-        result,
-        adapter.label,
-        isPredictionDenied || onward?.cause === 'quota'
-      )
-      if (reasonOutcome) {
-        return reasonOutcome
+      const denied = prediction || onward?.cause === 'quota'
+      const reason = terminalSwitchReasonOutcome(result, adapter.label, denied)
+      const recordLimit = () =>
+        fresh &&
+        (!onward || onward.cause === 'quota') &&
+        terminal.hostAccount() !== account &&
+        (isCurrent() || !!limitMove.followupAccepted) &&
+        noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, this.deps.now())
+      const recorded = recordLimit()
+      const idle = mover.whenIdle(adapter.provider).then(() => true)
+      if (!(await withTimeout(idle, WAIT, false)) && !limitMove.followupAccepted) {
+        return UNMOVED
+      }
+      const freshLimit = recorded || recordLimit()
+      if (reason && !freshLimit && !limitMove.followupAccepted) {
+        return reason
       }
       const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
       const ack =
         agy &&
         !!account &&
+        (fresh || !!onward) &&
         (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, !!onward, true) ??
           terminal.hostAccount() !== account)
       if (agy && !ack) {
@@ -286,7 +284,8 @@ export class TerminalUsageLimit {
         ...move,
         limitMove,
         continueAfterLimit: true,
-        acknowledgedSwitch: ack,
+        group: limit.group,
+        acknowledgedSwitch: ack || freshLimit,
         canMove: isCurrent
       })
       maybeRememberTerminalOnward(

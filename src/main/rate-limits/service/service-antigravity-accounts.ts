@@ -263,7 +263,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const nameGeneration = this.displayNames.capture()
     const snapshotGen = this.antigravitySnapshotGeneration
     try {
-      const snapshot = await recorder.readSnapshot(target)
+      const snapshot = await recorder.readSnapshot(target, undefined, 'usage')
       if (!this.ownsTarget(generation, targetKey)) {
         return null
       }
