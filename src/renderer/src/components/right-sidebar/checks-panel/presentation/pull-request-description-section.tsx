@@ -3,6 +3,8 @@ import { ChevronRight, LoaderCircle, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
+import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
+import { documentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -20,6 +22,13 @@ const HOVER_EDIT =
   'can-hover:opacity-0 group-hover/desc:opacity-100 group-focus-within/desc:opacity-100'
 const EDIT_BTN = { type: 'button', variant: 'ghost-muted', size: 'icon-xs' } as const
 const CANCEL_BTN = { type: 'button', variant: 'ghost', size: 'xs' } as const
+
+// Text takes the chat's styles; images and links keep the document renderer's signed URLs and links.
+const DESCRIPTION_MEDIA: CommentMarkdownExtension = {
+  remarkPlugins: [],
+  sanitizeAttributes: {},
+  components: { img: documentCommentMarkdownComponents.img, a: documentCommentMarkdownComponents.a }
+}
 
 export function PullRequestDescriptionSection(props: {
   repo: Repo | null
@@ -107,6 +116,7 @@ export function PullRequestDescriptionSection(props: {
                 bodyImageUrls={props.bodyImageUrls}
                 variant="document"
                 className="text-sm"
+                extension={DESCRIPTION_MEDIA}
               />
             </div>
           ) : (
