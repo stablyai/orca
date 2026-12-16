@@ -31,11 +31,12 @@ export function measureUtf8ByteLength(
   if (text.length >= 128 && stopAfterBytes === undefined && !NON_ASCII.test(text)) {
     return { byteLength: text.length, exceededLimit: false }
   }
+  const limit = Number.isFinite(stopAfterBytes) ? (stopAfterBytes ?? Infinity) : Infinity
   let byteLength = 0
   for (let index = 0; index < text.length; index += 1) {
     const codePoint = readUtf8CodePointAt(text, index)
     byteLength += getUtf8ByteLengthForCodePoint(codePoint)
-    if (Number.isFinite(stopAfterBytes) && byteLength > (stopAfterBytes ?? 0)) {
+    if (byteLength > limit) {
       return { byteLength, exceededLimit: true }
     }
     if (codePoint > 0xffff) {
