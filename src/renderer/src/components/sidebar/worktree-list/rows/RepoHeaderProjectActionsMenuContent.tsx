@@ -38,10 +38,11 @@ import {
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import {
   getAlwaysShownTargets,
-  setProjectAlwaysShown
+  setProjectAlwaysShown,
+  type AlwaysShownTargetState
 } from '../../hidden-projects/set-project-always-shown'
 import { isRepoAlwaysShown } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
@@ -70,6 +71,9 @@ function getWorktreeVisibilityMenuLabel(
       )
 }
 
+const ALWAYS_SHOWN_TARGET_FIELDS = ['repos', 'projects', 'projectHostSetups', 'settings'] as const
+const pickAlwaysShownTargetState = (state: AlwaysShownTargetState) => state
+
 export function RepoHeaderProjectActionsMenuContent({
   repo,
   hostRepos,
@@ -91,8 +95,8 @@ export function RepoHeaderProjectActionsMenuContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const headerRepos = hostRepos ? [...hostRepos.values()] : [repo]
-  const repos = useAppStoreKey('repos')
-  const alwaysShownTargets = getAlwaysShownTargets(repos, headerRepos)
+  const targetState = useAppStoreFields(ALWAYS_SHOWN_TARGET_FIELDS, pickAlwaysShownTargetState)
+  const alwaysShownTargets = getAlwaysShownTargets(targetState, headerRepos)
   const alwaysShown = alwaysShownTargets.some(isRepoAlwaysShown)
   return (
     <DropdownMenuContent

@@ -3,6 +3,14 @@ import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { AppState } from '@/store/types'
+import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import {
+  buildProjectGroupingIndex,
+  getProjectGroupingForRepo
+} from '../../../../../shared/sidebar-list/sections/project-grouping-index'
 import {
   isRepoHiddenFromProjects,
   userManagedRepos
@@ -10,14 +18,27 @@ import {
 
 type AlwaysShownTarget = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
-/** Every listed host copy behind a header: any one keeps an emptied header, so state and writes must span them all. */
+export type AlwaysShownTargetState = Pick<
+  AppState,
+  'repos' | 'projects' | 'projectHostSetups' | 'settings'
+>
+
+/** Every listed host copy filed under the header's project: any one keeps an emptied header, so state and writes span them all. */
 export function getAlwaysShownTargets(
-  repos: readonly Repo[],
+  state: AlwaysShownTargetState,
   headerRepos: readonly Pick<Repo, 'id'>[]
 ): readonly Repo[] {
-  const ids = new Set(headerRepos.map((repo) => repo.id))
+  const projection = getProjectHostSetupProjectionFromState(state)
+  const projectIndex = buildProjectGroupingIndex({
+    projects: projection.projects,
+    projectHostSetups: projection.setups,
+    groupingSettings: getProjectGroupingSettings(state.settings)
+  })
+  const repoMap = getIndexedRepoMap(state.repos)
+  const keyOf = (repoId: string) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
+  const keys = new Set(headerRepos.map((repo) => keyOf(repo.id)))
   return userManagedRepos(
-    repos.filter((repo) => ids.has(repo.id) && !isRepoHiddenFromProjects(repo))
+    state.repos.filter((repo) => keys.has(keyOf(repo.id)) && !isRepoHiddenFromProjects(repo))
   )
 }
 
