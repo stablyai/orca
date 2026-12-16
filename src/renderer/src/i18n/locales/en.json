@@ -8342,6 +8342,20 @@
           "cacheReadColumn": "Cache read",
           "cacheWriteColumn": "Cache write",
           "description": "Share of prompt tokens served from the provider cache. Runs under {{floor}} prompt tokens are left out of the rates and tokens saved; cache read and write count every measured run."
+        },
+        "promptCache": {
+          "botRow": "{{name}} (bot)",
+          "workersRow": "{{agent}} workers",
+          "name": "Name",
+          "first": "First runs",
+          "resumed": "Resumed",
+          "savedColumn": "Tokens saved",
+          "total": "Total",
+          "shortDetail_one": "{{count}} short run: {{rate}} from cache, left out above.",
+          "shortDetail_other": "{{count}} short runs: {{rate}} from cache, left out above."
+        },
+        "PromptCacheItemsTable": {
+          "shortColumn": "Short runs"
         }
       },
       "sparse": {
@@ -21746,26 +21760,6 @@
           "attention": "Needs attention",
           "active": "Active",
           "paused": "Paused"
-        },
-        "promptCache": {
-          "label": "Prompt cache",
-          "title": "Share of prompt tokens served from the provider cache, for first and resumed runs. Runs under {{floor}} prompt tokens are left out of the rates.",
-          "description": "Share of prompt tokens served from the provider cache. Runs under {{floor}} prompt tokens are left out of the rates.",
-          "name": "Name",
-          "first": "First runs",
-          "resumed": "Resumed",
-          "savedColumn": "Tokens saved",
-          "botRow": "{{name}} (bot)",
-          "total": "Total",
-          "shortDetail_one": "{{count}} short run: {{rate}} from cache, left out above.",
-          "shortDetail_other": "{{count}} short runs: {{rate}} from cache, left out above.",
-          "noRuns": "No runs",
-          "firstRate": "First {{rate}}",
-          "resumedRate": "Resumed {{rate}}",
-          "shortOnly": "Short runs only",
-          "unknown": "Unknown",
-          "saved": "{{tokens}} saved",
-          "shortRuns": "{{count}} under {{floor}} left out"
         }
       },
       "agent": {
