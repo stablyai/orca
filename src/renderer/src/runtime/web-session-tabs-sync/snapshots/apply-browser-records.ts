@@ -70,7 +70,6 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
           continue
         }
         revokeBrowserPageLoadingOwner(page)
-        mirrorBrowserAgentPageActive(page.id, false, worktreeId)
         forgetBrowserAgentPage(page.id)
         nextBrowserAudiblePageIds = withAudioFlag(
           state,
@@ -121,9 +120,6 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
     initializationPresentation
   } of mirroredBrowserTabs) {
     if (previousPage) {
-      if (previousPage.id !== page.id) {
-        forgetBrowserAgentPage(previousPage.id)
-      }
       if (preservesLoading) {
         preserveBrowserPageLoadingOwner(previousPage, page)
       } else {
@@ -206,9 +202,8 @@ export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
         page.workspaceId,
         audioMuted
       )
-      // Agents drive it on its host, whose row is the only source of the tab's agent mark.
-      mirrorBrowserAgentPageActive(page.id, agentDriving, worktreeId)
     }
+    mirrorBrowserAgentPageActive(page.id, placement?.kind !== 'client' && agentDriving, worktreeId)
   }
 
   return {

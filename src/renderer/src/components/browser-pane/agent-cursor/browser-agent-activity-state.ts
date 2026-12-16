@@ -4,24 +4,41 @@ import type {
   BrowserAgentCursorEvent,
   BrowserAgentPointerPoint
 } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
+import {
+  clearStagedCursor,
+  forgetStagedBrowserAgentPage,
+  isRetiredActivityId,
+  retireBrowserAgentActivity,
+  stageActivityCursor,
+  takeStagedActivityCursor,
+  type StagedCursorPoint
+} from './browser-agent-cursor-staging'
 
 /** A mounted page draws the cursor and glow; `show` says whether it will report the arrival. */
 type BrowserAgentCursorSink = {
-  show: (event: BrowserAgentCursorEvent) => boolean
-  setActive: (active: boolean) => void
+  show: (event: BrowserAgentCursorEvent, receivedAt?: number) => boolean
+  setActive: (active: boolean, options?: { resetCursor?: boolean }) => void
+  onRevealed?: () => void
 }
 
-const activePageIds = new Set<string>()
-/** The SSH host driving a page through the desktop browser bridge, by its label. */
-const controllerHostByPage = new Map<string, string>()
+type BrowserAgentActivity = {
+  streamed: boolean
+  controllerHostLabel?: string
+  cursor?: StagedCursorPoint
+}
+
+const activeByPage = new Map<string, BrowserAgentActivity>()
 /** Activity no chat claimed: older CLIs, remote hosts and terminal agents. */
 const lastUnclaimedPageIdByWorktree = new Map<string, string>()
 const lastPageIdByChatSession = new Map<string, string>()
-const lastCursorByPage = new Map<string, BrowserAgentCursorEvent>()
 const sinksByPage = new Map<string, BrowserAgentCursorSink>()
 const listeners = new Set<() => void>()
 
 const MAX_TRACKED_LAST_PAGES = 200
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
 
 function setBoundedLastPage(map: Map<string, string>, key: string, browserPageId: string): void {
   map.delete(key)
@@ -54,57 +71,100 @@ export function setBrowserAgentPageActive(
   controllerHostLabel?: string,
   agentSessionId?: string
 ): void {
-  if (active) {
-    activePageIds.add(browserPageId)
-    if (controllerHostLabel) {
-      controllerHostByPage.set(browserPageId, controllerHostLabel)
-    } else {
-      controllerHostByPage.delete(browserPageId)
-    }
+  const previous = activeByPage.get(browserPageId)
+  if (!active && previous?.streamed) {
+    return
+  }
+  updateBrowserAgentPage(
+    browserPageId,
+    active ? { streamed: false, controllerHostLabel } : null,
+    worktreeId,
+    agentSessionId
+  )
+}
+
+/** A paired host's row can clear its own mark, never a local command's. */
+export function mirrorBrowserAgentPageActive(
+  browserPageId: string,
+  active: boolean,
+  worktreeId: string
+): void {
+  const previous = activeByPage.get(browserPageId)
+  if (!active) {
+    clearStagedCursor(browserPageId)
+  }
+  if (previous?.streamed === false || Boolean(previous) === active) {
+    return
+  }
+  updateBrowserAgentPage(browserPageId, active ? { streamed: true } : null, worktreeId)
+}
+
+function updateBrowserAgentPage(
+  browserPageId: string,
+  activity: BrowserAgentActivity | null,
+  worktreeId: string | null,
+  agentSessionId?: string
+): void {
+  const previous = activeByPage.get(browserPageId)
+  const starting = activity !== null && previous?.streamed !== activity.streamed
+  if (previous && (!activity || starting)) {
+    retireBrowserAgentActivity(browserPageId, previous.cursor?.event.activityId)
+  }
+  const pending =
+    starting && activity.streamed ? takeStagedActivityCursor(browserPageId, nowMs()) : undefined
+  if (activity) {
+    activity.cursor = starting ? pending : previous?.cursor
+    activeByPage.set(browserPageId, activity)
     if (agentSessionId) {
       setBoundedLastPage(lastPageIdByChatSession, agentSessionId, browserPageId)
     } else if (worktreeId) {
       setBoundedLastPage(lastUnclaimedPageIdByWorktree, worktreeId, browserPageId)
     }
   } else {
-    activePageIds.delete(browserPageId)
-    controllerHostByPage.delete(browserPageId)
-    lastCursorByPage.delete(browserPageId)
+    activeByPage.delete(browserPageId)
   }
-  sinksByPage.get(browserPageId)?.setActive(active)
+  const sink = sinksByPage.get(browserPageId)
+  sink?.setActive(Boolean(activity), { resetCursor: starting })
+  if (pending) {
+    sink?.show(pending.event, pending.at)
+  }
   notify()
 }
 
-/** Applies a paired host's agent mark for a page it runs; unchanged marks notify nobody. */
-export function mirrorBrowserAgentPageActive(
-  browserPageId: string,
-  active: boolean,
-  worktreeId: string
-): void {
-  if (activePageIds.has(browserPageId) !== active) {
-    setBrowserAgentPageActive(browserPageId, active, worktreeId)
-  }
-}
-
-/** Shows a streamed page's agent pointer; its host never waits on this viewer, so no arrival is reported. */
+/** Streamed points may arrive ahead of the host's activity snapshot. */
 export function createStreamedBrowserAgentCursor(
   getBrowserPageId: () => string
 ): (point: BrowserAgentPointerPoint) => void {
   let sequence = 0
   return (point) => {
-    showBrowserAgentCursor({
+    const event = {
       ...point,
       browserPageId: getBrowserPageId(),
       sequence: ++sequence,
       awaitsArrival: false
-    })
+    }
+    const active = activeByPage.get(event.browserPageId)
+    if (!active) {
+      stageActivityCursor(event, nowMs())
+    } else if (active.streamed) {
+      deliverCursor(active, event)
+    }
   }
 }
 
 /** Answers whether a mounted, visible page took the cursor; false means nobody will see it. */
 export function showBrowserAgentCursor(event: BrowserAgentCursorEvent): boolean {
-  lastCursorByPage.set(event.browserPageId, event)
-  return sinksByPage.get(event.browserPageId)?.show(event) ?? false
+  const active = activeByPage.get(event.browserPageId)
+  return active && !active.streamed ? deliverCursor(active, event) : false
+}
+
+function deliverCursor(active: BrowserAgentActivity, event: BrowserAgentCursorEvent): boolean {
+  if (event.activityId && isRetiredActivityId(event.browserPageId, event.activityId)) {
+    return false
+  }
+  const at = nowMs()
+  active.cursor = { event, at }
+  return sinksByPage.get(event.browserPageId)?.show(event, at) ?? false
 }
 
 /** Registers the page's agent layer, lit if an agent drives the page, cursor where it last acted. */
@@ -113,11 +173,10 @@ export function attachBrowserAgentCursorSink(
   sink: BrowserAgentCursorSink
 ): () => void {
   sinksByPage.set(browserPageId, sink)
-  const active = activePageIds.has(browserPageId)
-  sink.setActive(active)
-  const last = lastCursorByPage.get(browserPageId)
-  if (last && active) {
-    sink.show({ ...last, press: false, awaitsArrival: false })
+  const active = activeByPage.get(browserPageId)
+  sink.setActive(Boolean(active))
+  if (active?.cursor) {
+    sink.show({ ...active.cursor.event, press: false, awaitsArrival: false }, active.cursor.at)
   }
   return () => {
     if (sinksByPage.get(browserPageId) === sink) {
@@ -126,10 +185,15 @@ export function attachBrowserAgentCursorSink(
   }
 }
 
+/** Notifies a mounted cursor sink when its page or pane reveals at unchanged dimensions (e.g. opacity 0 -> 1). */
+export function notifyBrowserAgentPageRevealed(browserPageId: string): void {
+  sinksByPage.get(browserPageId)?.onRevealed?.()
+}
+
 export function useBrowserAgentDrivesAnyPage(
   browserPageIds: readonly (string | null | undefined)[]
 ): boolean {
-  const drives = (): boolean => browserPageIds.some((id) => id != null && activePageIds.has(id))
+  const drives = (): boolean => browserPageIds.some((id) => id != null && activeByPage.has(id))
   return useSyncExternalStore(subscribe, drives, drives)
 }
 
@@ -139,7 +203,7 @@ export function useBrowserAgentControllerHost(
 ): string | null {
   const read = (): string | null => {
     for (const id of browserPageIds) {
-      const host = id != null && activePageIds.has(id) ? controllerHostByPage.get(id) : undefined
+      const host = id != null && activeByPage.get(id)?.controllerHostLabel
       if (host) {
         return host
       }
@@ -164,9 +228,11 @@ export function useLastBrowserAgentPageId(
 
 /** Drop cached activity state referencing a closed browser page. */
 export function forgetBrowserAgentPage(browserPageId: string): void {
-  let changed = activePageIds.delete(browserPageId)
-  changed = controllerHostByPage.delete(browserPageId) || changed
-  lastCursorByPage.delete(browserPageId)
+  let changed = activeByPage.delete(browserPageId)
+  if (changed) {
+    sinksByPage.get(browserPageId)?.setActive(false)
+  }
+  forgetStagedBrowserAgentPage(browserPageId)
   for (const [sessionId, pageId] of lastPageIdByChatSession) {
     if (pageId === browserPageId) {
       lastPageIdByChatSession.delete(sessionId)

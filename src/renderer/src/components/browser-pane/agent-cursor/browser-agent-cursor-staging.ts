@@ -1,0 +1,85 @@
+import type { BrowserAgentCursorEvent } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
+
+export const PENDING_CURSOR_MAX_AGE_MS = 1200
+const MAX_TRACKED_PAGES = 200
+const MAX_RETIRED_ACTIVITIES_PER_PAGE = 8
+
+export type StagedCursorPoint = {
+  event: BrowserAgentCursorEvent
+  at: number
+}
+
+type CursorStaging = {
+  pending?: StagedCursorPoint
+  hasStopped: boolean
+  retired: Set<string>
+}
+
+const stagingByPage = new Map<string, CursorStaging>()
+
+function writableStaging(pageId: string): CursorStaging {
+  const staging = stagingByPage.get(pageId) ?? { hasStopped: false, retired: new Set<string>() }
+  stagingByPage.delete(pageId)
+  stagingByPage.set(pageId, staging)
+  if (stagingByPage.size > MAX_TRACKED_PAGES) {
+    const oldest = stagingByPage.keys().next().value
+    if (oldest !== undefined) {
+      stagingByPage.delete(oldest)
+    }
+  }
+  return staging
+}
+
+export function isRetiredActivityId(pageId: string, activityId: string): boolean {
+  return stagingByPage.get(pageId)?.retired.has(activityId) === true
+}
+
+export function retireBrowserAgentActivity(pageId: string, activityId: string | undefined): void {
+  const staging = writableStaging(pageId)
+  staging.pending = undefined
+  staging.hasStopped = true
+  if (activityId === undefined) {
+    return
+  }
+  const { retired } = staging
+  retired.add(activityId)
+  if (retired.size > MAX_RETIRED_ACTIVITIES_PER_PAGE) {
+    const oldest = retired.values().next().value
+    if (oldest !== undefined) {
+      retired.delete(oldest)
+    }
+  }
+}
+
+export function stageActivityCursor(event: BrowserAgentCursorEvent, at: number): void {
+  const staging = writableStaging(event.browserPageId)
+  if (event.activityId && staging.retired.has(event.activityId)) {
+    return
+  }
+  // After a stop, an untagged press may still belong to the previous command.
+  const point =
+    staging.hasStopped && !event.activityId && event.press ? { ...event, press: false } : event
+  staging.pending = { event: point, at }
+}
+
+export function takeStagedActivityCursor(
+  pageId: string,
+  now: number
+): StagedCursorPoint | undefined {
+  const entry = stagingByPage.get(pageId)?.pending
+  clearStagedCursor(pageId)
+  return entry && now - entry.at <= PENDING_CURSOR_MAX_AGE_MS ? entry : undefined
+}
+
+export function clearStagedCursor(pageId: string): void {
+  const staging = stagingByPage.get(pageId)
+  if (staging?.hasStopped) {
+    staging.pending = undefined
+  } else {
+    stagingByPage.delete(pageId)
+  }
+}
+
+export function forgetStagedBrowserAgentPage(pageId: string): void {
+  stagingByPage.delete(pageId)
+}
