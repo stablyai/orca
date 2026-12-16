@@ -44,6 +44,16 @@ import {
 
 overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
 
+class InspectableBridge extends AgentBrowserBridge {
+  interceptState(browserPageId: string): { active?: string[]; pending?: string[] } {
+    const sessionName = `orca-tab-${browserPageId}`
+    return {
+      active: this.sessions.get(sessionName)?.activeInterceptPatterns,
+      pending: this.pendingInterceptRestore.get(sessionName)
+    }
+  }
+}
+
 // Reply shapes recorded from agent-browser 0.45.0 `network route|unroute|requests --json`.
 function replyFor(command: string[]): unknown {
   if (command[1] === 'route') {
@@ -78,8 +88,9 @@ const PATTERN_CASES: [string[] | undefined, string[]][] = [
 ]
 
 describe('AgentBrowserBridge request interception', () => {
-  let bridge: AgentBrowserBridge
+  let bridge: InspectableBridge
   let commands: string[][]
+  let failingRoute: string | undefined
 
   beforeEach(() => {
     resetAgentBrowserBridgeMocks({
@@ -90,11 +101,20 @@ describe('AgentBrowserBridge request interception', () => {
       cdpWsProxyInstances: CdpWsProxyMock.instances
     })
     commands = []
+    failingRoute = undefined
     answerAgentBrowserCommands(execFileMock, stdinWrites, (command, reply) => {
       commands.push(command)
+      if (command[1] === 'route' && command[2] === failingRoute) {
+        // A batch exits 1 and reports the failed step on stdout.
+        reply(
+          Object.assign(new Error('Command failed'), { code: 1 }),
+          JSON.stringify([{ success: false, error: `Invalid route ${failingRoute}` }])
+        )
+        return
+      }
       reply(null, JSON.stringify([{ success: true, result: replyFor(command) }]))
     })
-    bridge = new AgentBrowserBridge(mockBrowserManager())
+    bridge = new InspectableBridge(mockBrowserManager())
     bridge.setActiveTab(100)
   })
 
@@ -113,6 +133,29 @@ describe('AgentBrowserBridge request interception', () => {
     await bridge.onProcessSwap('tab-1', 100)
     await bridge.interceptList(undefined, 'tab-1')
     expect(routes()).toEqual(routed)
+  })
+
+  it('keeps the routes that succeeded when a later glob fails', async () => {
+    failingRoute = '**/b/*'
+    await expect(bridge.interceptEnable(['**/a/*', '**/b/*'], undefined, 'tab-1')).rejects.toThrow(
+      'Invalid route **/b/*'
+    )
+    expect(bridge.interceptState('tab-1').active).toEqual(['**/a/*'])
+    failingRoute = undefined
+    commands = []
+    await bridge.onProcessSwap('tab-1', 100)
+    await bridge.interceptList(undefined, 'tab-1')
+    expect(routes()).toEqual(['**/a/*'])
+  })
+
+  it('tracks restored routes and keeps the rest pending when a restore fails', async () => {
+    await bridge.interceptEnable(['**/a/*', '**/b/*'], undefined, 'tab-1')
+    await bridge.onProcessSwap('tab-1', 100)
+    failingRoute = '**/b/*'
+    commands = []
+    await expect(bridge.interceptList(undefined, 'tab-1')).resolves.toHaveProperty('requests')
+    expect(routes()).toEqual(['**/a/*', '**/b/*'])
+    expect(bridge.interceptState('tab-1')).toEqual({ active: ['**/a/*'], pending: ['**/b/*'] })
   })
 
   it('clears every route on disable', async () => {

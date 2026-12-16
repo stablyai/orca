@@ -146,14 +146,20 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   ): Promise<BrowserInterceptEnableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const urlPatterns = patterns?.length ? patterns : ['**/*']
-      // Why: agent-browser keeps one route per call and replies only { routed: <glob> }.
-      for (const urlPattern of urlPatterns) {
-        await this.execAgentBrowser(sessionName, ['network', 'route', urlPattern])
-      }
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = urlPatterns
+      const routed: string[] = []
+      try {
+        // Why: agent-browser keeps one route per call and replies only { routed: <glob> }.
+        for (const urlPattern of urlPatterns) {
+          await this.execAgentBrowser(sessionName, ['network', 'route', urlPattern])
+          routed.push(urlPattern)
+        }
+      } finally {
+        // Why: a later glob's failure leaves earlier routes live, so swaps must still restore them.
+        const session = this.sessions.get(sessionName)
+        if (session && routed.length > 0) {
+          this.pendingInterceptRestore.delete(sessionName)
+          session.activeInterceptPatterns = routed
+        }
       }
       return { enabled: true, patterns: urlPatterns }
     })

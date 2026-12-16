@@ -148,6 +148,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         : this.pendingInterceptRestore.get(sessionName)
       if (pendingPatterns && pendingPatterns.length > 0) {
         this.pendingInterceptRestore.delete(sessionName)
+        const restored: string[] = []
         try {
           for (const urlPattern of pendingPatterns) {
             await this.runAgentBrowserCommand(sessionName, session, [
@@ -155,11 +156,13 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
               'route',
               urlPattern
             ])
+            restored.push(urlPattern)
           }
-          session.activeInterceptPatterns = pendingPatterns
         } catch {
           // Route restoration must not fail an otherwise successful command.
+          this.pendingInterceptRestore.set(sessionName, pendingPatterns.slice(restored.length))
         }
+        session.activeInterceptPatterns = restored
       }
     }
 
