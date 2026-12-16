@@ -86,7 +86,7 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   ],
   [
     'claude_relocated_cwd_rows_version',
-    `rows.path GLOB '*.jsonl' AND instr(rows.session, '"agent":"claude"') > 0
+    `lower(substr(rows.path, -6)) = '.jsonl' AND instr(rows.session, '"agent":"claude"') > 0
       AND claude_cwd_mismatch(rows.path, CASE WHEN json_valid(rows.session) THEN json_extract(rows.session, '$.cwd') END)`
   ]
 ]
