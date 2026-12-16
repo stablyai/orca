@@ -103,31 +103,42 @@ describe('SessionShellReadyBarrier typeahead clear invariants', () => {
   })
 })
 
-it('answers pwsh cursor queries once until the last startup line hands control back to the viewer', () => {
-  const { subprocess, writes, output } = recordingShell('/opt/pwsh')
-  const session = new Session({
-    sessionId: 'pwsh',
-    cols: 80,
-    rows: 24,
-    subprocess,
-    shellReadySupported: true
-  })
-  let display = ''
-  session.attachClient({
-    onData: (data) => {
-      display += data
-    },
-    onExit: () => {}
-  })
-  try {
-    session.writeStartupCommand('first\rsecond\r')
-    output('profile\r\nPS> \x1b[0')
-    output('6n\x1b]777;orca-shell-ready\x07')
-    output('\x1b[6n\x1b]133;C\x07\r\nPS> \x9b6n\x1b]133;')
-    output('C\x07app\x1b[6n')
-    expect(writes).toEqual(['\x1b[2;5R', 'first\rsecond\r', '\x1b[2;5R', '\x1b[3;5R'])
-    expect(display).toBe('profile\r\nPS> \x1b]133;C\x07\r\nPS> \x1b]133;C\x07app\x1b[6n')
-  } finally {
-    session.dispose()
+it.each([false, true])(
+  'holds pwsh cursor replies through the last startup line (prompt first: %s)',
+  (promptFirst) => {
+    const { subprocess, writes, output } = recordingShell('/opt/pwsh')
+    const session = new Session({
+      sessionId: 'pwsh',
+      cols: 80,
+      rows: 24,
+      subprocess,
+      shellReadySupported: true
+    })
+    let display = ''
+    session.attachClient({
+      onData: (data) => {
+        display += data
+      },
+      onExit: () => {}
+    })
+    try {
+      const command = 'first\rsecond\r'
+      if (!promptFirst) {
+        session.writeStartupCommand(command)
+      }
+      output('profile\r\nPS> \x1b[0')
+      output('6n\x1b]777;orca-shell-ready\x07')
+      if (promptFirst) {
+        session.writeStartupCommand(command)
+      }
+      output('\x1b[6n\x1b]133;C\x07\r\nPS> \x9b6n\x1b]133;')
+      expect(session.shellStartupPending).toBe(true)
+      output('C\x07app\x1b[6n')
+      expect(session.shellStartupPending).toBe(false)
+      expect(writes).toEqual(['\x1b[2;5R', 'first\rsecond\r', '\x1b[2;5R', '\x1b[3;5R'])
+      expect(display).toBe('profile\r\nPS> \x1b]133;C\x07\r\nPS> \x1b]133;C\x07app\x1b[6n')
+    } finally {
+      session.dispose()
+    }
   }
-})
+)

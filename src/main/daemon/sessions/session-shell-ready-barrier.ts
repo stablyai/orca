@@ -62,8 +62,7 @@ export class SessionShellReadyBarrier {
   private scanState: ShellStartupOutputScanState | null = null
   private readyTimer: ReturnType<typeof setTimeout> | null = null
   private releaseDeviceAttributesResponder: (() => void) | null = null
-  private readonly pwsh: boolean
-  private powerShellInputEnd: ((data: string) => number) | null = null
+  private powerShellInput: ReturnType<typeof trackPowerShellStartupInput> | null = null
   private preReadyStdinQueue: string[] = []
   private typedAhead = false
   private readonly postReadyFlushGate: PostReadyFlushGate
@@ -73,19 +72,21 @@ export class SessionShellReadyBarrier {
   constructor(deps: SessionShellReadyBarrierDeps) {
     const { responderTerminal, ...retainedDeps } = deps
     this.deps = retainedDeps
-    this.pwsh =
-      deps.shellReadySupported && basename(deps.subprocess.shellPath ?? '').toLowerCase() === 'pwsh'
     if (deps.shellReadySupported && responderTerminal) {
+      const pwsh = basename(deps.subprocess.shellPath ?? '').toLowerCase() === 'pwsh'
+      if (pwsh) {
+        this.powerShellInput = trackPowerShellStartupInput()
+      }
       this._state = 'pending'
       this.scanState = createShellStartupOutputScanState()
       // pwsh queries the cursor before the first prompt, then PSReadLine queries again before accepting input.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
         parser: responderTerminal.parser,
-        cursor: this.pwsh ? responderTerminal.buffer : undefined,
+        cursor: pwsh ? responderTerminal.buffer : undefined,
         response: STARTUP_DA1_RESPONSE,
         reply: (data) => this.deps.subprocess.write(data)
       })
-      deps.installDeviceAttributesFilter(this.pwsh)
+      deps.installDeviceAttributesFilter(pwsh)
       this.readyTimer = setTimeout(() => {
         this.onShellReadyTimeout()
       }, deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS)
@@ -103,6 +104,11 @@ export class SessionShellReadyBarrier {
     return this._state
   }
 
+  /** The emulator must retain ownership of startup replies through PSReadLine input. */
+  get startupPending(): boolean {
+    return this._state === 'pending' || this.powerShellInput !== null
+  }
+
   /** Keep startup commands queued through the post-marker flush window. */
   get isGatingWrites(): boolean {
     return this._state === 'pending' || this.postReadyFlushGate.isPending
@@ -115,6 +121,8 @@ export class SessionShellReadyBarrier {
 
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
   tryEnqueue(data: string): boolean {
+    // The prompt can replay before TerminalHost submits the command.
+    this.powerShellInput?.submit(data)
     if (!this.isGatingWrites) {
       return false
     }
@@ -135,7 +143,7 @@ export class SessionShellReadyBarrier {
     if (this._state === 'pending' && this.scanState) {
       const scanned = scanShellStartupOutput(this.scanState, data)
       data = scanned.output
-      if (scanned.ready && this.pwsh) {
+      if (scanned.ready && this.powerShellInput) {
         // Answer a cursor query buffered with the prompt before writing the command.
         this.deps.acceptStartupIngress(data)
         this.transitionToReady(scanned.postMarkerBytesObserved)
@@ -147,7 +155,7 @@ export class SessionShellReadyBarrier {
       }
     } else {
       this.postReadyFlushGate.notifyData()
-      const end = this.powerShellInputEnd?.(data) ?? -1
+      const end = this.powerShellInput?.scan(data) ?? -1
       if (end >= 0) {
         // Return query handling before forwarding the command's own output, even in the same chunk.
         this.deps.acceptStartupIngress(data.slice(0, end))
@@ -174,8 +182,8 @@ export class SessionShellReadyBarrier {
 
   /** Release startup query handling on every completion path. */
   releaseDeviceAttributes(): void {
-    if (this.powerShellInputEnd) {
-      this.powerShellInputEnd = null
+    if (this.powerShellInput) {
+      this.powerShellInput = null
       this.clearReadyTimer()
     }
     this.releaseDeviceAttributesResponder?.()
@@ -206,7 +214,7 @@ export class SessionShellReadyBarrier {
   }
 
   unfreezeAfterAbortedHandover(): void {
-    if ((this._state === 'pending' || this.powerShellInputEnd) && !this.readyTimer) {
+    if (this.startupPending && !this.readyTimer) {
       const timeoutMs = this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
       this.readyTimer = setTimeout(() => this.onShellReadyTimeout(), timeoutMs)
     } else if (this._state === 'ready' && this.preReadyStdinQueue.length > 0) {
@@ -229,7 +237,7 @@ export class SessionShellReadyBarrier {
   dispose(): void {
     this.clearReadyTimer()
     this.scanState = null
-    this.powerShellInputEnd = null
+    this.powerShellInput = null
     this.releaseDeviceAttributesResponder?.()
     this.releaseDeviceAttributesResponder = null
     this.clearPendingWrites()
@@ -238,10 +246,8 @@ export class SessionShellReadyBarrier {
   private transitionToReady(postMarkerBytesObserved = false): void {
     this._state = 'ready'
     this.scanState = null
-    if (this.pwsh) {
-      // Keep the existing timeout as an upper bound if a custom reader never emits command markers.
-      this.powerShellInputEnd = powerShellStartupInputEnd(this.preReadyStdinQueue)
-    } else {
+    // Bound the reply window even if a custom reader never emits a command marker.
+    if (!this.powerShellInput) {
       this.clearReadyTimer()
     }
     if (this.preReadyStdinQueue.length === 0) {
@@ -266,10 +272,8 @@ export class SessionShellReadyBarrier {
 
   private onShellReadyTimeout(): void {
     this.readyTimer = null
-    if (this.powerShellInputEnd) {
-      this.releaseDeviceAttributes()
-    }
     if (this._state !== 'pending') {
+      this.releaseDeviceAttributes()
       return
     }
     this.reportReadiness('shell-ready-timeout', {
@@ -297,12 +301,9 @@ export class SessionShellReadyBarrier {
 }
 
 // PSReadLine submits each CR separately and queries the cursor again between startup lines.
-function powerShellStartupInputEnd(queue: readonly string[]): (data: string) => number {
-  const lines = Math.max(
-    1,
-    queue.reduce((sum, data) => sum + (data.match(/\r/g)?.length ?? 0), 0)
-  )
-  let started = 0,
+function trackPowerShellStartupInput() {
+  let lines = 0,
+    started = 0,
     finished = 0,
     boundary = -1
   const scanner = createOsc133CommandFinishedScanner(
@@ -315,8 +316,16 @@ function powerShellStartupInputEnd(queue: readonly string[]): (data: string) => 
       }
     }
   )
-  return (data) => {
-    const lastFinish = scanner.scan(data)
-    return boundary >= 0 ? boundary : finished >= lines ? lastFinish : -1
+  return {
+    submit(data: string) {
+      lines += Math.max(1, data.match(/\r/g)?.length ?? 0)
+    },
+    scan(data: string): number {
+      if (!lines) {
+        return -1
+      }
+      const lastFinish = scanner.scan(data)
+      return boundary >= 0 ? boundary : finished >= lines ? lastFinish : -1
+    }
   }
 }

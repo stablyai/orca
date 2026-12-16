@@ -82,7 +82,7 @@ export async function exportTerminalHostHandover(
     return { ok: false, reason: 'detached_rust_host_inactive' }
   }
   for (const session of liveSessions) {
-    if (session.isTerminating || session.shellState === 'pending') {
+    if (session.isTerminating || session.shellStartupPending) {
       return { ok: false, reason: 'session_transitioning' }
     }
     if (!session.hasRustPtyBacking) {
