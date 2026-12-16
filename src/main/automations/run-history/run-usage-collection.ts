@@ -8,6 +8,11 @@ import { agentSessionProviderHandleChainHead } from '../../../shared/agent-sessi
 import type { Store } from '../../persistence/loading-store/store'
 import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  agentUsageProvider,
+  collectAgentWindowUsage,
+  unavailableAgentUsage
+} from '../../usage/agent-window/agent-window-usage'
 import type { AutomationRunWriter } from './run-writer'
 
 /**
@@ -32,36 +37,6 @@ function resolveRunUsageSource(
   }
 }
 
-function createUnavailableAutomationUsage(
-  collectedAt: number,
-  provider: AutomationRunUsage['provider'],
-  unavailableReason: AutomationRunUsage['unavailableReason'],
-  unavailableMessage: string
-): AutomationRunUsage {
-  return {
-    status: 'unavailable',
-    provider,
-    model: null,
-    inputTokens: null,
-    outputTokens: null,
-    cacheReadTokens: null,
-    cacheWriteTokens: null,
-    reasoningOutputTokens: null,
-    totalTokens: null,
-    estimatedCostUsd: null,
-    estimatedCostSource: null,
-    providerSessionId: null,
-    attribution: null,
-    collectedAt,
-    unavailableReason,
-    unavailableMessage
-  }
-}
-
-function getAutomationUsageProvider(agent: string | undefined): AutomationRunUsage['provider'] {
-  return agent === 'codex' || agent === 'claude' ? agent : null
-}
-
 export async function collectAutomationRunUsage({
   automation,
   run,
@@ -74,62 +49,34 @@ export async function collectAutomationRunUsage({
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRunUsage> {
   const collectedAt = Date.now()
-  const unavailable = (
-    provider: AutomationRunUsage['provider'],
-    unavailableReason: AutomationRunUsage['unavailableReason'],
-    unavailableMessage: string
-  ): AutomationRunUsage =>
-    createUnavailableAutomationUsage(collectedAt, provider, unavailableReason, unavailableMessage)
-
   if (!automation || run.status !== 'completed') {
-    return unavailable(
-      getAutomationUsageProvider(automation?.agentId),
+    return unavailableAgentUsage(
+      collectedAt,
+      agentUsageProvider(automation?.agentId),
       'run_not_finished',
       'Usage is only collected for completed automation runs.'
     )
   }
   const { agent, providerSessionId } = resolveRunUsageSource(run, automation)
-  const provider = getAutomationUsageProvider(agent)
   if (automation.executionTargetType === 'ssh') {
-    return unavailable(
-      provider,
+    return unavailableAgentUsage(
+      collectedAt,
+      agentUsageProvider(agent),
       'remote_usage_unavailable',
       'Remote automation usage is not available from local usage logs.'
     )
   }
-  if (provider === 'claude') {
-    if (!claudeUsage) {
-      return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
-    }
-    return claudeUsage
-      .getAutomationRunUsage({
-        worktreeId: run.workspaceId,
-        terminalSessionId: run.terminalSessionId,
-        providerSessionId,
-        startedAt: run.startedAt,
-        completedAt: collectedAt
-      })
-      .catch(() =>
-        unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
-      )
-  }
-  if (provider === 'codex') {
-    if (!codexUsage) {
-      return unavailable('codex', 'scan_failed', 'Codex usage store is unavailable.')
-    }
-    return codexUsage
-      .getAutomationRunUsage({
-        worktreeId: run.workspaceId,
-        terminalSessionId: run.terminalSessionId,
-        providerSessionId,
-        startedAt: run.startedAt,
-        completedAt: collectedAt
-      })
-      .catch(() =>
-        unavailable('codex', 'scan_failed', 'Codex usage was unavailable when this run finished.')
-      )
-  }
-  return unavailable(null, 'provider_unsupported', 'This agent does not report usage to Orca yet.')
+  return collectAgentWindowUsage(
+    agent,
+    {
+      worktreeId: run.workspaceId,
+      terminalSessionId: run.terminalSessionId,
+      providerSessionId,
+      startedAt: run.startedAt,
+      completedAt: collectedAt
+    },
+    { claudeUsage, codexUsage }
+  )
 }
 
 export async function writeAutomationRunUsage(input: {

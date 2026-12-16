@@ -19,6 +19,10 @@ import type {
   PrintedRows
 } from '../../../../bots/bot-items-linked-worker-print-reads'
 import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
+import type {
+  WorkerDispatchAwaitingUsage,
+  WorkerDispatchUsage
+} from '../../workers/usage/worker-dispatch-usage'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -68,6 +72,14 @@ export type OrchestrationReads = {
   linkedWorkerPrints: {
     args: { kept: readonly PrintedRows[] }
     value: Map<string, LinkedWorkerPrintEntry>
+  }
+  workerDispatchesAwaitingUsage: {
+    args: { now: number; limit: number }
+    value: WorkerDispatchAwaitingUsage[]
+  }
+  workerDispatchUsage: {
+    args: { now: number }
+    value: WorkerDispatchUsage[]
   }
   linkedWorkerReportsAndReasons: {
     args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }
