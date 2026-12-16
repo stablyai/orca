@@ -313,6 +313,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           ? t('components.agentChildRow.ended', 'Ended')
           : undefined
   const canStop = !turn.revoked && !rejection && (working || waiting)
+  const memberName = { value0: turn.botName }
   const noReplyKind =
     (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
@@ -362,9 +363,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
-                        value0: turn.botName
-                      })}
+                      className="pointer-coarse:size-11 @max-[13em]/turn:pointer-coarse:size-8"
+                      aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', memberName)}
                       onClick={() => onStop(turn.botId)}
                     >
                       <Square className="size-3" />
@@ -374,9 +374,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
-                        value0: turn.botName
-                      })}
+                      className="pointer-coarse:size-11 @max-[13em]/turn:pointer-coarse:size-8"
+                      aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', memberName)}
                       onClick={() => onReply(turn.botId)}
                     >
                       <Reply className="size-3.5" />

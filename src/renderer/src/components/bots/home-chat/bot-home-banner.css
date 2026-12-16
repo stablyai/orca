@@ -12,14 +12,19 @@
   min-width: var(--pane-card-header-height);
 }
 
+/* Reserve the Jump slot even at the bottom so the name stays still while scrolling. */
+.pane-title-bar[data-bot-chat]:has(> [data-bot-home-banner]) {
+  display: grid;
+  grid-template-columns: minmax(calc(var(--spacing) * 9), 1fr) auto minmax(max-content, 1fr);
+  column-gap: 6px;
+}
+
 [data-bot-home-banner] {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  display: none;
+  grid-column: 2;
+  display: flex;
+  min-width: 0;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 10rem);
   height: 32px;
   padding: 0 12px 0 4px;
   border: 0;
@@ -28,10 +33,15 @@
   color: var(--popover-foreground);
   box-shadow: var(--bot-home-banner-shadow);
   font-family: var(--font-sans);
-  font-size: var(--text-sm);
+  font-size: min(var(--text-sm), var(--chat-ui-size));
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.2;
   pointer-events: auto;
+}
+
+[data-bot-home-banner] > [aria-hidden] {
+  max-height: 24px;
+  max-width: 24px;
 }
 
 button[data-bot-home-banner] {
@@ -56,9 +66,13 @@ button[data-bot-home-banner] {
   max-width: 50%;
 }
 
-@container bot-chat-header (width > 260px) {
+@container bot-chat-header (width < 200px) {
   [data-bot-home-banner] {
-    display: flex;
+    display: none;
+  }
+
+  [data-bot-home-banner] + .pane-title-actions {
+    grid-column: 1 / -1;
   }
 }
 
@@ -72,6 +86,34 @@ button[data-bot-home-banner] {
 
 .pane-title-bar [data-native-chat-find-bar] ~ .pane-title-actions {
   display: none;
+}
+
+@container bot-chat-header (200px <= width < 26em) {
+  [data-bot-home-banner] {
+    gap: 4px;
+    padding-right: 8px;
+    font-size: var(--text-xs);
+  }
+
+  [data-bot-home-banner]:has([data-bot-home-banner-note]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+    height: auto;
+    margin-block: 4px;
+    padding-block: 3px;
+    border-radius: var(--radius-xl);
+    text-align: start;
+  }
+
+  [data-bot-home-banner] > [aria-hidden] {
+    grid-row: span 2;
+  }
+
+  [data-bot-home-banner-note] {
+    max-width: 100%;
+    font-size: var(--text-2xs);
+  }
 }
 
 @container bot-chat-header (width < 20rem) {

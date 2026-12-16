@@ -1,4 +1,3 @@
-// The chat pill always shows avatar + name (no tooltip needed); header containers at most 260 CSS px wide hide it entirely.
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -25,6 +24,7 @@ export function BotHomeBanner({
   opensPage?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const title = note ? `${bot.name} · ${note}` : bot.name
   const content = (
     <>
       <BotAvatar bot={bot} className="rounded-full text-3xs" />
@@ -37,13 +37,19 @@ export function BotHomeBanner({
     </>
   )
   if (!opensPage) {
-    return <div data-bot-home-banner="">{content}</div>
+    return (
+      <div data-bot-home-banner="" title={title}>
+        {content}
+      </div>
+    )
   }
   return (
     <button
       type="button"
       data-bot-home-banner=""
+      title={title}
       aria-label={t('bots.tabs.homeBanner', "Open {{name}}'s page", { name: bot.name })}
+      aria-description={note}
       onClick={(event) => {
         event.stopPropagation()
         openBotActivityPanel()

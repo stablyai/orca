@@ -6,10 +6,12 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
+import { MAX_NATIVE_CHAT_FONT_SIZE } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import TabBar from '../../../tab-bar/TabBar'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
+import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { NativeChatPaneHeader } from './NativeChatPaneHeader'
 
@@ -83,6 +85,8 @@ type BotChatSceneOptions = {
   side?: boolean
   older?: boolean
   name?: string
+  fontSize?: number
+  handOff?: boolean
   expect?: 'not rendered' | 'hidden' | 'shown'
 }
 
@@ -93,6 +97,8 @@ function botChatScene(
     side = false,
     older = false,
     name = bot.name,
+    fontSize,
+    handOff,
     expect = side || older ? 'not rendered' : 'shown'
   }: BotChatSceneOptions = {}
 ) {
@@ -128,7 +134,10 @@ function botChatScene(
         blocks: [
           {
             type: 'text',
-            text: 'The release notes draft is ready for review. I grouped the fixes by area and kept the wording short so it fits the changelog.'
+            text:
+              width < 264
+                ? 'The draft is ready for review.'
+                : 'The release notes draft is ready for review. I grouped the fixes by area and kept the wording short so it fits the changelog.'
           }
         ]
       }
@@ -197,7 +206,17 @@ function botChatScene(
             />
           </div>
         </DndContext>
-        <div className="native-chat-appearance relative flex h-56 flex-col bg-chat-pane ring-1 ring-border">
+        <div
+          className="native-chat-appearance relative flex h-56 flex-col bg-chat-pane ring-1 ring-border"
+          style={
+            fontSize
+              ? nativeChatAppearanceStyle({
+                  theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+                  windowNativeChatFontSize: fontSize
+                })
+              : undefined
+          }
+        >
           <NativeChatPaneHeader
             tabId={tab.id}
             worktreeId={HOME}
@@ -205,6 +224,7 @@ function botChatScene(
             nativeChat={{ sessionId: tab.entityId, agent: 'claude' }}
             focused
             colorScheme={undefined}
+            handOff={handOff ? { open: noop, disabled: false } : undefined}
           />
           <NativeChatMessageList session={session} isWorking={false} expandSignal={false} />
         </div>
@@ -241,7 +261,12 @@ function botChatScene(
   })
 }
 
-export const localHomeHiddenAt260 = botChatScene('local', 264, { expect: 'hidden' })
+export const localHomeCompact = botChatScene('local', 220, {
+  name: LONG_NAME,
+  fontSize: MAX_NATIVE_CHAT_FONT_SIZE,
+  handOff: true
+})
+export const localHomeHidden = botChatScene('local', 172, { expect: 'hidden' })
 export const localHomeShortName = botChatScene('local', 720, { name: 'Atlas' })
 export const localHomeLongName = botChatScene('local', 720, { name: LONG_NAME })
 export const localHomeNarrowLongName = botChatScene('local', 300, { name: LONG_NAME })
