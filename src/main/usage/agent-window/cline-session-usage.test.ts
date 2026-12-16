@@ -99,4 +99,31 @@ describe('Cline window usage', () => {
       unavailableReason: 'ambiguous_session'
     })
   })
+
+  it('keeps a run measurable when another session in its worktree had no responses in the window', async () => {
+    session(`${START}_aaaaa`, WORKTREE, [
+      { at: START + 1_000, input: 7_000, read: 0, write: 0, output: 3 }
+    ])
+    // Written during the window (resumed later), but its responses are all before the run.
+    session(`${START - 3_600_000}_ddddd`, WORKTREE, [
+      { at: START - 3_000_000, input: 5_000, read: 0, write: 0, output: 3 }
+    ])
+    expect(await collect()).toMatchObject({ status: 'known', inputTokens: 7_000 })
+  })
+
+  it('reads sessions from the CLINE_DIR Cline runs with', async () => {
+    delete process.env.CLINE_SESSION_DATA_DIR
+    const root = dir
+    dir = join(root, 'data', 'sessions')
+    process.env.CLINE_DIR = root
+    try {
+      session(`${START}_eeeee`, WORKTREE, [
+        { at: START + 1_000, input: 4_000, read: 1_000, write: 0, output: 9 }
+      ])
+      expect(await collect()).toMatchObject({ status: 'known', cacheReadTokens: 1_000 })
+    } finally {
+      delete process.env.CLINE_DIR
+      dir = root
+    }
+  })
 })

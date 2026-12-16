@@ -75,6 +75,8 @@ export type FederatedWorkerUsageRead = (
     agent: string
     startedAt: number | null
     completedAt: number | null
+    /** When the next Dispatch to the same worker started; the server's window stops before it. */
+    nextStartedAt: number | null
   }
 ) => Promise<AutomationRunUsage>
 
@@ -101,7 +103,8 @@ function collect(
           dispatchId: dispatch.id,
           agent,
           startedAt: dispatch.startedAt,
-          completedAt: dispatch.completedAt
+          completedAt: dispatch.completedAt,
+          nextStartedAt: dispatch.nextStartedAt
         })
   }
   if (!agent || !dispatch.local) {

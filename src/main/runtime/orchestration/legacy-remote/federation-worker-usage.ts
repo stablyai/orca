@@ -42,7 +42,12 @@ export async function collectAttachmentUsage(
   connection: OrchestrationDbConnection,
   clients: AgentUsageClients | null,
   attachment: RemoteDispatchAttachmentRow,
-  window: { agent: string; startedAt: number | null; completedAt: number | null }
+  window: {
+    agent: string
+    startedAt: number | null
+    completedAt: number | null
+    nextStartedAt?: number | null
+  }
 ): Promise<AutomationRunUsage> {
   if (!federatedAttachmentRanAgent(attachment)) {
     return unavailableAgentUsage(
@@ -60,6 +65,7 @@ export async function collectAttachmentUsage(
       providerSessionId: null,
       startedAt: window.startedAt,
       completedAt: window.completedAt,
+      nextStartedAt: window.nextStartedAt ?? null,
       scanStartedAfter: settledScanFloor(window.completedAt)
     },
     clients ?? { claudeUsage: null, codexUsage: null }

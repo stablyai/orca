@@ -42,6 +42,8 @@ export const FederationWorkerUsageParams = lazyZodSchema(() =>
   FederationDispatchParams.extend({
     agent: requiredString('Missing agent'),
     startedAt: z.number().finite().nullable(),
-    completedAt: z.number().finite().nullable()
+    completedAt: z.number().finite().nullable(),
+    // Absent from an older home: its window then ends at the tail.
+    nextStartedAt: z.number().finite().nullable().optional()
   })
 )
