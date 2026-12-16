@@ -68,7 +68,8 @@ export function isUtf8ByteLengthWithinLimit(text: string, maxBytes: number): boo
   }
   if (Number.isSafeInteger(maxBytes) && maxBytes <= MAX_UTF8_SCRATCH_BYTES) {
     if (utf8Scratch.length < maxBytes) {
-      utf8Scratch = new Uint8Array(maxBytes)
+      const capacity = Math.min(MAX_UTF8_SCRATCH_BYTES, Math.max(maxBytes, utf8Scratch.length * 2))
+      utf8Scratch = new Uint8Array(capacity)
     }
     return utf8Encoder.encodeInto(text, utf8Scratch.subarray(0, maxBytes)).read === text.length
   }
