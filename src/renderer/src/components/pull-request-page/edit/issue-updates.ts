@@ -74,6 +74,7 @@ export function changeIssueState(args: {
 
 export function toggleIssueLabel(args: {
   label: string
+  labelColor?: string
   localLabels: string[]
   item: GitHubWorkItem
   repoPath: string | null
@@ -87,7 +88,10 @@ export function toggleIssueLabel(args: {
     repoId?: string | null,
     options?: { sourceContext?: TaskSourceContext | null }
   ) => void
-  patchProjectRowIfNeeded: (patch: { labels: string[] }) => void
+  patchProjectRowIfNeeded: (patch: {
+    labels: string[]
+    labelColors?: Record<string, string>
+  }) => void
   onMutated: () => void
 }): void {
   const isAdding = !args.localLabels.includes(args.label)
@@ -95,13 +99,29 @@ export function toggleIssueLabel(args: {
   const newLabels = isAdding
     ? [...prevLabels, args.label]
     : prevLabels.filter((l) => l !== args.label)
+  const addedLabelColor =
+    isAdding && args.labelColor ? { [args.label]: args.labelColor } : undefined
 
-  const applyLabels = (labels: string[]): void => {
+  const applyLabels = (labels: string[], includeAddedColor: boolean): void => {
+    const labelColorsPatch = includeAddedColor ? addedLabelColor : undefined
     args.onLabelsChange(labels)
-    args.patchWorkItem(args.item.id, { labels }, args.item.repoId, {
-      sourceContext: args.sourceContext
+    args.patchWorkItem(
+      args.item.id,
+      {
+        labels,
+        ...(labelColorsPatch
+          ? { labelColors: { ...args.item.labelColors, ...labelColorsPatch } }
+          : {})
+      },
+      args.item.repoId,
+      {
+        sourceContext: args.sourceContext
+      }
+    )
+    args.patchProjectRowIfNeeded({
+      labels,
+      ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
     })
-    args.patchProjectRowIfNeeded({ labels })
   }
 
   args.run('labels', {
@@ -114,8 +134,8 @@ export function toggleIssueLabel(args: {
         number: args.item.number,
         updates: isAdding ? { addLabels: [args.label] } : { removeLabels: [args.label] }
       }),
-    onOptimistic: () => applyLabels(newLabels),
-    onRevert: () => applyLabels(prevLabels),
+    onOptimistic: () => applyLabels(newLabels, true),
+    onRevert: () => applyLabels(prevLabels, false),
     onSuccess: () => {
       args.onMutated()
     },

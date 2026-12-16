@@ -56,7 +56,12 @@ export function GHEditSectionHorizontal({
   localState: GitHubWorkItem['state']
   localLabels: string[]
   localAssignees: string[]
-  repoLabels: { data: string[]; loading: boolean; error: string | null }
+  repoLabels: {
+    data: string[]
+    labelColors?: Readonly<Record<string, string>>
+    loading: boolean
+    error: string | null
+  }
   repoAssignees: { data: GitHubAssignableUser[]; loading: boolean; error: string | null }
   repositoryLabelsUrl: string | null
   attachedWorkspaceLabel?: string | null
@@ -112,6 +117,7 @@ export function GHEditSectionHorizontal({
       />
       <GHEditSectionLabelsPill
         localLabels={localLabels}
+        labelColors={item.labelColors}
         repoLabels={repoLabels}
         repositoryLabelsUrl={repositoryLabelsUrl}
         isPending={isLabelsPending}

@@ -1,5 +1,6 @@
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
+import { extractGitHubLabelData } from '../../../../shared/github/work-items/label-colors'
 import {
   authorFieldsFromUnknown,
   createdAtFromUnknown,
@@ -24,15 +25,7 @@ export function mapIssueWorkItem(
     title: String(item.title ?? ''),
     state: String(item.state ?? 'open') === 'closed' ? 'closed' : 'open',
     url: String(item.html_url ?? item.url ?? ''),
-    labels: Array.isArray(item.labels)
-      ? item.labels
-          .map((label) =>
-            typeof label === 'object' && label !== null && 'name' in label
-              ? String((label as { name?: unknown }).name ?? '')
-              : ''
-          )
-          .filter(Boolean)
-      : [],
+    ...extractGitHubLabelData(item.labels),
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
@@ -84,15 +77,7 @@ export function mapPullRequestWorkItem(
             ? 'draft'
             : 'open',
     url: String(item.html_url ?? item.url ?? ''),
-    labels: Array.isArray(item.labels)
-      ? item.labels
-          .map((label) =>
-            typeof label === 'object' && label !== null && 'name' in label
-              ? String((label as { name?: unknown }).name ?? '')
-              : ''
-          )
-          .filter(Boolean)
-      : [],
+    ...extractGitHubLabelData(item.labels),
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),

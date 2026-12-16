@@ -17,7 +17,7 @@ import {
   toComposedSearchQuery
 } from '../../../../shared/quick-open/quick-open-path-search'
 
-export type PickerOption = { key: string; primary: string; secondary?: string }
+export type PickerOption = { key: string; primary: string; secondary?: string; color?: string }
 
 export const PULL_REQUEST_PICKER_QUERY_MAX_BYTES = 2 * 1024
 

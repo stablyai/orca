@@ -1,5 +1,7 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useMemo, useState } from 'react'
+import { Check } from 'lucide-react'
+import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   useRepoAssigneesBySlug,
@@ -167,8 +169,11 @@ export function ProjectLabelsCell({
                       selected ? onEditLabels?.([], [name]) : onEditLabels?.([name], [])
                     }
                   >
-                    <SelectionDot selected={selected} />
-                    {name}
+                    <Check
+                      className={cn('size-3 shrink-0', selected ? 'opacity-100' : 'opacity-0')}
+                    />
+                    <GitHubLabelColorDot color={metadata.labelColors[name]} />
+                    <span className="min-w-0 truncate">{name}</span>
                   </button>
                 )
               })

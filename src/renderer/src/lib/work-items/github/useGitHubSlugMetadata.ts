@@ -9,9 +9,14 @@ import {
 } from '../metadata/metadata-request-cache'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
+import {
+  normalizeGitHubLabelColor,
+  type GitHubLabelEntry
+} from '../../../../../shared/github/work-items/label-colors'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
+import type { RepoLabelsMetadataState } from './useGitHubRepoMetadata'
 
-const slugLabelStore = createMetadataRequestStore<string[]>()
+const slugLabelStore = createMetadataRequestStore<GitHubLabelEntry[]>()
 const slugAssigneeStore = createMetadataRequestStore<GitHubAssignableUser[]>()
 
 export function clearGitHubSlugMetadataCache(): void {
@@ -24,7 +29,7 @@ export function useRepoLabelsBySlug(
   repo: string | null,
   ownerTarget?: RuntimeClientTarget | null,
   host?: string
-): MetadataListState<string> {
+): RepoLabelsMetadataState {
   const target: RuntimeClientTarget = ownerTarget ?? { kind: 'local' }
   const authority = useGitHubOperationScope(target)
   const selectedOwner = owner ?? ''
@@ -36,7 +41,7 @@ export function useRepoLabelsBySlug(
       ? `runtime:${target.environmentId}:${repositoryKey}`
       : repositoryKey
 
-  return useMetadataListRequest({
+  const result = useMetadataListRequest<GitHubLabelEntry>({
     cacheKey,
     store: slugLabelStore,
     errorFallback: 'Failed to load labels',
@@ -51,9 +56,28 @@ export function useRepoLabelsBySlug(
           if (!res.ok) {
             throw new Error(res.error.message)
           }
-          return res.labels
+          return res.labels.map((name) => {
+            const color = normalizeGitHubLabelColor(res.labelColors?.[name])
+            return color ? { name, color } : { name }
+          })
         })
   })
+  const data = useMemo(() => result.data.map((entry) => entry.name), [result.data])
+  const labelColors = useMemo(() => {
+    const colors: Record<string, string> = {}
+    for (const entry of result.data) {
+      if (entry.color) {
+        colors[entry.name] = entry.color
+      }
+    }
+    return colors
+  }, [result.data])
+  return {
+    data,
+    labelColors,
+    loading: result.loading,
+    error: result.error
+  }
 }
 
 export function useRepoAssigneesBySlug(

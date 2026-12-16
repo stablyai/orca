@@ -12,5 +12,6 @@ export type ProjectRowContentPatch = {
   body?: string
   state?: 'open' | 'closed' | 'merged' | 'draft'
   labels?: string[]
+  labelColors?: Record<string, string>
   assignees?: string[]
 }

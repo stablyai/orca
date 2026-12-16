@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { ArrowRight, ChevronDown, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react'
+import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
@@ -207,7 +208,13 @@ export function GHEditSection({
               </span>
             ) : (
               localLabels.map((name) => (
-                <span key={name} className="text-[10px] text-muted-foreground">
+                <span
+                  key={name}
+                  className="inline-flex items-center gap-1 text-[10px] text-foreground"
+                >
+                  <GitHubLabelColorDot
+                    color={item.labelColors?.[name] ?? repoLabels.labelColors[name]}
+                  />
                   {name}
                 </span>
               ))
@@ -233,6 +240,7 @@ export function GHEditSection({
                   onClick={() =>
                     toggleIssueLabel({
                       label,
+                      labelColor: repoLabels.labelColors[label] ?? item.labelColors?.[label],
                       localLabels,
                       item,
                       repoPath,
@@ -249,7 +257,7 @@ export function GHEditSection({
                 >
                   <span
                     className={cn(
-                      'flex size-3.5 items-center justify-center rounded-sm border',
+                      'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
                       localLabels.includes(label)
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-input'
@@ -257,7 +265,10 @@ export function GHEditSection({
                   >
                     {localLabels.includes(label) && checkIcon}
                   </span>
-                  {label}
+                  <GitHubLabelColorDot
+                    color={item.labelColors?.[label] ?? repoLabels.labelColors[label]}
+                  />
+                  <span className="min-w-0 truncate">{label}</span>
                 </button>
               ))}
             </div>

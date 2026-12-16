@@ -20,7 +20,7 @@ import { mapIssueWorkItem, mapPullRequestWorkItem } from '../map/work-item'
 
 const COMMON_FIELDS = `number title url updatedAt
   author { __typename login avatarUrl }
-  labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+  labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { login avatarUrl } pageInfo { hasNextPage } }`
 const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
@@ -81,7 +81,7 @@ const commonSchema = lazyZodSchema(() =>
     url: z.string(),
     updatedAt: z.string(),
     author: labeledActorSchema.nullable(),
-    labels: connection(z.object({ name: z.string() })),
+    labels: connection(z.object({ name: z.string(), color: z.string().nullish() })),
     assignees: connection(actorSchema)
   })
 )

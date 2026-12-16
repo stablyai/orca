@@ -10,6 +10,7 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
+import { GitHubLabelChip } from '@/components/github/github-label-chip'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { WorkItemStateBadge } from '@/components/github/work-item-state-badge'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
@@ -290,13 +291,13 @@ function GitHubPeekContent({
           {state.value.type === 'issue' && state.value.labels.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {state.value.labels.slice(0, 4).map((label) => (
-                <span
+                <GitHubLabelChip
                   key={label}
+                  name={label}
+                  color={state.value.labelColors?.[label]}
                   title={label}
-                  className="max-w-full truncate rounded-full border border-border px-1.5 text-3xs text-muted-foreground"
-                >
-                  {label}
-                </span>
+                  className="max-w-full truncate"
+                />
               ))}
             </div>
           ) : null}

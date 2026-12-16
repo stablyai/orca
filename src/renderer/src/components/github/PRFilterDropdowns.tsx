@@ -184,8 +184,11 @@ export default function PRFilterDropdowns({
     return [...options.values()]
   }, [authorLoginsAtOpen, authorLogins, parsed.authors])
   const labelOpts = useMemo<PickerOption[]>(
-    () => (hasPrimarySlug ? labelsState.data.map((name) => ({ key: name, primary: name })) : []),
-    [hasPrimarySlug, labelsState.data]
+    () =>
+      hasPrimarySlug
+        ? labelsState.data.map((n) => ({ key: n, primary: n, color: labelsState.labelColors[n] }))
+        : [],
+    [hasPrimarySlug, labelsState.data, labelsState.labelColors]
   )
 
   const reviewerActive = parsed.reviewRequested ?? parsed.reviewedBy ?? null

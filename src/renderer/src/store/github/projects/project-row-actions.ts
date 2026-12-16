@@ -288,7 +288,7 @@ export function patchGitHubProjectRowContent(
   if (patch.labels !== undefined) {
     const existingByName = new Map(previousRow.content.labels.map((l) => [l.name, l]))
     nextContent.labels = patch.labels.map(
-      (name) => existingByName.get(name) ?? { name, color: '808080' }
+      (name) => existingByName.get(name) ?? { name, color: patch.labelColors?.[name] ?? '808080' }
     )
   }
   if (patch.assignees !== undefined) {

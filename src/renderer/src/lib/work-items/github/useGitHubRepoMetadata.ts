@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
@@ -7,6 +8,11 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import {
+  normalizeGitHubLabelList,
+  type GitHubLabelEntry,
+  type GitHubLabelListItem
+} from '../../../../../shared/github/work-items/label-colors'
 import { createMetadataRequestStore } from '../metadata/metadata-request-cache'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
 
@@ -16,14 +22,19 @@ type GitHubMetadataOptions = {
   ownerRepo?: GitHubOwnerRepo | null
 }
 
-const ghLabelStore = createMetadataRequestStore<string[]>()
+export type RepoLabelsMetadataState = MetadataListState<string> & {
+  labelColors: Record<string, string>
+}
+
+const EMPTY_LABELS: GitHubLabelEntry[] = []
+const ghLabelStore = createMetadataRequestStore<GitHubLabelEntry[]>()
 const ghAssigneeStore = createMetadataRequestStore<GitHubAssignableUser[]>()
 
 export function useRepoLabels(
   repoPath: string | null,
   repoId?: string | null,
   options?: GitHubMetadataOptions
-): MetadataListState<string> {
+): RepoLabelsMetadataState {
   const bound = useGitHubWorkItemTarget()
   const owner = useGitHubOperationOwner({
     target: bound?.target ?? options?.target,
@@ -48,31 +59,48 @@ export function useRepoLabels(
         : repositoryKey
       : null
 
-  const result = useMetadataListRequest({
+  const result = useMetadataListRequest<GitHubLabelEntry>({
     cacheKey,
     store: ghLabelStore,
     errorFallback: 'Failed to load labels',
     load: async () => {
-      return callGitHubTargetOperation<string[]>({
+      const items = await callGitHubTargetOperation<GitHubLabelListItem[]>({
         target,
         ownerRepo,
         expectedGhAccount: owner.expectedGhAccount,
         method: 'github.listLabels',
-        params: { repo: repoSelector },
+        params: { repo: repoSelector, includeColors: true },
         timeoutMs: 15_000,
         local: (exact) =>
           window.api.gh.listLabels({
             repoPath: repoPath ?? '',
             repoId: repoId ?? undefined,
             ...(bound?.sourceContext ? { sourceContext: bound.sourceContext } : {}),
-            ...exact
+            ...exact,
+            includeColors: true
           })
       })
+      const { labels, labelColors } = normalizeGitHubLabelList(items)
+      return labels.map((name) =>
+        labelColors[name] ? { name, color: labelColors[name] } : { name }
+      )
     }
   })
+  const resolved = result.resolvedKey === cacheKey ? result.data : EMPTY_LABELS
+  const data = useMemo(() => resolved.map((entry) => entry.name), [resolved])
+  const labelColors = useMemo(() => {
+    const colors: Record<string, string> = {}
+    for (const entry of resolved) {
+      if (entry.color) {
+        colors[entry.name] = entry.color
+      }
+    }
+    return colors
+  }, [resolved])
   return {
-    ...result,
-    data: result.resolvedKey === cacheKey ? result.data : [],
+    data,
+    labelColors,
+    error: result.error,
     loading:
       result.loading || (cacheKey !== null && result.resolvedKey !== cacheKey && !result.error)
   }

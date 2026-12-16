@@ -10,9 +10,13 @@ export type TaskChange = {
   title?: string
   state?: GitHubWorkItem['state']
   labels?: Readonly<Record<string, boolean>>
+  labelColors?: Readonly<Record<string, string>>
   assignees?: Readonly<Record<string, GitHubAssignableUser | null>>
 }
-export type TaskFacts = Pick<GitHubWorkItem, 'title' | 'state' | 'labels' | 'assignees'>
+export type TaskFacts = Pick<
+  GitHubWorkItem,
+  'title' | 'state' | 'labels' | 'labelColors' | 'assignees'
+>
 type TaskSources = readonly (TaskSourceContext | null | undefined)[]
 const login = (value: string) => value.toLowerCase()
 
@@ -30,9 +34,13 @@ export function applyTaskChange<T extends TaskFacts>(item: T, change: TaskChange
     return item
   }
   let labels = item.labels
+  let labelColors = item.labelColors
   for (const [name, present] of Object.entries(change.labels ?? {})) {
     if (labels.includes(name) !== present) {
       labels = present ? [...labels, name] : labels.filter((value) => value !== name)
+    }
+    if (present && change.labelColors?.[name] && labelColors?.[name] !== change.labelColors[name]) {
+      labelColors = { ...labelColors, [name]: change.labelColors[name] }
     }
   }
   let assignees = item.assignees
@@ -48,15 +56,21 @@ export function applyTaskChange<T extends TaskFacts>(item: T, change: TaskChange
     ...(change.title === undefined ? {} : { title: change.title }),
     ...(change.state === undefined ? {} : { state: change.state }),
     labels,
+    ...(labelColors === undefined ? {} : { labelColors }),
     ...(assignees === undefined ? {} : { assignees })
   }
 }
 /** Coalesces a later change over an earlier one: the last set or membership edit per field/member wins. */
 export function composeTaskChanges(earlier: TaskChange | undefined, later: TaskChange): TaskChange {
+  const mergedLabelColors =
+    earlier?.labelColors || later.labelColors
+      ? { ...earlier?.labelColors, ...later.labelColors }
+      : undefined
   return {
     title: later.title ?? earlier?.title,
     state: later.state ?? earlier?.state,
     labels: { ...earlier?.labels, ...later.labels },
+    ...(mergedLabelColors ? { labelColors: mergedLabelColors } : {}),
     assignees: { ...earlier?.assignees, ...later.assignees }
   }
 }
@@ -77,6 +91,7 @@ export function publishTaskChange(
       ...(change.title === undefined ? {} : { title: next.title }),
       ...(change.state === undefined ? {} : { state: next.state }),
       ...(next.labels === row.labels ? {} : { labels: next.labels }),
+      ...(next.labelColors === row.labelColors ? {} : { labelColors: next.labelColors }),
       ...(next.assignees === row.assignees ? {} : { assignees: next.assignees })
     }
   }

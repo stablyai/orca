@@ -61,12 +61,17 @@ export function labelChipColors(color: string): ChipColors {
   const r = Number.parseInt(hex.slice(0, 2), 16)
   const g = Number.parseInt(hex.slice(2, 4), 16)
   const b = Number.parseInt(hex.slice(4, 6), 16)
-  const [h, s] = rgbToHsl(r, g, b)
+  const [h, s, l] = rgbToHsl(r, g, b)
+  // Keep achromatic/near-neutral labels (e.g. #ffffff, #ededed, #000000) legible instead of shifting to red or vanishing.
+  const isNeutral = s < 0.05
+  if (isNeutral && (l > 0.85 || l < 0.15)) {
+    return fallback
+  }
   return {
     bg: `rgba(${r}, ${g}, ${b}, 0.18)`,
     border: `rgba(${r}, ${g}, ${b}, 0.3)`,
-    fgLight: hslToCss(h, Math.max(s, 0.45), 0.32),
-    fgDark: hslToCss(h, Math.max(s, 0.5), 0.85)
+    fgLight: hslToCss(h, isNeutral ? s : Math.max(s, 0.45), 0.32),
+    fgDark: hslToCss(h, isNeutral ? s : Math.max(s, 0.5), 0.85)
   }
 }
 

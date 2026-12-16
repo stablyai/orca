@@ -17,6 +17,7 @@ import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-
 export type GHEditProjectRowPatch = {
   state?: GitHubWorkItem['state']
   labels?: string[]
+  labelColors?: Record<string, string>
   assignees?: string[]
 }
 
@@ -121,6 +122,7 @@ export { closeGHEditAsDuplicate } from './gh-edit-close-as-duplicate'
 export function runGHEditLabelToggle({
   item,
   label,
+  labelColor,
   localLabels,
   itemNumber,
   itemRepoId,
@@ -134,6 +136,7 @@ export function runGHEditLabelToggle({
   onMutated
 }: GHEditMutationBase & {
   label: string
+  labelColor?: string
   localLabels: string[]
   onLabelsChange: (labels: string[]) => void
 }): void {
@@ -141,6 +144,7 @@ export function runGHEditLabelToggle({
   let settle: (success: boolean) => GitHubWorkItem = () => item
   const prevLabels = localLabels
   const newLabels = isAdding ? [...prevLabels, label] : prevLabels.filter((l) => l !== label)
+  const labelColorsPatch = isAdding && labelColor ? { [label]: labelColor } : undefined
 
   void run('labels', {
     mutate: () =>
@@ -155,10 +159,14 @@ export function runGHEditLabelToggle({
       }),
     onOptimistic: () => {
       settle = beginEdit({ ...item, labels: localLabels }, sourceContext, {
-        labels: { [label]: isAdding }
+        labels: { [label]: isAdding },
+        ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
       })
       onLabelsChange(newLabels)
-      patchProjectRowIfNeeded({ labels: newLabels })
+      patchProjectRowIfNeeded({
+        labels: newLabels,
+        ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
+      })
     },
     onRevert: () => {
       const current = settle(false)
