@@ -35,6 +35,7 @@ export const BOT_ITEMS_OPS = [
   'close',
   'link',
   'reassign',
+  'rebindChatItems',
   'linkStartedWorker',
   'usageLimitWait',
   'waitEnded',

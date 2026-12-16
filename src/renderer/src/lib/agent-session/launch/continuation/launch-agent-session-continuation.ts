@@ -14,6 +14,7 @@ import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { StructuredAgentSessionContinuedFrom } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   adoptAgentSessionLaunchVerdict,
   planAgentSessionLaunch
@@ -42,6 +43,7 @@ type LaunchAgentSessionContinuationArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
+  continuedFrom?: StructuredAgentSessionContinuedFrom
   replacedSessionId?: string
 }
 
@@ -123,6 +125,7 @@ export async function launchAgentSessionContinuation({
   sessionOptions,
   chatSessionOptions,
   agentArgs,
+  continuedFrom,
   replacedSessionId
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
@@ -139,6 +142,7 @@ export async function launchAgentSessionContinuation({
     // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
     promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
     launchSource,
+    ...(continuedFrom ? { continuedFrom } : {}),
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
       deliveryUnconfirmed = true

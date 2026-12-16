@@ -1,6 +1,7 @@
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionMutationEnvelope } from '../../../../../../shared/agent-session/agent-session-wire'
 import type {
+  StructuredAgentSessionContinuedFrom,
   StructuredAgentSessionResumeSource,
   StructuredAgentSessionFirstMessage
 } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -12,6 +13,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   agent: string
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
+  continuedFrom?: StructuredAgentSessionContinuedFrom
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
@@ -26,6 +28,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
       agent: params.agent,
       resumeFrom: params.resumeFrom,
       forkFrom: params.forkFrom,
+      continuedFrom: params.continuedFrom,
       tabId: params.tabId,
       firstMessage: params.firstMessage,
       optionsMode: params.optionsMode,

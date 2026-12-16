@@ -6,6 +6,7 @@ import type {
   StructuredLaunchPromptOptions
 } from './structured-agent-session-staged-prompt'
 import type {
+  StructuredAgentSessionContinuedFrom,
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
 } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
@@ -27,6 +28,7 @@ export type StructuredAgentLaunchOptions = StructuredLaunchPromptOptions & {
   // Conversation adoption is launch identity, not a preference; see launchIdentity.
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
+  continuedFrom?: StructuredAgentSessionContinuedFrom
   /** Client-only admission requirement; reacquired from the child after reload. */
   forkRequiresInheritedOriginal?: boolean
   /** The host the route decided on; read only by the caller that starts the launch. */

@@ -3,7 +3,11 @@
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
 import { agentSessionAttachmentUploadIdOfPath } from '../../shared/agent-session/agent-session-attachments'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
-import { botItemEventAssignee, isSameBotItemActorAssignee } from '../../shared/bots/bot-item-schema'
+import {
+  botItemEventAssignee,
+  botItemEventChatMove,
+  isSameBotItemActorAssignee
+} from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
   botItemCommentSkills,
@@ -124,7 +128,7 @@ export function botItemChangeMail(
   const ownerAssigned = lines.some(({ item }) => item.assigneeKind === 'owner')
   const next = [
     reassigned
-      ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
+      ? `${botItemEventChatMove(reassigned.event.data) ? 'This item is now routed to this chat' : 'This item is now assigned to you'} (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
       : null,
     ownerAssigned
       ? 'This item is currently assigned to your owner; stay silent unless they asked you to act.'
@@ -262,11 +266,14 @@ function changeWords(event: BotItemEventRecord): string | null {
     case 'linked':
       return 'linked to it'
     case 'reassigned': {
+      const note = str(event.data.note)
+      if (botItemEventChatMove(event.data)) {
+        return `moved it to this chat${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
+      }
       const a = botItemEventAssignee(event.data.from)
       const who =
         a?.kind === 'owner' ? 'your owner' : a?.name ? inlineUntrusted(a.name, 120) : 'another bot'
       const from = !a || isSameBotItemActorAssignee(event.actor, a) ? null : who
-      const note = str(event.data.note)
       return `${from ? `reassigned it to you from ${from}` : 'reassigned it to you'}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
     }
     default:

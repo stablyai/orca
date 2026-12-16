@@ -18,6 +18,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemEventAssignee,
+  botItemEventChatMove,
   isSameBotItemActorAssignee
 } from '../../../../../shared/bots/bot-item-schema'
 import {
@@ -226,15 +227,22 @@ function EventBody({
       )
     }
     case 'reassigned': {
-      const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
-        ? ''
-        : assigneeLabel(data.from, botNames, t, bot)
-      const label = from
-        ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
-        : t('bots.items.activity.reassignedTo', 'reassigned this to')
+      const chatMove = botItemEventChatMove(data)
+      const from =
+        chatMove || isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
+          ? ''
+          : assigneeLabel(data.from, botNames, t, bot)
+      const label = chatMove
+        ? t('bots.items.activity.movedToChat', 'moved this to')
+        : from
+          ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
+          : t('bots.items.activity.reassignedTo', 'reassigned this to')
+      const dest = chatMove
+        ? chatMove.toTitle || `chat:${chatMove.to}`
+        : assigneeLabel(data.to, botNames, t, bot)
       return (
         <>
-          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t, bot)}</b>
+          {by} {label} <b className={BOT_ITEM_ACTOR}>{dest}</b>
         </>
       )
     }
@@ -291,13 +299,11 @@ function EventIcon({ event }: { event: BotItemEvent }): React.JSX.Element | null
   }
 }
 
-function EditDiffs({
-  event,
-  openFields
-}: {
+function EditDiffs(props: {
   event: BotItemEvent
   openFields: ReadonlySet<string>
 }): React.JSX.Element[] {
+  const { event, openFields } = props
   const t = useTranslate()
   const diffs =
     event.kind === 'edited'
@@ -319,15 +325,12 @@ function EditDiffs({
 }
 
 /** Orca's own event: its glyph on the rail, the sentence and the time on one muted line. */
-function OrcaEventRow({
-  event,
-  sentence,
-  openFields
-}: {
+function OrcaEventRow(props: {
   event: BotItemEvent
   sentence: React.ReactNode
   openFields: ReadonlySet<string>
 }): React.JSX.Element {
+  const { event, sentence, openFields } = props
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   return (
     <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
@@ -359,15 +362,12 @@ function OrcaEventRow({
 export const BOT_ITEM_EVENT_BODY =
   'text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]'
 
-export function BotItemEventCard({
-  bot,
-  item,
-  event
-}: {
+export function BotItemEventCard(props: {
   bot: Bot
   item: BotItem
   event: BotItemEvent
 }): React.JSX.Element | null {
+  const { bot, item, event } = props
   const t = useTranslate()
   const botNames = useContext(BotItemBotNamesContext)
   const [openFields, setOpenFields] = useState<ReadonlySet<string>>(() => new Set())

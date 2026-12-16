@@ -249,3 +249,22 @@ export function isSameBotItemActorAssignee(a: BotItemActor, b: BotItemAssignee |
     ? b?.kind === 'owner'
     : a.kind === 'bot' && b?.kind === 'bot' && b.botId === a.botId
 }
+
+export type BotItemChatMove = {
+  from: string
+  to: string
+  toTitle?: string
+}
+
+export function botItemEventChatMove(data: Record<string, unknown>): BotItemChatMove | null {
+  const v = data.chatMove
+  if (!v || typeof v !== 'object' || !('from' in v) || !('to' in v)) {
+    return null
+  }
+  if (typeof v.from !== 'string' || !v.from || typeof v.to !== 'string' || !v.to) {
+    return null
+  }
+  const toTitle =
+    'toTitle' in v && typeof v.toTitle === 'string' && v.toTitle.trim() ? v.toTitle : undefined
+  return { from: v.from, to: v.to, ...(toTitle ? { toTitle } : {}) }
+}

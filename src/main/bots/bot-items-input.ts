@@ -127,6 +127,7 @@ export function isBotItemChatQuestion(value: unknown): value is BotItemChatQuest
 
 export type BotItemSetInput = {
   expectedVersion?: number
+  chat?: { chatId: string; source: BotItemSource; ownerBotName?: string | null }
   title?: string
   description?: string
   doneMeans?: string

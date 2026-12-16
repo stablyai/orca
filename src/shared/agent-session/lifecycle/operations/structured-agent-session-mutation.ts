@@ -1,5 +1,6 @@
 import { sha256 } from '../../../hashing/sha256'
 import type {
+  StructuredAgentSessionContinuedFrom,
   StructuredAgentSessionFirstMessage,
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
@@ -50,6 +51,7 @@ export function structuredAgentSessionCreateFingerprint(input: {
   agent: StructuredAgentId
   forkFrom?: StructuredAgentSessionForkSource
   resumeFrom?: StructuredAgentSessionResumeSource
+  continuedFrom?: StructuredAgentSessionContinuedFrom
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
@@ -64,6 +66,7 @@ export function structuredAgentSessionCreateFingerprint(input: {
       // Dropping undefined preserves blank-create digests; resume intent must not replay as blank create.
       resumeFrom: input.resumeFrom,
       forkFrom: input.forkFrom,
+      continuedFrom: input.continuedFrom,
       // Include tabId in the host digest; retries replay its recorded host-owned ID.
       tabId: input.tabId,
       firstMessage: input.firstMessage,

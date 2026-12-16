@@ -6,6 +6,7 @@ import { isAgentSessionSurfaceTabId } from '../../../../../shared/agent-session/
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
+  StructuredAgentSessionContinuedFrom,
   StructuredAgentSessionFirstMessage,
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
@@ -57,6 +58,10 @@ export type StructuredAgentLaunchPersistedRecord = {
   expectedRuntimeFence: number | null
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
+  /** Lineage already placed on the wire create payload. */
+  continuedFrom?: StructuredAgentSessionContinuedFrom
+  /** Lineage requested before create preparation checks host capability. */
+  requestedContinuedFrom?: StructuredAgentSessionContinuedFrom
   /** The chat tab's id the create carries; absent, the tab keeps the legacy id. */
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
@@ -74,8 +79,16 @@ export function structuredAgentLaunchRecordFor(
   intent: StructuredAgentSessionLaunchIntent,
   lifecycle: StructuredAgentLaunchPersistedLifecycle
 ): StructuredAgentLaunchPersistedRecord {
-  const { envelope, resumeFrom, forkFrom, tabId, firstMessage, optionsMode, options } =
-    intent.params
+  const {
+    envelope,
+    resumeFrom,
+    forkFrom,
+    continuedFrom,
+    tabId,
+    firstMessage,
+    optionsMode,
+    options
+  } = intent.params
   // A local launch re-reads this machine's settings on reload; only a paired server's seed is kept.
   const pairedSeed = intent.target.kind === 'local' ? undefined : intent.seedOptions
   return {
@@ -89,6 +102,8 @@ export function structuredAgentLaunchRecordFor(
     expectedRuntimeFence: envelope.expectedRuntimeFence,
     ...(resumeFrom ? { resumeFrom } : {}),
     ...(forkFrom ? { forkFrom } : {}),
+    ...(continuedFrom ? { continuedFrom } : {}),
+    ...(intent.continuedFrom ? { requestedContinuedFrom: intent.continuedFrom } : {}),
     ...(tabId ? { tabId } : {}),
     ...(firstMessage ? { firstMessage } : {}),
     ...(optionsMode ? { optionsMode } : {}),
@@ -132,6 +147,9 @@ export function validRecord(value: unknown): value is Omit<
   } = value
   const resumeFrom = 'resumeFrom' in value ? value.resumeFrom : undefined
   const forkFrom = 'forkFrom' in value ? value.forkFrom : undefined
+  const continuedFrom = 'continuedFrom' in value ? value.continuedFrom : undefined
+  const requestedContinuedFrom =
+    'requestedContinuedFrom' in value ? value.requestedContinuedFrom : undefined
   const executionHostId = 'executionHostId' in value ? value.executionHostId : undefined
   const failedAt = 'failedAt' in value ? value.failedAt : undefined
   const tabId = 'tabId' in value ? value.tabId : undefined
@@ -164,11 +182,23 @@ export function validRecord(value: unknown): value is Omit<
         resumeFrom === undefined &&
         options === undefined &&
         optionsMode === undefined)) &&
+    (continuedFrom === undefined || validContinuedFrom(continuedFrom)) &&
+    (requestedContinuedFrom === undefined || validContinuedFrom(requestedContinuedFrom)) &&
     (resumeFrom === undefined ||
       (typeof resumeFrom === 'object' &&
         resumeFrom !== null &&
         'providerSessionId' in resumeFrom &&
         typeof resumeFrom.providerSessionId === 'string'))
+  )
+}
+
+function validContinuedFrom(value: unknown): value is StructuredAgentSessionContinuedFrom {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'sessionId' in value &&
+    typeof value.sessionId === 'string' &&
+    value.sessionId.length > 0
   )
 }
 
