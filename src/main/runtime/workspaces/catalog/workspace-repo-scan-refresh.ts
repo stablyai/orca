@@ -115,17 +115,6 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       : createLocalAdminFingerprintVerifier(repo)
     const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
-    const previous = known?.current ? known.observation : undefined
-    const onListingChanged = (next: WorktreeCatalogObservation): void => {
-      // A changed listing in the same generation caught a mutation the watcher missed.
-      if (
-        previous?.outcome.kind === 'rows' &&
-        previous.generation === next.generation &&
-        previous.revision === next.revision
-      ) {
-        this.notifyWorktreeCatalogChangedForRemoteClients(repo.id, { invalidateGitScans: false })
-      }
-    }
     const { observation, superseded } = await readWorktreeCatalog(
       repo,
       runtimeKey,
@@ -159,13 +148,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
               }
         },
         ...(store
-          ? worktreeCatalogHygienePlan(
-              store as unknown as Store,
-              repo,
-              gitOptions,
-              claimsHygiene,
-              onListingChanged
-            )
+          ? worktreeCatalogHygienePlan(store as unknown as Store, repo, gitOptions, claimsHygiene)
           : {})
       }
     )

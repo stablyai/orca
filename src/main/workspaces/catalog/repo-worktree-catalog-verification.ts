@@ -150,13 +150,14 @@ export function publishCatalogObservation(
     releaseCatalogWitness(observation)
     return
   }
-  releaseCatalogWitness(entry.success)
+  const previous = entry.success
+  releaseCatalogWitness(previous)
   entry.success = observation
   if (entry.failure && entry.failure.startedAt <= observation.startedAt) {
     entry.failure = null
   }
   if (isCurrent) {
-    plan.observed?.(observation)
+    plan.observed?.(observation, previous)
   }
 }
 

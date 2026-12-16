@@ -42,13 +42,22 @@ type UnclaimedExpectationCacheEntry = {
 // unchanged so large profiles do not rebuild `worktreeMeta` snapshots on every runtime poll.
 const unclaimedExpectationByRepo = new Map<string, UnclaimedExpectationCacheEntry>()
 
+// The runtime and desktop can start each other's scan, but share one store per profile.
+const listingChangedByStore = new WeakMap<Pick<Store, 'getRepos'>, (repoId: string) => void>()
+
+export function registerWorktreeListingChanged(
+  store: Pick<Store, 'getRepos'>,
+  notify: (repoId: string) => void
+): void {
+  listingChangedByStore.set(store, notify)
+}
+
 /** Pre-scan facts for every flight; only readers that prune claim the evidence gate (#17775). */
 export function worktreeCatalogHygienePlan(
   store: Store,
   repo: Repo,
   gitOptions: { wslDistro?: string },
-  claimsHygiene: boolean,
-  onListingChanged?: (observation: WorktreeCatalogObservation) => void
+  claimsHygiene: boolean
 ): Pick<WorktreeCatalogFlightPlan, 'captureWitness' | 'observed'> {
   return {
     captureWitness: () => {
@@ -112,7 +121,7 @@ export function worktreeCatalogHygienePlan(
       }
       return witness
     },
-    observed: (observation) => {
+    observed: (observation, previous) => {
       const worktrees = observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
       // Changed listings invalidate hygiene conclusions even when native events were lost.
       const changed = recordLocalWorktreeListingForPruneGate(
@@ -120,23 +129,31 @@ export function worktreeCatalogHygienePlan(
         worktrees.map((worktree) => worktree.path)
       )
       const witness = observation.witness
-      if (
-        !witness ||
-        getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
-        getRegisteredWorktreeRootsRevision(repo.id) !== witness.authorizedRootsRevision
-      ) {
+      if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
         return
       }
-      // Reuse listing roots for authorization to avoid another Git scan and macOS folder-permission prompts.
-      registerWorktreeRootsForRepo(
-        store,
-        repo,
-        [repo.path, ...worktrees.map((worktree) => worktree.path)],
-        gitOptions
-      )
-      witness.rootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
-      if (changed && observation.outcome.kind === 'rows') {
-        onListingChanged?.(observation)
+      if (
+        witness &&
+        getRegisteredWorktreeRootsRevision(repo.id) === witness.authorizedRootsRevision
+      ) {
+        // Reuse listing roots for authorization to avoid another Git scan and macOS folder-permission prompts.
+        registerWorktreeRootsForRepo(
+          store,
+          repo,
+          [repo.path, ...worktrees.map((worktree) => worktree.path)],
+          gitOptions
+        )
+        witness.rootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
+      }
+      // A path change within the same generation escaped the watcher.
+      if (
+        changed &&
+        observation.outcome.kind === 'rows' &&
+        previous?.outcome.kind === 'rows' &&
+        previous.generation === observation.generation &&
+        previous.revision === observation.revision
+      ) {
+        listingChangedByStore.get(store)?.(repo.id)
       }
     }
   }

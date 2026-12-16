@@ -44,7 +44,10 @@ export type WorktreeCatalogObservation = {
 export type WorktreeCatalogFlightPlan = {
   scan: () => Promise<WorktreeCatalogOutcome>
   captureWitness?: () => WorktreeCatalogWitness | undefined
-  observed?: (observation: WorktreeCatalogObservation) => void
+  observed?: (
+    observation: WorktreeCatalogObservation,
+    previous?: WorktreeCatalogObservation | null
+  ) => void
 }
 
 /** A settled probe (null: admin state unreadable), or 'timeout' once its budget expired. */
