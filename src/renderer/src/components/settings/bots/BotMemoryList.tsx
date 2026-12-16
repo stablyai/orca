@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +12,7 @@ import {
   type BotMemoryFact,
   botMemorySourceLink,
   countBotMemoryLines,
+  editBotMemoryFact,
   findBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../../shared/bot-memory-lines'
@@ -57,6 +58,21 @@ export type BotMemoryEdits = {
   forget: (fact: string) => Promise<void>
 }
 
+function focusEditor(node: HTMLTextAreaElement | null): void {
+  if (node && document.activeElement === document.body) {
+    node.focus()
+  }
+}
+
+function findFocusTarget(facts: BotMemoryFact[], target: BotMemoryFact): BotMemoryFact | undefined {
+  const matches = facts.filter((fact) => fact.text === target.text)
+  if (matches.length === 1) {
+    return matches[0]
+  }
+  const same = matches.filter((fact) => fact.date === target.date && fact.source === target.source)
+  return same.length === 1 ? same[0] : undefined
+}
+
 type MemoryAction = 'quickAdd' | 'edit' | 'forget'
 
 /** MEMORY.md one fact per row inside an inset card, with an always-ready Quick-Add composer on top. */
@@ -76,13 +92,23 @@ export function BotMemoryList({
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState<MemoryAction | 'refreshAfterFailure' | null>(null)
   const saving = pending !== null
-  const returnToLine = useRef<number | null>(null)
+  const [returnTo, setReturnTo] = useState<BotMemoryFact | null>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const addInput = useRef<HTMLInputElement>(null)
   const facts = parseBotMemoryFacts(file.disk)
+  const focusTarget = returnTo ? findFocusTarget(facts, returnTo) : undefined
   const lines = countBotMemoryLines(file.disk)
   const pct = Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)
   // An edited fact the bot removed is saved as a new one, shown at the top of the list.
   const edited = editing ? findBotMemoryFact(file.disk, editing) : undefined
   const editorOnTop = editing !== null && edited === undefined
+
+  useLayoutEffect(() => {
+    if (returnTo && document.activeElement === document.body) {
+      const control = editButton.current ?? addInput.current
+      control?.focus({ preventScroll: true })
+    }
+  }, [returnTo])
 
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
   // failure keeps the editor open with the draft.
@@ -103,12 +129,13 @@ export function BotMemoryList({
   }
 
   const openEdit = (fact: BotMemoryFact): void => {
+    setReturnTo(null)
     setEditing(fact)
     setDraft(fact.text)
   }
 
-  const closeEdit = (): void => {
-    returnToLine.current = edited?.line ?? null
+  const closeEdit = (target = edited ?? editing): void => {
+    setReturnTo(target)
     setEditing(null)
   }
 
@@ -131,7 +158,9 @@ export function BotMemoryList({
       edited ? edits.reword(edited.text, draft) : edits.add(draft)
     )
     if (saved) {
-      closeEdit()
+      // Resolve the same single-line text the host writes, including pasted line breaks.
+      const [written] = parseBotMemoryFacts(editBotMemoryFact('', { ...editing, line: 0 }, draft))
+      closeEdit(written ?? { ...editing, text: draft.trim() })
     }
   }
 
@@ -159,7 +188,7 @@ export function BotMemoryList({
   const editor = (
     <div data-inset-row="" className="space-y-2 bg-background/80 p-2.5 dark:bg-input/40">
       <Textarea
-        autoFocus
+        ref={focusEditor}
         aria-label={t('settings.bots.memoryFact', 'Memory')}
         value={draft}
         readOnly={saving}
@@ -178,7 +207,13 @@ export function BotMemoryList({
         }}
       />
       <div className="flex justify-end gap-1">
-        <Button type="button" size="xs" variant="ghost" disabled={saving} onClick={closeEdit}>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          disabled={saving}
+          onClick={() => closeEdit()}
+        >
           {t('settings.bots.cancel', 'Cancel')}
         </Button>
         <Button
@@ -202,6 +237,7 @@ export function BotMemoryList({
       <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 shadow-xs transition-colors focus-within:border-ring dark:bg-input/50">
         <Plus className="size-3.5 shrink-0 text-muted-foreground" />
         <Input
+          ref={addInput}
           surface="embedded"
           density="row"
           type="text"
@@ -280,7 +316,7 @@ export function BotMemoryList({
         ) : null}
         {facts.map((fact) =>
           edited?.line === fact.line ? (
-            <div key={fact.line} data-inset-row="">
+            <div key="memory-editor" data-inset-row="">
               {editor}
             </div>
           ) : (
@@ -291,14 +327,7 @@ export function BotMemoryList({
             >
               <div className="min-w-0 flex-1">
                 <button
-                  ref={(node) => {
-                    if (node && returnToLine.current === fact.line) {
-                      returnToLine.current = null
-                      if (document.activeElement === document.body) {
-                        node.focus({ preventScroll: true })
-                      }
-                    }
-                  }}
+                  ref={focusTarget === fact ? editButton : undefined}
                   type="button"
                   disabled={saving || editing !== null}
                   className="flex w-full items-start gap-2 rounded-sm text-left text-[13px] leading-[18px] wrap-anywhere text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
