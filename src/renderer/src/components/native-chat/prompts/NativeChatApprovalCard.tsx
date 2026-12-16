@@ -1,3 +1,4 @@
+import { approvalDecisionReason } from '../../../../../shared/agent-session/requests/prompts/approval-auto-review'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
 import { ShieldQuestion, X } from 'lucide-react'
@@ -112,10 +113,11 @@ export function NativeChatApprovalCard({
     setOpen: setQuietDetailOpen,
     showsToggle: showsQuietDetailToggle
   } = useNativeChatApprovalQuietDetail(approval, quiet, memoryKey)
+  const reasonText = approvalDecisionReason(approval, t)
   const hasContext = Boolean(
     countdown ||
     approval.description ||
-    approval.decisionReason ||
+    reasonText ||
     neededPath ||
     approval.subject ||
     approval.detail
@@ -125,7 +127,7 @@ export function NativeChatApprovalCard({
   useNativeChatDockRefit(cardRef, !stacked, [
     countdown,
     approval.description,
-    approval.decisionReason,
+    reasonText,
     neededPath,
     approval.subject,
     approval.detail
@@ -302,7 +304,7 @@ export function NativeChatApprovalCard({
                   {approval.description ? (
                     <p className="whitespace-pre-wrap break-words">{approval.description}</p>
                   ) : null}
-                  {approval.decisionReason ? (
+                  {reasonText ? (
                     <p className="whitespace-pre-wrap break-words">
                       <span
                         className={cn(
@@ -312,7 +314,7 @@ export function NativeChatApprovalCard({
                       >
                         {t('components.native-chat.approval.reason', 'Reason')}:{' '}
                       </span>
-                      {approval.decisionReason}
+                      {reasonText}
                     </p>
                   ) : null}
                   {neededPath ? (

@@ -46,6 +46,15 @@ const NATIVE_CHAT_SHARED_FORMATTERS = [
   )
 ]
 
+const APPROVAL_AUTO_REVIEW_COPY = path.join(
+  'src',
+  'shared',
+  'agent-session',
+  'requests',
+  'prompts',
+  'approval-auto-review.ts'
+)
+
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
   desktop: {
@@ -94,7 +103,8 @@ export const LOCALIZATION_SURFACES = {
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
-      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts')
+      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
+      APPROVAL_AUTO_REVIEW_COPY
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English (pinned equal to
@@ -157,7 +167,8 @@ export const LOCALIZATION_SURFACES = {
       ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY,
-      ...NATIVE_CHAT_SHARED_FORMATTERS
+      ...NATIVE_CHAT_SHARED_FORMATTERS,
+      APPROVAL_AUTO_REVIEW_COPY
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English, which

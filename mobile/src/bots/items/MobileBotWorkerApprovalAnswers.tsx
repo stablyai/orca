@@ -131,6 +131,7 @@ export function useWorkerApprovalPrompt(
       })
   const consent: InlineApprovalConsent = {
     toolName: tool,
+    ...(summary.automaticReview ? { automaticReview: summary.automaticReview } : {}),
     ...(summary.reason ? { decisionReason: summary.reason } : {}),
     ...(summary.detail ? { detail: summary.detail } : {})
   }

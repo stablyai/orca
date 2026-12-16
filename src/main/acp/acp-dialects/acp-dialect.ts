@@ -1,16 +1,10 @@
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
-import type {
-  AgentSessionContextUsage,
-  AgentSessionContextUsed
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type * as usage from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
-import type {
-  AgentJournalThreadGoal,
-  AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type * as journal from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
   NativeChatBackgroundTaskBlock,
@@ -148,7 +142,7 @@ export type AcpChildSessionReport = {
 export type AcpThreadGoalReport = {
   goal:
     | ({ id: string } & Pick<
-        AgentJournalThreadGoal,
+        journal.AgentJournalThreadGoal,
         'objective' | 'status' | 'tokenBudget' | 'tokensUsed' | 'timeUsedSeconds'
       >)
     | null
@@ -171,12 +165,12 @@ export type AcpDialectNotification =
       /** A held provisional failure fails the turn only when the prompt fails; any other end
        *  flushes it as text. */
       commitOnlyOnFailure?: true
-      usage?: AgentSessionContextUsage
+      usage?: usage.AgentSessionContextUsage
       /** A model response completed; see `usageAwaitsResponse`. */
       responded?: true
       /** Used count from a completed response's billing; applies only while the session has never
        *  reported `usage.used`. */
-      billedUsed?: AgentSessionContextUsed
+      billedUsed?: usage.AgentSessionContextUsed
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
@@ -298,20 +292,27 @@ export type AcpDialect = {
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
-  diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
+  diffRepeatsCall?(call: journal.AgentJournalToolCallItem, diffCount: number): boolean
+  permissionReview?(
+    params: unknown,
+    context?: { expectsAutoReview?: boolean }
+  ): Pick<journal.AgentJournalApprovalItem, 'decisionReason' | 'automaticReview'> | undefined
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem,
+    tool: journal.AgentJournalToolCallItem,
     at?: number
   ): AcpBackgroundTaskUpdate[]
   /** A completed receipt that still runs in the background: its background id, or false. */
   toolReceiptRunning?(update: ToolCallUpdate): string | false
-  toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  toolSubagents?(
+    update: ToolCallUpdate,
+    tool: journal.AgentJournalToolCallItem
+  ): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
-    tool?: AgentJournalToolCallItem
+    tool?: journal.AgentJournalToolCallItem
   ): AcpIdleWorkChange | undefined
   /** Whether a tool update belongs to a running or settled async background job rather than
    *  blocking foreground work. */
@@ -387,7 +388,7 @@ export type AcpDialect = {
   modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
-  promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
+  promptUsage?(meta: unknown, at: number): usage.AgentSessionContextUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */
