@@ -4,7 +4,9 @@ import { isRunningActivityState } from '../events/activity-event-state'
 import { isClearableActivityThread } from '../thread-list/activity-clear-completed'
 import {
   childAgentLineageInputs,
-  classifyChildAgents
+  classifyChildAgents,
+  isOrphanedFinishedWorker,
+  type ParentPresence
 } from '../threads/activity-thread-child-agent'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
@@ -115,6 +117,23 @@ export function createAgentListVerdictTracker() {
     return tied || owner !== winnerByHandle.get(handle)
   }
 
+  // Lineage tracks the listed threads, as panesByHandle does.
+  const parentPresent: ParentPresence = (pane, handle, self) => {
+    if (pane !== undefined && pane !== self && lineageByPaneKey.has(pane)) {
+      return true
+    }
+    const panes = handle === undefined ? undefined : panesByHandle.get(handle)
+    if (!panes) {
+      return false
+    }
+    for (const paneKey of panes) {
+      if (paneKey !== self) {
+        return true
+      }
+    }
+    return false
+  }
+
   function setLineage(paneKey: string, next: Lineage | undefined): void {
     const previous = lineageByPaneKey.get(paneKey)
     if (previous) {
@@ -173,6 +192,12 @@ export function createAgentListVerdictTracker() {
         dirty.add(child)
       }
     }
+    // A parentless worker folds only while its named parent is absent; a lineage move can add or drop that parent.
+    for (const [paneKey, lineage] of lineageByPaneKey) {
+      if (lineage.orchestration !== null && !next.has(paneKey)) {
+        dirty.add(paneKey)
+      }
+    }
     parentByChild = next
     winnerByHandle = new Map()
     for (const thread of orchestratedThreads > 0 ? sources.threads : []) {
@@ -192,7 +217,14 @@ export function createAgentListVerdictTracker() {
       const verdict = threadVerdict(thread)
       const childOf = parentByChild.get(paneKey)
       if (!childOf) {
-        return verdict
+        // A finished worker whose coordinator is gone folds as on desktop, with no row to nest under.
+        return isOrphanedFinishedWorker(
+          thread,
+          lineageByPaneKey.get(paneKey)?.terminalHandle,
+          parentPresent
+        )
+          ? { ...verdict, foldedChild: true }
+          : verdict
       }
       return isRunningActivityState(thread.currentAgentState)
         ? { ...verdict, childOf }
