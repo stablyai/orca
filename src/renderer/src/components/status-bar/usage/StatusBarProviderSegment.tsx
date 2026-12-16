@@ -263,7 +263,7 @@ export function ProviderSegment({
         ? getUsageHeadlineSection(p, t, 'all')
         : getTightestUsageSection(p, t, 'all')
       : null
-  const showLabels = mode === 'verbose' || !compact
+  const showLabels = mode === 'verbose' || !compact || quota !== 'auto'
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !p
