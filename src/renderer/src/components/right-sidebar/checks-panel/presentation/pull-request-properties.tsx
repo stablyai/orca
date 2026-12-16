@@ -1,6 +1,5 @@
 import React from 'react'
-import { ArrowRight, CircleDot, FileText, GitBranch, Tag } from 'lucide-react'
-import { RotateCw } from 'lucide-react'
+import { ArrowRight, CircleDot, FileText, GitBranch, RotateCw, Tag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { ProjectLabelChip } from '@/components/github-project/cells/ProjectCellValueEditors'
@@ -13,7 +12,7 @@ import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work
 import { ChecksPropertyRow } from './pull-request-checks-property-row'
 import { ConflictsPropertyRow } from './pull-request-conflicts-row'
 import { ReviewersPropertyRow } from './pull-request-reviewers-row'
-import { COUNT_PILL, PropertyGrid, PropertyRow } from './pull-request-property-grid'
+import { COUNT_PILL_STATIC, PropertyGrid, PropertyRow } from './pull-request-property-grid'
 import { useWrapFit } from './use-wrap-fit'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
 import type { PullRequestPrimaryAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
@@ -115,11 +114,11 @@ function LabelsRow({ details, detailsLoading, detailsError, onReloadDetails }: P
   const hidden = labels.slice(visible.length)
   return (
     <PropertyRow icon={<Tag />} label={label}>
-      <span className="relative flex min-w-0 flex-1 flex-wrap items-center gap-1">
+      <span className="relative flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
         <span
           ref={measureRef}
           aria-hidden
-          className="pointer-events-none invisible absolute inset-x-0 top-0 flex flex-wrap items-center gap-1"
+          className="pointer-events-none invisible absolute inset-x-0 top-0 flex flex-wrap items-center gap-x-1"
         >
           {labels.map((name) => (
             <ProjectLabelChip key={name} data-fit-item size="md" label={{ name, color: '' }} />
@@ -129,7 +128,7 @@ function LabelsRow({ details, detailsLoading, detailsError, onReloadDetails }: P
           <ProjectLabelChip key={name} size="md" title={name} label={{ name, color: '' }} />
         ))}
         {hidden.length > 0 && (
-          <span className={COUNT_PILL} title={hidden.join(', ')}>
+          <span className={COUNT_PILL_STATIC} title={hidden.join(', ')}>
             +{hidden.length}
           </span>
         )}
@@ -168,7 +167,7 @@ function IssueRow({ model }: { model: Model }) {
   const orgKey = wt?.linkedLinearIssueOrganizationUrlKey
   const url = wt?.linkedIssue
     ? cached?.url
-    : linear && orgKey
+    : !wt?.linkedGitLabIssue && linear && orgKey
       ? `https://linear.app/${orgKey}/issue/${linear}`
       : undefined
   const text = (

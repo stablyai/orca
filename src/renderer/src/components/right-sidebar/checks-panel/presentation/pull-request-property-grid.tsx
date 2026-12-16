@@ -4,8 +4,10 @@ import { cn } from '@/lib/class-names'
 
 export const GHOST_TRIGGER =
   '-mx-1.5 inline-flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent'
-export const COUNT_PILL =
-  'my-0.5 inline-flex h-5 shrink-0 cursor-pointer items-center rounded-full bg-secondary px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+export const COUNT_PILL_STATIC =
+  'my-0.5 inline-flex h-5 shrink-0 items-center rounded-full bg-secondary px-2 text-xs text-muted-foreground'
+export const COUNT_PILL = `${COUNT_PILL_STATIC} cursor-pointer hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring`
+export const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const GRID_X = 16
 
 const GridContext = createContext<React.RefObject<HTMLDivElement | null> | null>(null)
@@ -85,7 +87,13 @@ export function useGridAnchoredSurface() {
     align: 'start' as const,
     sideOffset: 4,
     alignOffset: place?.alignOffset ?? 0,
-    style: place ? { width: place.width } : undefined
+    style: place ? { width: place.width } : undefined,
+    // A press on the row's own triggers toggles the surface instead of closing and reopening it.
+    onPointerDownOutside: (event: { target: EventTarget | null; preventDefault: () => void }) => {
+      if (event.target instanceof Node && triggerRef.current?.contains(event.target)) {
+        event.preventDefault()
+      }
+    }
   }
   return { open, setOpen, triggerRef, contentProps }
 }

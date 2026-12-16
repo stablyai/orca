@@ -17,7 +17,13 @@ import {
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { COUNT_PILL, PropertyRow, useGridAnchoredSurface } from './pull-request-property-grid'
+import {
+  COUNT_PILL,
+  COUNT_PILL_STATIC,
+  FOCUS_RING,
+  PropertyRow,
+  useGridAnchoredSurface
+} from './pull-request-property-grid'
 import { useWrapFit } from './use-wrap-fit'
 
 const BADGE =
@@ -69,28 +75,36 @@ function Reviewer({
   onOpen?: () => void
   t: Translate
 }) {
-  const body = (
-    <span
-      data-fit-item
-      className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md',
-        withName ? 'pr-1.5 hover:bg-accent/60' : 'w-[22px]',
-        onOpen && 'cursor-pointer'
-      )}
-      onClick={onOpen}
-    >
+  const fact = reviewerFact(row, t)
+  const cls = cn(
+    'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md',
+    withName ? 'pr-1.5' : 'w-[22px]',
+    onOpen && `cursor-pointer ${FOCUS_RING}`,
+    onOpen && withName && 'hover:bg-accent/60'
+  )
+  const content = (
+    <>
       <span className="relative inline-flex">
         <GitHubUserAvatar login={row.login} avatarUrl={row.avatarUrl} className={AVATAR} />
         {badge(row.stateLabel)}
       </span>
       {withName && <span className="truncate text-foreground">{row.login}</span>}
+    </>
+  )
+  const body = onOpen ? (
+    <button type="button" aria-label={fact} className={cls} onClick={onOpen}>
+      {content}
+    </button>
+  ) : (
+    <span role="img" aria-label={fact} className={cls}>
+      {content}
     </span>
   )
   return (
     <Tooltip>
       <TooltipTrigger asChild>{body}</TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>
-        {reviewerFact(row, t)}
+        {fact}
       </TooltipContent>
     </Tooltip>
   )
@@ -115,14 +129,14 @@ export function ReviewersPropertyRow(props: {
         latestReviews: item.latestReviews
       })
     : []
-  const key = rows.map((r) => `${r.login}:${r.stateLabel}`).join(',')
+  const canEdit = Boolean(item && repo && review.state !== 'merged')
+  const key = `${canEdit ? 1 : 0}:${rows.map((r) => `${r.login}:${r.stateLabel}`).join(',')}`
   const named = useWrapFit(1, key)
   const bare = useWrapFit(1, key)
   const surface = useGridAnchoredSurface()
   const label = t('auto.components.PullRequestPage.00d3be6bcd', 'Reviewers')
   const addLabel = t('pullRequestSidebar.addReviewers', 'Add reviewers')
-  const canEdit = Boolean(item && repo && review.state !== 'merged')
-  const open = canEdit ? () => surface.setOpen(true) : undefined
+  const open = canEdit ? () => surface.setOpen(!surface.open) : undefined
   let body: React.ReactNode
   if (!item) {
     body = props.detailsLoading ? (
@@ -148,7 +162,7 @@ export function ReviewersPropertyRow(props: {
     )
   } else if (!rows.length) {
     body = canEdit ? (
-      <button type="button" className="cursor-pointer rounded-md" onClick={open}>
+      <button type="button" className={`cursor-pointer rounded-md ${FOCUS_RING}`} onClick={open}>
         <EmptyProjectCell label={addLabel} />
       </button>
     ) : (
@@ -193,9 +207,9 @@ export function ReviewersPropertyRow(props: {
           <span
             key={row.login}
             data-fit-item
-            className="inline-flex h-6 items-center gap-1.5 pr-1.5"
+            className={cn('inline-flex h-6 items-center gap-1.5', withName ? 'pr-1.5' : 'w-[22px]')}
           >
-            <span className={cn('inline-block', withName ? 'size-[18px]' : 'w-[22px]')} />
+            {withName && <span className="inline-block size-[18px]" />}
             {withName && <span>{row.login}</span>}
           </span>
         ))}
@@ -209,11 +223,22 @@ export function ReviewersPropertyRow(props: {
         {visible.map((row) => (
           <Reviewer key={row.login} row={row} withName={withNames} onOpen={open} t={t} />
         ))}
-        {extra > 0 && (
-          <button type="button" className={COUNT_PILL} onClick={open ?? NOOP}>
-            +{extra}
-          </button>
-        )}
+        {extra > 0 &&
+          (open ? (
+            <button type="button" className={COUNT_PILL} onClick={open}>
+              +{extra}
+            </button>
+          ) : (
+            <span
+              className={COUNT_PILL_STATIC}
+              title={rows
+                .slice(visible.length)
+                .map((r) => reviewerFact(r, t))
+                .join(', ')}
+            >
+              +{extra}
+            </span>
+          ))}
         {plus}
       </>
     )
