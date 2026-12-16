@@ -61,6 +61,7 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
+2 src/main/antigravity-usage/store.ts # scan/split via the usage scan worker, same as opencode-usage/store.ts
 6 src/main/antigravity/hook-service.ts
 1 src/main/antigravity/native-account-host.ts
 3 src/main/antigravity/native-credential-backend.ts
@@ -1326,7 +1327,7 @@
 1 src/main/updater/update-install-exit-watchdog.ts
 3 src/main/updater/updater-events.ts
 2 src/main/updater/windows-bridge-onehop/startup.ts # one-shot Windows signing-bridge startup/shutdown reusing resolveWindowsUpdateInstallDirectory and armUpdateInstallExitWatchdog (#66318)
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
+7 src/main/usage/scan-worker/usage-scan-worker-spawn.ts # scanAntigravityUsageFilesViaWorker reaches the same lazy worker spawn as the other providers
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts

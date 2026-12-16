@@ -16,6 +16,7 @@ import type {
   UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import {
+  scanAntigravityUsageOnWorker,
   scanClaudeUsageOnWorker,
   scanCodexUsageOnWorker,
   scanMuseUsageOnWorker,
@@ -96,6 +97,19 @@ export function scanMuseUsageFilesViaWorker(
   dailyAggregates: MuseUsageDailyAggregate[]
 }> {
   return scanMuseUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
+}
+
+export function scanAntigravityUsageFilesViaWorker(
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef,
+  roots: Parameters<typeof scanAntigravityUsageOnWorker>[3]
+): ReturnType<typeof scanAntigravityUsageOnWorker> {
+  return scanAntigravityUsageOnWorker(
+    (body) => getSharedClient().scan(body),
+    worktrees,
+    sourceCache,
+    roots
+  )
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */
