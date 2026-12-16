@@ -24265,7 +24265,10 @@
         "mentionChecking": "Проверка чата бота…",
         "clearingHold": "Очистка этого чата…",
         "sendingPreviousMessage": "Отправка предыдущего сообщения…",
-        "sendTemporarilyBlocked": "Отправка временно недоступна. Дождитесь завершения текущего действия."
+        "sendTemporarilyBlocked": "Отправка временно недоступна. Дождитесь завершения текущего действия.",
+        "uploadNotSent": "Не отправлено: нет связи с {{host}}.",
+        "uploadHostUnreachable": "Нет связи с {{host}}.",
+        "uploadIncomplete": "Файл {{name}} не загрузился до конца. {{reason}}"
       },
       "tool": {
         "exitCode": "код {{value0}}",

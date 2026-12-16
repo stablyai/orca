@@ -23212,7 +23212,10 @@
         "mentionChecking": "Vérification du chat du bot…",
         "clearingHold": "Effacement de ce chat…",
         "sendingPreviousMessage": "Envoi de votre message précédent…",
-        "sendTemporarilyBlocked": "Envoi impossible pour le moment — attendez la fin de l’action en cours"
+        "sendTemporarilyBlocked": "Envoi impossible pour le moment — attendez la fin de l’action en cours",
+        "uploadNotSent": "Non envoyé : impossible de joindre {{host}}.",
+        "uploadHostUnreachable": "Impossible de joindre {{host}}.",
+        "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}"
       },
       "tool": {
         "result": "Résultat",

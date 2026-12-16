@@ -24502,7 +24502,10 @@
         "mentionChecking": "Verificando o chat do bot…",
         "clearingHold": "Limpando este chat…",
         "sendingPreviousMessage": "Enviando sua mensagem anterior…",
-        "sendTemporarilyBlocked": "Não é possível enviar agora — aguarde a ação atual terminar"
+        "sendTemporarilyBlocked": "Não é possível enviar agora — aguarde a ação atual terminar",
+        "uploadNotSent": "Não enviada: não é possível acessar {{host}}.",
+        "uploadHostUnreachable": "Não é possível acessar {{host}}.",
+        "uploadIncomplete": "O upload de {{name}} não foi concluído. {{reason}}"
       },
       "tool": {
         "exitCode": "saída {{value0}}",

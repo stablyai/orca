@@ -23500,7 +23500,10 @@
         "mentionChecking": "Chat des Bots wird geprüft…",
         "clearingHold": "Chat wird geleert…",
         "sendingPreviousMessage": "Vorherige Nachricht wird gesendet…",
-        "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist"
+        "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist",
+        "uploadNotSent": "Nicht gesendet: {{host}} ist nicht erreichbar.",
+        "uploadHostUnreachable": "{{host}} ist nicht erreichbar.",
+        "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",

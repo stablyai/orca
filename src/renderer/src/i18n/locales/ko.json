@@ -22385,7 +22385,10 @@
         "mentionChecking": "봇의 채팅 확인 중…",
         "clearingHold": "이 채팅 지우는 중…",
         "sendingPreviousMessage": "이전 메시지 보내는 중…",
-        "sendTemporarilyBlocked": "지금은 보낼 수 없습니다 — 진행 중인 작업이 끝날 때까지 기다려 주세요"
+        "sendTemporarilyBlocked": "지금은 보낼 수 없습니다 — 진행 중인 작업이 끝날 때까지 기다려 주세요",
+        "uploadNotSent": "보내지 않음: {{host}}에 연결할 수 없습니다.",
+        "uploadHostUnreachable": "{{host}}에 연결할 수 없습니다.",
+        "uploadIncomplete": "{{name}} 업로드를 완료하지 못했습니다. {{reason}}"
       },
       "tool": {
         "result": "결과",
