@@ -33,7 +33,7 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
     .object({
       ...AppRow,
       inspect: z.literal(true).optional(),
-      removeIf: z.string().max(16384).optional(),
+      removeIf: z.string().uuid().optional(),
       content: z
         .array(z.object({ type: z.literal('text'), text: z.string() }).passthrough())
         .max(64)
@@ -57,4 +57,7 @@ export type AgentSessionMcpAppCallToolResult =
   | AgentSessionMcpAppRequestResult<McpAppToolResult>
   | { ok: false; message: string; confirm: { tool: string } }
 export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>
-export type AgentSessionMcpAppModelContextResult = AgentSessionMcpAppRequestResult<string | null>
+export type PendingMcpAppContext = { id: string; text: string; inFlight: boolean }
+export type McpAppContextInspection = PendingMcpAppContext | 'not-removed' | null
+export type AgentSessionMcpAppModelContextResult =
+  AgentSessionMcpAppRequestResult<McpAppContextInspection>

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import {
   setMcpAppModelContext,
   inspectMcpAppModelContext,
-  peekMcpAppModelContext
+  reserveMcpAppModelContext
 } from './mcp-app-model-context'
 
 it('preserves later context across a delayed send acknowledgement and a stale removal', () => {
@@ -10,13 +10,45 @@ it('preserves later context across a delayed send acknowledgement and a stale re
   const update = (text: string) =>
     setMcpAppModelContext(session, { itemId: 'row', server: 'server', tool: 'tool', text })
   update('A')
-  const send = peekMcpAppModelContext(session)
+  const first = inspectMcpAppModelContext(session, 'row')
+  if (!first || first === 'not-removed') {
+    throw new Error('Missing context')
+  }
+  using send = reserveMcpAppModelContext(session)
   expect(send?.text).toContain('\nA\n')
   update('A')
   send?.delivered()
-  expect(inspectMcpAppModelContext(session, 'row')).toBe('A')
-  update('B')
-  expect(inspectMcpAppModelContext(session, 'row', 'A')).toBe('B')
-  expect(inspectMcpAppModelContext(session, 'row', 'B')).toBeNull()
-  expect(peekMcpAppModelContext(session)).toBeNull()
+  expect(inspectMcpAppModelContext(session, 'row', first.id)).toBe('not-removed')
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'A', inFlight: false })
+})
+
+it('blocks removal from handoff until every writer declines or delivery consumes the entry', () => {
+  const session = 'dispatch-race'
+  const update = () =>
+    setMcpAppModelContext(session, { itemId: 'row', server: 'server', tool: 'tool', text: 'A' })
+  update()
+  const entry = inspectMcpAppModelContext(session, 'row')
+  if (!entry || entry === 'not-removed') {
+    throw new Error('Missing context')
+  }
+  const remove = () => inspectMcpAppModelContext(session, 'row', entry.id)
+  {
+    using first = reserveMcpAppModelContext(session)
+    {
+      using second = reserveMcpAppModelContext(session)
+      expect(second?.text).toBe(first?.text)
+      expect(remove()).toBe('not-removed')
+    }
+    expect(remove()).toBe('not-removed')
+  }
+  expect(remove()).toBeNull()
+  expect(reserveMcpAppModelContext(session)).toBeNull()
+  update()
+  const next = inspectMcpAppModelContext(session, 'row')
+  if (!next || next === 'not-removed') {
+    throw new Error('Missing context')
+  }
+  using send = reserveMcpAppModelContext(session)
+  send?.delivered()
+  expect(inspectMcpAppModelContext(session, 'row', next.id)).toBe('not-removed')
 })

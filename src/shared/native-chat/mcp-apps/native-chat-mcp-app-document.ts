@@ -64,13 +64,20 @@ window.addEventListener('wheel',function(event){
 if(!event.isTrusted||event.ctrlKey||!event.deltaY||!wheelCanLeaveView(event))return;
 queueMicrotask(function(){if(!event.defaultPrevented)reader(event.deltaY)})
 },{passive:true});
+window.addEventListener('keydown',function(event){
+if(!event.isTrusted||event.key!=='Escape'||event.isComposing)return;
+setTimeout(function(){if(live&&!event.defaultPrevented)reader('escape')},0)
+});
 window.addEventListener('touchmove',function(event){if(event.isTrusted)reader('touch')},{passive:true});
 document.addEventListener('click',function(event){
 if(!event.isTrusted||event.defaultPrevented)return;
 var link=event.target.closest&&event.target.closest('a[href]');
 if(!link||link.getAttribute('href').startsWith('#'))return;
 event.preventDefault();
-if(/^https?:/i.test(link.href))reader(link.href);
+try{
+var url=new URL(link.getAttribute('href'),document.baseURI);
+if(url.protocol==='http:'||url.protocol==='https:')reader(url.href);
+}catch(e){}
 });
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}

@@ -11,7 +11,10 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import {
+  ConfirmationDialogContext,
+  ConfirmationDialogOpenContext
+} from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -78,6 +81,7 @@ export function NativeChatMcpAppFrame({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirmDialog = useContext(ConfirmationDialogContext)
+  const confirming = useContext(ConfirmationDialogOpenContext)
   const chat = useContext(NativeChatMcpAppChatContext)
   const theme = useNativeChatVisualTheme(themeScope)
   const dragPassthrough = useWebviewDragPassthroughActive()
@@ -111,7 +115,7 @@ export function NativeChatMcpAppFrame({
     live.current = current
   })
   // An answer the chat waits on would sit under the full-screen app, as would another chat.
-  if (lifted && (stopped || chat?.awaitingUser || !paneVisible)) {
+  if (lifted && (stopped || confirming || chat?.awaitingUser || !paneVisible)) {
     setDisplayMode('inline')
   }
 
@@ -189,7 +193,9 @@ export function NativeChatMcpAppFrame({
             'proof' in data &&
             data.proof === built.proof
           ) {
-            if (data.reader === 'touch') {
+            if (data.reader === 'escape') {
+              setDisplayMode('inline')
+            } else if (data.reader === 'touch') {
               live.current.forwardGesture?.({ kind: 'touch-drag' })
             } else if (
               typeof data.reader === 'string' &&

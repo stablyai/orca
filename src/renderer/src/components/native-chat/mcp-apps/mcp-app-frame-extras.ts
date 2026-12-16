@@ -2,6 +2,9 @@
 
 import { createElement } from 'react'
 import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
+import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
+import { insertNativeChatComposerDraftText } from '../drafts/native-chat-composer-draft-insertion'
+import { stripNativeChatAddedText } from '../composer/controls/native-chat-hidden-characters'
 import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { NativeChatMcpAppRef } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -16,6 +19,7 @@ export const MCP_APP_FULLSCREEN_SUPPORTED =
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
 // Apps the person let send messages in one chat without asking, until Orca restarts.
 const trustedMessageApps = new Set<string>()
+let nextConfirmationId = 0
 
 export type McpAppFrameExtrasDeps = {
   frame: HTMLIFrameElement
@@ -114,7 +118,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
           details: deps.row.tabId
             ? createElement(
                 'label',
-                { className: 'flex items-center gap-2 text-sm' },
+                { key: ++nextConfirmationId, className: 'flex items-center gap-2 text-sm' },
                 createElement('input', {
                   type: 'checkbox',
                   onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -144,8 +148,14 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
         }
         if (edit && deps.row.tabId) {
           requireCurrent()
-          requestNativeChatComposerFocus(deps.row.tabId, { append: text })
-          return
+          const scope = structuredAgentSessionDraftScopeKey(sessionId)
+          const draft = stripNativeChatAddedText(scope, text)
+          if (!draft.trim()) {
+            throw new Error('The message has no editable text.')
+          }
+          insertNativeChatComposerDraftText(scope, draft, { draftOnly: true })
+          requestNativeChatComposerFocus(deps.row.tabId, { revealDraft: true })
+          return 'draft' as const
         }
       }
       requireCurrent()
@@ -188,7 +198,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
         return deps.displayMode()
       }
       deps.setDisplayMode(mode)
-      return mode
+      return deps.displayMode()
     }
   }
 }

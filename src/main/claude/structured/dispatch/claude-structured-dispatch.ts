@@ -1,5 +1,5 @@
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
-import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
+import { reserveMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
@@ -169,7 +169,7 @@ export async function dispatchClaudeTurn(
   const acceptsResult = claudeDispatchInvokesSlashCommand(content)
   // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
   // send that never reached Claude.
-  const appContext = acceptsResult ? null : peekMcpAppModelContext(input.sessionId)
+  using appContext = acceptsResult ? null : reserveMcpAppModelContext(input.sessionId)
   content = withClaudeMcpAppContext(content, appContext?.text)
   const sentUuid =
     input.sentUuid ??

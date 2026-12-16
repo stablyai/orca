@@ -1,6 +1,10 @@
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { MCP_APP_CONTEXT_INSPECTION_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
+  McpAppContextInspection,
   AgentSessionMcpAppCallToolResult,
   AgentSessionMcpAppDocumentResult,
   AgentSessionMcpAppRequestResult
@@ -104,13 +108,49 @@ export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown
   return request(row, 'agentSession.mcpAppReadResource', { uri })
 }
 
-export function inspectMcpAppContext(row: McpAppRow, removeIf?: string): Promise<string | null> {
-  return request<string | null>(
-    row,
+export async function inspectMcpAppContext(
+  row: McpAppRow,
+  removeIf?: string
+): Promise<McpAppContextInspection | 'unsupported'> {
+  const proof =
+    row.target.kind === 'environment'
+      ? await runtimeEnvironmentCapabilityProof(
+          row.target.environmentId,
+          MCP_APP_CONTEXT_INSPECTION_CAPABILITY
+        )
+      : null
+  const supported = proof
+    ? proof.supported
+    : (await ensureLocalRuntimeCapabilities())?.includes(MCP_APP_CONTEXT_INSPECTION_CAPABILITY)
+  if (supported === false) {
+    return 'unsupported'
+  }
+  if (!supported) {
+    throw new Error('App context capabilities unavailable.')
+  }
+  const answer = await callStructuredAgentSession<
+    AgentSessionMcpAppRequestResult<McpAppContextInspection>
+  >(
+    row.target,
     'agentSession.mcpAppSetModelContext',
-    removeIf === undefined ? { inspect: true } : { removeIf }
+    {
+      sessionId: row.sessionId,
+      itemId: row.itemId,
+      ...(removeIf === undefined ? { inspect: true } : { removeIf })
+    },
+    proof
+      ? {
+          expectedEnvironmentRuntimeId: proof.runtimeId,
+          expectedEnvironmentPairingRevision: proof.pairingRevision
+        }
+      : {}
   )
+  if (!answer.ok) {
+    throw new Error(answer.message)
+  }
+  return answer.value
 }
+
 export function setMcpAppModelContext(
   row: McpAppRow,
   context: { content?: unknown[]; structuredContent?: Record<string, unknown> }
