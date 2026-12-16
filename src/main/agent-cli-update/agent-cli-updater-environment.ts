@@ -33,33 +33,43 @@ export function agentCliUpdaterEnvironment(
 
 /**
  * A CLI's updater picks the install to update, and the npm that owns it, from where PATH finds them.
- * Behind the user's own link it refuses, waits on a prompt or installs a second copy elsewhere.
+ * When that is the user's own link or another Node, it refuses, waits on a prompt or installs a second copy.
  */
 export function agentCliUpdaterLaunch(
   agent: AgentCliUpdateAgent,
-  cli: Pick<OwnAgentCli, 'program' | 'env' | 'packageManagerLink'>
+  cli: Pick<OwnAgentCli, 'program' | 'env' | 'packageManager'>
 ): { program: string; env: Record<string, string> } {
   const env = agentCliUpdaterEnvironment(agent, cli.env)
-  const link = cli.packageManagerLink
-  if (!link) {
-    return { program: cli.program, env }
+  const manager = cli.packageManager
+  const program = manager?.link ?? cli.program
+  if (!manager || (manager.commandOnPath && manager.managerOnPath)) {
+    return { program, env }
   }
   const key = resolvePathEnvKey(env, process.platform)
-  const path = [dirname(link), env[key]].filter(Boolean).join(delimiter)
-  return { program: link, env: { ...env, [key]: path } }
+  return {
+    program,
+    env: { ...env, [key]: [dirname(program), env[key]].filter(Boolean).join(delimiter) }
+  }
 }
 
-/** The update as typed in the user's terminal, where their link and another Node's npm can come first. */
+/** The update as the user types it, led by the owning folder only where their PATH leads elsewhere. */
 export function agentCliUpdateCommand(
-  cli: Pick<OwnAgentCli, 'command' | 'packageManagerLink'>,
+  cli: Pick<OwnAgentCli, 'command' | 'packageManager'>,
   plan: AgentCliUpdatePlan
 ): string {
-  const link = cli.packageManagerLink
-  const command = plan.runnable
-    ? [link ? quotePosixShellUnlessPlain(basename(link)) : cli.command, ...plan.args].join(' ')
-    : plan.command
-  if (!link || !(plan.runnable || command.startsWith('npm '))) {
-    return command
+  const manager = cli.packageManager
+  if (!manager) {
+    return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
   }
-  return `PATH=${quotePosixShellUnlessPlain(dirname(link))}:"$PATH" ${command}`
+  const command = plan.runnable
+    ? [quotePosixShellUnlessPlain(basename(manager.link)), ...plan.args].join(' ')
+    : manager.kind === 'bun'
+      ? plan.command.replace(/^npm install -g /, 'bun add -g ')
+      : plan.command
+  const found = plan.runnable
+    ? manager.commandOnPath && manager.managerOnPath
+    : manager.managerOnPath || !command.startsWith(`${manager.kind} `)
+  return found
+    ? command
+    : `PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH" ${command}`
 }
