@@ -54,6 +54,22 @@ describe('git host web schemes field', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
+
+  it('retries an empty intended map even when the renderer still has the empty map', async () => {
+    seed({})
+    save.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('boom'))
+    render(<GitHostWebSchemesField />)
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'a.test=http' } })
+    fireEvent.blur(box)
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    fireEvent.change(box, { target: { value: '' } })
+    fireEvent.blur(box)
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3))
+    expect(save).toHaveBeenLastCalledWith({ gitHostWebSchemes: {} })
+  })
   function deferredSave(): { resolve: (schemes: Record<string, 'http' | 'https'>) => void } {
     let resolve!: (schemes: Record<string, 'http' | 'https'>) => void
     save.mockImplementationOnce(

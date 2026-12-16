@@ -83,6 +83,19 @@ describe('getProjectRemoteDisplay', () => {
     ).toBe('https://github.com/owner/repo')
   })
 
+  it('does not link a GitHub avatar identity to a different remote host', () => {
+    expect(
+      getProjectRemoteDisplay({
+        repoIcon: { type: 'image', source: 'github', label: 'owner/repo', src: 'avatar' },
+        gitRemoteIdentity: {
+          canonicalKey: 'unused',
+          remoteName: 'origin',
+          remoteUrl: 'https://attacker.example/owner/repo.git'
+        }
+      })?.webUrl
+    ).toBe('https://github.com/owner/repo')
+  })
+
   it('keeps the http(s) remote scheme and port but never its credentials', () => {
     expect(webUrlFor('http://token@git.example.lan:3500/acme/widgets.git')).toBe(
       'http://git.example.lan:3500/acme/widgets'
