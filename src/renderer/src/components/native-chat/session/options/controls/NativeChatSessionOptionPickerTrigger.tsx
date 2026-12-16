@@ -80,9 +80,13 @@ export function NativeChatSessionOptionPickerTrigger({
                 {!props.compactAgentIcon ? (
                   <SlidersHorizontal className="size-3.5" />
                 ) : isTuiAgent(props.compactAgentIcon) ? (
-                  <AgentVariantIcon agent={props.compactAgentIcon} size={14} />
+                  <AgentVariantIcon agent={props.compactAgentIcon} size={14} className="size-3.5" />
                 ) : (
-                  <AgentTypeIcon agentType={props.compactAgentIcon} size={14} />
+                  <AgentTypeIcon
+                    agentType={props.compactAgentIcon}
+                    size={14}
+                    className="size-3.5"
+                  />
                 )}
               </span>
             </span>
