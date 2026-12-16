@@ -4,7 +4,14 @@ import type {
 } from '#shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { readChatRecords } from './chat-records'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { sumChatResponseUsage } from './chat-response-usage-ledger'
+import {
+  antigravityBrainDirs,
+  readAntigravityWindowUsage,
+  type AntigravityWindowUsage
+} from './antigravity-transcript-usage'
 
 /** The usage stores Orca reads a run's tokens from, by provider. */
 export type AgentUsageClients = {
@@ -15,12 +22,33 @@ export type AgentUsageClients = {
 export function agentUsageProvider(
   agentId: string | null | undefined
 ): AutomationRunUsage['provider'] {
-  return agentId === 'claude' || agentId === 'codex' ? agentId : null
+  return agentId === 'claude' ||
+    agentId === 'codex' ||
+    agentId === 'grok' ||
+    agentId === 'antigravity'
+    ? agentId
+    : null
+}
+
+/** Every provider session id the chat has had, oldest first, when it runs that provider. */
+function chatProviderSessionIds(
+  chatSessionId: string | null | undefined,
+  provider: AutomationRunUsage['provider']
+): string[] {
+  if (!chatSessionId || !provider) {
+    return []
+  }
+  const record = readAgentSessionRecordStore()?.getRecord(chatSessionId)
+  return record?.provider === provider
+    ? record.providerHandleChain.map((link) => link.handle.nativeId)
+    : []
 }
 
 /** The agent a chat runs, from its record on this host. */
 export function chatProvider(chatSessionId: string | null | undefined): string | null {
-  return chatSessionId ? (readChatRecords()?.getRecord(chatSessionId)?.provider ?? null) : null
+  return chatSessionId
+    ? (readAgentSessionRecordStore()?.getRecord(chatSessionId)?.provider ?? null)
+    : null
 }
 
 /** A chat's provider-native session id (Claude's session id, Codex's thread id), when it runs that provider. */
@@ -31,7 +59,7 @@ export function chatProviderSessionId(
   if (!chatSessionId || !provider) {
     return null
   }
-  const record = readChatRecords()?.getRecord(chatSessionId)
+  const record = readAgentSessionRecordStore()?.getRecord(chatSessionId)
   if (record?.provider !== provider) {
     return null
   }
@@ -66,10 +94,106 @@ export function unavailableAgentUsage(
 
 const PROVIDER_LABEL = { claude: 'Claude', codex: 'Codex' } as const
 
-/** One agent's tokens over a time window of its session, from the provider's usage store. */
+/** A worker reports done a response or two before its turn ends. */
+const WINDOW_TAIL_MS = 60_000
+
+export type AgentWindowUsageInput = AutomationUsageInput & {
+  /** The Orca chat that ran it; terminal runs have none. */
+  chatSessionId?: string | null
+}
+
+function knownUsage(
+  provider: AutomationRunUsage['provider'],
+  model: string | null,
+  providerSessionId: string | null,
+  tokens: { input: number; cacheRead: number; cacheWrite: number | null; output: number }
+): AutomationRunUsage {
+  return {
+    status: 'known',
+    provider,
+    model,
+    inputTokens: tokens.input,
+    outputTokens: tokens.output,
+    cacheReadTokens: tokens.cacheRead,
+    cacheWriteTokens: tokens.cacheWrite,
+    reasoningOutputTokens: null,
+    totalTokens: tokens.input + tokens.cacheRead + (tokens.cacheWrite ?? 0) + tokens.output,
+    estimatedCostUsd: null,
+    estimatedCostSource: null,
+    providerSessionId,
+    attribution: 'provider_session_time_window',
+    collectedAt: Date.now(),
+    unavailableReason: null,
+    unavailableMessage: null
+  }
+}
+
+/** Grok reports each response's usage only on its chat stream, which Orca keeps while it runs. */
+function grokWindowUsage(input: AgentWindowUsageInput): AutomationRunUsage {
+  const ids = chatProviderSessionIds(input.chatSessionId, 'grok')
+  if (ids.length === 0 || input.startedAt === null || input.completedAt === null) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'grok',
+      'no_matching_session',
+      'Grok reports token usage only in Orca chats; its terminal sessions keep none.'
+    )
+  }
+  const sum = sumChatResponseUsage(ids, input.startedAt, input.completedAt + WINDOW_TAIL_MS)
+  if (sum.responses === 0) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'grok',
+      'no_matching_session',
+      'Orca saw no Grok responses in this window (usage is kept only while Orca runs).'
+    )
+  }
+  return knownUsage('grok', null, ids.at(-1) ?? null, {
+    input: sum.inputTokens,
+    cacheRead: sum.cacheReadInputTokens,
+    cacheWrite: sum.cacheCreationInputTokens,
+    output: sum.outputTokens
+  })
+}
+
+/** Antigravity writes each step's tokens to the conversation's transcript. */
+async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<AutomationRunUsage> {
+  const ids = chatProviderSessionIds(input.chatSessionId, 'antigravity')
+  const { startedAt, completedAt } = input
+  if (ids.length === 0 || startedAt === null || completedAt === null) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'antigravity',
+      'no_matching_session',
+      'Antigravity usage is read for Orca chats only; a terminal run names no conversation.'
+    )
+  }
+  const dirs = antigravityBrainDirs(getProfileUserDataPath())
+  const sums = await Promise.all(
+    ids.map((id) => readAntigravityWindowUsage(id, dirs, startedAt, completedAt + WINDOW_TAIL_MS))
+  )
+  const found = sums.filter((sum): sum is AntigravityWindowUsage => sum !== null && sum.steps > 0)
+  if (found.length === 0) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'antigravity',
+      'no_matching_session',
+      'No Antigravity transcript steps matched this window.'
+    )
+  }
+  return knownUsage('antigravity', found.at(-1)?.model ?? null, ids.at(-1) ?? null, {
+    input: found.reduce((total, sum) => total + sum.inputTokens, 0),
+    cacheRead: found.reduce((total, sum) => total + sum.cacheReadTokens, 0),
+    // agy has no cache-write meter.
+    cacheWrite: null,
+    output: found.reduce((total, sum) => total + sum.outputTokens, 0)
+  })
+}
+
+/** One agent's tokens over a time window of its session, from the provider's usage records. */
 export async function collectAgentWindowUsage(
   agentId: string | null | undefined,
-  input: AutomationUsageInput,
+  input: AgentWindowUsageInput,
   clients: AgentUsageClients
 ): Promise<AutomationRunUsage> {
   const provider = agentUsageProvider(agentId)
@@ -80,6 +204,12 @@ export async function collectAgentWindowUsage(
       'provider_unsupported',
       'This agent does not report usage to Orca yet.'
     )
+  }
+  if (provider === 'grok') {
+    return grokWindowUsage(input)
+  }
+  if (provider === 'antigravity') {
+    return antigravityWindowUsage(input)
   }
   const client = provider === 'claude' ? clients.claudeUsage : clients.codexUsage
   const label = PROVIDER_LABEL[provider]

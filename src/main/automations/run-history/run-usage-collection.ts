@@ -84,7 +84,8 @@ export async function collectAutomationRunUsage({
       providerSessionId,
       startedAt: run.startedAt,
       completedAt: collectedAt,
-      ...(needsClaudeTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {})
+      ...(needsClaudeTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {}),
+      chatSessionId: run.sessionKind === 'chat' ? run.chatSessionId : null
     },
     { claudeUsage, codexUsage }
   )
