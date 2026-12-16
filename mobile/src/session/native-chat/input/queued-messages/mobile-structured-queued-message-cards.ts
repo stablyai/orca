@@ -48,7 +48,7 @@ function queuedMessageCardCaption(
       if (card.pausedReason !== QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
         return t('chat.queuedMessages.pausedState', 'Paused')
       }
-      // A run has no send button of its own, so its caption names none.
+      // A run's send shows only while the agent is idle, so its caption names no button.
       if (card.automationRun) {
         return agentWorking
           ? t(

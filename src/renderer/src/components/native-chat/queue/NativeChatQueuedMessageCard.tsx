@@ -289,7 +289,9 @@ export function NativeChatQueuedMessageCard({
               className={cn(
                 'truncate text-xs',
                 returned ? 'text-destructive' : 'text-muted-foreground',
-                retries && !card.waitsForAgent && 'can-hover:pointer-fine:@max-[400px]:sr-only'
+                retries &&
+                  queuedMessageCardOffersSend(card, agentWorking) &&
+                  'can-hover:pointer-fine:@max-[400px]:sr-only'
               )}
             >
               {attention && drag?.grip ? (
