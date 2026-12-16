@@ -1,4 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
+import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -7,6 +8,8 @@ import {
   type GitRuntimeOptions,
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
+import { parseGitLfsPointer } from '../../objects/git-lfs-pointer'
+import { readCachedLfsImage } from './git-lfs-image'
 import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
@@ -28,6 +31,8 @@ export type GitBlobReadResult = {
   utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
+  /** A later LFS fetch can make the preview available without changing the index or HEAD. */
+  unresolvedLfs?: true
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
 }
@@ -172,6 +177,22 @@ async function readGitBlob(
   }
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
+  const pointer = isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
+  if (
+    pointer &&
+    !pointer.hasExtensions &&
+    pointer.size > 0n &&
+    pointer.size <= MAX_GIT_SHOW_BYTES
+  ) {
+    const image = await readCachedLfsImage(worktreePath, pointer, options)
+    if (image) {
+      return { content: image.toString('base64'), isBinary: true, exists: true }
+    }
+    return {
+      ...(await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)),
+      unresolvedLfs: true
+    }
+  }
   if (!(await hasDriver)) {
     return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
   }

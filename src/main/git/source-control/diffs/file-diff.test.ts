@@ -45,6 +45,31 @@ it('shows a file untracked by git rm --cached as added in the unstaged diff', as
   })
 })
 
+it('previews a cached LFS image only once the object matches the pointer digest', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await git(['config', 'lfs.storage', 'custom-lfs'])
+  const oid = '3d5ccb0cef4d3fd8b2474faf2038fbbb654c5c4e992aef8df4a48e8a3372d362'
+  const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 10\n`
+  await writeFile(join(dir, 'image.png'), pointer)
+  await git(['add', '--', 'image.png'])
+  await commitFixture(git)
+  await writeFile(join(dir, 'image.png'), Buffer.alloc(20))
+  const folder = join(dir, '.git', 'custom-lfs', 'objects', '3d', '5c')
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, oid), Buffer.alloc(10))
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
+
+  expect((await getDiff(dir, 'image.png', false)).originalContent).toBe(pointer)
+  await writeFile(join(folder, oid), Buffer.from('89504e470d0a1a0a0000', 'hex'))
+  expect(await getDiff(dir, 'image.png', false)).toMatchObject({
+    originalContent: 'iVBORw0KGgoAAA==',
+    originalIsBinary: true
+  })
+})
+
 it.skipIf(process.platform === 'win32')(
   'refreshes a cached binary diff once config or .gitattributes enables a textconv driver',
   async () => {

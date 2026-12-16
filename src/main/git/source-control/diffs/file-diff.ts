@@ -232,7 +232,7 @@ async function loadDiff(
   let originalIsBinary = false
   let modifiedIsBinary = false
   let modifiedDeleted = false
-  let readFailed = false
+  let cacheable: boolean
   let tooLarge = false
   let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   const conversion = blobConversion(
@@ -265,7 +265,7 @@ async function loadDiff(
       modifiedContent = rightBlob.content
       modifiedIsBinary = rightBlob.isBinary
       modifiedDeleted = !rightBlob.exists && !rightBlob.failed
-      readFailed = leftBlob.failed === true || rightBlob.failed === true
+      cacheable = canReuseBlob(leftBlob) && canReuseBlob(rightBlob)
       tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
@@ -290,12 +290,12 @@ async function loadDiff(
       modifiedContent = workingTreeBlob.content
       modifiedIsBinary = workingTreeBlob.isBinary
       modifiedDeleted = !workingTreeBlob.exists
-      readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
+      cacheable = canReuseBlob(leftBlob) && canReuseBlob(workingTreeBlob)
       tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
       modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
     }
   } catch {
-    readFailed = true
+    cacheable = false
   }
 
   const result = buildDiffResult(
@@ -307,7 +307,7 @@ async function loadDiff(
     tooLarge
   )
   // Converted output depends on config, keys and tools the stamp doesn't cover.
-  const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)
+  const reusable = cacheable && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)
   // Mark proven deletions so previewers can distinguish them from failed empty reads.
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }
@@ -324,6 +324,10 @@ const UNSPELLABLE_WORKING_TREE_READ: GitBlobReadResult = {
   isBinary: false,
   exists: true,
   failed: true
+}
+
+function canReuseBlob(blob: GitBlobReadResult): boolean {
+  return !blob.failed && !blob.unresolvedLfs
 }
 
 function notReusable(result: GitDiffResult): LoadedDiff {
