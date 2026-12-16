@@ -34627,6 +34627,18 @@
       "sameOwner": "Use a different address from the accounts on this Mac."
     },
     "wecom": {
+      "members": {
+        "confirm": "Allow this WeCom user to ask the bot?",
+        "warning": "Check the ID carefully. {{id}} can use this bot’s tools and access its shared resources.",
+        "allow": "Allow access",
+        "failed": "Could not save WeCom access.",
+        "user": "WeCom user ID",
+        "alias": "Display name (optional)",
+        "title": "Who can ask",
+        "remove": "Remove",
+        "save": "Save name",
+        "add": "Add member"
+      },
       "serviceName": "WeCom",
       "card": {
         "failed": "Something went wrong. Try again.",

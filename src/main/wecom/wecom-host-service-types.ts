@@ -1,4 +1,5 @@
 // What the WeCom host needs from the app: its bots, its own data folder, and a way to say "changed".
+import type { ConversationChatHost } from '../external-conversations/external-conversation-chat'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorWeComBotStatus } from '../../shared/connector-bot-wecom-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -21,6 +22,7 @@ export type WeComHostServiceDeps = {
   /** Dedupe trail and the reply bindings owed to callbacks; memory-only when absent. */
   stateStore?: WeComStateStore
   /** Where an admitted message runs; absent leaves frames routed but unable to start a turn. */
+  chats?: ConversationChatHost
   seam?: () => ExternalConversationSeam | null
   host?: () => ExternalConversationHost
   /** Filled reply rows waiting for this host to answer them. */

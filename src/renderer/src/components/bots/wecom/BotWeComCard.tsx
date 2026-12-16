@@ -1,4 +1,5 @@
 // @protected-copy: WeCom BotID + Secret, connection state and pairing code
+import { WeComMembers } from './WeComMembers'
 import React, { useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -154,6 +155,7 @@ export function BotWeComCard({
             </div>
           </BotConnectorSection>
         ) : null}
+        {link.ownerWecomUserId ? <WeComMembers bot={bot} link={link} /> : null}
         {needsCredential ? (
           <form
             className="space-y-3"

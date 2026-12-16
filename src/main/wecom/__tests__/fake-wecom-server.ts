@@ -93,7 +93,7 @@ export async function startFakeWeComServer(): Promise<FakeWeComServer> {
         )
         return
       }
-      if (frame.cmd === 'aibot_respond_msg') {
+      if (frame.cmd === 'aibot_respond_msg' || frame.cmd === 'aibot_send_msg') {
         replies.push(frame)
         const isPlaceholder = fieldOf(fieldOf(frame.body, 'stream'), 'finish') === false
         if (holdingPlaceholders && isPlaceholder) {

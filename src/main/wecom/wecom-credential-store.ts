@@ -1,4 +1,5 @@
 // Per-BotID encrypted credential store for WeCom AI bots that answer over the long connection.
+import { WeComJobSchema, type WeComJob } from './wecom-reminders'
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -26,6 +27,7 @@ const WeComBotCredentialSchema = lazyZodSchema(() =>
     ownerWecomUserId: z.string().min(1).optional(),
     ownerName: z.string().optional(),
     botName: z.string().optional(),
+    jobs: z.array(WeComJobSchema).max(100).optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
@@ -48,6 +50,7 @@ export type WeComBotCredential = {
   ownerWecomUserId?: string
   ownerName?: string
   botName?: string
+  jobs?: WeComJob[]
   installationId?: string
   updatedAt: string
 }
@@ -62,7 +65,10 @@ export type WeComBotCredentialPatch = Partial<
 >
 
 /** What a client may see: everything but the Secret. */
-export type WeComBotPublic = Omit<WeComBotCredential, 'secret' | 'installationId' | 'updatedAt'>
+export type WeComBotPublic = Omit<
+  WeComBotCredential,
+  'jobs' | 'secret' | 'installationId' | 'updatedAt'
+>
 
 export type WeComBotRuntimeFace = {
   connectionState: WeComConnectionState
@@ -110,6 +116,15 @@ export class WeComCredentialStore {
         installationId: input.installationId ?? randomId(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
+      const prior = map[saved.wecomBotId]
+      if (
+        prior?.installationId &&
+        prior.installationId === saved.installationId &&
+        prior.botId === saved.botId &&
+        prior.ownerWecomUserId === saved.ownerWecomUserId
+      ) {
+        saved.jobs = prior.jobs
+      }
       map[saved.wecomBotId] = saved
       await this.writeMap(map)
       return saved
@@ -154,6 +169,28 @@ export class WeComCredentialStore {
       map[wecomBotId] = next
       await this.writeMap(map)
       return next
+    })
+  }
+
+  changeJobs<T>(credential: WeComBotCredential, edit: (jobs: WeComJob[]) => T): Promise<T> {
+    return this.serialized(async () => {
+      const map = await this.readMap()
+      const current = map[credential.wecomBotId]
+      if (
+        !current ||
+        !credential.installationId ||
+        current.installationId !== credential.installationId ||
+        current.botId !== credential.botId ||
+        !current.ownerWecomUserId ||
+        current.ownerWecomUserId !== credential.ownerWecomUserId
+      ) {
+        throw new Error('wecom_binding_changed')
+      }
+      const jobs = current.jobs ?? []
+      const result = edit(jobs)
+      current.jobs = jobs
+      await this.writeMap(map)
+      return result
     })
   }
 

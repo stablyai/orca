@@ -23,12 +23,21 @@ export async function pairWeComOwner(
   credential: WeComBotCredential,
   senderUserId: string
 ): Promise<void> {
-  const updated = await deps.credentialStore.updateBot(credential.wecomBotId, {
-    ownerWecomUserId: senderUserId
-  })
-  if (updated) {
-    deps.onCredentialUpdated?.(credential.wecomBotId, updated)
+  const updated = await deps.credentialStore.updateBot(
+    credential.wecomBotId,
+    {
+      ownerWecomUserId: senderUserId,
+      jobs: []
+    },
+    (current) =>
+      !current.ownerWecomUserId &&
+      current.botId === credential.botId &&
+      current.installationId === credential.installationId
+  )
+  if (!updated) {
+    return
   }
+  deps.onCredentialUpdated?.(credential.wecomBotId, updated)
   deps.stateStore.purgeBot(credential.wecomBotId)
   deps.onRepliesDropped?.(credential.wecomBotId)
   await deps.onOwnerPaired?.({

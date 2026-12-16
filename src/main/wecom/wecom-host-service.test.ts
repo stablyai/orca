@@ -75,6 +75,43 @@ describe('WeComHostService', () => {
     return { server, credentialStore, service }
   }
 
+  it('resumes a due reminder only in its original chat and keeps its text out of status', async () => {
+    const { server, service, credentialStore } = await setup()
+    const saved = await credentialStore.saveBot({
+      botId: 'bot-a',
+      wecomBotId: 'wecom-demo',
+      secret: 'test-only-value',
+      ownerWecomUserId: 'owner'
+    })
+    await credentialStore.changeJobs(saved, (jobs) =>
+      jobs.push({
+        id: 'sample',
+        externalId: 'wecom-demo:group:group-one',
+        sender: 'owner',
+        text: 'demo reminder',
+        due: Date.now() - 1000,
+        acknowledged: 0
+      })
+    )
+    await service.start()
+    await waitFor(() => server.replies.length > 0)
+    expect(server.replies[0]?.body).toMatchObject({
+      chatid: 'group-one',
+      markdown: { content: 'demo reminder' }
+    })
+    expect(JSON.stringify(await service.listBotStates())).not.toContain('demo reminder')
+    await credentialStore.deleteBot(saved.wecomBotId)
+    await credentialStore.saveBot({
+      wecomBotId: 'wecom-demo',
+      botId: 'bot-a',
+      secret: 'another-test-value',
+      ownerWecomUserId: 'owner'
+    })
+    await expect(credentialStore.changeJobs(saved, (jobs) => jobs.length)).rejects.toThrow(
+      'wecom_binding_changed'
+    )
+  })
+
   it('opens one connection per BotID even when the same bot is connected twice', async () => {
     const { server, service, credentialStore } = await setup()
     const credential = await credentialStore.saveBot({

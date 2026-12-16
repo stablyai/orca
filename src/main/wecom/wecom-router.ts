@@ -140,6 +140,15 @@ export class WeComRouter {
       externalId,
       conversationId,
       senderUserId,
+      senderName:
+        role === 'owner'
+          ? credential.ownerName
+          : bot.members.find(
+              (m) =>
+                m.source === 'wecom' &&
+                m.workspaceId === credential.wecomBotId &&
+                m.id === senderUserId
+            )?.name || undefined,
       text: text ?? '[Attachment]',
       role,
       isGroup

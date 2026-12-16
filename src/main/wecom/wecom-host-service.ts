@@ -2,7 +2,9 @@
 // credential file. The SDK owns heartbeats and backoff, so this class never schedules a retry of
 // its own and a network close can never become two competing backoffs.
 import type { ConnectorWeComBotStatus } from '../../shared/connector-bot-wecom-contract'
-import { WeComBridge } from './wecom-bridge'
+import { WeComScheduledDelivery } from './wecom-scheduled-delivery'
+import { WeComFollowups } from './wecom-followups'
+import type { WeComBridge } from './wecom-bridge'
 import { WeComCallbackAdmission } from './wecom-callback-admission'
 import { pairWeComOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
 import {
@@ -12,7 +14,7 @@ import {
 } from './wecom-credential-store'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 
-import { WeComMedia } from './wecom-media'
+import { createWeComBridge } from './wecom-host-bridge'
 import { WeComRouter } from './wecom-router'
 import { defaultWeComStateStorePath, WeComStateStore } from './wecom-state-store'
 
@@ -34,6 +36,8 @@ export class WeComHostService {
   private readonly bridge: WeComBridge
   private readonly callbacks: WeComCallbackAdmission
   private readonly ownerPairing: WeComOwnerPairingDeps
+  private readonly scheduled: WeComScheduledDelivery
+  private readonly followups: WeComFollowups
   private started = false
   private closed = false
   /** Frames from the platform, after dedupe and the router's admission: for tests and diagnostics. */
@@ -66,10 +70,27 @@ export class WeComHostService {
       stateStore: this.stateStore,
       ...(deps.now ? { now: deps.now } : {})
     })
+    this.scheduled = new WeComScheduledDelivery(this.credentialStore, this.live, deps)
+    this.followups = new WeComFollowups(
+      deps.chats,
+      (node, externalId) =>
+        deps.seam?.()?.linkedChat({ source: 'wecom', externalId }, node.credential.botId)
+          ?.sessionId,
+      this.scheduled
+    )
     this.router = new WeComRouter({
       getCredential: (wecomBotId) => this.live.get(wecomBotId)?.credential ?? null,
       getBot: (botId) => this.deps.getBots().find((bot) => bot.id === botId) ?? null,
-      onAuthorizedMessage: (routed) => this.bridge.dispatchInbound(routed),
+      onAuthorizedMessage: async (routed) => {
+        const node = this.live.get(routed.credential.wecomBotId)
+        if (!node || (await this.scheduled.handle(routed))) {
+          return
+        }
+        await this.bridge.dispatchInbound(routed)
+        if (node === this.live.get(routed.credential.wecomBotId)) {
+          this.followups.track(routed, node)
+        }
+      },
       sendNotice: async (wecomBotId, reqId, text) => {
         const client = this.live.get(wecomBotId)?.client
         if (client) {
@@ -80,35 +101,7 @@ export class WeComHostService {
         pairWeComOwner(this.ownerPairing, credential, senderUserId),
       ...(deps.now ? { now: deps.now } : {})
     })
-    const media = new WeComMedia(deps.userDataPath)
-    void media.cleanup()
-    this.bridge = new WeComBridge({
-      media,
-      active: ({ credential }) => this.live.get(credential.wecomBotId)?.credential === credential,
-      seam: () => deps.seam?.() ?? null,
-      host: () => deps.host?.() ?? {},
-      stateStore: this.stateStore,
-      post: async (id, chat, text) => {
-        const client = this.getClient(id)
-        if (!client) {
-          throw new Error('wecom_not_connected')
-        }
-        await client.post(chat, text)
-      },
-      send: async (wecomBotId, reqId, body) => {
-        const client = this.live.get(wecomBotId)?.client
-        if (!client) {
-          throw new Error('wecom_not_connected')
-        }
-        await client.reply(reqId, body)
-      },
-      listBotIds: () => this.connectedBotIds(),
-      replyJournal: () => deps.replyJournal?.() ?? null,
-      ...(deps.placeholderWaitMs !== undefined
-        ? { placeholderWaitMs: deps.placeholderWaitMs }
-        : {}),
-      ...(deps.now ? { now: deps.now } : {})
-    })
+    this.bridge = createWeComBridge(deps, this.live, this.stateStore)
   }
 
   async start(): Promise<void> {
@@ -130,6 +123,8 @@ export class WeComHostService {
       bot.client.close()
     }
     this.live.clear()
+    this.scheduled.stop()
+    this.followups.stop()
     this.bridge.stop()
     this.stateStore.close()
   }
@@ -242,6 +237,8 @@ export class WeComHostService {
     // Nothing owed to the old connection may be delivered after it: drop the bindings with it.
     this.stateStore.purgeBot(wecomBotId)
     this.router.clearBot(wecomBotId)
+    this.scheduled.clear(wecomBotId)
+    this.followups.clear(wecomBotId)
     this.bridge.clearBot(wecomBotId)
     if (options.deleteCredentials) {
       await this.credentialStore.deleteBot(wecomBotId)
@@ -259,6 +256,8 @@ export class WeComHostService {
       this.live.delete(wecomBotId)
       this.stateStore.purgeBot(wecomBotId)
       this.router.clearBot(wecomBotId)
+      this.scheduled.clear(wecomBotId)
+      this.followups.clear(wecomBotId)
       this.bridge.clearBot(wecomBotId)
     }
     let stored: string[] = []
@@ -309,11 +308,14 @@ export class WeComHostService {
       update.state === 'failed' || update.state === 'taken_over' ? update.failureReason : undefined
     if (update.state === 'connected') {
       // Anything the platform owed this bot while the socket was away goes out now.
+      this.scheduled.wake(wecomBotId)
       void this.bridge.drainReplies(wecomBotId)
     }
     if (update.state === 'taken_over') {
       // Another host answers this BotID now: what this one still owed must never be sent here.
       this.stateStore.clearReplyBindings(wecomBotId)
+      this.scheduled.clear(wecomBotId)
+      this.followups.clear(wecomBotId)
       this.bridge.clearBot(wecomBotId)
     }
     this.deps.onStateChanged?.()

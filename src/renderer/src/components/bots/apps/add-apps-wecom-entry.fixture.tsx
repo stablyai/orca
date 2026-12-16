@@ -8,12 +8,15 @@ import { refreshBotTelegram } from '@/lib/bot-telegram-state'
 import { refreshBotWeCom } from '@/lib/bot-wecom-state'
 
 /** The local chat connectors a host has before anything is added: their reads answer, with nothing in them. */
-function stubChatConnectors(): void {
+function stubChatConnectors(enabled = true): void {
   const previous = window.api.runtime.call
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
     call: async (args: { method: string; params?: unknown }) => {
       if (args.method === 'bots.wecom.state') {
+        if (!enabled) {
+          return { ok: true, result: { ok: false, error: 'wecom_off' } }
+        }
         return { ok: true, result: { ok: true, value: { bots: [] } } }
       }
       if (args.method === 'bots.lark.state') {
@@ -35,7 +38,7 @@ function Stage({ width, height }: { width: number; height: number }): React.JSX.
   const [box, setBox] = useState<HTMLElement | null>(null)
   return (
     <div ref={setBox} className="relative bg-background" style={{ width, height }}>
-      <style>{`[data-slot="dialog-content"]{max-width:${width}px !important}`}</style>
+      <style>{`[data-slot="dialog-content"]{max-width:900px !important}`}</style>
       {box ? (
         <PortalContainerContext.Provider value={box}>
           <AddConnectorDialog bot={base} open onOpenChange={() => {}} onAdd={() => {}} />
@@ -46,23 +49,27 @@ function Stage({ width, height }: { width: number; height: number }): React.JSX.
 }
 
 /** The chat connectors' entries, filtered to the chat chip so the whole list fits one screen. */
-export const chatEntries = defineFixture({
-  width: 900,
-  setup: () => {
-    stub({ linearLinked: true, composio: false })
-    stubChatConnectors()
-  },
-  render: () => <Stage width={900} height={560} />,
-  interact: async (frame) => {
-    for (let tries = 0; tries < 40; tries += 1) {
-      const chip = Array.from(frame.querySelectorAll('button')).find(
-        (button) => button.textContent?.trim() === '聊天'
-      )
-      if (chip) {
-        chip.click()
-        return
+function entries(enabled: boolean) {
+  return defineFixture({
+    width: 1280,
+    setup: () => {
+      stub({ linearLinked: true, composio: false })
+      stubChatConnectors(enabled)
+    },
+    render: () => <Stage width={1280} height={800} />,
+    interact: async (frame) => {
+      for (let tries = 0; tries < 40; tries += 1) {
+        const chip = Array.from(frame.querySelectorAll('button')).find((button) =>
+          ['Chat', '聊天'].includes(button.textContent?.trim() ?? '')
+        )
+        if (chip) {
+          chip.click()
+          return
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve))
       }
-      await new Promise((resolve) => requestAnimationFrame(resolve))
     }
-  }
-})
+  })
+}
+export const chatEntries = entries(true)
+export const before = entries(false)

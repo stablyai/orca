@@ -33,6 +33,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (u.wecomBots !== undefined) {
+    throw new InvalidArgumentError('Use the WeCom connector setup to change its bindings.')
+  }
   if (u.telegramMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Telegram'
     ownerOnly(context, refusal)
