@@ -1,4 +1,5 @@
 import { startAndroidForegroundPushPresentation } from '../src/notifications/foreground-delivery/android-foreground-push'
+import { PROMPT_ACTION_ID } from '../src/notifications/prompt-actions/prompt-action-ids'
 import { registerPushDismissalTask } from '../src/notifications/dismissal/push-background-dismissal'
 import { readNativeNotificationData } from '../src/notifications/payload-identity/native-notification-data'
 import {
@@ -170,7 +171,10 @@ export default function RootLayout() {
     }
 
     async function handleNotificationResponse(response: Notifications.NotificationResponse) {
-      if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) {
+      if (
+        response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
+        response.actionIdentifier !== PROMPT_ACTION_ID.open
+      ) {
         clearLastNotificationResponse()
         return
       }
