@@ -7,6 +7,11 @@ import {
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 import { botActiveWorkSection, botIdleItemsNote } from './bot-active-work'
+import {
+  joinedTurnSections,
+  type PendingNothingLive,
+  type TurnSectionsMemo
+} from './bot-turn-notes'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -210,5 +215,150 @@ describe('an owner chat whose own items are in Needs you', () => {
     expect(say([asking(4, 'chat-home'), asking(5, 'chat-side')])).toBeNull()
     expect(say([asking(4, 'chat-home', 'e11')])).toContain('#4')
     expect(say([asking(5, 'chat-side')])).toBeNull()
+  })
+})
+
+describe('joined turn sections', () => {
+  const section = (key: string, text: string) => ({ key, text })
+  const pending = (): PendingNothingLive => new Set()
+
+  it('sends a list only when that list differs from the key last delivered', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const pendingClear = pending()
+    const recent = section('recent-a', 'RECENT_A')
+    const work = section('work-a', 'WORK_A')
+    const first = joinedTurnSections(memo, 'home', [recent, work], null, pendingClear)
+    expect(first?.text).toBe('RECENT_A\n\nWORK_A')
+
+    const recentChanged = joinedTurnSections(
+      memo,
+      'home',
+      [section('recent-b', 'RECENT_B'), work],
+      first?.key ?? null,
+      pendingClear
+    )
+    expect(recentChanged?.text).toBe('RECENT_B')
+
+    const workCleared = joinedTurnSections(
+      memo,
+      'home',
+      [section('recent-b', 'RECENT_B'), { key: '[]', text: 'NONE' }],
+      recentChanged?.key ?? null,
+      pendingClear
+    )
+    expect(workCleared?.text).toBe('NONE')
+
+    expect(
+      joinedTurnSections(
+        memo,
+        'home',
+        [section('recent-b', 'RECENT_B'), { key: '[]', text: 'NONE' }],
+        workCleared?.key ?? null,
+        pendingClear
+      )
+    ).toBeNull()
+  })
+
+  it('says the nothing-live notice again when that delivery did not land', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const pendingClear = pending()
+    const recent = section('recent-a', 'RECENT_A')
+    const first = joinedTurnSections(
+      memo,
+      'home',
+      [recent, section('work-a', 'WORK_A')],
+      null,
+      pendingClear
+    )
+    const cleared = [recent, { key: '[]', text: 'NONE' }] as const
+    expect(joinedTurnSections(memo, 'home', cleared, first?.key ?? null, pendingClear)?.text).toBe(
+      'NONE'
+    )
+    expect(joinedTurnSections(memo, 'home', cleared, first?.key ?? null, pendingClear)?.text).toBe(
+      'NONE'
+    )
+  })
+
+  it('does not invent a clear notice after two ordinary empty live-work reads', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const pendingClear = pending()
+    const empty = [null, { key: '[]', text: 'NONE' }] as const
+    expect(joinedTurnSections(memo, 'home', empty, null, pendingClear)).toBeNull()
+    expect(joinedTurnSections(memo, 'home', empty, null, pendingClear)).toBeNull()
+  })
+
+  it('does not invent a clear notice after resume when a suppressed empty slot was never said', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const pendingClear = pending()
+    const recent = section('recent-a', 'RECENT_A')
+    const emptyWork = [recent, { key: '[]', text: 'NONE' }] as const
+    const first = joinedTurnSections(memo, 'home', emptyWork, null, pendingClear)
+    expect(first?.text).toBe('RECENT_A')
+    expect(first?.key).toBe(JSON.stringify(['recent-a', null]))
+    expect(joinedTurnSections(memo, 'home', emptyWork, first?.key ?? null, pendingClear)).toBeNull()
+    // Resume clears delivery; the suppressed empty slot must not become a clear notice.
+    expect(joinedTurnSections(memo, 'home', emptyWork, null, pendingClear)?.text).toBe('RECENT_A')
+  })
+
+  it('says the nothing-live notice again after resume when delivery is still null', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const pendingClear = pending()
+    const recent = section('recent-a', 'RECENT_A')
+    joinedTurnSections(memo, 'home', [recent, section('work-a', 'WORK_A')], null, pendingClear)
+    const cleared = [recent, { key: '[]', text: 'NONE' }] as const
+    // Resume clears the delivered key; the first plan may also resend recent chats, but must
+    // include the clear notice. given() never runs, so the next plan must still say NONE.
+    expect(joinedTurnSections(memo, 'home', cleared, null, pendingClear)?.text).toContain('NONE')
+    expect(joinedTurnSections(memo, 'home', cleared, null, pendingClear)?.text).toContain('NONE')
+  })
+
+  it('does not resend a confirmed clear after resume resets delivery', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const pendingClear = pending()
+    const recent = section('recent-a', 'RECENT_A')
+    const first = joinedTurnSections(
+      memo,
+      'home',
+      [recent, section('work-a', 'WORK_A')],
+      null,
+      pendingClear
+    )
+    const cleared = [recent, { key: '[]', text: 'NONE' }] as const
+    const clearNotice = joinedTurnSections(memo, 'home', cleared, first?.key ?? null, pendingClear)
+    expect(clearNotice?.text).toBe('NONE')
+    // given() confirms immediately; resume may null delivery before another read sees the key.
+    clearNotice?.given?.()
+    expect(joinedTurnSections(memo, 'home', cleared, null, pendingClear)?.text ?? '').not.toContain(
+      'NONE'
+    )
+  })
+
+  it('does not resend a list whose read was empty while another list changed', () => {
+    const memo: TurnSectionsMemo = new Map()
+    const pendingClear = pending()
+    const first = joinedTurnSections(
+      memo,
+      'home',
+      [section('recent-a', 'RECENT_A'), section('work-a', 'WORK_A')],
+      null,
+      pendingClear
+    )
+    const workChanged = joinedTurnSections(
+      memo,
+      'home',
+      [null, section('work-b', 'WORK_B')],
+      first?.key ?? null,
+      pendingClear
+    )
+    expect(workChanged?.text).toBe('WORK_B')
+    expect(
+      joinedTurnSections(
+        memo,
+        'home',
+        [section('recent-a', 'RECENT_A'), section('work-b', 'WORK_B')],
+        workChanged?.key ?? null,
+        pendingClear
+      )
+    ).toBeNull()
   })
 })

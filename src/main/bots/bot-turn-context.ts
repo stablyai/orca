@@ -59,7 +59,8 @@ export function createBotTurnContext(
   /** What the bot's other chats did lately, as this turn's message may hear of it. */
   recentChats: (
     botId: string,
-    sessionId: string
+    sessionId: string,
+    deliveredKey?: string | null
   ) => Promise<BotRecentChatsSection | null> = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
@@ -183,7 +184,7 @@ export function createBotTurnContext(
         readBotHomeFiles(fs, stored.folder),
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
-        recentChats(stored.botId, sessionId).catch(() => null),
+        recentChats(stored.botId, sessionId, stored.recentChats).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId).catch(() => null)
       ])
       update(sessionId, {
@@ -204,13 +205,14 @@ export function createBotTurnContext(
       return withOrcaRules(sessionId, entry, held, {
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
-        given: withNoteGiven(unanswered, () =>
+        given: withNoteGiven(unanswered, () => {
+          recent?.given?.()
           update(sessionId, {
             ...home.given(),
             ...(recent ? { recentChats: recent.key } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {})
           })
-        )
+        })
       })
     },
     handedOver: (sessionId) =>

@@ -51,8 +51,12 @@ export type BotTurnNoteSources = {
 
 export type BotTurnNotes = {
   /** What the bot's other chats did lately (the owner's chats only), with the live work of the
-   *  turn's person, resent when either changes. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+   *  turn's person. Each list diffs against the key last delivered to this chat. */
+  recentChats: (
+    botId: string,
+    sessionId: string,
+    deliveredKey?: string | null
+  ) => Promise<BotRecentChatsSection | null>
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
    *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
    *  nothing runs for (each once per chat until it changes). */
@@ -65,40 +69,114 @@ const turnItems = (audience: BotTurnAudience): BotItemAccess =>
 
 const FEEDS_MEMO_MAX = 500
 
-/** What a turn's chat last got from each per-turn section, by chat. */
+/** Last read section of each slot, by chat. A timed-out read reuses it; delivery is the combined key. */
 export type TurnSectionsMemo = Map<string, (BotActiveWorkSection | null)[]>
 
+/** Chats with a nothing-live notice said but not yet confirmed by delivery (resume may clear the key). */
+export type PendingNothingLive = Set<string>
+
+/** Slot keys from the combined key last delivered to this chat; null when there is none. */
+function deliveredSlotKeys(deliveredKey: string | null): readonly (string | null)[] | null {
+  if (deliveredKey === null) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(deliveredKey)
+    if (!Array.isArray(parsed)) {
+      return null
+    }
+    return parsed.map((key) => (typeof key === 'string' ? key : null))
+  } catch {
+    return null
+  }
+}
+
 /**
- * A turn's sections as one, resent when any changed. A slot whose read timed out (undefined) keeps
- * what the chat last got, so a slow read neither flips the key nor hides what it knows; a
- * nothing-live section is said only to a chat that last heard of live work.
+ * A turn's sections as one. Each slot is said only when its key differs from the key last delivered
+ * to that chat, so one list changing does not repeat the other. A slot whose read timed out
+ * (undefined) keeps what the chat last got, so a slow read neither flips the key nor hides what it
+ * knows; a nothing-live section is said only to a chat that last heard of live work. A null slot
+ * keeps its delivered key, so a dropped read does not make the next successful read look new.
  */
 export function joinedTurnSections(
   memo: TurnSectionsMemo,
   sessionId: string,
-  fresh: readonly (BotActiveWorkSection | null | undefined)[]
+  fresh: readonly (BotActiveWorkSection | null | undefined)[],
+  deliveredKey: string | null = null,
+  pendingNothingLive: PendingNothingLive = new Set()
 ): BotActiveWorkSection | null {
   const before = memo.get(sessionId) ?? []
   const slots = fresh.map((section, index) =>
     section === undefined ? (before[index] ?? null) : section
   )
+  const delivered = deliveredSlotKeys(deliveredKey)
+  // Delivery that already includes nothing-live confirms the clear; resume may later null the key.
+  if (delivered?.includes(NOTHING_LIVE_KEY)) {
+    pendingNothingLive.delete(sessionId)
+  }
+  const said = slots.filter((section, index): section is BotActiveWorkSection => {
+    if (section === null) {
+      return false
+    }
+    // No delivery yet: say every eligible slot, including after a launch resets the key.
+    // Once a key was delivered, diff against that, not the last read, so a missed send retries.
+    // A confirmed clear must not re-fire after resume only because memo still holds nothing-live;
+    // pendingNothingLive tracks a clear that was said but not yet confirmed by delivery.
+    const heard = delivered === null ? (before[index]?.key ?? null) : (delivered[index] ?? null)
+    if (section.key === NOTHING_LIVE_KEY) {
+      if (heard === null) {
+        return false
+      }
+      if (heard === NOTHING_LIVE_KEY) {
+        return delivered === null && pendingNothingLive.has(sessionId)
+      }
+    }
+    return delivered === null || section.key !== heard
+  })
+  if (said.some((section) => section.key === NOTHING_LIVE_KEY)) {
+    pendingNothingLive.add(sessionId)
+  }
+  // An ordinary empty read that never cleared live work must not look like a pending clear.
+  const stored = slots.map((section, index) => {
+    if (
+      section !== null &&
+      section.key === NOTHING_LIVE_KEY &&
+      !said.includes(section) &&
+      (delivered === null ? (before[index]?.key ?? null) : (delivered[index] ?? null)) === null
+    ) {
+      return null
+    }
+    return section
+  })
   memo.delete(sessionId)
-  memo.set(sessionId, slots)
+  memo.set(sessionId, stored)
   if (memo.size > FEEDS_MEMO_MAX) {
     memo.delete(memo.keys().next().value ?? '')
   }
-  const said = slots.filter(
-    (section, index): section is BotActiveWorkSection =>
-      section !== null &&
-      (section.key !== NOTHING_LIVE_KEY ||
-        (before[index]?.key ?? NOTHING_LIVE_KEY) !== NOTHING_LIVE_KEY)
+  if (said.length === 0) {
+    return null
+  }
+  // Use `stored` so a suppressed empty live-work slot does not land in the
+  // delivered key and later look like a pending clear after resume.
+  const key = JSON.stringify(
+    stored.map((section, index) =>
+      section !== null
+        ? section.key
+        : typeof delivered?.[index] === 'string'
+          ? delivered[index]
+          : null
+    )
   )
-  return said.length === 0
-    ? null
-    : {
-        text: said.map(({ text }) => text).join('\n\n'),
-        key: JSON.stringify(slots.map((section) => section?.key ?? null))
+  return {
+    text: said.map(({ text }) => text).join('\n\n'),
+    key,
+    // given() may run before the next read sees the confirmed key (resume nulls it first).
+    given: () => {
+      if (deliveredSlotKeys(key)?.includes(NOTHING_LIVE_KEY)) {
+        pendingNothingLive.delete(sessionId)
       }
+    }
+  }
 }
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
@@ -119,11 +197,12 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       undefined
     )
   const sections: TurnSectionsMemo = new Map()
+  const pendingNothingLive: PendingNothingLive = new Set()
   const idleSaid = new Map<string, Map<number, string>>()
   const needsYouSaid = new Map<string, string>()
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
-    recentChats: async (botId, sessionId) => {
+    recentChats: async (botId, sessionId, deliveredKey) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
       return joinedTurnSections(
@@ -139,7 +218,9 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
               )
             : null,
           activeWorkSlot(botId, audience, agent)
-        ])
+        ]),
+        deliveredKey ?? null,
+        pendingNothingLive
       )
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.

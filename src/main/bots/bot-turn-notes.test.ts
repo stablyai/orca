@@ -200,6 +200,21 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
 })
 
+it('repeats only the list whose key differs from the one last delivered', async () => {
+  const notes = createBotTurnNotes({
+    audience: () => ({ kind: 'owner' }),
+    agent: () => undefined,
+    recentChats: async () => ({ key: 'recent-b', text: 'RECENT_B' }),
+    activeWork: async () => ({ key: 'work-a', text: 'WORK_A' }),
+    endedTurns: async () => 0,
+    bot: () => null,
+    routeIdleItems: () => undefined
+  })
+  const delivered = JSON.stringify(['recent-a', 'work-a'])
+  const again = await notes.recentChats(BOT, OWNER_CHAT, delivered)
+  expect(again?.text).toBe('RECENT_B')
+})
+
 // Codex selects a skill from any `$name` in a turn, quoted or not, and the recent chats and live
 // work reach it as one turn.
 it("keeps a recent chat's and an item's `$name` from naming a Codex skill", async () => {
