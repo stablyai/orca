@@ -11,6 +11,7 @@ import { isWebClientLocation } from '../../../app-shell/platform/web-client-loca
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
+  hasSameRemoteAntigravitySyncTargets,
   scheduleRemoteAntigravityUsageToggleSync,
   syncRemoteAntigravityUsageToggle,
   type RemoteAntigravitySyncState
@@ -467,5 +468,33 @@ describe('syncRemoteAntigravityUsageToggle', () => {
     await scheduled
 
     expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('hasSameRemoteAntigravitySyncTargets', () => {
+  beforeEach(() => {
+    vi.mocked(isWebClientLocation).mockReset().mockReturnValue(false)
+  })
+
+  const hosts: Pick<
+    RemoteAntigravitySyncState,
+    'runtimeEnvironments' | 'runtimeStatusByEnvironmentId'
+  > = {
+    runtimeEnvironments: [environment('headless-1'), environment('headless-2')],
+    runtimeStatusByEnvironmentId: new Map([
+      ['headless-1', verifiedStatus('headless-1', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)],
+      ['headless-2', verifiedStatus('headless-2', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)]
+    ])
+  }
+
+  it('tells an undo whether focus moved to another headless host since the hide', () => {
+    const onFirst = { ...focusedHostState('runtime:headless-1'), ...hosts }
+    const onSecond = { ...focusedHostState('runtime:headless-2'), ...hosts }
+    const onLocal = { ...focusedHostState('local'), ...hosts }
+
+    expect(hasSameRemoteAntigravitySyncTargets(onFirst, { ...onFirst })).toBe(true)
+    expect(hasSameRemoteAntigravitySyncTargets(onLocal, { ...onLocal })).toBe(true)
+    expect(hasSameRemoteAntigravitySyncTargets(onFirst, onSecond)).toBe(false)
+    expect(hasSameRemoteAntigravitySyncTargets(onFirst, onLocal)).toBe(false)
   })
 })

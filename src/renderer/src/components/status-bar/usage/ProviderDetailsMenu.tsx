@@ -24,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
+import { hasSameRemoteAntigravitySyncTargets } from '@/store/slices/ui/remote-antigravity-usage-toggle-sync'
 
 export function isUsageDialogTarget(target: EventTarget | null): boolean {
   return (
@@ -156,6 +157,7 @@ export function ProviderDetailsMenu({
           <DropdownMenuItem
             onSelect={() => {
               const item = provider.provider
+              const hiddenFrom = useAppStore.getState()
               toggleStatusBarItem(item)
               toast(
                 t(
@@ -171,9 +173,18 @@ export function ProviderDetailsMenu({
                   action: {
                     label: t('common.undo', 'Undo'),
                     onClick: () => {
-                      if (!useAppStore.getState().statusBarItems.includes(item)) {
-                        toggleStatusBarItem(item)
+                      const current = useAppStore.getState()
+                      if (current.statusBarItems.includes(item)) {
+                        return
                       }
+                      // Why: the Antigravity toggle also syncs to the focused remote host; after a focus switch Undo would re-enable it on the wrong host.
+                      if (
+                        item === 'antigravity' &&
+                        !hasSameRemoteAntigravitySyncTargets(hiddenFrom, current)
+                      ) {
+                        return
+                      }
+                      toggleStatusBarItem(item)
                     }
                   }
                 }
