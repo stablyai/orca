@@ -311,8 +311,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     const asked = super.focusLaunchedChatInHostWindow(worktreeId, sessionId, options)
     const tabId = structuredAgentSessionHostTabId(sessionId)
     const secondaryWindowFocused =
-      !!this.windowNotifierFor(worktreeId) &&
-      'userInitiated' in options &&
+      Boolean(this.windowNotifierFor(worktreeId) && 'userInitiated' in options) &&
       this.windowOwnership.focusSecondaryTabOwner(this.resolveWorkspaceIdentity(worktreeId), tabId)
     return asked || secondaryWindowFocused
   }
