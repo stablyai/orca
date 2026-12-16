@@ -2,10 +2,10 @@ import type { IssueSourcePreference } from '../../../../shared/repository/repo-t
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeGitHubPRUrl } from '../../../../shared/worktree/github-linked-item-url'
 import { linkedPRUrlRepository } from '../pull-request-lookup-candidates'
-import {
-  getGitHubApiRepositoryForRemote,
-  getGitHubApiRepositoryForRemoteUrl
-} from '../../repositories/github-api-repository-remote-probe'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { gitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
+import { findTrackedPushTargetRemoteUrl } from '../../../git/remotes/worktree-push-target-setup'
+import { getGitHubApiRepositoryForRemoteUrl } from '../../repositories/github-api-repository-remote-probe'
 import { getPRForBranch } from './get-pr-for-branch'
 import { getPullRequestPushTarget } from './pull-request-push-target'
 
@@ -27,9 +27,15 @@ export async function getLocalGitHubPrForBranch(
   }
 
   // Before checkout the branch has no tracking config, so an origin-scoped lookup misses fork heads.
-  const head = target.remoteUrl
-    ? await getGitHubApiRepositoryForRemoteUrl(repoPath, target.remoteUrl, null, gitOptions)
-    : await getGitHubApiRepositoryForRemote(repoPath, target.remoteName, null, gitOptions)
+  const remoteUrl = await findTrackedPushTargetRemoteUrl(
+    (args, cwd) => gitExecFileAsync(args, gitExecOptions(cwd, gitOptions)),
+    repoPath,
+    target
+  )
+  if (!remoteUrl) {
+    return null
+  }
+  const head = await getGitHubApiRepositoryForRemoteUrl(repoPath, remoteUrl, null, gitOptions)
   if (!head) {
     return null
   }

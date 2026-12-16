@@ -15,7 +15,10 @@ import { githubHostExecOptions } from '../../repositories/github-repository-host
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
 import { isNotFoundGhError } from './../gh-error-predicates'
-import { resolvePullRequestLookupCandidates } from './../pull-request-lookup-candidates'
+import {
+  exactRepositoryCandidates,
+  resolvePullRequestLookupCandidates
+} from './../pull-request-lookup-candidates'
 export function pickPushRemoteUrl(args: {
   originUrl: string | null
   cloneUrl: string
@@ -56,12 +59,16 @@ export async function getPullRequestPushTarget(
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const context = githubRepoContext(repoPath, connectionId, localGitOptions)
     const ghOptions = ghRepoExecOptions(context)
-    const candidates = await resolvePullRequestLookupCandidates(
+    const configured = await resolvePullRequestLookupCandidates(
       repoPath,
       preference,
       connectionId,
       localGitOptions
     )
+    // A linked PR URL overrides the default remote. Do not retry its number in another repository.
+    const candidates = requireOpen
+      ? exactRepositoryCandidates(configured, requireOpen.base).slice(0, 1)
+      : configured
     if (candidates.length === 0) {
       return null
     }
@@ -70,12 +77,7 @@ export async function getPullRequestPushTarget(
     try {
       let prStdout = ''
       let matchedRepository: GitHubApiRepository | null = null
-      // A selected PR number belongs only to its linked repository or the configured review remote.
-      const selectedBase = requireOpen && githubRepoIdentityKey(requireOpen.base ?? candidates[0])
       for (const candidate of candidates) {
-        if (selectedBase && githubRepoIdentityKey(candidate) !== selectedBase) {
-          continue
-        }
         try {
           const { stdout } = await ghExecFileAsync(
             ['api', `repos/${candidate.owner}/${candidate.repo}/pulls/${prNumber}`],

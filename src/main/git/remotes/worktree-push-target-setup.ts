@@ -3,6 +3,8 @@ import {
   findGitRemoteNameByFetchUrl,
   parseGitRemoteFetchUrls
 } from '../../../shared/git/remotes/git-remote-url-index'
+import { remoteTrackingRefExists } from '../../../shared/git/remotes/git-configured-branch-target'
+import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import { probeExactRefs } from '../refs/resolution/exact-ref-probe'
 import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
@@ -109,6 +111,39 @@ export async function ensureUniqueRemoteName(
   throw new Error(`Could not find an available remote name for ${preferred}.`)
 }
 
+function existingPushTargetRemote(remotesVerbose: string, remoteUrl: string): string | null {
+  return findGitRemoteNameByFetchUrl(remotesVerbose, (candidateUrl) =>
+    sameGitHubRemoteUrl(candidateUrl, remoteUrl)
+  )
+}
+
+/** A conflict can also come from a different remote, a child ref, or a longer remote name. */
+export async function findTrackedPushTargetRemoteUrl(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  target: GitPushTarget
+): Promise<string | null> {
+  const listing = await readRemotesVerbose(execGit, repoPath)
+  const name = target.remoteUrl
+    ? existingPushTargetRemote(listing, target.remoteUrl)
+    : target.remoteName
+  if (!name) {
+    return null
+  }
+  const ref = `refs/remotes/${name}/${target.branchName}`
+  const fetchUrls = parseGitRemoteFetchUrls(listing)
+  const remotes = new Set(fetchUrls.keys())
+  if (resolveConfiguredRemoteBranchName(ref, remotes) !== target.branchName) {
+    return null
+  }
+  const exists = await remoteTrackingRefExists(
+    (args) => execGit(args, repoPath),
+    name,
+    target.branchName
+  )
+  return exists ? (fetchUrls.get(name) ?? null) : null
+}
+
 export async function prepareWorktreePushTargetWithExec(
   execGit: GitRemoteExec,
   repoPath: string,
@@ -124,9 +159,7 @@ export async function prepareWorktreePushTargetWithExec(
   if (target.remoteUrl) {
     const { remoteUrl } = target
     const remotesVerbose = await readRemotesVerbose(execGit, repoPath)
-    const existingRemote = findGitRemoteNameByFetchUrl(remotesVerbose, (candidateUrl) =>
-      sameGitHubRemoteUrl(candidateUrl, remoteUrl)
-    )
+    const existingRemote = existingPushTargetRemote(remotesVerbose, remoteUrl)
     if (existingRemote) {
       remoteName = existingRemote
       // Reused Orca remotes retain ownership so removing the final worktree can reclaim them.
