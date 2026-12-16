@@ -1,4 +1,4 @@
-import { trackPtyCellSize } from './pty-cell-size'
+import { refreshPtyCellSize, trackPtyCellSize } from './pty-cell-size'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
@@ -38,7 +38,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (session.shouldSuppressDesktopPtyResize()) {
       return
     }
-    if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows)) {
+    if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows, claim)) {
       return
     }
     session.transport.resize(cols, rows, { claim })
@@ -50,7 +50,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (!detail) {
       return
     }
-    session.forwardPtyResize(detail.cols, detail.rows)
+    session.forwardPtyResize(detail.cols, detail.rows, { claim: detail.claim })
   }
   session.pane.container.addEventListener(
     PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
@@ -128,7 +128,9 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
           paintedSnapshotDimensions !== null &&
           paintedSnapshotDimensions.cols === reattachCols &&
           paintedSnapshotDimensions.rows === reattachRows
-        if (!snapshotMatchesReattachGrid) {
+        if (snapshotMatchesReattachGrid) {
+          refreshPtyCellSize(session.pane.terminal)
+        } else {
           if (reattachCols > 0 && reattachRows > 0) {
             session.transport.resize(reattachCols, reattachRows)
           }

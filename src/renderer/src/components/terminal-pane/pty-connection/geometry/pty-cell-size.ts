@@ -1,15 +1,34 @@
 import type { Terminal } from '@xterm/xterm'
-import type { PtyCellSize } from '../../../../../../shared/terminal/pty/pty-cell-size'
+import { onOverrideChange } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
+import {
+  DESKTOP_FIT_RESIZE_SUPPRESSION_MS,
+  type PtyCellSize
+} from '../../../../../../shared/terminal/pty/pty-cell-size'
 import { onPaneFitSucceeded } from '@/lib/pane-manager/terminal-fit/pane-fit-webgl-attach-signal'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-const measurements = new WeakMap<Terminal, { session: ConnectPanePtySession; cell?: PtyCellSize }>()
+type Measurement = {
+  session: ConnectPanePtySession
+  cell?: PtyCellSize
+  retry?: ReturnType<typeof setTimeout>
+}
+
+const measurements = new WeakMap<Terminal, Measurement>()
+let suppressedUntil = 0
+
+// Main suppresses resizes across the window while desktop control is being restored.
+onOverrideChange(({ mode }) => {
+  if (mode === 'desktop-fit') {
+    suppressedUntil = performance.now() + DESKTOP_FIT_RESIZE_SUPPRESSION_MS
+  }
+})
 
 export function trackPtyCellSize(session: ConnectPanePtySession): () => void {
   const terminal = session.pane.terminal
-  const entry = { session, cell: readCellSize(terminal) }
+  const entry: Measurement = { session }
   measurements.set(terminal, entry)
   return () => {
+    clearTimeout(entry.retry)
     if (measurements.get(terminal) === entry) {
       measurements.delete(terminal)
     }
@@ -24,17 +43,29 @@ function readCellSize(terminal: Terminal): PtyCellSize | undefined {
     : undefined
 }
 
+function deferDuringSuppression(terminal: Terminal, entry: Measurement): boolean {
+  const remaining = suppressedUntil - performance.now()
+  if (remaining <= 0) {
+    return false
+  }
+  entry.retry ??= setTimeout(() => {
+    entry.retry = undefined
+    refreshPtyCellSize(terminal)
+  }, Math.ceil(remaining))
+  return true
+}
+
 export function measurePtyCellSize(terminal: Terminal): PtyCellSize | undefined {
   const cell = readCellSize(terminal)
   const entry = measurements.get(terminal)
-  if (entry && cell) {
+  if (entry && cell && !deferDuringSuppression(terminal, entry)) {
     entry.cell = cell
   }
   return cell
 }
 
 // A fit can change device pixels without firing xterm's grid resize event.
-onPaneFitSucceeded(({ terminal }) => {
+export function refreshPtyCellSize(terminal: Terminal): void {
   const entry = measurements.get(terminal)
   const cell = terminal.dimensions?.device.cell
   if (
@@ -51,9 +82,12 @@ onPaneFitSucceeded(({ terminal }) => {
     session.disposed ||
     session.suppressStructuralReplayPtyResize ||
     session.suppressViewportClaimTerminalResize ||
-    !session.transport.getPtyId()
+    !session.transport.getPtyId() ||
+    deferDuringSuppression(terminal, entry)
   ) {
     return
   }
   session.forwardPtyResize(terminal.cols, terminal.rows, { claim: false })
-})
+}
+
+onPaneFitSucceeded(({ terminal }) => refreshPtyCellSize(terminal))

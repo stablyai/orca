@@ -183,7 +183,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       const attachGeneration = advancePtyLifecycle()
       try {
         attachIpcPty(options, {
-          cell: opts.getCellSize?.(),
+          getCellSize: opts.getCellSize,
           handlers,
           outputProcessor,
           isDestroyed: () => destroyed || lifecycleGeneration !== attachGeneration,

@@ -15,7 +15,7 @@ import type { PtyTransport } from '../pty-transport-types'
 type PtyAttachOptions = Parameters<PtyTransport['attach']>[0]
 
 type IpcPtyAttachContext = {
-  cell?: PtyCellSize
+  getCellSize?: () => PtyCellSize | undefined
   handlers: IpcPtySessionHandlers
   outputProcessor: ReturnType<typeof createPtyOutputProcessor>
   isDestroyed: () => boolean
@@ -51,7 +51,7 @@ export function attachIpcPty(options: PtyAttachOptions, context: IpcPtyAttachCon
   }
   replayEagerPtyBuffer(options, context)
   if (options.cols && options.rows) {
-    window.api.pty.resize(id, options.cols, options.rows, context.cell)
+    window.api.pty.resize(id, options.cols, options.rows, context.getCellSize?.())
   }
   options.callbacks.onConnect?.()
   options.callbacks.onStatus?.('shell')
