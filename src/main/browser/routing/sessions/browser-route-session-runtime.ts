@@ -45,13 +45,7 @@ const bindingStore = {
 export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
   validateProfile: validateBrowserRouteProfile,
   getSession: (partition) => session.fromPartition(partition),
-  setupPolicies: async ({
-    partition,
-    browserProfileId,
-    profileMetadata,
-    viewer,
-    assertCurrent
-  }) => {
+  setupPolicies: async ({ partition, browserProfileId, profileMetadata, viewer }) => {
     // Default profiles arrive without metadata.
     const profile = profileMetadata
       ? { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null }
@@ -63,10 +57,8 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
     // The server's agents can script these pages, so pages never read the desktop clipboard.
     await installBrowserRoutePartitionPolicies(profile, partition, {
       sitePermissions: 'session',
-      clipboardRead: false,
-      retryWait: true
+      clipboardRead: false
     })
-    assertCurrent()
     // A teammate's 0.0.0.0/[::] would go direct to this machine; it means the host's loopback.
     setBrowserSessionRedirectUnspecifiedToLoopback(
       session.fromPartition(partition),

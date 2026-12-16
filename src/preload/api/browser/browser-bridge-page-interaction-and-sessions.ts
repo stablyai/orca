@@ -1,5 +1,3 @@
-import type { BrowserRouteCookieFailure } from '../../../shared/browser/cookies/browser-route-cookie-recovery'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GoogleCookieClearLocalTarget } from '../../../shared/browser/cookies/browser-google-cookie-clear'
 import type {
   BrowserCaptureCleanPageArgs,
@@ -222,9 +220,8 @@ export const browserPageInteractionAndSessionsApi = {
     return subscribeToIpc('browser:guestEscape', listener)
   },
   sessionListProfiles: () => ipcRenderer.invoke('browser:session:listProfiles'),
-  onSessionProfilesChanged: (callback: (hostId?: ExecutionHostId) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, hostId?: ExecutionHostId): void =>
-      callback(hostId)
+  onSessionProfilesChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
     return subscribeToIpc('browser:session:profilesChanged', listener)
   },
   prepareSshWorkspacePartition: (args: {
@@ -249,34 +246,20 @@ export const browserPageInteractionAndSessionsApi = {
   sessionResolvePartition: (args: { profileId: string | null }): Promise<string | null> =>
     ipcRenderer.invoke('browser:session:resolvePartition', args),
   sessionDetectBrowsers: () => ipcRenderer.invoke('browser:session:detectBrowsers'),
-  sessionDetectBrowsersForClientHost: (args: { environmentId: string; pairingRevision: number }) =>
+  sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
     ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
   sessionClientRouteImportSources: (args: { environmentId: string } | { sshTargetId: string }) =>
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
-  sessionGoogleCookieClearTarget: (
-    args: Pick<GoogleCookieClearLocalTarget, 'profileId' | 'environmentId' | 'pairingRevision'>
-  ) => ipcRenderer.invoke('browser:session:googleCookieClearTarget', args),
+  sessionGoogleCookieClearTarget: (args: { profileId: string; environmentId: string | null }) =>
+    ipcRenderer.invoke('browser:session:googleCookieClearTarget', args),
   sessionClearGoogleCookies: (target: GoogleCookieClearLocalTarget) =>
     ipcRenderer.invoke('browser:session:clearGoogleCookies', target),
   sessionClearCookies: (args: { profileId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:clearCookies', args),
-  onRouteCookieFailure: (callback: (failure: BrowserRouteCookieFailure) => void) =>
-    subscribeToIpc(
-      'browser:session:routeCookieFailure',
-      (_event, failure: BrowserRouteCookieFailure) => callback(failure)
-    ),
-  sessionRecoverRouteCookies: (args: {
-    recoveryId: string
-    profileId?: string
-    sshTargetId?: string
-  }): Promise<boolean> => ipcRenderer.invoke('browser:session:recoverRouteCookies', args),
-  sessionClearCookiesForClientHost: (args: {
-    pairingRevision: number
-    environmentId: string
-    profileId: string
-  }) => ipcRenderer.invoke('browser:session:clearCookiesForClientHost', args),
+  sessionClearCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>
+    ipcRenderer.invoke('browser:session:clearCookiesForClientHost', args),
   sessionClearCookiesForSshHost: (args: { sshTargetId: string; profileId: string }) =>
     ipcRenderer.invoke('browser:session:clearCookiesForSshHost', args),
   sitePermissionsList: (args: { profileId: string }) =>

@@ -1,5 +1,6 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FileUp, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -9,22 +10,39 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BrowserCookieFileImportTarget } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
+import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
+import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportSelection
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import { BrowserCookieImportSitePicker } from './BrowserCookieImportSitePicker'
+import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
 import { BrowserDataImportCategoryList } from './BrowserDataImportCategoryList'
 import { BrowserDataImportResultsCard } from './BrowserDataImportResultsCard'
 import { BrowserDataImportSourceSelect } from './BrowserDataImportSourceSelect'
-import type {
-  BrowserImportDestinationRoute,
-  DetectedImportBrowser
+import {
+  DEFAULT_BROWSER_IMPORT_SELECTION,
+  buildBrowserImportSourceOptions,
+  defaultBrowserImportSourceOption,
+  effectiveImportCategories,
+  failedCategoriesFromResults,
+  hasAnyCategorySelected,
+  resolveActiveOrcaProfileAccountEmail,
+  supportsChromiumOnlyCategories,
+  type BrowserImportDestinationRoute,
+  type BrowserImportRun,
+  type BrowserImportSourceOption,
+  type DetectedImportBrowser
 } from './browser-data-import-model'
-import { useBrowserDataImport } from './use-browser-data-import'
+import { runBrowserDataImport } from './browser-data-import-runner'
+
+const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
 
 export type BrowserDataImportDialogProps = {
   open: boolean
@@ -39,11 +57,13 @@ export type BrowserDataImportDialogProps = {
   readPageSite?: () => string | null
   destinationRoute?: BrowserImportDestinationRoute
   initialCategories?: Partial<BrowserDataImportSelection>
-  onImportCookieFile?: (target: BrowserCookieFileImportTarget) => Promise<void> | void
+  onImportCookieFile?: () => Promise<void> | void
   onCompleted?: (results: BrowserDataImportCategoryResults) => void
   /** Explicit connected element to focus when the dialog closes (for menu-item openers that unmount). */
   returnFocusRef?: React.RefObject<HTMLElement | null>
 }
+
+type DialogPhase = 'configure' | 'importing' | 'complete'
 
 /** Returns null while closed so tabs, new-tab hints, and profile rows carry zero idle dialog cost. */
 export function BrowserDataImportDialog(
@@ -52,39 +72,164 @@ export function BrowserDataImportDialog(
   return props.open ? <BrowserDataImportDialogOpen {...props} /> : null
 }
 
-function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React.JSX.Element {
-  const { returnFocusRef } = props
+function BrowserDataImportDialogOpen({
+  onOpenChange,
+  profileId,
+  detectedBrowsers: propBrowsers,
+  detectedBrowsersLoaded: propLoaded,
+  onFetchDetectedBrowsers,
+  pageRoute,
+  readPageSite,
+  destinationRoute,
+  initialCategories,
+  onImportCookieFile,
+  onCompleted,
+  returnFocusRef
+}: BrowserDataImportDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const mountedRef = useMountedRef()
   const idPrefix = useId()
   const [opener] = useState<HTMLElement | null>(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
-  const {
-    phase,
-    results,
-    summarySource,
-    historyMergedCount,
-    topError,
-    hasRetryableError,
-    options,
-    selectedOption,
-    detectedBrowsersLoaded,
-    setSelectedKey,
-    supportsChromium,
-    cookiesOnlyRemote,
-    remoteHostLabel,
-    destinationProfile,
-    effectiveSelection,
-    activeCategories,
-    setSelection,
-    detectedHost,
-    siteScope,
-    canImport,
-    closeIfIdle,
-    handleImportFile,
-    retry,
-    submit
-  } = useBrowserDataImport(props)
+
+  const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
+    propBrowsers ? null : detectedBrowsers
+  )
+  const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
+    propBrowsers ? true : detectedBrowsersLoaded
+  )
+  const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
+  const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
+  const detectedBrowsersLoaded = propLoaded ?? storeLoaded
+
+  const route = pageRoute && pageRoute.kind !== 'local' ? pageRoute : destinationRoute
+  const cookiesOnlyRemote = route?.kind === 'client-host' || route?.kind === 'remote-runtime'
+  const sshTargetId = route?.kind === 'ssh' ? route.sshTargetId : undefined
+  const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
+
+  const options = useMemo(
+    () => buildBrowserImportSourceOptions(detectedBrowsers),
+    [detectedBrowsers]
+  )
+
+  const [selectedKey, setSelectedKey] = useState<string>('')
+  const [selection, setSelection] = useState<BrowserDataImportSelection>(() => ({
+    ...DEFAULT_BROWSER_IMPORT_SELECTION,
+    ...initialCategories
+  }))
+  const [phase, setPhase] = useState<DialogPhase>('configure')
+  const [activeCategories, setActiveCategories] = useState<BrowserDataImportSelection>(
+    DEFAULT_BROWSER_IMPORT_SELECTION
+  )
+  const [results, setResults] = useState<BrowserDataImportCategoryResults | null>(null)
+  // Retry reuses the source and sites of the run it retries, even if the source list changed.
+  const [activeRun, setActiveRun] = useState<BrowserImportRun | null>(null)
+  const [historyMergedCount, setHistoryMergedCount] = useState<number | null>(null)
+  const [topError, setTopError] = useState<string | null>(null)
+
+  const fetchCallbackRef = useRef(onFetchDetectedBrowsers)
+
+  useEffect(() => {
+    if (fetchCallbackRef.current) {
+      fetchCallbackRef.current()
+    } else {
+      void useAppStore.getState().fetchDetectedBrowsers()
+    }
+  }, [])
+
+  const selectedOption =
+    phase === 'importing' && activeRun
+      ? activeRun.source
+      : (options.find((opt) => opt.key === selectedKey) ??
+        defaultBrowserImportSourceOption(detectedBrowsers, options, activeProfileAccount))
+  const supportsChromium = selectedOption
+    ? supportsChromiumOnlyCategories(selectedOption.browserFamily)
+    : false
+  const effectiveSelection = effectiveImportCategories(
+    selection,
+    selectedOption?.browserFamily ?? null,
+    cookiesOnlyRemote
+  )
+  const siteScope = useBrowserCookieImportSiteScope(readPageSite, selectedOption?.key ?? null)
+  const chosenSites = siteScope.sites(effectiveSelection.cookies)
+  const canImport = Boolean(
+    selectedOption &&
+    hasAnyCategorySelected(effectiveSelection) &&
+    (chosenSites === undefined || chosenSites.length > 0)
+  )
+  const retrySelection = failedCategoriesFromResults(results)
+  const hasRetryableError = hasAnyCategorySelected(retrySelection)
+
+  const closeIfIdle = (nextOpen: boolean): void => {
+    if (nextOpen || phase !== 'importing') {
+      onOpenChange(nextOpen)
+    }
+  }
+
+  const summarySource = activeRun?.source ?? selectedOption
+
+  const runCategories = async (
+    categoriesToRun: BrowserDataImportSelection,
+    source: BrowserImportSourceOption | null,
+    sites: string[] | undefined
+  ): Promise<void> => {
+    if (!source || !hasAnyCategorySelected(categoriesToRun)) {
+      return
+    }
+    setActiveRun({ source, sites })
+    setPhase('importing')
+    setActiveCategories(categoriesToRun)
+    setTopError(null)
+
+    try {
+      const outcome = await runBrowserDataImport({
+        profileId,
+        option: source,
+        categoriesToRun,
+        existingResults: results,
+        existingHistoryMergedCount: historyMergedCount,
+        pageRoute,
+        sshTargetId,
+        cookiesOnlyRemote,
+        sites: categoriesToRun.cookies ? sites : undefined
+      })
+      if (!mountedRef.current) {
+        return
+      }
+      setResults(outcome.results)
+      setHistoryMergedCount(outcome.historyMergedCount)
+      setPhase('complete')
+      onCompleted?.(outcome.results)
+    } catch (error) {
+      if (!mountedRef.current) {
+        return
+      }
+      setTopError(error instanceof Error && error.message ? error.message : String(error))
+      setPhase(results ? 'complete' : 'configure')
+    }
+  }
+
+  const handleImportFile = async (): Promise<void> => {
+    if (onImportCookieFile) {
+      closeIfIdle(false)
+      await onImportCookieFile()
+      return
+    }
+    closeIfIdle(false)
+    const fileResult = await useAppStore.getState().importCookiesToProfile(profileId, pageRoute)
+    if (fileResult.ok) {
+      emitBrowserCookieImportToast(
+        fileResult.summary,
+        t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
+          count: fileResult.summary.importedCookies
+        }),
+        fileResult
+      )
+    } else if (fileResult.reason !== 'canceled') {
+      toast.error(browserCookieImportFailureText(fileResult))
+    }
+  }
 
   return (
     <Dialog open onOpenChange={closeIfIdle}>
@@ -125,7 +270,14 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
             />
             <DialogFooter>
               {hasRetryableError ? (
-                <Button type="button" variant="secondary" size="sm" onClick={() => void retry()}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    void runCategories(retrySelection, summarySource, activeRun?.sites)
+                  }
+                >
                   {t('browser.import.retry', 'Retry')}
                 </Button>
               ) : null}
@@ -138,40 +290,14 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
           <>
             <DialogHeader>
               <DialogTitle>{t('browser.import.title', 'Import from your browser')}</DialogTitle>
-              <DialogDescription className="wrap-anywhere">
-                {remoteHostLabel && destinationProfile
-                  ? t(
-                      'browser.import.destinationHost',
-                      'Import into the {{profile}} profile for {{host}}.',
-                      {
-                        profile: destinationProfile,
-                        host: remoteHostLabel
-                      }
-                    )
-                  : remoteHostLabel
-                    ? t('browser.import.cookiesHost', 'Imports into {{host}}', {
-                        host: remoteHostLabel
-                      })
-                    : destinationProfile
-                      ? t(
-                          'browser.import.destinationLocal',
-                          'Import into the {{profile}} profile on this computer.',
-                          {
-                            profile: destinationProfile
-                          }
-                        )
-                      : t(
-                          'browser.import.subtitle',
-                          'Choose data to bring over to the built-in browser'
-                        )}
+              <DialogDescription>
+                {t('browser.import.subtitle', 'Choose data to bring over to the built-in browser')}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-3">
               <BrowserDataImportSourceSelect
                 options={options}
-                sourceHost={detectedHost?.machine === 'remote' ? detectedHost.hostLabel : null}
-                detectorUnavailable={cookiesOnlyRemote && !detectedHost}
                 selectedOption={selectedOption}
                 detectedBrowsersLoaded={detectedBrowsersLoaded}
                 disabled={phase === 'importing'}
@@ -195,7 +321,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
                     <BrowserCookieImportSitePicker
                       key={selectedOption.key}
                       source={selectedOption}
-                      detectedHost={detectedHost}
+                      environmentId={route?.kind === 'remote-runtime' ? route.environmentId : null}
                       siteScope={siteScope}
                       disabled={phase === 'importing'}
                     />
@@ -222,9 +348,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
                 type="button"
                 variant="ghost-muted"
                 size="xs"
-                disabled={
-                  phase === 'importing' || (cookiesOnlyRemote && detectedHost?.machine !== 'client')
-                }
+                disabled={phase === 'importing'}
                 onClick={() => void handleImportFile()}
               >
                 <FileUp className="size-3.5" />
@@ -245,7 +369,9 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
                   size="sm"
                   autoFocus
                   disabled={!canImport || phase === 'importing'}
-                  onClick={() => void submit()}
+                  onClick={() =>
+                    void runCategories(effectiveSelection, selectedOption, chosenSites)
+                  }
                 >
                   {phase === 'importing' ? (
                     <>

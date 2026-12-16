@@ -1766,10 +1766,7 @@
       "remaining": "Não foi possível remover alguns cookies do Google de {{profile}}. Tente novamente.",
       "unverified": "Não foi possível verificar os cookies do Google de {{profile}}. Tente novamente.",
       "fe3f6e1721": "Cookies do Google",
-      "explanationUpdated": "O Orca ignora cookies do Google vinculados ao dispositivo. Se houver problemas de login, limpe os cookies do Google no perfil ativo e entre novamente. Os outros sites continuam conectados.",
-      "desktopProfile": "{{profile}} (este computador)",
-      "serverProfile": "{{profile}} (servidor)",
-      "confirmBoth": "Você sairá da sua conta do Google tanto nas páginas deste computador quanto nas páginas transmitidas. Outros sites permanecerão conectados."
+      "explanationUpdated": "O Orca ignora cookies do Google vinculados ao dispositivo. Se houver problemas de login, limpe os cookies do Google no perfil ativo e entre novamente. Os outros sites continuam conectados."
     },
     "passwords": {
       "savePrompt": {
@@ -1874,7 +1871,6 @@
       "action": "Limpar cookies…",
       "rowLocal": "Desconecta você de todos os sites em {{profile}} neste computador.",
       "rowServer": "Desconecta você de todos os sites em {{profile}} em {{host}}, tanto nas páginas deste computador quanto nas páginas transmitidas.",
-      "relayWarning": "As páginas transmitidas do computador Windows pareado mantêm os cookies e podem continuar com a sessão iniciada.",
       "rowSsh": "Desconecta você de todos os sites em {{profile}} para {{host}}.",
       "unavailable": "Indisponível para este perfil no host selecionado.",
       "confirmTitle": "Limpar cookies em {{profile}} em {{host}}?",
@@ -1980,13 +1976,7 @@
       "cookieWarning": {
         "undecryptable": "Cookies que não foi possível descriptografar: {{count}}. Tente fechar o navegador ou importar um arquivo de cookies.",
         "partitionSkipped": "Cookies com partições de site ilegíveis: {{count}}.",
-        "concurrentChanges_one": "{{count}} cookie foi ignorado porque os dados do site mudaram no Orca durante a importação.",
-        "concurrentChanges_many": "{{count}} cookies foram ignorados porque os dados do site mudaram no Orca durante a importação.",
-        "concurrentChanges_other": "{{count}} cookies foram ignorados porque os dados do site mudaram no Orca durante a importação.",
-        "writeRejected": "Cookies que não foi possível gravar na sessão: {{count}}.",
-        "undecryptableServer_one": "O servidor não conseguiu descriptografar {{count}} cookie. Entre nesse site no Orca.",
-        "undecryptableServer_many": "O servidor não conseguiu descriptografar {{count}} cookies. Entre nesses sites no Orca.",
-        "undecryptableServer_other": "O servidor não conseguiu descriptografar {{count}} cookies. Entre nesses sites no Orca."
+        "writeRejected": "Cookies que não foi possível gravar na sessão: {{count}}."
       },
       "actionShort": "Importar",
       "completeSubtitle": "Resumo de {{browser}}",
@@ -2118,10 +2108,7 @@
         "upToDate": "Já está atualizado",
         "sourceMissingTitle": "{{source}} não foi encontrado",
         "sourceMissingDescription": "Escolha de onde atualizar.",
-        "chooseSource": "Escolher fonte…",
-        "rejected_one": "O Chromium rejeitou {{count}} cookie.",
-        "rejected_many": "O Chromium rejeitou {{count}} cookies.",
-        "rejected_other": "O Chromium rejeitou {{count}} cookies."
+        "chooseSource": "Escolher fonte…"
       }
     },
     "docPreview": {
@@ -10110,6 +10097,8 @@
           "86b7c83fee": "Este computador",
           "6480776a03": "Perfis de navegador para o host selecionado.",
           "5e19a692f7": "Host",
+          "e4aaf8051b": "menu da barra de ferramentas.",
+          "cd47bc9622": "Selecione um perfil padrão para novas abas do navegador. Importe cookies e alterne perfis por aba através do",
           "aa1074bfe9": "Gerencie perfis de navegador e importe cookies do Chrome, Edge, Comet ou outros navegadores.",
           "3e46903ad4": "Usado para buscas na barra de endereços.",
           "7b225c78f5": "Pesquise pela barra de endereços ao digitar texto em vez de uma URL.",
@@ -11038,6 +11027,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "Perfil \"{{value0}}\" removido.",
           "796d846483": "Nenhum cookie importado",
+          "c29648fe5b": "Ativo",
           "removeProfile": "Remover perfil",
           "removeFailed": "Não foi possível remover o perfil \"{{value0}}\"."
         },

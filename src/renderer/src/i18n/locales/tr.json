@@ -410,10 +410,7 @@
       "remaining": "{{profile}} profilinden bazı Google çerezleri kaldırılamadı. Yeniden deneyin.",
       "unverified": "{{profile}} profilinin Google çerezleri denetlenemedi. Yeniden deneyin.",
       "fe3f6e1721": "Google çerezleri",
-      "explanationUpdated": "Orca, cihaza bağlı Google çerezlerini atlar. Oturum açma sorunlarında etkin profildeki Google çerezlerini temizleyip yeniden oturum açın. Diğer sitelerde oturumunuz açık kalır.",
-      "desktopProfile": "{{profile}} (bu bilgisayar)",
-      "serverProfile": "{{profile}} (sunucu)",
-      "confirmBoth": "Bu bilgisayardaki sayfalarda ve akışla gelen sayfalarda Google oturumunuz kapatılır. Diğer sitelerdeki oturumlarınız açık kalır."
+      "explanationUpdated": "Orca, cihaza bağlı Google çerezlerini atlar. Oturum açma sorunlarında etkin profildeki Google çerezlerini temizleyip yeniden oturum açın. Diğer sitelerde oturumunuz açık kalır."
     },
     "loadFailure": {
       "connectionNotSecure": "Bağlantı güvenli değil",
@@ -776,7 +773,6 @@
       "action": "Çerezleri temizle…",
       "rowLocal": "Bu bilgisayarda {{profile}} içindeki tüm sitelerdeki oturumunuzu kapatır.",
       "rowServer": "{{host}} üzerinde {{profile}} içindeki tüm sitelerdeki oturumunuzu kapatır; hem bu bilgisayardaki sayfalarda hem de akışla gelen sayfalarda geçerlidir.",
-      "relayWarning": "Eşleştirilmiş Windows bilgisayarından aktarılan sayfalarda çerezler korunur ve oturumunuz açık kalabilir.",
       "rowSsh": "{{host}} için {{profile}} içindeki tüm sitelerdeki oturumunuzu kapatır.",
       "unavailable": "Seçili sunucuda bu profil için çerez temizleme kullanılamıyor.",
       "confirmTitle": "{{host}} üzerinde {{profile}} içindeki çerezler temizlensin mi?",
@@ -873,11 +869,7 @@
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
         "partitionSkipped": "{{count}} çerezin site bölümü okunamadı.",
-        "concurrentChanges_one": "İçe aktarma sırasında Orca’daki site verileri değiştiği için {{count}} çerez atlandı.",
-        "concurrentChanges_other": "İçe aktarma sırasında Orca’daki site verileri değiştiği için {{count}} çerez atlandı.",
-        "writeRejected": "{{count}} çerez oturuma yazılamadı.",
-        "undecryptableServer_one": "Sunucu {{count}} çerezin şifresini çözemedi. Orca’da ilgili sitelerde oturum açın.",
-        "undecryptableServer_other": "Sunucu {{count}} çerezin şifresini çözemedi. Orca’da ilgili sitelerde oturum açın."
+        "writeRejected": "{{count}} çerez oturuma yazılamadı."
       },
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
@@ -1002,9 +994,7 @@
         "upToDate": "Zaten güncel",
         "sourceMissingTitle": "{{source}} bulunamadı",
         "sourceMissingDescription": "Nereden yenileneceğini seçin.",
-        "chooseSource": "Kaynak seç…",
-        "rejected_one": "Chromium {{count}} çerezi reddetti.",
-        "rejected_other": "Chromium {{count}} çerezi reddetti."
+        "chooseSource": "Kaynak seç…"
       }
     },
     "docPreview": {
@@ -10719,6 +10709,8 @@
           "86b7c83fee": "Bu bilgisayar",
           "6480776a03": "Seçili sunucu için tarayıcı profilleri.",
           "5e19a692f7": "Sunucu",
+          "e4aaf8051b": "araç çubuğu menüsü.",
+          "cd47bc9622": "Yeni tarayıcı sekmeleri için varsayılan bir profil seçin. Çerezleri içe aktarın ve sekme başına profil değiştirmek için şunu kullanın:",
           "aa1074bfe9": "Tarayıcı profillerini yönetin ve Chrome, Edge, Comet veya diğer tarayıcılardan çerezleri içe aktarın.",
           "3e46903ad4": "Adres çubuğundaki aramalar için kullanılır.",
           "7b225c78f5": "URL yerine metin girdiğinizde adres çubuğundan arama yapın.",
@@ -10735,6 +10727,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "\"{{value0}}\" profili kaldırıldı.",
           "796d846483": "Çerez içe aktarılmadı",
+          "c29648fe5b": "Etkin",
           "removeProfile": "Profili kaldır",
           "removeFailed": "\"{{value0}}\" profili kaldırılamadı."
         },

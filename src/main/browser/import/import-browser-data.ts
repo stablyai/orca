@@ -7,14 +7,6 @@ import type {
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import {
-  readCookieImportPartitionGeneration,
-  readCookieTargetEpoch,
-  sshCookieTargetKey,
-  sshHostCookieTargetKey
-} from '../cookies/refresh/browser-cookie-import-record'
-import { preparedLocalSshBrowserPartition } from '../routing/local-host-partitions/local-ssh-browser-partitions'
-import { boundLocalSshBrowserPartition } from '../routing/local-host-partitions/local-ssh-browser-partition-bindings'
-import {
   detectInstalledBrowserByFamily,
   selectBrowserProfile
 } from '../cookies/sources/browser-cookie-detection'
@@ -54,36 +46,8 @@ export async function importBrowserDataFromBrowser(
   if (request.browserProfile && !isSafeBrowserProfileDirectory(request.browserProfile)) {
     return { ok: false, reason: 'Invalid browser profile name.' }
   }
-  const targetProfile = browserSessionRegistry.getProfile(request.profileId)
-  if (!targetProfile) {
+  if (!browserSessionRegistry.getProfile(request.profileId)) {
     return { ok: false, reason: 'Session profile not found.' }
-  }
-  // Capture cookie clear generation and SSH target/host epochs at request entry before browser discovery or password import.
-  let expectedPartition: string | null = targetProfile.partition
-  let expectedCookieGeneration: number | undefined
-  let expectedSshTargetEpoch: number | undefined
-  let expectedSshHostEpoch: number | undefined
-  if (cookies) {
-    if (request.sshTargetId) {
-      expectedSshTargetEpoch = readCookieTargetEpoch(
-        sshCookieTargetKey(request.sshTargetId, request.profileId)
-      )
-      expectedSshHostEpoch = readCookieTargetEpoch(sshHostCookieTargetKey(request.sshTargetId))
-      let existingSshPartition: string | null = null
-      try {
-        existingSshPartition =
-          preparedLocalSshBrowserPartition(request.sshTargetId, request.profileId) ??
-          boundLocalSshBrowserPartition(request.sshTargetId, request.profileId)
-      } catch (error) {
-        return { ok: false, reason: errorMessage(error) }
-      }
-      expectedPartition = existingSshPartition
-      if (existingSshPartition !== null) {
-        expectedCookieGeneration = readCookieImportPartitionGeneration(existingSshPartition)
-      }
-    } else {
-      expectedCookieGeneration = readCookieImportPartitionGeneration(targetProfile.partition)
-    }
   }
 
   const flightKey = `${request.profileId}:${request.sshTargetId ?? 'local'}`
@@ -157,14 +121,7 @@ export async function importBrowserDataFromBrowser(
               deps.isRegisteredSshTarget,
               getSharedKey,
               deps.signal,
-              request.sites,
-              {
-                expectedPartition,
-                profilePartition: targetProfile.partition,
-                expectedGeneration: expectedCookieGeneration,
-                expectedSshTargetEpoch,
-                expectedSshHostEpoch
-              }
+              request.sites
             ),
           (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
         )

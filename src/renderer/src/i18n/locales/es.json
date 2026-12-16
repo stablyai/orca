@@ -9850,6 +9850,8 @@
           "7d4c0a2aa4": "Nombre del perfil",
           "612f7f6861": "No se pudo crear el perfil.",
           "8f22b7580d": "Perfil \"{{value0}}\" creado.",
+          "e4aaf8051b": "menú de la barra de herramientas.",
+          "cd47bc9622": "Selecciona un perfil predeterminado para nuevas pestañas del navegador. Importa cookies y cambia perfiles por pestaña desde el",
           "aa1074bfe9": "Administra perfiles del navegador e importa cookies desde Chrome, Edge, Comet u otros navegadores.",
           "3e46903ad4": "Se usa para las búsquedas en la barra de direcciones.",
           "7b225c78f5": "Busca desde la barra de direcciones cuando escribes texto en lugar de una URL.",
@@ -9870,6 +9872,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "Perfil \"{{value0}}\" eliminado.",
           "796d846483": "No se han importado cookies",
+          "c29648fe5b": "Activo",
           "removeProfile": "Eliminar perfil",
           "removeFailed": "No se pudo eliminar el perfil \"{{value0}}\"."
         },
@@ -26245,10 +26248,7 @@
       "remaining": "No se pudieron quitar algunas cookies de Google de {{profile}}. Inténtalo de nuevo.",
       "unverified": "No se pudieron comprobar las cookies de Google de {{profile}}. Inténtalo de nuevo.",
       "fe3f6e1721": "Cookies de Google",
-      "explanationUpdated": "Orca omite las cookies de Google vinculadas al dispositivo. Si hay problemas de acceso, borra las cookies de Google del perfil activo y vuelve a iniciar sesión. Las sesiones de otros sitios siguen abiertas.",
-      "desktopProfile": "{{profile}} (este equipo)",
-      "serverProfile": "{{profile}} (servidor)",
-      "confirmBoth": "Se cerrará tu sesión de Google tanto en las páginas de este equipo como en las páginas transmitidas. Los demás sitios mantienen la sesión iniciada."
+      "explanationUpdated": "Orca omite las cookies de Google vinculadas al dispositivo. Si hay problemas de acceso, borra las cookies de Google del perfil activo y vuelve a iniciar sesión. Las sesiones de otros sitios siguen abiertas."
     },
     "newTab": {
       "emptyHint": "Busca o introduce una dirección arriba. Aquí aparecerán los sitios que visites, los servidores de desarrollo que se ejecuten en este espacio de trabajo, y su PR e incidencia.",
@@ -26613,7 +26613,6 @@
       "action": "Borrar cookies…",
       "rowLocal": "Cierra tu sesión en todos los sitios de {{profile}} en este equipo.",
       "rowServer": "Cierra tu sesión en todos los sitios de {{profile}} en {{host}}, tanto en las páginas de este equipo como en las páginas transmitidas.",
-      "relayWarning": "Las páginas transmitidas desde el equipo Windows vinculado conservan sus cookies y es posible que la sesión siga abierta.",
       "rowSsh": "Cierra tu sesión en todos los sitios de {{profile}} para {{host}}.",
       "unavailable": "No disponible para este perfil en el host seleccionado.",
       "confirmTitle": "¿Borrar las cookies de {{profile}} en {{host}}?",
@@ -26716,13 +26715,7 @@
       "cookieWarning": {
         "undecryptable": "Cookies que no se pudieron descifrar: {{count}}. Prueba a cerrar el navegador o a importar un archivo de cookies.",
         "partitionSkipped": "Cookies con particiones de sitio ilegibles: {{count}}.",
-        "concurrentChanges_one": "Se omitió {{count}} cookie porque los datos del sitio cambiaron en Orca durante la importación.",
-        "concurrentChanges_many": "Se omitieron {{count}} cookies porque los datos del sitio cambiaron en Orca durante la importación.",
-        "concurrentChanges_other": "Se omitieron {{count}} cookies porque los datos del sitio cambiaron en Orca durante la importación.",
-        "writeRejected": "Cookies que no se pudieron guardar en la sesión: {{count}}.",
-        "undecryptableServer_one": "El servidor no pudo descifrar {{count}} cookie. Inicia sesión en ese sitio en Orca.",
-        "undecryptableServer_many": "El servidor no pudo descifrar {{count}} cookies. Inicia sesión en esos sitios en Orca.",
-        "undecryptableServer_other": "El servidor no pudo descifrar {{count}} cookies. Inicia sesión en esos sitios en Orca."
+        "writeRejected": "Cookies que no se pudieron guardar en la sesión: {{count}}."
       },
       "actionShort": "Importar",
       "completeSubtitle": "Resumen de {{browser}}",
@@ -26854,10 +26847,7 @@
         "upToDate": "Ya está actualizado",
         "sourceMissingTitle": "No se encontró {{source}}",
         "sourceMissingDescription": "Elige desde dónde actualizar.",
-        "chooseSource": "Elegir fuente…",
-        "rejected_one": "Chromium rechazó {{count}} cookie.",
-        "rejected_many": "Chromium rechazó {{count}} cookies.",
-        "rejected_other": "Chromium rechazó {{count}} cookies."
+        "chooseSource": "Elegir fuente…"
       }
     },
     "docPreview": {

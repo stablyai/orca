@@ -3,23 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore, type SecretStore } from '../../../../shared/secure-storage/secret-store'
-import { restoreSnapshotTargets } from './browser-session-cookie-restore'
-import { stopTrackingSessionCookies } from './browser-session-cookie-tracker'
-import { clearGoogleCookiesFromPartition } from '../browser-google-cookie-clear'
-import { fakeSession } from './testing/fake-cookie-session.test-fixture'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import {
-  readSessionCookieSnapshotOutcome,
   readSessionCookieSnapshotState,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
 
-const jar = fakeSession()
-vi.mock('electron', () => ({
-  app: { getPath: () => tmpdir() },
-  session: { fromPartition: () => jar }
-}))
-vi.mock('../../sessions/profiles/browser-session-registry', () => ({ browserSessionRegistry: {} }))
+vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 
 function keyedStore(keyPrefix: string, overrides: Partial<SecretStore> = {}): SecretStore {
   return {
@@ -89,54 +79,6 @@ describe('session cookie snapshot across keychains', () => {
       expect(read).toEqual(opensFreshSlot ? { cookies: [], alternates: [theirs] } : null)
       expect(readFileSync(file, 'utf8')).toBe(original)
     }
-  })
-
-  it('keeps excluded rows bound to their sealed slot through a keychain switch', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-session-cookie-snapshot-'))
-    dirs.push(dir)
-    const file = join(dir, 'default.json')
-    const kept = sessionCookie('a', 'kept')
-    setSecretStore(keyedStore('A'))
-    await writeSessionCookieSnapshot(file, [sessionCookie('b', 'removed'), kept])
-    const opened = await readSessionCookieSnapshotOutcome(file)
-    if (!opened.ok) {
-      throw new Error(opened.reason)
-    }
-    setSecretStore(
-      keyedStore('A', {
-        encryptString: () => {
-          throw new Error('locked')
-        }
-      })
-    )
-    await writeSessionCookieSnapshot(file, [kept], [], opened.source)
-    setSecretStore(keyedStore('B'))
-    const other = await readSessionCookieSnapshotState(file)
-    await writeSessionCookieSnapshot(file, [sessionCookie('b', 'other')], other?.alternates)
-    setSecretStore(keyedStore('A'))
-    expect((await readSessionCookieSnapshotState(file))?.cookies).toEqual([kept])
-  })
-
-  it('keeps a Google sign-out with an unopened slot without dropping its other sites', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-session-cookie-snapshot-'))
-    dirs.push(dir)
-    const file = join(dir, 'default.json')
-    const other = sessionCookie('sid', 'kept')
-    setSecretStore(keyedStore('A'))
-    await writeSessionCookieSnapshot(file, [
-      { ...sessionCookie('SID', 'removed'), domain: '.google.com' },
-      other
-    ])
-    setSecretStore(keyedStore('B'))
-    const partition = 'persist:keychain-switch'
-    try {
-      await restoreSnapshotTargets([{ label: 'default', partition, filePath: file }])
-      expect(await clearGoogleCookiesFromPartition(partition, undefined, file)).toBe('empty')
-    } finally {
-      stopTrackingSessionCookies(file)
-    }
-    setSecretStore(keyedStore('A'))
-    expect((await readSessionCookieSnapshotState(file))?.cookies).toEqual([other])
   })
 
   it('preserves and restores both keychains across switches, empty saves, and bounds alternates', async () => {

@@ -1,17 +1,13 @@
-import {
-  CookieRestoreFailure,
-  cookieRestoreFailureCode,
-  type BrowserCookieRestoreCode
-} from '../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { SessionCookieSnapshotUnreadReason } from '../../cookies/session-restore/browser-session-cookie-snapshot-file'
 import { awaitBrowserSessionProxies } from '../proxy/browser-session-proxy'
 
 // Matches launch-time cookie-restore bound; waitForTabRegistration's 11 s default accounts for 3 s + 5 s extensions.
 export const LAZY_SESSION_INIT_BOUND_MS = 3_000
 
-export type RetainedBoundedWait<TWork> = {
+type RetainedBoundedWait<TWork> = {
   work: TWork
   wait: Promise<void>
   settled: boolean
@@ -34,14 +30,10 @@ type BoundedOutcome<T> =
   | { status: 'rejected'; error: unknown }
   | { status: 'timeout' }
 
-import type { SessionCookieSnapshotUnreadReason } from '../../cookies/session-restore/browser-session-cookie-snapshot-file'
+const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
+const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
 
-export const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
-export const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
-
-export function formatCookieRestoreUnreadError(
-  reason: SessionCookieSnapshotUnreadReason | null
-): BrowserCookieRestoreCode {
+function formatCookieRestoreUnreadError(reason: SessionCookieSnapshotUnreadReason | null): string {
   return reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
 }
 
@@ -52,7 +44,7 @@ export function isCookieRestoreRecoverableByClearError(error: unknown): boolean 
   return (
     error.message === COOKIE_RESTORE_UNREAD_ERROR ||
     error.message.startsWith(`${COOKIE_RESTORE_UNREAD_ERROR}:`) ||
-    cookieRestoreFailureCode(error) === COOKIE_RESTORE_INCOMPLETE_ERROR
+    error.message === COOKIE_RESTORE_INCOMPLETE_ERROR
   )
 }
 
@@ -84,7 +76,7 @@ function withBoundedOutcome<T>(promise: Promise<T>, timeoutMs: number): Promise<
   )
 }
 
-export async function awaitBoundedCookieRestoreOrThrow(promise: Promise<void>): Promise<void> {
+async function awaitBoundedCookieRestoreOrThrow(promise: Promise<void>): Promise<void> {
   const outcome = await withBoundedOutcome(promise, LAZY_SESSION_INIT_BOUND_MS)
   if (outcome.status === 'timeout') {
     throw new Error('browser_session_cookie_restore_timeout')
@@ -96,7 +88,7 @@ export async function awaitBoundedCookieRestoreOrThrow(promise: Promise<void>): 
   }
 }
 
-export async function awaitBoundedProxyOrThrow(
+async function awaitBoundedProxyOrThrow(
   work: Promise<boolean>,
   partition: string,
   onFailed: () => void
@@ -137,13 +129,10 @@ export function startPartitionCookieRestore(args: {
     await restoreBrowserSessionCookies([profile])
     const detail = saveNow.readSessionCookieRestoreDetail(profile.partition)
     if (detail.outcome === 'unread') {
-      throw new CookieRestoreFailure(
-        formatCookieRestoreUnreadError(detail.unreadReason),
-        detail.recoveryId
-      )
+      throw new Error(formatCookieRestoreUnreadError(detail.unreadReason))
     }
     if (detail.outcome === 'incomplete') {
-      throw new CookieRestoreFailure(COOKIE_RESTORE_INCOMPLETE_ERROR, detail.recoveryId)
+      throw new Error(COOKIE_RESTORE_INCOMPLETE_ERROR)
     }
     if (detail.outcome === 'aborted') {
       throw new Error('browser_session_cookie_restore_aborted')
@@ -176,7 +165,7 @@ export function startPartitionCookieRestore(args: {
   return run
 }
 
-export function createRetainedBoundedWait<TWork>(
+function createRetainedBoundedWait<TWork>(
   work: TWork,
   buildWait: () => Promise<void>
 ): RetainedBoundedWait<TWork> {

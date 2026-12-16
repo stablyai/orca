@@ -54,7 +54,7 @@ export function ensureProcessRuntimeNotifier(
     },
     workspaceMetadataSet: (set) => targets.sendToAllFull('worktrees:metadataSet', set),
     reposChanged: () => targets.sendToAllFull('repos:changed'),
-    browserProfilesChanged: (id) => targets.sendToAllFull('browser:session:profilesChanged', id),
+    browserProfilesChanged: () => targets.sendToAllFull('browser:session:profilesChanged'),
     automationsChanged: (payload) => targets.sendToAllFull('automations:changed', payload),
     botsChanged: (scope) => targets.sendToAllFull('bots:changed', scope),
     orchestrationSessionWorkersChanged: (sessionId) =>

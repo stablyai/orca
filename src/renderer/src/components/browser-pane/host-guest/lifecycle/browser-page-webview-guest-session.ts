@@ -6,6 +6,7 @@ import type {
   BrowserLoadError,
   BrowserViewportPresetId
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
 import {
@@ -27,7 +28,6 @@ import type {
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 import { isBrowserPageAttachWaiting } from './browser-page-deferred-attach'
-import { describeAttachFailure } from './browser-session-attach-failure-copy'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
@@ -191,14 +191,16 @@ export function createBrowserPageWebviewGuestSession({
     replaceGuest: () => replacePersistentWebview(browserTabId),
     onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId),
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
-    onRecoveryFailed: (cause = activeLoadFailureRef.current?.cause) => {
-      const loadError: BrowserLoadError = {
+    onRecoveryFailed: () => {
+      const loadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
-        description: describeAttachFailure(cause),
+        description: translate(
+          'browser.guestRecovery.failed',
+          'The browser page stopped unexpectedly. Retry to restore it.'
+        ),
         validatedUrl: redactKagiSessionToken(
           browserTabUrlRef.current || addressBarValueRef.current || 'about:blank'
-        ),
-        ...(cause ? { cause } : {})
+        )
       }
       activeLoadFailureRef.current = loadError
       onUpdatePageStateRef.current(browserTabId, { loading: false, loadError })

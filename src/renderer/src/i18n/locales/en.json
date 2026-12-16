@@ -422,12 +422,9 @@
       "cleared": "Google cookies cleared from {{profile}}.",
       "empty": "No Google cookies to clear in {{profile}}.",
       "remaining": "Some Google cookies couldn't be removed from {{profile}}. Try again.",
-      "unverified": "Couldn't check Google cookies in {{profile}}. Try again.",
+      "unverified": "Couldn't check {{profile}}'s Google cookies. Try again.",
       "fe3f6e1721": "Google cookies",
-      "explanationUpdated": "Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the selected profile, then sign in again. Other sites stay signed in.",
-      "desktopProfile": "{{profile}} (this computer)",
-      "serverProfile": "{{profile}} (server)",
-      "confirmBoth": "This signs you out of Google in pages on this computer and in streamed pages. Other sites stay signed in."
+      "explanationUpdated": "Orca skips device-bound Google cookies. For sign-in problems, clear Google cookies in the active profile and sign in again. Other sites stay signed in."
     },
     "loadFailure": {
       "connectionNotSecure": "Connection isn't secure",
@@ -468,25 +465,7 @@
     },
     "guestRecovery": {
       "title": "Browser page stopped",
-      "failed": "The browser page stopped unexpectedly. Retry to restore it.",
-      "keychainLockedReopen": "Unlock your system keychain, then reopen the page. Your saved logins are unchanged.",
-      "keychainLockedDescription": "Unlock your system keychain and select Retry. Your saved logins are unchanged.",
-      "unsupportedFormatDescription": "Update Orca to restore this saved session. Your saved logins are unchanged.",
-      "sessionRestoreFailedReopen": "Orca could not restore all saved cookies. Reopen the page to try again.",
-      "sessionRestoreFailedDescription": "Orca could not restore all saved cookies. Select Retry to try restoring the missing cookies.",
-      "proxyFailedDescription": "Orca could not apply network proxy settings for this browser profile. Check your proxy configuration and retry.",
-      "timeoutReopen": "Starting this browser profile took too long. Reopen the page to try again.",
-      "timeoutDescription": "Starting this browser profile took too long. Select Retry to give it more time.",
-      "keychainLockedTitle": "Keychain is locked",
-      "unsupportedFormatTitle": "Saved session requires a newer version of Orca",
-      "sessionRestoreFailedTitle": "Could not restore saved session",
-      "proxyFailedTitle": "Proxy settings failed",
-      "timeoutTitle": "Browser session timed out",
-      "invalidRowsDescription": "Invalid saved cookies prevent this profile from opening. You can clear its cookies and try again. This signs you out of every site in this profile on this host.",
-      "routeFailure": "{{profile}} on {{host}} — {{reason}}",
-      "confirmRouteClear": "This signs you out of every site in this profile on this route on this computer. Streamed pages and other routes keep their cookies.",
-      "routeCleared": "Cookies cleared. Try opening the page again.",
-      "invalidRowsTitle": "Saved cookies are invalid"
+      "failed": "The browser page stopped unexpectedly. Retry to restore it."
     },
     "claimedDownload": {
       "saved": "Saved to {{place}}"
@@ -804,14 +783,10 @@
       "grabHintNoNav": "Click or hover · Shift+click for multiple · C copy · S screenshot"
     },
     "profileCookieClear": {
-      "chooseProfile": "Select a profile to manage its cookies. This keeps your default for new tabs unchanged.",
-      "defaultForTabs": "Default profile for new tabs",
-      "selected": "Selected",
       "label": "Cookies",
       "action": "Clear cookies…",
       "rowLocal": "Signs you out of every site in {{profile}} on this computer.",
       "rowServer": "Signs you out of every site in {{profile}} on {{host}}, both in pages on this computer and in streamed pages.",
-      "relayWarning": "Pages streamed from the paired Windows computer keep their cookies and may stay signed in.",
       "rowSsh": "Signs you out of every site in {{profile}} for {{host}}.",
       "unavailable": "Unavailable for this profile on the selected host.",
       "confirmTitle": "Clear cookies in {{profile}} on {{host}}?",
@@ -917,12 +892,6 @@
       "title": "Import from your browser",
       "subtitle": "Choose data to bring over to the built-in browser",
       "fromLabel": "From",
-      "destinationHost": "Import into the {{profile}} profile for {{host}}.",
-      "destinationLocal": "Import into the {{profile}} profile on this computer.",
-      "fromServer": "Server · {{host}}",
-      "fromComputer": "This computer",
-      "noBrowsersOnServer": "No supported browsers found on the server {{host}}.",
-      "detectionUnavailable": "Couldn’t check for browsers. Reopen the importer to try again.",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
       "chromiumOnly": "Chromium browsers only",
@@ -943,11 +912,7 @@
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
         "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
-        "concurrentChanges_one": "Skipped {{count}} cookie because site data changed in Orca during import.",
-        "concurrentChanges_other": "Skipped {{count}} cookies because site data changed in Orca during import.",
-        "writeRejected": "{{count}} cookies couldn't be written to the session.",
-        "undecryptableServer_one": "The server couldn't decrypt {{count}} cookie. Sign in to that site in Orca.",
-        "undecryptableServer_other": "The server couldn't decrypt {{count}} cookies. Sign in to those sites in Orca."
+        "writeRejected": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
@@ -1049,9 +1014,7 @@
         "upToDate": "Already up to date",
         "sourceMissingTitle": "{{source}} wasn't found",
         "sourceMissingDescription": "Choose where to refresh from.",
-        "chooseSource": "Choose source…",
-        "rejected_one": "Chromium rejected {{count}} cookie.",
-        "rejected_other": "Chromium rejected {{count}} cookies."
+        "chooseSource": "Choose source…"
       }
     }
   },
@@ -10763,6 +10726,8 @@
           "86b7c83fee": "This computer",
           "6480776a03": "Browser profiles for the selected host.",
           "5e19a692f7": "Host",
+          "e4aaf8051b": "toolbar menu.",
+          "cd47bc9622": "Select a default profile for new browser tabs. Import cookies and switch profiles per-tab via the",
           "aa1074bfe9": "Manage browser profiles and import cookies from Chrome, Edge, Comet, or other browsers.",
           "3e46903ad4": "Used for searches in the address bar.",
           "7b225c78f5": "Search from the address bar when you enter text instead of a URL.",
@@ -10779,6 +10744,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "Profile \"{{value0}}\" removed.",
           "796d846483": "No cookies imported",
+          "c29648fe5b": "Active",
           "removeProfile": "Remove profile",
           "removeFailed": "Could not remove profile \"{{value0}}\"."
         },
@@ -29141,7 +29107,6 @@
       "close": "Close",
       "review": "Back to projects",
       "browserLoginsHostUnknown": "Browser logins were not copied, because Orca could not identify the host’s browser profile. Sign in again in the host’s browser tabs.",
-      "browserLoginsCapacity": "Orca could not reserve space for all browser profiles. Sign in again in the host’s browser tabs.",
       "browserLoginsConflict": "Browser logins were not copied, because the host’s browser profile is already in use. Sign in again in the host’s browser tabs.",
       "browserLoginsNotCopied": "Browser logins were not copied to the host. Sign in again in the host’s browser tabs.",
       "droppedForMappedDrives": "Not moved, because their drive letter no longer points into {{distro}}: {{names}}. Check the drive, then move them again."

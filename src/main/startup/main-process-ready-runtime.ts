@@ -217,8 +217,7 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
             console.warn('[browser] could not show a page popup to its client:', error)
           })
         })
-        browserSessionRegistry.onProfilesChanged = (hostId) =>
-          runtime.notifyBrowserProfilesChanged(hostId)
+        browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
       }
     }),
     createAgentBrowserBridge: async (onTabsChanged) => {

@@ -1,4 +1,3 @@
-import { isBrowserCookieShuttingDown } from '../../browser/cookies/session-restore/browser-cookie-shutdown-signal'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
@@ -9,8 +8,7 @@ import { registerBrowserSourceCookieImportHandlers } from './browser-source-cook
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
-import { readCookieImportPartitionGeneration } from '../../browser/cookies/refresh/browser-cookie-import-record'
-import { verifyClientCookiePairing } from '../../browser/cookies/client-route/browser-client-cookie-pairing'
+import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
@@ -73,7 +71,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!isTrustedBrowserRenderer(event.sender)) {
         return null
       }
-      return browserSessionRegistry.createProfile(args.scope, args.label)
+      return await browserSessionRegistry.createProfile(args.scope, args.label)
     }
   )
 
@@ -129,7 +127,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
           {
             sshTargetId,
             browserProfileId: args.profileId,
-            isTargetRegistered: () => isRegisteredSshTarget(sshTargetId)
+            targetRegistered: await isRegisteredSshTarget(sshTargetId)
           },
           () => pickCookieFile(parent)
         )
@@ -138,23 +136,17 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const expectedGeneration = readCookieImportPartitionGeneration(profile.partition)
 
       const source = await cookieFileImportSource(() => pickCookieFile(parent))
       if ('reason' in source) {
         return source
       }
-      const result = await source.importInto(profile.partition, { expectedGeneration })
+      const result = await source.importInto(profile.partition)
       if (result.ok) {
-        if (browserSessionRegistry.profileIdForPartition(profile.partition) !== args.profileId) {
-          return browserCookieImportFailure('profileNotFound')
-        }
-        if (
-          isBrowserCookieShuttingDown() ||
-          readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration
-        ) {
-          return { ok: false, reason: 'Import was canceled.' }
-        }
+        browserSessionRegistry.updateProfileSource(args.profileId, {
+          ...source.badge,
+          importedAt: Date.now()
+        })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
       }
       return result
@@ -233,16 +225,15 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     'browser:session:detectBrowsersForClientHost',
     async (
       event,
-      args: { environmentId: string; pairingRevision: number }
+      args: { environmentId: string }
     ): Promise<DetectedBrowserPickerEntry[] | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      const pairing = await verifyClientCookiePairing(args.environmentId, args.pairingRevision)
-      if (!pairing?.isCurrent()) {
-        return []
+      if (!getPairedRuntimeBrowserClientRouteIdentity(args.environmentId)) {
+        return null
       }
-      return pairing.live ? detectedBrowserPickerEntries() : null
+      return detectedBrowserPickerEntries()
     }
   )
   registerBrowserSourceCookieImportHandlers(ipc)

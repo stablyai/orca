@@ -1,11 +1,5 @@
-import { dismissRouteCookieNotices } from '../client-route/browser-route-cookie-notices'
-import { randomUUID } from 'node:crypto'
 import type { Session } from 'electron'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
-import {
-  isCookiePartitionClearing,
-  readCookieImportPartitionGeneration
-} from '../refresh/browser-cookie-import-record'
 import {
   getBrowserCookieShutdownSignal,
   isBrowserCookieShuttingDown
@@ -21,14 +15,12 @@ import {
   restoreUnpartitionedCookies
 } from './browser-session-cookie-unpartitioned-restore'
 
-export type PreparedRestoreTarget = {
+type PreparedRestoreTarget = {
   label: string
   filePath: string
-  partition: string
   target: Session
   tracker: SessionCookieTracker
   retryMissingOnly: boolean
-  restoreGeneration: number
   priorRemoval: Promise<void> | undefined
 }
 
@@ -42,16 +34,8 @@ export async function runRestoreSnapshotTargets(
 ): Promise<void> {
   await Promise.all(
     prepared.map(async (entry) => {
-      const { label, filePath, partition, target, tracker, retryMissingOnly, restoreGeneration } =
-        entry
-      const canContinue = (): boolean =>
-        deps.isCurrentTracker(tracker) &&
-        !isCookiePartitionClearing(partition) &&
-        readCookieImportPartitionGeneration(partition) === restoreGeneration
-      if (tracker.recovery) {
-        dismissRouteCookieNotices(partition)
-        tracker.recovery = undefined
-      }
+      const { label, filePath, target, tracker, retryMissingOnly } = entry
+      const canContinue = (): boolean => deps.isCurrentTracker(tracker)
       try {
         if (!retryMissingOnly) {
           await entry.priorRemoval
@@ -62,13 +46,6 @@ export async function runRestoreSnapshotTargets(
           if (!outcome.ok) {
             tracker.savedFile = 'unread'
             tracker.unreadReason = outcome.reason
-            if (outcome.reason === 'invalid_rows' && canContinue()) {
-              tracker.recovery = {
-                id: randomUUID(),
-                generation: restoreGeneration,
-                outcome: 'invalid_rows'
-              }
-            }
             tracker.changedScopes.clear()
             tracker.pendingOverwrite = null
             console.warn(
@@ -80,7 +57,6 @@ export async function runRestoreSnapshotTargets(
           }
           tracker.saved = groupByScope(outcome.snapshot.cookies, cdpCookieScopeKey)
           tracker.alternates = outcome.snapshot.alternates
-          tracker.source = outcome.source ?? null
           tracker.savedFile = 'same'
           tracker.unreadReason = null
         }
@@ -122,29 +98,14 @@ export async function runRestoreSnapshotTargets(
           )
           if (canContinue()) {
             tracker.unrestored = groupByScope(missing, cdpCookieScopeKey)
-            // Give a transient refusal one retry before offering a destructive reset.
-            if (retryMissingOnly && tracker.unrestored.size > 0) {
-              tracker.recovery = {
-                id: randomUUID(),
-                generation: restoreGeneration,
-                outcome: 'incomplete'
-              }
-            }
           }
         } finally {
           release()
         }
       } finally {
-        // A clear can interrupt restore. Keep the snapshot retryable until the live wipe commits.
-        if (isCookiePartitionClearing(partition)) {
-          tracker.unrestored = new Map(tracker.saved)
-        }
         tracker.restoreAborted = isBrowserCookieShuttingDown()
         tracker.reading = false
-        if (
-          canContinue() &&
-          (tracker.changedScopes.size > 0 || tracker.source?.rows.includes(null))
-        ) {
+        if (canContinue() && tracker.changedScopes.size > 0) {
           deps.scheduleSave(tracker)
         }
       }

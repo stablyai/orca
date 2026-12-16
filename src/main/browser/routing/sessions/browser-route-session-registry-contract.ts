@@ -5,7 +5,10 @@ import type {
   DerivedBrowserRoutePartition
 } from '../partitions/browser-route-identity'
 import type { BrowserRoutePageAuthorityRetirement } from '../guest-authority/browser-route-page-authority'
-import type { BrowserRouteSessionPolicyDependencies } from './browser-route-session-policy'
+import type {
+  BrowserRouteElectronSession,
+  BrowserRouteViewer
+} from './browser-route-session-policy'
 
 export type BrowserRoutePartitionBindingStore = {
   get(partition: string): string | null
@@ -22,9 +25,18 @@ export type BrowserRoutePartitionBindingStore = {
   rebind(partition: string, fingerprint: string, storageScope: string, alias?: string): void
 }
 
-export type BrowserRouteSessionRegistryDependencies = BrowserRouteSessionPolicyDependencies & {
+export type BrowserRouteSessionRegistryDependencies = {
   derivePartition?: (identity: BrowserRoutePartitionIdentity) => DerivedBrowserRoutePartition
   validateProfile(browserProfileId: string, metadata?: BrowserClientProfileMetadata): void
+  getSession(partition: string): BrowserRouteElectronSession
+  setupPolicies(input: {
+    profileMetadata?: BrowserClientProfileMetadata
+    partition: string
+    browserProfileId: string
+    session: BrowserRouteElectronSession
+    viewer: BrowserRouteViewer
+  }): void | Promise<void>
+  clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
   retirePageAuthority(input: BrowserRoutePageAuthorityRetirement): boolean
   bindingStore: BrowserRoutePartitionBindingStore
   releaseEvictedPartitions?: (partitions: readonly string[]) => void

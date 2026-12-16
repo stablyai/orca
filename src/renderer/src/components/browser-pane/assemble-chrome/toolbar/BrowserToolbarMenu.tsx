@@ -35,7 +35,6 @@ import {
 import { runWithFinally } from '@/lib/run-with-finally'
 import { browserCookieImportPageSite } from '@/lib/browser/cookies/browser-cookie-import-page-site'
 import { appStoreActions } from '@/store/actions'
-import type { BrowserCookieFileImportTarget } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
 
 const NO_PROFILES: BrowserSessionProfile[] = []
 
@@ -330,8 +329,8 @@ export function BrowserToolbarMenu({
     }
   }
 
-  const handleImportFromFile = async (target: BrowserCookieFileImportTarget): Promise<void> => {
-    const result = await importCookiesToProfile(target)
+  const handleImportFromFile = async (): Promise<void> => {
+    const result = await importCookiesToProfile(effectiveProfileId, pageRoute)
     if (result.ok) {
       emitBrowserCookieImportToast(
         result.summary,
@@ -381,10 +380,10 @@ export function BrowserToolbarMenu({
                 onPickerOpenChange: setImportPickerOpen,
                 onImportFromBrowser: (browserFamily, browserProfile) =>
                   void handleImportFromBrowser(browserFamily, browserProfile),
-                onImportFromFile: handleImportFromFile,
+                onImportFromFile: () => void handleImportFromFile(),
                 refreshSource: cookieRefresh.source,
                 isRefreshingCookies: cookieRefresh.refreshing,
-                onRefreshCookies: cookieRefresh.refresh
+                onRefreshCookies: () => cookieRefresh.refresh(false)
               }
             : null
         }

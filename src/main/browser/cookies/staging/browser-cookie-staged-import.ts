@@ -24,6 +24,7 @@ export function isPermanentStagedCookieImportFailure(error: unknown): boolean {
   return typeof error.errcode === 'number' && [1, 11, 26].includes(error.errcode & 0xff)
 }
 
+type StagedHostKeyRow = { host_key: unknown }
 type StagedScopeRow = { domain: unknown; format_version: unknown }
 type SqliteColumnRow = { name: unknown }
 type SqliteTableRow = { sql: unknown }
@@ -92,26 +93,19 @@ function readImportedScope(
   return importedDomainScope(scopeDomains)
 }
 
-export function prepareScopedCookieImage(imagePath: string, publish: boolean): boolean {
-  const database = new DatabaseSync(imagePath, { timeout: 1_000 })
+export function isScopedStagedCookieImport(stagedCookiesPath: string): boolean {
+  const database = new DatabaseSync(stagedCookiesPath, { readOnly: true })
   try {
-    const scope = readImportedScope(database, 'main')
-    if (!scope) {
-      return false
-    }
-    if (publish) {
-      database.function('orca_in_scope', (host) => (isHostKeyInScope(host, scope) ? 1 : 0))
-      // Checkpoint the WAL and fsync the filtered private image before linking it into place.
-      database.exec(`PRAGMA journal_mode=DELETE;
-        PRAGMA synchronous=EXTRA;
-        PRAGMA fullfsync=ON;
-        PRAGMA secure_delete=ON;
-        BEGIN IMMEDIATE;
-        DELETE FROM cookies WHERE NOT orca_in_scope(host_key);
-        DROP TABLE ${quotedIdentifier(IMPORT_SCOPE_TABLE)};
-        COMMIT`)
-    }
-    return true
+    return readImportedScope(database, 'main') !== null
+  } finally {
+    database.close()
+  }
+}
+
+export function removeCookieImportScopeMarker(liveCookiesPath: string): void {
+  const database = new DatabaseSync(liveCookiesPath, { timeout: 1_000 })
+  try {
+    database.exec(`DROP TABLE IF EXISTS ${quotedIdentifier(IMPORT_SCOPE_TABLE)}`)
   } finally {
     database.close()
   }
@@ -120,8 +114,7 @@ export function prepareScopedCookieImage(imagePath: string, publish: boolean): b
 /** Replay scoped deletes and inserts atomically; false identifies a legacy unmarked image. */
 export function applyScopedStagedCookieImport(
   liveCookiesPath: string,
-  stagedCookiesPath: string,
-  replayId: string
+  stagedCookiesPath: string
 ): boolean {
   const database = new DatabaseSync(liveCookiesPath, { timeout: 1_000 })
   let attached = false
@@ -148,25 +141,26 @@ export function applyScopedStagedCookieImport(
     }
     // Require schema parity to avoid dropping partition keys or guessing new column defaults.
     const columnList = liveColumns.map(quotedIdentifier).join(', ')
-    database.function('orca_in_scope', (host) => (isHostKeyInScope(host, scope) ? 1 : 0))
     database.exec('BEGIN IMMEDIATE')
     transactionOpen = true
-    database.exec(`CREATE TABLE IF NOT EXISTS main.orca_cookie_replay (
-      slot INTEGER PRIMARY KEY CHECK (slot = 1), replay_id TEXT NOT NULL
-    )`)
-    // A crash after COMMIT may leave the stage pending even after the user signs out.
-    const committed = database
-      .prepare('SELECT 1 FROM main.orca_cookie_replay WHERE replay_id = ?')
-      .get(replayId)
-    if (!committed) {
-      database.exec(`
-        DELETE FROM main.cookies WHERE orca_in_scope(host_key);
-        INSERT OR REPLACE INTO main.cookies (${columnList})
-          SELECT ${columnList} FROM staged_import.cookies WHERE orca_in_scope(host_key);
-        DROP TABLE IF EXISTS main.${quotedIdentifier(IMPORT_SCOPE_TABLE)}
-      `)
-      database.prepare('INSERT OR REPLACE INTO main.orca_cookie_replay VALUES (1, ?)').run(replayId)
+    const hostKeys = database
+      .prepare('SELECT host_key FROM main.cookies UNION SELECT host_key FROM staged_import.cookies')
+      .all() as StagedHostKeyRow[]
+    const deleteLiveHost = database.prepare('DELETE FROM main.cookies WHERE host_key = ?')
+    const insertStagedHost = database.prepare(
+      `INSERT OR REPLACE INTO main.cookies (${columnList}) ` +
+        `SELECT ${columnList} FROM staged_import.cookies WHERE host_key = ?`
+    )
+
+    for (const { host_key: hostKey } of hostKeys) {
+      if (!isHostKeyInScope(hostKey, scope)) {
+        continue
+      }
+      deleteLiveHost.run(hostKey)
+      insertStagedHost.run(hostKey)
     }
+    // Strip any replay marker copied by an interrupted startup before a downgrade can propagate it.
+    database.exec(`DROP TABLE IF EXISTS main.${quotedIdentifier(IMPORT_SCOPE_TABLE)}`)
     database.exec('COMMIT')
     transactionOpen = false
     return true

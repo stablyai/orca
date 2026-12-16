@@ -14,8 +14,7 @@ export const WSL_MOVE_BROWSER_COOKIE_FRESH_PARTITION_REASONS = [
   'destination-not-wsl-host',
   'destination-environment-missing',
   // Another identity already owns the partition name this host derives.
-  'destination-partition-conflict',
-  'destination-partition-capacity'
+  'destination-partition-conflict'
 ] as const
 
 export type WslMoveBrowserCookieFreshPartitionReason =
@@ -62,10 +61,6 @@ export const WslMoveBrowserCookieCopySchema = lazyZodSchema(() =>
   z.discriminatedUnion('outcome', [
     z.object({
       outcome: z.literal('copied'),
-      // Retry decisions must survive truncation of the per-profile counts.
-      skippedProfileIds: z.array(z.string().min(1).max(256)).optional(),
-      googleExcludedProfileIds: z.array(z.string().min(1).max(256)).optional(),
-      settledPartitions: z.array(z.string().min(1).max(256)).optional(),
       profiles: z
         .array(
           z.object({
@@ -80,8 +75,6 @@ export const WslMoveBrowserCookieCopySchema = lazyZodSchema(() =>
     }),
     z.object({
       outcome: z.literal('fresh-partition'),
-      skippedProfileIds: z.array(z.string().min(1).max(256)).optional(),
-      googleExcludedProfileIds: z.array(z.string().min(1).max(256)).optional(),
       reason: z.enum(WSL_MOVE_BROWSER_COOKIE_FRESH_PARTITION_REASONS)
     })
   ])

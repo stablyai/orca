@@ -1,32 +1,15 @@
-import { cookieRecoveryId } from '../../../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import type { MutableRefObject } from 'react'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
-import type { BrowserSessionAttachFailureCause } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { classifyAttachFailureCause } from './browser-session-attach-failure-copy'
 import { webviewRegistry } from '../webview-registry'
 import { takeKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
-export const failedBrowserPageAttachments = new Map<
-  string,
-  {
-    partition: string
-    recoveryId?: string
-    cause?: BrowserSessionAttachFailureCause
-  }
->()
+export const failedBrowserPageAttachments = new Map<string, string>()
 const issuedMarkers = new WeakMap<Electron.WebviewTag, string>()
-const failureHandlersByWebview = new WeakMap<
-  Electron.WebviewTag,
-  (cause?: BrowserSessionAttachFailureCause) => void
->()
+const failureHandlersByWebview = new WeakMap<Electron.WebviewTag, () => void>()
 let attachFailedSubscriptionInstalled = false
 
-function notifyWebviewAttachFailure(
-  pageId: string,
-  webview: Electron.WebviewTag,
-  reason?: string
-): void {
+function notifyWebviewAttachFailure(pageId: string, webview: Electron.WebviewTag): void {
   if (webviewRegistry.get(pageId) !== webview) {
     return
   }
@@ -34,14 +17,9 @@ function notifyWebviewAttachFailure(
   delete webview.dataset.orcaAttachRequestedUrl
   delete webview.dataset.orcaAttachPending
   delete webview.dataset.orcaAttachMarker
-  const cause = classifyAttachFailureCause(reason)
-  failedBrowserPageAttachments.set(pageId, {
-    partition: webview.getAttribute('partition') ?? '',
-    cause,
-    recoveryId: cookieRecoveryId(reason)
-  })
+  failedBrowserPageAttachments.set(pageId, webview.getAttribute('partition') ?? '')
   if (webview.isConnected) {
-    failureHandlersByWebview.get(webview)?.(cause)
+    failureHandlersByWebview.get(webview)?.()
   }
 }
 
@@ -54,7 +32,7 @@ function ensureMainAttachFailedSubscription(): void {
     return
   }
   attachFailedSubscriptionInstalled = true
-  subscribe(({ browserPageId, attachToken, webContentsId, reason }) => {
+  subscribe(({ browserPageId, attachToken, webContentsId }) => {
     const webview = webviewRegistry.get(browserPageId)
     if (
       !webview ||
@@ -72,14 +50,14 @@ function ensureMainAttachFailedSubscription(): void {
       }
     }
     issuedMarkers.delete(webview)
-    notifyWebviewAttachFailure(browserPageId, webview, reason)
+    notifyWebviewAttachFailure(browserPageId, webview)
   })
 }
 
 /** Binds the currently mounted failure handler for a persistent webview; returns an unbind cleanup. */
 export function bindBrowserPageDeferredAttachFailureHandler(
   webview: Electron.WebviewTag,
-  onFailed: (cause?: BrowserSessionAttachFailureCause) => void
+  onFailed: () => void
 ): () => void {
   ensureMainAttachFailedSubscription()
   failureHandlersByWebview.set(webview, onFailed)
@@ -146,9 +124,8 @@ export function startBrowserPageDeferredAttach({
         webview.dataset.orcaAttachMarker = marker
       }
     })
-    .catch((error: unknown) => {
-      const reason = error instanceof Error && error.message ? error.message : String(error)
-      notifyWebviewAttachFailure(browserTabId, webview, reason)
+    .catch(() => {
+      notifyWebviewAttachFailure(browserTabId, webview)
     })
 }
 

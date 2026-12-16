@@ -1,4 +1,3 @@
-import { isBrowserCookieShuttingDown } from '../cookies/session-restore/browser-cookie-shutdown-signal'
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserHistoryImportCategoryResult,
@@ -7,17 +6,12 @@ import type {
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import {
-  isCookiePartitionClearing,
-  readCookieImportPartitionGeneration
-} from '../cookies/refresh/browser-cookie-import-record'
 import { retainLocalGoogleCookieClearTarget } from '../cookies/browser-google-cookie-clear-target'
 import {
   CHROMIUM_BROWSERS,
   type DetectedBrowser
 } from '../cookies/sources/browser-cookie-source-profiles'
 import { translateMain } from '../../i18n/main-i18n'
-import { formatBrowserDataImportCookieWarning } from './browser-data-import-warnings'
 
 const importCanceledError = (): string =>
   translateMain('browser.import.canceled', 'Import was canceled.')
@@ -30,8 +24,57 @@ const closeBrowserFirstError = (browser: string): string =>
     browser
   })
 
-function cookieImportError(error: string): BrowserCookiesImportCategoryResult {
-  return { status: 'error', importedCookies: 0, skippedCookies: 0, error }
+function formatCookieWarning(
+  result: Extract<BrowserCookieImportResult, { ok: true }>
+): string | undefined {
+  const { summary } = result
+  const warnings: string[] = []
+  if (summary.warning?.code === 'cookies-undecryptable') {
+    if (summary.warning.reason === 'app-bound-encryption') {
+      warnings.push(
+        translateMain(
+          'browser.import.cookiesAppBound',
+          "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+          { count: summary.warning.failedCookies }
+        )
+      )
+    } else if (summary.warning.reason === 'linux-keyring-unavailable') {
+      warnings.push(
+        translateMain(
+          'browser.import.cookiesKeyringUnavailable',
+          "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+          { count: summary.warning.failedCookies }
+        )
+      )
+    } else {
+      warnings.push(
+        translateMain(
+          'browser.import.cookiesUndecryptable',
+          "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+          { count: summary.warning.failedCookies }
+        )
+      )
+    }
+  }
+  if (summary.partitionSkippedCookies && summary.partitionSkippedCookies > 0) {
+    warnings.push(
+      translateMain(
+        'browser.import.cookiesPartitionSkipped',
+        '{{count}} cookies had unreadable site partitions and were skipped.',
+        { count: summary.partitionSkippedCookies }
+      )
+    )
+  }
+  if (summary.writeRejectedCookies && summary.writeRejectedCookies > 0) {
+    warnings.push(
+      translateMain(
+        'browser.import.cookieWarning.writeRejected',
+        "{{count}} cookies couldn't be written to the session.",
+        { count: summary.writeRejectedCookies }
+      )
+    )
+  }
+  return warnings.length > 0 ? warnings.join(' ') : undefined
 }
 
 export async function importCookiesCategory(
@@ -41,30 +84,21 @@ export async function importCookiesCategory(
   isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
   getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined,
   signal?: AbortSignal,
-  sites?: readonly string[],
-  entryEpochs?: {
-    expectedPartition?: string | null
-    profilePartition?: string
-    expectedGeneration?: number
-    expectedSshTargetEpoch?: number
-    expectedSshHostEpoch?: number
-  }
+  sites?: readonly string[]
 ): Promise<BrowserCookiesImportCategoryResult> {
-  if (
-    signal?.aborted ||
-    isBrowserCookieShuttingDown() ||
-    (entryEpochs?.profilePartition &&
-      browserSessionRegistry.getProfile(profileId)?.partition !== entryEpochs.profilePartition)
-  ) {
-    return cookieImportError(importCanceledError())
+  if (signal?.aborted) {
+    return {
+      status: 'error',
+      importedCookies: 0,
+      skippedCookies: 0,
+      error: importCanceledError()
+    }
   }
-  const expectedGeneration = entryEpochs?.expectedGeneration
   const cookieImportOptions = {
     canReportPartitionSkippedCookies: true,
     ...(getSharedKey ? { getEncryptionKey: getSharedKey } : {}),
     ...(signal ? { signal } : {}),
-    ...(sites ? { sites } : {}),
-    ...(expectedGeneration !== undefined ? { expectedGeneration } : {})
+    ...(sites ? { sites } : {})
   }
   let result: BrowserCookieImportResult
   if (sshTargetId) {
@@ -73,22 +107,17 @@ export async function importCookiesCategory(
       isRegisteredSshTarget(sshTargetId)
     ])
     if (signal?.aborted) {
-      return cookieImportError(importCanceledError())
+      return {
+        status: 'error',
+        importedCookies: 0,
+        skippedCookies: 0,
+        error: importCanceledError()
+      }
     }
     result = await importCookiesIntoSshRoutePartition({
       sshTargetId,
       browserProfileId: profileId,
       targetRegistered,
-      expectedPartition: entryEpochs?.expectedPartition,
-      expectedProfilePartition: entryEpochs?.profilePartition,
-      isTargetRegistered: () => isRegisteredSshTarget(sshTargetId),
-      ...(expectedGeneration !== undefined ? { expectedGeneration } : {}),
-      ...(entryEpochs?.expectedSshTargetEpoch !== undefined
-        ? { expectedTargetEpoch: entryEpochs.expectedSshTargetEpoch }
-        : {}),
-      ...(entryEpochs?.expectedSshHostEpoch !== undefined
-        ? { expectedHostEpoch: entryEpochs.expectedSshHostEpoch }
-        : {}),
       browserFamily: browser.family,
       browserProfile: browser.selectedProfile,
       detectedBrowser: browser,
@@ -97,29 +126,32 @@ export async function importCookiesCategory(
   } else {
     const profile = browserSessionRegistry.getProfile(profileId)
     if (!profile) {
-      return cookieImportError(sessionProfileNotFoundError())
+      return {
+        status: 'error',
+        importedCookies: 0,
+        skippedCookies: 0,
+        error: sessionProfileNotFoundError()
+      }
     }
     const { importCookiesFromBrowser } = await import('../cookies/browser-cookie-import')
     if (signal?.aborted) {
-      return cookieImportError(importCanceledError())
+      return {
+        status: 'error',
+        importedCookies: 0,
+        skippedCookies: 0,
+        error: importCanceledError()
+      }
     }
-    const generation = expectedGeneration ?? readCookieImportPartitionGeneration(profile.partition)
-    const raw = await importCookiesFromBrowser(browser, profile.partition, {
-      ...cookieImportOptions,
-      expectedGeneration: generation
-    })
+    const raw = await importCookiesFromBrowser(browser, profile.partition, cookieImportOptions)
     if (raw.ok) {
-      if (browserSessionRegistry.profileIdForPartition(profile.partition) !== profileId) {
-        return cookieImportError(sessionProfileNotFoundError())
-      }
-      if (
-        signal?.aborted ||
-        isBrowserCookieShuttingDown() ||
-        isCookiePartitionClearing(profile.partition) ||
-        readCookieImportPartitionGeneration(profile.partition) !== generation
-      ) {
-        return cookieImportError(importCanceledError())
-      }
+      const profileName =
+        browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
+        browser.selectedProfile
+      browserSessionRegistry.updateProfileSource(profileId, {
+        browserFamily: browser.family,
+        profileName,
+        importedAt: Date.now()
+      })
       result = retainLocalGoogleCookieClearTarget(raw, profile, profileId)
     } else {
       result = raw
@@ -142,7 +174,7 @@ export async function importCookiesCategory(
     }
   }
 
-  const warning = formatBrowserDataImportCookieWarning(result)
+  const warning = formatCookieWarning(result)
   const failedEverything = result.summary.importedCookies === 0 && warning !== undefined
   return {
     status: failedEverything ? 'error' : warning ? 'warning' : 'success',

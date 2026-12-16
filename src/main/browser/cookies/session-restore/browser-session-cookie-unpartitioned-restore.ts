@@ -30,7 +30,7 @@ export async function drainActiveNativeRestoreWrites(
   await withTimeout(Promise.allSettled(activeNativeRestoreWrites), deadlineMs, undefined)
 }
 
-export type UnpartitionedRestoreResult = {
+type UnpartitionedRestoreResult = {
   leftovers: CdpCookie[]
   aborted: boolean
 }
@@ -122,9 +122,7 @@ export async function restoreLeftoverCookies(
   }
   try {
     const { copied } = await mergeCdpCookiesIntoSession(saved, target, {
-      sameJar: true,
-      signal,
-      isAuthorized: canContinue
+      sameJar: true
     })
     if (isStopped() || copied === saved.length) {
       return []
@@ -140,7 +138,7 @@ export async function restoreLeftoverCookies(
   }
   const restorable = saved.filter((cookie) => exactCookieIdentity(cookie) !== null)
   try {
-    const store = openCookieClearStore(target, { signal, canWrite: canContinue })
+    const store = openCookieClearStore(target)
     const onAbort = (): void => store.dispose()
     signal?.addEventListener('abort', onAbort, { once: true })
     try {

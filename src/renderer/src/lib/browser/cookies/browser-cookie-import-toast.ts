@@ -19,19 +19,7 @@ const HANDLED_UNDECRYPTABLE_REASONS: Record<UndecryptableReason, true> = {
   unknown: true
 }
 
-export function serverCookieDecryptionWarning(warning: CookieImportWarning): string {
-  return translate(
-    'browser.import.cookieWarning.undecryptableServer',
-    "The server couldn't decrypt {{count}} cookies. Sign in to those sites in Orca.",
-    {
-      count: warning.failedCookies + (warning.otherFailedCookies ?? 0),
-      defaultValue_one:
-        "The server couldn't decrypt {{count}} cookie. Sign in to that site in Orca."
-    }
-  )
-}
-
-function formatCookieImportWarning(warning: CookieImportWarning, remote: boolean): string {
+function formatCookieImportWarning(warning: CookieImportWarning): string {
   const code: unknown = warning.code
   if (!isHandledWireDiscriminant(code, HANDLED_WARNING_CODES)) {
     return translate(
@@ -48,13 +36,6 @@ function formatCookieImportWarning(warning: CookieImportWarning, remote: boolean
           '{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.',
           { value0: warning.failedCookies }
         )
-      }
-      if (
-        remote &&
-        (warning.reason === 'app-bound-encryption' ||
-          warning.keyringFailure?.cause === 'key-unavailable')
-      ) {
-        return serverCookieDecryptionWarning(warning)
       }
       switch (warning.reason) {
         case 'app-bound-encryption':
@@ -226,20 +207,6 @@ function partitionSkippedImportMessage(summary: BrowserCookieImportSummary): str
   )
 }
 
-export function concurrentCookieChangeWarning(summary: BrowserCookieImportSummary): string | null {
-  return summary.concurrentChangeSkippedCookies
-    ? translate(
-        'browser.import.cookieWarning.concurrentChanges',
-        'Skipped {{count}} cookies because site data changed in Orca during import.',
-        {
-          count: summary.concurrentChangeSkippedCookies,
-          defaultValue_one:
-            'Skipped {{count}} cookie because site data changed in Orca during import.'
-        }
-      )
-    : null
-}
-
 export function browserCookieImportSummaryNotes(
   summary: BrowserCookieImportSummary,
   execution: BrowserCookieImportExecution
@@ -249,17 +216,11 @@ export function browserCookieImportSummaryNotes(
   googleNote: string | null
   locationNote: string | null
 } {
-  const warnings = [
-    summary.warning
-      ? formatCookieImportWarning(summary.warning, execution.executionMachine === 'remote')
-      : null,
-    concurrentCookieChangeWarning(summary)
-  ]
   return {
-    warningNote: warnings.filter(Boolean).join('\n') || null,
+    warningNote: summary.warning ? formatCookieImportWarning(summary.warning) : null,
     partitionNote: partitionSkippedImportMessage(summary),
     googleNote: summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null,
-    locationNote: summary.importedCookies > 0 ? cookieImportLocationDescription(execution) : null
+    locationNote: cookieImportLocationDescription(execution)
   }
 }
 
@@ -282,7 +243,6 @@ export function emitBrowserCookieImportToast(
     : Math.max(
         0,
         summary.skippedCookies -
-          (summary.concurrentChangeSkippedCookies ?? 0) -
           (summary.googleCookiesSkipped ?? 0) -
           (summary.partitionSkippedCookies ?? 0)
       )
@@ -298,12 +258,12 @@ export function emitBrowserCookieImportToast(
     googleNote
   ].filter((note): note is string => note !== null)
   // Google cookies are withheld by design, so on their own they leave the import a success.
-  const show = warningNote || partitionNote ? toast.warning : toast.success
+  const show = summary.warning || partitionNote ? toast.warning : toast.success
   show(title, {
     ...(notes.length > 0
       ? { description: notes.join('\n'), classNames: { description: 'whitespace-pre-line' } }
       : {}),
     // Notes need longer than the default 4 s to read.
-    duration: warningNote || partitionNote || googleNote ? 12000 : undefined
+    duration: summary.warning || partitionNote || googleNote ? 12000 : undefined
   })
 }

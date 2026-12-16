@@ -1,6 +1,6 @@
-import { browserCookieImportFailure } from '../../../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { translate } from '@/i18n/i18n'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -26,7 +26,7 @@ async function importOnServer(
   environmentId: string,
   params: Record<string, unknown>,
   sites: readonly string[] | undefined,
-  pairingRevision: number
+  pairingRevision: ReturnType<typeof captureRuntimeEnvironmentRequestRevision>
 ): Promise<BrowserProfileImportFromBrowserResult> {
   try {
     return await callRuntimeRpc<BrowserProfileImportFromBrowserResult>(
@@ -59,8 +59,7 @@ export function createBrowserCookieImportActions(
       browserFamily,
       browserProfile?,
       pageRoute?,
-      sites?,
-      detectedHost?
+      sites?
     ) => {
       const siteScope = sites ? { sites: [...sites] } : {}
       if (pageRoute?.kind === 'ssh') {
@@ -84,14 +83,6 @@ export function createBrowserCookieImportActions(
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
-      if (detectedHost && detectedHost.environmentId !== runtimeEnvironmentId) {
-        return retainCookieImportExecutionHost(
-          browserCookieImportFailure('connectionEnded'),
-          hostId,
-          executionHostLabel,
-          detectedHost.machine
-        )
-      }
       if (runtimeEnvironmentId) {
         set((state) =>
           browserImportStateForHostUpdate(state, hostId, {
@@ -101,36 +92,32 @@ export function createBrowserCookieImportActions(
             error: null
           })
         )
-        const machine = pageRoute ? 'client' : (detectedHost?.machine ?? 'remote')
+        // Why: tracked across the try so a failed fallback RPC still reports the machine it ran on.
+        let ranOnClient = false
         try {
-          const target = clientHostCookieImportTarget(
-            initialState,
-            runtimeEnvironmentId,
-            profileId,
-            pageRoute
-          )
-          let result: BrowserProfileImportFromBrowserResult
-          if (
-            (!pageRoute && !detectedHost) ||
-            (detectedHost && detectedHost.pairingRevision !== target.pairingRevision)
-          ) {
-            result = browserCookieImportFailure('serverRepaired')
-          } else if (!pageRoute && detectedHost?.machine === 'remote') {
-            result = await importOnServer(
-              detectedHost.environmentId,
+          // Client-hosted pages use desktop login jars; headless remote detection/import finds nothing.
+          // A page's import never returns null, so it never falls back to the server's own store.
+          const clientHostResult = await window.api.browser.sessionImportFromBrowserForClientHost({
+            ...clientHostCookieImportTarget(
+              initialState,
+              runtimeEnvironmentId,
+              profileId,
+              pageRoute
+            ),
+            browserFamily,
+            browserProfile,
+            ...siteScope
+          })
+          ranOnClient = clientHostResult != null
+          const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
+          const result: BrowserProfileImportFromBrowserResult =
+            clientHostResult ??
+            (await importOnServer(
+              runtimeEnvironmentId,
               { profileId, browserFamily, browserProfile, supportsPartitionSkippedCookies: true },
               siteScope.sites,
-              detectedHost.pairingRevision
-            )
-          } else {
-            result =
-              (await window.api.browser.sessionImportFromBrowserForClientHost({
-                ...target,
-                browserFamily,
-                browserProfile,
-                ...siteScope
-              })) ?? browserCookieImportFailure('connectionEnded')
-          }
+              pairingRevision
+            ))
           if (result.ok) {
             set((state) =>
               browserImportStateForHostUpdate(state, hostId, {
@@ -154,7 +141,12 @@ export function createBrowserCookieImportActions(
               })
             )
           }
-          return retainCookieImportExecutionHost(result, hostId, executionHostLabel, machine)
+          return retainCookieImportExecutionHost(
+            result,
+            hostId,
+            executionHostLabel,
+            ranOnClient ? 'client' : 'remote'
+          )
         } catch (err) {
           const reason = String((err as Error)?.message ?? err)
           set((state) =>
@@ -169,7 +161,7 @@ export function createBrowserCookieImportActions(
             { ok: false as const, reason },
             hostId,
             executionHostLabel,
-            machine
+            ranOnClient ? 'client' : 'remote'
           )
         }
       }
@@ -243,7 +235,7 @@ export function createBrowserCookieImportActions(
       serverClearsAnyProfile
     }) => {
       const parsedHostId = parseExecutionHostId(hostId)
-      let ok: boolean | 'server-only' | 'desktop-only' = false
+      let ok = false
       try {
         if (parsedHostId?.kind === 'ssh') {
           ok = await window.api.browser.sessionClearCookiesForSshHost({

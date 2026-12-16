@@ -1,10 +1,9 @@
-import { notifyRoutePartitionReleased } from '../partitions/browser-route-partition-retention'
-import { isBrowserRoutePartitionRetiring } from '../partitions/browser-route-partition-retirement-gate'
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { deriveBrowserRoutePartition } from '../partitions/browser-route-identity'
 import {
-  prepareRoutePartition,
-  assertReusableRoutePartition,
+  deriveBrowserRoutePartition,
+  type DerivedBrowserRoutePartition
+} from '../partitions/browser-route-identity'
+import {
   persistBrowserRouteSessionBinding,
   resolveBrowserRouteSessionPartitionAfterRetirement
 } from './browser-route-session-partition-binding'
@@ -12,13 +11,18 @@ import type {
   BrowserRoutePageAuthority,
   BrowserRoutePageOwnerIdentity
 } from '../guest-authority/browser-route-page-authority'
-import { assertBrowserRoutePreparedPageOwner } from './browser-route-prepared-page-ledger'
+import {
+  assertBrowserRoutePreparedPageOwner,
+  BrowserRoutePreparedPageLedger
+} from './browser-route-prepared-page-ledger'
 import {
   BrowserRouteRendererPrepareFenceRegistry,
   type BrowserRouteRendererPrepareFence
 } from './browser-route-renderer-prepare-fence'
 import {
   assertBrowserRouteProxyEndpoint,
+  prepareBrowserRouteSessionPolicy,
+  sameBrowserRouteProxyEndpoint,
   type BrowserRouteElectronSession
 } from './browser-route-session-policy'
 import type { BrowserRouteSessionRegistryDependencies } from './browser-route-session-registry-contract'
@@ -138,10 +142,9 @@ export class BrowserRouteSessionRegistry {
       () => rendererFence.assertCurrent(),
       metadata
     )
-    this.assertNotRetiring(derived.partition)
     let state = this.live.get(derived.partition)
     if (state) {
-      assertReusableRoutePartition(this.dependencies, state, derived, input)
+      this.assertReusable(state, derived, input)
       rendererFence.assertCurrent()
       return this.linkPage(
         state,
@@ -153,7 +156,7 @@ export class BrowserRouteSessionRegistry {
 
     const pending = this.pending.get(derived.partition)
     if (pending) {
-      assertReusableRoutePartition(this.dependencies, pending, derived, input)
+      this.assertReusable(pending, derived, input)
       return this.linkPendingPage(pending, input, rendererFence)
     }
 
@@ -161,13 +164,7 @@ export class BrowserRouteSessionRegistry {
       throw new Error('browser_route_partition_capacity')
     }
     persistBrowserRouteSessionBinding(this.dependencies, derived, input.storageScope)
-    const promise = prepareRoutePartition(
-      this.dependencies,
-      this.maxPagesPerPartition,
-      derived,
-      input,
-      metadata
-    )
+    const promise = this.preparePartition(derived, input, metadata)
     const pendingState = {
       partition: derived.partition,
       bindingFingerprint: derived.bindingFingerprint,
@@ -198,7 +195,6 @@ export class BrowserRouteSessionRegistry {
     try {
       const state = await pending.promise
       pending.state = state
-      this.assertNotRetiring(state.partition)
       rendererFence.assertCurrent()
       if (!pending.admitted) {
         this.live.set(state.partition, state)
@@ -223,16 +219,55 @@ export class BrowserRouteSessionRegistry {
           this.pending.delete(pending.partition)
         }
         if (!pending.admitted && pending.state) {
-          this.clearPartitionPolicies(pending.state)
+          this.clearUnadmittedPartition(pending.state)
         }
-        notifyRoutePartitionReleased(pending.partition)
       }
     }
   }
 
-  private assertNotRetiring(partition: string): void {
-    if (isBrowserRoutePartitionRetiring(partition)) {
-      throw new Error('browser_route_partition_cleanup_pending')
+  private assertReusable(
+    state: Pick<PreparedPartition, 'bindingFingerprint' | 'proxyEndpoint' | 'viewer'>,
+    derived: DerivedBrowserRoutePartition,
+    { proxyEndpoint, viewer = 'own-computer' }: BrowserRoutePreparePageInput
+  ): void {
+    if (state.bindingFingerprint !== derived.bindingFingerprint) {
+      // Re-pairing can change a live jar's owner; trust the persisted binding over its opening fingerprint.
+      if (this.dependencies.bindingStore.get(derived.partition) !== derived.bindingFingerprint) {
+        throw new Error('browser_route_partition_binding_conflict')
+      }
+      state.bindingFingerprint = derived.bindingFingerprint
+    }
+    if (!sameBrowserRouteProxyEndpoint(state.proxyEndpoint, proxyEndpoint)) {
+      throw new Error('browser_route_partition_proxy_retarget')
+    }
+    // What a partition sends through its host is set once, when it is made.
+    if (state.viewer !== viewer) {
+      throw new Error('browser_route_partition_viewer_mismatch')
+    }
+  }
+
+  private async preparePartition(
+    derived: DerivedBrowserRoutePartition,
+    { identity, proxyEndpoint, viewer }: BrowserRoutePreparePageInput,
+    profileMetadata?: BrowserClientProfileMetadata
+  ): Promise<PreparedPartition> {
+    const { browserProfileId } = identity
+    const session = await prepareBrowserRouteSessionPolicy({
+      ...(profileMetadata ? { profileMetadata } : {}),
+      partition: derived.partition,
+      browserProfileId,
+      proxyEndpoint,
+      ...(viewer ? { viewer } : {}),
+      dependencies: this.dependencies
+    })
+    return {
+      partition: derived.partition,
+      bindingFingerprint: derived.bindingFingerprint,
+      browserProfileId,
+      proxyEndpoint,
+      viewer: viewer ?? 'own-computer',
+      session,
+      pages: new BrowserRoutePreparedPageLedger(derived.partition, this.maxPagesPerPartition)
     }
   }
 
@@ -270,7 +305,7 @@ export class BrowserRouteSessionRegistry {
     this.finalizePartitionIfIdle(state)
   }
 
-  private clearPartitionPolicies(state: PreparedPartition): void {
+  private clearUnadmittedPartition(state: PreparedPartition): void {
     try {
       this.dependencies.clearPolicies({ partition: state.partition, session: state.session })
     } catch {
@@ -283,7 +318,10 @@ export class BrowserRouteSessionRegistry {
       return
     }
     this.live.delete(state.partition)
-    this.clearPartitionPolicies(state)
-    notifyRoutePartitionReleased(state.partition)
+    try {
+      this.dependencies.clearPolicies({ partition: state.partition, session: state.session })
+    } catch {
+      // Retired partitions remain outside admission when policy cleanup is unavailable.
+    }
   }
 }

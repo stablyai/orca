@@ -2,8 +2,6 @@ import { SecuritySurface } from '@/components/ui/security-surface'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
-import { failedBrowserPageAttachments } from '../host-guest/lifecycle/browser-page-deferred-attach'
-import { BrowserCookieRecoveryButton } from './browser-cookie-recovery-button'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -34,7 +32,6 @@ import {
 } from './browser-load-failure-auto-retry'
 
 type BrowserLoadFailureOverlayProps = {
-  cookieTarget?: { profileId: string; sshTargetId?: string }
   loadError: BrowserLoadError
   externalUrl?: string | null
   onRetry: BrowserLoadFailureRetry
@@ -89,7 +86,6 @@ function formatCertificateProceedFailure(
 }
 
 export function BrowserLoadFailureOverlay({
-  cookieTarget,
   loadError,
   externalUrl,
   onRetry,
@@ -186,16 +182,10 @@ export function BrowserLoadFailureOverlay({
         )
       })
   }
-  const recoveryId =
-    expectedBrowserPageId &&
-    (presentationLoadError.cause === 'invalid_rows' ||
-      presentationLoadError.cause === 'cookies_incomplete')
-      ? failedBrowserPageAttachments.get(expectedBrowserPageId)?.recoveryId
-      : undefined
   const retryButton = (
     <Button
       size="sm"
-      variant={recoveryId || (certificateError && externalUrl) ? 'outline' : 'default'}
+      variant={certificateError && externalUrl ? 'outline' : 'default'}
       disabled={actionsDisabled}
       onClick={() => void onRetry()}
     >
@@ -254,9 +244,6 @@ export function BrowserLoadFailureOverlay({
                 certificateActions
               ) : (
                 <>
-                  {recoveryId && cookieTarget ? (
-                    <BrowserCookieRecoveryButton {...cookieTarget} recoveryId={recoveryId} />
-                  ) : null}
                   {retryButton}
                   {onRecheckSshRoute ? (
                     <Button

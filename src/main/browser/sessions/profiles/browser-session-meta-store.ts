@@ -7,7 +7,6 @@ export type PendingBrowserCookieImport =
   | {
       format: string
       path: string
-      replayId?: string
     }
 
 // Session identity comes from the running engine; discard legacy top-level UA fields.
@@ -177,9 +176,7 @@ export function persistBrowserSessionMeta(
     const nextMeta: BrowserSessionMeta = { ...existing, ...patch }
     const tmpPath = `${path}.tmp`
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(tmpPath, JSON.stringify(nextMeta), {
-      flush: patch.pendingCookieImports !== undefined
-    })
+    writeFileSync(tmpPath, JSON.stringify(nextMeta))
     renameSync(tmpPath, path)
     // Keep the in-memory cache warm after the atomic rename so batch updates avoid re-reading disk.
     enabledExtensionIdsByPath.set(path, copyIdLists(nextMeta.enabledExtensionIdsByProfileId))
@@ -190,17 +187,23 @@ export function persistBrowserSessionMeta(
   }
 }
 
-// Leave the staged import registered until its files have been removed.
+/** Meta updates that forget a deleted profile: its staged cookie import and its enabled extensions. */
 export function forgetBrowserSessionProfileMeta(
   meta: BrowserSessionMeta,
-  profile: Pick<BrowserSessionProfile, 'id'>
+  profile: Pick<BrowserSessionProfile, 'id' | 'partition'>,
+  defaultPartition: string
 ): Partial<BrowserSessionMeta> {
+  const pendingCookieImports = { ...meta.pendingCookieImports }
+  delete pendingCookieImports[profile.partition]
+  const defaultPendingImport = pendingCookieImports[defaultPartition]
   const enabledExtensionIdsByProfileId = { ...meta.enabledExtensionIdsByProfileId }
   delete enabledExtensionIdsByProfileId[profile.id]
   const pinnedExtensionIdsByProfileId = { ...meta.pinnedExtensionIdsByProfileId }
   delete pinnedExtensionIdsByProfileId[profile.id]
   return {
-    profiles: meta.profiles.filter((entry) => entry.id !== profile.id),
+    profiles: meta.profiles.filter((entry) => entry?.id !== profile.id),
+    pendingCookieImports,
+    pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null,
     enabledExtensionIdsByProfileId,
     pinnedExtensionIdsByProfileId
   }

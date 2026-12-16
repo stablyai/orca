@@ -1,6 +1,4 @@
-import { withTimeout } from '../../cdp/commands/cdp-command-timeout'
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-const POLICY_ADMISSION_MS = 5_000
 const PROXY_PROBE_URL = 'http://browser-route-probe.invalid/'
 const LOOPBACK_PROBE_URL = 'http://127.0.0.1/'
 
@@ -29,7 +27,7 @@ export type BrowserRouteElectronSession = {
 
 export type BrowserRouteProxyEndpoint = Readonly<{ host: '127.0.0.1'; port: number }>
 
-export type BrowserRouteSessionPolicyDependencies = {
+type BrowserRouteSessionPolicyDependencies = {
   getSession(partition: string): BrowserRouteElectronSession
   setupPolicies(input: {
     profileMetadata?: BrowserClientProfileMetadata
@@ -37,22 +35,8 @@ export type BrowserRouteSessionPolicyDependencies = {
     browserProfileId: string
     session: BrowserRouteElectronSession
     viewer: BrowserRouteViewer
-    assertCurrent: () => void
   }): void | Promise<void>
   clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
-}
-
-type PolicyState = {
-  pending: number
-  installed: boolean
-}
-
-// Ownership may be revoked while Electron still holds a native mutation for the same session.
-const mutations = new WeakMap<BrowserRouteElectronSession, Promise<void>>()
-const policies = new Map<string, PolicyState>()
-
-export function releaseBrowserRouteSessionPolicyOwnership(partition: string): void {
-  policies.delete(partition)
 }
 
 export async function prepareBrowserRouteSessionPolicy(input: {
@@ -62,46 +46,26 @@ export async function prepareBrowserRouteSessionPolicy(input: {
   proxyEndpoint: BrowserRouteProxyEndpoint
   /** Absent: one of this user's own computers. */
   viewer?: BrowserRouteViewer
-  isCancelled?: () => boolean
   dependencies: BrowserRouteSessionPolicyDependencies
 }): Promise<BrowserRouteElectronSession> {
   const session = input.dependencies.getSession(input.partition)
   const viewer = input.viewer ?? 'own-computer'
-  let state = policies.get(input.partition)
-  if (!state) {
-    state = { pending: 0, installed: false }
-    policies.set(input.partition, state)
-  }
-  state.pending += 1
-  const owns = (): boolean => policies.get(input.partition) === state
-  let revoked = false
-  const assertCurrent = (): void => {
-    if (revoked || !owns() || input.isCancelled?.()) {
-      throw new Error('browser_route_partition_retired')
-    }
-  }
-  const previous = mutations.get(session) ?? Promise.resolve()
-  const proxy = previous.then(async () => {
-    assertCurrent()
-    await session.setProxy({
+  let proxySetup: Promise<void> | null = null
+  try {
+    proxySetup = session.setProxy({
       mode: 'fixed_servers',
       proxyRules: `socks5://${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`,
       proxyBypassRules: browserRouteProxyBypassRules(viewer)
     })
-  })
-  const admission = proxy.then(async () => {
-    assertCurrent()
     await input.dependencies.setupPolicies({
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
       partition: input.partition,
       browserProfileId: input.browserProfileId,
       session,
-      viewer,
-      assertCurrent
+      viewer
     })
-    assertCurrent()
+    await proxySetup
     await session.closeAllConnections()
-    assertCurrent()
     const socks = `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`
     const [loopback, other] = await Promise.all([
       session.resolveProxy(LOOPBACK_PROBE_URL),
@@ -110,37 +74,21 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
       throw new Error('browser_route_partition_proxy_verification_failed')
     }
-    assertCurrent()
-    state.installed = true
-    return session
-  })
-  const attempt = withTimeout(admission, POLICY_ADMISSION_MS, 'browser_session_proxy_timeout')
-  // Expired probes must yield to retries, but a late native setProxy can still change their route.
-  mutations.set(
-    session,
-    Promise.allSettled([proxy, attempt]).then(() => {})
-  )
-  try {
-    return await attempt
-  } finally {
-    revoked = true
-    state.pending -= 1
-    if (owns() && !state.installed && state.pending === 0) {
-      try {
-        await withTimeout(session.closeAllConnections(), 500, 'browser_route_cleanup_timeout')
-      } catch {
-        // Preserve the admission failure.
-      }
-      if (owns() && !state.installed && state.pending === 0) {
-        policies.delete(input.partition)
-        try {
-          input.dependencies.clearPolicies({ partition: input.partition, session })
-        } catch {
-          // Failed attempts never enter the allowlist.
-        }
-      }
+  } catch (error) {
+    await proxySetup?.catch(() => {})
+    try {
+      await session.closeAllConnections()
+    } catch {
+      // The partition remains outside admission even when connection cleanup fails.
     }
+    try {
+      input.dependencies.clearPolicies({ partition: input.partition, session })
+    } catch {
+      // The partition remains outside the allowlist even if policy cleanup fails.
+    }
+    throw error
   }
+  return session
 }
 
 export function assertBrowserRouteProxyEndpoint(

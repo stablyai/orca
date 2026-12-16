@@ -1,17 +1,9 @@
-import { deferRoutePartitionCleanup } from './browser-route-partition-blocked-cleanup'
-import {
-  bumpCookieTargetEpoch,
-  clientHostCookieTargetKey
-} from '../../cookies/refresh/browser-cookie-import-record'
-import { readSavedRuntimeEnvironmentIds } from '../../../ipc/runtime-environments/catalog/runtime-environment-saved-ids'
+import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   deriveBrowserRoutePartitionStorageScope,
   deriveLocalSshBrowserRoutePartitionStorageScope
 } from './browser-route-identity'
-import {
-  isBrowserRoutePartitionRetainedByAnyOwner,
-  whenRoutePartitionIdle
-} from './browser-route-partition-retention'
+import { isBrowserRoutePartitionRetainedByAnyOwner } from './browser-route-partition-retention'
 import {
   findBrowserRoutePartitionsForStorageScope,
   findOrphanedBrowserRoutePartitions,
@@ -38,7 +30,6 @@ export type BrowserRoutePartitionStorageClear = {
 
 // Require the SSH target list so uninitialized SSH state cannot make live storage look orphaned.
 export async function collectOrphanedBrowserRoutePartitionStorage(
-  pending: readonly string[],
   listLocalSshTargetIds?: () => string[]
 ): Promise<string[]> {
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
@@ -49,10 +40,6 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
     isBrowserRoutePartitionRetainedByAnyOwner,
     'cold'
   )
-  if (pending.length > 0) {
-    const retried = await releaseBrowserRoutePartitionStorage(dependencies, pending)
-    reportStorageFailures('blocked partition cleanup', retried.failures)
-  }
   reportStorageFailures(
     'deferred folder deletion',
     await deletePendingBrowserRoutePartitionDirectories({
@@ -71,15 +58,14 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
       removeDirectory: dependencies.removePartitionDirectory
     })
   )
-  const savedIds = await readSavedRuntimeEnvironmentIds(getRuntimeEnvironmentRegistryRoot())
-  if (!savedIds || !listLocalSshTargetIds) {
-    return []
-  }
   const liveStorageScopes = new Set(
-    [...savedIds].map((environmentId) =>
-      deriveBrowserRoutePartitionStorageScope({ orcaProfileId, environmentId })
+    (await listEnvironments(getRuntimeEnvironmentRegistryRoot())).map((environment) =>
+      deriveBrowserRoutePartitionStorageScope({ orcaProfileId, environmentId: environment.id })
     )
   )
+  if (!listLocalSshTargetIds) {
+    return []
+  }
   for (const targetId of listLocalSshTargetIds()) {
     liveStorageScopes.add(
       deriveLocalSshBrowserRoutePartitionStorageScope({ orcaProfileId, targetId })
@@ -94,10 +80,10 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
   return released.clearedPartitions
 }
 
+// Return still-live partitions separately so the caller can retry after teardown.
 export async function clearBrowserRoutePartitionStorageForEnvironment(
   environmentId: string
 ): Promise<BrowserRoutePartitionStorageClear> {
-  bumpCookieTargetEpoch(clientHostCookieTargetKey(environmentId))
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
     return { clearedPartitions: [], livePartitions: [] }
@@ -107,7 +93,12 @@ export async function clearBrowserRoutePartitionStorageForEnvironment(
     dependencies,
     deriveBrowserRoutePartitionStorageScope({ orcaProfileId, environmentId })
   )
-  return retireBrowserRoutePartitions(partitions, 'environment removal', dependencies)
+  if (partitions.length === 0) {
+    return { clearedPartitions: [], livePartitions: [] }
+  }
+  const released = await releaseBrowserRoutePartitionStorage(dependencies, partitions)
+  reportStorageFailures('environment removal', released.failures)
+  return { clearedPartitions: released.clearedPartitions, livePartitions: released.livePartitions }
 }
 
 export async function clearBrowserRoutePartitionStorageForLocalSshTarget(
@@ -122,37 +113,12 @@ export async function clearBrowserRoutePartitionStorageForLocalSshTarget(
     dependencies,
     deriveLocalSshBrowserRoutePartitionStorageScope({ orcaProfileId, targetId })
   )
-  return retireBrowserRoutePartitions(partitions, 'ssh target removal', dependencies)
-}
-
-export async function retireBrowserRoutePartitions(
-  partitions: readonly string[],
-  stage: string,
-  dependencies = storageDependencies()
-): Promise<BrowserRoutePartitionStorageClear> {
   if (partitions.length === 0) {
     return { clearedPartitions: [], livePartitions: [] }
   }
-  // Only a completed wipe removes its marker. Live or failed jars stay fenced across restarts.
-  const markers = await Promise.allSettled(partitions.map(deferRoutePartitionCleanup))
-  const release = async (pending: readonly string[]) => {
-    const result = await releaseBrowserRoutePartitionStorage(dependencies, pending)
-    for (const partition of result.livePartitions) {
-      whenRoutePartitionIdle(partition, () => {
-        void release([partition]).catch((error) => reportStorageFailures('last release', [error]))
-      })
-    }
-    reportStorageFailures(stage, result.failures)
-    return { clearedPartitions: result.clearedPartitions, livePartitions: result.livePartitions }
-  }
-  const released = await release(partitions)
-  const failures = markers.flatMap((result) =>
-    result.status === 'rejected' ? [result.reason] : []
-  )
-  if (failures.length) {
-    throw new AggregateError(failures, 'Could not queue browser storage cleanup')
-  }
-  return released
+  const released = await releaseBrowserRoutePartitionStorage(dependencies, partitions)
+  reportStorageFailures('ssh target removal', released.failures)
+  return { clearedPartitions: released.clearedPartitions, livePartitions: released.livePartitions }
 }
 
 function storageDependencies(): BrowserRoutePartitionStorageDependencies {

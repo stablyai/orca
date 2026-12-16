@@ -247,7 +247,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     }
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
     webPreferences.partition = partition
-    // Materialize deferred profile policies synchronously and gate profile/route loads on cookie/proxy readiness.
+    // Materialize deferred profile policies synchronously and gate profile loads on cookie/proxy readiness.
     if (
       !gateWebviewAttachForSessionInit({
         embedder: mainWindow.webContents,
@@ -255,9 +255,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
         partition,
         attachArgument,
         extensionProfileId,
-        isProfilePartition,
-        isRoutePartition,
-        isLocalSshPartition
+        isProfilePartition
       })
     ) {
       event.preventDefault()

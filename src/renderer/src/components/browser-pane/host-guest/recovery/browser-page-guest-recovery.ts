@@ -1,4 +1,3 @@
-import type { BrowserSessionAttachFailureCause } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
 export const BROWSER_GUEST_RECOVERY_ERROR_CODE = -10_000
 export const BROWSER_GUEST_RECOVERY_TIMEOUT_MS = 8_000
@@ -17,7 +16,7 @@ type BrowserPageGuestRecoveryOptions = {
   replaceGuest: () => Promise<void>
   onExplicitRetry?: () => void
   onReplacementReady: () => void
-  onRecoveryFailed: (cause?: BrowserSessionAttachFailureCause) => void
+  onRecoveryFailed: () => void
   onRecoverySucceeded: () => void
 }
 
@@ -25,7 +24,7 @@ export type BrowserPageGuestRecovery = {
   confirmRegistration: () => void
   dispose: () => void
   isDisposed: () => boolean
-  failAttach: (cause?: BrowserSessionAttachFailureCause) => void
+  failAttach: () => void
   finish: () => boolean
   recoverRenderer: () => void
   retryRecovery: () => void
@@ -82,7 +81,7 @@ export function createBrowserPageGuestRecovery(
     options.setPending(false)
     options.onRecoveryFailed()
   }
-  const failAttach = (cause?: BrowserSessionAttachFailureCause): void => {
+  const failAttach = (): void => {
     if (disposed || !options.isCurrentWebview() || !options.browserPageExists()) {
       return
     }
@@ -92,7 +91,7 @@ export function createBrowserPageGuestRecovery(
     replacementRequested = false
     clearAllTimers()
     options.setPending(false)
-    options.onRecoveryFailed(cause)
+    options.onRecoveryFailed()
   }
   const watchRecovery = (): void => {
     clearRecoveryTimer()

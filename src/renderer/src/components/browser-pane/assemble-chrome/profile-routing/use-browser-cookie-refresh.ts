@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { BrowserCookieRefreshOptions } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { useAppStoreEntry, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
+  captureCookieRefreshPairingRevision,
   cookieRefreshRouteKey,
   readBrowserCookieRefreshSource,
-  refreshEnvironmentId,
   runBrowserCookieRefresh,
   type BrowserCookieRefreshRoute,
-  type CookieRefreshSnapshot
+  type CookieRefreshPairingRevision
 } from '@/lib/browser/cookies/browser-cookie-refresh'
 import {
   finishCookieRefreshActive,
@@ -21,6 +16,7 @@ import {
   tryStartCookieRefresh
 } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { emitBrowserCookieRefreshToast } from '@/lib/browser/cookies/browser-cookie-refresh-toast'
+import type { BrowserCookieRefreshSource } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
 
 export function useIsCookieRefreshActive(route: BrowserCookieRefreshRoute): boolean {
   const key = cookieRefreshRouteKey(route)
@@ -44,35 +40,13 @@ export function useBrowserCookieRefresh({
 }) {
   const mountedRef = useMountedRef()
   const [revision, setRevision] = useState(0)
-  const route = { profileId, pageRoute, destinationRoute }
-  const routeKey = cookieRefreshRouteKey(route)
-  const refreshing = useIsCookieRefreshActive(route)
-  const environmentId = enabled ? refreshEnvironmentId(route) : null
-  const pairedId = environmentId && pairingEnvironmentId(environmentId)
-  const pairingRevision = useAppStoreKeyWhen(
-    Boolean(pairedId),
-    'runtimeEnvironments',
-    (environments) =>
-      pairedId
-        ? listedRuntimeEnvironmentRevision(
-            environments.find((env) => env.id === pairedId),
-            pairedId
-          )
-        : undefined,
-    undefined
-  )
-  const profile = useAppStoreEntry(
-    'browserSessionProfilesByHostId',
-    environmentId ? toRuntimeExecutionHostId(environmentId) : null,
-    (profiles) => profiles?.find((entry) => entry.id === profileId)
-  )
-  const sourceKey = JSON.stringify([routeKey, pairingRevision, revision])
+  const routeKey = cookieRefreshRouteKey({ profileId, pageRoute, destinationRoute })
+  const refreshing = useIsCookieRefreshActive({ profileId, pageRoute, destinationRoute })
   const [loaded, setLoaded] = useState<{
     key: string
-    profile: typeof profile
-    snapshot: CookieRefreshSnapshot | null
+    source: BrowserCookieRefreshSource | null
     loadedAt: number
-  } | null>(null)
+  }>({ key: routeKey, source: null, loadedAt: 0 })
   const onChooseSourceRef = useRef(onChooseSource)
   const routeRef = useRef<BrowserCookieRefreshRoute>({ profileId, pageRoute, destinationRoute })
 
@@ -93,56 +67,64 @@ export function useBrowserCookieRefresh({
       return
     }
     let current = true
-    void readBrowserCookieRefreshSource(routeRef.current).then((snapshot) => {
+    void readBrowserCookieRefreshSource(routeRef.current).then((source) => {
       if (current) {
-        setLoaded({ key: sourceKey, profile, snapshot, loadedAt: Date.now() })
+        setLoaded({ key: routeKey, source, loadedAt: Date.now() })
       }
     })
     return () => {
       current = false
     }
-  }, [enabled, sourceKey, profile])
+  }, [enabled, routeKey, revision])
 
-  const current = enabled && loaded?.key === sourceKey && loaded.profile === profile ? loaded : null
-  const snapshot = current?.snapshot
+  const source = loaded.key === routeKey ? loaded.source : null
 
   const runRefresh = (
-    displayed: CookieRefreshSnapshot,
-    options: BrowserCookieRefreshOptions
+    routeSnapshot: BrowserCookieRefreshRoute,
+    sourceSnapshot: BrowserCookieRefreshSource,
+    keySnapshot: string,
+    includeChanged: boolean,
+    pairingRevision: CookieRefreshPairingRevision | undefined
   ): void => {
-    if (!tryStartCookieRefresh(routeKey)) {
+    if (!tryStartCookieRefresh(keySnapshot)) {
       return
     }
-    void runBrowserCookieRefresh(displayed, options)
-      .then((result) => {
-        const refresh = result.ok ? result.summary.refresh : undefined
-        const recordRevision = refresh?.recordRevision
+    void runBrowserCookieRefresh(routeSnapshot, {
+      includeChanged,
+      expectedPairingRevision: pairingRevision
+    })
+      .then((result) =>
         emitBrowserCookieRefreshToast({
           result,
-          source: displayed.source,
-          onIncludeChanged:
-            refresh && recordRevision
-              ? () =>
-                  runRefresh(displayed, { recordRevision, changedSites: refresh.keptChangedSites })
-              : undefined,
+          source: sourceSnapshot,
+          onIncludeChanged: () =>
+            runRefresh(routeSnapshot, sourceSnapshot, keySnapshot, true, pairingRevision),
           onChooseSource: () => {
             if (mountedRef.current) {
               onChooseSourceRef.current()
             }
           }
         })
-      })
-      .finally(() => finishCookieRefreshActive(routeKey))
+      )
+      .finally(() => finishCookieRefreshActive(keySnapshot))
   }
 
   return {
-    source: snapshot?.source ?? null,
-    loadedAt: current?.loadedAt ?? 0,
+    source,
+    loadedAt: loaded.key === routeKey ? loaded.loadedAt : 0,
     refreshing,
-    refresh: () => {
-      if (snapshot) {
-        runRefresh(snapshot, { recordRevision: snapshot.source.recordRevision })
+    refresh: (includeChanged = false) => {
+      if (!source) {
+        return
       }
+      const routeSnapshot = { profileId, pageRoute, destinationRoute }
+      runRefresh(
+        routeSnapshot,
+        source,
+        routeKey,
+        includeChanged,
+        captureCookieRefreshPairingRevision(routeSnapshot)
+      )
     }
   }
 }

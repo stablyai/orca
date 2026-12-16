@@ -3,18 +3,17 @@
  * that sign in with one sign out on every restart. Chrome keeps them when it restores the last
  * session, and Orca always restores its tabs, so Orca saves them itself and puts them back.
  */
-import { flushTrackerOnQuit } from './browser-session-cookie-quit'
 import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import { drainActiveNativeRestoreWrites } from './browser-session-cookie-unpartitioned-restore'
-import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
 import { runRestoreSnapshotTargets } from './browser-session-cookie-restore-run'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
   groupByScope,
   sameSavedCookies,
+  savedCookiesAfterChanges,
   withoutObservedUnrestored,
   withUnrestoredCookies,
   type ScopeChange
@@ -32,6 +31,7 @@ import {
 } from './browser-session-cookie-snapshot-file'
 import {
   cancelPendingSave,
+  commitPendingOverwrite,
   createSessionCookieTracker,
   pendingSnapshotRemoval,
   pendingSnapshotRemovals,
@@ -108,7 +108,6 @@ export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[])
       target,
       tracker,
       retryMissingOnly,
-      restoreGeneration: readCookieImportPartitionGeneration(snapshotTarget.partition),
       priorRemoval: pendingSnapshotRemoval(snapshotTarget.filePath)
     }
   })
@@ -128,20 +127,13 @@ export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[])
 export async function writeTrackedSnapshot(
   tracker: SessionCookieTracker,
   cookies: CdpCookie[],
-  alternates = tracker.alternates
-): Promise<boolean> {
-  const { source, complete } = await writeSessionCookieSnapshot(
-    tracker.filePath,
-    cookies,
-    alternates,
-    tracker.source
-  )
-  tracker.source = source
-  tracker.saved = groupByScope(source?.rows.filter((row) => row !== null) ?? [], cdpCookieScopeKey)
+  alternates: readonly string[] = tracker.alternates
+): Promise<void> {
+  await writeSessionCookieSnapshot(tracker.filePath, cookies, alternates)
+  tracker.saved = groupByScope(cookies, cdpCookieScopeKey)
   tracker.alternates = [...alternates]
   tracker.savedFile = 'same'
   tracker.unreadReason = null
-  return complete
 }
 
 /** For a profile created after launch: nothing to restore yet. */
@@ -195,8 +187,8 @@ export async function saveSessionCookies(
   const changedDuringSave = new Map<string, ScopeChange>()
   tracker.changedDuringSave = changedDuringSave
   try {
-    // With no saved rows to prune, a scheduled capture can wait for the keychain.
-    if (mode === 'scheduled' && !tracker.saved.size && !canSealSessionCookies()) {
+    // Durable saves must check whether the jar actually has anything to seal.
+    if (mode === 'scheduled' && !canSealSessionCookies()) {
       tracker.captureFailures += 1
       return
     }
@@ -214,18 +206,12 @@ export async function saveSessionCookies(
       const cookies = withUnrestoredCookies(read.cookies, nextUnrestored)
       const saved = groupByScope(cookies, cdpCookieScopeKey)
       // Sites often re-set a session cookie to the value it already had; skip the sealed write.
-      if (
-        (forced && tracker.savedFile === 'stale') ||
-        tracker.source?.rows.includes(null) ||
-        !sameSavedCookies(tracker.saved, saved)
-      ) {
-        const complete = await writeTrackedSnapshot(tracker, cookies)
-        if (!complete) {
-          tracker.unrestored = nextUnrestored
-          tracker.fullRead = true
+      if ((forced && tracker.savedFile === 'stale') || !sameSavedCookies(tracker.saved, saved)) {
+        if (cookies.length > 0 && !canSealSessionCookies()) {
           tracker.captureFailures += 1
           return 'seal-unavailable'
         }
+        await writeTrackedSnapshot(tracker, cookies)
       }
       // Only after the write: a save that fails or is fenced off must not forget them.
       // Overwrites seen before the read settled stay here too (fail-closed if quit runs next).
@@ -265,6 +251,40 @@ function scheduleNextSave(
   }
 }
 
+async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> {
+  commitPendingOverwrite(tracker)
+  // A file still being read, or that could not be read, is left as it is: this keeps only
+  // saved scopes, so it would replace that file with nothing. A failed clear gets a last try.
+  const unchanged = tracker.changedScopes.size === 0 && tracker.savedFile === 'same'
+  if (unchanged || tracker.reading || tracker.restoreAborted || tracker.savedFile === 'unread') {
+    tracker.quitFlushed = true
+    return
+  }
+  // Nothing saved means nothing to keep: a failed clear's removal needs no live read.
+  const live = tracker.saved.size === 0 ? [] : await tracker.target.cookies.get({})
+  // Include any in-flight overwrite observed before the live read settled, then stop recording.
+  commitPendingOverwrite(tracker)
+  tracker.quitFlushed = true
+  const projected = savedCookiesAfterChanges(tracker.saved, tracker.changedScopes, live, {
+    preserveUncertain: true,
+    unrestored: tracker.unrestored
+  }).cookies
+  const cookies = withUnrestoredCookies(projected, tracker.unrestored, {
+    liveAll: live,
+    saved: tracker.saved
+  })
+  // Checked after the read: a jar retired meanwhile has its file gone or going.
+  const current = trackers.get(tracker.filePath) === tracker
+  if (
+    current &&
+    (cookies.length > 0 || tracker.saved.size > 0 || tracker.savedFile !== 'same') &&
+    (cookies.length === 0 || canSealSessionCookies())
+  ) {
+    // Tracked, so a clear queued after quit edits what quit wrote, not what it replaced.
+    await writeTrackedSnapshot(tracker, cookies)
+  }
+}
+
 /**
  * Final save on quit, without a CDP target (not safe this late). Unchanged scopes keep what was
  * saved. A changed scope keeps its one cookie with the live value when only that cookie was set
@@ -279,9 +299,9 @@ export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
   const removals = pendingSnapshotRemovals()
   const flushes = [...trackers.values()].map((tracker) => {
     cancelPendingSave(tracker)
-    return queueSnapshotWrite(tracker, () =>
-      flushTrackerOnQuit(tracker, writeTrackedSnapshot)
-    ).catch((error: unknown) => console.warn('[browser-session-cookies] Final save failed:', error))
+    return queueSnapshotWrite(tracker, () => flushTrackerOnQuit(tracker)).catch((error: unknown) =>
+      console.warn('[browser-session-cookies] Final save failed:', error)
+    )
   })
   await Promise.all([drainActiveNativeRestoreWrites(), ...removals, ...flushes])
 }

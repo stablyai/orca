@@ -7,8 +7,6 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
 import type { BrowserLoadFailureRoute } from '../../../../../../shared/browser/navigation/browser-load-failure'
-import type { BrowserSessionAttachFailureCause } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { classifyAttachFailureCause } from '../../host-guest/lifecycle/browser-session-attach-failure-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   sshWorkspaceBrowserRouteKey,
@@ -16,11 +14,7 @@ import {
 } from './ssh-workspace-browser-verified-routes'
 import { appStoreActions } from '@/store/actions'
 
-export type SshWorkspaceBrowserRouteErrorKind =
-  | 'forwarding-blocked'
-  | 'ssh-unavailable'
-  | 'unknown'
-  | BrowserSessionAttachFailureCause
+export type SshWorkspaceBrowserRouteErrorKind = 'forwarding-blocked' | 'ssh-unavailable' | 'unknown'
 
 export type SshWorkspaceBrowserRouteState =
   | { kind: 'unrouted' }
@@ -40,7 +34,7 @@ export function classifySshWorkspaceBrowserRouteError(
   ) {
     return 'ssh-unavailable'
   }
-  return classifyAttachFailureCause(message) ?? 'unknown'
+  return 'unknown'
 }
 
 export function sshWorkspaceBrowserRouteErrorState(
@@ -299,7 +293,6 @@ export function useSshWorkspaceProbeSkipRecheck(worktreeId: string): (() => void
 
 export function useSshWorkspaceBrowserLoadFailureRoute(worktreeId: string): {
   route: BrowserLoadFailureRoute | null
-  targetId: string | null
   recheck: (() => void) | null
 } {
   const recheck = useSshWorkspaceProbeSkipRecheck(worktreeId)
@@ -307,5 +300,5 @@ export function useSshWorkspaceBrowserLoadFailureRoute(worktreeId: string): {
   const routeConnected =
     useWorktreeHostConnection(worktreeId, { browserRouteTargetId: targetId }).phase === 'connected'
   // Why: after "Try anyway" nothing proved the host forwards ports, so a SOCKS failure can't mean "nothing is running".
-  return { targetId, route: recheck ? null : { routed: true, routeConnected }, recheck }
+  return { route: recheck ? null : { routed: true, routeConnected }, recheck }
 }

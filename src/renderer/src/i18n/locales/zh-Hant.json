@@ -410,10 +410,7 @@
       "remaining": "無法從「{{profile}}」中移除部分 Google Cookie，請再試一次。",
       "unverified": "無法檢查「{{profile}}」的 Google Cookie，請再試一次。",
       "fe3f6e1721": "Google Cookie",
-      "explanationUpdated": "Orca 會略過與裝置綁定的 Google Cookie。若登入有問題，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。",
-      "desktopProfile": "{{profile}}（這台電腦）",
-      "serverProfile": "{{profile}}（伺服器）",
-      "confirmBoth": "這會讓你在這台電腦上的頁面和串流頁面登出 Google，其他網站仍保持登入狀態。"
+      "explanationUpdated": "Orca 會略過與裝置綁定的 Google Cookie。若登入有問題，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。"
     },
     "loadFailure": {
       "connectionNotSecure": "連線不安全",
@@ -776,7 +773,6 @@
       "action": "清除 Cookie…",
       "rowLocal": "會讓你登出這台電腦上「{{profile}}」中的所有網站。",
       "rowServer": "會讓你登出 {{host}} 上「{{profile}}」中的所有網站，包括這台電腦上的頁面和串流頁面。",
-      "relayWarning": "從已配對的 Windows 電腦串流的頁面會保留 Cookie，可能仍處於登入狀態。",
       "rowSsh": "會讓你登出 {{host}} 的「{{profile}}」中的所有網站。",
       "unavailable": "無法用於所選主機上的此設定檔。",
       "confirmTitle": "要清除 {{host}} 上「{{profile}}」中的 Cookie 嗎？",
@@ -873,11 +869,7 @@
       "cookieWarning": {
         "undecryptable": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
         "partitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
-        "concurrentChanges_other": "匯入期間 Orca 中的網站資料發生變更，已略過 {{count}} 個 Cookie。",
-        "concurrentChanges_one": "匯入期間 Orca 中的網站資料發生變更，已略過 {{count}} 個 Cookie。",
-        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。",
-        "undecryptableServer_other": "伺服器無法解密 {{count}} 個 Cookie。請在 Orca 中登入相關網站。",
-        "undecryptableServer_one": "伺服器無法解密 {{count}} 個 Cookie。請在 Orca 中登入相關網站。"
+        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。"
       },
       "actionShort": "匯入",
       "completeSubtitle": "{{browser}} 匯入摘要",
@@ -1007,9 +999,7 @@
         "sourceMissingDescription": "選擇要從中重新整理的來源。",
         "chooseSource": "選擇來源…",
         "refreshed_one": "已從 {{source}} 重新整理 {{count}} 個網站",
-        "keptChanged_one": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}",
-        "rejected_other": "Chromium 拒絕了 {{count}} 個 Cookie。",
-        "rejected_one": "Chromium 拒絕了 {{count}} 個 Cookie。"
+        "keptChanged_one": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}"
       },
       "rowSiteCount_one": "{{count}} 個網站"
     }
@@ -10716,6 +10706,8 @@
           "86b7c83fee": "本機",
           "6480776a03": "所選主機的瀏覽器設定檔。",
           "5e19a692f7": "主機",
+          "e4aaf8051b": "工具列選單。",
+          "cd47bc9622": "為新瀏覽器分頁選擇預設設定檔。若要匯入 Cookie 並切換各分頁的設定檔，請使用",
           "aa1074bfe9": "管理瀏覽器設定檔並從 Chrome、Edge、Comet 或其他瀏覽器匯入 Cookie。",
           "3e46903ad4": "用於位址列搜尋。",
           "7b225c78f5": "在位址列輸入文字而非網址時進行搜尋。",
@@ -10732,6 +10724,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "已刪除設定檔「{{value0}}」。",
           "796d846483": "沒有匯入 Cookie",
+          "c29648fe5b": "目前",
           "removeProfile": "刪除設定檔",
           "removeFailed": "無法刪除設定檔「{{value0}}」。"
         },

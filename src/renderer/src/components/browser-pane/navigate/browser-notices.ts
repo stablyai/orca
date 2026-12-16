@@ -157,34 +157,6 @@ export function formatByteCount(bytes: number | null): string | null {
   return `${value.toFixed(Math.round(value * 10) >= 100 ? 0 : 1)} ${units[unitIndex]}`
 }
 
-export function attachFailureTitle(
-  cause: BrowserLoadError['cause'],
-  t: Translate = translate
-): string {
-  if (cause === 'keychain_locked') {
-    return t('browser.guestRecovery.keychainLockedTitle', 'Keychain is locked')
-  }
-  if (cause === 'unsupported_format') {
-    return t(
-      'browser.guestRecovery.unsupportedFormatTitle',
-      'Saved session requires a newer version of Orca'
-    )
-  }
-  if (cause === 'invalid_rows') {
-    return t('browser.guestRecovery.invalidRowsTitle', 'Saved cookies are invalid')
-  }
-  if (cause === 'snapshot_io' || cause === 'cookies_incomplete') {
-    return t('browser.guestRecovery.sessionRestoreFailedTitle', 'Could not restore saved session')
-  }
-  if (cause === 'proxy_failed') {
-    return t('browser.guestRecovery.proxyFailedTitle', 'Proxy settings failed')
-  }
-  if (cause === 'timeout') {
-    return t('browser.guestRecovery.timeoutTitle', 'Browser session timed out')
-  }
-  return t('browser.guestRecovery.title', 'Browser page stopped')
-}
-
 export function formatLoadFailureTitle(
   loadError: BrowserLoadError,
   failure: BrowserLoadFailureDescription,
@@ -194,7 +166,7 @@ export function formatLoadFailureTitle(
     return t('browser.loadFailure.connectionNotSecure', "Connection isn't secure")
   }
   if (loadError.code === BROWSER_GUEST_RECOVERY_ERROR_CODE) {
-    return attachFailureTitle(loadError.cause, t)
+    return t('browser.guestRecovery.title', 'Browser page stopped')
   }
   return formatLoadFailureNetworkText(loadError, failure).title
 }

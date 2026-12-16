@@ -43,10 +43,7 @@
       "remaining": "Certains cookies Google n’ont pas pu être supprimés de {{profile}}. Réessayez.",
       "unverified": "Impossible de vérifier les cookies Google de {{profile}}. Réessayez.",
       "fe3f6e1721": "Cookies Google",
-      "explanationUpdated": "Orca ignore les cookies Google liés à l’appareil. En cas de problème de connexion, effacez les cookies Google du profil actif, puis reconnectez-vous. Les autres sites restent connectés.",
-      "desktopProfile": "{{profile}} (cet ordinateur)",
-      "serverProfile": "{{profile}} (serveur)",
-      "confirmBoth": "Vous serez déconnecté de Google sur les pages de cet ordinateur et sur les pages diffusées. Les autres sites restent connectés."
+      "explanationUpdated": "Orca ignore les cookies Google liés à l’appareil. En cas de problème de connexion, effacez les cookies Google du profil actif, puis reconnectez-vous. Les autres sites restent connectés."
     },
     "newTab": {
       "emptyHint": "Recherchez ou saisissez une adresse ci-dessus. Les sites que vous visitez, les serveurs de développement exécutés dans cet espace de travail, ainsi que sa PR et son ticket s’afficheront ici.",
@@ -411,7 +408,6 @@
       "action": "Effacer les cookies…",
       "rowLocal": "Vous déconnecte de tous les sites dans {{profile}} sur cet ordinateur.",
       "rowServer": "Vous déconnecte de tous les sites dans {{profile}} sur {{host}}, aussi bien dans les pages de cet ordinateur que dans les pages diffusées.",
-      "relayWarning": "Les pages diffusées depuis l’ordinateur Windows associé conservent leurs cookies. Vous pouvez y rester connecté.",
       "rowSsh": "Vous déconnecte de tous les sites dans {{profile}} pour {{host}}.",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",
       "confirmTitle": "Effacer les cookies dans {{profile}} sur {{host}} ?",
@@ -514,13 +510,7 @@
       "cookieWarning": {
         "undecryptable": "Cookies impossibles à déchiffrer : {{count}}. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
         "partitionSkipped": "Cookies dont la partition de site était illisible : {{count}}.",
-        "concurrentChanges_one": "{{count}} cookie a été ignoré car les données du site ont changé dans Orca pendant l’importation.",
-        "concurrentChanges_many": "{{count}} cookies ont été ignorés car les données du site ont changé dans Orca pendant l’importation.",
-        "concurrentChanges_other": "{{count}} cookies ont été ignorés car les données du site ont changé dans Orca pendant l’importation.",
-        "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}.",
-        "undecryptableServer_one": "Le serveur n’a pas pu déchiffrer {{count}} cookie. Connectez-vous à ce site dans Orca.",
-        "undecryptableServer_many": "Le serveur n’a pas pu déchiffrer {{count}} cookies. Connectez-vous à ces sites dans Orca.",
-        "undecryptableServer_other": "Le serveur n’a pas pu déchiffrer {{count}} cookies. Connectez-vous à ces sites dans Orca."
+        "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}."
       },
       "actionShort": "Importer",
       "completeSubtitle": "Récapitulatif pour {{browser}}",
@@ -652,10 +642,7 @@
         "upToDate": "Déjà à jour",
         "sourceMissingTitle": "{{source}} est introuvable",
         "sourceMissingDescription": "Choisissez la source d'actualisation.",
-        "chooseSource": "Choisir la source…",
-        "rejected_one": "Chromium a refusé {{count}} cookie.",
-        "rejected_many": "Chromium a refusé {{count}} cookies.",
-        "rejected_other": "Chromium a refusé {{count}} cookies."
+        "chooseSource": "Choisir la source…"
       }
     },
     "docPreview": {
@@ -10490,6 +10477,8 @@
           "86b7c83fee": "Cet ordinateur",
           "6480776a03": "Profils de navigateur pour l'hôte sélectionné.",
           "5e19a692f7": "Hôte",
+          "e4aaf8051b": "menu de la barre d'outils.",
+          "cd47bc9622": "Sélectionnez un profil par défaut pour les nouveaux onglets du navigateur. Importez des cookies et changez de profil par onglet via le ",
           "aa1074bfe9": "Gérez les profils de navigateur et importez les cookies depuis Chrome, Edge, Comet ou d'autres navigateurs.",
           "3e46903ad4": "Utilisé pour les recherches dans la barre d’adresse.",
           "7b225c78f5": "Recherchez depuis la barre d’adresse en saisissant du texte plutôt qu’une URL.",
@@ -10506,6 +10495,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "Profil « {{value0}} » supprimé.",
           "796d846483": "Aucun cookie importé",
+          "c29648fe5b": "Actif",
           "removeProfile": "Supprimer le profil",
           "removeFailed": "Impossible de supprimer le profil « {{value0}} »."
         },

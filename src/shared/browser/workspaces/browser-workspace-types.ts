@@ -11,20 +11,10 @@ export type BrowserHistoryEntry = {
   visitCount: number
 }
 
-export type BrowserSessionAttachFailureCause =
-  | 'keychain_locked'
-  | 'unsupported_format'
-  | 'invalid_rows'
-  | 'snapshot_io'
-  | 'cookies_incomplete'
-  | 'proxy_failed'
-  | 'timeout'
-
 export type BrowserLoadError = {
   code: number
   description: string
   validatedUrl: string
-  cause?: BrowserSessionAttachFailureCause
 }
 
 export type BrowserCertificateFailure = {
@@ -184,7 +174,6 @@ export type BrowserCookieImportSummary = {
   importedCookies: number
   skippedCookies: number
   writeRejectedCookies?: number
-  concurrentChangeSkippedCookies?: number
   googleCookiesSkipped?: number
   // Includes readable cookies withheld to preserve a site with an unreadable partition.
   partitionSkippedCookies?: number
@@ -196,8 +185,6 @@ export type BrowserCookieImportSummary = {
   domains: string[]
   /** Set by a refresh: which recorded sites changed, were already current, or were kept. */
   refresh?: {
-    /** Only a published record can authorize a follow-up for the kept sites. */
-    recordRevision?: string
     refreshedSites: string[]
     upToDateSites: string[]
     /** Changed in Orca since the import (a sign-out, another account); left alone. */
@@ -218,8 +205,6 @@ export type BrowserProfileCookieImportArgs = { profileId: string; sshTargetId?: 
 
 /** A server profile's import on this desktop: its id names no local profile, so its metadata rides along. */
 export type BrowserClientHostCookieImportArgs = {
-  /** Teammate views have only a live page lease, never a catalog revision. */
-  pairingRevision: number | null
   environmentId: string
   profileId: string
   profile?: { id: string; label: string; scope: BrowserSessionProfileScope }

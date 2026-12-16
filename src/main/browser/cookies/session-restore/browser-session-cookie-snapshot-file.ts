@@ -1,4 +1,3 @@
-import { isGoogleCookieDomain } from '../policy/cookie-import-exclusions'
 import { app } from 'electron'
 import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -6,14 +5,6 @@ import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
 import { isValidCdpCookie, type CdpCookie } from '../browser-cdp-cookie'
-import {
-  isSnapshotSlot,
-  persistedSlot,
-  pruneSnapshotSlot,
-  sealedBytes,
-  type SnapshotSlot,
-  type OpenSnapshotSlot
-} from './browser-session-cookie-snapshot-slot'
 
 const SNAPSHOT_FORMAT = 'orca-browser-session-cookies-v1'
 const SNAPSHOT_DIRECTORY = 'browser-session-cookies'
@@ -49,41 +40,42 @@ export function routeSnapshotPath(partition: string): string {
 type PersistedSnapshot = {
   format: typeof SNAPSHOT_FORMAT
   /** base64 sealed JSON of the CDP cookies. */
-  cookies: SnapshotSlot
+  cookies: string
   /** Sealed blobs from other OS keychains preserved across saves, newest first. */
-  alternates?: SnapshotSlot[]
+  alternates?: string[]
 }
 
 export type SessionCookieSnapshot = {
   cookies: CdpCookie[]
-  alternates: SnapshotSlot[]
+  alternates: string[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function uniqueNonEmptyBlobs(blobs: readonly SnapshotSlot[]): SnapshotSlot[] {
-  const unique = new Map<string, SnapshotSlot>()
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+}
+
+function uniqueNonEmptyBlobs(blobs: readonly string[]): string[] {
+  const unique: string[] = []
   for (const blob of blobs) {
-    const sealed = sealedBytes(blob)
-    if (sealed && !unique.has(sealed)) {
-      unique.set(sealed, blob)
+    if (blob.length > 0 && !unique.includes(blob)) {
+      unique.push(blob)
     }
   }
-  return [...unique.values()]
+  return unique
 }
 
 type UnsealBlobsResult =
-  | { status: 'opened'; snapshot: SessionCookieSnapshot; source: OpenSnapshotSlot }
+  | { status: 'opened'; snapshot: SessionCookieSnapshot }
   | { status: 'invalid-rows' }
   | { status: 'none-unsealed' }
 
-function tryUnsealBlobs(blobs: readonly SnapshotSlot[]): UnsealBlobsResult {
+function tryUnsealBlobs(blobs: readonly string[]): UnsealBlobsResult {
   for (let index = 0; index < blobs.length; index++) {
-    const blob = blobs[index]
-    const sealed = sealedBytes(blob)
-    const cookies = unsealSnapshot(Buffer.from(sealed, 'base64'))
+    const cookies = unsealSnapshot(Buffer.from(blobs[index], 'base64'))
     if (cookies === undefined) {
       continue
     }
@@ -93,23 +85,7 @@ function tryUnsealBlobs(blobs: readonly SnapshotSlot[]): UnsealBlobsResult {
     const alternates = blobs
       .filter((_, otherIndex) => otherIndex !== index)
       .slice(0, MAX_ALTERNATE_SNAPSHOTS)
-    const rows: (CdpCookie | null)[] =
-      typeof blob !== 'string' && blob.excludeGoogle
-        ? cookies.map((cookie) => (isGoogleCookieDomain(cookie.domain ?? '') ? null : cookie))
-        : cookies
-    if (typeof blob !== 'string') {
-      for (const excluded of blob.excludedRows) {
-        if (excluded >= cookies.length) {
-          return { status: 'invalid-rows' }
-        }
-        rows[excluded] = null
-      }
-    }
-    return {
-      status: 'opened',
-      source: { sealed, rows },
-      snapshot: { cookies: rows.filter((row) => row !== null), alternates }
-    }
+    return { status: 'opened', snapshot: { cookies, alternates } }
   }
   return { status: 'none-unsealed' }
 }
@@ -120,15 +96,15 @@ export type SessionCookieSnapshotUnreadReason =
   | 'io_error'
   | 'invalid_rows'
 
-export type SessionCookieSnapshotReadOutcome =
-  | { ok: true; snapshot: SessionCookieSnapshot; source?: OpenSnapshotSlot }
+type SessionCookieSnapshotReadOutcome =
+  | { ok: true; snapshot: SessionCookieSnapshot }
   | { ok: false; reason: SessionCookieSnapshotUnreadReason }
 
 /**
  * A missing file reads as no saved cookies, and so does one that isn't JSON: no key or later Orca
  * can read those bytes, so live cookies may replace them. `{ ok: false, reason }` means a file that
  * might read on a later launch (an I/O error, a newer format, mixed/unusable rows, or a locked
- * keychain): it must be kept and its cause surfaced to the user.
+ * keychain): keep it intact for a later retry.
  */
 export async function readSessionCookieSnapshotOutcome(
   filePath: string
@@ -150,9 +126,8 @@ export async function readSessionCookieSnapshotOutcome(
   if (
     !isRecord(persisted) ||
     persisted.format !== SNAPSHOT_FORMAT ||
-    !isSnapshotSlot(persisted.cookies) ||
-    (persisted.alternates !== undefined &&
-      (!Array.isArray(persisted.alternates) || !persisted.alternates.every(isSnapshotSlot)))
+    typeof persisted.cookies !== 'string' ||
+    (persisted.alternates !== undefined && !isStringArray(persisted.alternates))
   ) {
     return { ok: false, reason: 'unsupported_format' }
   }
@@ -162,7 +137,7 @@ export async function readSessionCookieSnapshotOutcome(
   const blobs = uniqueNonEmptyBlobs([persisted.cookies, ...rawAlternates])
   const first = tryUnsealBlobs(blobs)
   if (first.status === 'opened') {
-    return { ok: true, snapshot: first.snapshot, source: first.source }
+    return { ok: true, snapshot: first.snapshot }
   }
   if (first.status === 'invalid-rows') {
     return { ok: false, reason: 'invalid_rows' }
@@ -173,7 +148,7 @@ export async function readSessionCookieSnapshotOutcome(
   }
   const retry = tryUnsealBlobs(blobs)
   if (retry.status === 'opened') {
-    return { ok: true, snapshot: retry.snapshot, source: retry.source }
+    return { ok: true, snapshot: retry.snapshot }
   }
   if (retry.status === 'invalid-rows') {
     return { ok: false, reason: 'invalid_rows' }
@@ -183,7 +158,7 @@ export async function readSessionCookieSnapshotOutcome(
   )
   return {
     ok: true,
-    snapshot: { cookies: [], alternates: blobs }
+    snapshot: { cookies: [], alternates: blobs.slice(0, MAX_ALTERNATE_SNAPSHOTS) }
   }
 }
 
@@ -227,61 +202,41 @@ export function canSealSessionCookies(): boolean {
   return hasSecretStore() && getSecretStore().isEncryptionAvailable()
 }
 
-function sealCookies(cookies: readonly CdpCookie[]): string | null {
-  try {
-    if (canSealSessionCookies()) {
-      return getSecretStore().encryptString(JSON.stringify(cookies)).toString('base64')
-    }
-  } catch {
-    // Keychain access can fail between the availability check and encryption.
-  }
-  return null
-}
-
-/** An empty set removes the file unless alternate keychain blobs remain. */
+/** An empty set removes the file unless alternate keychain blobs remain; unusable rows fail before touching disk. */
 export async function writeSessionCookieSnapshot(
   filePath: string,
   cookies: readonly CdpCookie[],
-  alternates: readonly SnapshotSlot[] = [],
-  previous?: OpenSnapshotSlot | null
-): Promise<{ source: OpenSnapshotSlot | null; complete: boolean }> {
-  if (!cookies.every(isValidCdpCookie)) {
-    throw new Error('browser_session_cookies_invalid')
-  }
-  let source: OpenSnapshotSlot | null = null
-  let complete = true
-  if (cookies.length) {
-    const sealed = sealCookies(cookies)
-    if (sealed) {
-      source = { sealed, rows: cookies }
-    } else {
-      if (previous === undefined) {
-        throw new Error('browser_session_cookies_unsealable')
-      }
-      source = previous && pruneSnapshotSlot(previous, cookies)
-      const retained = source?.rows.filter(Boolean).length ?? 0
-      complete = retained === cookies.length
+  alternates: readonly string[] = []
+): Promise<void> {
+  const keptAlternates = uniqueNonEmptyBlobs(alternates).slice(0, MAX_ALTERNATE_SNAPSHOTS)
+  let persisted: PersistedSnapshot
+  if (cookies.length === 0) {
+    if (keptAlternates.length === 0) {
+      await removeSessionCookieSnapshot(filePath)
+      return
     }
-  }
-  const slots = uniqueNonEmptyBlobs(alternates).slice(
-    0,
-    source ? MAX_ALTERNATE_SNAPSHOTS : MAX_ALTERNATE_SNAPSHOTS + 1
-  )
-  if (source) {
-    slots.unshift(persistedSlot(source))
-  }
-  if (!slots.length) {
-    await removeSessionCookieSnapshot(filePath)
-  } else {
-    const [primary, ...rest] = slots
-    const persisted: PersistedSnapshot = {
+    const [primary, ...rest] = keptAlternates
+    persisted = {
       format: SNAPSHOT_FORMAT,
       cookies: primary,
       ...(rest.length > 0 ? { alternates: rest } : {})
     }
-    writeSecureFile(filePath, JSON.stringify(persisted), { durable: 'compatible' })
+  } else {
+    if (!cookies.every(isValidCdpCookie)) {
+      throw new Error('browser_session_cookies_invalid')
+    }
+    // Session cookies never sit on disk in the clear. Why fail rather than remove the file: it may
+    // hold other sites' sign-ins, which an unrelated write must not drop.
+    if (!canSealSessionCookies()) {
+      throw new Error('browser_session_cookies_unsealable')
+    }
+    persisted = {
+      format: SNAPSHOT_FORMAT,
+      cookies: getSecretStore().encryptString(JSON.stringify(cookies)).toString('base64'),
+      ...(keptAlternates.length > 0 ? { alternates: keptAlternates } : {})
+    }
   }
-  return { source, complete }
+  writeSecureFile(filePath, JSON.stringify(persisted))
 }
 
 export async function removeSessionCookieSnapshot(filePath: string): Promise<void> {

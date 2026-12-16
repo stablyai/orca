@@ -1,9 +1,4 @@
-import {
-  isCookiePartitionClearing,
-  readCookieImportPartitionGeneration
-} from '../refresh/browser-cookie-import-record'
 import { session } from 'electron'
-import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   flushBrowserSessionCookiesOnQuit,
@@ -24,32 +19,17 @@ const EXIT_FLUSH_DEADLINE_MS = 5_000
  * Saves a jar right after an import wrote to it, reading all of it: quit keeps only scopes already
  * saved, so imported cookies would otherwise be lost to a quit before the next 30 s save.
  */
-export async function saveSessionCookiesAfterImport(
-  partition: string
-): Promise<BrowserCookieImportFailure | null> {
-  try {
-    await saveSessionCookiesDurablyOrThrow(partition)
-    return null
-  } catch (error) {
-    if (isBrowserCookieShuttingDown()) {
-      return { ok: false, reason: 'Import was canceled.' }
+export async function saveSessionCookiesAfterImport(partition: string): Promise<void> {
+  await saveSessionCookiesDurablyOrThrow(partition).catch((error: unknown) => {
+    if (!isBrowserCookieShuttingDown()) {
+      console.warn('[browser-session-cookies] Save failed:', error)
     }
-    console.warn('[browser-session-cookies] Save failed:', error)
-    const keychainUnavailable =
-      error instanceof Error && error.message === 'browser_session_cookie_seal_unavailable'
-    return {
-      ok: false,
-      reason: keychainUnavailable
-        ? 'Cookies were imported, but the system keychain was unavailable. Session cookies may be lost on restart.'
-        : 'Cookies were imported, but Orca could not save the session cookies to disk. They may be lost on restart.'
-    }
-  }
+  })
 }
 
-export type SessionCookieRestoreOutcome = 'complete' | 'unread' | 'aborted' | 'incomplete'
+type SessionCookieRestoreOutcome = 'complete' | 'unread' | 'aborted' | 'incomplete'
 
-export type SessionCookieRestoreDetail = {
-  recoveryId?: string
+type SessionCookieRestoreDetail = {
   outcome: SessionCookieRestoreOutcome
   unreadReason: SessionCookieSnapshotUnreadReason | null
 }
@@ -66,32 +46,13 @@ export function readSessionCookieRestoreDetail(partition: string): SessionCookie
   if (tracker.restoreAborted) {
     return { outcome: 'aborted', unreadReason: null }
   }
-  const failure = tracker.recovery
-  const current =
-    failure &&
-    !tracker.reading &&
-    !isCookiePartitionClearing(partition) &&
-    readCookieImportPartitionGeneration(partition) === failure.generation
   if (tracker.savedFile === 'unread') {
-    const recoveryId =
-      current && failure.outcome === 'invalid_rows' && tracker.unreadReason === 'invalid_rows'
-        ? failure.id
-        : undefined
-    return { outcome: 'unread', unreadReason: tracker.unreadReason, recoveryId }
+    return { outcome: 'unread', unreadReason: tracker.unreadReason }
   }
   if (tracker.unrestored.size > 0) {
-    const recoveryId =
-      current && failure.outcome === 'incomplete' && tracker.savedFile === 'same'
-        ? failure.id
-        : undefined
-    return { outcome: 'incomplete', unreadReason: null, recoveryId }
+    return { outcome: 'incomplete', unreadReason: null }
   }
   return { outcome: 'complete', unreadReason: null }
-}
-
-/** Inspects a partition's settled launch restore outcome without throwing on unread snapshots. */
-export function readSessionCookieRestoreOutcome(partition: string): SessionCookieRestoreOutcome {
-  return readSessionCookieRestoreDetail(partition).outcome
 }
 
 /** Throws unless the partition's session-cookie tracker is admitted and its launch restore succeeded. */

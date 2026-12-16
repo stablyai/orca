@@ -23,10 +23,6 @@ import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-
 import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import { isLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
 import { isBrowserRoutePartitionRetiring } from '../../browser/routing/partitions/browser-route-partition-retirement-gate'
-import {
-  isBrowserRoutePartitionCookiesReady,
-  whenBrowserRoutePartitionCookiesReady
-} from '../../browser/cookies/session-restore/browser-session-cookie-route-restore'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   freeBrowserClientPageGuest,
@@ -110,13 +106,16 @@ export function registerBrowserGuestDiscardHandlers(): void {
         args.partition,
         url
       )
-      const retryWait = args.retry === true
-      // Restore deferred profile/route policies, proxy, and saved cookies (bounded 3 s) before starting
-      // extensions (bounded 5 s) so extensions never see an empty jar and total stays under 11 s.
+      // Wait once for the deferred session before starting extensions within the registration deadline.
+      if (
+        !isRoute &&
+        (args.waited !== true || browserSessionRegistry.needsSessionInitialization(args.partition))
+      ) {
+        await browserSessionRegistry.ensureSessionInitialized(args.partition, {
+          retryWait: args.waited !== true && args.retry === true
+        })
+      }
       if (args.waited !== true) {
-        await (isRoute
-          ? whenBrowserRoutePartitionCookiesReady(args.partition, { retryWait })
-          : browserSessionRegistry.ensureSessionInitialized?.(args.partition, { retryWait }))
         const { whenBrowserPartitionReadyForPage } =
           await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
         // Do not start extensions if the page was already closed while session init waited.
@@ -124,10 +123,6 @@ export function registerBrowserGuestDiscardHandlers(): void {
           return marker
         }
         await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
-      } else if (isRoute && !isBrowserRoutePartitionCookiesReady(args.partition)) {
-        await whenBrowserRoutePartitionCookiesReady(args.partition)
-      } else if (!isRoute && browserSessionRegistry.needsSessionInitialization?.(args.partition)) {
-        await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
       }
       return marker
     }

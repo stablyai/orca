@@ -1,5 +1,4 @@
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { CopyBrowserServerDownload } from '../../../shared/browser/downloads/browser-server-download-copy'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
@@ -207,7 +206,7 @@ export type BrowserApi = {
   /** Escape pressed in a focused page; the page also receives it unless a grab pick is running. */
   onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
   sessionListProfiles: () => Promise<BrowserSessionProfile[]>
-  onSessionProfilesChanged: (callback: (hostId?: ExecutionHostId) => void) => () => void
+  onSessionProfilesChanged: (callback: () => void) => () => void
   /** Resolves once the SSH workspace's partition is bound and proxy-verified; the webview must wait for it. */
   prepareSshWorkspacePartition: (args: {
     targetId: string
@@ -231,7 +230,6 @@ export type BrowserApi = {
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string
-    pairingRevision: number
   }) => Promise<DetectedBrowserInfo[] | null>
   sessionImportFromBrowser: (
     args: BrowserProfileCookieImportArgs & {
@@ -255,10 +253,10 @@ export type BrowserApi = {
       sites?: string[]
     }
   ) => Promise<BrowserCookieImportResult | null>
-  /** Desktop jar badges by profile ID, or null when the paired server hosts the jar. */
+  /** Import sources of a paired server's or SSH host's jars on this desktop, keyed by browser profile ID. */
   sessionClientRouteImportSources: (
     args: { environmentId: string } | { sshTargetId: string }
-  ) => Promise<Record<string, BrowserSessionProfileSource> | null>
+  ) => Promise<Record<string, BrowserSessionProfileSource>>
   /** Site permissions are local to this computer and browser profile. */
   sitePermissionsList: (args: { profileId: string }) => Promise<BrowserSitePermissionEntry[]>
   /** Null forgets the answer so the site is asked again. */

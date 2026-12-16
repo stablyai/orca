@@ -14,12 +14,6 @@ import {
   type BrowserRoutePartitionBinding
 } from './browser-route-partition-binding-file'
 
-let revision = 0
-
-export function browserRouteBindingRevision(): number {
-  return revision
-}
-
 const DEFAULT_MAX_BINDINGS = 512
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024
 const TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -30,7 +24,6 @@ type BindingState = {
 }
 
 export class BrowserRoutePartitionBindingStore {
-  private batch: BindingState | null = null
   private readonly maxBindings: number
   private readonly maxFileBytes: number
   private readonly isPartitionRetained: (partition: string) => boolean
@@ -48,22 +41,6 @@ export class BrowserRoutePartitionBindingStore {
     this.maxBindings = options.maxBindings ?? DEFAULT_MAX_BINDINGS
     this.maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES
     this.isPartitionRetained = options.isPartitionRetained ?? (() => true)
-  }
-
-  /** A synchronous batch either publishes all its bindings together or leaves the store untouched. */
-  updateBatch(update: () => void): void {
-    const initial = this.load()
-    this.batch = initial
-    try {
-      update()
-      const next = this.batch
-      this.batch = null
-      if (next !== initial) {
-        this.persist(next)
-      }
-    } finally {
-      this.batch = null
-    }
   }
 
   get(partition: string): string | null {
@@ -218,23 +195,13 @@ export class BrowserRoutePartitionBindingStore {
   }
 
   private persist(state: BindingState): void {
-    if (this.batch) {
-      this.batch = state
-      return
-    }
-    const contents = `${JSON.stringify({ version: BINDING_STORE_VERSION, bindings: state.bindings })}\n`
-    if (Buffer.byteLength(contents) > this.maxFileBytes) {
-      throw new Error('browser_route_partition_binding_capacity')
-    }
-    revision += 1
     mkdirSync(dirname(this.options.filePath), { recursive: true })
-    this.writeDurably(contents)
+    this.writeDurably(
+      `${JSON.stringify({ version: BINDING_STORE_VERSION, bindings: state.bindings })}\n`
+    )
   }
 
   private load(): BindingState {
-    if (this.batch) {
-      return this.batch
-    }
     if (!existsSync(this.options.filePath)) {
       return { bindings: {} }
     }

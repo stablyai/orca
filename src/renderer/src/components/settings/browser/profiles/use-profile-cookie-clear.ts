@@ -1,9 +1,6 @@
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
-import { relayedCookieClearWarning } from '@/lib/browser/cookies/relayed-cookie-clear-warning'
-import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   parseExecutionHostId,
@@ -27,8 +24,7 @@ export type ProfileCookieClearHost = {
 export function useProfileCookieClear(
   host: ProfileCookieClearHost,
   profileId: string,
-  profileLabel: string,
-  recovery?: { recoveryId: string; sshTargetId?: string }
+  profileLabel: string
 ) {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -52,7 +48,6 @@ export function useProfileCookieClear(
   // An older server clears only Default's cookies.
   const available = host.kind !== 'runtime' || profileId === 'default' || clearsAnyProfile
   const values = { profile: profileLabel, host: host.label }
-  const relayWarning = relayedCookieClearWarning(environmentId, t)
   const rowText =
     host.kind === 'runtime'
       ? t(
@@ -79,17 +74,13 @@ export function useProfileCookieClear(
     const token = lifetime.current
     // The dialog names this host and profile; a later host switch must not redirect the clear.
     const target = { hostId: host.id, profileId, serverClearsAnyProfile: clearsAnyProfile }
-    const pairingRevision = environmentId
-      ? getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId))
-      : undefined
+    const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
     running.current = true
     setBusy(true)
     await confirmAndClearProfileCookies({
       target,
-      recovery,
       kind: host.kind,
       environmentId,
-      relayWarning,
       pairingRevision,
       values,
       t,
@@ -100,25 +91,22 @@ export function useProfileCookieClear(
       setBusy(false)
     }
   }
-  return { available, busy, rowText: relayWarning ?? rowText, onClick }
+  return { available, busy, rowText, onClick }
 }
 
+/** The person confirms the named host and profile, then every store of it is cleared. */
 async function confirmAndClearProfileCookies({
   target,
-  recovery,
   kind,
   environmentId,
-  relayWarning,
   pairingRevision,
   values,
   t,
   confirm
 }: {
-  recovery?: { recoveryId: string; sshTargetId?: string }
   target: { hostId: ExecutionHostId; profileId: string; serverClearsAnyProfile: boolean }
   kind: ProfileCookieClearHost['kind']
   environmentId: string | null
-  relayWarning: string | null
   pairingRevision: number | undefined
   values: { profile: string; host: string }
   t: Translate
@@ -138,8 +126,7 @@ async function confirmAndClearProfileCookies({
           values
         ),
     description:
-      relayWarning ??
-      (kind === 'runtime'
+      kind === 'runtime'
         ? t(
             'browser.profileCookieClear.confirmDescriptionServer',
             'This signs you out of every site in this profile, both in pages on this computer and in streamed pages. Other profiles and hosts keep their cookies.'
@@ -147,7 +134,7 @@ async function confirmAndClearProfileCookies({
         : t(
             'browser.profileCookieClear.confirmDescription',
             'This signs you out of every site in this profile. Other profiles and hosts keep their cookies.'
-          )),
+          ),
     confirmLabel: t('browser.profileCookieClear.clear', 'Clear'),
     cancelLabel: t('browser.profileCookieClear.cancel', 'Cancel'),
     confirmVariant: 'destructive'
@@ -157,54 +144,37 @@ async function confirmAndClearProfileCookies({
   }
   // Re-paired while the dialog was open: the confirmed server is gone, so nothing is cleared.
   const repaired =
-    environmentId !== null &&
-    getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !== pairingRevision
-  const outcome = recovery
-    ? await window.api.browser
-        .sessionRecoverRouteCookies?.({ ...recovery, profileId: target.profileId })
-        .catch(() => false)
-    : !repaired &&
-      (await appStoreActions.clearBrowserProfileCookies({ ...target, pairingRevision }))
-  if (recovery) {
-    await appStoreActions.fetchBrowserSessionProfiles(target.hostId).catch(() => {})
-    notifyCookieRefreshSourcesChanged()
-  }
-  const serverMessage = (cleared: boolean) =>
-    cleared
-      ? t(
-          'browser.profileCookieClear.cleared',
-          'Cleared cookies in {{profile}} on {{host}}.',
-          values
-        )
-      : t(
-          'browser.profileCookieClear.failed',
-          "Couldn't clear cookies in {{profile}} on {{host}}. Try again.",
-          values
-        )
-  const desktopMessage = (cleared: boolean) =>
-    cleared
-      ? t(
-          'browser.profileCookieClear.clearedLocal',
-          'Cleared cookies in {{profile}} on this computer.',
-          values
-        )
-      : t(
-          'browser.profileCookieClear.failedLocal',
-          "Couldn't clear cookies in {{profile}} on this computer. Try again.",
-          values
-        )
-  if (outcome === 'server-only' && relayWarning) {
-    toast.warning(serverMessage(true), { description: relayWarning })
-  } else if (outcome === 'server-only') {
-    toast.error(desktopMessage(false), { description: serverMessage(true) })
-  } else if (outcome === 'desktop-only') {
-    toast.error(serverMessage(false), { description: desktopMessage(true) })
+    environmentId !== null && getRuntimeEnvironmentRevision(environmentId) !== pairingRevision
+  const ok =
+    !repaired &&
+    (await useAppStore.getState().clearBrowserProfileCookies({ ...target, pairingRevision }))
+  if (ok) {
+    toast.success(
+      local
+        ? t(
+            'browser.profileCookieClear.clearedLocal',
+            'Cleared cookies in {{profile}} on this computer.',
+            values
+          )
+        : t(
+            'browser.profileCookieClear.cleared',
+            'Cleared cookies in {{profile}} on {{host}}.',
+            values
+          )
+    )
   } else {
-    const message = local ? desktopMessage : serverMessage
-    if (outcome) {
-      toast.success(message(true))
-    } else {
-      toast.error(message(false))
-    }
+    toast.error(
+      local
+        ? t(
+            'browser.profileCookieClear.failedLocal',
+            "Couldn't clear cookies in {{profile}} on this computer. Try again.",
+            values
+          )
+        : t(
+            'browser.profileCookieClear.failed',
+            "Couldn't clear cookies in {{profile}} on {{host}}. Try again.",
+            values
+          )
+    )
   }
 }

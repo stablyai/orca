@@ -1,5 +1,4 @@
-import { pairedBrowserRouteIdentity } from './paired-runtime-browser-route-identity'
-import { reportClientRouteCookieFailure } from '../../cookies/client-route/browser-client-route-cookie-recovery'
+import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
@@ -7,12 +6,29 @@ import { publishClientHostLost } from './paired-runtime-browser-client-host-loss
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app } from 'electron'
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { pairedBrowserClientHostCapabilities } from './paired-runtime-browser-client-host-capabilities'
+import {
+  BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
+} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
+import {
+  BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+  BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
+  type BrowserClientHostLeaseAuthority
+} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getPreferredPairedRuntimeConnection,
+  type KnownRuntimeEnvironment
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
+import {
+  browserAuthorityExecutionHostStorageIdentity,
+  legacyBrowserNativeExecutionHostStorageIdentity
+} from '../../routing/identity/browser-execution-host-storage-identity'
 import { getBrowserClientHostId } from './browser-client-host-id'
+import { deriveBrowserRoutePartitionStorageScope } from '../../routing/partitions/browser-route-identity'
 import { BrowserClientDownloadRelay } from '../file-transfers/browser-client-download-relay'
 import { BrowserClientFileChannelTransport } from '../file-transfers/browser-client-file-channel-transport'
 import { registerBrowserClientHostEnvironmentRoutes } from './browser-client-host-environment-routes'
@@ -36,6 +52,7 @@ import {
   type PairedRuntimeBrowserClientHostStart
 } from './paired-runtime-browser-client-host-registry'
 import { PairedRuntimeBrowserNetworkRoute } from '../../network/execution-routes/paired-runtime-browser-network-route'
+import { derivePairedRuntimeBrowserAuthorityIdentity } from '../leases/paired-runtime-browser-authority-identity'
 import type { BrowserClientPageAuthorityIdentity } from '../../client-pages/execution/browser-client-page-command-executor-dependencies'
 import {
   browserRouteSessionRegistry,
@@ -43,10 +60,13 @@ import {
 } from '../../routing/sessions/browser-route-session-runtime'
 import {
   clientHostRouteIdentities,
-  forgetClientHostRouteIdentity,
-  setClientHostRouteIdentity,
+  configurePairedRuntimeBrowserClientHostsForOrcaProfile,
   getActivePairedRuntimeBrowserOrcaProfileId,
-  registerPairedRuntimeBrowserClientHostPageQuery
+  getPairedRuntimeBrowserClientRouteIdentity,
+  pairedRuntimeBrowserClientHostId,
+  pairedRuntimeBrowserClientHostsPage,
+  registerPairedRuntimeBrowserClientHostPageQuery,
+  type ClientHostRouteIdentity
 } from './paired-runtime-browser-client-host-state'
 
 export {
@@ -55,7 +75,7 @@ export {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage,
   type ClientHostRouteIdentity
-} from './paired-runtime-browser-client-host-state'
+}
 
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
@@ -105,7 +125,6 @@ const browserClientHosts =
             storageScope: next.storageScope,
             retainNetworkRoute,
             selectRenderer: selectBrowserClientPageRenderer,
-            onCookieRestoreFailure: (failure) => reportClientRouteCookieFailure(next, failure),
             routeSessions: browserRouteSessionRegistry,
             routeWebContents: browserRouteWebContentsRegistry,
             guestBinding: createBrowserClientPageGuestBinding(browserManager),
@@ -132,7 +151,16 @@ const browserClientHosts =
             connection: next.connection,
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
-            hostCapabilities: [...pairedBrowserClientHostCapabilities],
+            hostCapabilities: [
+              'webview',
+              BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+              BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
+              BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
+              BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
+              BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+              BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY,
+              BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+            ],
             handler,
             acquireInitialization: (event) => executor?.acquireInitialization(event),
             getPageInventory,
@@ -165,8 +193,29 @@ export async function startPairedRuntimeBrowserClientHost(options: {
   if (!orcaProfileId) {
     throw new Error('paired_runtime_browser_client_host_profile_unavailable')
   }
-  const { pairingRevision, connection, routeIdentity, authorityIdentity } =
-    pairedBrowserRouteIdentity(orcaProfileId, options.environment, options.authorityRuntimeId)
+  const pairingRevision = options.environment.pairingRevision ?? options.environment.createdAt
+  const connection = getPreferredPairedRuntimeConnection(options.environment)
+  const storageScope = deriveBrowserRoutePartitionStorageScope({
+    orcaProfileId,
+    environmentId: options.environment.id
+  })
+  const authorityIdentity = derivePairedRuntimeBrowserAuthorityIdentity({
+    orcaProfileId,
+    environment: options.environment,
+    pairingRevision,
+    authorityRuntimeId: options.authorityRuntimeId,
+    connection
+  })
+  const routeIdentity: ClientHostRouteIdentity = {
+    orcaProfileId,
+    storageScope,
+    ...authorityIdentity,
+    // Settings-level cookie imports target the server itself.
+    executionHostIdentity: browserAuthorityExecutionHostStorageIdentity(storageScope),
+    legacyExecutionHostIdentity: legacyBrowserNativeExecutionHostStorageIdentity(
+      options.authorityRuntimeId
+    )
+  }
   const authority = await browserClientHosts.start({
     environmentId: options.environment.id,
     pairingRevision,
@@ -179,7 +228,9 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     viewer: sharedHostKey(options.environment.id) ? 'teammate' : 'own-computer',
     ...authorityIdentity
   })
-  if (setClientHostRouteIdentity(options.environment.id, routeIdentity)) {
+  const previous = clientHostRouteIdentities.get(options.environment.id)
+  clientHostRouteIdentities.set(options.environment.id, routeIdentity)
+  if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
     notifyRouteProfilesChanged()
   }
   return authority
@@ -189,7 +240,7 @@ export function closePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (forgetClientHostRouteIdentity(environmentId)) {
+  if (clientHostRouteIdentities.delete(environmentId)) {
     notifyRouteProfilesChanged()
   }
   return browserClientHosts.closeEnvironment(environmentId, error)
@@ -200,7 +251,7 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (forgetClientHostRouteIdentity(environmentId)) {
+  if (clientHostRouteIdentities.delete(environmentId)) {
     notifyRouteProfilesChanged()
   }
   return browserClientHosts.retireEnvironment(environmentId, error)
@@ -208,9 +259,7 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
 
 export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
   if (clientHostRouteIdentities.size > 0) {
-    for (const environmentId of clientHostRouteIdentities.keys()) {
-      forgetClientHostRouteIdentity(environmentId)
-    }
+    clientHostRouteIdentities.clear()
     notifyRouteProfilesChanged()
   }
   return browserClientHosts.close()

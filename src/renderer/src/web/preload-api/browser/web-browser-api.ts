@@ -126,7 +126,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionDetectBrowsers: () => Promise.resolve([]),
     sessionDetectBrowsersForClientHost: () => Promise.resolve(null),
     sessionImportFromBrowserForClientHost: () => Promise.resolve(null),
-    sessionClientRouteImportSources: () => Promise.resolve(null),
+    sessionClientRouteImportSources: () => Promise.resolve({}),
     sessionImportFromBrowser: () =>
       Promise.resolve({
         ok: false,
@@ -169,7 +169,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionGoogleCookieClearTarget: () => Promise.resolve(null),
     sessionClearGoogleCookies: () => Promise.resolve('unverified' as const),
     sessionClearCookies: () => Promise.resolve(false),
-    sessionClearCookiesForClientHost: () => Promise.resolve('not-applicable' as const),
+    sessionClearCookiesForClientHost: () => Promise.resolve(null),
     sessionClearCookiesForSshHost: () => Promise.resolve(false),
     sitePermissionsList: () => Promise.resolve([]),
     sitePermissionsSet: () => Promise.resolve([]),

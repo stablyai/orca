@@ -87,7 +87,7 @@ async function mergeFolder(from: string, to: string, signal: AbortSignal): Promi
   }
 }
 
-export type LegacyNativeChatVisualsMigrationHandle = {
+type LegacyNativeChatVisualsMigrationHandle = {
   token: symbol
   promise: Promise<void>
   wasAborted: () => boolean
@@ -97,7 +97,7 @@ export type LegacyNativeChatVisualsMigrationHandle = {
  * Joins or starts the tracked legacy visuals migration for `stateDirectory` under a per-attempt
  * consumer token. Aborting a failed attempt cancels the migration only when no surviving consumer remains.
  */
-export function acquireLegacyNativeChatVisualsMigration(
+function acquireLegacyNativeChatVisualsMigration(
   stateDirectory: string,
   logger: StructuredAgentSessionLogger
 ): LegacyNativeChatVisualsMigrationHandle {
@@ -149,7 +149,7 @@ export function acquireLegacyNativeChatVisualsMigration(
 }
 
 /** Releases one consumer; aborts and drains only when the last consumer exits. */
-export async function releaseLegacyNativeChatVisualsMigration(
+async function releaseLegacyNativeChatVisualsMigration(
   stateDirectory: string,
   token: symbol
 ): Promise<void> {

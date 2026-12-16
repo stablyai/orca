@@ -3,7 +3,6 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import {
-  boundRoutePartition,
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from '../../browser/cookies/client-route/browser-client-route-cookie-import'
@@ -11,14 +10,11 @@ import {
   clientRouteCookieImportSources,
   sshCookieImportRoute
 } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
-import { boundLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partition-bindings'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 type ClientHostCookieImportTargetArgs = {
-  pairingRevision: number | null
   environmentId: string
   profileId: string
   /** The server's metadata for profileId; checked in main like page creation checks it. */
@@ -30,7 +26,6 @@ type ClientHostCookieImportTargetArgs = {
 function clientHostCookieImportTarget(args: ClientHostCookieImportTargetArgs) {
   return {
     environmentId: args.environmentId,
-    pairingRevision: args.pairingRevision,
     browserProfileId: args.profileId,
     ...(args.profile ? { profile: args.profile } : {}),
     ...(typeof args.browserPageId === 'string' && args.browserPageId.length > 0
@@ -94,30 +89,18 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
     }
   )
 
-  // An empty desktop jar has no badge. Only null delegates to the server's jar.
+  // Overlay desktop imports unavailable to the server's profile records, or to an SSH host's.
   ipc.handle(
     'browser:session:clientRouteImportSources',
-    async (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
+    (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return {}
       }
       if (typeof args?.environmentId === 'string') {
-        const environmentId = args.environmentId
-        const identity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
-        if (!identity) {
-          return null
-        }
-        const sources = await clientRouteCookieImportSources(environmentId, (profileId, bindings) =>
-          boundRoutePartition(identity, profileId, bindings)
-        )
-        const current = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
-        return current === identity ? sources : current ? {} : null
+        return clientRouteCookieImportSources(args.environmentId)
       }
-      const targetId = args?.sshTargetId
-      return typeof targetId === 'string'
-        ? clientRouteCookieImportSources(sshCookieImportRoute(targetId), (profileId, bindings) =>
-            boundLocalSshBrowserPartition(targetId, profileId, bindings)
-          )
+      return typeof args?.sshTargetId === 'string'
+        ? clientRouteCookieImportSources(sshCookieImportRoute(args.sshTargetId))
         : {}
     }
   )

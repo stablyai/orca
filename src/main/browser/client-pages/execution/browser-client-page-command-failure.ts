@@ -1,4 +1,3 @@
-import { cookieRestoreFailureCode } from '../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import {
   truncateBrowserClientAutomationErrorMessage,
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
@@ -31,7 +30,7 @@ function browserClientPageCommandFailureCode(error: unknown, signal: AbortSignal
   // The host's own refusal, e.g. an upload path it cannot read, goes back as the host sent it.
   return error instanceof RemoteRuntimeClientError
     ? error.code
-    : (cookieRestoreFailureCode(error) ?? 'browser_client_page_command_failed')
+    : 'browser_client_page_command_failed'
 }
 
 export function browserClientPageCommandFailure(

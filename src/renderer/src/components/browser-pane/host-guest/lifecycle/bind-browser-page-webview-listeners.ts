@@ -240,9 +240,9 @@ export function bindBrowserPageWebviewListeners({
     guestRecovery.failAttach
   )
   const retry = needsInitialNavigation && consumeBrowserPageExplicitAttachRetry(browserTabId)
-  const failed = failedBrowserPageAttachments.get(browserTabId)
-  if (failed && !retry && failed.partition === args.webviewPartition) {
-    guestRecovery.failAttach(failed.cause)
+  const failedPartition = failedBrowserPageAttachments.get(browserTabId)
+  if (!retry && failedPartition === args.webviewPartition) {
+    guestRecovery.failAttach()
   } else if (needsInitialNavigation) {
     failedBrowserPageAttachments.delete(browserTabId)
     publishNativeChatVisualGuestTheme()

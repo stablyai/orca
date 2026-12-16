@@ -1,5 +1,4 @@
-import { isIP } from 'node:net'
-import { hasUnnameableCookiePartition, type CdpCookie } from './browser-cdp-cookie'
+import type { CdpCookie } from './browser-cdp-cookie'
 import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import {
   normalizeCookiePartitionSite,
@@ -66,7 +65,11 @@ export function cdpCookieCoordinate(
   cookie: CdpCookie,
   caches: CoordinateKeyCaches
 ): CookieCoordinate | null {
-  if (hasUnnameableCookiePartition(cookie)) {
+  // CDP marks un-nameable partitions with partitionKeyOpaque (true for opaque, false without partitionKey for nonce).
+  if (
+    cookie.partitionKeyOpaque === true ||
+    (cookie.partitionKeyOpaque !== undefined && !cookie.partitionKey)
+  ) {
     return null
   }
   let partitionKey: CookieClearIdentity['partitionKey']
@@ -102,40 +105,6 @@ export function coordinateKey(coordinate: CookieCoordinate | null): string | nul
   return `${name}\0${domain}\0${path}\0${hostOnly ? '1' : '0'}\0${partition}`
 }
 
-export function cookieValuesByKey(
-  cookies: readonly CdpCookie[],
-  caches: CoordinateKeyCaches,
-  name?: string
-): Map<string, string> {
-  const values = new Map<string, string>()
-  for (const cookie of cookies) {
-    if (name !== undefined && cookie.name !== name) {
-      continue
-    }
-    const key = coordinateKey(cdpCookieCoordinate(cookie, caches))
-    if (key) {
-      values.set(key, cookie.value)
-    }
-  }
-  return values
-}
-
-// Chromium canonicalizes a cookie path as a URL path, including encoded dot segments.
-export function importDestinationKey(slot: CookieCoordinate | null): string | null {
-  if (!slot) {
-    return null
-  }
-  const hostOnly = slot.hostOnly || !slot.domain.includes('.') || isIP(slot.domain) !== 0
-  let path = '/'
-  if (slot.path !== '/' && slot.path.startsWith('/')) {
-    const url = new URL('https://example.com/')
-    // The pathname setter strips tabs and leaves pipes literal, unlike Chromium's cookie store.
-    url.pathname = slot.path.replace(/[\t\r\n|]/g, encodeURIComponent)
-    path = url.pathname
-  }
-  return coordinateKey({ ...slot, hostOnly, path })
-}
-
 export function protectedSlotCoordinateKey(
   slot: ProtectedCookieSlot,
   caches: CoordinateKeyCaches
@@ -144,7 +113,7 @@ export function protectedSlotCoordinateKey(
     return null
   }
   const isHostPrefixed = slot.name.startsWith(HOST_COOKIE_PREFIX)
-  return importDestinationKey(
+  return coordinateKey(
     identityCoordinate(
       {
         name: slot.name,

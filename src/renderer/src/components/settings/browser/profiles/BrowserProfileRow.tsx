@@ -122,7 +122,7 @@ export function BrowserProfileRow({
             </span>
             {isActive ? (
               <span className="shrink-0 rounded border border-border/50 px-1.5 text-3xs font-medium leading-4 text-foreground/80">
-                {t('browser.profileCookieClear.selected', 'Selected')}
+                {t('auto.components.settings.BrowserProfileRow.c29648fe5b', 'Active')}
               </span>
             ) : null}
           </div>
@@ -138,7 +138,7 @@ export function BrowserProfileRow({
               variant="ghost-muted"
               size="xs"
               disabled={isImporting || isRefreshing || clearingCookies}
-              onClick={handleRefresh}
+              onClick={() => handleRefresh(false)}
             >
               {isRefreshing ? (
                 <Loader2 className="size-3 animate-spin" />

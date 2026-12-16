@@ -51,6 +51,9 @@ vi.mock('../runtime/agent-session/model-catalog/structured-agent-model-catalog-w
   },
   stopStructuredAgentModelCatalogOwner: async () => {}
 }))
+vi.mock('../native-chat/conversation-files/native-chat-scratch-folder-migration', () => ({
+  migrateLegacyNativeChatVisualsFolders: async () => {}
+}))
 vi.mock('../runtime/agent-session/installation/structured-agent-session-host-assembly', () => ({
   installOnJournal: vi.fn(async () => ({ host: { installed: true } }))
 }))

@@ -1,26 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   deriveBrowserRoutePartition,
   deriveBrowserRoutePartitionStorageScope
 } from './browser-route-identity'
-import {
-  isBrowserRoutePartitionRetainedByAnyOwner,
-  registerBrowserRoutePartitionRetentionProbe,
-  retainCookieCopyPartition
-} from './browser-route-partition-retention'
-import {
-  waitForBrowserRoutePartitionRetirement,
-  releaseWipedRoutePartition
-} from './browser-route-partition-retirement-gate'
-import { configureBrowserRoutePartitionBindingsForOrcaProfile } from './browser-route-partition-binding-runtime'
-import {
-  completeRoutePartitionCleanup,
-  pendingRoutePartitionCleanup
-} from './browser-route-partition-blocked-cleanup'
-import { retireBrowserRoutePartitions } from './browser-route-partition-storage-runtime'
 import { BrowserRoutePartitionBindingStore } from './browser-route-partition-binding-store'
 import {
   releaseBrowserRoutePartitionStorage,
@@ -28,9 +13,6 @@ import {
 } from './browser-route-partition-storage-lifecycle'
 import { BrowserRouteSessionRegistry } from '../sessions/browser-route-session-registry'
 import type { BrowserRouteElectronSession } from '../sessions/browser-route-session-policy'
-
-vi.mock('electron', () => ({}))
-vi.mock('../../sessions/profiles/browser-session-registry', () => ({ browserSessionRegistry: {} }))
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void
@@ -97,51 +79,6 @@ describe('route partition storage retirement ownership', () => {
     storageData.set(derived.partition, new Set(['old-session']))
     return derived.partition
   }
-
-  it('holds a retired jar until its last page and copy release it', async () => {
-    const partition = seedIdleBinding()
-    const unregister = registerBrowserRoutePartitionRetentionProbe((p) =>
-      registry.isPartitionRetained(p)
-    )
-    const handle = await registry.preparePage({
-      identity: IDENTITY,
-      storageScope: STORAGE_SCOPE,
-      proxyEndpoint: PROXY,
-      browserPageId: 'page-1',
-      pageHostGeneration: 1,
-      rendererWebContentsId: 10
-    })
-    const releaseCopy = retainCookieCopyPartition(partition)
-    configureBrowserRoutePartitionBindingsForOrcaProfile({
-      orcaProfileId: IDENTITY.orcaProfileId,
-      profileDirectory: dir
-    })
-    try {
-      const retired = await retireBrowserRoutePartitions([partition], 'ssh profile removal', {
-        bindings: bindingStore,
-        partitionDataRoot: join(dir, 'partitions'),
-        isPartitionLive: isBrowserRoutePartitionRetainedByAnyOwner,
-        clearPartitionStorage: async (p) => {
-          storageData.delete(p)
-        },
-        removePartitionDirectory: async () => {},
-        completePartitionCleanup: completeRoutePartitionCleanup
-      })
-      expect(retired.livePartitions).toEqual([partition])
-      expect(await pendingRoutePartitionCleanup()).toEqual([partition])
-      handle.release()
-      expect(storageData.has(partition)).toBe(true)
-      releaseCopy()
-      await waitForBrowserRoutePartitionRetirement(partition)
-      expect(await pendingRoutePartitionCleanup()).toEqual([])
-      expect(bindingStore.get(partition)).toBeNull()
-      expect(storageData.has(partition)).toBe(false)
-    } finally {
-      unregister()
-      releaseWipedRoutePartition(partition)
-      releaseCopy()
-    }
-  })
 
   it('an old retirement held mid-cleanup does not wipe a successor prepared on the same partition', async () => {
     const partition = seedIdleBinding()

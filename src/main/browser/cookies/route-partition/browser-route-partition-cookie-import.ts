@@ -1,4 +1,3 @@
-import { browserRouteBindingRevision } from '../../routing/partitions/browser-route-partition-binding-store'
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfileSource
@@ -9,12 +8,6 @@ import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
-  isCookiePartitionClearing,
-  readCookieImportPartitionGeneration,
-  snapshotCookieImportPartitionGenerations
-} from '../refresh/browser-cookie-import-record'
-import { isBrowserCookieShuttingDown } from '../session-restore/browser-cookie-shutdown-signal'
-import {
   isBrowserRoutePartitionRetiring,
   waitForBrowserRoutePartitionRetirement
 } from '../../routing/partitions/browser-route-partition-retirement-gate'
@@ -22,10 +15,7 @@ import {
 export type RouteCookieImportSource = {
   importInto: (
     partition: string,
-    options?: {
-      expectedGeneration?: number
-      shouldWrite?: () => boolean
-    }
+    options?: { saveSessionCookies?: boolean }
   ) => Promise<BrowserCookieImportResult>
   badge: Omit<BrowserSessionProfileSource, 'importedAt'>
 }
@@ -35,18 +25,11 @@ type RouteCookieImportSuccess = Extract<BrowserCookieImportResult, { ok: true }>
 /**
  * Route partitions (SSH and This-device pages) are the page's own jar, not the profile's.
  * `bindPartition` names the jar the request was made for (null when the route is gone, throws
- * when it can't take cookies); `currentPartition` is strictly read-only so a route that moved
- * meanwhile fails instead of re-binding or reporting another jar's success.
+ * when it can't take cookies); `currentPartition` names it after the import, so a route that
+ * moved meanwhile fails instead of reporting another jar's success.
  */
 export async function importIntoRoutePartition(
   destination: {
-    peekPartition?: () => string | null
-    pageOwned?: boolean
-    expectedGeneration?: number
-    /** Async live-identity check run after source resolution before binding a new partition. */
-    isTargetLive?: () => Promise<boolean>
-    /** Synchronous logical target epoch + live-route check enforced before bind, under lock, and at publication. */
-    isEpochCurrent?: () => boolean
     bindPartition: () => string | null
     currentPartition: () => string | null
     routeChanged: (settled: string | null) => BrowserCookieImportFailure
@@ -57,52 +40,16 @@ export async function importIntoRoutePartition(
       ok: true
       result: RouteCookieImportSuccess
       partition: string
-      generation: number
-      isCurrent: () => boolean
       source: RouteCookieImportSource
     }
   | BrowserCookieImportFailure
 > {
-  if (isBrowserCookieShuttingDown()) {
-    return { ok: false, reason: 'Import was canceled.' }
-  }
-  let initialPartition: string | null = null
-  try {
-    initialPartition = destination.peekPartition?.() ?? null
-  } catch (error) {
-    return { ok: false, reason: errorMessage(error) }
-  }
-  const generationAtStart = snapshotCookieImportPartitionGenerations()
-  const expectedGeneration = (partition: string) =>
-    destination.expectedGeneration ?? generationAtStart(partition)
-  if (initialPartition && isCookiePartitionClearing(initialPartition)) {
-    return { ok: false, reason: 'Import was canceled.' }
-  }
   const source = await resolveSource()
   if ('reason' in source) {
     return source
   }
-  if (
-    isBrowserCookieShuttingDown() ||
-    (destination.isEpochCurrent && !destination.isEpochCurrent())
-  ) {
-    return { ok: false, reason: 'Import was canceled.' }
-  }
   let partition: string | null = null
   for (;;) {
-    if (destination.isTargetLive && !(await destination.isTargetLive())) {
-      return destination.routeChanged(null)
-    }
-    if (
-      isBrowserCookieShuttingDown() ||
-      (initialPartition !== null &&
-        (isCookiePartitionClearing(initialPartition) ||
-          readCookieImportPartitionGeneration(initialPartition) !==
-            expectedGeneration(initialPartition))) ||
-      (destination.isEpochCurrent && !destination.isEpochCurrent())
-    ) {
-      return { ok: false, reason: 'Import was canceled.' }
-    }
     try {
       partition = destination.bindPartition()
     } catch (error) {
@@ -116,62 +63,43 @@ export async function importIntoRoutePartition(
     }
     await waitForBrowserRoutePartitionRetirement(partition)
   }
-  const boundPartition = partition
-  if (initialPartition !== null && initialPartition !== boundPartition) {
-    return destination.routeChanged(boundPartition)
-  }
-  let verifiedRevision: number | undefined
-  const stillBound = (): boolean => {
-    if (!destination.pageOwned && verifiedRevision === browserRouteBindingRevision()) {
-      return true
-    }
-    try {
-      if (destination.currentPartition() !== boundPartition) {
-        return false
-      }
-      verifiedRevision = browserRouteBindingRevision()
-      return true
-    } catch {
-      return false
-    }
-  }
-  const generation = expectedGeneration(boundPartition)
-  const generationValid = (): boolean =>
-    !isBrowserCookieShuttingDown() &&
-    stillBound() &&
-    !isBrowserRoutePartitionRetiring(boundPartition) &&
-    !isCookiePartitionClearing(boundPartition) &&
-    (!destination.isEpochCurrent || destination.isEpochCurrent()) &&
-    readCookieImportPartitionGeneration(boundPartition) === generation
-
-  if (!generationValid()) {
-    return { ok: false, reason: 'Import was canceled.' }
-  }
   // Saved session cookies go back first, or the next page's restore would overwrite the import.
   const { restoreBrowserRoutePartitionSessionCookies } =
     await import('../session-restore/browser-session-cookie-route-restore')
-  await restoreBrowserRoutePartitionSessionCookies(boundPartition)
-  if (!generationValid()) {
-    return { ok: false, reason: 'Import was canceled.' }
+  await restoreBrowserRoutePartitionSessionCookies(partition)
+  const result = await source.importInto(partition, { saveSessionCookies: false })
+  // Check the route before saving the snapshot so a disconnect during that save does not
+  // misreport cookies that already imported into this jar.
+  let settled: string | null
+  try {
+    settled = destination.currentPartition()
+  } catch {
+    settled = null
   }
-  const result = await source.importInto(boundPartition, {
-    expectedGeneration: generation,
-    shouldWrite: generationValid
-  })
-  if (!generationValid()) {
-    return destination.routeChanged(null)
+  if (result.ok && result.summary.importedCookies > 0) {
+    const { saveSessionCookiesAfterImport } =
+      await import('../session-restore/browser-session-cookie-save-now')
+    await saveSessionCookiesAfterImport(partition)
+    if (settled === partition) {
+      // A disconnect during the post-import save keeps success, but a re-pair/switch must not badge the new jar.
+      let settledAfterSave: string | null
+      try {
+        settledAfterSave = destination.currentPartition()
+      } catch {
+        settledAfterSave = null
+      }
+      if (settledAfterSave !== null && settledAfterSave !== partition) {
+        return destination.routeChanged(settledAfterSave)
+      }
+    }
+  }
+  if (settled !== partition) {
+    return destination.routeChanged(settled)
   }
   if (!result.ok) {
     return result
   }
-  return {
-    ok: true,
-    result,
-    partition: boundPartition,
-    generation,
-    source,
-    isCurrent: generationValid
-  }
+  return { ok: true, result, partition, source }
 }
 
 export async function browserCookieImportSource(request: {
@@ -185,26 +113,13 @@ export async function browserCookieImportSource(request: {
     return browser
   }
   return {
-    importInto: async (partition, options) => {
-      const baseShouldWrite = request.cookieImportOptions?.shouldWrite
-      const combinedShouldWrite =
-        options?.shouldWrite || baseShouldWrite
-          ? () =>
-              (!options?.shouldWrite || options.shouldWrite()) &&
-              (!baseShouldWrite || baseShouldWrite())
-          : undefined
-      return (await import('../browser-cookie-import')).importCookiesFromBrowser(
-        browser,
-        partition,
-        {
-          ...request.cookieImportOptions,
-          ...(options?.expectedGeneration !== undefined
-            ? { expectedGeneration: options.expectedGeneration }
-            : {}),
-          ...(combinedShouldWrite ? { shouldWrite: combinedShouldWrite } : {})
-        }
-      )
-    },
+    importInto: async (partition, options) =>
+      (await import('../browser-cookie-import')).importCookiesFromBrowser(browser, partition, {
+        ...request.cookieImportOptions,
+        ...(options?.saveSessionCookies !== undefined
+          ? { saveSessionCookies: options.saveSessionCookies }
+          : {})
+      }),
     badge: {
       browserFamily: browser.family,
       profileName:

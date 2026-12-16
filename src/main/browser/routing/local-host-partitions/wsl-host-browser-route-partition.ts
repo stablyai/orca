@@ -12,16 +12,9 @@ import {
   deriveBrowserRoutePartitionStorageScope,
   type BrowserRoutePartitionIdentity
 } from '../partitions/browser-route-identity'
-import { isBrowserRoutePartitionRetiring } from '../partitions/browser-route-partition-retirement-gate'
 import { currentBrowserRoutePartitionBindingStore } from '../partitions/browser-route-partition-binding-runtime'
-import {
-  resolveBrowserRoutePartitionBinding,
-  type BrowserRoutePartitionMigrationStore
-} from '../partitions/browser-route-partition-migration'
-import {
-  isBrowserRoutePartitionRetainedByAnyOwner,
-  retainCookieCopyPartition
-} from '../partitions/browser-route-partition-retention'
+import { resolveBrowserRoutePartitionBinding } from '../partitions/browser-route-partition-migration'
+import { isBrowserRoutePartitionRetainedByAnyOwner } from '../partitions/browser-route-partition-retention'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
 import { derivePairedRuntimeBrowserAuthorityIdentity } from '../../client-hosts/leases/paired-runtime-browser-authority-identity'
 
@@ -78,93 +71,52 @@ export function wslHostBrowserRouteStorage(
   }
 }
 
-/** Pin existing (including adopted) and new names before any binding can evict another profile. */
-export function reserveWslHostBrowserRoutePartitions(
+/**
+ * Binds (or adopts, as the first page would) the host's partition for one browser profile.
+ * Throws `browser_route_partition_binding_conflict` when another identity owns the name.
+ */
+export function bindWslHostBrowserRoutePartition(
   storage: WslHostBrowserRouteStorage,
-  profileIds: readonly string[],
-  eligible: (id: string, partition: string) => boolean = () => true
-): { partitions: string[]; release: () => void } {
+  browserProfileId: string
+): string {
+  // Why: the host's own pages run natively inside the distro, so they name the authority itself.
+  const executionHostIdentity = browserAuthorityExecutionHostStorageIdentity(storage.storageScope)
+  const identity = (authorityConnectionIdentity: string): BrowserRoutePartitionIdentity => ({
+    orcaProfileId: storage.orcaProfileId,
+    browserProfileId,
+    authorityConnectionIdentity,
+    executionHostIdentity
+  })
   const bindings = currentBrowserRoutePartitionBindingStore({
     isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
   })
-  const executionHostIdentity = browserAuthorityExecutionHostStorageIdentity(storage.storageScope)
-  const resolve = (browserProfileId: string, metadata?: BrowserRoutePartitionMigrationStore) => {
-    const identity = (authorityConnectionIdentity: string): BrowserRoutePartitionIdentity => ({
-      orcaProfileId: storage.orcaProfileId,
-      browserProfileId,
-      authorityConnectionIdentity,
-      executionHostIdentity
-    })
-    return resolveBrowserRoutePartitionBinding({
-      bindings: metadata ?? bindings,
-      readOnly: !!metadata,
-      identity: identity(storage.authorityConnectionIdentity),
-      compatibleIdentity: identity(storage.pairingAuthorityConnectionIdentity),
-      legacyIdentity: null,
-      storageScope: storage.storageScope
-    })
-  }
-  const partitions: string[] = []
-  const releases: (() => void)[] = []
-  const release = (): void => releases.forEach((done) => done())
-  const evicted: string[] = []
-  try {
-    bindings.updateBatch(() => {
-      // A skipped jar can have an evicted folder queued for deletion. Only admission checks disk.
-      const entries = bindings.listBindings()
-      const metadata: BrowserRoutePartitionMigrationStore = {
-        get: (partition) => entries.get(partition)?.fingerprint ?? null,
-        findPartitionByFingerprint: (fingerprint) =>
-          bindings.findPartitionByFingerprint(fingerprint),
-        rebind: () => {
-          throw new Error('browser_route_partition_read_only')
-        }
-      }
-      const destinations = new Map<string, string>()
-      for (const id of profileIds) {
-        const { partition } = resolve(id, metadata)
-        partitions.push(partition)
-        if (!eligible(id, partition)) {
-          continue
-        }
-        if (isBrowserRoutePartitionRetiring(partition)) {
-          throw new Error('browser_partition_cookie_copy_unavailable')
-        }
-        destinations.set(id, partition)
-        releases.push(retainCookieCopyPartition(partition))
-      }
-      for (const [id, partition] of destinations) {
-        const derived = resolve(id)
-        const persisted = bindings.get(derived.partition)
-        if (
-          derived.partition !== partition ||
-          (persisted !== null && persisted !== derived.bindingFingerprint)
-        ) {
-          throw new Error('browser_route_partition_binding_conflict')
-        }
-        if (persisted === null) {
-          evicted.push(
-            ...bindings.set(
-              derived.partition,
-              derived.bindingFingerprint,
-              storage.storageScope,
-              derived.aliasFingerprint
-            )
-          )
-        } else {
-          bindings.touch(derived.partition)
-        }
-      }
-    })
-    if (evicted.length) {
+  // Why no legacy identity: it hashes the live orcad's runtime id, so a jar bound to it is only
+  // adoptable by a page of that same orcad process.
+  const derived = resolveBrowserRoutePartitionBinding({
+    bindings,
+    identity: identity(storage.authorityConnectionIdentity),
+    compatibleIdentity: identity(storage.pairingAuthorityConnectionIdentity),
+    legacyIdentity: null,
+    storageScope: storage.storageScope
+  })
+  const persisted = bindings.get(derived.partition)
+  if (persisted === null) {
+    const evicted = bindings.set(
+      derived.partition,
+      derived.bindingFingerprint,
+      storage.storageScope,
+      derived.aliasFingerprint
+    )
+    if (evicted.length > 0) {
       void releaseEvictedBrowserRoutePartitionStorage(
         evicted,
         isBrowserRoutePartitionRetainedByAnyOwner
       )
     }
-    return { partitions, release }
-  } catch (error) {
-    release()
-    throw error
+  } else if (persisted !== derived.bindingFingerprint) {
+    throw new Error('browser_route_partition_binding_conflict')
+  } else {
+    bindings.touch(derived.partition)
   }
+  return derived.partition
 }

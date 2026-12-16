@@ -1,8 +1,3 @@
-import {
-  browserCookieRefreshSource,
-  refreshBrowserCookies
-} from '../../browser/cookies/refresh/browser-cookie-refresh-targets'
-import { isBrowserCookieShuttingDown } from '../../browser/cookies/session-restore/browser-cookie-shutdown-signal'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
@@ -10,14 +5,12 @@ import { browserCookieImportFailure } from '../../../shared/browser/cookies/brow
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
-import { readCookieImportPartitionGeneration } from '../../browser/cookies/refresh/browser-cookie-import-record'
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
-import {
-  BrowserCookieRefreshOptions,
-  type BrowserCookieRefreshSource,
-  type BrowserCookieRefreshTarget
+import type {
+  BrowserCookieRefreshSource,
+  BrowserCookieRefreshTarget
 } from '../../../shared/browser/cookies/browser-cookie-refresh'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
@@ -42,23 +35,10 @@ function refreshTarget(args: unknown): BrowserCookieRefreshTarget | null {
   const sshTargetId = optionalString(raw.sshTargetId)
   const environmentId = optionalString(raw.environmentId)
   const browserPageId = optionalString(raw.browserPageId)
-  if (!environmentId) {
-    return browserPageId ? null : { profileId, ...(sshTargetId ? { sshTargetId } : {}) }
-  }
-  const { pairingRevision } = raw
-  if (
-    sshTargetId ||
-    !(
-      (typeof pairingRevision === 'number' && Number.isSafeInteger(pairingRevision)) ||
-      (browserPageId && pairingRevision === null)
-    )
-  ) {
-    return null
-  }
   return {
     profileId,
-    environmentId,
-    pairingRevision,
+    ...(sshTargetId ? { sshTargetId } : {}),
+    ...(environmentId ? { environmentId } : {}),
     ...(browserPageId ? { browserPageId } : {}),
     ...(raw.profile ? { profile: raw.profile } : {})
   }
@@ -139,7 +119,7 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
         return importCookiesIntoSshRoutePartition({
           sshTargetId,
           browserProfileId: args.profileId,
-          isTargetRegistered: () => isRegisteredSshTarget(sshTargetId),
+          targetRegistered: await isRegisteredSshTarget(sshTargetId),
           browserFamily: args.browserFamily,
           browserProfile: args.browserProfile,
           cookieImportOptions
@@ -149,26 +129,20 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const expectedGeneration = readCookieImportPartitionGeneration(profile.partition)
       const source = await browserCookieImportSource({
         browserFamily: args.browserFamily,
         browserProfile: args.browserProfile,
-        cookieImportOptions: { ...cookieImportOptions, expectedGeneration }
+        cookieImportOptions
       })
       if ('reason' in source) {
         return source
       }
-      const result = await source.importInto(profile.partition, { expectedGeneration })
+      const result = await source.importInto(profile.partition)
       if (result.ok) {
-        if (browserSessionRegistry.profileIdForPartition(profile.partition) !== args.profileId) {
-          return browserCookieImportFailure('profileNotFound')
-        }
-        if (
-          isBrowserCookieShuttingDown() ||
-          readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration
-        ) {
-          return { ok: false, reason: 'Import was canceled.' }
-        }
+        browserSessionRegistry.updateProfileSource(args.profileId, {
+          ...source.badge,
+          importedAt: Date.now()
+        })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
       }
       return result
@@ -182,6 +156,8 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!isTrustedBrowserRenderer(event.sender) || !target) {
         return { source: null }
       }
+      const { browserCookieRefreshSource } =
+        await import('../../browser/cookies/refresh/browser-cookie-refresh-targets')
       const source = await browserCookieRefreshSource(target)
       return source === undefined ? null : { source }
     }
@@ -197,11 +173,13 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!target) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const options = BrowserCookieRefreshOptions.safeParse(args)
-      if (!options.success) {
-        return browserCookieImportFailure('noRefreshSource')
-      }
-      return refreshBrowserCookies(target, options.data, isRegisteredSshTarget)
+      const includeChanged =
+        typeof args === 'object' && args !== null && 'includeChanged' in args
+          ? args.includeChanged === true
+          : false
+      const { refreshBrowserCookies } =
+        await import('../../browser/cookies/refresh/browser-cookie-refresh-targets')
+      return refreshBrowserCookies(target, includeChanged, isRegisteredSshTarget)
     }
   )
 }

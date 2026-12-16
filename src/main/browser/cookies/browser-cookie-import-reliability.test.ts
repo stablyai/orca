@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { CookieImportChanges } from './refresh/cookie-import-fingerprints'
 import type { CdpCookie } from './browser-cdp-cookie'
 import { CookieSessionFatalError } from './browser-cookie-debugger-session'
 import {
@@ -63,7 +62,7 @@ describe('cookie import reliability invariants', () => {
     expect(decodeCookieValueBytes(Buffer.from([0xff, 0xfe, 0x41]))).toBe('\u00ff\u00feA')
   })
 
-  it('counts only batch writes that were verified against the jar', async () => {
+  it('verifies batch writes against the jar and re-checks cookies Chromium silently dropped', async () => {
     const stored: CdpCookie[] = []
     const cookies = [makeCookie('kept-1'), makeCookie('silently-dropped'), makeCookie('kept-2')]
     const phase = await writeImportedCookies(
@@ -91,169 +90,6 @@ describe('cookie import reliability invariants', () => {
     expect(phase.importedCount).toBe(2)
     expect(phase.writeRejected).toBe(1)
   })
-
-  it.each(['resolved', 'rejected'])(
-    'leaves page deletions and rotations alone after a %s batch',
-    async (outcome) => {
-      const jar = new Map([
-        ['sid', 'previous'],
-        ['token', 'previous']
-      ])
-      const phase = await writeImportedCookies(
-        {
-          readAllCdpCookies: async () =>
-            [...jar].map(([name, value]) => ({
-              name,
-              value,
-              domain: '.example.com',
-              path: '/'
-            })),
-          writeCookieIdentities: async () => {
-            jar.delete('sid')
-            jar.set('token', 'rotated')
-            if (outcome === 'rejected') {
-              throw new Error('Rejected batch')
-            }
-          },
-          writeCookieIdentity: async ({ name, value }) => {
-            jar.set(name, value)
-          }
-        },
-        [makeCookie('sid'), makeCookie('token')],
-        { log: () => {} }
-      )
-      expect([...jar]).toEqual([['token', 'rotated']])
-      expect(phase).toMatchObject({
-        importedCount: 0,
-        writeRejected: outcome === 'resolved' ? 2 : 0,
-        concurrentChanges: outcome === 'rejected' ? 2 : 0
-      })
-    }
-  )
-
-  it('preserves a rotation and a sign-out while a single write holds up the remaining writes', async () => {
-    const jar = new Map([
-      ['pending-single', 'old'],
-      ['pending-batch', 'old']
-    ])
-    const write = ({ name, value }: CookieClearIdentity): void => {
-      jar.set(name, value)
-      if (name === 'first') {
-        jar.set('pending-single', 'rotated')
-        jar.delete('pending-batch')
-      }
-    }
-    const phase = await writeImportedCookies(
-      {
-        readAllCdpCookies: async () =>
-          [...jar].map(([name, value]) => ({ name, value, domain: '.example.com', path: '/' })),
-        writeCookieIdentity: async (identity) => write(identity),
-        writeCookieIdentities: async (identities) => identities.forEach(write)
-      },
-      ['first', 'first', 'pending-single', 'pending-single', 'pending-batch', 'other'].map((name) =>
-        makeCookie(name)
-      ),
-      { log: () => {} }
-    )
-    expect(Object.fromEntries(jar)).toEqual({
-      first: 'val',
-      'pending-single': 'rotated',
-      other: 'val'
-    })
-    expect(phase).toMatchObject({
-      importedCount: 2,
-      writeRejected: 0,
-      concurrentChanges: 2,
-      slotCollisions: 2
-    })
-  })
-
-  it.each(['/a/../', '/a/%2e%2E/', '/a\\..\\'])(
-    'guards the root slot when %s targets it',
-    async (path) => {
-      const login = { name: 'sid', domain: '.example.com', path: '/', value: 'old' }
-      const phase = await writeImportedCookies(
-        {
-          readAllCdpCookies: async () => {
-            const snapshot = [{ ...login }]
-            login.value = 'rotated'
-            return snapshot
-          },
-          writeCookieIdentity: async ({ value }) => {
-            login.value = value
-          }
-        },
-        [makeCookie('sid', { path })],
-        { log: () => {} }
-      )
-      expect(login.value).toBe('rotated')
-      expect(phase).toMatchObject({ importedCount: 0, concurrentChanges: 1, writeRejected: 0 })
-    }
-  )
-
-  it('tries the last row first across equivalent paths and falls back at the same slot', async () => {
-    const jar = new Map<string, CdpCookie>()
-    const write = (identity: CookieClearIdentity): void => {
-      if (identity.value === 'invalid') {
-        throw new Error('rejected')
-      }
-      jar.set(identity.name, { ...toCdpCookie(identity), path: '/a%20b' })
-    }
-    const phase = await writeImportedCookies(
-      {
-        readAllCdpCookies: async () => [...jar.values()],
-        writeCookieIdentities: async (rows) => rows.forEach(write),
-        writeCookieIdentity: async (row) => write(row)
-      },
-      [
-        makeCookie('sid', { path: '/a b', value: 'old' }),
-        makeCookie('sid', { path: '/a%20b', value: 'new' }),
-        makeCookie('token', { path: '/a%20b', value: 'fallback' }),
-        makeCookie('token', { path: '/a b', value: 'invalid' })
-      ],
-      { log: () => {} }
-    )
-    expect(jar.get('sid')?.value).toBe('new')
-    expect(jar.get('token')?.value).toBe('fallback')
-    expect(phase).toMatchObject({
-      importedCount: 2,
-      slotCollisions: 1,
-      writeRejected: 1,
-      concurrentChanges: 0
-    })
-  })
-
-  it.each(['/second', '/'])(
-    'preserves the next shadow if the login at %s rotates during deletion',
-    async (rotatingPath) => {
-      const jar = new Map([
-        ['/first', 'old'],
-        ['/second', 'old']
-      ])
-      const changes: CookieImportChanges = { written: [], removed: new Set() }
-      await writeImportedCookies(
-        {
-          readAllCdpCookies: async () =>
-            [...jar].map(([path, value]) => ({ name: 'sid', value, domain: '.example.com', path })),
-          writeCookieIdentity: async ({ value }) => {
-            jar.set('/', value)
-          },
-          deleteCdpCookie: async ({ path }) => {
-            jar.delete(path)
-            if (path === '/first') {
-              jar.set(rotatingPath, 'rotated')
-            }
-          }
-        },
-        [makeCookie('sid')],
-        { log: () => {}, changes }
-      )
-      expect(jar.has('/first')).toBe(false)
-      expect(jar.has('/second')).toBe(true)
-      expect(jar.get(rotatingPath)).toBe('rotated')
-      expect(changes.removed.size).toBe(1)
-    }
-  )
 
   it('falls back per cookie when a batch rejects atomically and throws on fatal session errors', async () => {
     const stored: CdpCookie[] = []
@@ -328,7 +164,6 @@ describe('cookie import reliability invariants', () => {
     seed('rejected', 'app.example.com') // its import write fails, so it must survive
     seed('v20sid', '.example.com') // source row couldn't decrypt, so the live login must survive
 
-    const changes: CookieImportChanges = { written: [], removed: new Set() }
     const phase = await writeImportedCookies(
       {
         // The batch drops the rejected row silently, as Network.setCookies does.
@@ -356,7 +191,6 @@ describe('cookie import reliability invariants', () => {
       ],
       {
         log: () => {},
-        changes,
         protectedSlots: [
           {
             name: 'v20sid',
@@ -369,14 +203,6 @@ describe('cookie import reliability invariants', () => {
     )
 
     expect(phase.importedCount).toBe(8)
-    expect(changes.written.find((row) => row.n === 'lsid')).toMatchObject({
-      d: 'localhost',
-      p: '/'
-    })
-    expect(changes.written.find((row) => row.n === 'enc' && row.p !== '/')).toMatchObject({
-      d: 'app.example.com',
-      p: '/a%20b'
-    })
     expect(
       [...jar.values()]
         .map(

@@ -1,13 +1,9 @@
-import { cookieRecoveryId } from '../../../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import { useEffect } from 'react'
 import { ChevronRight, Globe } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DOC_PREVIEW_PARTITION } from '../../../../../../shared/document-preview/doc-preview-scheme'
-import { BrowserCookieRecoveryButton } from '../../navigate/browser-cookie-recovery-button'
-import { attachFailureTitle } from '../../navigate/browser-notices'
-import { describeAttachFailure } from '../../host-guest/lifecycle/browser-session-attach-failure-copy'
 import { webviewRegistry } from '../../host-guest/webview-registry'
 import { replacePersistentWebview } from '../../host-guest/browser-webview-disposal'
 import { admitBrowserPageMount } from '../../host-guest/retention/browser-page-mount-admission'
@@ -30,13 +26,10 @@ export function SshRoutedBrowserPageGate({
   children: (routedPartition: string | null) => React.JSX.Element
 }): React.JSX.Element {
   const t = useTranslate()
-  const { state, targetId, retry, tryWithoutProbe, browseFromThisDevice } =
-    useSshWorkspaceBrowserRoute(worktreeId, sessionProfileId)
-  const recoveryId =
-    state.kind === 'error' &&
-    (state.errorKind === 'invalid_rows' || state.errorKind === 'cookies_incomplete')
-      ? cookieRecoveryId(state.message)
-      : undefined
+  const { state, retry, tryWithoutProbe, browseFromThisDevice } = useSshWorkspaceBrowserRoute(
+    worktreeId,
+    sessionProfileId
+  )
   const unrouted = state.kind === 'unrouted'
   const routedPartition = state.kind === 'ready' ? state.partition : null
   useEffect(() => {
@@ -97,13 +90,6 @@ export function SshRoutedBrowserPageGate({
               </details>
             ) : null}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              {recoveryId && targetId ? (
-                <BrowserCookieRecoveryButton
-                  profileId={sessionProfileId ?? 'default'}
-                  sshTargetId={targetId}
-                  recoveryId={recoveryId}
-                />
-              ) : null}
               <Button type="button" variant="outline" size="sm" onClick={retry}>
                 {t('browser.sshRoute.retry', 'Retry')}
               </Button>
@@ -130,9 +116,7 @@ function errorTitle(kind: SshWorkspaceBrowserRouteErrorKind, t: Translate = tran
   if (kind === 'ssh-unavailable') {
     return t('browser.sshRoute.sshUnavailableTitle', 'SSH connection unavailable')
   }
-  return kind === 'unknown'
-    ? t('browser.sshRoute.errorTitle', 'SSH browser routing unavailable')
-    : attachFailureTitle(kind, t)
+  return t('browser.sshRoute.errorTitle', 'SSH browser routing unavailable')
 }
 
 function errorDescription(
@@ -150,9 +134,6 @@ function errorDescription(
       'browser.sshRoute.sshUnavailableDescription',
       "Pages in this workspace browse through its SSH host, and that connection isn't available right now. Reconnect the host, then retry."
     )
-  }
-  if (kind !== 'unknown') {
-    return describeAttachFailure(kind)
   }
   return t(
     'browser.sshRoute.errorDescription',

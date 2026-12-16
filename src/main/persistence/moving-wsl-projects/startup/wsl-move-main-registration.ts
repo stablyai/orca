@@ -1,18 +1,11 @@
 /** Main's on-demand move registration without pulling startup recovery modules. */
-import {
-  clientCookieTargetKey,
-  clientHostCookieTargetKey,
-  wasCookiePartitionClearedSince,
-  readCookieTargetEpoch,
-  snapshotCookieImportPartitionGenerations
-} from '../../../browser/cookies/refresh/browser-cookie-import-record'
 import { BrowserWindow } from 'electron'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { activeBrowserRoutePartitionOrcaProfileId } from '../../../browser/routing/partitions/browser-route-partition-binding-runtime'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { browserSessionsInitialized } from '../../../browser/sessions/browser-session-startup'
 import {
-  reserveWslHostBrowserRoutePartitions,
+  bindWslHostBrowserRoutePartition,
   wslHostBrowserRouteStorage
 } from '../../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
@@ -30,18 +23,9 @@ export function productionWslMoveBrowserCookieCopyDependencies(
       BrowserWindow.getAllWindows().some((window) => !window.isDestroyed()),
     orcaProfileId: activeBrowserRoutePartitionOrcaProfileId,
     listEnvironments: async () => await listEnvironments(userDataPath),
-    listBrowserProfiles: () => browserSessionRegistry.reloadProfilesForCookieCopy(),
+    listBrowserProfiles: () => browserSessionRegistry.listProfiles(),
     resolveHostStorage: wslHostBrowserRouteStorage,
-    reserveHostPartitions: reserveWslHostBrowserRoutePartitions,
-    captureHostEpoch: (environmentId) => {
-      const key = clientHostCookieTargetKey(environmentId)
-      const epoch = readCookieTargetEpoch(key)
-      return () => readCookieTargetEpoch(key) === epoch
-    },
-    readProfileEpoch: (environmentId, profileId) =>
-      readCookieTargetEpoch(clientCookieTargetKey(environmentId, profileId)),
-    snapshotPartitionGenerations: snapshotCookieImportPartitionGenerations,
-    wasPartitionCleared: wasCookiePartitionClearedSince,
+    bindHostPartition: bindWslHostBrowserRoutePartition,
     copyCookies: async (...args) =>
       (
         await import('../../../browser/cookies/browser-partition-cookie-copy')

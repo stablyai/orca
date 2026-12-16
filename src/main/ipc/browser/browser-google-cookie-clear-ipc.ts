@@ -11,7 +11,6 @@ export function registerGoogleCookieClearHandlers(ipc: IpcHandleRegistrar = ipcM
   const clearTarget = z.object({
     profileId: z.string().min(1),
     environmentId: z.string().min(1).nullable(),
-    pairingRevision: z.number().int().optional(),
     partition: z.string().min(1),
     routeIdentity: z.string().nullable()
   })
@@ -27,14 +26,8 @@ export function registerGoogleCookieClearHandlers(ipc: IpcHandleRegistrar = ipcM
     if (!isTrustedBrowserRenderer(event.sender)) {
       return null
     }
-    const parsed = clearTarget
-      .pick({ profileId: true, environmentId: true, pairingRevision: true })
-      .parse(args)
-    return googleCookieClearLocalTarget(
-      parsed.profileId,
-      parsed.environmentId,
-      parsed.pairingRevision
-    )
+    const parsed = clearTarget.pick({ profileId: true, environmentId: true }).parse(args)
+    return googleCookieClearLocalTarget(parsed.profileId, parsed.environmentId)
   })
   ipc.handle('browser:session:clearGoogleCookies', (event, args: unknown) => {
     if (!isTrustedBrowserRenderer(event.sender)) {

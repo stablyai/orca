@@ -9,11 +9,6 @@ import {
   cancelAdmittedBrowserPageAttach,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-attach'
-import { isBrowserRoutePartition } from '../../browser/routing/partitions/browser-route-identity'
-import {
-  isBrowserRoutePartitionCookiesReady,
-  whenBrowserRoutePartitionCookiesReady
-} from '../../browser/cookies/session-restore/browser-session-cookie-route-restore'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 
 const heldDeferredAttachGuests = new WeakSet<Electron.WebContents>()
@@ -25,8 +20,6 @@ export function gateWebviewAttachForSessionInit(args: {
   attachArgument: string | null
   extensionProfileId: string | null
   isProfilePartition: boolean
-  isRoutePartition: boolean
-  isLocalSshPartition: boolean
 }): boolean {
   const resolved = resolveWebviewSessionReady(args)
   if (resolved.blocked) {
@@ -36,8 +29,7 @@ export function gateWebviewAttachForSessionInit(args: {
     if (blockedPageId && !args.embedder.isDestroyed()) {
       args.embedder.send('browser:attach-failed', {
         browserPageId: blockedPageId,
-        attachToken: args.attachArgument,
-        reason: 'browser_session_init_blocked'
+        attachToken: args.attachArgument
       })
     }
     return false
@@ -57,14 +49,12 @@ export function gateWebviewAttachForSessionInit(args: {
   return true
 }
 
-/** Materializes deferred profile policies or returns pending cookie-restore readiness for profile and route partitions. */
+/** Materializes deferred profile policies or returns pending cookie-restore readiness for profile partitions. */
 export function resolveWebviewSessionReady(args: {
   partition: string
   isProfilePartition: boolean
-  isRoutePartition: boolean
-  isLocalSshPartition: boolean
 }): { blocked: true } | { blocked: false; ready: Promise<void> | null } {
-  const { partition, isProfilePartition, isRoutePartition, isLocalSshPartition } = args
+  const { partition, isProfilePartition } = args
   if (isProfilePartition) {
     if (!browserSessionRegistry.isPartitionDeferred(partition)) {
       return { blocked: false, ready: browserSessionRegistry.whenSessionInitializing(partition) }
@@ -75,13 +65,6 @@ export function resolveWebviewSessionReady(args: {
       return { blocked: true }
     }
     return { blocked: false, ready }
-  }
-  if (
-    (isRoutePartition || isLocalSshPartition) &&
-    isBrowserRoutePartition(partition) &&
-    !isBrowserRoutePartitionCookiesReady(partition)
-  ) {
-    return { blocked: false, ready: whenBrowserRoutePartitionCookiesReady(partition) }
   }
   return { blocked: false, ready: null }
 }
@@ -186,13 +169,11 @@ export function holdWebviewFirstLoadUntilReady(
           guest.off('did-start-navigation', onNavigate)
         }
         const pageId = deferredPageAttach ? discardPendingBrowserPageAttach(guest) : null
-        const reason = error instanceof Error && error.message ? error.message : String(error)
         if (pageId && !embedder.isDestroyed() && !guest.isDestroyed() && !navigated) {
           embedder.send('browser:attach-failed', {
             browserPageId: pageId,
             attachToken: options?.attachToken,
-            webContentsId: guest.id,
-            reason
+            webContentsId: guest.id
           })
         }
       })

@@ -9625,6 +9625,8 @@
           "7d4c0a2aa4": "个人资料名称",
           "612f7f6861": "创建个人资料失败",
           "8f22b7580d": "已创建配置文件“{{value0}}”",
+          "e4aaf8051b": "工具栏菜单",
+          "cd47bc9622": "为新浏览器选项卡选择默认配置文件，通过以下方式导入 cookie 并切换每个选项卡的配置文件",
           "aa1074bfe9": "管理浏览器配置文件并从 Chrome、Edge、Comet 或其他浏览器导入 cookie",
           "3e46903ad4": "用于地址栏搜索。",
           "7b225c78f5": "在地址栏输入文本而非 URL 时进行搜索。",
@@ -9645,6 +9647,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "已删除配置文件“{{value0}}”",
           "796d846483": "没有导入cookie",
+          "c29648fe5b": "当前",
           "removeProfile": "删除配置文件",
           "removeFailed": "无法删除配置文件“{{value0}}”"
         },
@@ -26087,10 +26090,7 @@
       "remaining": "无法从 {{profile}} 中移除部分 Google Cookie，请重试",
       "unverified": "无法检查 {{profile}} 的 Google Cookie，请重试",
       "fe3f6e1721": "Google Cookie",
-      "explanationUpdated": "Orca 会跳过与设备绑定的 Google Cookie。若遇到登录问题，请清除当前配置文件中的 Google Cookie，再重新登录。其他网站仍保持登录状态。",
-      "desktopProfile": "{{profile}}（本机）",
-      "serverProfile": "{{profile}}（服务器）",
-      "confirmBoth": "这台电脑上的页面和串流页面都会退出 Google 登录，其他网站仍保持登录状态。"
+      "explanationUpdated": "Orca 会跳过与设备绑定的 Google Cookie。若遇到登录问题，请清除当前配置文件中的 Google Cookie，再重新登录。其他网站仍保持登录状态。"
     },
     "toolbar": {
       "annotate": "注释",
@@ -26159,7 +26159,6 @@
       "action": "清除 Cookie…",
       "rowLocal": "退出这台电脑上 {{profile}} 中所有网站的登录",
       "rowServer": "退出 {{host}} 上 {{profile}} 中所有网站的登录，包括这台电脑上的页面和串流页面",
-      "relayWarning": "从已配对的 Windows 电脑串流的页面会保留 Cookie，可能仍处于登录状态。",
       "rowSsh": "退出 {{host}} 所用 {{profile}} 中所有网站的登录",
       "unavailable": "所选主机上的此配置文件不可用",
       "confirmTitle": "清除 {{host}} 上 {{profile}} 中的 Cookie？",
@@ -26271,11 +26270,7 @@
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
-        "concurrentChanges_other": "导入期间 Orca 中的网站数据发生了变化，已跳过 {{count}} 个 Cookie。",
-        "concurrentChanges_one": "导入期间 Orca 中的网站数据发生了变化，已跳过 {{count}} 个 Cookie。",
-        "writeRejected": "无法将 {{count}} 个 Cookie 写入会话",
-        "undecryptableServer_other": "服务器无法解密 {{count}} 个 Cookie。请在 Orca 中登录相关网站。",
-        "undecryptableServer_one": "服务器无法解密 {{count}} 个 Cookie。请在 Orca 中登录相关网站。"
+        "writeRejected": "无法将 {{count}} 个 Cookie 写入会话"
       },
       "actionShort": "导入",
       "completeSubtitle": "{{browser}} 导入摘要",
@@ -26387,9 +26382,7 @@
         "sourceMissingDescription": "选择要从中刷新的来源。",
         "chooseSource": "选择来源…",
         "refreshed_one": "已从 {{source}} 刷新 {{count}} 个网站",
-        "keptChanged_one": "保留了 {{count}} 个在 Orca 中已更改的网站：{{sites}}",
-        "rejected_other": "Chromium 拒绝了 {{count}} 个 Cookie。",
-        "rejected_one": "Chromium 拒绝了 {{count}} 个 Cookie。"
+        "keptChanged_one": "保留了 {{count}} 个在 Orca 中已更改的网站：{{sites}}"
       },
       "rowSiteCount_one": "{{count}} 个网站"
     },

@@ -33,7 +33,6 @@ export type BrowserPageAttachFailedEvent = {
   browserPageId: string
   attachToken: string
   webContentsId?: number
-  reason: string
 }
 
 export type BrowserGuestDiscardApi = {

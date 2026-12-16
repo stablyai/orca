@@ -1,4 +1,3 @@
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -20,19 +19,6 @@ import {
   profileListByHostUpdate,
   updateDefaultBrowserProfileForHost
 } from '../hosts/browser-host-state'
-
-async function profilesWithRouteBadges(
-  profiles: BrowserSessionProfile[],
-  route: { environmentId: string } | { sshTargetId: string }
-): Promise<BrowserSessionProfile[]> {
-  const sources = await window.api.browser
-    .sessionClientRouteImportSources?.(route)
-    .catch(() => ({}))
-  if ('environmentId' in route && !sources) {
-    return profiles
-  }
-  return profiles.map((profile) => ({ ...profile, source: sources?.[profile.id] ?? null }))
-}
 
 export function createBrowserProfileListActions(
   set: BrowserSliceSet,
@@ -88,18 +74,22 @@ export function createBrowserProfileListActions(
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
         try {
-          const pairingRevision = captureRuntimeEnvironmentRequestRevision(
-            pairingEnvironmentId(runtimeEnvironmentId)
-          )
+          const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
           const result = await callRuntimeRpc<BrowserProfileListResult>(
             { kind: 'environment', environmentId: runtimeEnvironmentId },
             'browser.profileList',
             undefined,
             { timeoutMs: 15_000, expectedEnvironmentPairingRevision: pairingRevision }
           )
-          const profiles = await profilesWithRouteBadges(result.profiles, {
-            environmentId: runtimeEnvironmentId
-          })
+          // Server never observes client imports; overlay desktop-tracked import badges onto each environment’s jar.
+          const clientImportSources = await window.api.browser
+            .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
+            .catch(() => ({}))
+          const profiles = result.profiles.map((profile) =>
+            !profile.source && clientImportSources?.[profile.id]
+              ? { ...profile, source: clientImportSources[profile.id] }
+              : profile
+          )
           if (isLatest()) {
             await landListing(hostId, profiles)
           }
@@ -122,10 +112,15 @@ export function createBrowserProfileListActions(
         const localProfiles =
           (await window.api.browser.sessionListProfiles()) as BrowserSessionProfile[]
         // An SSH host's pages use this computer's profiles in their own jars; badges describe those jars.
-        const profiles =
+        const sshSources =
           parsedHostId?.kind === 'ssh'
-            ? await profilesWithRouteBadges(localProfiles, { sshTargetId: parsedHostId.targetId })
-            : localProfiles
+            ? await window.api.browser
+                .sessionClientRouteImportSources({ sshTargetId: parsedHostId.targetId })
+                .catch(() => ({}))
+            : null
+        const profiles = sshSources
+          ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))
+          : localProfiles
         if (isLatest()) {
           await landListing(hostId, profiles)
         }

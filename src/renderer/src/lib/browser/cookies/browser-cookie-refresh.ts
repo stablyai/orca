@@ -1,8 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { appStoreActions } from '@/store/actions'
+import {
+  captureRuntimeEnvironmentRequestRevision,
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store/index'
 import type {
@@ -15,7 +17,6 @@ import type { BrowserImportDestinationRoute } from '@/components/browser-pane/im
 import { BROWSER_FAMILY_LABELS } from '../../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
-  BrowserCookieRefreshOptions,
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
 } from '../../../../../shared/browser/cookies/browser-cookie-refresh'
@@ -36,13 +37,9 @@ export type BrowserCookieRefreshRoute = {
   destinationRoute?: BrowserImportDestinationRoute
 }
 
-export type CookieRefreshSnapshot = {
-  source: BrowserCookieRefreshSource
-  target: BrowserCookieRefreshTarget
-  hostId: ExecutionHostId
-  hostLabel: string
-  machine: 'client' | 'remote'
-}
+export type CookieRefreshPairingRevision = ReturnType<
+  typeof captureRuntimeEnvironmentRequestRevision
+>
 
 const SHORT_FAMILY_LABELS: Partial<Record<string, string>> = { chrome: 'Chrome', edge: 'Edge' }
 
@@ -72,16 +69,26 @@ export const cookieRefreshRouteKey = ({
           ? `runtime:${destinationRoute.environmentId}:${profileId}`
           : `local:${profileId}`
 
-export const refreshEnvironmentId = (route: BrowserCookieRefreshRoute): string | null =>
+const refreshEnvironmentId = (route: BrowserCookieRefreshRoute): string | null =>
   route.pageRoute?.kind === 'client-host'
     ? route.pageRoute.environmentId
     : route.destinationRoute?.kind === 'remote-runtime'
       ? route.destinationRoute.environmentId
       : null
 
-function resolveRefreshRoute(
+export const captureCookieRefreshPairingRevision = (
   route: BrowserCookieRefreshRoute
-): Omit<CookieRefreshSnapshot, 'source' | 'machine'> {
+): CookieRefreshPairingRevision | undefined => {
+  const envId = refreshEnvironmentId(route)
+  return envId ? captureRuntimeEnvironmentRequestRevision(envId) : undefined
+}
+
+function resolveRefreshRoute(route: BrowserCookieRefreshRoute): {
+  target: BrowserCookieRefreshTarget
+  hostId: ExecutionHostId
+  hostLabel: string
+  fallbackEnvironmentId: string | null
+} {
   const { profileId, pageRoute, destinationRoute } = route
   const state = useAppStore.getState()
   const ssh =
@@ -94,7 +101,8 @@ function resolveRefreshRoute(
     return {
       target: { profileId, sshTargetId: ssh.sshTargetId },
       hostId: toSshExecutionHostId(ssh.sshTargetId),
-      hostLabel: ssh.hostLabel
+      hostLabel: ssh.hostLabel,
+      fallbackEnvironmentId: null
     }
   }
   const envId = refreshEnvironmentId(route)
@@ -109,103 +117,95 @@ function resolveRefreshRoute(
         )
       : { profileId },
     hostId,
-    hostLabel: selectExecutionHostDisplayLabel(state, hostId)
+    hostLabel: selectExecutionHostDisplayLabel(state, hostId),
+    fallbackEnvironmentId: envId && pageRoute?.kind !== 'client-host' ? envId : null
   }
 }
 
 export async function readBrowserCookieRefreshSource(
   route: BrowserCookieRefreshRoute
-): Promise<CookieRefreshSnapshot | null> {
+): Promise<BrowserCookieRefreshSource | null> {
+  const { target, fallbackEnvironmentId } = resolveRefreshRoute(route)
   try {
-    const resolved = resolveRefreshRoute(route)
-    const { target } = resolved
     const desktop = await window.api.browser.sessionCookieRefreshSource(target)
-    if (desktop !== null) {
-      return desktop.source ? { ...resolved, source: desktop.source, machine: 'client' } : null
+    if (desktop !== null || !fallbackEnvironmentId) {
+      return desktop?.source ?? null
     }
-    const { environmentId, pairingRevision, browserPageId } = target
-    if (!environmentId || browserPageId || pairingRevision == null) {
-      return null
-    }
-    const { source } = await callRuntimeRpc<{ source: BrowserCookieRefreshSource | null }>(
-      { kind: 'environment', environmentId },
+    const response = await callRuntimeRpc<{ source: BrowserCookieRefreshSource | null }>(
+      { kind: 'environment', environmentId: fallbackEnvironmentId },
       'browser.profileCookieRefreshSource',
-      { profileId: target.profileId },
+      { profileId: route.profileId },
       {
         background: true,
         timeoutMs: 15_000,
-        expectedEnvironmentPairingRevision: pairingRevision
+        expectedEnvironmentPairingRevision: captureCookieRefreshPairingRevision(route)
       }
     )
-    return source ? { ...resolved, source, machine: 'remote' } : null
+    return response.source ?? null
   } catch {
     return null
   }
 }
 
-function serverCantRefresh() {
-  return {
-    ok: false as const,
-    reason: translate(
-      'browser.cookieRefresh.errors.serverCantRefresh',
-      'Update Orca on this server to refresh imported cookies.'
-    )
-  }
-}
-
 export async function runBrowserCookieRefresh(
-  { target, hostId, hostLabel, machine }: CookieRefreshSnapshot,
-  options: BrowserCookieRefreshOptions
+  route: BrowserCookieRefreshRoute,
+  options: {
+    includeChanged?: boolean
+    expectedPairingRevision?: CookieRefreshPairingRevision
+  } = {}
 ): Promise<BrowserCookieImportExecutionResult> {
-  const finish = (res: BrowserCookieImportResult) => {
-    if (
-      res.ok ||
-      res.reasonCode === 'noRefreshSource' ||
-      res.reasonCode === 'connectionEnded' ||
-      res.reasonCode === 'serverRepaired'
-    ) {
-      notifyCookieRefreshSourcesChanged()
-    }
-    return retainCookieImportExecutionHost(res, hostId, hostLabel, machine)
-  }
-  const { environmentId, pairingRevision } = target
+  const { target, hostId, hostLabel, fallbackEnvironmentId } = resolveRefreshRoute(route)
+  const includeChanged = options.includeChanged === true
+  const pairingRevision =
+    options.expectedPairingRevision ?? captureCookieRefreshPairingRevision(route)
+  let ranOnClient = true
+  const finish = (res: BrowserCookieImportResult) =>
+    retainCookieImportExecutionHost(res, hostId, hostLabel, ranOnClient ? 'client' : 'remote')
+  const envId = refreshEnvironmentId(route)
   if (
-    environmentId &&
-    pairingRevision !== null &&
-    pairingRevision !== getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId))
+    envId &&
+    options.expectedPairingRevision !== undefined &&
+    resolveContinuedRuntimeEnvironmentRevision(envId, options.expectedPairingRevision) !==
+      getRuntimeEnvironmentRevision(envId)
   ) {
-    return finish(browserCookieImportFailure('serverRepaired'))
-  }
-  // Older servers would ignore a revision and refresh whichever record is current.
-  if (!options.recordRevision) {
-    return finish(serverCantRefresh())
+    return finish(browserCookieImportFailure('connectionEnded'))
   }
   try {
-    let result: BrowserCookieImportResult
-    if (machine === 'client') {
-      result =
-        (await window.api.browser.sessionRefreshCookies({ ...target, ...options })) ??
-        browserCookieImportFailure('connectionEnded')
-    } else if (environmentId && !target.browserPageId && pairingRevision != null) {
-      result = await callRuntimeRpc<BrowserCookieImportResult>(
-        { kind: 'environment', environmentId },
-        'browser.profileRefreshCookies',
-        { profileId: target.profileId, ...options },
-        { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
-      ).catch((error: unknown) => {
-        if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-          throw error
-        }
-        return serverCantRefresh()
-      })
-    } else {
-      return finish(browserCookieImportFailure('noRefreshSource'))
+    const desktop = await window.api.browser.sessionRefreshCookies({ ...target, includeChanged })
+    if (desktop === null && fallbackEnvironmentId) {
+      ranOnClient = false
     }
+    const result: BrowserCookieImportResult =
+      desktop !== null
+        ? desktop
+        : fallbackEnvironmentId
+          ? await callRuntimeRpc<BrowserCookieImportResult>(
+              { kind: 'environment', environmentId: fallbackEnvironmentId },
+              'browser.profileRefreshCookies',
+              { profileId: route.profileId, includeChanged },
+              { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
+            ).catch((error: unknown) => {
+              if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+                throw error
+              }
+              return {
+                ok: false as const,
+                reason: translate(
+                  'browser.cookieRefresh.errors.serverCantRefresh',
+                  'Update Orca on this server to refresh imported cookies.'
+                )
+              }
+            })
+          : browserCookieImportFailure('noRefreshSource')
     if (result.ok) {
-      if (machine === 'client') {
-        appStoreActions.recordFeatureInteraction('cookie-import')
+      if (ranOnClient) {
+        useAppStore.getState().recordFeatureInteraction?.('cookie-import')
       }
-      await appStoreActions.fetchBrowserSessionProfiles(hostId).catch(() => {})
+      await useAppStore
+        .getState()
+        .fetchBrowserSessionProfiles(hostId)
+        .catch(() => {})
+      notifyCookieRefreshSourcesChanged()
     }
     return finish(result)
   } catch (error) {

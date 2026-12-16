@@ -71,25 +71,12 @@ function sourceLabel(browserFamily: string, profileName: string | undefined): st
   return profileName ? `${family} (${profileName})` : family
 }
 
-function cookieCount(count: number): string {
-  return `${count} ${count === 1 ? 'cookie' : 'cookies'}`
-}
-
-function concurrentChangeNote(count: number): string {
-  return `Skipped ${cookieCount(count)} because site data changed in Orca during import.`
-}
-
-function partitionSkipNote(count: number): string {
-  return `Skipped ${cookieCount(count)} because of unreadable site partitions.`
-}
-
 export function formatCookieRefreshOutput(
   result: Extract<BrowserProfileImportFromBrowserResult, { ok: true }>,
   source: Pick<BrowserCookieRefreshSource, 'browserFamily' | 'profileName'> | null
 ): string {
-  const { refresh, writeRejectedCookies, warning, partitionSkippedCookies } = result.summary
-  const refreshed = refresh?.refreshedSites ?? []
-  const kept = refresh?.keptChangedSites ?? []
+  const refreshed = result.summary.refresh?.refreshedSites ?? []
+  const kept = result.summary.refresh?.keptChangedSites ?? []
   const lines: string[] = []
   if (refreshed.length > 0) {
     const from = source ? ` from ${sourceLabel(source.browserFamily, source.profileName)}` : ''
@@ -100,19 +87,6 @@ export function formatCookieRefreshOutput(
       `Kept ${kept.length} ${kept.length === 1 ? 'site' : 'sites'} that changed in Orca: ${kept.join(', ')}`
     )
     lines.push('  (run with --include-changed to refresh them too)')
-  }
-  if (result.summary.concurrentChangeSkippedCookies) {
-    lines.push(concurrentChangeNote(result.summary.concurrentChangeSkippedCookies))
-  }
-  if (writeRejectedCookies) {
-    lines.push(`Chromium rejected ${cookieCount(writeRejectedCookies)}.`)
-  }
-  if (warning?.code === 'cookies-undecryptable') {
-    const failed = warning.failedCookies + (warning.otherFailedCookies ?? 0)
-    lines.push(`Could not decrypt ${cookieCount(failed)} from the source browser.`)
-  }
-  if (partitionSkippedCookies) {
-    lines.push(partitionSkipNote(partitionSkippedCookies))
   }
   return lines.length > 0 ? lines.join('\n') : 'Already up to date'
 }
@@ -144,7 +118,6 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       browserFamily,
       ...(browserProfile ? { browserProfile } : {}),
       sites: domains,
-      supportsPartitionSkippedCookies: true,
       ...(browserPageId ? { browserPageId } : {})
     }
     const result = await client.call<BrowserProfileImportFromBrowserResult>(
@@ -157,44 +130,23 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
     }
     const { summary } = result.result
     printResult(result, json, () => {
+      const noun = summary.importedCookies === 1 ? 'cookie' : 'cookies'
       const sites = summary.domains.length > 0 ? summary.domains : domains
-      const imported = `Imported ${cookieCount(summary.importedCookies)} for ${sites.join(', ')}`
-      const lines = [imported]
-      if (summary.concurrentChangeSkippedCookies) {
-        lines.push(concurrentChangeNote(summary.concurrentChangeSkippedCookies))
-      }
-      if (summary.partitionSkippedCookies) {
-        lines.push(partitionSkipNote(summary.partitionSkippedCookies))
-      }
-      return lines.join('\n')
+      return `Imported ${summary.importedCookies} ${noun} for ${sites.join(', ')}`
     })
   },
   'cookie refresh': async ({ flags, client, cwd, json }) => {
     const includeChanged = flags.get('include-changed') === true
     const { profileId, browserPageId } = await resolveCookieProfileTarget(flags, cwd, client)
-    const {
-      result: { source }
-    } = await client.call<{ source: BrowserCookieRefreshSource | null }>(
-      'browser.profileCookieRefreshSource',
-      { profileId }
-    )
-    if (!source) {
-      throw new RuntimeClientError(
-        'runtime_error',
-        'There is no browser import to refresh for this profile.'
-      )
-    }
-    if (!source.recordRevision) {
-      throw new RuntimeClientError(
-        'runtime_error',
-        'Update Orca on this server to refresh imported cookies.'
-      )
-    }
+    const sourceResp = await client
+      .call<{ source: BrowserCookieRefreshSource | null }>('browser.profileCookieRefreshSource', {
+        profileId
+      })
+      .catch(() => null)
     const result = await client.call<BrowserProfileImportFromBrowserResult>(
       'browser.profileRefreshCookies',
       {
         profileId,
-        recordRevision: source.recordRevision,
         ...(browserPageId ? { browserPageId } : {}),
         ...(includeChanged ? { includeChanged: true } : {})
       },
@@ -204,6 +156,8 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('runtime_error', result.result.reason)
     }
     const okResult = result.result
-    printResult(result, json, () => formatCookieRefreshOutput(okResult, source))
+    printResult(result, json, () =>
+      formatCookieRefreshOutput(okResult, sourceResp?.result.source ?? null)
+    )
   }
 }

@@ -1,6 +1,5 @@
 import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
-import type { OpenSnapshotSlot, SnapshotSlot } from './browser-session-cookie-snapshot-slot'
 import type { SessionCookieSnapshotUnreadReason } from './browser-session-cookie-snapshot-file'
 import {
   liveCookieScopeKey,
@@ -21,8 +20,7 @@ export type SessionCookieTracker = {
   /** What the file holds now, by scope; for 'stale', what it should hold. */
   saved: Map<string, CdpCookie[]>
   /** Sealed blobs from other OS keychains preserved across saves so switching keychains restores them. */
-  alternates: SnapshotSlot[]
-  source: OpenSnapshotSlot | null
+  alternates: string[]
   /**
    * 'same': the file holds `saved`. 'stale': a clear's write failed, so it may still hold cookies
    * `saved` dropped, and the next save must rewrite it. 'unread': launch could not read it, so
@@ -30,9 +28,7 @@ export type SessionCookieTracker = {
    * this launch writes over it only for a full clear (or removes it with the profile).
    */
   savedFile: 'same' | 'stale' | 'unread'
-  /** Typed cause when `savedFile === 'unread'` so the UI can offer targeted recovery. */
   unreadReason: SessionCookieSnapshotUnreadReason | null
-  recovery?: { id: string; generation: number; outcome: 'invalid_rows' | 'incomplete' }
   /** Set once the one timer retry of a failed clear's rewrite has run: later saves write only real changes. */
   rewriteRetried: boolean
   /** Consecutive autonomous capture failures without a new cookie event. */
@@ -112,7 +108,6 @@ export function createSessionCookieTracker(
     filePath,
     saved: new Map(),
     alternates: [],
-    source: null,
     savedFile: 'same',
     unreadReason: null,
     rewriteRetried: false,
@@ -239,7 +234,6 @@ export function retireSessionCookieSnapshot(
   if (tracker) {
     tracker.saved = new Map()
     tracker.alternates = []
-    tracker.source = null
     tracker.unrestored = new Map()
     tracker.retired = removal.then(
       () => true,

@@ -2,7 +2,6 @@ import { BrowserError } from '../browser-error'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { session, type Cookies } from 'electron'
 import type { GoogleCookieClearResult } from '../../../shared/browser/cookies/browser-google-cookie-clear'
-import { beginCookiePartitionClear } from './refresh/browser-cookie-import-record'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import { clearCookiesDurably } from './session-restore/browser-session-cookie-clear'
 import { snapshotPath } from './session-restore/browser-session-cookie-snapshot-file'
@@ -52,13 +51,9 @@ export async function clearGoogleCookies(
 export async function clearGoogleCookiesFromPartition(
   partition: string,
   validate?: () => void,
-  filePath?: string,
-  beforeClear?: () => void
+  filePath?: string
 ): Promise<GoogleCookieClearResult> {
-  await browserSessionRegistry.ensureSessionInitialized?.(partition, {
-    readiness: 'cookies',
-    allowUnreadSnapshot: true
-  })
+  await browserSessionRegistry.ensureSessionInitialized?.(partition)
   const target = session.fromPartition(partition)
   const isAuthorized = (): boolean => {
     if (!validate) {
@@ -71,25 +66,16 @@ export async function clearGoogleCookiesFromPartition(
       return false
     }
   }
-  if (beforeClear) {
-    validate?.()
-    beforeClear()
-  }
-  const release = beginCookiePartitionClear(partition, 'google')
-  try {
-    // A clear revoked midway (the profile or route changed) reports 'unverified' and persists nothing.
-    const { result, persisted } = await clearCookiesDurably(
-      target,
-      (cookie) => isGoogleCookieDomain(cookie.domain ?? ''),
-      () => clearGoogleCookies(target, validate),
-      (live) => live !== 'unverified',
-      { isAuthorized, filePath, excludeGoogle: true }
-    )
-    // The saved session cookies may still sign Google back in on restart: not a success.
-    return persisted || (result !== 'cleared' && result !== 'empty') ? result : 'unverified'
-  } finally {
-    release()
-  }
+  // A clear revoked midway (the profile or route changed) reports 'unverified' and persists nothing.
+  const { result, persisted } = await clearCookiesDurably(
+    target,
+    (cookie) => isGoogleCookieDomain(cookie.domain ?? ''),
+    () => clearGoogleCookies(target, validate),
+    (live) => live !== 'unverified',
+    { isAuthorized, filePath }
+  )
+  // The saved session cookies may still sign Google back in on restart: not a success.
+  return persisted || (result !== 'cleared' && result !== 'empty') ? result : 'unverified'
 }
 
 export function clearGoogleCookiesForRuntimeProfile(

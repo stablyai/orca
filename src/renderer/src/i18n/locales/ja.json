@@ -9625,6 +9625,8 @@
           "7d4c0a2aa4": "プロファイル名",
           "612f7f6861": "プロファイルの作成に失敗しました。",
           "8f22b7580d": "プロファイル「{{value0}}」が作成されました。",
+          "e4aaf8051b": "ツールバーのメニュー。",
+          "cd47bc9622": "新規ブラウザタブのデフォルトプロファイルを選択します。 Cookie をインポートし、タブごとにプロファイルを切り替えます。",
           "aa1074bfe9": "ブラウザのプロファイルを管理し、Chrome、Edge、Comet、またはその他のブラウザから Cookie をインポートします。",
           "3e46903ad4": "アドレスバーからの検索に使います。",
           "7b225c78f5": "アドレスバーに URL 以外のテキストを入力すると検索します。",
@@ -9645,6 +9647,7 @@
         "BrowserProfileRow": {
           "8e636cae25": "プロファイル「{{value0}}」が削除されました。",
           "796d846483": "Cookie はインポートされません",
+          "c29648fe5b": "アクティブ",
           "removeProfile": "プロファイルを削除",
           "removeFailed": "プロファイル「{{value0}}」を削除できませんでした。"
         },
@@ -25796,10 +25799,7 @@
       "remaining": "{{profile}} から一部の Google Cookie を削除できませんでした。もう一度お試しください。",
       "unverified": "{{profile}} の Google Cookie を確認できませんでした。もう一度お試しください。",
       "fe3f6e1721": "Google Cookie",
-      "explanationUpdated": "Orca はデバイスに紐づく Google Cookie を除外します。ログインに問題がある場合は、現在のプロファイルの Google Cookie を消去してログインし直してください。他のサイトのログイン状態は維持されます。",
-      "desktopProfile": "{{profile}}（このコンピューター）",
-      "serverProfile": "{{profile}}（サーバー）",
-      "confirmBoth": "このコンピューター上のページとストリーミングされたページの両方で Google からログアウトします。他のサイトはログインしたままになります。"
+      "explanationUpdated": "Orca はデバイスに紐づく Google Cookie を除外します。ログインに問題がある場合は、現在のプロファイルの Google Cookie を消去してログインし直してください。他のサイトのログイン状態は維持されます。"
     },
     "loadFailure": {
       "connectionNotSecure": "接続は安全ではありません",
@@ -26162,7 +26162,6 @@
       "action": "Cookie を消去…",
       "rowLocal": "このコンピュータ上の {{profile}} にあるすべてのサイトからサインアウトします。",
       "rowServer": "{{host}} 上の {{profile}} にあるすべてのサイトから、このコンピュータ上のページとストリーミングされたページの両方でサインアウトします。",
-      "relayWarning": "ペアリングした Windows PC から配信されるページでは Cookie が保持され、ログイン状態が続く場合があります。",
       "rowSsh": "{{host}} 用の {{profile}} にあるすべてのサイトからサインアウトします。",
       "unavailable": "選択したホストではこのプロファイルを利用できません。",
       "confirmTitle": "{{host}} 上の {{profile}} の Cookie を消去しますか？",
@@ -26259,11 +26258,7 @@
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
-        "concurrentChanges_other": "インポート中に Orca でサイトデータが変更されたため、{{count}} 件の Cookie をスキップしました。",
-        "concurrentChanges_one": "インポート中に Orca でサイトデータが変更されたため、{{count}} 件の Cookie をスキップしました。",
-        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
-        "undecryptableServer_other": "サーバーで {{count}} 件の Cookie を復号できませんでした。Orca で該当するサイトにログインしてください。",
-        "undecryptableServer_one": "サーバーで {{count}} 件の Cookie を復号できませんでした。Orca で該当するサイトにログインしてください。"
+        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
       },
       "actionShort": "インポート",
       "completeSubtitle": "{{browser}} のインポート概要",
@@ -26387,9 +26382,7 @@
         "sourceMissingDescription": "更新元を選択してください。",
         "chooseSource": "ソースを選択…",
         "refreshed_one": "{{source}} から {{count}} 件のサイトを更新しました",
-        "keptChanged_one": "Orca で変更された {{count}} 件のサイトはそのままにしました: {{sites}}",
-        "rejected_other": "Chromium が {{count}} 件の Cookie を拒否しました。",
-        "rejected_one": "Chromium が {{count}} 件の Cookie を拒否しました。"
+        "keptChanged_one": "Orca で変更された {{count}} 件のサイトはそのままにしました: {{sites}}"
       },
       "rowSiteCount_one": "{{count}} 件のサイト"
     },

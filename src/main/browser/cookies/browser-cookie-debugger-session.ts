@@ -19,18 +19,10 @@ const COOKIE_COMMAND_DEADLINE_MS = 10_000
 
 /** Thrown when the underlying CDP helper session dies or times out, invalidating further writes. */
 export class CookieSessionFatalError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
+  constructor(message: string) {
+    super(message)
     this.name = 'CookieSessionFatalError'
   }
-}
-
-export function isFatalCookieStoreError(err: unknown): boolean {
-  if (err instanceof CookieSessionFatalError) {
-    return true
-  }
-  const message = err instanceof Error ? err.message : String(err)
-  return /debugger is not attached|target closed|webcontents.*destroyed/i.test(message)
 }
 
 async function attachCookieClearSession(
@@ -77,21 +69,16 @@ async function attachCookieClearSession(
   }
 }
 
-export function openCookieDebuggerSession(
-  targetSession: Session,
-  options?: { signal?: AbortSignal }
-) {
+export function openCookieDebuggerSession(targetSession: Session) {
   let attached: CookieClearSession | null = null
   let pendingAttach: Promise<CookieClearSession> | null = null
-  const operationSignal = options?.signal
-  let disposed = isBrowserCookieShuttingDown() || operationSignal?.aborted === true
+  let disposed = isBrowserCookieShuttingDown()
   const retirement = new AbortController()
   let unregisterShutdown: (() => void) | null = null
   const dispose = () => {
     disposed = true
     unregisterShutdown?.()
     unregisterShutdown = null
-    operationSignal?.removeEventListener('abort', dispose)
     try {
       attached?.dispose()
     } finally {
@@ -103,7 +90,6 @@ export function openCookieDebuggerSession(
     retirement.abort()
   } else {
     unregisterShutdown = registerActiveCookieDebuggerStore(dispose)
-    operationSignal?.addEventListener('abort', dispose, { once: true })
   }
   const bounded = async <T>(operation: () => Promise<T>): Promise<T> => {
     if (disposed || isBrowserCookieShuttingDown() || retirement.signal.aborted) {
@@ -141,8 +127,8 @@ export function openCookieDebuggerSession(
     if (pendingAttach) {
       return pendingAttach
     }
-    const pending = bounded(() => attachCookieClearSession(targetSession, retirement.signal))
-      .then((session) => {
+    const pending = bounded(() => attachCookieClearSession(targetSession, retirement.signal)).then(
+      (session) => {
         if (disposed || isBrowserCookieShuttingDown()) {
           session.dispose()
           throw new CookieSessionFatalError(
@@ -157,13 +143,8 @@ export function openCookieDebuggerSession(
           }
         }
         return attached
-      })
-      .catch((cause: unknown) => {
-        if (cause instanceof CookieSessionFatalError) {
-          throw cause
-        }
-        throw new CookieSessionFatalError('Could not start the cookie debugger session', { cause })
-      })
+      }
+    )
     pendingAttach = pending
     try {
       return await pending

@@ -1,11 +1,6 @@
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { isProxySessionApplicationReady } from '../../../network/proxy-settings'
-import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
-import {
-  isBrowserRoutePartitionCookiesReady,
-  whenBrowserRoutePartitionCookiesReady
-} from '../../cookies/session-restore/browser-session-cookie-route-restore'
 import { installBrowserSessionPartitionPoliciesSync } from '../partition-policies/browser-session-partition-policies'
 import { applyInitialProxyToSession } from '../proxy/browser-session-proxy'
 import { holdBrowserSessionRequestGate } from '../requests/browser-session-request-gate'
@@ -17,7 +12,6 @@ import {
   startPartitionCookieRestore,
   type PartitionInitState
 } from './browser-session-lazy-init-state'
-import { isCookiePartitionClearing } from '../../cookies/refresh/browser-cookie-import-record'
 import type { BrowserSessionProfileMap } from './browser-session-profile-map'
 
 export type EnsureBrowserSessionInitOptions = {
@@ -37,23 +31,18 @@ export type EnsureBrowserSessionInitOptions = {
 /** Tracks persisted local browser profiles whose Chromium StoragePartition is deferred until first use. */
 export class BrowserSessionLazyInitializer {
   private readonly states = new Map<string, PartitionInitState>()
+  private readonly clearing = new Set<string>()
 
   constructor(private readonly profiles: BrowserSessionProfileMap) {}
 
   reset(): void {
     this.states.clear()
+    this.clearing.clear()
   }
 
   deferIfUnmaterialized(partition: string): void {
-    const existing = this.states.get(partition)
-    if (!existing) {
+    if (!this.states.has(partition)) {
       this.states.set(partition, createPartitionInitState(true))
-    } else if (
-      !existing.cookieRestore &&
-      !existing.cookieRestoreSettled &&
-      !existing.pendingProxy
-    ) {
-      existing.deferred = true
     }
   }
 
@@ -61,6 +50,14 @@ export class BrowserSessionLazyInitializer {
     const state = createPartitionInitState(false, sess)
     state.cookieRestoreSettled = true
     this.states.set(partition, state)
+  }
+
+  beginCookieClear(partition: string): (() => void) | null {
+    if (this.clearing.has(partition)) {
+      return null
+    }
+    this.clearing.add(partition)
+    return () => this.clearing.delete(partition)
   }
 
   markCookiesCleared(partition: string): void {
@@ -100,6 +97,7 @@ export class BrowserSessionLazyInitializer {
       return false
     }
     return (
+      this.clearing.has(partition) ||
       state.deferred ||
       state.pendingProxy !== null ||
       state.proxyNeedsRetry ||
@@ -109,16 +107,10 @@ export class BrowserSessionLazyInitializer {
     )
   }
 
-  pendingExtensionAttachWait(partition: string, isLocalProfile: boolean): Promise<void> | null {
-    if (isLocalProfile) {
-      return this.needsInitialization(partition) ? this.ensureInitialized(partition) : null
-    }
-    return isBrowserRoutePartition(partition) && !isBrowserRoutePartitionCookiesReady(partition)
-      ? whenBrowserRoutePartitionCookiesReady(partition)
-      : null
-  }
-
   whenInitializing(partition: string): Promise<void> | null {
+    if (this.clearing.has(partition)) {
+      return Promise.reject(new Error('browser_session_cookie_clear_in_progress'))
+    }
     const state = this.states.get(partition)
     if (!state || state.deferred) {
       return null
@@ -193,7 +185,7 @@ export class BrowserSessionLazyInitializer {
   }
 
   ensureInitialized(partition: string, options?: EnsureBrowserSessionInitOptions): Promise<void> {
-    if (isCookiePartitionClearing(partition) && !options?.allowUnreadSnapshot) {
+    if (this.clearing.has(partition) && !options?.allowUnreadSnapshot) {
       return Promise.reject(new Error('browser_session_cookie_clear_in_progress'))
     }
     const state = this.states.get(partition)
@@ -285,7 +277,7 @@ export class BrowserSessionLazyInitializer {
     if (state.cookieRestore) {
       return state.cookieRestore
     }
-    if (isCookiePartitionClearing(partition)) {
+    if (this.clearing.has(partition)) {
       return allowDuringClear
         ? null
         : Promise.reject(new Error('browser_session_cookie_clear_in_progress'))

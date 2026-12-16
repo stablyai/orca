@@ -1,11 +1,7 @@
 import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { retireProxySessionApplication } from '../../../network/proxy-settings'
-import {
-  markCookieSessionRetired,
-  withCookieMutationLock
-} from '../../cookies/mutation/cookie-mutation-lock'
-import { invalidateCookieImportPartitionGeneration } from '../../cookies/refresh/browser-cookie-import-record'
+import { withCookieMutationLock } from '../../cookies/mutation/cookie-mutation-lock'
 import {
   clearBrowserSessionPartitionPolicies,
   forgetBrowserSessionPartitionConfiguration,
@@ -24,7 +20,6 @@ export async function retireFailedBrowserSessionProfile(
   partition: string,
   sess: Session
 ): Promise<void> {
-  markCookieSessionRetired(sess)
   const { admittedSessionCookieTracker, stopTrackingSessionCookies } =
     await import('../../cookies/session-restore/browser-session-cookie-tracker')
   const tracker = admittedSessionCookieTracker(sess)
@@ -46,10 +41,8 @@ export async function retireFailedBrowserSessionProfile(
 
 /** Synchronously fences a deleted profile's local Session (deny policies, credential clear, cookie & proxy retirement). */
 export function fenceDeletedBrowserSessionProfileSync(profile: BrowserSessionProfile): boolean {
-  invalidateCookieImportPartitionGeneration(profile.partition)
   try {
     const sess = session.fromPartition(profile.partition)
-    markCookieSessionRetired(sess)
     invalidateBrowserSessionProxyApplication(sess)
     void retireProxySessionApplication(sess).catch(warnProxyReleaseFailed(profile.partition))
     // A previously configured session must replace its allow handlers too.
@@ -111,7 +104,6 @@ async function clearDeletedBrowserSessionProfile(
   // Why: clear the partition's storage under the cookie mutation lock so in-flight imports finish before the final wipe.
   try {
     const sess = session.fromPartition(profile.partition)
-    markCookieSessionRetired(sess)
     forgetBrowserSessionPartitionConfiguration(profile.partition)
     retireBrowserSessionUserAgentPolicy(sess)
     invalidateBrowserSessionProxyApplication(sess)

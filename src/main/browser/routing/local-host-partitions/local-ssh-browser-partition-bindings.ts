@@ -26,15 +26,14 @@ export function localSshBrowserAuthorityConnectionIdentity(orcaProfileId: string
 /** The jar a page or import already bound for this target and profile; null when none has. */
 export function boundLocalSshBrowserPartition(
   targetId: string,
-  browserProfileId: string,
-  bindings?: ReturnType<typeof currentBrowserRoutePartitionBindingStore>
+  browserProfileId: string
 ): string | null {
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
     return null
   }
   const derived = deriveLocalSshBrowserPartition(orcaProfileId, targetId, browserProfileId)
-  const persisted = (bindings ?? currentBrowserRoutePartitionBindingStore()).get(derived.partition)
+  const persisted = currentBrowserRoutePartitionBindingStore().get(derived.partition)
   if (persisted === null) {
     return null
   }

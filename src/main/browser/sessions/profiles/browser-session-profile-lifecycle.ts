@@ -11,10 +11,6 @@ import {
   type BrowserSessionMeta,
   type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
-import {
-  beginCookiePartitionClear,
-  deleteCookieImportRecord
-} from '../../cookies/refresh/browser-cookie-import-record'
 import type { BrowserSessionLazyInitializer } from './browser-session-lazy-init'
 import type { BrowserSessionProfileMap } from './browser-session-profile-map'
 
@@ -23,7 +19,7 @@ export type BrowserSessionProfileLifecycleContext = {
   lazyInit: BrowserSessionLazyInitializer
   hydrateProfiles: () => void
   persistMeta: (updates: BrowserSessionMetaUpdate) => void
-  consumePendingCookieImport: (partition: string) => Promise<void>
+  defaultPartition: string
   clearPendingCookieImport: (partition: string) => Promise<void>
   onProfilesChanged: () => void
   activeOrcaProfileId: string
@@ -116,9 +112,9 @@ export async function deleteBrowserSessionProfile(
   let meta!: BrowserSessionMeta
   ctx.persistMeta((current) => {
     meta = current
-    return forgetBrowserSessionProfileMeta(current, profile)
+    return forgetBrowserSessionProfileMeta(current, profile, ctx.defaultPartition)
   })
-  if (!stores.forgetBrowserPasswordVault(profileId)) {
+  if (!stores.forgetBrowserProfileOwnedStores(profileId)) {
     // Restore the complete profile and extension settings for a deletion retry.
     ctx.persistMeta(meta)
     return false
@@ -126,16 +122,7 @@ export async function deleteBrowserSessionProfile(
   ctx.profiles.delete(profileId)
   const pendingCookieRestore = ctx.lazyInit.forget(profile.partition)
   const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)
-  stores.forgetBrowserProfileOwnedStores(profileId)
   ctx.onProfilesChanged()
-  try {
-    await ctx.clearPendingCookieImport(profile.partition)
-  } catch (error) {
-    console.warn(
-      '[browser-session] Failed to clear staged cookie import for deleted profile',
-      error
-    )
-  }
   await retirement.retireDeletedBrowserSessionProfile(
     profile,
     onProfileDeleted,
@@ -154,8 +141,10 @@ export async function clearBrowserProfileCookies(
   if (!profile) {
     return false
   }
-  // Hold a clear reservation across restore wait, live wipe, snapshot removal, staged cleanup, and badge commit.
-  const releaseClear = beginCookiePartitionClear(profile.partition)
+  const releaseClear = ctx.lazyInit.beginCookieClear(profile.partition)
+  if (!releaseClear) {
+    return false
+  }
   try {
     await ctx.lazyInit.ensureInitialized(profile.partition, {
       readiness: 'cookies',
@@ -166,23 +155,16 @@ export async function clearBrowserProfileCookies(
     }
     const { clearBrowserProfileCookieJar } =
       await import('../../cookies/session-restore/browser-session-cookie-clear')
-    await ctx.consumePendingCookieImport(profile.partition)
-    try {
-      await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
-      ctx.lazyInit.markCookiesCleared(profile.partition)
-      const current = ctx.profiles.get(profileId)
-      if (current && current.partition === profile.partition) {
-        persistProfileSource(ctx, { ...current, source: null })
-      }
-      await deleteCookieImportRecord(profile.partition)
-      if (ctx.profiles.get(profileId)?.partition === profile.partition) {
-        ctx.onProfilesChanged()
-      }
-    } finally {
-      // Replay is already disabled. Startup retries cleanup of the consumed entry.
-      await ctx.clearPendingCookieImport(profile.partition).catch((error) => {
-        console.warn('[browser-session] Deferred consumed cookie import cleanup', error)
-      })
+    await ctx.clearPendingCookieImport(profile.partition)
+    if (ctx.profiles.get(profileId)?.partition !== profile.partition) {
+      return false
+    }
+    await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
+    ctx.lazyInit.markCookiesCleared(profile.partition)
+    const current = ctx.profiles.get(profileId)
+    if (current?.partition === profile.partition) {
+      persistProfileSource(ctx, { ...current, source: null })
+      ctx.onProfilesChanged()
     }
     return true
   } catch {

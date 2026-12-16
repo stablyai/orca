@@ -318,14 +318,6 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
     }
   }
 
-  const unsubscribeRouteFailure = window.api.browser.onRouteCookieFailure?.((failure) => {
-    void import('./browser-route-cookie-failure').then(({ showRouteCookieFailure }) => {
-      if (!disposed) {
-        showRouteCookieFailure(failure, confirm)
-      }
-    })
-  })
-
   const unsubscribeClosed = window.api.browser.onPagePromptClosed(({ requestId }) => {
     const entry = pending.get(requestId)
     if (!entry) {
@@ -378,7 +370,6 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
 
   return () => {
     disposed = true
-    unsubscribeRouteFailure?.()
     unsubscribeRequests()
     unsubscribeClosed()
     for (const entry of pending.values()) {

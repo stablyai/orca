@@ -1,15 +1,10 @@
-import { excludeGoogleFromSlot } from './browser-session-cookie-snapshot-slot'
 import type { Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { groupByScope, noteScopeChange } from './browser-session-cookie-scopes'
 import { scheduleSave, writeTrackedSnapshot } from './browser-session-cookie-restore'
-import {
-  isSessionCookieSnapshotAbsent,
-  snapshotPath,
-  removeSessionCookieSnapshot
-} from './browser-session-cookie-snapshot-file'
+import { isSessionCookieSnapshotAbsent, snapshotPath } from './browser-session-cookie-snapshot-file'
 import {
   admittedSessionCookieTracker,
   pendingSnapshotRemoval,
@@ -20,7 +15,6 @@ import {
 } from './browser-session-cookie-tracker'
 
 export type ClearCookiesDurablyOptions = {
-  excludeGoogle?: boolean
   isAuthorized?: () => boolean
   filePath?: string
 }
@@ -46,7 +40,10 @@ export async function clearBrowserProfileCookieJar(
   target: Session,
   profile: { id: string; partition: string }
 ): Promise<void> {
-  await clearBrowserCookieJar(target, snapshotPath(profile.id))
+  await import('../refresh/browser-cookie-import-record')
+    .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(profile.partition))
+    .catch(() => {})
+  return clearBrowserCookieJar(target, snapshotPath(profile.id))
 }
 
 /** For a clear already made in the live jar: see `clearCookiesDurably`. */
@@ -99,16 +96,7 @@ export async function clearCookiesDurably<T>(
     if (sessionCookieTrackers.has(filePath) || !isAuthorized()) {
       return { result, persisted: false }
     }
-    if (!partial && options?.filePath) {
-      await removeSessionCookieSnapshot(filePath)
-    }
-    return {
-      result,
-      persisted:
-        !sessionCookieTrackers.has(filePath) &&
-        isAuthorized() &&
-        (await isSessionCookieSnapshotAbsent(filePath))
-    }
+    return { result, persisted: await isSessionCookieSnapshotAbsent(filePath) }
   }
   const { result, persisted } = await queueSnapshotWrite(tracker, async () => {
     await tracker.restored
@@ -116,10 +104,7 @@ export async function clearCookiesDurably<T>(
     if (!committable(result) || !isAuthorized()) {
       return { result, persisted: false as const }
     }
-    return {
-      result,
-      persisted: await commitClear(tracker, partial, isAuthorized, options?.excludeGoogle)
-    }
+    return { result, persisted: await commitClear(tracker, partial, isAuthorized) }
   })
   if (persisted !== 'retired') {
     return { result, persisted }
@@ -138,8 +123,7 @@ export async function clearCookiesDurably<T>(
 async function commitClear(
   tracker: SessionCookieTracker,
   partial: ((cookie: CdpCookie) => boolean) | undefined,
-  isAuthorized: () => boolean,
-  excludeGoogle = false
+  isAuthorized: () => boolean
 ): Promise<boolean | 'retired'> {
   await tracker.target.cookies.flushStore()
   if (!isAuthorized()) {
@@ -155,17 +139,9 @@ async function commitClear(
   const cleared = partial ?? (() => true)
   const saved = [...tracker.saved.values()].flat()
   const kept = saved.filter((cookie) => !cleared(cookie))
-  const nextAlternates = !partial
-    ? []
-    : excludeGoogle
-      ? tracker.alternates.map(excludeGoogleFromSlot)
-      : tracker.alternates
-  if (
-    partial &&
-    kept.length === saved.length &&
-    tracker.savedFile === 'same' &&
-    nextAlternates.every((slot, index) => slot === tracker.alternates[index])
-  ) {
+  const nextAlternates = partial ? tracker.alternates : []
+  const droppingAlternates = !partial && tracker.alternates.length > 0
+  if (kept.length === saved.length && !droppingAlternates && tracker.savedFile === 'same') {
     return true
   }
   // A site may have set one of these again after the clear: the next save reads them back.
