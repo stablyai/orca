@@ -1,6 +1,6 @@
 // React hook for BotMascotBitmapTile staging: independent primary/fallback stages, primary-to-fallback
 // handoff on large metadata arrival, deduplicated decodes, and React <Activity> hide/reveal resume.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BotMascotTileLook } from './bot-mascot-look'
 import {
   evictDecodedMascotLooksForUrl,
@@ -252,7 +252,7 @@ export function useMascotTileLayers({
   }, [visible])
 
   // Verify the actual images before paint in case the browser evicted a previously decoded sheet.
-  const checkCachedLayer = useCallback((node: HTMLSpanElement | null) => {
+  function checkCachedLayer(node: HTMLSpanElement | null): void {
     if (!node) {
       return
     }
@@ -262,7 +262,7 @@ export function useMascotTileLayers({
         return
       }
     }
-  }, [])
+  }
 
   return {
     visible,
