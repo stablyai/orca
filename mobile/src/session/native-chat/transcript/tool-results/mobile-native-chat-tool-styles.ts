@@ -253,13 +253,16 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   countRemoved: {
     color: colors.gitDecorationDeleted
   },
+  // The list's 8 pt between a row and its card; the coloured lines run to the card's edges on every side.
   diffBody: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,
-    marginTop: spacing.xs,
-    marginBottom: spacing.xs,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
     maxHeight: 288,
     flexGrow: 0,
-    paddingHorizontal: 0
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    overflow: 'hidden'
   },
   diffRow: {
     flexDirection: 'row',

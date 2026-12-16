@@ -15,12 +15,36 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { TOOL_GLYPH_SIZE, TOOL_ROW_HEIGHT, toolType } from './mobile-native-chat-tool-styles'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import {
+  chatMetaType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
   turnLineHit
 } from '../messages/mobile-native-chat-message-styles'
 import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
 import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+
+/** "+4 −1" as every diff row says it: a real minus, no zero side, at the value column's caption size. */
+function DiffCounts({
+  added,
+  removed,
+  fontScale,
+  pushed = false
+}: {
+  added: number
+  removed: number
+  fontScale: number
+  /** Pushes the counts into the row's right column. */
+  pushed?: boolean
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Text style={[chatMetaType(fontScale), pushed && styles.counts]}>
+      {added > 0 ? <Text style={styles.added}>{`+${added}`}</Text> : null}
+      {added > 0 && removed > 0 ? ' ' : null}
+      {removed > 0 ? <Text style={styles.removed}>{`−${removed}`}</Text> : null}
+    </Text>
+  )
+}
 
 function FileRow({
   file,
@@ -52,13 +76,11 @@ function FileRow({
         <Text style={[styles.directory, type.meta]} numberOfLines={1}>
           {file.path.slice(0, -name.length)}
         </Text>
-        <Text style={[styles.added, type.meta]}>+{file.added}</Text>
-        <Text style={[styles.removed, type.meta]}>-{file.removed}</Text>
-        <ChevronRight
-          size={14 * fontScale}
-          color={colors.textMuted}
-          style={open ? styles.open : undefined}
-        />
+        <DiffCounts added={file.added} removed={file.removed} fontScale={fontScale} />
+        {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+        <View style={open ? styles.open : undefined}>
+          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        </View>
       </Pressable>
       {open
         ? file.edits.map((edit) => {
@@ -124,8 +146,7 @@ export function MobileNativeChatTurnDiffRollup({
             defaultValue_one: 'Changed {{count}} file'
           })}
         </Text>
-        <Text style={[styles.added, styles.counts, type.meta]}>+{diff.added}</Text>
-        <Text style={[styles.removed, type.meta]}>−{diff.removed}</Text>
+        <DiffCounts added={diff.added} removed={diff.removed} fontScale={fontScale} pushed />
         {diff.truncated ? (
           <Text style={[styles.label, type.meta]} numberOfLines={1}>
             {t('components.native-chat.turnDiff.partial', 'Partial diff')}
@@ -185,7 +206,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     minHeight: TOOL_ROW_HEIGHT
   },
-  path: { maxWidth: '65%', flexShrink: 1, color: colors.textPrimary },
+  // A file reads a shade under the agent's prose, as step words do.
+  path: { maxWidth: '65%', flexShrink: 1, color: colors.textSecondary },
   directory: { flex: 1, color: colors.textMuted },
   label: { flexShrink: 1, color: colors.textMuted },
   added: { color: colors.gitDecorationAdded, fontVariant: ['tabular-nums'] },

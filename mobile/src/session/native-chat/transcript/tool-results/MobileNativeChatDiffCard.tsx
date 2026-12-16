@@ -15,7 +15,7 @@ import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatDiffCardCopy } from '../../../../source-control/review/review-notes/native-chat-diff-card-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
-import { pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
@@ -26,7 +26,7 @@ import {
   toolType
 } from './mobile-native-chat-tool-styles'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
 import {
   highlightMobileDiffLines,
@@ -191,6 +191,7 @@ export function MobileNativeChatDiffCard({
   initialOpen?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
+  const frame = useThemedStyles(frameStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const copy = nativeChatDiffCardCopy(t)
@@ -254,19 +255,33 @@ export function MobileNativeChatDiffCard({
             </View>
           ) : null}
         </Pressable>
-        {/* Copy belongs to the open diff, so a closed row ends on its chevron like every other row. */}
-        {hasBody && expanded ? (
-          <MobileSourceCopyButton text={copyText} accessibilityLabel={copy.copyDiff} />
-        ) : null}
       </View>
       {hasBody && expanded ? (
-        <DiffCardRows
-          file={file}
-          fontScale={fontScale}
-          disclosureKey={disclosureKey}
-          rootIdentity={rootIdentity}
-        />
+        // Copy sits on the diff it copies, so opening the row never moves its counts or chevron.
+        <View style={frame.diffFrame}>
+          <DiffCardRows
+            file={file}
+            fontScale={fontScale}
+            disclosureKey={disclosureKey}
+            rootIdentity={rootIdentity}
+          />
+          <View style={frame.diffCopy}>
+            <MobileSourceCopyButton text={copyText} accessibilityLabel={copy.copyDiff} />
+          </View>
+        </View>
       ) : null}
     </View>
   )
 }
+
+const frameStylesSheet = themedStyleSheet((colors) => ({
+  diffFrame: { position: 'relative' },
+  // Over the card's top-right corner, on the card's own fill so it never sits on a line's colour.
+  diffCopy: {
+    position: 'absolute',
+    top: spacing.sm + spacing.xs,
+    right: spacing.xs,
+    borderRadius: radii.control,
+    backgroundColor: colors.chatPanel
+  }
+}))
