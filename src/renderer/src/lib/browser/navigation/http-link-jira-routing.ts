@@ -1,4 +1,5 @@
 import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { OpenHttpLinkOptions } from './http-link-destinations'
 
 let browserPicks = new AbortController()
@@ -30,9 +31,11 @@ export function tryOpenJiraIssueLinkInTasks(
     replaced.abort()
     return false
   }
+  // Register before the import so a slow load cannot supersede a newer request.
+  const isCurrentRequest = opts.linkContext?.isCurrentRequest ?? beginLinkOpenRequest()
   const replacedByBrowser = explicitJiraBrowserOpenSignal()
   void import('@/lib/work-items/jira/open-jira-issue-link').then((m) => {
-    if (replacedByBrowser.aborted) {
+    if (replacedByBrowser.aborted || !isCurrentRequest()) {
       return
     }
     return m.openJiraIssueLinkInTasks(
@@ -43,7 +46,7 @@ export function tryOpenJiraIssueLinkInTasks(
           linkContext: { linkIntent: null, ...opts.linkContext, canReveal }
         }),
       {
-        isCurrentRequest: opts.linkContext?.isCurrentRequest,
+        isCurrentRequest,
         canReveal: opts.linkContext?.canReveal,
         onOpened: opts.onOpenedInTasks,
         sourceOwner: opts.jiraSourceOwner ?? opts.sourceOwner
