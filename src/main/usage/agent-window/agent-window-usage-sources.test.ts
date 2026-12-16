@@ -64,12 +64,31 @@ describe('chat response usage ledger', () => {
     recordChatResponseUsage('session-a', 9_000, usage(5, 5, 5))
     expect(sumChatResponseUsage(['session-a', 'session-a'], 1_000, 2_000)).toEqual({
       responses: 2,
+      complete: true,
       inputTokens: 110,
       cacheReadInputTokens: 1_890,
       cacheCreationInputTokens: 50,
       outputTokens: 2
     })
     expect(sumChatResponseUsage(['session-c'], 0, 10_000).responses).toBe(0)
+  })
+
+  it('says a window is short once a session dropped a response inside it', () => {
+    const usage = {
+      inputTokens: 1,
+      cacheReadInputTokens: 1,
+      cacheCreationInputTokens: 0,
+      outputTokens: 1
+    }
+    // One more than a session keeps: the first response, at 1, is dropped.
+    for (let at = 1; at <= 4_097; at++) {
+      recordChatResponseUsage('session-long', at, usage)
+    }
+    expect(sumChatResponseUsage(['session-long'], 1, 5_000).complete).toBe(false)
+    expect(sumChatResponseUsage(['session-long'], 2, 5_000)).toMatchObject({
+      complete: true,
+      responses: 4_096
+    })
   })
 })
 
