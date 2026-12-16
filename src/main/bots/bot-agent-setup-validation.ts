@@ -19,6 +19,10 @@ import {
   type HostBotAgentChoices
 } from '../runtime/rpc/methods/bots-agent-choices'
 import { InvalidArgumentError } from '../runtime/rpc/core'
+import {
+  isAgentRpcCaller,
+  type RpcCallerIdentity
+} from '../runtime/rpc/callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeFolder } from './bot-home'
 import {
@@ -55,23 +59,37 @@ const UNAVAILABLE_REASONS: Readonly<Record<string, string>> = {
   'check-failed': 'availability could not be verified on this host'
 }
 
-function assertAgentRunnable(agent: BotAgent, choices: HostBotAgentChoices): void {
-  const reason = choices.unavailable[agent]
-  if (reason === undefined) {
+function assertAgentRunnable(
+  agent: BotAgent,
+  choices: HostBotAgentChoices,
+  allowInstallFirst: boolean
+): void {
+  const canUse = (id: BotAgent) =>
+    choices.unavailable[id] === undefined ||
+    (allowInstallFirst &&
+      choices.unavailable[id] === 'not-installed' &&
+      choices.agents.includes(id))
+  if (canUse(agent)) {
     return
   }
-  const runnable = BOT_AGENTS.filter((id) => choices.unavailable[id] === undefined)
+  const reason = choices.unavailable[agent]
+  const runnable = BOT_AGENTS.filter(canUse)
   const note = runnable.length
     ? `Available agents on this host: ${runnable.join(', ')}.`
     : 'No runnable bot agents are currently available on this host.'
   invalid(
-    `Bot agent "${agent}" ${UNAVAILABLE_REASONS[reason] ?? 'cannot run bot chats on this host'}. ${note}`
+    `Bot agent "${agent}" ${UNAVAILABLE_REASONS[reason ?? ''] ?? 'cannot run bot chats on this host'}. ${note}`
   )
 }
 
-function describeCatalogFailure(agent: BotAgent, catalog: AgentSessionModelCatalogResult): string {
+function describeCatalogFailure(
+  agent: BotAgent,
+  catalog: AgentSessionModelCatalogResult,
+  cliHints: boolean
+): string {
+  const reset = cliHints ? 'use --model default to reset' : 'reset the model to default'
   if (catalog.waitExpired) {
-    return `Timed out waiting for ${agent} to list available models on this host. Try again, or use --model default to reset.`
+    return `Timed out waiting for ${agent} to list available models on this host. Try again, or ${reset}.`
   }
   const reason = readAgentSessionUnavailable(catalog.unavailable)?.reason
   const detail =
@@ -83,14 +101,15 @@ function describeCatalogFailure(agent: BotAgent, catalog: AgentSessionModelCatal
       }[reason]) ||
     (catalog.listingInProgress
       ? 'model discovery is still in progress on this host. Try again'
-      : `the host could not load its model catalog. Check that ${agent} is signed in and working, or use --model default to reset`)
+      : `the host could not load its model catalog. Check that ${agent} is signed in and working, or ${reset}`)
   return `Could not verify models for ${agent}: ${detail}.`
 }
 
 async function loadCatalogContext(
   runtime: OrcaRuntimeService,
   agent: BotAgent,
-  workspacePath: string
+  workspacePath: string,
+  opts: { cliHints: boolean; selectedModel?: string; preservedModel?: string }
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
   const service = await runtime.structuredAgentModelCatalog()
@@ -99,7 +118,8 @@ async function loadCatalogContext(
         agent: catalogAgent,
         waitForListing: true,
         workspacePath,
-        progress: false
+        progress: false,
+        ...(opts.selectedModel ? { selectedModel: opts.selectedModel } : {})
       })
     : { origin: 'unknown' }
   const verifiedIds =
@@ -116,13 +136,20 @@ async function loadCatalogContext(
       }
     }
   }
-  if (isModelDiscoveryUnavailable(catalogAgent)) {
-    const staticCatalog = getAgentSessionOptionLaunchCatalog(catalogAgent)
-    return staticCatalog?.models.length
-      ? { kind: 'static', catalogAgent, staticCatalog }
-      : { kind: 'uncatalogued', catalogAgent }
+  const staticCatalog = getAgentSessionOptionLaunchCatalog(catalogAgent)
+  const noDiscovery = isModelDiscoveryUnavailable(catalogAgent)
+  if ((noDiscovery || !opts.cliHints) && staticCatalog?.models.length) {
+    return {
+      kind: 'static',
+      catalogAgent,
+      staticCatalog,
+      ...(!noDiscovery && opts.preservedModel ? { preservedModel: opts.preservedModel } : {})
+    }
   }
-  invalid(describeCatalogFailure(agent, raw))
+  if (noDiscovery) {
+    return { kind: 'uncatalogued', catalogAgent }
+  }
+  invalid(describeCatalogFailure(agent, raw, opts.cliHints))
 }
 
 function finalizeSetup(agent: BotAgent, launch: BotLaunch | undefined, validateLaunch: boolean) {
@@ -202,27 +229,33 @@ function computeNextSetup(
 export async function prepareBotAgentSetupUpdate(
   runtime: OrcaRuntimeService,
   botId: string,
-  updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>
+  updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>,
+  caller?: RpcCallerIdentity
 ) {
   const snapshot = runtime.bots.list().find((entry) => entry.id === botId)
   if (!snapshot) {
     throw new Error('bot_not_found')
   }
+  const isCli = updates.setupEdit !== undefined || isAgentRpcCaller(caller)
   const boundHome = botHomeFolder(snapshot)
   const boundSetup = setupOf(snapshot)
   const tentative = computeNextSetup(snapshot, updates, null)
   const agentSwitch = tentative.agent !== snapshot.agent
   if (agentSwitch) {
-    assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime))
+    assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
   }
   let ctx: CatalogContext | null = null
   const validate = (agent: BotAgent, launch: BotLaunch) =>
-    ctx && validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings())
+    ctx && validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings(), isCli)
   if (
     (agentSwitch || !sameBotAgentSetup(boundSetup, setupOf(tentative))) &&
     tentative.validateLaunch
   ) {
-    ctx = await loadCatalogContext(runtime, tentative.agent, boundHome)
+    ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
+      cliHints: isCli,
+      selectedModel: tentative.launch?.model,
+      preservedModel: !agentSwitch ? snapshot.launch?.model : undefined
+    })
     const checked = computeNextSetup(snapshot, updates, ctx)
     if (checked.launch) {
       validate(checked.agent, checked.launch)

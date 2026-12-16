@@ -78,7 +78,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
   const preparedSetup = hasSetupMutation
-    ? await prepareBotAgentSetupUpdate(context.runtime, params.botId, u)
+    ? await prepareBotAgentSetupUpdate(context.runtime, params.botId, u, context.caller)
     : null
   const { setupEdit: _setupEdit, ...persistedUpdates } = params.updates
   const hasNonSetupFields = Object.keys(persistedUpdates).some(

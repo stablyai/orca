@@ -5,6 +5,11 @@ import type { AgentSessionModelOption } from '../../shared/agent-session/options
 import { BotUpdate, type BotUpdateParams } from '../../shared/rpc-contract/bots-params'
 import * as botAgentChoicesModule from '../runtime/rpc/methods/bots-agent-choices'
 import type { HostBotAgentChoices } from '../runtime/rpc/methods/bots-agent-choices'
+import {
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER,
+  type RpcCallerIdentity
+} from '../runtime/rpc/callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import * as botHomeModule from './bot-home'
 import { prepareBotAgentSetupUpdate } from './bot-agent-setup-validation'
@@ -70,11 +75,12 @@ const makeChoices = (
 function makeHarness(args: {
   bot: Bot
   catalogs?: Partial<Record<string, AgentSessionModelCatalogResult>>
+  readCatalog?: (p: { agent: string; selectedModel?: string }) => AgentSessionModelCatalogResult
   choices?: HostBotAgentChoices
 }) {
   const readCatalog = vi.fn(
-    async ({ agent }: { agent: string }): Promise<AgentSessionModelCatalogResult> =>
-      args.catalogs?.[agent] ?? { origin: 'unknown' }
+    async (p: { agent: string; selectedModel?: string }): Promise<AgentSessionModelCatalogResult> =>
+      args.readCatalog ? args.readCatalog(p) : (args.catalogs?.[p.agent] ?? { origin: 'unknown' })
   )
   vi.spyOn(botAgentChoicesModule, 'hostBotAgentChoices').mockResolvedValue(
     args.choices ?? makeChoices(['claude', 'codex', 'antigravity', 'cursor', 'pi'])
@@ -86,8 +92,10 @@ function makeHarness(args: {
     structuredAgentModelCatalog: async () => ({ read: readCatalog }),
     requireStore: () => ({ getSettings: () => ({}) })
   } as unknown as OrcaRuntimeService
-  const prepare = (updates: BotUpdateParams['updates']) =>
-    prepareBotAgentSetupUpdate(runtime, args.bot.id, updates)
+  const prepare = (
+    updates: BotUpdateParams['updates'],
+    caller: RpcCallerIdentity = LOCAL_CLI_RPC_CALLER
+  ) => prepareBotAgentSetupUpdate(runtime, args.bot.id, updates, caller)
   return { prepare, readCatalog }
 }
 
@@ -301,6 +309,64 @@ describe('bot-agent-setup-validation', () => {
     expect(readCatalog).not.toHaveBeenCalled()
     expect(() => noop.resolve({ ...bot, launch: { model: 'claude-opus-4-6' } })).toThrow(
       /launch settings changed concurrently/
+    )
+  })
+
+  it('allows Settings callers to switch to install-first agents while rejecting them from CLI', async () => {
+    const bot = makeTestBot({ id: 'b1', agent: 'claude' })
+    const unavail = { codex: 'not-installed', antigravity: 'not-installed', gemini: 'off' } as const
+    const { prepare } = makeHarness({ bot, choices: makeChoices(['claude', 'codex'], unavail) })
+    const ui = DESKTOP_RPC_CALLER
+    const toCodex = { agent: 'codex' as const, launch: null }
+    expect((await prepare(toCodex, ui)).resolve(bot)).toEqual(toCodex)
+    await expect(prepare({ agent: 'antigravity' }, ui)).rejects.toThrow(/not installed/)
+    await expect(prepare({ agent: 'gemini' }, ui)).rejects.toThrow(/turned off/)
+    await expect(prepare({ setupEdit: { agent: 'codex' } })).rejects.toThrow(/not installed/)
+    await expect(prepare(toCodex, LOCAL_CLI_RPC_CALLER)).rejects.toThrow(/not installed/)
+  })
+
+  it('falls back to built-in catalog with UI errors for Settings while keeping CLI fail-closed', async () => {
+    const bot = makeTestBot({ id: 'b1', agent: 'claude', launch: { model: 'claude-opus-4-6' } })
+    const signedOut: AgentSessionModelCatalogResult = {
+      ...liveCatalog(CLAUDE_MODELS),
+      unavailable: { reason: 'notSignedIn' }
+    }
+    const { prepare } = makeHarness({ bot, catalogs: { claude: signedOut } })
+    const ui = DESKTOP_RPC_CALLER
+    const opusFast = { model: 'opus', options: { fastMode: 'true' } }
+    const keptFast = { model: 'claude-opus-4-6', options: { fastMode: 'true' } }
+    expect((await prepare({ launch: opusFast }, ui)).resolve(bot)).toEqual({ launch: opusFast })
+    expect((await prepare({ launch: keptFast }, ui)).resolve(bot)).toEqual({ launch: keptFast })
+    const uiErr = (model: string) =>
+      prepare({ launch: { model } }, ui).catch((e: Error) => e.message)
+    expect(await uiErr('gemini-4-neon')).toMatch(/not available for claude/)
+    expect(await uiErr('gemini-4-neon')).not.toMatch(/--model|orca agent models/)
+    expect(await uiErr('default')).not.toMatch(/--model default/)
+    await expect(prepare({ setupEdit: { model: 'opus' } })).rejects.toThrow(/signed out/)
+  })
+
+  it('passes selectedModel to catalog.read for per-model effort discovery', async () => {
+    const bot = makeTestBot({ id: 'b1', agent: 'opencode' })
+    const id = 'anthropic/claude-x'
+    const { prepare, readCatalog } = makeHarness({
+      bot,
+      readCatalog: ({ selectedModel }) =>
+        liveCatalog([
+          {
+            id,
+            label: 'Claude X',
+            isDefault: true,
+            efforts: selectedModel === id ? efforts('low', 'high') : [],
+            ...(selectedModel === id ? {} : { effortsKnown: false })
+          }
+        ])
+    })
+    const expected = { launch: { model: id, options: { effort: 'high' } } }
+    expect((await prepare({ setupEdit: { model: id, effort: 'high' } })).resolve(bot)).toEqual(
+      expected
+    )
+    expect(readCatalog).toHaveBeenCalledWith(
+      expect.objectContaining({ agent: 'opencode', selectedModel: id })
     )
   })
 })

@@ -28,7 +28,12 @@ export type CatalogContext =
       fastModeSupported: boolean
       verifiedModels: readonly AgentSessionModelOption[]
     }
-  | { kind: 'static'; catalogAgent: string; staticCatalog: AgentSessionOptionCatalog }
+  | {
+      kind: 'static'
+      catalogAgent: string
+      staticCatalog: AgentSessionOptionCatalog
+      preservedModel?: string
+    }
   | { kind: 'uncatalogued'; catalogAgent: string }
 
 type LiveCtx = Extract<CatalogContext, { kind: 'live' }>
@@ -48,7 +53,8 @@ function unlistedError(
   agent: BotAgent,
   requested: string,
   models: readonly { id: string; label: string }[],
-  cmdHint: boolean
+  cmdHint: boolean,
+  cliHints: boolean
 ): string {
   const needle = requested.trim().toLowerCase()
   const hit = models.find(
@@ -62,10 +68,13 @@ function unlistedError(
   const more = models.length > sample.length ? ', ...' : ''
   return [
     `Model "${requested}" is not available for ${agent} on this host.`,
-    needle === 'default' && 'Use --model default (or launch: null) to reset to defaults.',
+    needle === 'default' &&
+      (cliHints
+        ? 'Use --model default (or launch: null) to reset to defaults.'
+        : 'Reset the model setting to default instead of saving "default".'),
     hit && `Did you mean "${hit.id}" (${hit.label})?`,
     sample.length && `Valid model IDs include: ${sample.join(', ')}${more}.`,
-    cmdHint && `Run \`orca agent models --agent ${agent}\` to list all valid IDs.`
+    cliHints && cmdHint && `Run \`orca agent models --agent ${agent}\` to list all valid IDs.`
   ]
     .filter(Boolean)
     .join(' ')
@@ -75,7 +84,8 @@ function optionRefusal(
   agent: BotAgent,
   key: string,
   value: string,
-  target: OptionTarget
+  target: OptionTarget,
+  cliHints = true
 ): string | undefined {
   const def = structuredAgentRuntimeMetadata(agent)?.definition
   if (def && !def.restingOptions.acceptsKey(key)) {
@@ -90,7 +100,9 @@ function optionRefusal(
         matched?.impliedEffort &&
         normEffort(ca, value) !== normEffort(ca, matched.impliedEffort)
       ) {
-        return `Model "${label}" already includes effort "${matched.impliedEffort}"; omit --effort or use "${matched.row.id}" with --effort ${value}.`
+        return cliHints
+          ? `Model "${label}" already includes effort "${matched.impliedEffort}"; omit --effort or use "${matched.row.id}" with --effort ${value}.`
+          : `Model "${label}" already includes effort "${matched.impliedEffort}"; clear effort or choose "${matched.row.id}" instead.`
       }
       const fallback = row
         ? undefined
@@ -111,7 +123,9 @@ function optionRefusal(
       if (!offered.length) {
         return row
           ? `Model "${label}" on ${agent} does not support reasoning effort.`
-          : `Cannot verify effort "${value}" for ${agent} without a default model; pass --model as well.`
+          : cliHints
+            ? `Cannot verify effort "${value}" for ${agent} without a default model; pass --model as well.`
+            : `Cannot verify effort "${value}" for ${agent} without a default model; select a model as well.`
       }
       if (!offered.includes(value) && !offered.includes(normEffort(ca, value))) {
         return `Model "${label}" on ${agent} does not support effort "${value}". Supported efforts: ${offered.join(', ')}.`
@@ -146,7 +160,9 @@ function optionRefusal(
       : undefined
   }
   return key === 'effort' && value.toLowerCase() === 'default'
-    ? 'Use --effort default to clear effort instead of saving literal "default".'
+    ? cliHints
+      ? 'Use --effort default to clear effort instead of saving literal "default".'
+      : 'Clear the effort setting instead of saving literal "default".'
     : undefined
 }
 
@@ -182,7 +198,8 @@ export function validateBotLaunch(
   agent: BotAgent,
   launch: BotLaunch,
   ctx: CatalogContext,
-  settings: Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
+  settings: Parameters<typeof explicitStructuredLaunchSeedOptions>[0],
+  cliHints = true
 ): void {
   let target: OptionTarget
   if (ctx.kind === 'live') {
@@ -192,14 +209,17 @@ export function validateBotLaunch(
     const defaultRow = verifiedModels.find((m) => m.isDefault)
     const matched =
       launch.model !== undefined
-        ? (match(launch.model) ?? fail(unlistedError(agent, launch.model, verifiedModels, true)))
+        ? (match(launch.model) ??
+          fail(unlistedError(agent, launch.model, verifiedModels, true, cliHints)))
         : ((defaultId ? match(defaultId) : null) ?? (defaultRow ? { row: defaultRow } : null))
     target = { kind: 'live', ctx, matched, label: launch.model ?? matched?.row.id ?? 'default' }
   } else if (ctx.kind === 'static') {
     const matched =
       launch.model !== undefined
         ? (findCatalogModel(ctx.staticCatalog, launch.model) ??
-          fail(unlistedError(agent, launch.model, ctx.staticCatalog.models, false)))
+          (launch.model === ctx.preservedModel && launch.model.toLowerCase() !== 'default'
+            ? undefined
+            : fail(unlistedError(agent, launch.model, ctx.staticCatalog.models, false, cliHints))))
         : (ctx.staticCatalog.models.find((m) => m.isDefault) ?? ctx.staticCatalog.models[0])
     target = {
       kind: 'static',
@@ -209,13 +229,15 @@ export function validateBotLaunch(
   } else {
     if (launch.model?.toLowerCase() === 'default') {
       fail(
-        'Use --model default (or launch: null) to reset to defaults instead of saving literal "default".'
+        cliHints
+          ? 'Use --model default (or launch: null) to reset to defaults instead of saving literal "default".'
+          : 'Reset the model setting to default instead of saving literal "default".'
       )
     }
     target = { kind: 'uncatalogued' }
   }
   for (const [k, v] of Object.entries(launch.options ?? {})) {
-    const refusal = optionRefusal(agent, k, v, target)
+    const refusal = optionRefusal(agent, k, v, target, cliHints)
     if (refusal) {
       fail(refusal)
     }
