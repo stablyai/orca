@@ -125,7 +125,8 @@ export type AcpLaunchAccount = {
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
 
-export type AcpLaunchSpec = AcpToolFreeStore & {
+// `refusedVersionIsAnotherProgram`: other tools share the stock command's name and every release answers `--version`, so resolution passes over a file that exits non-zero on it.
+export type AcpLaunchSpec = AcpToolFreeStore & { refusedVersionIsAnotherProgram?: true } & {
   agent: TuiAgent
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */

@@ -33,9 +33,10 @@ export type AgentCliVersionInput = Pick<ProcessSpec, 'program' | 'cwd' | 'env'> 
   prefixArgs?: readonly string[]
 }
 
+/** `refused`: the program ran and exited non-zero; not a timeout, an output cap, or a shell that could not run it. */
 export type AgentCliVersionReader = (
   input: AgentCliVersionInput
-) => Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }>
+) => Promise<{ version: string | null; started?: false; cwdAccessDenied?: true; refused?: true }>
 
 export async function checkAgentCliVersion(
   input: AgentCliVersionInput,
@@ -73,7 +74,7 @@ async function cwdDenied(cwd: string | undefined, spawnError: unknown): Promise<
 export async function readAgentCliVersion(
   input: AgentCliVersionInput,
   parseVersion: typeof parseCliVersion = parseCliVersion
-): Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }> {
+): ReturnType<AgentCliVersionReader> {
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
   const spawnEnv = launch.env ?? process.env
@@ -127,7 +128,10 @@ export async function readAgentCliVersion(
         ? 'printed too much'
         : `exited ${result.code ?? result.signal}`
     warnRefused(input.program, why, output)
-    return { version: null }
+    // 126 and 127 (cmd.exe: 9009) are env's or the shell's own, e.g. a script whose interpreter PATH lacks.
+    const ranToFailure =
+      !result.timedOut && !result.outputTruncated && ![null, 126, 127, 9009].includes(result.code)
+    return ranToFailure ? { version: null, refused: true } : { version: null }
   }
   const version = parseVersion(output)
   if (version === null) {

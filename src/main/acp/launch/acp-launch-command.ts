@@ -27,6 +27,7 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
+import { resolvePastNamesakes } from './acp-launch-namesakes'
 import type {
   AcpHostBackendInput,
   AcpHostBackendSettings,
@@ -74,15 +75,16 @@ export function resolveAcpLaunchCommand(
   return { command: pinned || spec.command, prefixArgs: [] }
 }
 
-/** Async counterpart to resolveAcpLaunchCommand, keeping PATH probes off the main thread. */
+/** Async counterpart to resolveAcpLaunchCommand, keeping PATH probes off the main thread. Launches and health both ask it, so both pass over a namesake. */
 export async function resolveAcpLaunchCommandAsync(
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
   options: {
     commandSettings?: StructuredAgentCommandSettings
-    resolveCommand?: typeof resolveCliCommandAsync
+    resolveCommand?: typeof resolveCliCommand | typeof resolveCliCommandAsync
     homePath?: string
     dataDirectory: string | null
+    operation?: { signal?: AbortSignal }
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
@@ -90,19 +92,29 @@ export async function resolveAcpLaunchCommandAsync(
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const resolve = (searchPath: string) =>
+  // Launch tests inject a synchronous lookup; the walk awaits either kind.
+  const { resolveCommand } = options
+  const lookup: typeof resolveCliCommandAsync | undefined =
+    resolveCommand && (async (...asked) => resolveCommand(...asked))
+  const resolve = (searchPath: string, installDirAllowed?: (dir: string) => boolean) =>
     resolveStructuredAgentCommandAsync(
       spec.agent,
       settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+      { pathEnv: searchPath, homePath, ...(installDirAllowed ? { installDirAllowed } : {}) },
+      { command: spec.command, ...(lookup ? { resolve: lookup } : {}) }
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
-    return resolve(pathEnv)
+  const explicit = hasExplicitTuiLaunchCommand(settings, spec.agent)
+  if (!managedRuntime || explicit) {
+    // A Command setting names the user's own program; only the stock name has namesakes.
+    return spec.refusedVersionIsAnotherProgram && !explicit
+      ? resolvePastNamesakes(
+          spec,
+          { env, cwd: homePath, signal: options.operation?.signal },
+          pathEnv,
+          resolve
+        )
+      : resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)
