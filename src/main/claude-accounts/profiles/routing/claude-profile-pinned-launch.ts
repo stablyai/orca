@@ -74,7 +74,16 @@ export async function preparePinnedClaudeLaunch(
   if (profile) {
     const removed = router.removedSince(accountId)
     await prepareClaudeProfileForLaunch(profile, (v) => router.setUp(v), refreshWaitMs, removed)
-    if (!(await isClaudeProfileHomeDirectory(profile.home))) {
+      // A bot account removed meanwhile is unavailable, not a setup problem.
+      .catch((error: unknown) => {
+        throw removed() ? claudeBotAccountUnavailable() : error
+      })
+    const folder = await isClaudeProfileHomeDirectory(profile.home)
+    // Its removal can also begin during this check, waiting on a refresh that is still running.
+    if (removed()) {
+      throw claudeBotAccountUnavailable()
+    }
+    if (!folder) {
       throw claudeProfileMissing()
     }
     // The login can go while the refresh runs; refuse rather than start Claude signed out.
