@@ -2318,17 +2318,19 @@
       "bunAotRuntime": {
         "title": "Entorno de ejecución Bun AOT",
         "description": "Descarga un entorno de ejecución nativo para iniciar más rápido y usar menos memoria.",
-        "copy": "Descarga Bun AOT (~88 MB) para iniciar más rápido los procesos auxiliares y usar menos memoria. Reinicia para aplicar. Desactívalo para volver a Electron.",
+        "copy": "Ejecuta los procesos auxiliares en el entorno nativo Bun AOT para iniciar más rápido y usar menos memoria. Desactívalo para volver a Electron; este interruptor experimental se ocultará tras reiniciar.",
         "active": "Activo en esta sesión.",
         "toggleLabel": "Activar o desactivar entorno de ejecución Bun AOT",
         "restartBanner": "Reinicia Orca para aplicar el cambio de entorno de ejecución.",
+        "restartDisableBanner": "Reinicia Orca para volver a Electron. Este interruptor experimental se ocultará tras reiniciar.",
+        "hiddenOnCloseBanner": "Este experimento está pausado para nuevas activaciones y el interruptor se ocultará cuando cierres Ajustes.",
         "restarting": "Reiniciando…",
         "restartNow": "Reiniciar ahora",
         "dialog": {
           "disableTitle": "Reiniciar para restaurar el entorno estándar",
           "readyTitle": "Entorno de ejecución Bun AOT listo",
           "downloadTitle": "Descargando entorno de ejecución Bun AOT",
-          "disableDesc": "Orca volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar.",
+          "disableDesc": "Orca volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar. Este experimento está pausado para nuevas activaciones y el interruptor se ocultará tras reiniciar.",
           "readyDesc": "Reinicia Orca para iniciar los procesos auxiliares en segundo plano con el entorno de ejecución Bun AOT compilado.",
           "downloadDesc": "Descargando el binario auxiliar nativo Bun AOT para tu equipo. Puedes cancelar en cualquier momento para seguir con el entorno estándar."
         },
@@ -18148,6 +18150,7 @@
           "reconnectTitle": "Tu sesión de la cuenta de Orca ha caducado.",
           "reconnectBody": "Inicia sesión de nuevo para usar Orca Relay, o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi.",
           "notEntitledTitle": "Orca Relay no está incluido en esta cuenta de Orca.",
+          "certificateBody": "Orca no pudo verificar el certificado del servidor. Prueba con otra red o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi.",
           "rateLimitedBody": "Orca Relay está ocupado. Espera un minuto y vuelve a intentarlo, o usa LAN para emparejar por Tailscale o la misma Wi‑Fi.",
           "signInTitle": "Orca Relay requiere una cuenta de Orca.",
           "signInBody": "Inicia sesión en Configuración > Cuenta de Orca para usar Orca Relay, o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi."
@@ -23408,6 +23411,7 @@
         "settingsRejected": "Codex no pudo aplicar el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa la selección e inténtalo de nuevo.",
         "settingsUnconfirmed": "Codex no confirmó el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa el chat e inténtalo de nuevo.",
         "pauseUnconfirmed": "Codex dejó de ejecutarse, pero no se confirmó la pausa del objetivo. Revisa el objetivo antes de continuar.",
+        "workloadUnconfirmed": "Codex aceptó la solicitud de detención. Orca no pudo verificar que todas las tareas en segundo plano terminaran. Comprueba si hay comandos en ejecución antes de continuar.",
         "stopUnconfirmed": "Codex no pudo confirmar la detención. Revisa el chat antes de continuar.",
         "noGoal": "Codex no tiene ningún objetivo que cambiar en este chat. Establece uno con /goal seguido del objetivo."
       },
@@ -25213,9 +25217,9 @@
           "archive": "Archivar",
           "delete": "Eliminar",
           "merged": "Eliminar espacios de trabajo fusionados",
-          "mergedDescription": "Todos los cambios del espacio de trabajo están en un pull request fusionado.",
+          "mergedDescription": "Todos los cambios están en un pull request fusionado o llegaron a la rama base mediante squash o rebase.",
           "unchanged": "Eliminar espacios de trabajo sin cambios",
-          "unchangedDescription": "Sin confirmaciones más allá de la rama predeterminada y sin ediciones.",
+          "unchangedDescription": "Sin ediciones ni commits por delante de la rama base. Incluye avances rápidos sin PR.",
           "inactiveCleanUp": "Limpiar espacios de trabajo inactivos",
           "inactive": "Eliminar espacios de trabajo inactivos",
           "automationRuns": "Eliminar espacios de trabajo de automatizaciones terminadas",
@@ -25327,6 +25331,7 @@
           "delete": "eliminar",
           "automatic": "automático",
           "pullRequest": "PR",
+          "defaultBranch": "rama predeterminada",
           "inactiveDescription": "Sin actividad durante un número de días.",
           "stale": "obsoleto",
           "days": "días",
@@ -29057,6 +29062,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Orca."
+    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",
@@ -36108,6 +36116,7 @@
     "antigravityKeychainUnanswered": "El llavero no respondió. Desbloquéalo e inténtalo de nuevo.",
     "antigravityKeychainDenied": "Se denegó a Orca el acceso al inicio de sesión de agy en el llavero. Permítelo cuando se solicite para mostrar o cambiar de cuenta.",
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión de Google.",
+    "orcaAccountCertificateFailed": "Orca no pudo verificar el certificado del servidor de inicio de sesión ({{code}}). Revisa la configuración de red o del proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
     "gitAmInProgress": "Finaliza o cancela el git am en curso antes de hacer commit.",

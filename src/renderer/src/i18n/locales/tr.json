@@ -3312,17 +3312,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT çalışma zamanı",
         "description": "Daha hızlı başlangıç ve daha az bellek kullanımı için yerel bir çalışma zamanı indirin.",
-        "copy": "Arka plan yardımcılarını daha hızlı başlatmak ve daha az bellek kullanmak için Bun AOT (~88 MB) indirin. Uygulamak için yeniden başlatın. Electron'a dönmek için kapatın.",
+        "copy": "Daha hızlı başlangıç ve daha az bellek kullanımı için arka plan yardımcılarını yerel Bun AOT çalışma zamanında çalıştırır. Electron’a dönmek için kapatın; bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
         "active": "Bu oturumda etkin.",
         "toggleLabel": "Bun AOT çalışma zamanını aç/kapat",
         "restartBanner": "Çalışma zamanı değişikliğini uygulamak için Orca'yı yeniden başlatın.",
+        "restartDisableBanner": "Electron’a dönmek için Orca’yı yeniden başlatın. Bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
+        "hiddenOnCloseBanner": "Bu deney yeni katılımlar için duraklatıldığından Ayarlar’ı kapattıktan sonra bu anahtar gizlenecektir.",
         "restarting": "Yeniden başlatılıyor…",
         "restartNow": "Şimdi yeniden başlat",
         "dialog": {
           "disableTitle": "Standart çalışma zamanına dönmek için yeniden başlatın",
           "readyTitle": "Bun AOT çalışma zamanı hazır",
           "downloadTitle": "Bun AOT çalışma zamanı indiriliyor",
-          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir.",
+          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir. Bu deney yeni katılımlar için duraklatıldığından yeniden başlatma sonrasında bu anahtar gizlenecektir.",
           "readyDesc": "Arka plan yardımcılarını derlenmiş Bun AOT çalışma zamanıyla başlatmak için Orca'yı yeniden başlatın.",
           "downloadDesc": "Makineniz için yerel Bun AOT yardımcı ikili dosyası indiriliyor. Standart çalışma zamanında kalmak için istediğiniz zaman iptal edebilirsiniz."
         },
@@ -18929,6 +18931,7 @@
           "reconnectTitle": "Orca hesap oturumunuzun süresi doldu.",
           "reconnectBody": "Orca Relay'i kullanmak için tekrar oturum açın veya Tailscale ya da aynı Wi-Fi üzerinden eşleştirmek için Yerel Ağı kullanın.",
           "notEntitledTitle": "Orca Relay bu Orca hesabına dahil değil.",
+          "certificateBody": "Orca sunucunun sertifikasını doğrulayamadı. Başka bir ağ deneyin veya Tailscale ya da aynı Wi-Fi üzerinden eşleştirmek için Yerel Ağı kullanın.",
           "rateLimitedBody": "Orca Relay meşgul. Bir dakika bekleyip yeniden deneyin veya Tailscale ya da aynı Wi‑Fi üzerinden eşleştirmek için LAN kullanın.",
           "signInTitle": "Orca Relay için Orca hesabı gerekir.",
           "signInBody": "Orca Relay'i kullanmak için Ayarlar > Orca Hesabı bölümünden oturum açın veya Tailscale ya da aynı Wi‑Fi üzerinden eşleştirmek için LAN'ı kullanın."
@@ -24187,6 +24190,7 @@
         "settingsRejected": "Seçilen model ve akıl yürütme düzeyi Codex tarafından uygulanamadı. Bu hedef değişikliği gönderilmedi. Seçimi kontrol edin ve yeniden deneyin.",
         "settingsUnconfirmed": "Seçilen model ve akıl yürütme düzeyi Codex tarafından doğrulanmadı. Bu hedef değişikliği gönderilmedi. Sohbeti kontrol edin ve yeniden deneyin.",
         "pauseUnconfirmed": "Codex durdu, ancak hedefinin duraklatıldığı doğrulanmadı. Devam etmeden önce hedefi kontrol edin.",
+        "workloadUnconfirmed": "Codex durdurma isteğini kabul etti. Orca tüm arka plan görevlerinin sona erdiğini doğrulayamadı. Devam etmeden önce hâlâ çalışan komut olup olmadığını kontrol edin.",
         "stopUnconfirmed": "Durdur işlemi Codex tarafından doğrulanamadı. Devam etmeden önce sohbeti kontrol edin.",
         "noGoal": "Bu sohbette Codex'in değiştirilecek bir hedefi yok. /goal ve ardından hedefi yazarak bir hedef belirleyin."
       },
@@ -25993,9 +25997,9 @@
           "archive": "Arşivle",
           "delete": "Sil",
           "merged": "Merge edilmiş çalışma alanlarını sil",
-          "mergedDescription": "Çalışma alanındaki tüm değişiklikler birleştirilmiş bir pull request'te yer alır.",
+          "mergedDescription": "Tüm değişiklikler birleştirilmiş bir PR’da yer alır veya squash ya da rebase ile hedef branch’e aktarılmıştır.",
           "unchanged": "Değişiklik yapılmamış çalışma alanlarını sil",
-          "unchangedDescription": "Varsayılan branch'e göre ek commit veya dosya değişikliği yok.",
+          "unchangedDescription": "Düzenleme veya hedef branch’in ilerisinde commit yok. PR olmadan yapılan fast-forward işlemleri de dahildir.",
           "inactiveCleanUp": "Etkin olmayan çalışma alanlarını temizle",
           "inactive": "Etkin olmayan çalışma alanlarını sil",
           "automationRuns": "Tamamlanmış otomasyonların çalışma alanlarını sil",
@@ -26101,6 +26105,7 @@
           "delete": "sil",
           "automatic": "otomatik",
           "pullRequest": "PR",
+          "defaultBranch": "varsayılan branch",
           "inactiveDescription": "Belirli sayıda gündür etkinlik yok.",
           "stale": "uzun süredir kullanılmayan",
           "days": "gün",
@@ -28439,6 +28444,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub'dan dönen öğelerin hiçbiri Orca'da seçili repository'lerle eşleşmiyor."
+    },
     "layout": {
       "board": "Pano",
       "roadmap": "Yol haritası",
@@ -35471,6 +35479,7 @@
     "antigravityKeychainUnanswered": "Anahtar Zinciri yanıt vermedi. Kilidini açıp tekrar deneyin.",
     "antigravityKeychainDenied": "Orca'nın Anahtar Zinciri'ndeki agy oturumuna erişimi reddedildi. Hesapları göstermek veya değiştirmek için sorulduğunda izin verin.",
     "antigravityMultipleSignInRequests": "Antigravity birden fazla Google oturum açma isteği başlattı.",
+    "orcaAccountCertificateFailed": "Orca oturum açma sunucusunun sertifikasını doğrulayamadı ({{code}}). Ağ veya proxy ayarlarınızı kontrol edin.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş ilkesi var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait bir hesapla oturum açın.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
