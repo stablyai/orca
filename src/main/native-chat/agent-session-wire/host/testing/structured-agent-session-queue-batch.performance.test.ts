@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import {
   readQueuePublication,
   structuredQueueSendGate
@@ -79,6 +82,71 @@ it.each([51, 510])(
         legacy
       )
       expect(edited.queuedMessages[0]?.body).not.toBe(before.queuedMessages[0]?.body)
+    } finally {
+      await rig.dispose()
+    }
+  }
+)
+
+it.each([2, 51])(
+  'dispatches %i live sources in one submission and does no work on replay',
+  async (count) => {
+    const rig = await createQueuedMessageTestRig()
+    try {
+      await openBatchTurn(rig)
+      const journal = rig.journal()
+      const messageIds = Array.from({ length: count }, () => hostTestOperationId())
+      for (const messageId of messageIds) {
+        await journal.queuedMessages.insert({
+          messageId,
+          body: hostTestMessage(messageId),
+          deliveryMode: 'queue',
+          unattended: false
+        })
+      }
+      const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+      if (!page.ok) {
+        throw new Error('history refused')
+      }
+      const id = hostTestOperationId()
+      const request = batchRequest(
+        rig,
+        {
+          liveTurnId: 'running-turn',
+          revision: page.page.queuedMessages![0]!.batchRevision!,
+          messageIds
+        },
+        id
+      )
+      const writes = vi.spyOn(journal, 'write')
+      rig.dispatch.mockClear()
+      rig.cancelTurn.mockClear()
+      rig.interruptTurn.mockClear()
+      const counts = async () => {
+        const events = await withTestAgentSessionDatabase(rig.root, (db) =>
+          db
+            .prepare(`
+        SELECT json_array_length(e.changes_json,'$.cards') AS sources
+        FROM journal_events e JOIN journal_submission_attempts a
+        ON a.session_id=e.session_id AND a.epoch=e.epoch AND a.attempt_sequence=e.sequence
+        WHERE a.message_id=?`)
+            .all(id)
+        )
+        return [
+          writes.mock.calls.filter(([op]) => op.kind === 'queue-batch').length,
+          events.length,
+          rig.dispatch.mock.calls.length,
+          rig.cancelTurn.mock.calls.length + rig.interruptTurn.mock.calls.length,
+          events.reduce((sum, row) => sum + Number(row.sources), 0)
+        ]
+      }
+      expect(await request()).toMatchObject({ ok: true, replayed: false })
+      await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+      await rig.settleAccepted(id, 'batch')
+      const first = await counts()
+      expect(first).toEqual([1, 1, 1, 0, count])
+      expect(await request()).toMatchObject({ ok: true, replayed: true })
+      expect((await counts()).map((n, i) => n - first[i]!)).toEqual([0, 0, 0, 0, 0])
     } finally {
       await rig.dispose()
     }

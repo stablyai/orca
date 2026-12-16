@@ -2,12 +2,17 @@ import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
 } from '../../../../shared/agent-session/agent-session-wire'
-import type {
-  AgentSessionQueueBatch,
-  AgentSessionQueuedMessagesSendAllResult
+import {
+  QUEUE_BATCH_BLOCK_COPY,
+  type AgentSessionQueueBatch,
+  type AgentSessionQueuedMessagesSendAllResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import type { JournalLiveSelection } from '../../agent-session-journal/journal-automatic-submission'
+import type {
+  StructuredAgentSessionCaller,
+  StructuredAgentSessionHostSession
+} from '../host/structured-agent-session-host-types'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -16,6 +21,43 @@ import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+
+export function captureQueuedLiveSelection(
+  ctx: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  journal: StructuredAgentSessionHostSession['journal'],
+  stopping: boolean,
+  provider: string | undefined
+): JournalLiveSelection {
+  const { sessions } = ctx
+  const child = sessions.get(sessionId)?.child
+  return {
+    authority: captureHostStructuredAgentSessionWork(
+      { store: ctx.deps.store, sessions },
+      sessionId,
+      journal
+    ),
+    child: child
+      ? {
+          fence: child.fence,
+          acquisitionGeneration: child.generation,
+          ready: child.phase === 'ready',
+          closing: !!child.close,
+          stopping
+        }
+      : null,
+    steering:
+      provider !== 'codex'
+        ? { kind: 'other' }
+        : child
+          ? (ctx.deps.adapter.captureMessageSteeringInputs?.({
+              sessionId,
+              fence: child.fence,
+              acquisitionGeneration: child.generation
+            }) ?? { kind: 'codex-unavailable' })
+          : { kind: 'codex-unavailable' }
+  }
+}
 
 function invalid(message: string) {
   return {
@@ -41,15 +83,20 @@ export function sendAllQueuedStructuredAgentMessages(
       binding: { at: 'last', kinds: ['submission'], answer: 'journal-row' }
     },
     run: async (ctx) => {
-      if (await context.readStopping(ctx.sessionId)) {
-        return invalid('Wait for the agent to stop before sending the queue.')
+      const stopping = await context.readStopping(ctx.sessionId)
+      if (stopping) {
+        return invalid(QUEUE_BATCH_BLOCK_COPY.stopping)
       }
       if (!context.sessions.get(ctx.sessionId)?.child && (await keptAgentPending(ctx.sessionId))) {
-        return invalid('Wait for the agent to finish before sending the queue.')
+        return invalid(
+          batch.liveTurnId === undefined
+            ? QUEUE_BATCH_BLOCK_COPY.working
+            : QUEUE_BATCH_BLOCK_COPY.unavailable
+        )
       }
       const picksApply =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      if (picksApply && batch.messageIds.length > 0) {
+      if (batch.liveTurnId === undefined && picksApply && batch.messageIds.length > 0) {
         const record = context.deps.store.getRecord(ctx.sessionId)
         const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
         if (
@@ -75,12 +122,25 @@ export function sendAllQueuedStructuredAgentMessages(
         batch,
         clientMessageId,
         ctx.fence,
-        () =>
-          captureHostStructuredAgentSessionWork(
-            { store: context.deps.store, sessions: context.sessions },
+        () => {
+          if (batch.liveTurnId === undefined) {
+            return {
+              send: captureHostStructuredAgentSessionWork(
+                { store: context.deps.store, sessions: context.sessions },
+                ctx.sessionId,
+                ctx.journal
+              )
+            }
+          }
+          const { authority, ...live } = captureQueuedLiveSelection(
+            context,
             ctx.sessionId,
-            ctx.journal
-          ),
+            ctx.journal,
+            stopping,
+            context.deps.store.getRecord(ctx.sessionId)?.provider
+          )
+          return { send: authority, live }
+        },
         ctx.operationReceipt,
         picksApply
       )

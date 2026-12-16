@@ -12,7 +12,10 @@ import type {
   JournalReopenFloor,
   JournalStopSettle
 } from './queued-messages/queued-message-pause-marks'
-import type { JournalAutomaticSubmissionFacts } from './journal-automatic-submission'
+import type {
+  JournalAutomaticSubmissionFacts,
+  JournalLiveSelection
+} from './journal-automatic-submission'
 
 export type JournalMailCustody = readonly (readonly [string, QueuedMessageOwed])[]
 
@@ -23,6 +26,7 @@ export type JournalWriterHostFacts = {
   identity: AgentSessionJournalIdentity
   automatic?: JournalAutomaticSubmissionFacts
   send?: JournalCurrentWorkAuthority
+  live?: Omit<JournalLiveSelection, 'authority'>
   /** Physical admission boundary captured after ready and before this opening's recovery. */
   openedThrough?: AgentJournalCursor
   /** This handle's unmarked reopen boundary. */
