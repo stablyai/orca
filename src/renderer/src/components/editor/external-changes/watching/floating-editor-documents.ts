@@ -1,3 +1,7 @@
+import { dirname } from '@/lib/path'
+import { isMarkdownExtension } from '../../../../../../shared/file-listing/file-document'
+import { MAX_FLOATING_DOCUMENTS } from '../../../../../../shared/file-watch/runtime-file-watch-limits'
+import { noteEditorConflictReport } from '../editor-conflict-report-count'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -6,7 +10,10 @@ import { isLocalExecutionHost } from '../../../../../../shared/execution-host/ex
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { WATCH_BATCH_INTERVAL_MS } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
-import { notifyEditorExternalFileChange } from '../../autosave/editor-autosave'
+import {
+  ORCA_EDITOR_FILE_SAVED_EVENT,
+  notifyEditorExternalFileChange
+} from '../../autosave/editor-autosave'
 import { createEditorWatcherReloadCoalescer } from '../editor-watcher-reload-coalescer'
 import { clearSelfWrite, getRecentSelfWrite } from '../editor-self-write-registry'
 import { markFileChangedOnDisk } from '../editor-changed-on-disk-mark'
@@ -15,6 +22,7 @@ function localTab(file: OpenFile): boolean {
   const hostId = file.operationProvenance?.generation.route.executionHostId
   return (
     file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID &&
+    isMarkdownExtension(file.filePath.slice(file.filePath.lastIndexOf('.'))) &&
     (file.mode === 'edit' || file.mode === 'markdown-preview') &&
     (hostId === undefined || isLocalExecutionHost(hostId)) &&
     !file.runtimeEnvironmentId &&
@@ -26,7 +34,7 @@ function localTab(file: OpenFile): boolean {
   )
 }
 
-async function reconcile(path: string, current: () => boolean): Promise<void> {
+async function reconcile(path: string, current: () => boolean, retry: () => void): Promise<void> {
   const tabs = useAppStore
     .getState()
     .openFiles.filter((file) => file.filePath === path && localTab(file))
@@ -56,13 +64,12 @@ async function reconcile(path: string, current: () => boolean): Promise<void> {
   let reload = false
   for (const before of tabs) {
     const file = state.openFiles.find((f) => f.id === before.id)
-    if (
-      !file ||
-      file.filePath !== path ||
-      !localTab(file) ||
-      file.lastKnownDiskSignature !== before.lastKnownDiskSignature
-    ) {
+    if (!file || file.filePath !== path || !localTab(file)) {
       continue
+    }
+    if (file.lastKnownDiskSignature !== before.lastKnownDiskSignature) {
+      retry()
+      return
     }
     if (!result) {
       if (file.mode === 'edit' && file.externalMutation !== 'renamed') {
@@ -77,7 +84,9 @@ async function reconcile(path: string, current: () => boolean): Promise<void> {
       continue
     }
     if (file.isDirty) {
-      if (file.externalMutation !== 'changed') {
+      if (file.externalMutation === 'changed') {
+        noteEditorConflictReport(path)
+      } else {
         markFileChangedOnDisk(state, file, { connectionId: undefined, origin: 'live' })
       }
     } else {
@@ -87,7 +96,7 @@ async function reconcile(path: string, current: () => boolean): Promise<void> {
   if (reload) {
     notifyEditorExternalFileChange({
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      worktreePath: '',
+      worktreePath: dirname(path),
       relativePath: path,
       runtimeEnvironmentId: null,
       indexedOpenFiles: {
@@ -105,8 +114,13 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
   const reads = createEditorWatcherReloadCoalescer()
   const pending = new Map<string, ReturnType<typeof setTimeout>>()
   const generations = new Map<string, symbol>()
-  const unsubscribe = onFloatingDocumentsChanged((paths) => {
+  const dirtyReports = new Set<string>()
+  let last: string[] = []
+  const queue = (paths: string[]): void => {
     for (const path of paths) {
+      if (!last.includes(path)) {
+        continue
+      }
       generations.set(path, Symbol())
       if (pending.has(path)) {
         continue
@@ -122,7 +136,7 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
             }
             const current = (): boolean => generations.get(path) === ticket
             try {
-              await reconcile(path, current)
+              await reconcile(path, current, () => queue([path]))
             } finally {
               if (current()) {
                 generations.delete(path)
@@ -132,12 +146,66 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
         }, WATCH_BATCH_INTERVAL_MS)
       )
     }
+  }
+  const unsubscribe = onFloatingDocumentsChanged((paths) => {
+    const touched = new Set(paths)
+    for (const file of useAppStore.getState().openFiles) {
+      if (
+        file.isDirty &&
+        touched.has(file.filePath) &&
+        last.includes(file.filePath) &&
+        localTab(file)
+      ) {
+        dirtyReports.add(file.filePath)
+      }
+    }
+    queue(paths)
   })
-  let last: string[] = []
+  const onSaved = (event: Event): void => {
+    if (!dirtyReports.size || !(event instanceof CustomEvent)) {
+      return
+    }
+    const detail: unknown = event.detail
+    if (
+      !detail ||
+      typeof detail !== 'object' ||
+      !('fileId' in detail) ||
+      typeof detail.fileId !== 'string'
+    ) {
+      return
+    }
+    const ids =
+      'recordViewIds' in detail && Array.isArray(detail.recordViewIds) ? detail.recordViewIds : []
+    const file = useAppStore
+      .getState()
+      .openFiles.find((f) => (detail.fileId === f.id || ids.includes(f.id)) && localTab(f))
+    if (file && dirtyReports.delete(file.filePath)) {
+      // A competing writer can land before the save clears the dirty state.
+      queue([file.filePath])
+    }
+  }
+  window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onSaved)
   const sync = (files: OpenFile[]): void => {
-    const paths = [...new Set(files.filter(localTab).map((file) => file.filePath))].sort()
+    const candidates = files.filter(localTab)
+    const paths = [...new Set(candidates.map((file) => file.filePath))].sort()
+    if (paths.length > MAX_FLOATING_DOCUMENTS) {
+      const activeId = useAppStore.getState().activeFileIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
+      const active = candidates.find((file) => file.id === activeId)?.filePath
+      paths.length = MAX_FLOATING_DOCUMENTS
+      if (active && !paths.includes(active)) {
+        paths[paths.length - 1] = active
+      }
+    }
     if (paths.length === last.length && paths.every((p, i) => last[i] === p)) {
       return
+    }
+    for (const path of last) {
+      if (!paths.includes(path)) {
+        dirtyReports.delete(path)
+        clearTimeout(pending.get(path))
+        pending.delete(path)
+        generations.delete(path)
+      }
     }
     last = paths
     void watchFloatingDocuments(paths).catch((error) =>
@@ -145,9 +213,12 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
     )
   }
   sync(useAppStore.getState().openFiles)
-  const stop = subscribeAppStoreKeys(['openFiles'], () => sync(useAppStore.getState().openFiles))
+  const stop = subscribeAppStoreKeys(['openFiles', 'activeFileIdByWorktree'], () =>
+    sync(useAppStore.getState().openFiles)
+  )
   return () => {
     stop()
+    window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onSaved)
     unsubscribe()
     sync([])
     for (const timer of pending.values()) {

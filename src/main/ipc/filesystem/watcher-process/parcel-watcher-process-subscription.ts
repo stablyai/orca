@@ -8,6 +8,7 @@ export type WatcherProcessCallback = (err: Error | null, events: WatcherProcessE
 export type WatcherProcessSubscription = { unsubscribe(): Promise<void> }
 export type WatcherProcessHooks = {
   delivery?: WatcherProcessDeliveryOptions
+  acceptResolvedRoot?: (root: string) => boolean
   onInterruption?: () => void
   onOverflow?: () => void
   onTerminalError?: (error: Error) => void

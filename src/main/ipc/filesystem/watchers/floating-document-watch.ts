@@ -1,27 +1,169 @@
 import type { WebContents } from 'electron'
-import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
-import { watchDirectoryEntries } from '../../../filesystem/directory-entry-watch'
-import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { MAX_FLOATING_DOCUMENTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import { isMarkdownDocumentName } from '../../../../shared/file-listing/markdown-document-paths'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { isDeviceNamespacePath, isNetworkSharePath } from '../access/automatic-load-path-text'
+import {
+  watchDirectoryEntries,
+  type DirectoryEntryWatch
+} from '../../../filesystem/directory-entry-watch'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { resolveUserNamedLocalPath } from '../access/local-file-access-resolution'
 import { registerWatcherSenderCleanup } from './filesystem-watcher-listener-lifecycle'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
+import {
+  isLocalDocumentPath,
+  isWatchableDocument,
+  localDocumentDirectory,
+  localDocumentNotifier,
+  withDocumentWatchSlot,
+  subscribeLocalDirectory
+} from './floating-document-access'
 
-function isLocalDocument(path: unknown): path is string {
-  return (
-    typeof path === 'string' &&
-    isAbsolute(path) &&
-    isMarkdownDocumentName(path) &&
-    !isDeviceNamespacePath(path) &&
-    !isNetworkSharePath(path) &&
-    !isWslUncPath(path)
-  )
+function groupDocuments(paths: string[], store: RuntimeStore): Map<string, string[]> {
+  const groups = new Map<string, string[]>()
+  for (const path of new Set(paths.slice(0, MAX_FLOATING_DOCUMENTS))) {
+    if (
+      typeof path !== 'string' ||
+      path.length > 32767 ||
+      !isAbsolute(path) ||
+      !isMarkdownDocumentName(path) ||
+      !isLocalDocumentPath(path)
+    ) {
+      continue
+    }
+    try {
+      const normalized = resolveUserNamedLocalPath(path, store)
+      if (!isLocalDocumentPath(normalized)) {
+        continue
+      }
+      const dir = dirname(normalized)
+      const files = groups.get(dir) ?? []
+      files.push(path)
+      groups.set(dir, files)
+    } catch {
+      // Refused path spellings are permanent, unlike transient failures probing a file.
+    }
+  }
+  return groups
+}
+
+function watchFolder(dir: string, files: string[], notify: (paths: string[]) => void): () => void {
+  const abort = new AbortController()
+  const { signal } = abort
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let delay = 1000
+  let active: DirectoryEntryWatch | undefined
+  let activeKey: string | undefined
+  let installing = false
+  let retryNeeded = false
+  function retry(): void {
+    if (installing) {
+      retryNeeded = true
+      return
+    }
+    if (!signal.aborted && !timer) {
+      timer = setTimeout(start, delay)
+      timer.unref?.()
+      delay = Math.min(delay * 2, 60000)
+    }
+  }
+
+  async function install(): Promise<void> {
+    const root = await localDocumentDirectory(dir)
+    if (!root) {
+      active?.close()
+      active = undefined
+      return
+    }
+    if (signal.aborted) {
+      return
+    }
+    const accepted: string[] = []
+    for (const file of files) {
+      if (signal.aborted) {
+        return
+      }
+      try {
+        if (await isWatchableDocument(file)) {
+          accepted.push(file)
+        }
+      } catch {
+        retry()
+      }
+    }
+    const key = JSON.stringify([root, accepted])
+    if (signal.aborted || (active && activeKey === key)) {
+      return
+    }
+    active?.close()
+    active = undefined
+    if (!accepted.length) {
+      return
+    }
+    const fail = (): void => {
+      if (active === watch && !signal.aborted) {
+        active.close()
+        active = undefined
+        retry()
+      }
+    }
+    const send = localDocumentNotifier(
+      dir,
+      root,
+      signal,
+      (paths) => {
+        if (active === watch && !signal.aborted) {
+          notify(paths)
+        }
+      },
+      fail
+    )
+    const changed = (name: string | null): void => {
+      if (active !== watch || signal.aborted) {
+        return
+      }
+      const touched = name === null ? accepted : accepted.filter((path) => basename(path) === name)
+      if (touched.length) {
+        send(touched)
+      }
+    }
+    const watch = watchDirectoryEntries(
+      root,
+      accepted.map((file) => basename(file)),
+      changed,
+      fail,
+      subscribeLocalDirectory
+    )
+    active = watch
+    activeKey = key
+    await watch.ready
+    if (active === watch && !retryNeeded) {
+      delay = 1000
+    }
+    // Cover edits between reading the tab and installing or restoring the native watch.
+    changed(null)
+  }
+
+  function start(): void {
+    timer = undefined
+    installing = true
+    retryNeeded = false
+    void withDocumentWatchSlot(signal, install)
+      .catch(retry)
+      .finally(() => {
+        installing = false
+        if (retryNeeded) {
+          retry()
+        }
+      })
+  }
+  start()
+  return () => {
+    abort.abort()
+    clearTimeout(timer)
+    active?.close()
+  }
 }
 
 // Floating tabs have no registered root. Never subscribe recursively to a picked file's parent.
@@ -30,83 +172,33 @@ export function watchFloatingDocuments(
   paths: string[],
   store: RuntimeStore
 ): void {
-  if (watcherLifecycleState.localWatchersClosed) {
+  if (watcherLifecycleState.localWatchersClosed || !Array.isArray(paths)) {
     return
   }
   const lifetime = registerWatcherSenderCleanup(sender)
-  if (!isCurrentWatcherSender(sender, lifetime) || !Array.isArray(paths)) {
+  if (!isCurrentWatcherSender(sender, lifetime)) {
     return
   }
   const bySender = watcherLifecycleState.floatingDocuments
   const watches = bySender.get(sender.id) ?? new Map<string, () => void>()
-  const groups = new Map<string, string[]>()
-  for (const path of new Set(paths.filter(isLocalDocument).sort())) {
-    const dir = dirname(path)
-    const files = groups.get(dir) ?? []
-    files.push(path)
-    groups.set(dir, files)
-  }
-  const keep = new Set<string>()
-  for (const [dir, files] of groups) {
-    const key = JSON.stringify(files)
-    keep.add(key)
-    if (watches.has(key)) {
-      continue
-    }
-    let close: (() => void) | undefined
-    const cancel = (): void => close?.()
-    watches.set(key, cancel)
-    const current = (): boolean =>
-      watches.get(key) === cancel && isCurrentWatcherSender(sender, lifetime)
-    void mapWithConcurrency(files, 8, async (path) => {
-      if (!current()) {
-        return undefined
-      }
-      try {
-        const document = resolveUserNamedLocalPath(path, store)
-        return (await stat(document)).isFile() ? path : undefined
-      } catch (error) {
-        // A second tab can change the watch set while the first file is between delete and recreate.
-        return isPathAbsentError(error) ? path : undefined
-      }
-    }).then((authorized) => {
-      const accepted = authorized.filter((path): path is string => path !== undefined)
-      if (!current() || !accepted.length) {
-        return
-      }
-      const changed = (name: string | null): void => {
-        if (!current()) {
-          return
-        }
-        const touched =
-          name === null ? accepted : accepted.filter((path) => basename(path) === name)
-        if (touched.length) {
+  const next = new Map<string, () => void>()
+  for (const [dir, files] of groupDocuments(paths, store)) {
+    const key = JSON.stringify(files.sort())
+    const cancel =
+      watches.get(key) ??
+      watchFolder(dir, files, (touched) => {
+        if (isCurrentWatcherSender(sender, lifetime)) {
           sender.send('fs:floatingDocumentsChanged', touched)
         }
-      }
-      const watch = watchDirectoryEntries(
-        dir,
-        accepted.map((path) => basename(path)),
-        changed,
-        () => {
-          if (current()) {
-            watches.delete(key)
-          }
-        }
-      )
-      close = watch.close
-      // An external write can land after the initial read and before the child starts watching.
-      void watch.ready.then(() => changed(null))
-    })
+      })
+    next.set(key, cancel)
+    watches.delete(key)
   }
-  for (const [key, close] of watches) {
-    if (!keep.has(key)) {
-      watches.delete(key)
-      close()
-    }
+  for (const close of watches.values()) {
+    close()
   }
-  if (watches.size) {
-    bySender.set(sender.id, watches)
+  if (next.size) {
+    bySender.set(sender.id, next)
   } else {
     bySender.delete(sender.id)
   }

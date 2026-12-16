@@ -129,7 +129,16 @@ export function subscribeThroughWatcherSupervisor({
     )
   }
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
-  const { watchRoot, rewriteEventPath } = resolveWatcherRootPaths(dir)
+  const { watchRoot, rewriteEventPath, unresolved } = resolveWatcherRootPaths(dir)
+  if (hooks.acceptResolvedRoot && (unresolved || !hooks.acceptResolvedRoot(watchRoot))) {
+    return Promise.reject(
+      new WatcherProcessFailure(
+        'No approved local watcher root',
+        'subscription',
+        'subscribe_failed'
+      )
+    )
+  }
   if (opts.mode !== 'shallow' && isFilesystemDriveRoot(watchRoot)) {
     return Promise.reject(
       new WatcherProcessFailure(

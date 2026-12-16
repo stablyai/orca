@@ -8,14 +8,9 @@ import {
 } from '../file-access/cross-platform-path'
 import { normalizeRelativePath } from '../file-search/text-search-paths'
 import { basename as pathBasename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
-import type { FileDocument, MarkdownDocument } from './file-document'
+import { isMarkdownExtension, type FileDocument, type MarkdownDocument } from './file-document'
 export function isMarkdownDocumentName(name: string): boolean {
   return isMarkdownExtension(extname(name))
-}
-
-function isMarkdownExtension(extension: string): boolean {
-  const normalized = extension.toLowerCase()
-  return normalized === '.md' || normalized === '.mdx' || normalized === '.markdown'
 }
 
 function isSafeRelativePath(relativePath: string): boolean {
