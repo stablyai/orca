@@ -237,9 +237,14 @@ it('defers a missing profile only to a setup wrapper with a final file check', a
     platform: 'posix',
     nonce: 'check'
   })
-  const check = (env: Record<string, string> | undefined) =>
+  const check = (
+    env: Record<string, string> | undefined,
+    launchCommand = sequence.startupCommand,
+    envToDelete?: string[]
+  ) =>
     assertCodexProfileFileForLaunch({
-      launchCommand: sequence.startupCommand,
+      launchCommand,
+      envToDelete,
       env,
       selectedCodexHomePath: root,
       shell: 'posix',
@@ -248,8 +253,15 @@ it('defers a missing profile only to a setup wrapper with a final file check', a
   await expect(check(sequence.startupEnv)).resolves.toMatchObject({
     [`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_0`]: join(root, 'work.config.toml')
   })
-  await expect(check({ ORCA_SEQUENCED_STARTUP_COMMAND: 'codex --profile work' })).rejects.toThrow(
-    /was not found/
+  await expect(
+    check({
+      ...sequence.startupEnv,
+      ORCA_SEQUENCED_STARTUP_SCRIPT: SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV
+    })
+  ).rejects.toThrow(/after setup/)
+  await expect(check(sequence.startupEnv, 'codex -p other')).rejects.toThrow(/after setup/)
+  await expect(check({ CODEX_HOME: root }, 'codex -p work', ['CODEX_HOME'])).rejects.toThrow(
+    /being removed/
   )
 })
 
