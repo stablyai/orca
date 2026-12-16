@@ -124,6 +124,13 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it('keeps links and type names after a bullet that starts with fenced code', () => {
+    const source = '- ```ts\n  read()\n  ```\n  See [[Guide]] and List<T>.'
+    expect(roundTripMarkdown(source)).toBe(
+      '- ```ts\n  read()\n  ```\n\n  See [[Guide]] and List<T>.'
+    )
+  })
+
   it('keeps a cleared first list item as an empty item after reopening', () => {
     expect(roundTripMarkdown(markdownAfterTextReplace('- a\n- b\n', 'a', ''))).toBe('- \n- b')
   })
