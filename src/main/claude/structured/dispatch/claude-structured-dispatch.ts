@@ -170,7 +170,7 @@ export async function dispatchClaudeTurn(
   // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
   // send that never reached Claude.
   using appContext = acceptsResult ? null : reserveMcpAppModelContext(input.sessionId)
-  const userMessage = { role: 'user', content }
+  let writtenContent: unknown[] | undefined
   const sentUuid =
     input.sentUuid ??
     (input.sessionId && input.clientMessageId
@@ -181,14 +181,13 @@ export async function dispatchClaudeTurn(
       : randomUUID())
   const renamesSession = claudeDispatchRenamesSession(content)
   const arm = () => {
-    userMessage.content = withClaudeMcpAppContext(content, appContext?.text)
     session.historyCatchUp?.abort()
     ++session.dispatchSequence
     const replay = waitForReplay(
       session,
       acceptsResult,
       sentUuid,
-      claudeDispatchContentKey(userMessage.content),
+      appContext ? '' : claudeDispatchContentKey(content),
       input.clientMessageId ?? null,
       input.requestedAt ?? null
     )
@@ -200,7 +199,20 @@ export async function dispatchClaudeTurn(
   const message: Record<string, unknown> = {
     type: 'user',
     uuid: sentUuid,
-    message: userMessage,
+    message: {
+      role: 'user',
+      // Admission can still yield. Bind replay to the exact frame the transport first reads.
+      get content() {
+        if (!appContext || !pending.replay) {
+          return content
+        }
+        if (!writtenContent) {
+          writtenContent = withClaudeMcpAppContext(content, appContext.text)
+          pending.replay.waiter.replayContentKey = claudeDispatchContentKey(writtenContent)
+        }
+        return writtenContent
+      }
+    },
     parent_tool_use_id: null,
     session_id: session.providerSessionId,
     ...(clientComposed ? { client_composed: true } : {})
