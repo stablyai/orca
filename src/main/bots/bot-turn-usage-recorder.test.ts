@@ -32,13 +32,18 @@ describe('bot chat turn usage', () => {
       listAutomationRuns: () => [],
       getOrchestrationDb: () => db
     } as unknown as OrcaRuntimeService
+    const link = {
+      linkId: 'link-1',
+      handle: { nativeId: 'claude-session' },
+      observedAt: start + 10
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
     vi.mocked(readAgentSessionRecordStore).mockReturnValue({
       getRecord: () => ({
         sessionId: 'chat-1',
         provider: 'claude',
         createdAt: start,
-        providerHandleChain: [{ handle: { nativeId: 'claude-session' }, observedAt: start + 10 }]
+        providerHandleChain: [{ ...link }]
       })
     } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
     const response = (read: number) => ({
@@ -52,6 +57,8 @@ describe('bot chat turn usage', () => {
     vi.setSystemTime(start + 1_000)
     await recordBotTurnUsage(runtime, 'chat-1', 'turn-1')
     recordChatResponseUsage('claude-session', start + 2_000, response(40_000))
+    // The second turn moved the session's resume point, which restamps its link.
+    link.observedAt = start + 2_500
     vi.setSystemTime(start + 3_000)
     await recordBotTurnUsage(runtime, 'chat-1', 'turn-2')
 
