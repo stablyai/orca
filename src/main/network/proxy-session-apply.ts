@@ -17,6 +17,21 @@ import {
   type ProxyApplyResult
 } from './proxy-policy-resolution'
 
+// Only the read can time out. Native mutations must settle before the queue advances.
+async function probeProxy(session: ProxySession, url: string): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      session.resolveProxy(url),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Proxy resolution timed out')), 3_000)
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export type ProxyApplyOptions = { env?: Record<string, string | undefined>; probeUrl?: string }
 
 export type SessionProxyApplicationState = {
@@ -131,7 +146,7 @@ export async function resolveAndApplySessionProxy(
   // Release our pin before probing or it would answer instead of system policy.
   await releaseSessionProxyPin(proxySession, state)
   assertProxySessionNotRetired(state)
-  if ((await proxySession.resolveProxy(options.probeUrl ?? PROXY_PROBE_URL)) !== 'DIRECT') {
+  if ((await probeProxy(proxySession, options.probeUrl ?? PROXY_PROBE_URL)) !== 'DIRECT') {
     return { source: 'system' }
   }
   assertProxySessionNotRetired(state)

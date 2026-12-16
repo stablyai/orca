@@ -1,3 +1,7 @@
+import {
+  clientHostCookieTargetKey,
+  readCookieTargetEpoch
+} from '../refresh/browser-cookie-import-record'
 import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
 import { resolveBrowserRoutePartitionBinding } from '../../routing/partitions/browser-route-partition-migration'
 import { isBrowserRoutePartitionRetainedByAnyOwner } from '../../routing/partitions/browser-route-partition-retention'
@@ -34,6 +38,21 @@ export function deriveRoutePartition(
     },
     storageScope: routeIdentity.storageScope
   })
+}
+
+export function clientGoogleCookieClearTarget(
+  environmentId: string,
+  profileId: string,
+  identity: ClientRouteIdentity
+) {
+  const { partition, bindingFingerprint } = deriveRoutePartition(identity, profileId)
+  const epoch = readCookieTargetEpoch(clientHostCookieTargetKey(environmentId))
+  return {
+    profileId,
+    environmentId,
+    partition,
+    routeIdentity: JSON.stringify([identity, bindingFingerprint, epoch])
+  }
 }
 
 /** The jar a page or import already bound for this profile on the route; null when none has. Read-only, including for legacy bindings. */

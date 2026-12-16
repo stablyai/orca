@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore, type SecretStore } from '../../../../shared/secure-storage/secret-store'
+import { restoreSnapshotTargets } from './browser-session-cookie-restore'
+import { stopTrackingSessionCookies } from './browser-session-cookie-tracker'
+import { clearGoogleCookiesFromPartition } from '../browser-google-cookie-clear'
+import { fakeSession } from './testing/fake-cookie-session.test-fixture'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import {
   readSessionCookieSnapshotOutcome,
@@ -10,7 +14,12 @@ import {
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
 
-vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
+const jar = fakeSession()
+vi.mock('electron', () => ({
+  app: { getPath: () => tmpdir() },
+  session: { fromPartition: () => jar }
+}))
+vi.mock('../../sessions/profiles/browser-session-registry', () => ({ browserSessionRegistry: {} }))
 
 function keyedStore(keyPrefix: string, overrides: Partial<SecretStore> = {}): SecretStore {
   return {
@@ -106,6 +115,28 @@ describe('session cookie snapshot across keychains', () => {
     await writeSessionCookieSnapshot(file, [sessionCookie('b', 'other')], other?.alternates)
     setSecretStore(keyedStore('A'))
     expect((await readSessionCookieSnapshotState(file))?.cookies).toEqual([kept])
+  })
+
+  it('keeps a Google sign-out with an unopened slot without dropping its other sites', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-session-cookie-snapshot-'))
+    dirs.push(dir)
+    const file = join(dir, 'default.json')
+    const other = sessionCookie('sid', 'kept')
+    setSecretStore(keyedStore('A'))
+    await writeSessionCookieSnapshot(file, [
+      { ...sessionCookie('SID', 'removed'), domain: '.google.com' },
+      other
+    ])
+    setSecretStore(keyedStore('B'))
+    const partition = 'persist:keychain-switch'
+    try {
+      await restoreSnapshotTargets([{ label: 'default', partition, filePath: file }])
+      expect(await clearGoogleCookiesFromPartition(partition, undefined, file)).toBe('empty')
+    } finally {
+      stopTrackingSessionCookies(file)
+    }
+    setSecretStore(keyedStore('A'))
+    expect((await readSessionCookieSnapshotState(file))?.cookies).toEqual([other])
   })
 
   it('preserves and restores both keychains across switches, empty saves, and bounds alternates', async () => {

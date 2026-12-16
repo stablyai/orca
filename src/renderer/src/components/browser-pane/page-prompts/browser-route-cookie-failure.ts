@@ -14,6 +14,11 @@ export function showRouteCookieFailure(
   failure: BrowserRouteCookieFailure,
   confirm: ConfirmationDialogContextValue
 ): void {
+  const id = `browser-cookie-restore-${failure.jarId}`
+  if (failure.recovered) {
+    toast.dismiss(id)
+    return
+  }
   const cause = classifyAttachFailureCause(failure.code)
   const values = {
     profile: translateBrowserSessionProfileLabel(failure.profileLabel, failure.profileId),
@@ -45,6 +50,7 @@ export function showRouteCookieFailure(
       .catch(() => false)
     notifyCookieRefreshSourcesChanged()
     if (cleared) {
+      toast.dismiss(id)
       toast.success(
         t('browser.guestRecovery.routeCleared', 'Cookies cleared. Try opening the page again.')
       )
@@ -59,6 +65,7 @@ export function showRouteCookieFailure(
     }
   }
   toast.error(attachFailureTitle(cause), {
+    id,
     description: t('browser.guestRecovery.routeFailure', '{{profile}} on {{host}} — {{reason}}', {
       ...values,
       reason: describeAttachFailure(cause, 'reopen')
@@ -71,6 +78,6 @@ export function showRouteCookieFailure(
             onClick: () => void clear()
           }
         }
-      : {})
+      : { action: undefined, duration: 4_000 })
   })
 }

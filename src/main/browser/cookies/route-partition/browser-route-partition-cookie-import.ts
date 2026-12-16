@@ -10,7 +10,8 @@ import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   isCookiePartitionClearing,
-  readCookieImportPartitionGeneration
+  readCookieImportPartitionGeneration,
+  snapshotCookieImportPartitionGenerations
 } from '../refresh/browser-cookie-import-record'
 import { isBrowserCookieShuttingDown } from '../session-restore/browser-cookie-shutdown-signal'
 import {
@@ -65,16 +66,16 @@ export async function importIntoRoutePartition(
   if (isBrowserCookieShuttingDown()) {
     return { ok: false, reason: 'Import was canceled.' }
   }
-  let preBoundPartition: string | null = null
+  let initialPartition: string | null = null
   try {
-    preBoundPartition = destination.peekPartition?.() ?? null
+    initialPartition = destination.peekPartition?.() ?? null
   } catch (error) {
     return { ok: false, reason: errorMessage(error) }
   }
-  const preBoundGeneration =
-    destination.expectedGeneration ??
-    (preBoundPartition !== null ? readCookieImportPartitionGeneration(preBoundPartition) : null)
-  if (preBoundPartition && isCookiePartitionClearing(preBoundPartition)) {
+  const generationAtStart = snapshotCookieImportPartitionGenerations()
+  const expectedGeneration = (partition: string) =>
+    destination.expectedGeneration ?? generationAtStart(partition)
+  if (initialPartition && isCookiePartitionClearing(initialPartition)) {
     return { ok: false, reason: 'Import was canceled.' }
   }
   const source = await resolveSource()
@@ -94,6 +95,10 @@ export async function importIntoRoutePartition(
     }
     if (
       isBrowserCookieShuttingDown() ||
+      (initialPartition !== null &&
+        (isCookiePartitionClearing(initialPartition) ||
+          readCookieImportPartitionGeneration(initialPartition) !==
+            expectedGeneration(initialPartition))) ||
       (destination.isEpochCurrent && !destination.isEpochCurrent())
     ) {
       return { ok: false, reason: 'Import was canceled.' }
@@ -112,7 +117,7 @@ export async function importIntoRoutePartition(
     await waitForBrowserRoutePartitionRetirement(partition)
   }
   const boundPartition = partition
-  if (preBoundPartition !== null && preBoundPartition !== boundPartition) {
+  if (initialPartition !== null && initialPartition !== boundPartition) {
     return destination.routeChanged(boundPartition)
   }
   let verifiedRevision: number | undefined
@@ -130,13 +135,7 @@ export async function importIntoRoutePartition(
       return false
     }
   }
-  // Reuse the pre-source generation when the route jar was already bound (or pre-captured by caller).
-  const generation =
-    destination.expectedGeneration !== undefined
-      ? destination.expectedGeneration
-      : preBoundPartition === boundPartition && preBoundGeneration !== null
-        ? preBoundGeneration
-        : readCookieImportPartitionGeneration(boundPartition)
+  const generation = expectedGeneration(boundPartition)
   const generationValid = (): boolean =>
     !isBrowserCookieShuttingDown() &&
     stillBound() &&

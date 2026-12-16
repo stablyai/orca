@@ -1,3 +1,4 @@
+import { dismissRouteCookieNotices } from '../client-route/browser-route-cookie-notices'
 import { CookieRestoreFailure } from '../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import {
@@ -94,6 +95,7 @@ function ensureCanonicalRouteRestore(partition: string): Promise<void> {
       if (routeRestores.get(filePath) === entry && !entry.cancelled) {
         routeRestores.delete(filePath)
         settledRouteRestores.add(filePath)
+        dismissRouteCookieNotices(partition)
         if (routeRestoreNavWaits.get(filePath)?.work === run) {
           routeRestoreNavWaits.delete(filePath)
         }
@@ -172,6 +174,7 @@ export async function forgetBrowserRoutePartitionSessionCookies(partition: strin
     routeRestores.delete(filePath)
   }
   retiredRouteSnapshots.add(filePath)
+  dismissRouteCookieNotices(partition)
   settledRouteRestores.delete(filePath)
   routeRestoreNavWaits.delete(filePath)
   await retireSessionCookieSnapshot(filePath, removeSessionCookieSnapshot)

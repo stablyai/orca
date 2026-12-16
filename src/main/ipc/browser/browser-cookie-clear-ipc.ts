@@ -77,13 +77,24 @@ export function registerCookieClearHandlers(ipc: IpcHandleRegistrar = ipcMain): 
   // The jar a server profile's This-device pages use.
   ipc.handle(
     'browser:session:clearCookiesForClientHost',
-    async (event, args: { environmentId?: unknown; profileId?: unknown }): Promise<boolean> => {
+    async (
+      event,
+      args: { environmentId?: unknown; profileId?: unknown; pairingRevision?: unknown }
+    ): Promise<boolean> => {
       const environmentId = targetId(args?.environmentId)
       const profileId = targetId(args?.profileId)
-      if (!isTrustedBrowserRenderer(event.sender) || !environmentId || !profileId) {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        !environmentId ||
+        !profileId ||
+        typeof args.pairingRevision !== 'number' ||
+        !Number.isSafeInteger(args.pairingRevision)
+      ) {
         return false
       }
-      return clearClientRouteProfileCookies(environmentId, profileId).catch(() => false)
+      return clearClientRouteProfileCookies(environmentId, profileId, args.pairingRevision).catch(
+        () => false
+      )
     }
   )
 

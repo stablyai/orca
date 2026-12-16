@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { session } from 'electron'
+import type { CdpCookie } from '../browser-cdp-cookie'
+import { openCookieClearStore } from '../browser-cookie-clear-store'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
@@ -18,6 +20,19 @@ import {
   type CookieImportSiteRecord
 } from './cookie-import-record-model'
 
+function partitionCoordinates(cookie: CdpCookie): CookieFingerprint['k'] {
+  if (cookie.partitionKeyOpaque) {
+    return undefined
+  }
+  const key = cookie.partitionKey
+  if (!key) {
+    return null
+  }
+  return key.topLevelSite && key.hasCrossSiteAncestor !== undefined
+    ? [key.topLevelSite, key.hasCrossSiteAncestor]
+    : undefined
+}
+
 async function readJarSiteFingerprints(
   partition: string,
   sites: ReadonlySet<string>
@@ -27,7 +42,9 @@ async function readJarSiteFingerprints(
     return bySite
   }
   const siteByDomain = new Map<string, string | null>()
-  for (const cookie of await session.fromPartition(partition).cookies.get({})) {
+  const store = openCookieClearStore(session.fromPartition(partition))
+  const cookies = await store.readAllCdpCookies().finally(store.dispose)
+  for (const cookie of cookies) {
     const domain = cookie.domain ?? ''
     let site = siteByDomain.get(domain)
     if (site === undefined) {
@@ -42,8 +59,9 @@ async function readJarSiteFingerprints(
       n: cookie.name,
       d: domain,
       p: cookie.path ?? '/',
+      k: partitionCoordinates(cookie),
       h: createHash('sha256').update(cookie.value).digest('base64url').slice(0, 16),
-      ...(cookie.expirationDate === undefined ? {} : { e: cookie.expirationDate }),
+      ...(cookie.session || cookie.expires === undefined ? {} : { e: cookie.expires }),
       ...(cookie.httpOnly ? { ho: 1 as const } : {})
     })
     bySite.set(site, list)

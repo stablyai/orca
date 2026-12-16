@@ -1,3 +1,9 @@
+import { browserRouteBindingRevision } from '../routing/partitions/browser-route-partition-binding-store'
+import {
+  beginCookiePartitionClear,
+  clientHostCookieTargetKey,
+  readCookieTargetEpoch
+} from './refresh/browser-cookie-import-record'
 import { app } from 'electron'
 import { skipPendingWslMoveBrowserCookieCopies } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-ledger'
 import type {
@@ -5,7 +11,12 @@ import type {
   BrowserSessionProfile
 } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { GoogleCookieClearLocalTarget } from '../../../shared/browser/cookies/browser-google-cookie-clear'
-import { bindRoutePartition } from './client-route/browser-client-route-cookie-import'
+import {
+  boundRoutePartition,
+  clientGoogleCookieClearTarget
+} from './client-route/browser-client-route-cookie-bindings'
+import { retainCookieCopyPartition } from '../routing/partitions/browser-route-partition-retention'
+import { isBrowserRoutePartitionRetiring } from '../routing/partitions/browser-route-partition-retirement-gate'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { restoreBrowserRoutePartitionSessionCookies } from './session-restore/browser-session-cookie-route-restore'
@@ -18,65 +29,90 @@ export function googleCookieClearLocalTarget(
   profileId: string,
   environmentId: string | null
 ): GoogleCookieClearLocalTarget | null {
-  const identity = environmentId ? getPairedRuntimeBrowserClientRouteIdentity(environmentId) : null
-  if (environmentId && !identity) {
-    return null
+  if (environmentId) {
+    const identity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+    return identity ? clientGoogleCookieClearTarget(environmentId, profileId, identity) : null
   }
   const profile = browserSessionRegistry.getProfile(profileId)
   if (!profile) {
     throw new Error('Browser profile not found')
   }
-  return {
-    profileId,
-    environmentId,
-    partition: identity ? bindRoutePartition(identity, profileId) : profile.partition,
-    routeIdentity: identity ? JSON.stringify(identity) : null
-  }
+  return { profileId, environmentId, partition: profile.partition, routeIdentity: null }
 }
 
 export async function clearGoogleCookiesForLocalTarget(target: GoogleCookieClearLocalTarget) {
-  const current = googleCookieClearLocalTarget(target.profileId, target.environmentId)
-  if (
-    !current ||
-    current.partition !== target.partition ||
-    current.routeIdentity !== target.routeIdentity
-  ) {
-    throw new Error('The browser profile connection changed. Try again.')
-  }
-  const route = target.environmentId
-    ? getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
-    : null
-  const partition = browserSessionRegistry.getProfile(target.profileId)?.partition
-  if (target.environmentId) {
-    // A route jar restores its saved session cookies lazily; a later restore would undo this clear.
-    await restoreBrowserRoutePartitionSessionCookies(target.partition, {
-      allowUnreadSnapshot: true
-    })
-  }
-  const { clearGoogleCookiesFromPartition } = await import('./browser-google-cookie-clear')
-  return clearGoogleCookiesFromPartition(
-    target.partition,
-    () => {
-      if (
-        browserSessionRegistry.getProfile(target.profileId)?.partition !== partition ||
-        (target.environmentId &&
-          getPairedRuntimeBrowserClientRouteIdentity(target.environmentId) !== route)
-      ) {
-        throw new Error('The browser profile connection changed. Try again.')
-      }
-    },
-    target.environmentId ? routeSnapshotPath(target.partition) : snapshotPath(target.profileId),
-    () => {
-      if (target.environmentId) {
-        skipPendingWslMoveBrowserCookieCopies(
-          app.getPath('userData'),
-          target.environmentId,
-          target.profileId,
-          'google'
-        )
-      }
+  const { profileId, environmentId, partition } = target
+  const hostKey = environmentId && clientHostCookieTargetKey(environmentId)
+  const epoch = hostKey && readCookieTargetEpoch(hostKey)
+  let verifiedRevision: number | undefined
+  const resolve = (): string | null => {
+    if (
+      hostKey &&
+      verifiedRevision === browserRouteBindingRevision() &&
+      readCookieTargetEpoch(hostKey) === epoch &&
+      !isBrowserRoutePartitionRetiring(partition)
+    ) {
+      return partition
     }
-  )
+    const current = googleCookieClearLocalTarget(profileId, environmentId)
+    if (
+      !current ||
+      current.partition !== partition ||
+      current.routeIdentity !== target.routeIdentity ||
+      isBrowserRoutePartitionRetiring(partition)
+    ) {
+      throw new Error('The browser profile connection changed. Try again.')
+    }
+    if (!environmentId) {
+      return partition
+    }
+    const identity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+    if (!identity) {
+      throw new Error('Browser route unavailable')
+    }
+    const bound = boundRoutePartition(identity, profileId)
+    if (bound === partition) {
+      verifiedRevision = browserRouteBindingRevision()
+    }
+    return bound
+  }
+  const validate = (): void => {
+    if (resolve() !== partition) {
+      throw new Error('The browser profile connection changed. Try again.')
+    }
+  }
+  const excludeFromMove = (): void => {
+    if (environmentId) {
+      skipPendingWslMoveBrowserCookieCopies(
+        app.getPath('userData'),
+        environmentId,
+        profileId,
+        'google'
+      )
+    }
+  }
+  if (resolve() === null) {
+    // Cancel an open picker without allocating a binding or opening a Chromium session.
+    excludeFromMove()
+    beginCookiePartitionClear(partition, 'google')()
+    return 'empty' as const
+  }
+  const release = environmentId ? retainCookieCopyPartition(partition) : undefined
+  try {
+    if (environmentId) {
+      await restoreBrowserRoutePartitionSessionCookies(partition, { allowUnreadSnapshot: true })
+    }
+    const { clearGoogleCookiesFromPartition } = await import('./browser-google-cookie-clear')
+    validate()
+    return await clearGoogleCookiesFromPartition(
+      partition,
+      validate,
+      environmentId ? routeSnapshotPath(partition) : snapshotPath(profileId),
+      excludeFromMove
+    )
+  } finally {
+    release?.()
+  }
 }
 
 export function retainLocalGoogleCookieClearTarget(

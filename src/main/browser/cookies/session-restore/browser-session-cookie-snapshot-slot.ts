@@ -2,7 +2,9 @@ import type { CdpCookie } from '../browser-cdp-cookie'
 import { exactCookieIdentity, savedCookieLiveSignature } from './browser-session-cookie-scopes'
 
 // Keep exclusions with their ciphertext, even when another keychain moves it to an alternate slot.
-export type SnapshotSlot = string | { sealed: string; excludedRows: number[] }
+export type SnapshotSlot =
+  | string
+  | { sealed: string; excludedRows: number[]; excludeGoogle?: boolean }
 export type OpenSnapshotSlot = {
   sealed: string
   rows: readonly (CdpCookie | null)[]
@@ -15,6 +17,7 @@ export function isSnapshotSlot(value: unknown): value is SnapshotSlot {
       value !== null &&
       'sealed' in value &&
       typeof value.sealed === 'string' &&
+      (!('excludeGoogle' in value) || typeof value.excludeGoogle === 'boolean') &&
       'excludedRows' in value &&
       Array.isArray(value.excludedRows) &&
       value.excludedRows.every((index) => Number.isSafeInteger(index) && index >= 0))
@@ -23,6 +26,14 @@ export function isSnapshotSlot(value: unknown): value is SnapshotSlot {
 
 export function sealedBytes(slot: SnapshotSlot): string {
   return typeof slot === 'string' ? slot : slot.sealed
+}
+
+export function excludeGoogleFromSlot(slot: SnapshotSlot): SnapshotSlot {
+  return typeof slot === 'string'
+    ? { sealed: slot, excludedRows: [], excludeGoogle: true }
+    : slot.excludeGoogle
+      ? slot
+      : { ...slot, excludeGoogle: true }
 }
 
 export function persistedSlot({ sealed, rows }: OpenSnapshotSlot): SnapshotSlot {

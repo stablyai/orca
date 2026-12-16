@@ -10,7 +10,7 @@ const chrome = { browserFamily: 'chrome', profileDirectory: 'Profile 1', profile
 const NOW = 1_000_000
 
 function cookie(name: string, hash: string, expires?: number): CookieFingerprint {
-  return { n: name, d: '.github.com', p: '/', h: hash, ...(expires ? { e: expires } : {}) }
+  return { n: name, d: '.github.com', p: '/', k: null, h: hash, ...(expires ? { e: expires } : {}) }
 }
 
 describe('cookie import record', () => {
@@ -28,6 +28,16 @@ describe('cookie import record', () => {
     expect(siteChangedSinceImport(imported, [imported[0]!], NOW + 61)).toBe(false)
     const replaced = [imported[0]!, cookie('_gh_sess', 'b2', NOW + 200)]
     expect(siteChangedSinceImport(imported, replaced, NOW + 61)).toBe(true)
+  })
+
+  it('detects a missing or rotated partition even when a twin still has the old value', () => {
+    const base = cookie('sid', 'a')
+    const first: CookieFingerprint = { ...base, k: ['https://example.org', false] }
+    const second: CookieFingerprint = { ...base, k: ['https://example.org', true] }
+    expect(siteChangedSinceImport([first, second], [first, second], NOW)).toBe(false)
+    expect(siteChangedSinceImport([first, second], [first], NOW)).toBe(true)
+    expect(siteChangedSinceImport([first, second], [first, { ...second, h: 'b' }], NOW)).toBe(true)
+    expect(siteChangedSinceImport([{ ...base, k: undefined }], [first], NOW)).toBe(true)
   })
 
   it('counts a refresh as writing only when a value appeared or changed', () => {

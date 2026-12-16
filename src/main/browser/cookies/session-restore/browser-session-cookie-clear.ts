@@ -1,3 +1,4 @@
+import { excludeGoogleFromSlot } from './browser-session-cookie-snapshot-slot'
 import type { Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
@@ -19,6 +20,7 @@ import {
 } from './browser-session-cookie-tracker'
 
 export type ClearCookiesDurablyOptions = {
+  excludeGoogle?: boolean
   isAuthorized?: () => boolean
   filePath?: string
 }
@@ -114,7 +116,10 @@ export async function clearCookiesDurably<T>(
     if (!committable(result) || !isAuthorized()) {
       return { result, persisted: false as const }
     }
-    return { result, persisted: await commitClear(tracker, partial, isAuthorized) }
+    return {
+      result,
+      persisted: await commitClear(tracker, partial, isAuthorized, options?.excludeGoogle)
+    }
   })
   if (persisted !== 'retired') {
     return { result, persisted }
@@ -133,7 +138,8 @@ export async function clearCookiesDurably<T>(
 async function commitClear(
   tracker: SessionCookieTracker,
   partial: ((cookie: CdpCookie) => boolean) | undefined,
-  isAuthorized: () => boolean
+  isAuthorized: () => boolean,
+  excludeGoogle = false
 ): Promise<boolean | 'retired'> {
   await tracker.target.cookies.flushStore()
   if (!isAuthorized()) {
@@ -149,8 +155,17 @@ async function commitClear(
   const cleared = partial ?? (() => true)
   const saved = [...tracker.saved.values()].flat()
   const kept = saved.filter((cookie) => !cleared(cookie))
-  const nextAlternates = partial ? tracker.alternates : []
-  if (partial && kept.length === saved.length && tracker.savedFile === 'same') {
+  const nextAlternates = !partial
+    ? []
+    : excludeGoogle
+      ? tracker.alternates.map(excludeGoogleFromSlot)
+      : tracker.alternates
+  if (
+    partial &&
+    kept.length === saved.length &&
+    tracker.savedFile === 'same' &&
+    nextAlternates.every((slot, index) => slot === tracker.alternates[index])
+  ) {
     return true
   }
   // A site may have set one of these again after the clear: the next save reads them back.

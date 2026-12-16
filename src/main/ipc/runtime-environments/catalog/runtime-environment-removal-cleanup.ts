@@ -70,7 +70,7 @@ export function retireRemovedRuntimeEnvironment(
   store.setHostRepoCatalogSnapshot(environmentId, null)
   clearRuntimeEnvironmentManualDisconnect(environmentId)
   const retiring = Promise.resolve(invalidateTransport(environmentId))
-  // Explicit removal retires browser storage after client hosts release their live partitions.
+  // Storage fences immediately and retries live partitions when their owners release them.
   void retireBrowserRoutePartitionStorageForEnvironment({
     environmentId,
     whenClientHostClosed: retiring,

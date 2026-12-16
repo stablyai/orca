@@ -1,3 +1,5 @@
+import { dismissRouteCookieNotices } from '../client-route/browser-route-cookie-notices'
+import { retainCookieCopyPartition } from '../../routing/partitions/browser-route-partition-retention'
 import { session } from 'electron'
 import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import { routeSnapshotPath } from '../session-restore/browser-session-cookie-snapshot-file'
@@ -20,6 +22,7 @@ export async function clearRoutePartitionCookies(
   options?: { afterWipe?: () => Promise<void> }
 ): Promise<void> {
   // Reserve the clear and bump generation immediately so concurrent imports/restores cannot land mid-wipe.
+  const releasePin = retainCookieCopyPartition(partition)
   const releaseClear = beginCookiePartitionClear(partition)
   try {
     await waitForBrowserRoutePartitionRetirement(partition)
@@ -28,11 +31,13 @@ export async function clearRoutePartitionCookies(
     await clearBrowserCookieJar(session.fromPartition(partition), routeSnapshotPath(partition))
     await deleteCookieImportRecord(partition)
     await options?.afterWipe?.()
+    dismissRouteCookieNotices(partition)
     void import('../sign-in-import/browser-sign-in-import-memory')
       .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, false))
       .catch(() => {})
   } finally {
     releaseClear()
+    releasePin()
   }
 }
 

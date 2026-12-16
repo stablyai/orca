@@ -40,6 +40,9 @@ it('holds the entire WSL batch and rolls back binding overflow without evicting 
       batch.release()
     }
     expect(batch.partitions.some(isBrowserRoutePartitionRetainedByAnyOwner)).toBe(false)
+    const skipped = reserveWslHostBrowserRoutePartitions(storage, ['skipped'], () => false)
+    skipped.release()
+    expect([...bindings.listBindings().keys()]).toEqual(batch.partitions)
   } finally {
     rmSync(profileDirectory, { recursive: true, force: true })
   }

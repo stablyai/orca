@@ -17,8 +17,8 @@ export async function clearPairedServerProfileCookies(
   pairingRevision: number | undefined,
   /** False for an older server, which clears only Default (browser.profileClearDefaultCookies). */
   anyProfile: boolean
-): Promise<boolean> {
-  if (!anyProfile && profileId !== 'default') {
+): Promise<boolean | 'server-only' | 'desktop-only'> {
+  if (pairingRevision === undefined || (!anyProfile && profileId !== 'default')) {
     return false
   }
   const rpcOptions = {
@@ -56,9 +56,12 @@ export async function clearPairedServerProfileCookies(
   }
   const [clientCleared, serverCleared] = await Promise.all([
     window.api.browser
-      .sessionClearCookiesForClientHost({ environmentId, profileId })
+      .sessionClearCookiesForClientHost({ environmentId, profileId, pairingRevision })
       .catch(() => false),
     clearServer().catch(() => false)
   ])
-  return clientCleared === true && serverCleared
+  if (clientCleared === true) {
+    return serverCleared || 'desktop-only'
+  }
+  return serverCleared && 'server-only'
 }

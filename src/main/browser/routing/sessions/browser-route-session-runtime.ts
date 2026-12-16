@@ -63,7 +63,8 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
     // The server's agents can script these pages, so pages never read the desktop clipboard.
     await installBrowserRoutePartitionPolicies(profile, partition, {
       sitePermissions: 'session',
-      clipboardRead: false
+      clipboardRead: false,
+      retryWait: true
     })
     assertCurrent()
     // A teammate's 0.0.0.0/[::] would go direct to this machine; it means the host's loopback.

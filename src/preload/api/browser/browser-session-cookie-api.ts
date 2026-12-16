@@ -36,6 +36,7 @@ export type BrowserSessionCookieApi = {
   }) => Promise<boolean>
   /** Older clients can return null when the binding is unknown. */
   sessionClearCookiesForClientHost: (args: {
+    pairingRevision: number
     environmentId: string
     profileId: string
   }) => Promise<boolean | null>

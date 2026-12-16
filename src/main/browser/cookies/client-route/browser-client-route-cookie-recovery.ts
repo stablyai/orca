@@ -1,3 +1,4 @@
+import { replaceRouteCookieNotice } from './browser-route-cookie-notices'
 import { randomUUID } from 'node:crypto'
 import { webContents } from 'electron'
 import { parseBrowserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
@@ -12,7 +13,7 @@ import {
 } from '../refresh/browser-cookie-import-record'
 import { clearRoutePartitionCookies } from '../route-partition/browser-route-partition-cookie-clear'
 import { readSessionCookieRestoreDetail } from '../session-restore/browser-session-cookie-save-now'
-import { clearClientRouteProfileCookies } from './browser-client-route-cookie-clear'
+import { clearVerifiedClientProfile } from './browser-client-route-cookie-clear'
 import { boundRoutePartition } from './browser-client-route-cookie-import'
 
 type Failure = Parameters<
@@ -47,19 +48,27 @@ export function reportClientRouteCookieFailure(
     route.kind === 'native'
       ? environmentLabel
       : `${environmentLabel} / ${route.kind === 'ssh' ? route.targetId : route.distro}`
-  const notice: BrowserRouteCookieFailure = { code: error.code, hostLabel, profileId, profileLabel }
+  const { partition, bindingFingerprint } = error.binding
   if (
     error.recoveryId &&
-    readSessionCookieRestoreDetail(error.binding.partition).recoveryId === error.recoveryId
+    readSessionCookieRestoreDetail(partition).recoveryId !== error.recoveryId
   ) {
-    const { partition, bindingFingerprint } = error.binding
-    const recoveryId = randomUUID()
-    if (recoveries.size >= 64) {
-      const oldest = recoveries.keys().next().value
-      if (oldest) {
-        recoveries.delete(oldest)
-      }
+    return
+  }
+  const recoveryId = error.recoveryId ? randomUUID() : undefined
+  const jarId = replaceRouteCookieNotice(partition, rendererWebContentsId, () => {
+    if (recoveryId) {
+      recoveries.delete(recoveryId)
     }
+  })
+  const notice: BrowserRouteCookieFailure = {
+    jarId,
+    code: error.code,
+    hostLabel,
+    profileId,
+    profileLabel
+  }
+  if (recoveryId && error.recoveryId) {
     recoveries.set(recoveryId, {
       rendererWebContentsId,
       environmentId,
@@ -98,7 +107,7 @@ export async function recoverClientRouteCookies(
   if (target.native) {
     return (
       boundRoutePartition(identity, profileId) === partition &&
-      clearClientRouteProfileCookies(environmentId, profileId)
+      clearVerifiedClientProfile(environmentId, profileId, identity)
     )
   }
   // SSH and WSL behind a server have independent page jars and no profile-level import badge.

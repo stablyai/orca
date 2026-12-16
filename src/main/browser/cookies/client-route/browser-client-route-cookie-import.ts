@@ -17,6 +17,7 @@ import {
 } from '../route-partition/browser-route-partition-cookie-import'
 import {
   bindRoutePartition,
+  clientGoogleCookieClearTarget,
   boundRoutePartition,
   deriveRoutePartition
 } from './browser-client-route-cookie-bindings'
@@ -125,12 +126,11 @@ async function importIntoClientRoutePartition(
         ...result,
         googleCookieClearTarget: {
           label: destination.label,
-          local: {
-            profileId: destination.profileId,
-            environmentId: target.environmentId,
-            partition: imported.partition,
-            routeIdentity: JSON.stringify(routeIdentity)
-          }
+          local: clientGoogleCookieClearTarget(
+            target.environmentId,
+            destination.profileId,
+            routeIdentity
+          )
         }
       }
 }
@@ -169,7 +169,7 @@ function profileJarDestination(
     return current !== null && sameClientRouteIdentity(current, routeIdentity)
   }
   return {
-    peekPartition: () => boundRoutePartition(routeIdentity, target.browserProfileId),
+    peekPartition: () => deriveRoutePartition(routeIdentity, target.browserProfileId).partition,
     expectedGeneration,
     // Bind only while the pairing that initiated this request is still live; never bind a stale pairing.
     bindPartition: () =>

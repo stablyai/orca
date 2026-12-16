@@ -269,8 +269,11 @@ export const browserPageInteractionAndSessionsApi = {
     profileId?: string
     sshTargetId?: string
   }): Promise<boolean> => ipcRenderer.invoke('browser:session:recoverRouteCookies', args),
-  sessionClearCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>
-    ipcRenderer.invoke('browser:session:clearCookiesForClientHost', args),
+  sessionClearCookiesForClientHost: (args: {
+    pairingRevision: number
+    environmentId: string
+    profileId: string
+  }) => ipcRenderer.invoke('browser:session:clearCookiesForClientHost', args),
   sessionClearCookiesForSshHost: (args: { sshTargetId: string; profileId: string }) =>
     ipcRenderer.invoke('browser:session:clearCookiesForSshHost', args),
   sitePermissionsList: (args: { profileId: string }) =>

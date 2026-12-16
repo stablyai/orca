@@ -150,7 +150,7 @@ async function confirmAndClearProfileCookies({
   // Re-paired while the dialog was open: the confirmed server is gone, so nothing is cleared.
   const repaired =
     environmentId !== null && getRuntimeEnvironmentRevision(environmentId) !== pairingRevision
-  const ok = recovery
+  const outcome = recovery
     ? await window.api.browser
         .sessionRecoverRouteCookies?.({ ...recovery, profileId: target.profileId })
         .catch(() => false)
@@ -160,33 +160,40 @@ async function confirmAndClearProfileCookies({
     await appStoreActions.fetchBrowserSessionProfiles(target.hostId).catch(() => {})
     notifyCookieRefreshSourcesChanged()
   }
-  if (ok) {
-    toast.success(
-      local
-        ? t(
-            'browser.profileCookieClear.clearedLocal',
-            'Cleared cookies in {{profile}} on this computer.',
-            values
-          )
-        : t(
-            'browser.profileCookieClear.cleared',
-            'Cleared cookies in {{profile}} on {{host}}.',
-            values
-          )
-    )
+  const serverMessage = (cleared: boolean) =>
+    cleared
+      ? t(
+          'browser.profileCookieClear.cleared',
+          'Cleared cookies in {{profile}} on {{host}}.',
+          values
+        )
+      : t(
+          'browser.profileCookieClear.failed',
+          "Couldn't clear cookies in {{profile}} on {{host}}. Try again.",
+          values
+        )
+  const desktopMessage = (cleared: boolean) =>
+    cleared
+      ? t(
+          'browser.profileCookieClear.clearedLocal',
+          'Cleared cookies in {{profile}} on this computer.',
+          values
+        )
+      : t(
+          'browser.profileCookieClear.failedLocal',
+          "Couldn't clear cookies in {{profile}} on this computer. Try again.",
+          values
+        )
+  if (outcome === 'server-only') {
+    toast.error(desktopMessage(false), { description: serverMessage(true) })
+  } else if (outcome === 'desktop-only') {
+    toast.error(serverMessage(false), { description: desktopMessage(true) })
   } else {
-    toast.error(
-      local
-        ? t(
-            'browser.profileCookieClear.failedLocal',
-            "Couldn't clear cookies in {{profile}} on this computer. Try again.",
-            values
-          )
-        : t(
-            'browser.profileCookieClear.failed',
-            "Couldn't clear cookies in {{profile}} on {{host}}. Try again.",
-            values
-          )
-    )
+    const message = local ? desktopMessage : serverMessage
+    if (outcome) {
+      toast.success(message(true))
+    } else {
+      toast.error(message(false))
+    }
   }
 }

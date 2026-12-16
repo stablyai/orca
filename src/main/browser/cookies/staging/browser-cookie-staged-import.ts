@@ -93,22 +93,26 @@ function readImportedScope(
   return importedDomainScope(scopeDomains)
 }
 
-export function isScopedStagedCookieImport(stagedCookiesPath: string): boolean {
-  const database = new DatabaseSync(stagedCookiesPath, { readOnly: true })
-  try {
-    return readImportedScope(database, 'main') !== null
-  } finally {
-    database.close()
-  }
-}
-
-export function removeCookieImportScopeMarker(imagePath: string): void {
+export function prepareScopedCookieImage(imagePath: string, publish: boolean): boolean {
   const database = new DatabaseSync(imagePath, { timeout: 1_000 })
   try {
-    // Fold the private copy's WAL into the image before publishing a single exclusive file.
-    database.exec(
-      `PRAGMA journal_mode=DELETE; DROP TABLE IF EXISTS ${quotedIdentifier(IMPORT_SCOPE_TABLE)}`
-    )
+    const scope = readImportedScope(database, 'main')
+    if (!scope) {
+      return false
+    }
+    if (publish) {
+      database.function('orca_in_scope', (host) => (isHostKeyInScope(host, scope) ? 1 : 0))
+      // Checkpoint the WAL and fsync the filtered private image before linking it into place.
+      database.exec(`PRAGMA journal_mode=DELETE;
+        PRAGMA synchronous=EXTRA;
+        PRAGMA fullfsync=ON;
+        PRAGMA secure_delete=ON;
+        BEGIN IMMEDIATE;
+        DELETE FROM cookies WHERE NOT orca_in_scope(host_key);
+        DROP TABLE ${quotedIdentifier(IMPORT_SCOPE_TABLE)};
+        COMMIT`)
+    }
+    return true
   } finally {
     database.close()
   }

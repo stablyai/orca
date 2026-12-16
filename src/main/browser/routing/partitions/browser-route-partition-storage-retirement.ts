@@ -11,6 +11,7 @@ export type BrowserRoutePartitionStorageRetirement = {
 export async function retireBrowserRoutePartitionStorageForEnvironment(
   options: BrowserRoutePartitionStorageRetirement
 ): Promise<string[]> {
-  await options.whenClientHostClosed.catch((error) => options.onError?.(error))
+  // Fence the captured scope now. A deferred host handler may never settle.
+  void options.whenClientHostClosed.catch((error) => options.onError?.(error))
   return (await options.clearStorage(options.environmentId)).clearedPartitions
 }

@@ -1,5 +1,6 @@
+import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 import { app } from 'electron'
-import { constants, copyFileSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
+import { linkSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   loadBrowserSessionMeta,
@@ -9,10 +10,9 @@ import {
 import { isValidPersistedBrowserSessionProfile } from '../../sessions/profiles/browser-session-persisted-profile-validation'
 import {
   applyScopedStagedCookieImport,
-  isScopedStagedCookieImport,
+  prepareScopedCookieImage,
   isPermanentStagedCookieImportFailure,
   InvalidStagedCookieImportError,
-  removeCookieImportScopeMarker,
   SCOPED_COOKIE_IMPORT_FORMAT
 } from './browser-cookie-staged-import'
 import { createChromiumCookieSnapshot } from '../chromium/chromium-cookie-snapshot'
@@ -49,12 +49,14 @@ function legacyPendingPath(entry: PendingBrowserCookieImport | undefined): strin
 }
 
 function scopedPendingPath(entry: PendingBrowserCookieImport): string | null {
-  return typeof entry !== 'string' && entry.format === SCOPED_COOKIE_IMPORT_FORMAT
+  return typeof entry !== 'string' &&
+    (entry.format === SCOPED_COOKIE_IMPORT_FORMAT || entry.format === PUBLISHING_FORMAT)
     ? entry.path
     : null
 }
 
 const CONSUMED_FORMAT = 'consumed'
+const PUBLISHING_FORMAT = 'publishing-v1'
 
 function openPendingImports({ resolveMetadataPath, defaultPartition }: PendingCookieImportTarget) {
   const { profiles, pendingCookieImports } = loadBrowserSessionMeta(
@@ -146,6 +148,8 @@ export function applyPendingBrowserCookieImports({
       if (!stagedPath) {
         continue
       }
+      const publishing =
+        typeof pendingEntry !== 'string' && pendingEntry.format === PUBLISHING_FORMAT
       let modifiedAt: number
       try {
         modifiedAt = statSync(stagedPath).mtimeMs
@@ -165,12 +169,20 @@ export function applyPendingBrowserCookieImports({
           partition.replace('persist:', '')
         )
         const existing = resolveChromiumCookiesPath(partitionDir)
+        if (publishing && existing) {
+          // Publication finished or another writer won. Never replay over either database.
+          discardEntry(partition, stagedPath)
+          continue
+        }
         const liveCookiesPath = existing ?? join(partitionDir, 'Cookies')
         mkdirSync(dirname(liveCookiesPath), { recursive: true })
         // Never let SQLite read a partial stage, or pair a new DB with a live sidecar.
-        const image = createChromiumCookieSnapshot(stagedPath, { deferOnRollbackJournal: true })
+        const image = createChromiumCookieSnapshot(stagedPath, {
+          deferOnRollbackJournal: true,
+          tempRoot: existing ? undefined : dirname(liveCookiesPath)
+        })
         try {
-          if (!isScopedStagedCookieImport(image.databasePath)) {
+          if (!prepareScopedCookieImage(image.databasePath, !existing)) {
             if (!scopedPath && !expired) {
               continue
             }
@@ -192,10 +204,11 @@ export function applyPendingBrowserCookieImports({
             invalidate(partition, stagedPath)
             applied = applyScopedStagedCookieImport(existing, image.databasePath)
           } else {
-            removeCookieImportScopeMarker(image.databasePath)
-            invalidate(partition, stagedPath)
-            copyFileSync(image.databasePath, liveCookiesPath, constants.COPYFILE_EXCL)
+            pendingCookieImports[partition] = { format: PUBLISHING_FORMAT, path: stagedPath }
+            persist()
+            linkSync(image.databasePath, liveCookiesPath)
             applied = true
+            syncDirectoryDurablySync(dirname(liveCookiesPath))
           }
         } finally {
           image.cleanup()
@@ -205,8 +218,10 @@ export function applyPendingBrowserCookieImports({
         if (applied || isPermanentStagedCookieImportFailure(error) || expired) {
           discardEntry(partition, stagedPath)
         } else {
-          // Retry transient failures only while the live jar is untouched.
-          pendingCookieImports[partition] = pendingEntry
+          const current = pendingCookieImports[partition]
+          if (typeof current === 'string' || current.format !== PUBLISHING_FORMAT) {
+            pendingCookieImports[partition] = pendingEntry
+          }
         }
       }
     }
@@ -235,18 +250,13 @@ export function clearPendingBrowserCookieImport({
     return
   }
   const stagedPath = typeof pendingEntry === 'string' ? pendingEntry : pendingEntry.path
-  if (consumeOnly) {
+  if (typeof pendingEntry === 'string' || pendingEntry.format !== CONSUMED_FORMAT) {
     invalidate(partition, stagedPath)
+  }
+  if (consumeOnly) {
     return
   }
-  try {
-    if (typeof pendingEntry === 'string' || pendingEntry.format !== CONSUMED_FORMAT) {
-      invalidate(partition, stagedPath)
-    }
-  } finally {
-    // A metadata lock must not prevent us from deleting a superseded stage.
-    remove(partition, stagedPath, !requireCleanup)
-  }
+  remove(partition, stagedPath, !requireCleanup)
   // A busy file keeps its durable consumed entry for cleanup on the next launch.
   if (!pendingCookieImports[partition]) {
     persist()

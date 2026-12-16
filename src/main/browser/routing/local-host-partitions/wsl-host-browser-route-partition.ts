@@ -78,7 +78,8 @@ export function wslHostBrowserRouteStorage(
 /** Pin existing (including adopted) and new names before any binding can evict another profile. */
 export function reserveWslHostBrowserRoutePartitions(
   storage: WslHostBrowserRouteStorage,
-  profileIds: readonly string[]
+  profileIds: readonly string[],
+  eligible: (id: string, partition: string) => boolean = () => true
 ): { partitions: string[]; release: () => void } {
   const bindings = currentBrowserRoutePartitionBindingStore({
     isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
@@ -106,19 +107,24 @@ export function reserveWslHostBrowserRoutePartitions(
   const evicted: string[] = []
   try {
     bindings.updateBatch(() => {
+      const destinations = new Map<string, string>()
       for (const id of profileIds) {
         const { partition } = resolve(id, true)
+        partitions.push(partition)
+        if (!eligible(id, partition)) {
+          continue
+        }
         if (isBrowserRoutePartitionRetiring(partition)) {
           throw new Error('browser_partition_cookie_copy_unavailable')
         }
-        partitions.push(partition)
+        destinations.set(id, partition)
         releases.push(retainCookieCopyPartition(partition))
       }
-      for (const [index, id] of profileIds.entries()) {
+      for (const [id, partition] of destinations) {
         const derived = resolve(id, false)
         const persisted = bindings.get(derived.partition)
         if (
-          derived.partition !== partitions[index] ||
+          derived.partition !== partition ||
           (persisted !== null && persisted !== derived.bindingFingerprint)
         ) {
           throw new Error('browser_route_partition_binding_conflict')

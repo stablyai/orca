@@ -1,3 +1,4 @@
+import { isGoogleCookieDomain } from '../policy/cookie-import-exclusions'
 import { app } from 'electron'
 import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -92,7 +93,10 @@ function tryUnsealBlobs(blobs: readonly SnapshotSlot[]): UnsealBlobsResult {
     const alternates = blobs
       .filter((_, otherIndex) => otherIndex !== index)
       .slice(0, MAX_ALTERNATE_SNAPSHOTS)
-    const rows: (CdpCookie | null)[] = cookies
+    const rows: (CdpCookie | null)[] =
+      typeof blob !== 'string' && blob.excludeGoogle
+        ? cookies.map((cookie) => (isGoogleCookieDomain(cookie.domain ?? '') ? null : cookie))
+        : cookies
     if (typeof blob !== 'string') {
       for (const excluded of blob.excludedRows) {
         if (excluded >= cookies.length) {
@@ -179,7 +183,7 @@ export async function readSessionCookieSnapshotOutcome(
   )
   return {
     ok: true,
-    snapshot: { cookies: [], alternates: blobs.slice(0, MAX_ALTERNATE_SNAPSHOTS) }
+    snapshot: { cookies: [], alternates: blobs }
   }
 }
 
@@ -257,12 +261,12 @@ export async function writeSessionCookieSnapshot(
       source = previous && pruneSnapshotSlot(previous, cookies)
       const retained = source?.rows.filter(Boolean).length ?? 0
       complete = retained === cookies.length
-      if (!previous || retained === previous.rows.filter(Boolean).length) {
-        return { source: previous, complete }
-      }
     }
   }
-  const slots = uniqueNonEmptyBlobs(alternates).slice(0, MAX_ALTERNATE_SNAPSHOTS)
+  const slots = uniqueNonEmptyBlobs(alternates).slice(
+    0,
+    source ? MAX_ALTERNATE_SNAPSHOTS : MAX_ALTERNATE_SNAPSHOTS + 1
+  )
   if (source) {
     slots.unshift(persistedSlot(source))
   }

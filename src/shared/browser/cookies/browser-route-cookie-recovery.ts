@@ -31,10 +31,14 @@ export function cookieRestoreFailureCode(error: unknown): BrowserCookieRestoreCo
   return error instanceof Error ? restoreCodes.find((code) => code === error.message) : undefined
 }
 
-export type BrowserRouteCookieFailure = {
-  code: BrowserCookieRestoreCode
-  hostLabel: string
-  profileId: string
-  profileLabel?: string
-  recoveryId?: string
-}
+export type BrowserRouteCookieFailure =
+  | { jarId: string; recovered: true }
+  | {
+      jarId: string
+      recovered?: false
+      code: BrowserCookieRestoreCode
+      hostLabel: string
+      profileId: string
+      profileLabel?: string
+      recoveryId?: string
+    }

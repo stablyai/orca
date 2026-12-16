@@ -33,10 +33,13 @@ vi.mock('node:fs', async (importOriginal) => {
       if (args[0] === blockedCopy) {
         throw Object.assign(new Error('WAL locked'), { code: 'EBUSY' })
       }
+      fs.copyFileSync(...args)
+    },
+    linkSync: (...args: Parameters<typeof fs.linkSync>) => {
       if (args[1] === concurrentCreate) {
         fs.writeFileSync(args[1], 'other live database', { flag: 'wx' })
       }
-      fs.copyFileSync(...args)
+      fs.linkSync(...args)
     },
     unlinkSync: (path: Parameters<typeof fs.unlinkSync>[0]) => {
       if (path === locked) {
@@ -181,6 +184,9 @@ it('leaves live sidecars and a concurrently created database untouched', () => {
     applyPendingBrowserCookieImports(target)
     expect(readFileSync(live, 'utf8')).toEqual('other live database')
     expect(existsSync(staged)).toBe(true)
+    applyPendingBrowserCookieImports(target)
+    expect(existsSync(staged)).toBe(false)
+    expect(readFileSync(live, 'utf8')).toEqual('other live database')
   } finally {
     concurrentCreate = null
     rmSync(userData, { recursive: true, force: true })
@@ -206,6 +212,14 @@ it('defers rollback journals and consumes the stage before a clear can be interr
     expect(existsSync(staged)).toBe(true)
     expect(existsSync(join(userData, 'Partitions', 'test', 'Cookies'))).toBe(false)
 
+    const metadataLock = `${target.resolveMetadataPath()}.tmp`
+    mkdirSync(metadataLock)
+    expect(() =>
+      clearPendingBrowserCookieImport({ ...target, partition: target.defaultPartition })
+    ).toThrow()
+    expect(existsSync(staged)).toBe(true)
+    expect(existsSync(`${staged}-journal`)).toBe(true)
+    rmSync(metadataLock, { recursive: true })
     clearPendingBrowserCookieImport({
       ...target,
       partition: target.defaultPartition,
@@ -220,6 +234,44 @@ it('defers rollback journals and consumes the stage before a clear can be interr
     expect(existsSync(staged)).toBe(false)
     expect(existsSync(`${staged}-journal`)).toBe(false)
     expect(existsSync(join(userData, 'Partitions', 'test', 'Cookies'))).toBe(false)
+  } finally {
+    rmSync(userData, { recursive: true, force: true })
+  }
+})
+
+it('recovers an interrupted first publication with only transplantable in-scope rows', () => {
+  userData = mkdtempSync(join(tmpdir(), 'orca-cookie-publication-'))
+  try {
+    const target = {
+      resolveMetadataPath: () => join(userData, 'meta.json'),
+      defaultPartition: 'persist:test',
+      activeOrcaProfileId: 'local'
+    }
+    const staged = join(userData, 'staged')
+    const db = createChromiumCookieTestDatabase(staged, [
+      { name: 'sid', value: 'kept' },
+      { name: 'SID', domain: '.google.com', value: 'excluded' },
+      { name: 'other', domain: '.example.org', value: 'outside' }
+    ])
+    db.exec(`CREATE TABLE orca_cookie_import_scope (domain TEXT, format_version INTEGER);
+      INSERT INTO orca_cookie_import_scope VALUES ('example.com', 1), ('google.com', 1)`)
+    db.close()
+    writeFileSync(
+      target.resolveMetadataPath(),
+      JSON.stringify({
+        pendingCookieImports: { 'persist:test': { format: 'publishing-v1', path: staged } }
+      })
+    )
+    applyPendingBrowserCookieImports(target)
+    const live = new DatabaseSync(join(userData, 'Partitions', 'test', 'Cookies'), {
+      readOnly: true
+    })
+    try {
+      expect(live.prepare('SELECT value FROM cookies').all()).toEqual([{ value: 'kept' }])
+    } finally {
+      live.close()
+    }
+    expect(existsSync(staged)).toBe(false)
   } finally {
     rmSync(userData, { recursive: true, force: true })
   }

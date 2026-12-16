@@ -235,7 +235,7 @@ export function createBrowserCookieImportActions(
       serverClearsAnyProfile
     }) => {
       const parsedHostId = parseExecutionHostId(hostId)
-      let ok = false
+      let ok: boolean | 'server-only' | 'desktop-only' = false
       try {
         if (parsedHostId?.kind === 'ssh') {
           ok = await window.api.browser.sessionClearCookiesForSshHost({

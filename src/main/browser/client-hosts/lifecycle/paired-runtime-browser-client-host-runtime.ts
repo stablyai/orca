@@ -1,3 +1,4 @@
+import { pairedBrowserRouteIdentity } from './paired-runtime-browser-route-identity'
 import { reportClientRouteCookieFailure } from '../../cookies/client-route/browser-client-route-cookie-recovery'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -9,17 +10,9 @@ import { app } from 'electron'
 import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { pairedBrowserClientHostCapabilities } from './paired-runtime-browser-client-host-capabilities'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import {
-  getPreferredPairedRuntimeConnection,
-  type KnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
-import {
-  browserAuthorityExecutionHostStorageIdentity,
-  legacyBrowserNativeExecutionHostStorageIdentity
-} from '../../routing/identity/browser-execution-host-storage-identity'
 import { getBrowserClientHostId } from './browser-client-host-id'
-import { deriveBrowserRoutePartitionStorageScope } from '../../routing/partitions/browser-route-identity'
 import { BrowserClientDownloadRelay } from '../file-transfers/browser-client-download-relay'
 import { BrowserClientFileChannelTransport } from '../file-transfers/browser-client-file-channel-transport'
 import { registerBrowserClientHostEnvironmentRoutes } from './browser-client-host-environment-routes'
@@ -43,7 +36,6 @@ import {
   type PairedRuntimeBrowserClientHostStart
 } from './paired-runtime-browser-client-host-registry'
 import { PairedRuntimeBrowserNetworkRoute } from '../../network/execution-routes/paired-runtime-browser-network-route'
-import { derivePairedRuntimeBrowserAuthorityIdentity } from '../leases/paired-runtime-browser-authority-identity'
 import type { BrowserClientPageAuthorityIdentity } from '../../client-pages/execution/browser-client-page-command-executor-dependencies'
 import {
   browserRouteSessionRegistry,
@@ -54,8 +46,7 @@ import {
   forgetClientHostRouteIdentity,
   setClientHostRouteIdentity,
   getActivePairedRuntimeBrowserOrcaProfileId,
-  registerPairedRuntimeBrowserClientHostPageQuery,
-  type ClientHostRouteIdentity
+  registerPairedRuntimeBrowserClientHostPageQuery
 } from './paired-runtime-browser-client-host-state'
 
 export {
@@ -174,29 +165,8 @@ export async function startPairedRuntimeBrowserClientHost(options: {
   if (!orcaProfileId) {
     throw new Error('paired_runtime_browser_client_host_profile_unavailable')
   }
-  const pairingRevision = options.environment.pairingRevision ?? options.environment.createdAt
-  const connection = getPreferredPairedRuntimeConnection(options.environment)
-  const storageScope = deriveBrowserRoutePartitionStorageScope({
-    orcaProfileId,
-    environmentId: options.environment.id
-  })
-  const authorityIdentity = derivePairedRuntimeBrowserAuthorityIdentity({
-    orcaProfileId,
-    environment: options.environment,
-    pairingRevision,
-    authorityRuntimeId: options.authorityRuntimeId,
-    connection
-  })
-  const routeIdentity: ClientHostRouteIdentity = {
-    orcaProfileId,
-    storageScope,
-    ...authorityIdentity,
-    // Settings-level cookie imports target the server itself.
-    executionHostIdentity: browserAuthorityExecutionHostStorageIdentity(storageScope),
-    legacyExecutionHostIdentity: legacyBrowserNativeExecutionHostStorageIdentity(
-      options.authorityRuntimeId
-    )
-  }
+  const { pairingRevision, connection, routeIdentity, authorityIdentity } =
+    pairedBrowserRouteIdentity(orcaProfileId, options.environment, options.authorityRuntimeId)
   const authority = await browserClientHosts.start({
     environmentId: options.environment.id,
     pairingRevision,

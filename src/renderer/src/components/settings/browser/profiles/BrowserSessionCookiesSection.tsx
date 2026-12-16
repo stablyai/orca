@@ -62,12 +62,13 @@ export function BrowserSessionCookiesSection({
     source: null
   }
   const profiles = [builtIn, ...nonDefaultProfiles]
-  const activeProfileId = selectedId ?? defaultProfileId
-  const activeProfile = profiles.find((profile) => profile.id === activeProfileId)
+  const tabDefault = profiles.find((profile) => profile.id === defaultProfileId) ?? builtIn
+  const activeProfile = profiles.find((profile) => profile.id === selectedId) ?? tabDefault
+  const activeProfileId = activeProfile.id
   const googleCookieClear = useGoogleCookieClear(
     selectedHostId,
     activeProfileId,
-    activeProfile?.label
+    activeProfile.label
   )
   const selectedHost = hostOptions.find((host) => host.id === selectedHostId) ?? hostOptions[0]
   const parsedSelectedHost = parseExecutionHostId(selectedHost?.id)
@@ -92,11 +93,7 @@ export function BrowserSessionCookiesSection({
   const profileCookieClear = useProfileCookieClear(
     selectedHost ?? { id: selectedHostId, kind: 'local', label: '' },
     activeProfileId,
-    translateBrowserSessionProfileLabel(
-      activeProfile?.label || (activeProfileId === 'default' ? 'Default' : 'Browser profile'),
-      activeProfileId,
-      t
-    )
+    translateBrowserSessionProfileLabel(activeProfile.label, activeProfileId, t)
   )
   const activeProfileRefreshing = useIsCookieRefreshActive({
     profileId: activeProfileId,
@@ -172,7 +169,7 @@ export function BrowserSessionCookiesSection({
         <Label htmlFor={defaultSelectId}>
           {t('browser.profileCookieClear.defaultForTabs', 'Default profile for new tabs')}
         </Label>
-        <Select value={defaultProfileId} onValueChange={onChangeDefaultProfile}>
+        <Select value={tabDefault.id} onValueChange={onChangeDefaultProfile}>
           <SelectTrigger id={defaultSelectId} size="sm" className="max-w-[min(100%,12rem)]">
             <SelectValue />
           </SelectTrigger>
@@ -242,10 +239,7 @@ export function BrowserSessionCookiesSection({
           size="xs"
           className="shrink-0"
           disabled={
-            !activeProfile ||
-            !profileCookieClear.available ||
-            profileCookieClear.busy ||
-            activeProfileRefreshing
+            !profileCookieClear.available || profileCookieClear.busy || activeProfileRefreshing
           }
           onClick={() => void profileCookieClear.onClick()}
         >
@@ -274,7 +268,7 @@ export function BrowserSessionCookiesSection({
           variant="destructive"
           size="xs"
           className="shrink-0"
-          disabled={!activeProfile || !googleCookieClear.available || googleCookieClear.busy}
+          disabled={!googleCookieClear.available || googleCookieClear.busy}
           onClick={() => void googleCookieClear.onClick()}
         >
           {t('browser.googleCookieClear.action', 'Clear Google cookies…')}

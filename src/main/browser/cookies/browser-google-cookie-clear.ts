@@ -83,7 +83,7 @@ export async function clearGoogleCookiesFromPartition(
       (cookie) => isGoogleCookieDomain(cookie.domain ?? ''),
       () => clearGoogleCookies(target, validate),
       (live) => live !== 'unverified',
-      { isAuthorized, filePath }
+      { isAuthorized, filePath, excludeGoogle: true }
     )
     // The saved session cookies may still sign Google back in on restart: not a success.
     return persisted || (result !== 'cleared' && result !== 'empty') ? result : 'unverified'

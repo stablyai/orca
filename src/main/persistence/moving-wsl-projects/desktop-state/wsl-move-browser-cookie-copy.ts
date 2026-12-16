@@ -39,7 +39,8 @@ export type WslMoveBrowserCookieCopyDependencies = {
   ) => WslHostBrowserRouteStorageResult
   reserveHostPartitions: (
     storage: WslHostBrowserRouteStorage,
-    profileIds: readonly string[]
+    profileIds: readonly string[],
+    eligible: (id: string, partition: string) => boolean
   ) => {
     partitions: string[]
     release: () => void
@@ -147,11 +148,28 @@ export async function runWslMoveBrowserCookieCopy(
     return
   }
   const profiles = dependencies.listBrowserProfiles()
+  const { alreadyCopied, skippedProfileIds, googleExcludedProfileIds } = readCopyLedger(
+    dependencies.userDataPath,
+    cutover
+  )
+  const sources = new Map(profiles.map(({ id, partition }) => [id, partition]))
+  const readProfileEpoch = (id: string) =>
+    dependencies.readProfileEpoch(cutover.destinationEnvironmentId, id)
+  const clearedSinceStart = (partition: string) =>
+    dependencies.wasPartitionCleared(partition, generationAtStart(partition))
+  const clearedProfile = (id: string, destination: string) =>
+    readProfileEpoch(id) !== 0 ||
+    clearedSinceStart(sources.get(id)!) ||
+    clearedSinceStart(destination)
   let batch: ReturnType<WslMoveBrowserCookieCopyDependencies['reserveHostPartitions']>
   try {
     batch = dependencies.reserveHostPartitions(
       storage.storage,
-      profiles.map((profile) => profile.id)
+      profiles.map((profile) => profile.id),
+      (id, partition) =>
+        !skippedProfileIds.has(id) &&
+        !alreadyCopied.has(partition) &&
+        !clearedProfile(id, partition)
     )
   } catch (error) {
     if (
@@ -182,27 +200,12 @@ export async function runWslMoveBrowserCookieCopy(
         }
       }
     })
-    const { alreadyCopied, skippedProfileIds, googleExcludedProfileIds } = readCopyLedger(
-      dependencies.userDataPath,
-      cutover
-    )
     const written: string[] = []
     const results: Extract<WslMoveBrowserCookieCopy, { outcome: 'copied' }>['profiles'] = []
-    const readProfileEpoch = (id: string) =>
-      dependencies.readProfileEpoch(cutover.destinationEnvironmentId, id)
-    const copyState = ({ profile, destinationPartition, generations }: (typeof copies)[number]) => {
-      const epoch = readProfileEpoch(profile.id)
-      // Only a clear advances the profile epoch, even before the route has a partition.
-      const cleared =
-        epoch !== 0 ||
-        dependencies.wasPartitionCleared(profile.partition, generations.source) ||
-        dependencies.wasPartitionCleared(destinationPartition, generations.destination)
-      return { epoch, cleared }
-    }
     try {
       for (const copy of copies) {
         const { profile, destinationPartition, generations } = copy
-        const { epoch, cleared } = copyState(copy)
+        const cleared = clearedProfile(profile.id, destinationPartition)
         const copiedBefore = alreadyCopied.has(destinationPartition)
         let counts: WslMoveBrowserCookieCopyCounts
         if (copiedBefore || skippedProfileIds.has(profile.id) || cleared) {
@@ -212,7 +215,7 @@ export async function runWslMoveBrowserCookieCopy(
           counts = await dependencies.copyCookies(
             profile.partition,
             destinationPartition,
-            () => isHostCurrent() && readProfileEpoch(profile.id) === epoch,
+            () => isHostCurrent() && readProfileEpoch(profile.id) === 0,
             generations,
             googleExcludedProfileIds.has(profile.id)
           )
@@ -238,7 +241,7 @@ export async function runWslMoveBrowserCookieCopy(
     } finally {
       // A retry takes a fresh snapshot, so journal clears even if a copy threw or another jar was busy.
       for (const copy of copies) {
-        if (copyState(copy).cleared) {
+        if (clearedProfile(copy.profile.id, copy.destinationPartition)) {
           skippedProfileIds.add(copy.profile.id)
         }
       }

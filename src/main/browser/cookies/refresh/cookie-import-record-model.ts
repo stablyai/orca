@@ -1,5 +1,13 @@
 /** One cookie as the jar held it after an import: identity, a short value hash and its expiry. */
-export type CookieFingerprint = { n: string; d: string; p: string; h: string; e?: number; ho?: 1 }
+export type CookieFingerprint = {
+  n: string
+  d: string
+  p: string
+  k?: [topLevelSite: string, hasCrossSiteAncestor: boolean] | null
+  h: string
+  e?: number
+  ho?: 1
+}
 
 export type CookieImportSiteRecord = { importedAt: number; cookies: CookieFingerprint[] }
 
@@ -46,7 +54,7 @@ export function mergeCookieImportRecord(
   }
 }
 
-const fingerprintIdentity = (c: CookieFingerprint): string => `${c.n}\0${c.d}\0${c.p}`
+const fingerprintIdentity = (c: CookieFingerprint): string => JSON.stringify([c.n, c.d, c.p, c.k])
 
 /**
  * Whether Orca's copy of a site moved since it was imported: an imported cookie now has another
@@ -58,6 +66,13 @@ export function siteChangedSinceImport(
   current: readonly CookieFingerprint[],
   nowSeconds: number
 ): boolean {
+  // Legacy and opaque coordinates cannot prove which partition survived.
+  if (
+    imported.some((cookie) => cookie.k === undefined) ||
+    current.some((cookie) => cookie.k === undefined)
+  ) {
+    return true
+  }
   const importedIds = new Set(imported.map(fingerprintIdentity))
   const currentHashes = new Map<string, Set<string>>()
   for (const cookie of current) {

@@ -12,9 +12,22 @@ export function cookieImportTarget(
     openWriteStore: async (options) => {
       const { browserSessionRegistry } =
         await import('../../sessions/profiles/browser-session-registry')
-      const beforeFirstWrite =
-        await browserSessionRegistry.preparePendingCookieCleanup(targetPartition)
-      return openCookieClearStore(targetSession, { ...options, beforeFirstWrite })
+      const consume = await browserSessionRegistry.preparePendingCookieCleanup(
+        targetPartition,
+        true
+      )
+      const cleanup = await browserSessionRegistry.preparePendingCookieCleanup(targetPartition)
+      return openCookieClearStore(targetSession, {
+        ...options,
+        beforeFirstWrite: () => {
+          consume()
+          try {
+            cleanup()
+          } catch {
+            // The durable consumed marker retries cleanup at startup.
+          }
+        }
+      })
     },
     flushStore: () => targetSession.cookies.flushStore()
   }

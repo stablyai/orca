@@ -98,6 +98,9 @@ const isNum = (v: unknown): v is number => typeof v === 'number'
 const isFingerprint = (v: unknown): v is CookieFingerprint =>
   isObj(v) &&
   [v.n, v.d, v.p, v.h].every(isStr) &&
+  (v.k === undefined ||
+    v.k === null ||
+    (Array.isArray(v.k) && v.k.length === 2 && isStr(v.k[0]) && typeof v.k[1] === 'boolean')) &&
   (v.e === undefined || isNum(v.e)) &&
   (v.ho === undefined || v.ho === 1)
 
