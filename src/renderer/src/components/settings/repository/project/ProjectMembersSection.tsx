@@ -112,6 +112,16 @@ export function ProjectMembersSection({
     return null
   }
 
+  // Member controls stay disabled while the host converts, so a member save can't write back the Folder kind.
+  const openAsGitWhileSaving = async (): Promise<string | null> => {
+    setSaving(true)
+    try {
+      return await openAsGit()
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
     setSaving(true)
     setErrorText(null)
@@ -305,7 +315,10 @@ export function ProjectMembersSection({
                 onRemove={() => handleRemoveMember(member.id)}
                 action={
                   isAnchor && canOpenAsGit ? (
-                    <ConvertFolderProjectToGitButton onOpen={openAsGit} />
+                    <ConvertFolderProjectToGitButton
+                      onOpen={openAsGitWhileSaving}
+                      disabled={saving}
+                    />
                   ) : undefined
                 }
                 onUpdateDefaults={(updates) => {
