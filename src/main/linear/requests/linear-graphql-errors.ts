@@ -66,13 +66,14 @@ function linearRateLimit(headers: Headers): LinearRateLimit | undefined {
   const endpointReset = read('X-RateLimit-Endpoint-Requests-Reset')
   const endpointLimited = endpoint === 0 || (endpoint === undefined && endpointReset !== undefined)
   const complexityLimited = complexity !== undefined && complexity < Math.max(1, cost)
-  const requestsLimited =
-    requests === 0 || (requests === undefined && !endpointLimited && !complexityLimited)
-  const resetMs = Math.max(
-    requestsLimited ? (read('X-RateLimit-Requests-Reset') ?? 0) : 0,
+  const requestsReset = read('X-RateLimit-Requests-Reset') ?? 0
+  const exhaustedReset = Math.max(
+    requests === 0 ? requestsReset : 0,
     endpointLimited ? (endpointReset ?? 0) : 0,
     complexityLimited ? (read('X-RateLimit-Complexity-Reset') ?? 0) : 0
   )
+  // Incomplete budget headers can leave the global reset as the only timing hint.
+  const resetMs = exhaustedReset || (requests === undefined ? requestsReset : 0)
   const retry = headers.get('Retry-After')
   const retryMs = retry === '0' ? 0 : parseRetryAfterHeaderMs(retry, Number.MAX_SAFE_INTEGER)
   if (!resetMs && retryMs === null) {
