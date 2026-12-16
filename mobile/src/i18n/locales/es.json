@@ -508,7 +508,9 @@
       "photosAccessDenied": "Permite que Orca añada fotos en Ajustes",
       "imageTooLarge": "Esta imagen es demasiado grande",
       "previousImage": "Imagen anterior",
-      "nextImage": "Imagen siguiente"
+      "nextImage": "Imagen siguiente",
+      "imageLoading": "Cargando imagen",
+      "imageLoadFailed": "No se pudo cargar la imagen"
     },
     "nativeChatProse": {
       "attachedImage": "Imagen adjunta",
@@ -524,7 +526,6 @@
       "durationSeconds": "{{seconds}} s",
       "edited": "Editó",
       "editing": "Editando",
-      "exitCode": "salida {{exitCode}}",
       "fetched": "Obtuvo",
       "fetching": "Obteniendo",
       "listed": "Listó",
@@ -548,7 +549,8 @@
       "triedSearchWeb": "Intentó buscar en la web",
       "task": "Tarea",
       "scheduling": "Programando",
-      "scheduled": "Programado"
+      "scheduled": "Programado",
+      "opensDetails": "Abre sus detalles"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Reintentar mensaje completo",
@@ -1524,7 +1526,9 @@
     },
     "eventRow": {
       "running": "Ejecutando",
-      "failed": "Fallido"
+      "failed": "Fallido",
+      "failedValue": "falló",
+      "doneValue": "listo"
     },
     "workerApproval": {
       "allowFor": "¿Permitir {{tool}} para {{worker}}?",
@@ -1643,6 +1647,46 @@
       "serverUnsupported": "En este servidor todavía no se puede cambiar de agente",
       "hostUnreachable": "No se puede conectar con {{host}}",
       "loadFailed": "No se pudieron cargar los agentes"
+    },
+    "turnSummary": {
+      "fileEdited": "1 archivo editado",
+      "filesEdited": "{{value0}} archivos editados",
+      "fileRead": "1 archivo leído",
+      "filesRead": "{{value0}} archivos leídos",
+      "search": "1 búsqueda",
+      "searches": "{{value0}} búsquedas",
+      "folderListed": "1 carpeta listada",
+      "foldersListed": "{{value0}} carpetas listadas",
+      "command": "1 comando",
+      "commands": "{{value0}} comandos",
+      "webSearch": "1 búsqueda web",
+      "webSearches": "{{value0}} búsquedas web",
+      "browserStep": "1 paso de navegador",
+      "browserSteps": "{{value0}} pasos de navegador",
+      "integrationCall": "1 llamada de integración",
+      "integrationCalls": "{{value0}} llamadas de integración",
+      "agent": "1 agente",
+      "agents": "{{value0}} agentes",
+      "planUpdated": "plan actualizado",
+      "tool": "1 herramienta",
+      "tools": "{{value0}} herramientas",
+      "failed": "{{value0}} con error"
+    },
+    "toolSheet": {
+      "failed": "Fallido",
+      "done": "Listo",
+      "stopped": "Detenido",
+      "exitCode": "salida {{value0}}",
+      "copyFailed": "Error al copiar",
+      "copyCommand": "Copiar comando",
+      "copyOutput": "Copiar salida",
+      "command": "Comando",
+      "output": "Salida",
+      "openFile": "Abrir archivo",
+      "copyAnswer": "Copiar respuesta",
+      "headOnly": "Mostrando solo el inicio. Vuelve a abrir para cargar el resto.",
+      "asked": "Solicitud",
+      "answer": "Respuesta"
     }
   },
   "common": {
@@ -1696,7 +1740,8 @@
     },
     "agentSpinner": {
       "monitoring": "Supervisando tareas en segundo plano",
-      "unconfirmed": "No se pudo confirmar"
+      "unconfirmed": "No se pudo confirmar",
+      "sleeping": "En suspensión"
     },
     "agentStateDot": {
       "monitoring": "Supervisando tareas en segundo plano",
@@ -9245,7 +9290,10 @@
         "moved": "Este enlace se actualizó en otro lugar. Vuelve a abrir Compartir bot para verlo.",
         "unavailable": "Orca Cloud aún no admite compartir bots.",
         "avatarRefused": "Orca Cloud rechazó la imagen del bot. Elige otra imagen y vuelve a intentarlo.",
-        "tooLarge": "Este bot es demasiado grande para compartirlo. Deja fuera parte de la memoria o de las habilidades y vuelve a intentarlo."
+        "tooLarge": "Este bot es demasiado grande para compartirlo. Deja fuera parte de la memoria o de las habilidades y vuelve a intentarlo.",
+        "unreachable": "No se pudo conectar con Orca Cloud. Comprueba tu conexión e inténtalo de nuevo.",
+        "newerSchema": "Actualiza Orca para abrir este bot compartido.",
+        "packageInvalid": "No se pudo abrir este bot compartido. Pide un enlace nuevo a quien lo compartió."
       },
       "reconnect": "Vuelve a iniciar sesión en Orca para compartir.",
       "flag": {

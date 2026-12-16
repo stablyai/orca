@@ -137,6 +137,7 @@ export function AgentLaunchPickerPane(
       draft={setup.draft}
       getDraft={setup.getDraft}
       disabled={props.disabled}
+      optionWriteInFlight={props.optionWriteInFlight}
       autoFocus={Boolean(props.focusSearch)}
       initialQuery={props.initialQuery}
       searchInputRef={props.searchInputRef}

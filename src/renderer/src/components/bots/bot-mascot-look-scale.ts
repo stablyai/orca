@@ -8,8 +8,8 @@ export type MascotTileSizeCategory = BotPictureSize | null
 const SMALL_OUTFIT_TILE_PX = 96
 
 type ObservedTile = {
-  maxSide: number
-  category: MascotTileSizeCategory
+  maxSide: number | undefined
+  category: MascotTileSizeCategory | undefined
   onCategory: (next: MascotTileSizeCategory) => void
 }
 
@@ -30,6 +30,9 @@ function classifyMaxSide(maxSide: number): MascotTileSizeCategory {
 }
 
 function publishIfChanged(record: ObservedTile): void {
+  if (record.maxSide === undefined) {
+    return
+  }
   const next = classifyMaxSide(record.maxSide)
   if (next === record.category) {
     return
@@ -101,20 +104,15 @@ function ensureResizeObserver(): ResizeObserver | null {
  *  when the measured `null | 'small' | 'large'` bucket changes (independent of caller `size` prop). */
 export function observeMascotTileSizeCategory(
   element: HTMLElement,
-  onCategory: (next: MascotTileSizeCategory) => void,
-  measureOnAttach: boolean
+  onCategory: (next: MascotTileSizeCategory) => void
 ): () => void {
   const observer = ensureResizeObserver()
   if (!observer) {
     return () => {}
   }
-  const record: ObservedTile = { maxSide: 0, category: null, onCategory }
+  const record: ObservedTile = { maxSide: undefined, category: undefined, onCategory }
   observedTiles.set(element, record)
   startDprWatch()
-  if (measureOnAttach) {
-    record.maxSide = Math.max(element.offsetWidth, element.offsetHeight)
-    publishIfChanged(record)
-  }
   observer.observe(element)
   return () => {
     observedTiles.delete(element)

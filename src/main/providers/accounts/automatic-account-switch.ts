@@ -21,10 +21,10 @@ import {
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
-  collectRecoveryHistorySubjects,
   hasClaudeNonSubscriptionSettingsEnv,
   type RecoveryTranscriptReader
 } from './account-recovery-history'
+import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
 import {
@@ -96,12 +96,34 @@ export async function switchAccountAfterLimit(
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
   const now = deps.now()
-  const after = automaticAccountSwitchAfter(settings, provider)
+  let after = automaticAccountSwitchAfter(settings, provider)
+  const launchEnv = deps.launchEnv()
+  if (
+    after >= now ||
+    !deps.canPrepare() ||
+    (provider === 'claude' && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim()))
+  ) {
+    return
+  }
+  const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
+  const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
+  const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
+  let accounts = deps.lane.accounts(settings) ?? []
+  const skipHome =
+    provider === 'claude'
+      ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
+      : undefined
+  // Record verified source cooldowns independently of current selection, backups, or switch outcome.
+  settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
+    ...deps,
+    skipHome
+  })
+  after = automaticAccountSwitchAfter(settings, provider)
   if (after >= now || !deps.canPrepare()) {
     return
   }
   const id = deps.lane.hostId(settings)
-  let accounts = deps.lane.accounts(settings) ?? []
+  accounts = deps.lane.accounts(settings) ?? []
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
@@ -116,9 +138,6 @@ export async function switchAccountAfterLimit(
     cutCooldownResetAt,
     isCurrent
   )
-  const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
-  const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
-  const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   const first = pending[0]
   const launchP = first?.record
     ? deps.launchHome(first.record)
@@ -140,16 +159,7 @@ export async function switchAccountAfterLimit(
   )
   const trigger = affected[0]
   const active = accounts.find((account) => account.id === id)
-  const launchEnv = deps.launchEnv()
-  if (
-    !trigger ||
-    (id !== null && !active) ||
-    (provider === 'claude' &&
-      (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim()) ||
-        (await timed(hasClaudeNonSubscriptionSettingsEnv(launch.path)).then(
-          (r) => !r.ok || r.value
-        ))))
-  ) {
+  if (!trigger || (id !== null && !active) || (skipHome && (await skipHome(launch.path)))) {
     return
   }
   const { onwardFrom, onwardHop, reasonResult } = onwardSwitchMeta(
@@ -199,18 +209,6 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
-    const affectedChats = await bound(
-      collectRecoveryHistorySubjects(
-        affected,
-        deps.transcript,
-        launchEnv,
-        assertCurrent,
-        provider === 'codex' ? settings : undefined
-      )
-    )
-    if (!affectedChats) {
-      return reasonResult('history-cannot-move')
-    }
     const next = await bound(
       resolveNextHostAccountLogged({
         provider,
@@ -219,7 +217,12 @@ export async function switchAccountAfterLimit(
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        affectedChats,
+        affectedChats: affected.map((c) =>
+          c.record
+            ? { record: c.record }
+            : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
+        ),
+        skipHistoryCheck: true,
         now,
         assertCurrent
       })
