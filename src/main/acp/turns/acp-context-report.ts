@@ -4,10 +4,11 @@ import type { AcpStructuredChild } from '../session/children/acp-structured-chil
 /** Asks for the agent's context breakdown between turns, through a command the chat never shows.
  *  A prompt sent mid-turn would cancel that turn, so this runs only once the chat is idle. */
 export function askAcpContextReport(
-  { connection, options, turns, closeRequested }: AcpStructuredChild,
+  child: AcpStructuredChild,
   lane: AcpStructuredLane,
   now: () => number
 ): void {
+  const { connection, options, turns } = child
   const command = options.dialect.contextReport
   const { context, providerSessionId } = lane.translator
   const { hidden } = context
@@ -15,15 +16,20 @@ export function askAcpContextReport(
     !command ||
     !connection.sideCommand ||
     hidden.pending ||
-    closeRequested ||
+    child.closeRequested ||
     connection.closed ||
     connection.exited ||
     options.commandReply !== null ||
-    lane.openTurnId !== null ||
     turns?.running !== false ||
     // An agent without the command would send its text to the model.
     !options.readCommands()?.some(({ name }) => name === command.name)
   ) {
+    return
+  }
+  const openTurn = lane.openTurnId
+  if (openTurn !== null) {
+    // The journal still holds a turn open: the host's command turn, or an end it has yet to admit.
+    void lane.whenTurnLeaves(openTurn).then(() => askAcpContextReport(child, lane, now))
     return
   }
   hidden.begin()
@@ -52,10 +58,16 @@ export function askAcpContextReport(
       )
     )
   }
-  connection.sideCommand(`/${command.name}`, null, settled).catch(() => {
-    // Once answered, the next report may already be pending.
+  // Once answered, the next report may already be pending.
+  const unsent = (): void => {
     if (!answered) {
       hidden.abandon()
     }
-  })
+  }
+  try {
+    connection.sideCommand(`/${command.name}`, null, settled).catch(unsent)
+  } catch {
+    // Callers are ending a turn or a Stop; a failed ask must not reach them.
+    unsent()
+  }
 }
