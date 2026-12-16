@@ -75,6 +75,7 @@ export type AgentCatalogRowProps = {
   /** Update for the user's own CLI, shown while a newer release is out. */
   cliUpdate?: React.ReactNode
   launchChoiceEditor?: (permissionControlRef: React.Ref<HTMLDivElement>) => React.ReactNode
+  launchOverlayEditor?: React.ReactNode
 }
 
 export type AgentCatalogRowViewProps = AgentCatalogRowProps & {
@@ -102,6 +103,7 @@ export function AgentCatalogRow({
   environmentNames,
   environmentEditor,
   launchChoiceEditor,
+  launchOverlayEditor,
   permission,
   permissionChoice,
   launchArgs = argsOverride,
@@ -118,7 +120,7 @@ export function AgentCatalogRow({
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
   const chatCommand =
-    opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
+    opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId, argsOverride) : undefined
   const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
   const chatCommandNote = chatCommand
     ? t(
@@ -311,6 +313,7 @@ export function AgentCatalogRow({
             />
           )}
           {!isDetected && launchChoiceEditor?.(permissionRef)}
+          {!isDetected && launchOverlayEditor}
           {!isDetected && (
             <div>
               <AgentCommandOverrideInput
@@ -374,6 +377,7 @@ export function AgentCatalogRow({
                   />
                 )}
               </div>
+              {launchOverlayEditor}
               {environmentEditor ?? (
                 <div className="mt-2">
                   <AgentDefaultEnvInput
