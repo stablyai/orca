@@ -30,6 +30,7 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
+import { NativeChatSessionRecreateButton } from './NativeChatSessionRecreate'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
@@ -321,6 +322,7 @@ export function NativeChatNoticeRow({
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
         ) : null}
+        <NativeChatSessionRecreateButton rowId={messageId} />
       </div>
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}

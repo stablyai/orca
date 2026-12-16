@@ -25328,6 +25328,13 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "sessionRecreate": {
+        "busy": "Couldn’t start a new session while the agent is still working. Try again when it stops.",
+        "noAccount": "Couldn’t start a new session: no signed-in account was found. Sign in, then try again.",
+        "failed": "Couldn’t start a new session. Try again.",
+        "explanation": "Starts a new session with your current Claude sign-in. Your next message sends the earlier conversation as context.",
+        "recreate": "Recreate session"
       }
     },
     "tab": {

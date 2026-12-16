@@ -11,6 +11,7 @@ import {
   type LookAroundOffNote
 } from '../../../../../../shared/bots/bot-look-around-off-note'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
+import { NativeChatOrcaStopContext } from './native-chat-orca-stop-context'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
 import {
@@ -324,4 +325,37 @@ export const codexModelRerouted = defineFixture({
       </div>
     )
   }
+})
+
+const RECREATE_OFFERED_VIEW = {
+  hostLabel: null,
+  remoteHost: false,
+  continueAvailable: false,
+  offeredTurnItemId: null,
+  continueNow: () => {},
+  usageLimitTurnItemId: null,
+  continueUsageLimit: () => {},
+  sessionRecreate: { rowId: 'failure-row', pending: false, recreate: () => {} }
+}
+
+export const claudeSavedConversationMissing = defineFixture({
+  width: 600,
+  render: () => (
+    <NativeChatOrcaStopContext.Provider value={RECREATE_OFFERED_VIEW}>
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow
+          messageId="failure-row"
+          agentName="Claude"
+          block={{
+            type: 'text',
+            tone: 'failure',
+            ...agentSessionFailureWords(agentSessionFailureFact('savedConversationMissing'), {
+              agentName: 'Claude',
+              surface: 'row'
+            })
+          }}
+        />
+      </div>
+    </NativeChatOrcaStopContext.Provider>
+  )
 })
