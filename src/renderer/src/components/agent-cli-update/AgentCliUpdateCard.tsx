@@ -264,6 +264,12 @@ export function AgentCliUpdateCard({
         total={view === 'offer' ? startable.length || offerRows.length : targets.length}
         settled={phases.filter((phase) => phase === 'done' || phase === 'failed').length}
         failed={phases.filter((phase) => phase === 'failed').length}
+        retryable={
+          targets.filter(
+            (target, index) =>
+              phases[index] === 'failed' && !rowFor(target, rowsByKey)?.update?.message
+          ).length
+        }
         canUpdate={startable.length > 0}
         items={items}
         listOpen={detailsOpen}
