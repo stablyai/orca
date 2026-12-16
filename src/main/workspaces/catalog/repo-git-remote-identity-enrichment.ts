@@ -79,7 +79,10 @@ function isSameProbedRepo(snapshot: Repo, current: Repo | undefined): current is
   )
 }
 
-export function hasSameGitRemoteIdentity(snapshot: Repo, current: Repo): boolean {
+export function hasSameGitRemoteIdentity(
+  snapshot: Pick<Repo, 'gitRemoteIdentity'>,
+  current: Pick<Repo, 'gitRemoteIdentity'>
+): boolean {
   const before = snapshot.gitRemoteIdentity
   const after = current.gitRemoteIdentity
   return (

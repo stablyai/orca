@@ -54,7 +54,7 @@ function githubWebUrl(
   if (remoteUrl) {
     const parsed = parseRemoteRepo(remoteUrl, null, { webSchemeByHost: schemes })
     if (parsed && samePath(parsed.path, `${github.owner}/${github.repo}`)) {
-      const destinationHost = new URL(parsed.webBaseUrl).hostname
+      const destinationHost = new URL(parsed.webBaseUrl).host
       const identityHost = normalizeForgeWebHost(github.host ?? 'github.com')
       if (normalizeForgeWebHost(destinationHost) === identityHost) {
         return parsed.webBaseUrl

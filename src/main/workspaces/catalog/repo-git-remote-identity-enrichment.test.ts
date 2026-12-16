@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
 import { hasSameGitRemoteIdentity } from './repo-git-remote-identity-enrichment'
 
-function repo(remoteUrl: string): Repo {
+function repo(remoteUrl: string) {
   return {
-    id: 'repo',
-    kind: 'git',
-    path: '/workspace/repo',
     gitRemoteIdentity: {
       canonicalKey: 'ghe.example/owner/repo',
       remoteName: 'origin',
       remoteUrl
     }
-  } as Repo
+  }
 }
 
 describe('hasSameGitRemoteIdentity', () => {
