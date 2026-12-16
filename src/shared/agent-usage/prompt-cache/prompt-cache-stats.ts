@@ -53,10 +53,8 @@ export function promptCacheTokens(usage: PromptCacheUsage): PromptCacheTokens | 
   const read = count(usage.cacheReadTokens)
   switch (usage.provider) {
     case 'claude':
-    case 'grok':
-    case 'cline': {
-      // Input excludes both cache reads and cache writes (Grok's headless and per-response usage too;
-      // Orca stores Cline's whole-prompt input with its cache parts taken out).
+    case 'grok': {
+      // Input excludes both cache reads and cache writes (Grok's headless and per-response usage too).
       const write = count(usage.cacheWriteTokens)
       return { promptTokens: input + read + write, cacheReadTokens: read, cacheWriteTokens: write }
     }

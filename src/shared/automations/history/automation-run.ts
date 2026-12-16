@@ -83,7 +83,7 @@ export function getAutomationRunLastRunAt(
     : at
 }
 
-export type AutomationRunUsageProvider = 'claude' | 'codex' | 'grok' | 'antigravity' | 'cline'
+export type AutomationRunUsageProvider = 'claude' | 'codex' | 'grok' | 'antigravity'
 
 export type AutomationRunUsageStatus = 'known' | 'unavailable'
 
