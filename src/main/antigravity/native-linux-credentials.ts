@@ -205,6 +205,17 @@ async function lookup(
   throw readFailed()
 }
 
+/** Whether the Linux keyring collection is locked or unresponsive, checked without unlocking. */
+export async function isAntigravityLinuxKeyringLocked(signal?: AbortSignal): Promise<boolean> {
+  requireLinux()
+  try {
+    await resolveAgyCollection(signal)
+    return false
+  } catch (error) {
+    return !(error instanceof AntigravityKeyringToolMissingError)
+  }
+}
+
 export async function readAntigravityLinuxCredential(options?: {
   signal?: AbortSignal
   slot?: AntigravityCredentialSlot

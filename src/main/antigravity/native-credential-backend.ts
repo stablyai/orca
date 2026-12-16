@@ -85,7 +85,7 @@ export async function readAntigravityKeyringFallback(
   home: string
 ): Promise<'active' | 'expired' | null> {
   const marker = await stat(antigravityKeyringFallbackMarker(home)).catch(() => null)
-  if (!marker) {
+  if (!marker?.isFile()) {
     return null
   }
   return Date.now() - marker.mtimeMs < KEYRING_FALLBACK_MS ? 'active' : 'expired'

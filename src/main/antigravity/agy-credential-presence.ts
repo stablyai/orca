@@ -18,13 +18,18 @@ import {
 } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
+  isAntigravityLinuxKeyringLocked,
   readAntigravityLinuxCredential
 } from './native-linux-credentials'
 import {
   hasAntigravityWindowsCredential,
   windowsCredentialTargetForSlot
 } from './native-windows-credentials'
-import { antigravityTokenFileForSlot, resolveActiveAntigravitySlot } from './native-credential-slot'
+import {
+  antigravityTokenFileForSlot,
+  resolveActiveAntigravitySlot,
+  type AntigravityCredentialSlot
+} from './native-credential-slot'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
@@ -68,8 +73,36 @@ const exists = (path: string): Promise<boolean> =>
 
 export const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
 
+const keyringLockedInFlight = new Map<string, Promise<boolean>>()
+
+function isKeyringLockedForSlot(
+  platform: 'darwin' | 'linux',
+  slot: AntigravityCredentialSlot
+): Promise<boolean> {
+  const key = platform === 'darwin' ? `darwin:${slot}` : 'linux'
+  const existing = keyringLockedInFlight.get(key)
+  if (existing) {
+    return existing
+  }
+  const probe = (
+    platform === 'darwin'
+      ? readAntigravityMacOSCredentialPresence(macosCredentialTargetForSlot(slot)).then(
+          (presence) => presence === 'locked' || presence === 'timeout'
+        )
+      : isAntigravityLinuxKeyringLocked()
+  )
+    .catch(() => false)
+    .finally(() => {
+      if (keyringLockedInFlight.get(key) === probe) {
+        keyringLockedInFlight.delete(key)
+      }
+    })
+  keyringLockedInFlight.set(key, probe)
+  return probe
+}
+
 /** A chat's agy records its timeout in its own app-data folder. Keep that deadline only
- *  while the copied file login can cover the locked keychain. */
+ *  while the copied file login can cover the locked keyring. */
 export async function keepAgySessionKeyringFallback(
   input: {
     userHome: string
@@ -81,7 +114,7 @@ export async function keepAgySessionKeyringFallback(
   slotDir: string
 ): Promise<boolean> {
   const { userHome, canonicalAppDataDir, platform = process.platform, env = process.env } = input
-  if (platform !== 'darwin' || !input.isGoogleLogin) {
+  if ((platform !== 'darwin' && platform !== 'linux') || !input.isGoogleLogin) {
     return false
   }
   const marker = await lstat(join(slotDir, KEYRING_MARKER)).catch(() => null)
@@ -97,10 +130,15 @@ export async function keepAgySessionKeyringFallback(
     return false
   }
   const canonical = await stat(join(canonicalAppDataDir, KEYRING_MARKER)).catch(() => null)
-  if (canonical && canonical.mtimeMs >= marker.mtimeMs) {
+  if (canonical?.isFile() && canonical.mtimeMs >= marker.mtimeMs) {
     return false
   }
-  const slot = await resolveActiveAntigravitySlot({ userHome, keyringBypassed: false, env })
+  const slot = await resolveActiveAntigravitySlot({
+    userHome,
+    keyringBypassed: false,
+    env,
+    platform
+  })
   if (slot === 'unreadable') {
     return false
   }
@@ -112,9 +150,7 @@ export async function keepAgySessionKeyringFallback(
   if (!copy?.isFile() || !source?.isFile() || source.mtimeMs > marker.mtimeMs) {
     return false
   }
-  return (
-    (await readAntigravityMacOSCredentialPresence(macosCredentialTargetForSlot(slot))) === 'locked'
-  )
+  return isKeyringLockedForSlot(platform, slot)
 }
 
 export async function agyCredentialPresence(
@@ -143,12 +179,8 @@ export async function agyCredentialPresence(
     return 'locked'
   }
   const keyringFallback = await readAntigravityKeyringFallback(homePath)
-  // After expiry a macOS session probe can prompt again. Check the lock first.
-  if (
-    trustKeyringFallbackMarker &&
-    keyringFallback &&
-    (process.platform !== 'darwin' || keyringFallback === 'active')
-  ) {
+  // While the fallback window is active agy reads only its token file; after expiry check the keyring again.
+  if (trustKeyringFallbackMarker && keyringFallback === 'active') {
     return 'present'
   }
   const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))
