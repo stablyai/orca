@@ -3,7 +3,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 const lanes = new WeakMap<object, Map<string, Promise<void>>>()
 
 // Seat creation must see either the old roster before a batch previews it or the committed default.
-// Always take a room's queue before these lanes, and acquire multiple bots in the same order.
+// Acquire sorted bot lanes before any room queue. The controller can wait for a room during deletion.
 export function withBotDefaults<T>(
   owner: object,
   botIds: readonly string[],

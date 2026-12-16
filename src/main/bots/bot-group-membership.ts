@@ -79,13 +79,14 @@ export async function updateBotGroup(
   input: z.infer<typeof BotGroupUpdate>
 ): Promise<BotGroup> {
   const computers = await remote.checkRemoteComputers(groups, input)
-  return runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
-    const previous = groups.store.get(input.groupId)
-    if (previous.revision !== input.revision) {
-      throw new BotFailureError('groupChanged')
-    }
-    const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
-    return withBotDefaults(groups.runtime.bots, botIds, async () => {
+  return withBotDefaults(groups.runtime.bots, input.botIds ?? [], () =>
+    runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
+      const previous = groups.store.get(input.groupId)
+      if (previous.revision !== input.revision) {
+        throw new BotFailureError('groupChanged')
+      }
+      const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
+
       const bots = requireGroupBots(groups, botIds)
       const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
       const existing = new Set(previous.members.map((member) => member.botId))
@@ -132,7 +133,7 @@ export async function updateBotGroup(
         throw error
       }
     })
-  })
+  )
 }
 
 /** A deleted bot leaves every room as a membership removal would. */
@@ -162,19 +163,20 @@ export function createBotGroupThread(
   groups: BotGroupRuntime,
   groupId: string
 ): Promise<{ group: BotGroup; threadId: string }> {
-  return runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    const previous = groups.store.get(groupId)
-    if (previous.members.length === 0) {
-      throw new BotFailureError('groupEmptyBeforeThread')
-    }
-    const ids = previous.members.map((member) => member.botId)
-    return withBotDefaults(groups.runtime.bots, ids, async () => {
-      const members = await startMembers(groups, requireGroupBots(groups, ids))
-      const threadId = `bot-group-thread-${randomUUID()}`
-      const group: BotGroup = {
-        ...previous,
-        threads: [...(previous.threads ?? []), { id: threadId, createdAt: Date.now(), members }]
+  const before = groups.store.get(groupId)
+  const ids = before.members.map((member) => member.botId)
+  return withBotDefaults(groups.runtime.bots, ids, () =>
+    runKeyedSerializedOperation(groups.queues, groupId, async () => {
+      const previous = groups.store.get(groupId)
+      if (previous.revision !== before.revision) {
+        throw new BotFailureError('groupChanged')
       }
+      if (!ids.length) {
+        throw new BotFailureError('groupEmptyBeforeThread')
+      }
+      const members = await startMembers(groups, requireGroupBots(groups, ids))
+      const thread = { id: `bot-group-thread-${randomUUID()}`, createdAt: Date.now(), members }
+      const group = { ...previous, threads: [...(previous.threads ?? []), thread] }
       try {
         groups.store.put(group)
       } catch (error) {
@@ -182,9 +184,9 @@ export function createBotGroupThread(
         throw error
       }
       groups.changed()
-      return { group, threadId }
+      return { group, threadId: thread.id }
     })
-  })
+  )
 }
 
 /** Removes the room's rows first, so no queued turn is admitted while its sessions close. */
@@ -255,10 +257,8 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
           if (!read) {
             return turn
           }
-          const { items: frozenItems, ...continuation } = read(
-            turn.operationId,
-            turn.workerDispatchIds
-          )
+          const { operationId, workerDispatchIds } = turn
+          const { items: frozenItems, ...continuation } = read(operationId, workerDispatchIds)
           return { ...turn, ...continuation, revoked: true, frozenItems }
         })
       })

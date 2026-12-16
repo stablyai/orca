@@ -1,3 +1,4 @@
+import { beginBotSwitch, openBotSwitchJournal } from '../../../../bots/bot-switch-journal'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
@@ -84,6 +85,23 @@ it('retries a held pick on its own agent, switching first', async () => {
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   expect(await dividers(current)).toHaveLength(1)
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+})
+
+it('keeps the same queued card for retry when a bot switch blocks Send Now', async () => {
+  const { current, messageId } = await queueCodexPick(async () => codexHome)
+  await openBotSwitchJournal(current.store, current.root)
+  const batch = await beginBotSwitch(current.store, 'bot', [
+    { session: SESSION, provider: 'claude', before: null, planned: null }
+  ])
+  expect(batch).toBeTruthy()
+  const before = await card(current, messageId)
+  expect(await current.sendNow(messageId)).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'botSwitchPending' } }
+  })
+  expect(await card(current, messageId)).toEqual(before)
+  await batch!.finish(true)
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
 })
 
 it('never steers a pick into the running turn; it switches once the turn ends', async () => {

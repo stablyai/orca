@@ -83,11 +83,12 @@ export function mutateQueued<TValue>(
   envelope: AgentSessionMutationEnvelope,
   plan: MutationPlan<TValue>
 ): Promise<AgentSessionMutationResult<TValue>> {
+  const run = queuedPick.guardQueuedSend(context, plan)
   return mutateStructuredAgentSession(
     context,
     caller,
     envelope,
-    { ...plan, run: (ctx) => refusingNewerOrcaJournal(plan.run(ctx)) },
+    { ...plan, run: (ctx) => refusingNewerOrcaJournal(run(ctx)) },
     openForWrite(context, envelope)
   )
 }
