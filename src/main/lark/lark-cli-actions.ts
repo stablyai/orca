@@ -1,4 +1,5 @@
 // Local Feishu / Lark Open API operations backing `orca lark chats|read|post|react`.
+import { createHash } from 'node:crypto'
 import type {
   LarkCliChatsResult,
   LarkCliMessage,
@@ -23,6 +24,23 @@ export type LarkCliActionContext = {
 
 const DEFAULT_CHATS_LIMIT = 50
 const DEFAULT_READ_LIMIT = 20
+/** Feishu / Lark im/v1/messages `uuid` idempotency key limit is 50 characters. */
+const LARK_UUID_MAX_CHARS = 50
+
+export function larkRequestUuid(
+  postId: string | undefined,
+  stage?: 'file' | 'card'
+): string | undefined {
+  if (!postId) {
+    return undefined
+  }
+  const raw = stage ? `${postId}:${stage}` : postId
+  if (raw.length <= LARK_UUID_MAX_CHARS) {
+    return raw
+  }
+  const digest = createHash('sha256').update(raw).digest('hex').slice(0, 40)
+  return stage ? `${stage}:${digest}` : `post:${digest}`
+}
 
 export async function listLarkCliChats(
   ctx: LarkCliActionContext,
@@ -207,7 +225,7 @@ export async function postLarkCliMessage(
         destination,
         'text',
         JSON.stringify({ text: input.text }),
-        input.postId
+        larkRequestUuid(input.postId)
       )
     } else {
       const delivery = prepareAnswerDelivery({ markdown: input.text, footerText: ctx.botName })
@@ -217,7 +235,7 @@ export async function postLarkCliMessage(
           destination,
           'interactive',
           delivery.card,
-          input.postId
+          larkRequestUuid(input.postId)
         )
       } else {
         const uploaded = await ctx.client.uploadFile({
@@ -228,13 +246,13 @@ export async function postLarkCliMessage(
         if (!uploaded.fileKey) {
           throw new Error('Feishu / Lark file upload returned no file key.')
         }
-        // Send the full-text file before the summary card so a failed upload/file send never leaves an orphaned preview promising a missing attachment, and same-postId retries stay idempotent.
+        // Send the full-text file first so a failed send leaves no orphaned preview card; once attached, treat summary-card failure as best-effort so callers never replay a duplicate file.
         const fileSent = await sendPayload(
           ctx.client,
           destination,
           'file',
           { file_key: uploaded.fileKey },
-          input.postId ? `${input.postId}:file` : undefined
+          larkRequestUuid(input.postId, 'file')
         )
         try {
           sent = await sendPayload(
@@ -242,15 +260,11 @@ export async function postLarkCliMessage(
             destination,
             'interactive',
             delivery.summaryCard,
-            input.postId ? `${input.postId}:card` : undefined
+            larkRequestUuid(input.postId, 'card')
           )
         } catch (cardError) {
-          const formatted = formatLarkCliApiError(cardError)
-          throw new Error(
-            fileSent.messageId
-              ? `Attached reply.md (${fileSent.messageId}), but posting the summary card failed (${formatted.message}).`
-              : formatted.message
-          )
+          console.warn('[lark-cli] summary card failed after reply.md attached', cardError)
+          sent = fileSent
         }
       }
     }

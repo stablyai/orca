@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/rpc-contract/connectors/lark-cli-params'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { BOT_TOKEN_ENDED, botOfCaller, botOfToken } from '../../../../bots/bot-of-caller'
+import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import {
   fetchLarkMessageLocation,
@@ -37,6 +38,8 @@ type ResolvedLarkCaller = {
 
 const NOT_A_BOT_SESSION =
   "This isn't a bot's chat. `orca lark` acts as a bot: run it from a bot's chat or one of its automation runs."
+const OWNER_TURN_REQUIRED =
+  'Only turns acting for the bot owner can use `orca lark`; answer the conversation that woke you with `orca bot reply` instead.'
 const WAKING_CONVERSATION_REFUSAL =
   'To answer the Feishu / Lark conversation that woke you, use `orca bot reply` instead.'
 const UNVERIFIED_MESSAGE_DESTINATION =
@@ -89,6 +92,12 @@ async function resolveLarkCaller(
   const bot = sessionBot
   if (!bot) {
     throw new InvalidArgumentError(NOT_A_BOT_SESSION)
+  }
+
+  // Only owner-acting turns may use outbound Lark CLI authority; invited members can only receive replies via `orca bot reply`.
+  const turnFor = await botTurnFor(runtime, verifiedSessionId, { verifiedSessionId })
+  if (turnFor !== 'owner') {
+    throw new InvalidArgumentError(OWNER_TURN_REQUIRED)
   }
 
   const host = await resolveLarkHost(context)

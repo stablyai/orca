@@ -47,6 +47,7 @@ const SESSION_OPS = testOrcaSessionId('22222222-2222-4222-8222-222222222222')
 const SESSION_LOOK = testOrcaSessionId('33333333-3333-4333-8333-333333333333')
 const SESSION_TIDY = testOrcaSessionId('44444444-4444-4444-8444-444444444444')
 const SESSION_PROJECT = testOrcaSessionId('55555555-5555-4555-8555-555555555555')
+const SESSION_MEMBER = testOrcaSessionId('66666666-6666-4666-8666-666666666666')
 
 function makeBot(id: string, name: string, folderWorkspaceId: string): Bot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Bot fixture for RPC tests.
@@ -259,10 +260,14 @@ describe('LARK_CLI_METHODS', () => {
       [SESSION_OPS, makeRecord(SESSION_OPS, folderWorkspaceKey('ws-ops'))],
       [SESSION_LOOK, makeRecord(SESSION_LOOK, folderWorkspaceKey('ws-scout'))],
       [SESSION_TIDY, makeRecord(SESSION_TIDY, folderWorkspaceKey('ws-scout'))],
-      [SESSION_PROJECT, makeRecord(SESSION_PROJECT, 'repo_1::/work/project')]
+      [SESSION_PROJECT, makeRecord(SESSION_PROJECT, 'repo_1::/work/project')],
+      [SESSION_MEMBER, makeRecord(SESSION_MEMBER, folderWorkspaceKey('ws-scout'))]
     ])
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session store fixture for real resolveOrchestrationSessionCaller and botOfSession.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session store fixture for real resolveOrchestrationSessionCaller, botOfSession, and botTurnFor.
     setStructuredAgentSessionHost({
+      journalReads: async () => ({
+        operationWindow: async () => ({ snapshot: { items: [], submissions: [] }, complete: true })
+      }),
       deps: {
         store: {
           getRecord: (id: string) => records.get(id) ?? null,
@@ -321,6 +326,21 @@ describe('LARK_CLI_METHODS', () => {
     await host.connectApp(credB)
 
     db = new OrchestrationDb(':memory:')
+    db.recordBotConversationActsFor(SESSION_SCOUT, { actsFor: [{ kind: 'owner' }] })
+    db.recordBotConversationActsFor(SESSION_OPS, { actsFor: [{ kind: 'owner' }] })
+    db.recordBotConversationActsFor(SESSION_LOOK, { actsFor: [{ kind: 'owner' }] })
+    db.recordBotConversationActsFor(SESSION_MEMBER, {
+      actsFor: [
+        {
+          kind: 'person',
+          source: 'lark',
+          userId: 'ou_bob',
+          workspaceId: APP_A,
+          role: 'member',
+          name: 'Bob'
+        }
+      ]
+    })
     runtime = new OrcaRuntimeService()
     runtime.setOrchestrationDb(db)
     runtime.larkHost = host
@@ -398,6 +418,21 @@ describe('LARK_CLI_METHODS', () => {
       expect(await dispatchLark(method, params, SESSION_SCOUT)).toMatchObject({
         ok: false,
         code: 'invalid_argument'
+      })
+    }
+
+    // Invited non-owner member turns are refused on all four Lark methods (must answer via `orca bot reply`).
+    const memberCalls: [(typeof LARK_CLI_METHOD_NAMES)[number], Record<string, unknown>][] = [
+      ['lark.chats', {}],
+      ['lark.read', { target: 'oc_group_alpha' }],
+      ['lark.post', { target: 'oc_group_beta', text: 'member lateral move' }],
+      ['lark.react', { messageId: 'om_msg_100', emoji: 'THUMBSUP' }]
+    ]
+    for (const [method, params] of memberCalls) {
+      expect(await dispatchLark(method, params, SESSION_MEMBER)).toMatchObject({
+        ok: false,
+        code: 'invalid_argument',
+        message: expect.stringContaining('bot owner')
       })
     }
 
@@ -568,7 +603,23 @@ describe('LARK_CLI_METHODS', () => {
       { kind: 'send', msgType: 'interactive', uuid: 'big-retry:card' }
     ])
 
-    // If the summary card send fails after the file attaches, the error reports the attached file's messageId.
+    // Long postIds (>50 chars) are deterministically bounded within Feishu's 50-char uuid limit with distinct stage keys.
+    const longPostId = 'p'.repeat(80)
+    const opsBeforeLong = server!.ops.length
+    expect(
+      await dispatchLark(
+        'lark.post',
+        { target: 'oc_group_alpha', text: bigText, postId: longPostId },
+        SESSION_SCOUT
+      )
+    ).toMatchObject({ ok: true })
+    const longOps = server!.ops.slice(opsBeforeLong)
+    expect(longOps).toHaveLength(2)
+    expect(longOps[0]?.uuid?.length).toBeLessThanOrEqual(50)
+    expect(longOps[1]?.uuid?.length).toBeLessThanOrEqual(50)
+    expect(longOps[0]?.uuid).not.toBe(longOps[1]?.uuid)
+
+    // If the summary card send fails after the file attaches, treat the delivered file as terminal and return its messageId.
     server!.registerApp({
       appId: APP_A,
       appSecret: SECRET_A,
@@ -576,7 +627,7 @@ describe('LARK_CLI_METHODS', () => {
       botName: 'Scout',
       sendErrors: [{ msgType: 'interactive', httpStatus: 500, code: 500000, msg: 'card failed' }]
     })
-    const cardFailed = await dispatchLark(
+    const cardFailed = await dispatchLark<{ messageId: string }>(
       'lark.post',
       { target: 'oc_group_alpha', text: bigText, postId: 'big-card-fail' },
       SESSION_SCOUT
@@ -584,8 +635,8 @@ describe('LARK_CLI_METHODS', () => {
     const attachedOp = server!.ops.find((op) => op.uuid === 'big-card-fail:file')
     expect(attachedOp?.messageId).toBeTruthy()
     expect(cardFailed).toMatchObject({
-      ok: false,
-      message: expect.stringContaining(attachedOp!.messageId)
+      ok: true,
+      result: { messageId: attachedOp!.messageId }
     })
 
     expect(
