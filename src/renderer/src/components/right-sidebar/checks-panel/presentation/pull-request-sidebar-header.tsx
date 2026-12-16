@@ -113,7 +113,7 @@ export function PullRequestSidebarHeader(props: {
     hint ? `${openLabel}. ${hint}` : openLabel
   ].join(' · ')
   return (
-    <div className="@container flex flex-col px-4 pt-[13px] pb-[14px]">
+    <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
       <div className="flex min-h-7 items-center gap-1.5">
         {props.onBack && (
           <Button
@@ -131,13 +131,13 @@ export function PullRequestSidebarHeader(props: {
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="-ml-[3px] inline-flex min-w-0 flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="-ml-[3px] inline-flex min-w-fit flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @[320px]:min-w-0"
                 aria-label={headerLinkTooltip}
                 onClick={model.handleOpenPR}
               >
                 <StateIcon className={cn('size-4 shrink-0', tone)} />
                 {repoSlug && (
-                  <span className="hidden min-w-0 truncate @[288px]:inline">{repoSlug}</span>
+                  <span className="hidden min-w-0 truncate @[320px]:inline">{repoSlug}</span>
                 )}
                 <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
               </button>

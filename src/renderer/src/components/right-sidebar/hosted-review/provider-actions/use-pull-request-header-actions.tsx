@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
+import type { CopyTranslate } from '../../../../../../shared/i18n/english-translate'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostedReviewActionModel } from './HostedReviewActions'
@@ -25,12 +26,47 @@ import {
   type PullRequestPrimaryAiAction
 } from './HostedReviewStateActions'
 
+export const PULL_REQUEST_HEADER_MAX_ACTION_CHARS = 16
+
 export type PullRequestHeaderOverflowAction = {
   label: string
   disabled?: boolean
   icon?: React.ReactNode
   onSelect: () => void
   extraItems?: React.ReactNode
+}
+
+export function resolvePullRequestHeaderMergeAction(input: {
+  merging: boolean
+  directMergeAvailable: boolean
+  autoMergeActionKind: 'enable' | 'disable' | null
+  autoMergeTooltip?: string
+  mergeTooltip: string
+  isQueueReady: boolean
+  hasAiBlocker: boolean
+  mergeQueueRequired: boolean
+  hasPendingChecks: boolean
+  t?: CopyTranslate
+}): { label: string; useAutoMerge: boolean; disabled: boolean; tooltip: string } {
+  const tr = input.t ?? ((_key: string, fallback: string) => fallback)
+  const useAutoMerge =
+    input.autoMergeActionKind === 'enable' &&
+    shouldUseAutoMergePrimary('enable', {
+      isQueueReady: input.isQueueReady,
+      hasAi: input.hasAiBlocker,
+      queueReq: input.mergeQueueRequired,
+      pending: input.hasPendingChecks,
+      directOk: input.directMergeAvailable
+    })
+  const label = input.merging
+    ? tr('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
+    : tr('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')
+  const disabled = !input.directMergeAvailable && !useAutoMerge
+  const tooltip =
+    input.autoMergeActionKind === 'disable' && !input.directMergeAvailable && input.autoMergeTooltip
+      ? input.autoMergeTooltip
+      : input.mergeTooltip
+  return { label, useAutoMerge, disabled, tooltip }
 }
 
 export function usePullRequestHeaderActions(props: {
@@ -88,8 +124,8 @@ export function usePullRequestHeaderActions(props: {
       (review.provider === 'github' || review.provider === 'gitlab')
     ) {
       const readyLabel = readying
-        ? t('auto.components.right.sidebar.HostedReviewActions.markingReady', 'Marking ready...')
-        : t('pullRequestSidebar.readyForReview', 'Ready for review')
+        ? t('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
+        : t('pullRequestSidebar.markReady', 'Mark ready')
       const readyDis =
         readying || actions.writing || stateUpdating !== null || actions.statusPending !== null
       const ReadyIcon = readying ? LoaderCircle : isGitLab ? GitMerge : GitPullRequestArrow
@@ -117,30 +153,31 @@ export function usePullRequestHeaderActions(props: {
   const autoAction = mergePresentation.autoMergeAction
   const directOk = mergePresentation.directMergeAvailable
   if (queueEligible && review.autoMergeEnabled && !aiBlocker && !directOk) {
+    const queueTitle = t('pullRequestSidebar.inMergeQueue', 'In merge queue')
+    const queueSpinner = (
+      <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
+    )
     return {
-      inlineActions: (
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className="inline-flex h-7 items-center gap-1.5 text-xs font-medium text-muted-foreground"
-            title={t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
-          >
-            <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
-            <span className="sr-only @[288px]:not-sr-only">
-              {t('pullRequestSidebar.inMergeQueue', 'In merge queue')}
-            </span>
-          </span>
-          {autoAction && (
-            <Button
-              type="button"
-              variant="outline"
-              size="toolbar"
-              disabled={menuDisabled}
-              onClick={() => void actions.handleAutoMerge()}
-            >
-              {t('pullRequestSidebar.leaveQueue', 'Leave queue')}
-            </Button>
-          )}
-        </div>
+      inlineActions: autoAction ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="toolbar"
+          disabled={menuDisabled}
+          title={queueTitle}
+          onClick={() => void actions.handleAutoMerge()}
+        >
+          {queueSpinner}
+          <span>{t('pullRequestSidebar.leaveQueue', 'Leave queue')}</span>
+        </Button>
+      ) : (
+        <span
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"
+          title={queueTitle}
+        >
+          {queueSpinner}
+          <span>{t('pullRequestSidebar.queued', 'Queued')}</span>
+        </span>
       ),
       overflowAction: null,
       actionError
@@ -150,19 +187,21 @@ export function usePullRequestHeaderActions(props: {
     queueEligible && !review.autoMergeEnabled && !hasPendingChecks && Boolean(autoAction)
   const useGreenMerge = !aiBlocker && (isQueueReady || (directOk && !hasPendingChecks))
   const splitVariant = useGreenMerge ? 'merge' : 'outline'
-  const useAutoMerge = shouldUseAutoMergePrimary(autoAction?.kind ?? null, {
+  const resolvedMerge = resolvePullRequestHeaderMergeAction({
+    merging: actions.merging,
+    directMergeAvailable: directOk,
+    autoMergeActionKind: autoAction?.kind ?? null,
+    autoMergeTooltip: autoAction?.tooltip,
+    mergeTooltip: mergePresentation.tooltip,
     isQueueReady,
-    hasAi: Boolean(aiBlocker),
-    queueReq: Boolean(review.mergeQueueRequired),
-    pending: hasPendingChecks,
-    directOk
+    hasAiBlocker: Boolean(aiBlocker),
+    mergeQueueRequired: Boolean(review.mergeQueueRequired),
+    hasPendingChecks,
+    t
   })
-  const mergeDisabled = menuDisabled || (!directOk && !useAutoMerge)
-  const mergeLabel = actions.merging
-    ? t('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
-    : useAutoMerge
-      ? (autoAction?.label ?? mergePresentation.label)
-      : (actions.stackMergeLabel ?? t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge'))
+  const useAutoMerge = resolvedMerge.useAutoMerge
+  const mergeDisabled = menuDisabled || resolvedMerge.disabled
+  const mergeLabel = resolvedMerge.label
   const showMethodItems = !actions.stackUsesMergeQueue
   const hasMenuItems = showMethodItems || Boolean(autoAction)
   const MergeIcon = actions.merging ? LoaderCircle : GitMerge
@@ -200,17 +239,19 @@ export function usePullRequestHeaderActions(props: {
       )}
     </>
   )
-  const overflowExtraItems = useAutoMerge
-    ? methodMenuItems
-    : hasMenuItems
-      ? mergeMenuItems
-      : undefined
+  const overflowExtraItems = hasMenuItems ? mergeMenuItems : undefined
+  const mergeActionHint = !mergeDisabled
+    ? useAutoMerge
+      ? (autoAction?.label ?? autoAction?.tooltip)
+      : actions.stackMergeLabel
+    : undefined
   const mergeSplit = (
     <TooltipProvider>
       <ButtonGroup className="shrink-0">
         <ActionTooltip
           disabled={mergeDisabled}
-          text={mergePresentation.tooltip}
+          showEnabled={Boolean(mergeActionHint)}
+          text={mergeDisabled ? resolvedMerge.tooltip : mergeActionHint}
           className={cn('inline-flex shrink-0', hasMenuItems && '[&>button]:rounded-r-none')}
         >
           <Button
@@ -218,6 +259,7 @@ export function usePullRequestHeaderActions(props: {
             variant={splitVariant}
             size="toolbar"
             disabled={mergeDisabled}
+            aria-description={mergeActionHint}
             onClick={onPrimaryMerge}
           >
             <MergeIcon className={cn('size-3.5', spin)} />

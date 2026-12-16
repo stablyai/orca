@@ -35501,7 +35501,7 @@
   "pullRequestSidebar": {
     "resolveWithAi": "Resolve with AI",
     "fixWithAi": "Fix with AI",
-    "addressWithAgent": "Address with agent",
+    "addressWithAgent": "Address with AI",
     "linkCopied": "Link copied",
     "copyLinkFailed": "Could not copy link",
     "backToList": "Back to pull requests",
@@ -35511,7 +35511,8 @@
     "mergeMethod": "Merge method",
     "inMergeQueue": "In merge queue",
     "leaveQueue": "Leave queue",
-    "readyForReview": "Ready for review",
+    "markReady": "Mark ready",
+    "queued": "Queued",
     "checksPassed": "{{count}} passed",
     "checksCancelled": "{{count}} cancelled",
     "checksLoading": "Checking status…",
