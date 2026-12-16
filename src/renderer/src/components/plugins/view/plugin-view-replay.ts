@@ -7,7 +7,10 @@ import { useAppStore } from '@/store'
 import { usePluginShotReplayStore } from '@/store/plugins/capture/plugin-shot-replay'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { resolveRightSidebarSize } from '../../../../../shared/ui-chrome/sidebar-size'
-import { selectRightSidebarOccupiedWidth } from '../../right-sidebar/layout/right-sidebar-width'
+import {
+  selectRightSidebarActivityBarWidth,
+  selectRightSidebarOccupiedWidth
+} from '../../right-sidebar/layout/right-sidebar-width'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
 
 let replays = 0
@@ -43,10 +46,18 @@ function currentPanelWidth(): number {
     const panel = document.querySelector(
       '[data-right-sidebar-open] [data-right-sidebar-panel-card]'
     )
-    return (
-      panel?.getBoundingClientRect().width ??
-      Math.max(0, window.innerWidth - selectRightSidebarOccupiedWidth(state))
-    )
+    if (panel) {
+      return panel.getBoundingClientRect().width
+    }
+    // The workspace spans the same grid column, including when the sidebar has never mounted.
+    const workspace = document.querySelector('[data-workspace-shell-content]')
+    if (workspace) {
+      return Math.max(
+        0,
+        workspace.getBoundingClientRect().width - selectRightSidebarActivityBarWidth(state)
+      )
+    }
+    return Math.max(0, window.innerWidth - selectRightSidebarOccupiedWidth(state))
   }
   return resolveRightSidebarSize({
     position: 'right',

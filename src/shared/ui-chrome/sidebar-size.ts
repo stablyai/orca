@@ -41,10 +41,23 @@ export function resolveRightSidebarSize({
   viewportSize: number
   occupiedWidth: number
 }): { minSize: number; maxSize: number; size: number } {
-  const { minSize, minWorkspaceSize, fallbackMaxSize } = RIGHT_SIDEBAR_SIZE_LIMITS[position]
-  const reserved = position === 'right' ? occupiedWidth : 0
-  const maxSize = Number.isFinite(viewportSize)
-    ? Math.max(minSize, viewportSize - minWorkspaceSize - reserved)
-    : fallbackMaxSize
-  return { minSize, maxSize, size: Math.min(maxSize, Math.max(minSize, savedSize)) }
+  const limits = RIGHT_SIDEBAR_SIZE_LIMITS[position]
+  const { minSize, minWorkspaceSize, maxPersistedSize, fallbackMaxSize } = limits
+  let maxSize = fallbackMaxSize
+  if (Number.isFinite(viewportSize)) {
+    if (position === 'bottom') {
+      // Share a short shell in proportion to the panel and workspace minimums.
+      const height = Math.max(0, viewportSize)
+      const sharedMinimum = Math.floor((height * minSize) / (minSize + minWorkspaceSize))
+      maxSize = Math.min(maxPersistedSize, Math.max(height - minWorkspaceSize, sharedMinimum))
+    } else {
+      maxSize = Math.max(minSize, viewportSize - minWorkspaceSize - occupiedWidth)
+    }
+  }
+  const renderedMin = Math.min(minSize, maxSize)
+  return {
+    minSize: renderedMin,
+    maxSize,
+    size: Math.min(maxSize, Math.max(renderedMin, savedSize))
+  }
 }
