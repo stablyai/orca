@@ -48,6 +48,8 @@ export type CliAgentLaunch = {
   sessionOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
+  /** `--account`: the saved Claude account id the chat starts on, resolved by the caller. */
+  claudeAccountId?: string
 }
 
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
@@ -75,6 +77,7 @@ export function readCliAgentLaunch(
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
   const surface = readSurfaceFlag(flags)
+  refuseInadmissibleClaudeAccount(flags, agent, surface)
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,
@@ -100,6 +103,29 @@ export function readCliAgentLaunch(
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
+  }
+}
+
+// Checked before any request, so a launch the host would refuse creates nothing.
+function refuseInadmissibleClaudeAccount(
+  flags: Flags,
+  agent: TuiAgent,
+  surface: AgentLaunchSurface | undefined
+): void {
+  if (!flags.has('account')) {
+    return
+  }
+  if (agent !== 'claude') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--account picks a saved Claude account, so it works only with --agent claude.'
+    )
+  }
+  if (surface === 'terminal') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      "--account starts Claude as a chat, so it can't be combined with --surface terminal."
+    )
   }
 }
 

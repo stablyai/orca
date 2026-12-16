@@ -33,6 +33,7 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { refuseLocalOnlyFlagsWithOn } from './start/launch/worker-start-validation'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
@@ -68,13 +69,7 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  if (startParams.origin !== undefined && startParams.on) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is. No effects were applied.",
-      { effectsApplied: false }
-    )
-  }
+  refuseLocalOnlyFlagsWithOn(startParams)
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal

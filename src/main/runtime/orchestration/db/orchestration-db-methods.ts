@@ -32,6 +32,7 @@ import type { MailboxPointerEnterStateMethods } from './messages/mailbox-pointer
 import type { MessageInboxMethods } from './messages/message-inbox'
 import type { BotRequestStoreMethods } from './bot-requests/bot-request-store'
 import type { BotConversationActsForMethods } from './bot-requests/bot-conversation-acts-for-store'
+import type { LaunchClaudeAccountMethods } from './launch-accounts/launch-claude-account-store'
 import type { BotRunResendMethods } from './bot-requests/bot-run-resend-store'
 import type { BotRequestOutcomeMethods } from './bot-requests/bot-request-outcomes'
 import type { MessageInsertMethods } from './messages/message-insert'
@@ -74,6 +75,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   BotGroupStoreDbMethods &
   BotRequestStoreMethods &
   BotConversationActsForMethods &
+  LaunchClaudeAccountMethods &
   BotRunResendMethods &
   MailWakeAttemptStoreMethods &
   BotRequestOutcomeMethods &

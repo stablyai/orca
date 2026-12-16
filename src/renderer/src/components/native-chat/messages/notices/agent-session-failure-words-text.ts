@@ -10,6 +10,7 @@ import {
 import { AVAILABILITY_PIECES } from './agent-session-availability-words-text'
 import { ATTACHMENT_FAILURE_PIECES } from './agent-session-failure-attachment-words-text'
 import { STOP_FAILURE_PIECES } from './agent-session-failure-stop-words-text'
+import { CLAUDE_ACCOUNT_FAILURE_PIECES } from './agent-session-claude-account-words-text'
 import { PROVIDER_EXIT_PIECES } from './agent-session-provider-exit-words-text'
 import { PROVIDER_RETRY_PIECES } from './agent-session-provider-retry-words-text'
 import { USAGE_LIMIT_PIECES } from './agent-session-usage-limit-words-text'
@@ -120,16 +121,7 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.historyInOtherAccount',
         COPY.historyInOtherAccount
       ),
-    claudeAccountFolderMissing: () =>
-      translate(
-        'components.native-chat.failureWords.claudeAccountFolderMissing',
-        COPY.claudeAccountFolderMissing
-      ),
-    claudeAccountSetupFailed: () =>
-      translate(
-        'components.native-chat.failureWords.claudeAccountSetupFailed',
-        COPY.claudeAccountSetupFailed
-      ),
+    ...CLAUDE_ACCOUNT_FAILURE_PIECES,
     codexSystemHomeMissing: () =>
       translate(
         'components.native-chat.failureWords.codexSystemHomeMissing',

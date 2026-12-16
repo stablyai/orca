@@ -86,6 +86,7 @@ export function NativeChatComposerField({
   contextUsage,
   sessionOptionsPickerRequest,
   harnessSwitch,
+  claudeAccount,
   goalMode,
   agent,
   launchPrompt,
@@ -204,8 +205,7 @@ export function NativeChatComposerField({
     }
     if (imeEnterGesture.isComposing()) {
       // Remember async send clears during composition so sent text cannot leak into the next message; other drafts still yield to IME.
-      droppedDraftClearRef.current =
-        droppedDraftClearRef.current || (draft === '' && textarea.value !== '')
+      droppedDraftClearRef.current ||= draft === '' && textarea.value !== ''
       return
     }
     droppedDraftClearRef.current = false
@@ -417,6 +417,7 @@ export function NativeChatComposerField({
                 contextUsage={contextUsage}
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 harnessSwitch={harnessSwitch}
+                claudeAccount={claudeAccount}
                 focusComposer={focusComposer}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}

@@ -3,6 +3,7 @@ import { attachAttemptObservationStore } from './attempt-observation-store'
 import { attachBotGroupStoreDb } from './bot-groups/bot-group-store-db'
 import { attachBotRequestStore } from './bot-requests/bot-request-store'
 import { attachBotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
+import { attachLaunchClaudeAccountStore } from './launch-accounts/launch-claude-account-store'
 import { attachBotRunResendStore } from './bot-requests/bot-run-resend-store'
 import { attachBotRequestOutcomes } from './bot-requests/bot-request-outcomes'
 import { attachCoordinatorRunStore } from './coordinator-runs/coordinator-run-store'
@@ -76,6 +77,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachBotGroupStoreDb(ctor)
   attachBotRequestStore(ctor)
   attachBotConversationActsForStore(ctor)
+  attachLaunchClaudeAccountStore(ctor)
   attachBotRunResendStore(ctor)
   attachMailWakeAttemptStore(ctor)
   attachBotRequestOutcomes(ctor)

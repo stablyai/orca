@@ -5,7 +5,7 @@ import {
 } from '../../../../../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionModelOption } from '../../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import { preambleDispatchState } from '../../../structured-workers/orchestration-structured-worker-session'
+import { preambleDispatchState } from '../../../structured-workers/orchestration-structured-worker-preamble-verdict'
 import type { WorkerStructuredSession } from '../placement/worker-surface-factory'
 import { sanitizeWarningModelLabel, workerModelNotFoundStartWarning } from './worker-model-warning'
 

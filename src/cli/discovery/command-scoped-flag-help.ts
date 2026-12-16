@@ -103,6 +103,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     host: '--host <host>          Host for --project or --project-host-setup when it is set up on more than one host',
     'project-host-setup':
       '--project-host-setup <id> Create on this project host setup (see orca project setups)',
+    account:
+      '--account <id|email|label> Start the --agent claude chat on this saved Claude account',
     'run-hooks':
       '--run-hooks            Legacy alias for --setup run that also reveals the worktree'
   },
@@ -204,6 +206,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
   },
   'orchestration worker-start': {
+    account:
+      "--account <id|email|label> Start the --agent claude worker's chat on this saved Claude account",
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'

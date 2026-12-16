@@ -59,6 +59,9 @@ export type AgentLaunchIntent = {
   nativeChatDefault?: boolean
   /** `agent.launch`'s `surface`: the user's pick for this launch, ahead of either default. */
   surface?: AgentLaunchSurface
+  /** The saved Claude account this chat runs on (`--account`), ahead of a bot's pin and the host
+   *  selection. Chat only; a terminal launch with it is refused. */
+  claudeAccountId?: string
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */
