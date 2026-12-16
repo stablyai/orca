@@ -1,22 +1,16 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import {
   parseResumeInvocations,
   resumesOwnedSession
 } from '../ai-vault/structured-sessions/history-row-ownership-lookup'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
-import { REGISTERED_STRUCTURED_AGENTS } from '../agent-launch/agent-launch-support-place'
-import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { QODER_LAUNCH_SPEC, qoderInstallDirectories } from '../qoder/qoder-acp-launch-spec'
 import {
   agentSessionInstallCommand,
   agentSessionSetupFor,
   agentSessionSignInCommand
 } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import {
-  agentChatPermissionModes,
-  isNativeChatAgent
-} from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   parseQoderCnModelListing,
   QODER_CN_LAUNCH_SPEC,
@@ -74,17 +68,46 @@ describe('parseQoderCnModelListing', () => {
   })
 })
 
-describe('QODER_CN_LAUNCH_SPEC', () => {
-  it('registers qoder-cn as a structured ACP chat agent without affecting qoder', () => {
-    expect(acpLaunchSpecFor('qoder-cn')).toBe(QODER_CN_LAUNCH_SPEC)
-    expect(REGISTERED_STRUCTURED_AGENTS).toContain('qoder-cn')
-    expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
-    expect(isNativeChatAgent('qoder-cn')).toBe(true)
-    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'full-access'])
+describe('Qoder launch specs', () => {
+  it('keeps international and CN account homes separate and rejects cross-provider pins', async () => {
+    const launchEnv = {
+      QODER_CONFIG_DIR: '/custom/qoder',
+      QODERCN_CONFIG_DIR: '/custom/qoder-cn'
+    }
+    const input = { launchEnv, stateDirectory: '/state' }
+    const qoderHome = await QODER_LAUNCH_SPEC.account.resolve(input)
+    const cnHome = await QODER_CN_LAUNCH_SPEC.account.resolve(input)
 
-    expect(acpLaunchSpecFor('qoder')).toBeNull()
-    expect(REGISTERED_STRUCTURED_AGENTS).not.toContain('qoder')
-    expect(isNativeChatAgent('qoder')).toBe(false)
+    expect(qoderHome).toEqual({ variable: 'QODER_CONFIG_DIR', path: '/custom/qoder' })
+    expect(cnHome).toEqual({ variable: 'QODERCN_CONFIG_DIR', path: '/custom/qoder-cn' })
+    expect(QODER_LAUNCH_SPEC.account.environment(qoderHome, {})).toEqual({
+      QODER_CONFIG_DIR: '/custom/qoder'
+    })
+    expect(() => QODER_LAUNCH_SPEC.account.environment(cnHome, {})).toThrow()
+    expect(() => QODER_CN_LAUNCH_SPEC.account.environment(qoderHome, {})).toThrow()
+  })
+
+  it('resolves international install paths and settings without using the CN directory', () => {
+    expect(qoderInstallDirectories('/home/u', 'linux')).toEqual([
+      '/home/u/.local/bin',
+      '/home/u/.qoder/bin',
+      '/home/u/.qoder/entry'
+    ])
+    expect(qoderInstallDirectories('C:\\Users\\u', 'win32')).toEqual([
+      'C:\\Users\\u\\.qoder\\bin\\qodercli',
+      'C:\\Users\\u\\.qoder\\bin',
+      'C:\\Users\\u\\.qoder\\entry'
+    ])
+    const context = { homePath: '/home/u', directory: '/work' }
+    expect(QODER_LAUNCH_SPEC.modelConfigFiles?.({ ...context, env: {} })).toEqual([
+      join('/home/u', '.qoder', 'settings.json')
+    ])
+    expect(
+      QODER_LAUNCH_SPEC.modelConfigFiles?.({
+        ...context,
+        env: { QODER_CONFIG_DIR: ' /custom/qoder ', QODERCN_CONFIG_DIR: '/custom/qoder-cn' }
+      })
+    ).toEqual([join('/custom/qoder', 'settings.json')])
   })
 
   it('uses cross-platform install directories, QODERCN_CONFIG_DIR config files, and sign-in/install commands', () => {
