@@ -232,18 +232,16 @@ export class AutomaticPaneMover {
   ): Promise<boolean> {
     try {
       const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
+      const ownsMove = () =>
+        !limitMove || this.notedLimitedByProvider.get(provider)?.get(pane.paneKey) === limitMove
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
         terminal.resumes &&
         terminal.hostAccount() === targetAccount &&
-        (!limitMove ||
-          (this.notedLimitedByProvider.get(provider)?.get(pane.paneKey) === limitMove &&
-            limitMove.canMove?.() !== false)) &&
+        ownsMove() &&
+        limitMove?.canMove?.() !== false &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
-      const followupPrompt =
-        continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
-          ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
-          : undefined
+      const follow = continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
       if (limitMove && !canMoveNow()) {
         return false
       }
@@ -257,12 +255,14 @@ export class AutomaticPaneMover {
           providerSession: pane.session,
           alreadyAtRest: true,
           useSelectedAccount: true,
-          ...(followupPrompt && {
-            followupPrompt,
-            ...(terminal.continueBeforePaste && {
+          // The restart reads this after retiring the old pane, which can outlive its owner.
+          get followupPrompt() {
+            return follow && ownsMove() ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE : undefined
+          },
+          ...(follow &&
+            terminal.continueBeforePaste && {
               followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
             })
-          })
         },
         async () => canMoveNow() && ((await terminal.paneStillMoves?.(pane)) ?? true),
         canMoveNow

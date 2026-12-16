@@ -97,7 +97,12 @@ export function createHostAutomaticSwitchAdapters(
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
-      targetHold: switchTargetHold(provider, deps.settings, deps.usageRateLimits),
+      targetHold: switchTargetHold(
+        provider,
+        deps.settings,
+        deps.usageRateLimits,
+        terminal.hostAccount
+      ),
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,

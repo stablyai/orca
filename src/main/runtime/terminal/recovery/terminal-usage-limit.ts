@@ -189,10 +189,8 @@ export class TerminalUsageLimit {
       return UNMOVED
     }
     const agy = adapter.provider === 'antigravity'
-    if (
-      agy &&
-      (!pane.session?.id || (row.providerSession && row.providerSession.id !== pane.session.id))
-    ) {
+    const session = pane.session?.id
+    if (agy && (!session || (row.providerSession && row.providerSession.id !== session))) {
       return UNMOVED
     }
     const mover = this.deps.paneMover()
@@ -205,9 +203,9 @@ export class TerminalUsageLimit {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const isCurrent = () =>
         isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, row.stateStartedAt)
-      const isPredictionDenied = limit.cause === 'prediction-denied'
+      const prediction = limit.cause === 'prediction-denied'
       const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
-      const fresh = isFreshTerminalLimit(adapter, turnEndedAt, resetAt, now, isPredictionDenied)
+      const fresh = isFreshTerminalLimit(adapter, turnEndedAt, resetAt, now, prediction)
       limitMove.canMove = () => {
         const target = terminal.hostAccount()
         return (
@@ -255,20 +253,22 @@ export class TerminalUsageLimit {
         }
         break
       }
-      const denied = isPredictionDenied || onward?.cause === 'quota'
-      const reasonOutcome = terminalSwitchReasonOutcome(result, adapter.label, denied)
-      const idle = mover.whenIdle(adapter.provider).then(() => true)
-      if (!(await withTimeout(idle, WAIT, false)) && !limitMove.followupAccepted) {
-        return UNMOVED
-      }
-      const freshLimit =
+      const denied = prediction || onward?.cause === 'quota'
+      const reason = terminalSwitchReasonOutcome(result, adapter.label, denied)
+      const recordLimit = () =>
         fresh &&
         (!onward || onward.cause === 'quota') &&
         terminal.hostAccount() !== account &&
         (isCurrent() || !!limitMove.followupAccepted) &&
         noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, this.deps.now())
-      if (reasonOutcome && !freshLimit && !limitMove.followupAccepted) {
-        return reasonOutcome
+      const recorded = recordLimit()
+      const idle = mover.whenIdle(adapter.provider).then(() => true)
+      if (!(await withTimeout(idle, WAIT, false)) && !limitMove.followupAccepted) {
+        return UNMOVED
+      }
+      const freshLimit = recorded || recordLimit()
+      if (reason && !freshLimit && !limitMove.followupAccepted) {
+        return reason
       }
       const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
       const ack =

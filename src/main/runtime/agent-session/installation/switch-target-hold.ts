@@ -6,7 +6,6 @@ import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
-import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
@@ -18,7 +17,8 @@ export function switchTargetHold(
   rateLimits: () => Pick<
     RateLimitService,
     'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
-  > | null
+  > | null,
+  launchAccount?: () => string | null
 ) {
   let agy:
     | {
@@ -60,7 +60,7 @@ export function switchTargetHold(
           ? null
           : cooldown
     }
-    const selected = account === undefined ? hostSelectionId(provider, state) : account
+    const selected = account === undefined ? (launchAccount?.() ?? null) : account
     const until = cooldowns?.[hostCooldownAccountKey(provider, selected)]
     if (service) {
       const revision = service.cachedUsageRevision()
