@@ -38,14 +38,13 @@ export const createProviderRecoveryCheck =
     Boolean(tracker?.(key, since)) || showsRoomAfter(hostReading(obs, p, key), since)
 
 export const accountCooldownStands = (
-  until: number | undefined,
+  u: number | undefined,
   fb: number | undefined,
   r: Reading,
   now: number
 ) =>
-  isActive(until, now) &&
-  (fallbackStart(until, fb) === undefined ||
-    !showsRoomAfter(r, until - DEFAULT_ACCOUNT_COOLDOWN_MS))
+  isActive(u, now) &&
+  (fallbackStart(u, fb) === undefined || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS))
 export const cooldownHolds = (s: CooldownSettings, p: P, k: string, r: Reading, now: number) =>
   accountCooldownStands(s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k], r, now)
 export const hasActiveFallbackCooldown = (s: CooldownSettings, p: MP, now: number) =>

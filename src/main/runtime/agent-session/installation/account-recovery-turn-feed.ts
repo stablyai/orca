@@ -13,9 +13,7 @@ import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-type RecoverySettings = Partial<
-  Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>
->
+type Cooldowns = Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>
 type UsageReader = Pick<RateLimitService, 'cachedAccountUsage'> &
   Partial<Pick<RateLimitService, 'onUsageRevision'>>
 export type AccountRecoveryOptions = {
@@ -35,7 +33,7 @@ const setBounded = <V>(map: Map<string, V>, key: string, value: V, limit: number
   }
 }
 export function createHostAccountRecovery(
-  settings: () => RecoverySettings,
+  settings: () => Cooldowns,
   launchEnv: (p: MP) => Readonly<Record<string, string | undefined>>,
   rateLimitsSource?: AccountRecoveryOptions['rateLimitsSource']
 ) {
@@ -50,7 +48,9 @@ export function createHostAccountRecovery(
     readCooldowns: (p: string) =>
       p === 'claude' || p === 'codex'
         ? effectiveProviderCooldowns(settings(), p, obs, Date.now())
-        : settings().accountCooldowns?.[p as AutomaticAccountSwitchProvider],
+        : p === 'antigravity' || p === 'devin' || p === 'opencode'
+          ? settings().accountCooldowns?.[p]
+          : undefined,
     options: {
       noteRecovered: (p, key, at) => {
         if (Number.isFinite(at)) {
@@ -70,7 +70,7 @@ export function createHostAccountRecovery(
   }
 }
 export function createAccountRecoveryDeps(
-  settings: () => RecoverySettings,
+  settings: () => Cooldowns,
   rateLimits: () => UsageReader | null,
   updateSettings: ((patch: Partial<GlobalSettings>) => void) | undefined,
   options?: AccountRecoveryOptions
@@ -141,7 +141,7 @@ export function subscribeAccountRecoveryFeed(
   subscribeUsageRecovery?: () => () => void
 ): () => void {
   const seen = new Map<string, Seen>()
-  const put = (id: string, ...entry: Seen) => setBounded(seen, id, entry, 256)
+  const put = (id: string, ...entry: Seen) => seen.set(id, entry)
   const stopTurns = noteTurnSucceeded
     ? host.subscribeTurnCompletions({
         id: 'host-account-recovery',
@@ -189,5 +189,6 @@ export function subscribeAccountRecoveryFeed(
   return () => {
     stopTurns?.()
     stopUsage?.()
+    seen.clear()
   }
 }

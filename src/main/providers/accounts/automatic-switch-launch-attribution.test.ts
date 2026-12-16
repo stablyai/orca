@@ -51,6 +51,7 @@ import {
   clearFallbackCooldownAfterSuccess,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../shared/settings/account-fallback-cooldowns'
+import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000

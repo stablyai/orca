@@ -98,8 +98,7 @@ function journal() {
       },
       now++
     )
-  /** The agent took the message as a steer and answered it in `turnId`. */
-  const acceptSteer = (id: string, turnId: string) =>
+  const acceptSteer = (id: string, turnId: string, via: 'start' | 'steer' = 'steer') =>
     applyJournalDomainDispatch(
       db,
       target,
@@ -110,7 +109,7 @@ function journal() {
           fence: 1,
           state: 'accepted',
           providerIdentity: { provider: 'orca', clientMessageId: id },
-          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via: 'steer' }
+          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via }
         }
       },
       now++
@@ -154,6 +153,7 @@ describe('a steer answered in a turn', () => {
     const turnItemId = chat.answeringTurn('m2')!
     expect(turnItemId).toBeDefined()
     expect(chat.scope('m2')).toEqual(before)
+    chat.acceptSteer('m1', 't1', 'start')
     const resetsAt = 1_800_003_600_000
     chat.openTurn('t1', 'm1', 50)
     const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
