@@ -777,7 +777,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 })
 
-it('keeps the active turn and switches the next queued room post without changing Home', async () => {
+it('uses the latest saved target for a queued room post without changing Home or the active turn', async () => {
   const sessionId = 'bot-group-member-reviewer'
   const bot = makeClaudeHomeBot()
   const env = await createBotHarness(bot, (id) => (id === sessionId ? bot.id : undefined))
@@ -790,13 +790,19 @@ it('keeps the active turn and switches the next queued room post without changin
       ...adapter,
       acquire: (input) => {
         if (input.identity.agent === 'codex' && input.options?.model !== 'gpt-5.4') {
-          return Promise.reject(new Error('Cannot start Codex with the previous provider’s model'))
+          return Promise.reject(new Error('Cannot start Codex with a stale model'))
         }
         return adapter.acquire(input)
       }
     }),
     hostDeps: {
       resolveSwitchAccountHome: async () => codexHome,
+      commitDefaultProviderSwitch: async (_, write) => {
+        if (env.bot().launch?.model === 'gpt-5.3-codex') {
+          await env.bots.update(bot.id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
+        }
+        return write()
+      },
       onProviderSwitched: env.wiring.onProviderSwitched,
       resolveDefaultTargetSelection: env.wiring.resolveDefaultTargetSelection
     }
@@ -813,7 +819,7 @@ it('keeps the active turn and switches the next queued room post without changin
       throw new Error('Expected the group post to queue behind the active turn')
     }
     const messageId = post.value.queued.messageId
-    await env.bots.update(bot.id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
+    await env.bots.update(bot.id, { agent: 'codex', launch: { model: 'gpt-5.3-codex' } })
     expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
     await rig.settleAccepted(active, 'turn-1')
     let deliveredId = ''

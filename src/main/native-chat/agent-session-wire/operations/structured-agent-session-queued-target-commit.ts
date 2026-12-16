@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionAgentSwitchFailureCause } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -66,6 +68,18 @@ export function createHostSwitchHandoverHooks(
     publishWorkChanged: (id) => input.clientDelivery.publishGenerationEnded(id),
     now: () => input.deps.now?.() ?? Date.now()
   })
+  const defaultTarget = (record: AgentSessionRecord) =>
+    record.stagedTargetSelection === undefined
+      ? input.deps.resolveDefaultTargetSelection?.(record)
+      : undefined
+  const effectivePick = (
+    record: AgentSessionRecord,
+    pick: StructuredAgentSessionTargetSelection
+  ) => ({
+    provider: pick.agent,
+    options: filterSupportedSwitchOptions(input.deps.agents, pick.agent, pick.options),
+    permissionMode: queuedPickPermissionMode(pick.agent, pick.permissionMode, record.permissionMode)
+  })
   const startLookup = (
     ctx: ProviderSwitchHostContext,
     sessionId: string,
@@ -116,11 +130,7 @@ export function createHostSwitchHandoverHooks(
         return 'ready'
       }
       const explicitTarget = submission.targetSelection
-      const candidate =
-        explicitTarget ??
-        (record.stagedTargetSelection === undefined
-          ? input.deps.resolveDefaultTargetSelection?.(record)
-          : undefined)
+      const candidate = explicitTarget ?? defaultTarget(record)
       if (!candidate || candidate.agent === record.provider) {
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
@@ -158,10 +168,7 @@ export function createHostSwitchHandoverHooks(
           return 'stop'
         }
         if (derived) {
-          target =
-            record.stagedTargetSelection === undefined
-              ? ctx.deps.resolveDefaultTargetSelection?.(record)
-              : undefined
+          target = defaultTarget(record)
         }
         if (!target || target.agent === record.provider) {
           return 'ready'
@@ -219,10 +226,7 @@ export function createHostSwitchHandoverHooks(
         return 'stop'
       }
       if (derived) {
-        const rechecked =
-          latest.stagedTargetSelection === undefined
-            ? ctx.deps.resolveDefaultTargetSelection?.(latest)
-            : undefined
+        const rechecked = defaultTarget(latest)
         if (!rechecked || rechecked.agent === latest.provider) {
           lookups.delete(sessionId)
           return 'ready'
@@ -248,18 +252,24 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
       lookups.delete(sessionId)
+      const pick = effectivePick(latest, target)
+      const defaultStillCurrent = (): boolean => {
+        const current = ctx.deps.store.getRecord(sessionId)
+        if (!current || current.provider !== latest.provider) {
+          return false
+        }
+        const next = defaultTarget(current)
+        return !!next && isDeepStrictEqual(effectivePick(current, next), pick)
+      }
       const switched = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
-        provider: target.agent,
+        ...pick,
         accountHome: existing.accountHome,
-        options: filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options),
-        permissionMode: queuedPickPermissionMode(
-          target.agent,
-          target.permissionMode,
-          latest.permissionMode
-        ),
         clientMessageId: submission.clientMessageId,
-        ...(derived ? { source: 'default-follow' as const } : {})
+        ...(derived ? { source: 'default-follow' as const, defaultStillCurrent } : {})
       })
+      if (switched === 'reselect') {
+        return 'continue'
+      }
       if (!switched) {
         return 'stop'
       }

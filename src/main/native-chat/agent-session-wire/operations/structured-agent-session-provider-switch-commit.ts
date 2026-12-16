@@ -41,10 +41,7 @@ export type ProviderSwitchHooks = {
   resolveDefaultTargetSelection?: (
     record: AgentSessionRecord
   ) => StructuredAgentSessionTargetSelection | undefined
-  commitDefaultProviderSwitch?: (
-    sessionId: string,
-    write: () => Promise<AgentSessionRecord>
-  ) => Promise<AgentSessionRecord | null>
+  commitDefaultProviderSwitch?: <T>(sessionId: string, write: () => Promise<T>) => Promise<T | null>
 }
 
 export type ProviderSwitchHostContext = Pick<
@@ -176,8 +173,9 @@ export async function commitProviderSwitchOnRecord(
     clientMessageId?: string
     typedBy?: AgentJournalMessageItem['typedBy']
     source?: ProviderSwitchSource
+    defaultStillCurrent?: () => boolean
   }
-): Promise<AgentSessionRecord | null> {
+): Promise<AgentSessionRecord | 'reselect' | null> {
   // An earlier switch's divider lands first, so a new switch never replaces one still owed.
   await writeOwedProviderSwitchDivider(session.journal, record)
   const now = context.now()
@@ -229,12 +227,17 @@ export async function commitProviderSwitchOnRecord(
         now
       }
     })
+  // Both the history read and another member's write can outlast a change in settings.
+  const commit = (): Promise<AgentSessionRecord | 'reselect'> =>
+    target.defaultStillCurrent && !target.defaultStillCurrent()
+      ? Promise.resolve('reselect')
+      : write()
   const updated =
     target.source === 'default-follow' && context.deps.commitDefaultProviderSwitch
-      ? await context.deps.commitDefaultProviderSwitch(sessionId, write)
-      : await write()
-  if (!updated) {
-    return null
+      ? await context.deps.commitDefaultProviderSwitch(sessionId, commit)
+      : await commit()
+  if (!updated || updated === 'reselect') {
+    return updated
   }
   const providerChanged = record.provider !== target.provider
   if (providerChanged) {
