@@ -34,6 +34,7 @@ import {
 } from './bot-activity-host'
 import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
+import { workspaceCreatorChats, type WorkspaceBotOwnerOf } from './bot-workspace-creator-chats'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -59,6 +60,8 @@ export type BotChatTreeHost = BotActivityHost & {
   chatDeleted?: (sessionId: string) => boolean
   /** The effective launch seed options for a bot's new chats, including host defaults. */
   launchOptions?: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  /** The `botOwner` this host stamped on a workspace, which names the bot chat that created it. */
+  workspaceBotOwner?: WorkspaceBotOwnerOf
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -247,6 +250,7 @@ export async function readBotChatTreeParts(
     workspacePlaced: everyPlaced,
     extras,
     homeWorkspaceIds: [...handedWorkspaces],
+    workspaceCreatorChats: workspaceCreatorChats(host.workspaceBotOwner, bot, handedWorkspaces),
     page
   })
   const tree = host.pairedServerCards?.(bot.id)
@@ -320,7 +324,8 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot)
+    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot),
+    workspaceBotOwner: (id) => runtime.requireStore().getWorktreeMeta?.(id)?.botOwner
   }
 }
 

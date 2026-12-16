@@ -10,6 +10,7 @@ import {
   resolveBotOwnerForActorWorkspace
 } from './runtime-bot-created-lineage'
 import { RuntimeWorktreeLineageController } from './runtime-worktree-lineage-controller'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   enforceCreateLineageHostBoundary,
   type WorktreeLineageInput,
@@ -24,6 +25,7 @@ type BotLineageDeps = LineageDeps & {
     workspaceKey: string,
     sessionId?: string
   ) => { botId: string; folderWorkspaceId: string } | undefined
+  chatOfSession?: (sessionId: string) => Promise<string | undefined>
 }
 
 /** Lineage + durable `botOwner` stamping from the actor issuing a create. */
@@ -45,7 +47,12 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
       getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create'),
       groupHomeMemberBot: (key, sessionId) =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId)
+        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId),
+      chatOfSession: async (sessionId) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
+        await (runtime as unknown as OrcaRuntimeService).ensureStructuredAgentSessionHost()
+        return createChatOrcaSessionIdResolver()(sessionId)
+      }
     })
   }
 
@@ -61,7 +68,8 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
     const actor = await resolveBotOwnerForActorWorkspace(workspaceId, callerAgentSessionId, {
       getStore: () => this.botDeps.getStore(),
       readStoreInstallationId: () => this.readStoreInstallationId(),
-      groupHomeMemberBot: this.botDeps.groupHomeMemberBot
+      groupHomeMemberBot: this.botDeps.groupHomeMemberBot,
+      chatOfSession: this.botDeps.chatOfSession
     })
     return actor?.botOwner
   }
@@ -75,7 +83,8 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
         getStore: () => this.botDeps.getStore(),
         getSessionWorkspaceKey: (id) => this.botDeps.getSessionWorkspaceKey(id),
         readStoreInstallationId: () => this.readStoreInstallationId(),
-        groupHomeMemberBot: this.botDeps.groupHomeMemberBot
+        groupHomeMemberBot: this.botDeps.groupHomeMemberBot,
+        chatOfSession: this.botDeps.chatOfSession
       },
       resolveParent: (selector) => this.resolveParent(selector),
       showCallerTerminal: (handle) => this.botDeps.showTerminal(handle)

@@ -520,4 +520,37 @@ describe('paired-server durable workspace botOwner forwarding', () => {
       })
     )
   })
+
+  it("stamps the creating bot chat on a server's workspace, and the server keeps it", async () => {
+    const homeNova = makeFolder(HOME_NOVA)
+    const store = stub<RuntimeStore>({
+      getBots: () => [makeTestBot({ id: BOT_NOVA_ID, name: 'Nova', folderWorkspaceId: HOME_NOVA })],
+      getFolderWorkspace: (id: string) => (id === HOME_NOVA ? homeNova : undefined),
+      getFolderWorkspaces: () => [homeNova]
+    })
+    const controller = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async () => ({ kind: 'folder', folder: homeNova, hostId: 'local' }),
+      showTerminal: async () => ({ worktreeId: `folder:${HOME_NOVA}` }),
+      getSessionWorkspaceKey: async () => `folder:${HOME_NOVA}`,
+      // A /clear successor's chat is its lineage root.
+      chatOfSession: async (sessionId) => (sessionId === 'sess-side-2' ? 'sess-side' : sessionId)
+    })
+    vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
+    const resolved = await controller.resolveCallerParentForAnotherStore(
+      { callerAgentSessionId: 'sess-side-2' },
+      INST_ALPHA
+    )
+    const stamp = { installationId: INST_ALPHA, botId: BOT_NOVA_ID, how: 'created' as const }
+    expect(resolved).toMatchObject({ botOwner: { ...stamp, chatId: 'sess-side' } })
+
+    const create = WorktreeCreate.parse({
+      repo: 'repo-demo',
+      botOwner: { ...stamp, chatId: 'sess-side' }
+    })
+    expect(
+      buildManagedWorktreeCreateArgs(create, {}, { pairedDeviceId: 'dev-peer' }).botOwner
+    ).toEqual({ ...stamp, chatId: 'sess-side' })
+  })
 })

@@ -22,7 +22,7 @@ import {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd, useBotChatPress } from './BotChatRowControls'
-import type { BotChatTree } from './use-bot-chat-tree'
+import { useBotWorkspaceChats, type BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -77,7 +77,8 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { chats, workspaceChats } = tree
+  const { chats } = tree
+  const workspaceChats = useBotWorkspaceChats(tree, allWorkspaces)
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
   const listed = useMemo(() => botSidebarListedChats(chats), [chats])

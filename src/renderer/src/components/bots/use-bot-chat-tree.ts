@@ -20,6 +20,8 @@ import { onBotDocumentVisibilityChange } from './bot-visibility-listener'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { withViewerChatTabs } from '../../../../shared/bots/bot-sidebar-chat-groups'
+import { withWorkspaceCreatorChats } from '../../../../shared/bots/bot-workspace-chats'
+import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** Work changes come in bursts, so reads start at most this often. */
@@ -308,4 +310,16 @@ export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
     [tree.chats, tree.workspaceChats]
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
+}
+
+/** The tree's `workspaceChats`, plus each workspace its host has no record of (a paired server's)
+ *  under the chat its own `botOwner` names. */
+export function useBotWorkspaceChats(
+  tree: Pick<BotChatTree, 'chats' | 'workspaceChats'>,
+  workspaces: readonly Worktree[]
+): Readonly<Record<string, string>> {
+  return useMemo(
+    () => withWorkspaceCreatorChats(tree.chats, tree.workspaceChats, workspaces),
+    [tree.chats, tree.workspaceChats, workspaces]
+  )
 }

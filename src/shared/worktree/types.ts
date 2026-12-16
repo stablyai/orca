@@ -205,6 +205,9 @@ export type WorkspaceBotOwner = {
   how: 'created' | 'handed-over'
   /** Set when explicitly created without a parent (`--no-parent` / `new-top-level`); lists under its project. */
   placement?: 'top-level'
+  /** The bot's chat (its root session id on the bot's host) whose turn created it; its sidebar line
+   *  sits under that chat while no Dispatch places it. */
+  chatId?: string
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
 }

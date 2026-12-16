@@ -19,7 +19,7 @@ import {
   type BotChatHostTree
 } from './bot-chat-tree-homes'
 import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
-import { botWorkspaceChats } from './bot-workspace-chats'
+import { botWorkspaceChats, botWorkspaceCreatorChat } from './bot-workspace-chats'
 
 /** A chat's own facts, before its workers are placed. */
 export type BotChatFacts = Omit<
@@ -287,6 +287,8 @@ export function buildBotChatTree(input: {
   extras?: readonly BotChatTreeExtra[]
   /** Workspaces under the bot that no Dispatch places, such as ones moved in by hand. */
   homeWorkspaceIds?: readonly string[]
+  /** The bot chat that created each of those workspaces, from its `botOwner.chatId`. */
+  workspaceCreatorChats?: ReadonlyMap<string, string>
   page?: BotChatTreePage
 }): BotChatHostTree {
   const home = ownerHomeRowId(input.chats)
@@ -330,7 +332,25 @@ export function buildBotChatTree(input: {
       input.workspacePlaced ?? input.placed,
       extras,
       home,
-      input.homeWorkspaceIds
+      input.homeWorkspaceIds,
+      creatorChatsOfTree(input.workspaceCreatorChats, input.chats)
     )
   }
+}
+
+/** The creator chats that are among the tree's chats; the rest (a deleted chat's) sit under Home. */
+function creatorChatsOfTree(
+  creatorChats: ReadonlyMap<string, string> | undefined,
+  chats: readonly BotChatHostFacts[]
+): ReadonlyMap<string, string> {
+  if (!creatorChats || creatorChats.size === 0) {
+    return new Map()
+  }
+  const chatIds = new Set(chats.map((chat) => chat.chatId))
+  return new Map(
+    [...creatorChats].flatMap(([worktreeId, chatId]) => {
+      const valid = botWorkspaceCreatorChat(chatId, chatIds)
+      return valid ? [[worktreeId, valid] as const] : []
+    })
+  )
 }

@@ -20,6 +20,7 @@ import '../runtime/orchestration/db/contract-constants'
 import '../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../runtime/orchestration/db/dispatch-row-writer'
 import '../runtime/orchestration/db/attempt-outcome-projection'
+import type { WorkspaceBotOwner } from '../../shared/worktree/types'
 import { makeTestBot } from './bot.test-fixture'
 import { searchBotChats } from './bot-chat-search-host'
 import { readBotChatTree, readBotChatTreeParts, type BotChatTreeHost } from './bot-chat-tree-host'
@@ -303,4 +304,59 @@ it('matches deduplicated home worker chats by chat title, preview, and transcrip
   // A worker chat that stays shown in the tree matches once as a chat row, not twice as a worker row.
   const shownWorkerHit = await searchWith('Parent worker chat', [parentWorker])
   expect(shownWorkerHit.matches).toEqual([{ chatId: parentWorker, workerKeys: null }])
+})
+
+it('places a workspace a side chat created without a Dispatch under that chat, not Home', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-tree-creator-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  const bot = makeTestBot()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: CHAT }))
+  const sideChat = agentSessionConversationView({
+    ...base,
+    conversationName: 'Investigate a bug',
+    location: { ...base.location, workspaceId: home }
+  })
+  // A Dispatch the same chat started in a workspace a stamp names otherwise: the Dispatch decides.
+  chatWorker(orchestration, KEPT, 'repo::/dispatched')
+  const created = { installationId: 'install-home', botId: bot.id, how: 'created' as const }
+  const owners: Record<string, WorkspaceBotOwner> = {
+    'repo::/from-side-chat': { ...created, chatId: CHAT },
+    'repo::/legacy': created,
+    'repo::/deleted-chat': { ...created, chatId: testOrcaSessionId('gone-chat') },
+    'repo::/other-bot': { ...created, botId: 'bot-other', chatId: CHAT },
+    'repo::/dispatched': { ...created, chatId: testOrcaSessionId('gone-chat') }
+  }
+  const host: BotChatTreeHost = {
+    bots: () => [bot],
+    externalConversations: () => [],
+    chatTabs: async () => [],
+    statusRows: () => [],
+    automations: () => [],
+    automationRuns: () => new Map(),
+    recordedWorkers: async () => [],
+    handedWorktreeIds: async () => new Set(Object.keys(owners)),
+    workspaceBotOwner: (worktreeId) => owners[worktreeId],
+    sessionRecords: async () => ({
+      getRecord: (id) => (id === CHAT ? sideChat : null),
+      listRecords: () => [sideChat]
+    }),
+    db: () => orchestration,
+    dispatchWorkers: async () => [],
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
+  }
+
+  for (const read of [1, 2]) {
+    const tree = await readBotChatTree(host, { botId: bot.id })
+    const homeId = tree.chats.find((chat) => chat.origin === 'home')!.chatId
+    expect(homeId, `read ${read}`).not.toBe(CHAT)
+    expect(tree.workspaceChats, `read ${read}`).toEqual({
+      'repo::/from-side-chat': CHAT,
+      'repo::/legacy': homeId,
+      'repo::/deleted-chat': homeId,
+      'repo::/other-bot': homeId,
+      'repo::/dispatched': CHAT
+    })
+  }
 })

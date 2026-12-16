@@ -56,7 +56,11 @@ export async function resolveCreateParentFields(
       cwd: args.cwd,
       environment: explicitParent.parentEnvironment
     })
-    return { crossStoreParent, noParent }
+    // As an inferred parent does: the server stamps the bot (and chat) that created it.
+    const botOwner = client.isRemote
+      ? await resolveRemoteActorBotOwner(client, remoteCallerContext(args.callerTerminalHandle))
+      : undefined
+    return { crossStoreParent, noParent, ...(botOwner ? { botOwner } : {}) }
   }
   const targetParent = {
     parentWorktree: explicitParent.parentWorktree,
@@ -68,14 +72,12 @@ export async function resolveCreateParentFields(
     noParent
   }
   if (client.isRemote) {
-    const callerAgentSessionId = readInjectedAgentSessionId()
     const inferParent =
       !explicitParent.parentWorktree && !explicitParent.parentWorkspace && !noParent
-    const caller = {
-      envParentWorkspace: inferParent ? inferredParent : getEnvParentWorkspace(),
-      callerTerminalHandle: args.callerTerminalHandle,
-      ...(callerAgentSessionId ? { callerAgentSessionId } : {})
-    }
+    const caller = remoteCallerContext(
+      args.callerTerminalHandle,
+      inferParent ? inferredParent : getEnvParentWorkspace()
+    )
     return {
       ...targetParent,
       ...(inferParent
@@ -92,6 +94,18 @@ export async function resolveCreateParentFields(
     // Older hosts ignore the observation and keep this first-row cwd parent.
     ...(cwdContext.parentAmbiguous ? { cwdParentAmbiguous: cwdContext.parentAmbiguous } : {}),
     callerTerminalHandle: args.callerTerminalHandle
+  }
+}
+
+function remoteCallerContext(
+  callerTerminalHandle: string | undefined,
+  envParentWorkspace = getEnvParentWorkspace()
+): RemoteCallerContext {
+  const callerAgentSessionId = readInjectedAgentSessionId()
+  return {
+    envParentWorkspace,
+    callerTerminalHandle,
+    ...(callerAgentSessionId ? { callerAgentSessionId } : {})
   }
 }
 
@@ -183,8 +197,17 @@ async function resolveRemoteNoParentBotOwner(
   client: RuntimeClient,
   ctx: RemoteCallerContext
 ): Promise<Record<string, unknown>> {
+  const botOwner = await resolveRemoteActorBotOwner(client, ctx)
+  return botOwner ? { botOwner: { ...botOwner, placement: 'top-level' as const } } : {}
+}
+
+/** The bot acting through this terminal or chat, as this machine's Orca names it, for a server's create. */
+async function resolveRemoteActorBotOwner(
+  client: RuntimeClient,
+  ctx: RemoteCallerContext
+): Promise<WorkspaceBotOwner | undefined> {
   if (!ctx.envParentWorkspace && !ctx.callerTerminalHandle && !ctx.callerAgentSessionId) {
-    return {}
+    return undefined
   }
   const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
   const local = new RuntimeClient(client.userDataPath, ms, null, null)
@@ -198,9 +221,7 @@ async function resolveRemoteNoParentBotOwner(
       (res) => res.result,
       () => null
     )
-  return r && !('reason' in r) && r.botOwner
-    ? { botOwner: { ...r.botOwner, placement: 'top-level' as const } }
-    : {}
+  return r && !('reason' in r) ? r.botOwner : undefined
 }
 
 /** `worktree set`'s parent; one in another environment is sent as a verified cross-store ref. */

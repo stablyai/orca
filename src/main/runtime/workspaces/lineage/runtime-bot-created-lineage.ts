@@ -26,6 +26,8 @@ export type BotActorLookupDeps = {
     workspaceKey: string,
     sessionId?: string
   ) => { botId: string; folderWorkspaceId: string } | undefined
+  /** The bot chat an agent session on this host belongs to: the root of its /clear lineage. */
+  chatOfSession?: (sessionId: string) => Promise<string | undefined>
 }
 
 const BOT_CONTEXT = { source: 'orchestration-context', confidence: 'explicit' } as const
@@ -84,10 +86,17 @@ export async function resolveBotOwnerForActorWorkspace(
     const botId = directBot?.id ?? member?.botId
     if (botId) {
       const installationId = await deps.readStoreInstallationId().catch(() => undefined)
+      // A chat in the bot's own home started it: its line sits under that chat, as a Dispatch's would.
+      const chatId =
+        directBot && callerAgentSessionId
+          ? await deps.chatOfSession?.(callerAgentSessionId).catch(() => undefined)
+          : undefined
       return {
         homeFolderKey: member ? folderWorkspaceKey(member.folderWorkspaceId) : folderKey,
         ...(member ? { replaces: folderKey } : {}),
-        ...(installationId ? { botOwner: { installationId, botId, how: 'created' } } : {})
+        ...(installationId
+          ? { botOwner: { installationId, botId, how: 'created', ...(chatId ? { chatId } : {}) } }
+          : {})
       }
     }
   }

@@ -4,6 +4,17 @@ import { RuntimeClient } from '../runtime/client'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { WorktreeResolveCallerParent } from '../../shared/rpc-contract/workspaces/worktree-query-params'
 import { WorktreeCreate } from '../../shared/rpc-contract/workspaces/worktree-create-params'
+import type * as ParentEnvironment from './worktree-parent-environment'
+
+const BOT_HOME_PARENT = {
+  installationId: 'inst-alpha',
+  workspaceKey: 'folder:home-nova',
+  instanceId: 'home-nova'
+}
+vi.mock('./worktree-parent-environment', async (original) => ({
+  ...(await original<typeof ParentEnvironment>()),
+  resolveCrossEnvironmentParent: async () => BOT_HOME_PARENT
+}))
 
 function stub<T>(value: unknown): T {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the fields read by resolveCreateParentFields.
@@ -80,5 +91,38 @@ describe('paired CLI worktree create --no-parent owner forwarding', () => {
       parentWorktree: undefined,
       noParent: true
     })
+  })
+
+  it("forwards the creating chat's botOwner when a bot chat names its home as the parent of a server's workspace", async () => {
+    process.env[ORCA_AGENT_SESSION_ID_ENV] = 'sess-bug-chat'
+    const stamp = {
+      installationId: 'inst-alpha',
+      botId: 'agent-nova',
+      how: 'created' as const,
+      chatId: 'sess-bug-chat'
+    }
+    vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method, params) => {
+      expect(method).toBe('worktree.resolveCallerParent')
+      expect(WorktreeResolveCallerParent.parse(params).callerAgentSessionId).toBe('sess-bug-chat')
+      return stub({ result: { botOwner: stamp } })
+    })
+    const remoteClient = stub<RuntimeClient>({ isRemote: true, userDataPath: '/tmp/orca-cli' })
+
+    const parentFields = await resolveCreateParentFields(remoteClient, {
+      explicitParent: {
+        parentWorktree: 'folder:home-nova',
+        parentEnvironment: { route: 'local', name: 'local' }
+      },
+      inferredParent: undefined,
+      cwd: '/tmp',
+      flags: new Map(),
+      cwdContext: {},
+      callerTerminalHandle: undefined,
+      noParent: false
+    })
+
+    const parsedCreate = WorktreeCreate.parse({ repo: 'repo-demo', ...parentFields })
+    expect(parsedCreate.crossStoreParent).toEqual(BOT_HOME_PARENT)
+    expect(parsedCreate.botOwner).toEqual(stamp)
   })
 })
