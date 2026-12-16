@@ -31,14 +31,19 @@ function resizePair(
   const newPxA = Math.max(MIN_COLUMN_WIDTH, Math.min(totalPx - MIN_COLUMN_WIDTH, pxA + delta))
   if (pxBeforeFr) {
     // The grid shares remaining space among the flexible tracks. Keep their weights intact.
-    onResize(fieldId, newPxA, nextFieldId, widthB)
+    onResize(fieldId, Math.round(newPxA), nextFieldId, widthB)
     return
   }
-  const total = widthA + widthB
-  // Clamp in stored units too, before rounding either side independently can inflate the pair.
-  const proposed = newPxA === pxA ? widthA : Math.round((total * newPxA) / totalPx)
-  const newA = Math.max(MIN_COLUMN_WIDTH, Math.min(total - MIN_COLUMN_WIDTH, proposed))
-  onResize(fieldId, newA, nextFieldId, total - newA)
+  if (newPxA === pxA) {
+    onResize(fieldId, widthA, nextFieldId, widthB)
+    return
+  }
+  // CSS clamps pixels, not fr weights. The unclamped track gives the scale for both tracks.
+  const pxPerUnit =
+    pxA === MIN_COLUMN_WIDTH || pxB === MIN_COLUMN_WIDTH
+      ? Math.min(pxA / widthA, pxB / widthB)
+      : totalPx / (widthA + widthB)
+  onResize(fieldId, newPxA / pxPerUnit, nextFieldId, (totalPx - newPxA) / pxPerUnit)
 }
 
 export default function ColumnResizeHandle(props: Props): React.JSX.Element {

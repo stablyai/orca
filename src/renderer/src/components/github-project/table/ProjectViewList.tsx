@@ -39,8 +39,8 @@ function buildProjectGridTemplate(
   // Frozen columns need deterministic pixel widths for the second column’s sticky offset.
   const cols = fields.map((field, index) =>
     index < 2
-      ? `${resolveWidth(field, widths)}px`
-      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, widths)}fr)`
+      ? `${resolveWidth(field, index, widths)}px`
+      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, index, widths)}fr)`
   )
   cols.push(`${ACTION_COLUMN_WIDTH}px`)
   return cols.join(' ')
@@ -106,8 +106,8 @@ export default function ProjectViewList({
         const currentWidths = prev[scopeKey] ?? persistedWidths
         const updated = {
           ...currentWidths,
-          [fieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(width)),
-          [nextFieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(nextWidth))
+          [fieldId]: width,
+          [nextFieldId]: nextWidth
         }
         saveColumnWidths(scopeKey, updated)
         return { ...prev, [scopeKey]: updated }
@@ -336,8 +336,8 @@ function ProjectHeaderRow({
                 fieldName={f.name}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, widths)}
-                nextWidth={resolveWidth(next, widths)}
+                currentWidth={resolveWidth(f, idx, widths)}
+                nextWidth={resolveWidth(next, idx + 1, widths)}
                 onResize={onResizeColumn}
               />
             ) : null}

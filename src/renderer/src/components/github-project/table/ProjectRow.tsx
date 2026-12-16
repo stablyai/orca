@@ -110,8 +110,8 @@ export default function ProjectRow({
                 pxBeforeFr={idx === 1}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, widths)}
-                nextWidth={resolveWidth(next, widths)}
+                currentWidth={resolveWidth(f, idx, widths)}
+                nextWidth={resolveWidth(next, idx + 1, widths)}
                 onResize={onResizeColumn}
               />
             ) : null}

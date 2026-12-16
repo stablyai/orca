@@ -52,11 +52,13 @@ export function defaultWidthFor(field: GitHubProjectField): number {
 
 export function resolveWidth(
   field: GitHubProjectField,
+  columnIndex: number,
   widths: Readonly<Record<string, number>>
 ): number {
   const stored = widths[field.id]
-  if (typeof stored === 'number' && stored >= MIN_COLUMN_WIDTH) {
-    return stored
+  if (Number.isFinite(stored) && stored > 0) {
+    // Hiding a column can promote a flexible track to one of the two frozen pixel tracks.
+    return columnIndex < 2 ? Math.max(MIN_COLUMN_WIDTH, Math.round(stored)) : stored
   }
   return defaultWidthFor(field)
 }
