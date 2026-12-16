@@ -798,6 +798,10 @@
       "needsYou_other": "{{count}} need you"
     },
     "native-chat": {
+      "botContext": {
+        "memory": "Memory edited outside this chat",
+        "soul": "Updated soul applied"
+      },
       "botRequest": {
         "asked": "Asked",
         "handedTo": "Handed to"
@@ -815,6 +819,10 @@
         "summaryNotesChanged_other": "{{count}} notes changed",
         "summaryRemoved_one": "{{count}} removed",
         "summaryRemoved_other": "{{count}} removed"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes"
       },
       "turnDiff": {
         "changed_one": "Changed {{count}} file",

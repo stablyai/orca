@@ -78,7 +78,7 @@ export function AppearanceInterfaceSection({
       title: t('settings.appearance.editorTheme.light', 'Light editor theme'),
       description: t(
         'settings.appearance.editorTheme.lightDescription',
-        'Code editor, diff and notebook colors while the app is light.'
+        'Editor, diff and notebook colors in light mode.'
       )
     },
     {
@@ -86,7 +86,7 @@ export function AppearanceInterfaceSection({
       title: t('settings.appearance.editorTheme.dark', 'Dark editor theme'),
       description: t(
         'settings.appearance.editorTheme.darkDescription',
-        'Code editor, diff and notebook colors while the app is dark.'
+        'Editor, diff and notebook colors in dark mode.'
       )
     }
   ]
@@ -267,13 +267,13 @@ export function AppearanceInterfaceSection({
       ) : null}
 
       <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
+        title={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
         description={typographyEntry?.description}
         keywords={typographyEntry?.keywords}
         forceVisible={forceVisiblePrimary}
       >
         <SettingsRow
-          label={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
+          label={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
           control={
             <AppFontFamilyControl
               value={settings.appFontFamily}
@@ -288,12 +288,15 @@ export function AppearanceInterfaceSection({
       {showAdvanced ? (
         <SettingsGroupDisclosure>
           <SearchableSetting
-            title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'Titlebar app name')}
+            title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'App name in title bar')}
             description={titlebarEntry?.description}
             keywords={titlebarEntry?.keywords}
           >
             <SettingsSwitchRow
-              label={t('auto.components.settings.AppearancePane.8063dd3b6b', 'Titlebar app name')}
+              label={t(
+                'auto.components.settings.AppearancePane.8063dd3b6b',
+                'App name in title bar'
+              )}
               checked={settings.showTitlebarAppName}
               onChange={() =>
                 updateSettings({ showTitlebarAppName: !settings.showTitlebarAppName })
@@ -324,7 +327,7 @@ export function AppearanceInterfaceSection({
                 // Explain the non-obvious platform restriction and keep-running consequence.
                 description={t(
                   'auto.components.settings.AppearancePane.b707773a0d',
-                  'When enabled, closing the window keeps Orca running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.'
+                  'Close the window to keep Orca running in the tray. On Linux without a detected tray, Orca minimizes.'
                 )}
                 checked={settings.minimizeToTrayOnClose === true}
                 onChange={() =>
@@ -345,7 +348,7 @@ export function AppearanceInterfaceSection({
                 // Hiding the status item preserves Dock activation and close-keeps-running behavior.
                 description={t(
                   'settings.appearance.menuBarIcon.description',
-                  'Keep an Orca shortcut and activity indicator in the macOS menu bar.'
+                  'Access Orca and check activity from the macOS menu bar.'
                 )}
                 checked={settings.showMenuBarIcon !== false}
                 onChange={() =>
