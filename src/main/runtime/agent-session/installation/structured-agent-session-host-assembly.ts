@@ -189,8 +189,12 @@ export async function installOnJournal(
     })
   }
   const turnContextHost = host
-  subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
-    writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body)
+  subscribeTurnContextFeeds(
+    turnContextHost,
+    deps.turnContext,
+    (sessionId, clientMessageId, body) =>
+      writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body),
+    { store, logger: deps.logger }
   )
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>

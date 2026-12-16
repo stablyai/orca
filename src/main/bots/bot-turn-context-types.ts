@@ -1,3 +1,4 @@
+import type { BotHomeDigests } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   StructuredAgentSessionTurnContext,
   TurnEndedRows
@@ -12,7 +13,7 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     sessionId: string,
     botId: string,
     folder: string,
-    files: BotHomeFiles,
+    files: BotHomeFiles & { lastGiven?: BotHomeDigests },
     delivered: boolean,
     rules: BotLaunchedRules,
     resumed: boolean

@@ -18,6 +18,8 @@ import type { AgentSessionRecord } from '../agent-session-record'
 // row, so a delivered kill is stored as the absent pid their restart probe would itself record.
 const KILL_DELIVERY_MARKER = 'kill'
 
+const DIGEST = /^[a-f0-9]{64}$/
+
 type PersistedDeathEvidence = AgentSessionDeathEvidence & { delivery?: unknown }
 
 function encodeDeathEvidence(
@@ -56,6 +58,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     reopenedAt,
     lastTurn,
     instructionsKey,
+    botHomeDigests,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
@@ -67,6 +70,12 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     typeof instructionsKey === 'string' &&
     instructionsKey.length > 0 &&
     instructionsKey.length <= 128
+  const validHome =
+    botHomeDigests &&
+    typeof botHomeDigests.soul === 'string' &&
+    DIGEST.test(botHomeDigests.soul) &&
+    typeof botHomeDigests.memory === 'string' &&
+    DIGEST.test(botHomeDigests.memory)
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {
     record: {
@@ -74,6 +83,9 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
+      ...(validHome
+        ? { botHomeDigests: { soul: botHomeDigests.soul, memory: botHomeDigests.memory } }
+        : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
@@ -84,6 +96,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
       (instructionsKey !== undefined && !validKey) ||
+      (botHomeDigests !== undefined && !validHome) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }
 }

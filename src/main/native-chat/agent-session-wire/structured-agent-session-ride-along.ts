@@ -13,7 +13,10 @@ import {
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
-import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
+import {
+  agentSessionInstructionsContext,
+  sameBotHomeDigests
+} from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AutomationResultNote } from '../../../shared/bots/bot-automation-result-note'
 import {
@@ -173,10 +176,15 @@ export function structuredAgentSessionRideAlong(
         return
       }
       const key = plan.instructionsKey
+      const home =
+        plan.botHomeDigests &&
+        !sameBotHomeDigests(plan.botHomeDigests, ctx.record?.()?.botHomeDigests)
+          ? plan.botHomeDigests
+          : undefined
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
-        key !== undefined && context !== null && writeReceipt
-          ? await writeReceipt(key, context)
+        (key !== undefined || home) && context !== null && writeReceipt
+          ? await writeReceipt(key, context, home)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {

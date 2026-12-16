@@ -21,7 +21,12 @@ function rulesDelivered(record: BotSessionLaunch): boolean {
 
 type BotSessionLaunch = Pick<
   AgentSessionRecord,
-  'sessionId' | 'provider' | 'instructionsKey' | 'forkedFrom' | 'providerSwitchedAtFence'
+  | 'sessionId'
+  | 'provider'
+  | 'instructionsKey'
+  | 'botHomeDigests'
+  | 'forkedFrom'
+  | 'providerSwitchedAtFence'
 > & {
   location: Pick<AgentSessionRecord['location'], 'workspaceId'>
   /** Empty until the provider has a conversation to resume. */
@@ -58,7 +63,7 @@ export async function botSessionInstructions(
         record.sessionId,
         bot.id,
         launchDirectory,
-        files,
+        { ...files, lastGiven: record.botHomeDigests },
         startsFresh(record),
         {
           block: botRulesBlock(agent),

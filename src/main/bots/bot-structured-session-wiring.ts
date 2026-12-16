@@ -309,7 +309,7 @@ export function botStructuredSessionWiring(
       turnEnded: (sessionId, turnId, readItems, writeNote, ended) => {
         deps.work.turnEnded(sessionId)
         deps.requestTurnEnded?.(sessionId, turnId, ended)
-        turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
+        return turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
       },
       turnReplied: (sessionId, turnId, readItems) => {
         turnContext.turnReplied?.(sessionId, turnId, readItems)

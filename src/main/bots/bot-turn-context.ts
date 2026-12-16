@@ -137,7 +137,14 @@ export function createBotTurnContext(
     // skills replacement must not wait for a person's words.
     launchedInstructions: (sessionId) => {
       const entry = given.get(sessionId)
-      return entry ? botLaunchedInstructions(entry.orcaRules) : null
+      if (!entry) {
+        return null
+      }
+      const { soul, memory } = entry
+      return {
+        ...botLaunchedInstructions(entry.orcaRules),
+        ...(soul && memory ? { botHomeDigests: { soul, memory } } : {})
+      }
     },
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
@@ -168,7 +175,12 @@ export function createBotTurnContext(
       const plan =
         text.length === 0
           ? null
-          : { text: text.join('\n\n'), ...(home.note ? { note: home.note } : {}), given: taken }
+          : {
+              text: text.join('\n\n'),
+              botHomeDigests: home.botHomeDigests,
+              ...(home.note ? { note: home.note } : {}),
+              given: taken
+            }
       return withOrcaRules(sessionId, entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
@@ -203,6 +215,7 @@ export function createBotTurnContext(
       }
       return withOrcaRules(sessionId, entry, held, {
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
+        botHomeDigests: home.botHomeDigests,
         ...(home.note ? { note: home.note } : {}),
         given: withNoteGiven(unanswered, () =>
           update(sessionId, {
@@ -223,11 +236,21 @@ export function createBotTurnContext(
       }
     },
     turnEnded: (sessionId, turnId, readItems, writeNote) => {
-      const memory = { fs, chats, record, given, update, readTopics }
-      const done = endBotTurnMemory(memory, sessionId, turnId, readItems, writeNote)
-      if (done) {
-        turnEnd.track(sessionId, done)
+      const endMemory = { fs, chats, record, given, update, readTopics }
+      const before = given.get(sessionId)
+      const done = endBotTurnMemory(endMemory, sessionId, turnId, readItems, writeNote)
+      if (!done) {
+        return
       }
+      turnEnd.track(sessionId, done)
+      return done.then(() => {
+        const after = given.get(sessionId)
+        if (!after?.soul || !after.memory || after.receiptAtStart) {
+          return null
+        }
+        const { soul, memory } = after
+        return soul !== before?.soul || memory !== before?.memory ? { soul, memory } : null
+      })
     }
   }
 }

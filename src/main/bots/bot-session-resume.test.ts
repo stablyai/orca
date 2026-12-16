@@ -1,6 +1,19 @@
 import { basename, dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { BotHomeDigests } from '../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  decodePersistedAgentSessionRecord,
+  encodeAgentSessionRecord
+} from '../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  agentSessionInstructionsContext,
+  recordAgentSessionInstructionsKey
+} from '../runtime/agent-session/records/agent-session-instructions-receipt'
 import { botContextNoteOf } from '../../shared/bots/bot-context-note'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from './bot-session-instructions'
@@ -51,7 +64,7 @@ function bot(
     reads.recentChats,
     reads.unanswered
   )
-  const launch = async (chain: unknown[]) => {
+  const launch = async (chain: unknown[], botHomeDigests?: BotHomeDigests) => {
     await botSessionInstructions(
       context,
       [{ id: 'b1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
@@ -60,6 +73,7 @@ function bot(
         provider: 'claude',
         location: { workspaceId: folderWorkspaceKey('home') },
         providerHandleChain: chain,
+        botHomeDigests,
         instructionsEachStart: false
       },
       FOLDER,
@@ -72,7 +86,7 @@ function bot(
   const chat = {
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
     started: () => launch([]),
-    resumed: () => launch([{ nativeId: 'c1' }]),
+    resumed: (botHomeDigests?: BotHomeDigests) => launch([{ nativeId: 'c1' }], botHomeDigests),
     /** `taken: false`: the agent died before it took the turn. `held`: the record's rules receipt,
      *  which a rewind drops. */
     send: async (taken = true, turnKind = kind, held?: string | null) => {
@@ -118,12 +132,30 @@ it.each(['person', 'mail'] as const)(
     await chat.resumed()
     expect(await chat.turn()).toEqual({ soulSent: true, named: ['memory'] })
 
-    // An Orca restart forgets what the chat had.
+    // Older sessions with no receipt resend the files without claiming either changed.
     const restarted = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind)
     await restarted.resumed()
-    expect(await restarted.turn()).toEqual({ soulSent: true, named: ['soul', 'memory'] })
+    expect(await restarted.turn()).toEqual({ soulSent: true, named: [] })
   }
 )
+
+it('after a restart, only a file changed since the last taken turn is named', async () => {
+  const chat = bot('Be brief.', 'one')
+  await chat.started()
+  chat.write('SOUL.md', 'Be kind.')
+  const plan = await chat.send()
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 's1' }))
+  const taken = recordAgentSessionInstructionsKey(record, {
+    sessionId: record.sessionId,
+    fence: record.lease.runtimeFence,
+    context: agentSessionInstructionsContext(record),
+    botHomeDigests: plan?.botHomeDigests
+  })
+  const saved = decodePersistedAgentSessionRecord(encodeAgentSessionRecord(taken)).record
+  const restarted = bot('Be kind.', 'two')
+  await restarted.resumed(saved.botHomeDigests)
+  expect(await restarted.turn()).toEqual({ soulSent: true, named: ['memory'] })
+})
 
 it.each(['person', 'mail'] as const)(
   'a topic edited while the agent was stopped is named on the first %s turn after the resume',

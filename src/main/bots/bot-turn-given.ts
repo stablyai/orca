@@ -1,4 +1,5 @@
-// What a bot chat's agent was given, as far as Orca knows: per session, in memory.
+// What a bot chat's agent was given, as far as Orca knows.
+import type { BotHomeDigests } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
@@ -51,7 +52,7 @@ export type BotTurnGiven = BotTurnSkills & {
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
-  files: BotHomeFiles
+  files: BotHomeFiles & { lastGiven?: BotHomeDigests }
   delivered: boolean
   memoryRecord: number
   skillProjects: string | null
@@ -63,15 +64,18 @@ export function launchedBotTurnGiven(launch: {
   resumed: boolean
 }): BotTurnGiven {
   const { files, delivered, prior } = launch
+  const soul = fingerprint(files.soul)
+  const memory = fingerprint(files.memory)
   return {
     botId: launch.botId,
     folder: launch.folder,
-    soul: delivered ? fingerprint(files.soul) : null,
-    memory: delivered ? fingerprint(files.memory) : null,
+    soul: delivered ? soul : null,
+    memory: delivered ? memory : null,
     memoryText: delivered ? botMemoryKnown(null, files.memory) : null,
+    // Chats from before receipts can only prove edits since this launch.
     lastHad: {
-      soul: prior?.soul ?? prior?.lastHad.soul ?? null,
-      memory: prior?.memory ?? prior?.lastHad.memory ?? null
+      soul: prior?.soul ?? prior?.lastHad.soul ?? files.lastGiven?.soul ?? soul,
+      memory: prior?.memory ?? prior?.lastHad.memory ?? files.lastGiven?.memory ?? memory
     },
     topics: launch.resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
@@ -133,6 +137,7 @@ export function botTurnHomeUpdate(
   ]
   return {
     updates: [soulNow, memoryNow, topicsNow],
+    botHomeDigests: { soul, memory },
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
     given: () => ({
       soul,

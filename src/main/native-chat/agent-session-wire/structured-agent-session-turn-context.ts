@@ -1,5 +1,7 @@
 // What the host adds ahead of a person's words in a turn, beside the conversation's own ride-along.
 
+import type { BotHomeDigests } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentJournalTurnOpenerRows } from '../../../shared/agent-session/journal/agent-session-journal-turn-opener'
 import type {
   AgentJournalMessageItem,
@@ -17,6 +19,7 @@ export type StructuredAgentSessionTurnContextPlan = {
   /** The host-owned instructions key this turn vouches for (it carries their update, or the launch
    *  gave them); recorded on the session once the agent took the turn. */
   instructionsKey?: string
+  botHomeDigests?: BotHomeDigests
   /** The agent took the turn: what was sent is now what it has. `instructionsRecorded` says whether
    *  `instructionsKey`'s receipt was written; when not, the next turn sends them again. */
   given: (receipt: { instructionsRecorded: boolean }) => void
@@ -44,13 +47,13 @@ export type StructuredAgentSessionTurnContext = {
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
-  launchedInstructions?: (sessionId: string) => { key: string; rebuilt: boolean } | null
+  launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
-  /** A turn in this conversation ended, whoever started it; `readItems` reads its journal. */
+  /** Resolves with any home file fingerprints changed by this turn itself. */
   turnEnded?: (
     sessionId: string,
     /** The ended request's turn id, as its completion names it (a turn row's `turnId`). */
@@ -62,7 +65,7 @@ export type StructuredAgentSessionTurnContext = {
     writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>,
     /** How the turn ended, as its completion says. */
     ended?: TurnEndedVerdict
-  ) => void
+  ) => void | Promise<BotHomeDigests | null>
   /** A turn's reply is final: told once when the turn ends, before work it started finishes.
    *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
    *  `readItems` reads its journal as `turnEnded`'s does. */

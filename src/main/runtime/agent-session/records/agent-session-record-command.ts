@@ -32,6 +32,7 @@ import { releaseAgentSessionOwnerAfterSurfaceClose } from '../ownership/agent-se
 import {
   recordAgentSessionInstructionsKey,
   withOpenedAgentSessionInstructionsKey,
+  type AgentSessionLaunchedInstructions,
   type AgentSessionInstructionsReceipt
 } from './agent-session-instructions-receipt'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
@@ -94,7 +95,7 @@ export type AgentSessionRecordCommand =
       kind: 'provider-handle'
       args: WithoutRecord<typeof recordAgentSessionProviderHandle>
       /** The launch's instructions, recorded when the open confirms the agent was given them. */
-      launched?: { key: string; rebuilt: boolean } | null
+      launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
