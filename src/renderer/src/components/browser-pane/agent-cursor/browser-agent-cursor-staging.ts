@@ -107,7 +107,7 @@ export function takeStagedActivityCursor(
   const restored = retracted && retracted.activityId === activityId ? retracted.point : undefined
   discardRetractedCursor(pageId)
   const entry = restored ?? staging?.pending
-  if (!entry || (activityId && entry.event.activityId !== activityId)) {
+  if (!entry || entry.event.activityId !== activityId) {
     return undefined
   }
   if (!restored) {
