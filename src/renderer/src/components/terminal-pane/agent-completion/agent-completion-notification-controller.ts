@@ -13,6 +13,12 @@ import {
   createAuthBlockQuietGate
 } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { hookCompletionTitle } from './agent-completion-hook-title'
+import {
+  carryHookAgent,
+  completionIdentityFor,
+  hookCompletionIdentity,
+  mergeSameHookEnd
+} from './agent-completion-hook-end'
 
 type CompletionSource = 'hook' | 'title' | 'process-exit'
 
@@ -32,6 +38,8 @@ export type CompletionState = {
   pendingHookDoneTimer: ReturnType<typeof setTimeout> | null
   pendingHookDoneTitle: string | null
   pendingHookDonePayload: AgentCompletionStatusSnapshot | null
+  /** The last hook end this lane announced, to carry its agent onto a later end of its segment. */
+  lastHookCompletionPayload: AgentCompletionStatusSnapshot | null
 }
 
 type ProcessState = {
@@ -53,10 +61,6 @@ export function createAgentCompletionNotificationController({
   processState,
   identityScope
 }: CompletionControllerOptions) {
-  function isFiniteTurnCompletedAt(value: number | undefined): value is number {
-    return typeof value === 'number' && Number.isFinite(value)
-  }
-
   function completionToken(source: CompletionSource): string {
     if (state.workingStatusObserved) {
       return `turn:${state.currentTurn}`
@@ -65,27 +69,6 @@ export function createAgentCompletionNotificationController({
       return `process:${processState.processSession}`
     }
     return `${source}:${state.currentTurn}:${processState.processSession}`
-  }
-
-  function completionIdentityFor(
-    state: string,
-    agentType: string | undefined,
-    timestamp: number
-  ): string {
-    return [state, agentType ?? '', String(Math.trunc(timestamp))].join(':')
-  }
-
-  function hookCompletionIdentity(payload: AgentCompletionStatusSnapshot): string | null {
-    // State clocks can remain pinned across turns/done restatements; host turn-end stamps distinguish actual completions.
-    const timestamp = isFiniteTurnCompletedAt(payload.turnCompletedAt)
-      ? payload.turnCompletedAt
-      : payload.state === 'done' && isFiniteTurnCompletedAt(payload.turnEndedAt)
-        ? payload.turnEndedAt
-        : payload.stateStartedAt
-    if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-      return null
-    }
-    return completionIdentityFor(payload.state, payload.agentType, timestamp)
   }
 
   function hookCompletionAgentIdentity(payload: AgentCompletionStatusSnapshot): string | null {
@@ -197,6 +180,16 @@ export function createAgentCompletionNotificationController({
         identityScope.clearStampedTail()
       }
     }
+    if (source === 'hook' && optionsOverride.agentStatus) {
+      // Why: a later end on the same done segment (held through main's cooldown) can omit the
+      // agent the earlier one named; carry it so the banner and its content keep the agent.
+      const carried = carryHookAgent(state.lastHookCompletionPayload, optionsOverride.agentStatus)
+      if (carried !== optionsOverride.agentStatus) {
+        title = carried.agentType ?? title
+        optionsOverride = { ...optionsOverride, agentStatus: carried }
+      }
+      state.lastHookCompletionPayload = carried
+    }
     if (
       source === 'hook' &&
       optionsOverride.agentStatus &&
@@ -263,8 +256,12 @@ export function createAgentCompletionNotificationController({
   }
 
   function scheduleHookDoneCompletion(title: string, payload: AgentCompletionStatusSnapshot): void {
-    state.pendingHookDoneTitle = title
-    state.pendingHookDonePayload = payload
+    // Why: a same-end restatement refreshes the pending banner (reply text, verdict) but can omit
+    // the agent; merge so the banner keeps a known agent and takes the newer content.
+    const pending = state.pendingHookDonePayload
+    const merged = carryHookAgent(pending, mergeSameHookEnd(pending, payload))
+    state.pendingHookDoneTitle = merged.agentType ?? title
+    state.pendingHookDonePayload = merged
     if (state.pendingHookDoneTimer !== null) {
       return
     }
