@@ -63,6 +63,56 @@ export function beginOrcadIdleExit(userDataPath: string): {
   }
 }
 
+export async function createOrcadIdleTerminalPorts(): Promise<
+  Pick<OrcadManagedIdleExitPorts, 'listTerminals' | 'hasDaemon'>
+> {
+  const { getLocalPtyProvider } = await import('../../../ipc/pty/provider/registry')
+  const { DaemonPtyAdapter } = await import('../../../daemon/providers/adapter/daemon-pty-adapter')
+  const { readDaemonProviderLifecycle } =
+    await import('../../../daemon/providers/lifecycle/daemon-provider-state')
+  const { tracksProviderRelayOwnership } =
+    await import('../../../provider-relay/provider-relay-ownership')
+  const exited = new WeakMap<readonly unknown[], () => boolean>()
+  return {
+    listTerminals: async () => {
+      const view = await readDaemonProviderLifecycle()
+      if (view.kind === 'uncertainty') {
+        throw new Error('Terminal daemon state is unverifiable')
+      }
+      const processes =
+        view.kind === 'exited'
+          ? []
+          : view.kind === 'never-installed'
+            ? await getLocalPtyProvider().listProcesses()
+            : tracksProviderRelayOwnership() && view.provider instanceof DaemonPtyAdapter
+              ? await view.provider.listProcesses({ withoutRespawn: true })
+              : await view.provider.listProcesses()
+      if (!view.isCurrent()) {
+        throw new Error('Daemon changed during idle check')
+      }
+      if (view.kind === 'exited') {
+        exited.set(processes, view.isCurrent)
+      }
+      return processes
+    },
+    hasDaemon: async (listing) => {
+      const isCurrent = listing && exited.get(listing)
+      if (listing && isCurrent) {
+        exited.delete(listing)
+        if (!isCurrent()) {
+          throw new Error('Daemon changed during idle check')
+        }
+        return false
+      }
+      const view = await readDaemonProviderLifecycle()
+      if (view.kind === 'uncertainty' || !view.isCurrent()) {
+        throw new Error('Terminal daemon state is unverifiable')
+      }
+      return view.kind === 'installed'
+    }
+  }
+}
+
 async function startOrcadManagedIdleExit(
   input: OrcadIdleExitRuntimePorts & {
     config: OrcadManagedIdleExitConfig
@@ -70,19 +120,19 @@ async function startOrcadManagedIdleExit(
     version: string
   }
 ): Promise<void> {
-  const { getLocalPtyProvider } = await import('../../../ipc/pty/provider/registry')
-  const { getCurrentDaemonPid, getDaemonEndpointFacts, isDaemonTerminalAdmissionClosed } =
+  const { getCurrentDaemonPid, isDaemonTerminalAdmissionClosed } =
     await import('../../../daemon/providers/lifecycle/daemon-provider-state')
   const { countLiveOrcadDaemonSessions, retireOrcadDaemonIfIdle } =
     await import('../../daemon/orcad-daemon-retirement')
+  const terminalPorts = await createOrcadIdleTerminalPorts()
   const idleRecord = createIdleStopRecordOwnership(input.userDataPath)
   const hasChatProviders = (): boolean =>
     (getStructuredAgentSessionHost()?.chatSessionCount() ?? 0) > 0
   const ports: OrcadManagedIdleExitPorts = {
     readClientActivity: () => input.rpc.readClientActivity(),
-    listTerminals: () => getLocalPtyProvider().listProcesses(),
+    listTerminals: terminalPorts.listTerminals,
     countDaemonSessions: countLiveOrcadDaemonSessions,
-    hasDaemon: () => getDaemonEndpointFacts() !== null,
+    hasDaemon: terminalPorts.hasDaemon,
     agentStates: input.agentStates,
     hasChatProviders,
     hasStagedMigration: input.hasStagedMigration,

@@ -39,7 +39,7 @@ export type OrcadManagedIdleExitPorts = {
   listTerminals: () => Promise<readonly unknown[]>
   /** Null means some daemon generation did not answer. */
   countDaemonSessions: () => Promise<number | null>
-  hasDaemon: () => boolean
+  hasDaemon: (listing?: readonly unknown[]) => boolean | Promise<boolean>
   agentStates: () => readonly { state: string }[]
   hasChatProviders: () => boolean
   hasStagedMigration: () => boolean
@@ -66,11 +66,12 @@ export function createOrcadIdleProbes(
     {
       name: 'terminals',
       read: async () => {
-        if ((await ports.listTerminals()).length > 0) {
+        const listing = await ports.listTerminals()
+        if (listing.length > 0) {
           return 'busy'
         }
         // Daemons may retain sessions absent from this process’s provider inventory.
-        if (!ports.hasDaemon()) {
+        if (!(await ports.hasDaemon(listing))) {
           return 'idle'
         }
         const live = await ports.countDaemonSessions()

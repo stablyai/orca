@@ -8,7 +8,8 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import {
   countInProcessTerminals,
-  getDaemonProvider
+  getDaemonProvider,
+  readDaemonProviderLifecycle
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { heldNewerDaemonGenerations } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { newerDaemonRelayProbes } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
@@ -71,10 +72,35 @@ async function readInstalledGeneration(
 export async function listOrcadDaemonWork(
   provider: DaemonProvider,
   deadlineMs = Date.now() + ORCAD_DAEMON_CENSUS_BUDGET_MS,
-  signal = AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)
+  signal = AbortSignal.timeout(Math.max(1, deadlineMs - Date.now()))
 ) {
   if (signal.aborted || Date.now() >= deadlineMs) {
     return null
+  }
+  let lifecycle
+  try {
+    lifecycle = await readDaemonProviderLifecycle({ deadlineMs, signal })
+  } catch {
+    return null
+  }
+  if (
+    signal.aborted ||
+    Date.now() >= deadlineMs ||
+    lifecycle.kind === 'never-installed' ||
+    lifecycle.kind === 'uncertainty' ||
+    lifecycle.provider !== provider
+  ) {
+    return null
+  }
+  if (lifecycle.kind === 'exited') {
+    if (!lifecycle.isCurrent()) {
+      return null
+    }
+    return {
+      kind: 'absent' as const,
+      isCurrent: lifecycle.isCurrent,
+      release: () => {}
+    }
   }
   const revision = providerRelaySpawnRevision()
   const held = heldNewerDaemonGenerations()
@@ -127,6 +153,7 @@ export async function listOrcadDaemonWork(
       const currentHeld = heldNewerDaemonGenerations()
       const current = getAllDaemonAdapters(provider)
       return (
+        lifecycle.isCurrent() &&
         (!requireSameSpawns || (revision !== null && revision === providerRelaySpawnRevision())) &&
         getDaemonProvider() === provider &&
         currentHeld.protocols === held.protocols &&
@@ -154,6 +181,7 @@ export async function listOrcadDaemonWork(
     }
     leased = true
     return {
+      kind: 'counted' as const,
       installed,
       retained,
       isCurrent,
@@ -178,31 +206,34 @@ export async function collectOrcadTerminalCensus(
   stopped?: AbortSignal
 ): Promise<OrcadTerminalCensus> {
   const provider = getDaemonProvider()
+  const deadlineMs = Date.now() + ORCAD_DAEMON_CENSUS_BUDGET_MS
   const signal =
     stopped && AbortSignal.any([stopped, AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)])
   const [work, inProcess] = await Promise.all([
-    provider ? listOrcadDaemonWork(provider, undefined, signal) : null,
+    provider ? listOrcadDaemonWork(provider, deadlineMs, signal) : null,
     countInProcessTerminals().catch(() => null)
   ])
   try {
     stopped?.throwIfAborted()
-    if (!work?.isCurrent() || inProcess === null) {
-      return {
-        ...UNVERIFIABLE,
-        inProcessSessions: inProcess,
-        ...(provider || heldNewerDaemonGenerations().protocols.length > 0
-          ? { liveRelays: null }
-          : {})
-      }
+    if (work?.kind === 'counted' && work.isCurrent() && inProcess !== null) {
+      return summarizeWork(work, inProcess, activatedAt)
     }
-    return summarizeWork(work, inProcess, activatedAt)
+    const absent = work?.kind === 'absent' && work.isCurrent()
+    return {
+      ...UNVERIFIABLE,
+      inProcessSessions: inProcess,
+      ...((!absent && (provider || getDaemonProvider())) ||
+      heldNewerDaemonGenerations().protocols.length
+        ? { liveRelays: null }
+        : {})
+    }
   } finally {
     work?.release()
   }
 }
 
 function summarizeWork(
-  work: NonNullable<Awaited<ReturnType<typeof listOrcadDaemonWork>>>,
+  work: Extract<NonNullable<Awaited<ReturnType<typeof listOrcadDaemonWork>>>, { kind: 'counted' }>,
   inProcess: number,
   activatedAt: number
 ): OrcadTerminalCensus {

@@ -34,11 +34,12 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     deadlineMs?: number
     ptyIds?: readonly string[]
     targetOwnerOnly?: boolean
+    withoutRespawn?: boolean
   }): Promise<PtyProcessInfo[]> {
     try {
       // Retry connect and inventory together; reconcile only once after both succeed.
       // Share the teardown deadline so handshake cannot consume a fresh budget before inventory.
-      return await this.withDaemonRetry(async () => {
+      const attempt = async (): Promise<PtyProcessInfo[]> => {
         await this.ensureConnected(opts?.deadlineMs)
         // A target read skips unrelated rows and never reconciles them as absent,
         // so it takes no snapshot of every terminal this adapter owns.
@@ -110,7 +111,8 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
             this.ptyInventory.end(inventory)
           }
         }
-      })
+      }
+      return await (opts?.withoutRespawn ? attempt() : this.withDaemonRetry(attempt))
     } catch (error) {
       const missingAuthenticatedToken = this.isRetiredEndpointTokenMissing()
       const missingNamedPipe = isMissingWindowsNamedPipeError(error)

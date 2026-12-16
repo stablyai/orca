@@ -17,30 +17,40 @@ export type OrcadDaemonRetirement = {
   reason: string | null
   /** Whether timed-out work eventually retired the daemon. */
   lateRetirement?: Promise<boolean>
+  isStillAbsent?: () => boolean
 }
 
 export async function countLiveOrcadDaemonSessions(): Promise<number | null> {
   const provider = getDaemonProvider()
   const work = provider ? await listOrcadDaemonWork(provider) : null
   try {
-    return work?.isCurrent() ? work.terminalCount + work.liveRelays : null
+    return work?.kind === 'counted' && work.isCurrent()
+      ? work.terminalCount + work.liveRelays
+      : null
   } finally {
     work?.release()
   }
 }
 
+type ManagedRetirementResult =
+  | DaemonIdleRetirementResult
+  | { state: 'absent'; isCurrent: () => boolean }
+
 async function requestManagedIdleRetirement(
   timeoutMs: number,
   abort: AbortSignal | undefined,
   ownsAttempt: () => boolean
-): Promise<DaemonIdleRetirementResult> {
+): Promise<ManagedRetirementResult> {
   const deadline = AbortSignal.timeout(timeoutMs)
   const signal = abort ? AbortSignal.any([abort, deadline]) : deadline
   const provider = getDaemonProvider()
   const work = provider ? await listOrcadDaemonWork(provider, Date.now() + timeoutMs, signal) : null
   try {
-    if (!work?.isCurrent() || !ownsAttempt()) {
+    if (!work || !work.isCurrent() || !ownsAttempt()) {
       return { state: 'unverifiable' }
+    }
+    if (work.kind === 'absent') {
+      return { state: 'absent', isCurrent: work.isCurrent }
     }
     const liveSessions = work.terminalCount + work.liveRelays
     if (liveSessions > 0) {
@@ -135,7 +145,7 @@ export async function retireOrcadDaemonIfIdle(
   const attempt = (request?.() ?? requestManagedIdleRetirement(timeoutMs, signal, ownsFence)).catch(
     () => ({ state: 'unverifiable' as const })
   )
-  const result = await raceWithTimeoutOrAbort<DaemonIdleRetirementResult, { state: 'timed-out' }>(
+  const result = await raceWithTimeoutOrAbort<ManagedRetirementResult, { state: 'timed-out' }>(
     attempt,
     timeoutMs,
     signal,
@@ -157,6 +167,14 @@ export async function retireOrcadDaemonIfIdle(
       liveSessions: null,
       ...(lateRetirement ? { lateRetirement } : {}),
       reason: 'The host could not prove the daemon idle before shutdown continued.'
+    }
+  }
+  if (result.state === 'absent') {
+    return {
+      retirement: 'unverifiable',
+      liveSessions: null,
+      reason: 'The daemon had already exited.',
+      isStillAbsent: () => ownsFence() && result.isCurrent()
     }
   }
   if (result.state === 'retiring') {

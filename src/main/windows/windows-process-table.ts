@@ -299,6 +299,9 @@ export const readWindowsProcessTable = detailedReader.getSnapshot
 /** Fresh teardown evidence must start after this call; cached rows may predate exit. */
 export const readWindowsProcessTableFresh = detailedReader.getFreshSnapshot
 
+/** Native-only exit evidence must reject a missing binding without launching CIM. */
+export const readNativeWindowsProcessIdentityTableFresh = identityReader.getFreshSnapshot
+
 /** Cached identity; prefer it when no command line is needed. */
 export const readWindowsProcessIdentityTable = () => readIdentityRows(false)
 

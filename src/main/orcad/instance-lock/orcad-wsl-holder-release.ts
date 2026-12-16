@@ -14,14 +14,17 @@ export function orcadWslHolderReleasePath(userDataPath: string): string {
 }
 
 /**
- * Only a WSL-host launch has a holder, and only a daemon that proved itself empty and left shows
+ * Only a WSL-host launch has a holder, and only retirement or a still-current exit proves
  * no terminal would die with the distro. Why the launch marker: a setsid'd orcad may lack WSL_DISTRO_NAME.
  */
 export function idleStopMayReleaseWslHolder(
   env: NodeJS.ProcessEnv,
   daemon: OrcadDaemonRetirement
 ): boolean {
-  return env[ORCAD_WSL_HOST_ENV] === '1' && daemon.retirement === 'retired'
+  return (
+    env[ORCAD_WSL_HOST_ENV] === '1' &&
+    (daemon.retirement === 'retired' || daemon.isStillAbsent?.() === true)
+  )
 }
 
 export function requestOrcadWslHolderRelease(userDataPath: string, pid = process.pid): void {

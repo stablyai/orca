@@ -1,3 +1,4 @@
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { readFile } from 'node:fs/promises'
 import {
   classifyDaemonAuditFailure,
@@ -29,6 +30,50 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
     this.colorQueryReplyColors = colors
     this.syncColorQueryReplyColors()
+  }
+
+  isClientConnected(): boolean {
+    return this.client.isConnected()
+  }
+
+  getConnectionOrdinal() {
+    return daemonConnectionOrdinal(this.client)
+  }
+
+  getDaemonEndpointPaths() {
+    return { socketPath: this.socketPath, pidPath: this.pidPath }
+  }
+
+  getIdleDisconnectedIncarnation() {
+    const identity = this.lastAuthenticatedIdentity
+    const ordinal = daemonConnectionOrdinal(this.client)
+    if (
+      this.client.isConnected() ||
+      !identity ||
+      ordinal === undefined ||
+      this.activeSessionIds.size > 0 ||
+      this.sessionsAwaitingDaemonRecovery.size > 0 ||
+      this.pendingSpawnOperationsBySessionId.size > 0 ||
+      this.pendingClaimSpawnOperations.size > 0 ||
+      this.historySpawnLocks.size > 0 ||
+      this.respawnPromise !== null ||
+      this.writeRecoveryPromise !== null ||
+      this.staleBundleReplacementPromise !== null ||
+      this.pendingRespawnAdoptionRelease !== null ||
+      this.respawnAdoptionClosed ||
+      this.idleRetirementAdmissionClosed ||
+      this.idleRetirementState !== 'open' ||
+      this.disconnectOnlyPromise !== null ||
+      this.keepHistoryShutdowns.size > 0
+    ) {
+      return null
+    }
+    return {
+      identity: { ...identity },
+      ordinal,
+      socketPath: this.socketPath,
+      pidPath: this.pidPath
+    }
   }
 
   protected async ensureConnected(deadlineMs?: number): Promise<void> {
