@@ -145,7 +145,10 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
-import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
+import {
+  appRailAutoHideToggledSchema,
+  appRailIntroActionSchema
+} from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -218,6 +221,7 @@ export const eventSchemas = {
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
+  app_rail_intro_action: appRailIntroActionSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,

@@ -184,6 +184,26 @@ export function getSystemSshBuildArgsFromOperationOptions(
   return Object.keys(buildArgsOptions).length === 0 ? undefined : buildArgsOptions
 }
 
+export function hasPersistentUserConfiguredControlMaster(
+  target: SshTarget,
+  options?: SystemSshBuildArgsOptions
+): boolean {
+  if (
+    options?.disableControlMaster === true ||
+    target.systemSshConnectionReuse === false ||
+    options?.gssapiOnly === true
+  ) {
+    return false
+  }
+  const controlMaster = options?.resolvedConfig?.controlMaster?.trim().toLowerCase()
+  // Only ControlMaster=auto|autoask reuse an existing master; yes/ask spawn unmultiplexed one-shots when busy.
+  return (
+    (controlMaster === 'auto' || controlMaster === 'autoask') &&
+    hasEnabledControlPath(options?.resolvedConfig?.controlPath) &&
+    hasEnabledControlPersist(options?.resolvedConfig?.controlPersist)
+  )
+}
+
 function shouldDisableOrcaControlMaster(
   target: SshTarget,
   options?: SystemSshBuildArgsOptions
@@ -227,6 +247,17 @@ function hasEnabledControlMaster(value: string | undefined): boolean {
 function hasEnabledControlPath(value: string | undefined): boolean {
   const normalized = value?.trim().toLowerCase()
   return normalized != null && normalized !== '' && normalized !== 'none'
+}
+
+function hasEnabledControlPersist(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase()
+  return (
+    normalized != null &&
+    normalized !== '' &&
+    normalized !== 'no' &&
+    normalized !== 'false' &&
+    !/^0+[smhdw]?$/.test(normalized)
+  )
 }
 
 /** Restore only Hostname/Port/User; matching still uses the original alias, preserving wildcard proxies and identities. */

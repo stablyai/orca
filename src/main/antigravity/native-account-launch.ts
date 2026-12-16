@@ -160,13 +160,24 @@ export async function restoreSelectedAntigravityAccount(
     source?: 'chat' | 'terminal'
     skipNotePane?: boolean
     authorityVerified?: boolean
+    command?: string
+    prefixArgs?: readonly string[]
+    explicitCommand?: boolean
   }
 ): Promise<AgyPreparedLogin | { foreign: true }> {
   if (!options?.authorityVerified) {
     const launchEnv = mergeLaunchEnv({ env, envIsComplete: options?.envIsComplete, envToDelete })
     // Decided first: whether saved accounts name this launch's login at all.
     // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
-    if (envSelectsAgyAdcAuth(launchEnv) || (await agyLaunchIsForeign(launchEnv, { envToDelete }))) {
+    if (
+      envSelectsAgyAdcAuth(launchEnv) ||
+      (await agyLaunchIsForeign(launchEnv, {
+        envToDelete,
+        command: options?.command,
+        prefixArgs: options?.prefixArgs,
+        explicitCommand: options?.explicitCommand
+      }))
+    ) {
       return { foreign: true }
     }
   }

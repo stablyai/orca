@@ -2640,7 +2640,8 @@
           "maximum": "máximo",
           "pty": "pty",
           "capacity": "capacidade"
-        }
+        },
+        "deferred": "Alterar esse limite inicia o daemon do terminal."
       },
       "wordSeparators": {
         "description": "Estes caracteres, incluindo espaços, separam palavras ao clicar duas vezes.",
@@ -2649,6 +2650,9 @@
       "fontSize": {
         "decrease": "Diminuir tamanho da fonte",
         "increase": "Aumentar tamanho da fonte"
+      },
+      "manageSessions": {
+        "degraded": "Os novos shells locais serão encerrados quando você sair do Orca. Reinicie o daemon para voltar a usar terminais persistentes."
       }
     },
     "agents": {
@@ -3319,8 +3323,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} ainda usa estes hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} ainda os usa.",
         "stillInstalledUnits": "Ainda instalados: {{units}}",
-        "stillUsedByAgents": "Ainda usado por {{names}}."
-      }
+        "stillUsedByAgents": "Ainda usado por {{names}}.",
+        "unverifiedDaemon": "O Orca não conseguiu verificar o ID do processo. Pare manualmente o processo em segundo plano do terminal."
+      },
+      "planChanged": "O plano de desinstalação mudou. Revise-o e confirme novamente."
     },
     "notifications": {
       "perfNotices": {
@@ -4397,17 +4403,19 @@
       "bunAotRuntime": {
         "title": "Runtime Bun AOT",
         "description": "Baixe um runtime nativo para iniciar mais rápido e usar menos memória.",
-        "copy": "Baixe o Bun AOT (~88 MB) para iniciar auxiliares de segundo plano mais rápido e usar menos memória. Reinicie para aplicar. Desative para voltar ao Electron.",
+        "copy": "Executa os auxiliares em segundo plano no runtime nativo Bun AOT para iniciar mais rápido e usar menos memória. Desative para voltar ao Electron; esta opção experimental ficará oculta após reiniciar.",
         "active": "Ativo nesta sessão.",
         "toggleLabel": "Alternar runtime Bun AOT",
         "restartBanner": "Reinicie o Orca para aplicar a alteração do runtime.",
+        "restartDisableBanner": "Reinicie o Orca para voltar ao Electron. Esta opção experimental ficará oculta após reiniciar.",
+        "hiddenOnCloseBanner": "Este experimento está pausado para novas ativações e esta opção ficará oculta depois que você fechar as Configurações.",
         "restarting": "Reiniciando…",
         "restartNow": "Reiniciar agora",
         "dialog": {
           "disableTitle": "Reiniciar para restaurar o runtime padrão",
           "readyTitle": "Runtime Bun AOT pronto",
           "downloadTitle": "Baixando runtime Bun AOT",
-          "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar.",
+          "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar. Este experimento está pausado para novas ativações e a opção ficará oculta após reiniciar.",
           "readyDesc": "Reinicie o Orca para iniciar os auxiliares em segundo plano com o runtime Bun AOT compilado.",
           "downloadDesc": "Baixando o binário auxiliar nativo Bun AOT para sua máquina. Você pode cancelar quando quiser para permanecer no runtime padrão."
         },
@@ -15648,10 +15656,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> mudou desde sua última aprovação. Revise novamente antes da execução ao iniciar este espaço de trabalho com uma issue vinculada.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> mudou desde sua última aprovação. Revise novamente antes da execução que antecede o provisionamento de uma VM.",
           "setupRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao criar este espaço de trabalho. Execute somente se você confiar em <repo/>.",
+          "setupRunOnHostBody": "O <code>orca.yaml</code> deste repositório é executado em <host/> ao criar este espaço de trabalho. Execute somente se você confiar em <repo/>.",
           "archiveRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao remover este espaço de trabalho. Execute somente se você confiar em <repo/>.",
+          "archiveRunOnHostBody": "O <code>orca.yaml</code> deste repositório é executado em <host/> ao remover este espaço de trabalho. Execute somente se você confiar em <repo/>.",
           "archiveSharedFolderRunBody": "Todos os espaços de trabalho deste projeto compartilham a pasta <folder/>. O script de arquivamento do <code>orca.yaml</code> deste projeto é executado nela ao remover este espaço de trabalho. Execute somente se você confiar em <repo/>.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> mudou desde sua última aprovação. Todos os espaços de trabalho deste projeto compartilham a pasta <folder/>, e o script de arquivamento é executado nela ao remover este espaço de trabalho.",
           "issueCommandRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina ao iniciar este espaço de trabalho com uma issue vinculada. Execute somente se você confiar em <repo/>.",
+          "issueCommandRunOnHostBody": "O <code>orca.yaml</code> deste repositório é executado em <host/> ao iniciar este espaço de trabalho com uma issue vinculada. Execute somente se você confiar em <repo/>.",
           "vmRecipeRunBody": "O <code>orca.yaml</code> deste repositório é executado na sua máquina antes de provisionar uma VM. Execute somente se você confiar em <repo/>.",
           "newSetupScript": "Novo script de configuração",
           "setupScript": "Script de configuração",
@@ -20759,6 +20770,7 @@
           "reconnectTitle": "Sua sessão da conta Orca expirou.",
           "reconnectBody": "Entre novamente para usar o Orca Relay, ou use a LAN para parear pelo Tailscale ou o mesmo Wi‑Fi.",
           "notEntitledTitle": "O Orca Relay não está incluído nesta conta Orca.",
+          "certificateBody": "O Orca não conseguiu verificar o certificado do servidor. Tente outra rede ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "rateLimitedBody": "O Orca Relay está ocupado. Aguarde um minuto e tente novamente ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "signInTitle": "O Orca Relay precisa de uma conta do Orca.",
           "signInBody": "Entre em Configurações > Conta do Orca para usar o Orca Relay, ou use LAN para parear pelo Tailscale ou na mesma rede Wi‑Fi."
@@ -25483,6 +25495,7 @@
         "settingsRejected": "O Codex não conseguiu aplicar o modelo e o esforço selecionados. Esta alteração de objetivo não foi enviada. Confira a seleção e tente novamente.",
         "settingsUnconfirmed": "O Codex não confirmou o modelo e o esforço selecionados. Esta alteração de objetivo não foi enviada. Confira o chat e tente novamente.",
         "pauseUnconfirmed": "O Codex parou de executar, mas a pausa do objetivo não foi confirmada. Confira o objetivo antes de continuar.",
+        "workloadUnconfirmed": "O Codex aceitou o pedido de interrupção. O Orca não conseguiu verificar se todas as tarefas em segundo plano terminaram. Verifique se há comandos em execução antes de continuar.",
         "stopUnconfirmed": "O Codex não conseguiu confirmar a parada. Confira o chat antes de continuar.",
         "noGoal": "O Codex não tem nenhum objetivo para alterar neste chat. Defina um com /goal seguido do objetivo."
       },
@@ -25584,7 +25597,17 @@
         "renameSessionTerminal": "Renomear a sessão no terminal",
         "timelineTerminal": "Explorar a linha do tempo da sessão no terminal",
         "exportTerminal": "Exportar a sessão no terminal",
-        "buildSwitch": "Mudar para o modo Build"
+        "buildSwitch": "Mudar para o modo Build",
+        "antigravityBoost": "Acionar o orquestrador multiagente Boost para tarefas complexas",
+        "antigravityBrowser": "Acionar um agente de navegador para tarefas na web",
+        "antigravityCompact": "Compactar a conversa agora (resumir o histórico para liberar a janela de contexto)",
+        "antigravityGoal": "Executar até concluir totalmente o objetivo especificado",
+        "antigravityGrillMe": "Fazer perguntas para alinhar um plano",
+        "antigravityLearn": "Analisar acertos ou correções recentes para registrar skills ou regras reutilizáveis",
+        "antigravityPlan": "Planejar com cuidado antes de executar uma tarefa",
+        "antigravitySchedule": "Executar uma instrução em um agendamento recorrente ou como temporizador único",
+        "antigravityTeamwork": "Acionar uma equipe de agentes para conduzir projetos grandes com autonomia",
+        "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta"
       },
       "transcript": {
         "imageFallback": "Imagem"
@@ -27304,9 +27327,9 @@
           "archive": "Arquivar",
           "delete": "Excluir",
           "merged": "Excluir espaços de trabalho com merge",
-          "mergedDescription": "Todas as alterações do espaço de trabalho estão em um pull request mesclado.",
+          "mergedDescription": "Todas as alterações estão em um pull request mesclado ou chegaram à branch base por squash ou rebase.",
           "unchanged": "Excluir espaços de trabalho sem alterações",
-          "unchangedDescription": "Nenhum commit além da branch padrão e nenhuma edição.",
+          "unchangedDescription": "Sem edições nem commits à frente da branch base. Inclui fast-forwards sem PR.",
           "inactiveCleanUp": "Limpar espaços de trabalho inativos",
           "inactive": "Excluir espaços de trabalho inativos",
           "automationRuns": "Excluir espaços de trabalho de automações concluídas",
@@ -27418,6 +27441,7 @@
           "delete": "excluir",
           "automatic": "automático",
           "pullRequest": "PR",
+          "defaultBranch": "branch padrão",
           "inactiveDescription": "Sem atividade há alguns dias.",
           "stale": "parado",
           "days": "dias",
@@ -28000,6 +28024,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Não foi possível reiniciar o serviço do terminal.",
+        "serviceChanged": "O serviço do terminal mudou. Confira novamente a solicitação de reinicialização.",
+        "relayDone": "O relay de agentes foi reiniciado.",
+        "relayExpired": "A solicitação para reiniciar o relay expirou. O serviço do terminal já foi reiniciado.",
+        "relayFailed": "O serviço do terminal foi reiniciado, mas não foi possível reiniciar o relay de agentes.",
+        "relayTitle": "Reiniciar o relay de agentes?",
+        "relayRetryFailed": "Não foi possível conectar ao relay de agentes. Tente novamente.",
+        "relayReview": "Verifique o relay novamente sem reiniciar seus terminais. O Orca pedirá sua confirmação antes de parar os agentes em execução.",
+        "relayConfirm": "Ao reiniciar o relay, os agentes que ele executa serão interrompidos. O trabalho não salvo será perdido. Seus terminais continuarão abertos.",
+        "checkRelay": "Verificar relay",
+        "restartRelay": "Reiniciar relay",
+        "checkingRelay": "Verificando…",
+        "adoptedTitle": "Reiniciar o serviço do terminal em execução?",
+        "adoptedDescription": "O Orca se conectou a um serviço de terminal existente. Reiniciá-lo encerrará todos os terminais e agentes desse serviço, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões."
       }
@@ -28972,6 +29009,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Nenhum dos itens retornados pelo GitHub corresponde aos repositórios selecionados no Orca."
+    },
     "layout": {
       "board": "Quadro",
       "roadmap": "Roteiro",
@@ -29883,6 +29923,10 @@
       "newerSchema": "Este perfil foi salvo por uma versão mais recente do Orca. Abra-o com essa versão ou uma posterior. Seu perfil não foi alterado.",
       "revisionConflict": "O perfil ativo foi alterado enquanto o Orca iniciava. Feche os outros processos do Orca que usam este perfil e reinicie o Orca.",
       "writerUnavailable": "O Orca não conseguiu iniciar o salvamento do perfil. Reinicie o Orca; se o problema continuar, repare ou reinstale esta compilação.",
+      "walDirectorySettings": "Defina {{cliSetting}} para a CLI do Orca ou {{serverSetting}} se iniciar o orcad diretamente.",
+      "walLocalDirectory": "Use um diretório privado com permissão de gravação em um disco local persistente. Se o diretório estiver vazio, um novo perfil será criado.",
+      "walSharedMemoryUnavailable": "O Orca não conseguiu usar a memória compartilhada do WAL do SQLite em {{directory}}.",
+      "walUnsupportedMounts": "Isso pode ocorrer em montagens NFS, SMB, SSHFS ou outras montagens FUSE e não significa que o banco de dados esteja corrompido.",
       "publicationUnavailable": "O Orca não conseguiu salvar o estado do perfil com segurança em {{directory}}.",
       "publicationNeedsHardLinks": "Este local precisa oferecer suporte a links físicos, e o Orca precisa de permissão para criá-los.",
       "publicationMoveData": "Feche o Orca e o orcad antes de verificar as permissões da pasta ou mover todo o diretório de dados do Orca para um sistema de arquivos local gravável que ofereça suporte a links físicos, como APFS, NTFS ou ext4.",
@@ -36106,6 +36150,7 @@
     "antigravityKeychainUnanswered": "O Keychain não respondeu. Desbloqueie-o e tente novamente.",
     "antigravityKeychainDenied": "O acesso do Orca ao login do agy no Keychain foi negado. Permita o acesso quando solicitado para mostrar ou trocar de conta.",
     "antigravityMultipleSignInRequests": "O Antigravity iniciou mais de uma solicitação de login do Google.",
+    "orcaAccountCertificateFailed": "O Orca não conseguiu verificar o certificado do servidor de login ({{code}}). Confira as configurações de rede ou de proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com o administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo é gerenciado pela sua organização. Entre com uma conta pertencente a uma organização aprovada.",
     "gitAmInProgress": "Conclua ou aborte o git am em andamento antes de fazer commit.",
