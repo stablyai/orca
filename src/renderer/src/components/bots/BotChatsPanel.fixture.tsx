@@ -71,6 +71,7 @@ const home = chat('home', 'Home Chat', {
     run('w3', 'Build: agy as a bot agent', 'alice/agy-bot-agent', 12 * min, {
       state: 'asking-bot'
     }),
+    run('w8', 'Spec PR: wait for approval', 'alice/share-spec', 18 * min, { unreported: true }),
     run('w4', 'Fix flaky relay reconnect test', 'fix/relay-reconnect-flake', 41 * min, {
       note: 'handed-over',
       dispatchId: undefined

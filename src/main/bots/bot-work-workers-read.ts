@@ -1,7 +1,10 @@
 // A bot's work rows' workers as orchestration reads them now, in one batch.
 import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
-import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
+import {
+  sessionWorkerIsWorking,
+  sessionWorkerRest
+} from '../../shared/orchestration-session-workers'
 import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
@@ -61,6 +64,7 @@ export async function readWorkers(
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
       idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,
+      rest: read ? sessionWorkerRest(read) : null,
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),

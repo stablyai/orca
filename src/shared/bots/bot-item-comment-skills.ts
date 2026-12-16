@@ -22,3 +22,19 @@ export function sentBotItemCommentSkills(
   }
   return skills
 }
+
+/** A comment's picked skills as its event recorded them, dropping any entry a newer or damaged record shaped otherwise. */
+export function botItemCommentSkills(data: Record<string, unknown>): BotItemCommentSkill[] {
+  return Array.isArray(data.skills)
+    ? data.skills.flatMap((skill: unknown) =>
+        typeof skill === 'object' &&
+        skill !== null &&
+        'name' in skill &&
+        typeof skill.name === 'string' &&
+        'path' in skill &&
+        typeof skill.path === 'string'
+          ? [{ name: skill.name, path: skill.path }]
+          : []
+      )
+    : []
+}

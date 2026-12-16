@@ -398,3 +398,35 @@ export const automationCardKeyboard = defineFixture({
     reopenedCancel?.focus()
   }
 })
+
+function openWorker(
+  id: number,
+  title: string,
+  rest?: 'asking-bot' | 'unreported'
+): BotItemLinkView {
+  return {
+    kind: 'dispatch',
+    ref: `ctx_${id}`,
+    latest: null,
+    title,
+    state: 'working',
+    ...(rest ? { rest } : {}),
+    host: null,
+    startedAt: now - hour,
+    settledAt: null,
+    report: null,
+    pr: null
+  }
+}
+
+/** A worker mid-turn spins; one that ended its turn with no report, or rests on its open ask, shows that instead. */
+export const waitingWorker = defineFixture({
+  width: 520,
+  store,
+  render: () =>
+    header([
+      openWorker(1, 'Build share link API'),
+      openWorker(2, 'Spec PR: wait for approval', 'unreported'),
+      openWorker(3, 'Audit link copy', 'asking-bot')
+    ])
+})

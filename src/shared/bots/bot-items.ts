@@ -149,6 +149,8 @@ export type BotItemLinkView =
       latest: string | null
       title: string | null
       state: BotItemWorkerState
+      /** While `working`, why its agent rests, so it never spins with its turn over. Absent from older hosts. */
+      rest?: 'needs-you' | 'asking-bot' | 'unreported'
       /** The worker's agent, when the host knows it. */
       agent?: string
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
@@ -254,21 +256,6 @@ export function botItemCommentImages(data: Record<string, unknown>): BotItemComm
 
 /** A skill the owner picked in a comment, by the file on the bot's host its agent loads it from. */
 export type BotItemCommentSkill = { name: string; path: string }
-
-export function botItemCommentSkills(data: Record<string, unknown>): BotItemCommentSkill[] {
-  return Array.isArray(data.skills)
-    ? data.skills.flatMap((skill: unknown) =>
-        typeof skill === 'object' &&
-        skill !== null &&
-        'name' in skill &&
-        typeof skill.name === 'string' &&
-        'path' in skill &&
-        typeof skill.path === 'string'
-          ? [{ name: skill.name, path: skill.path }]
-          : []
-      )
-    : []
-}
 
 export type BotItemEvent = {
   id: string

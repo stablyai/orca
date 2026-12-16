@@ -6,12 +6,12 @@ import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { botItemEventAssignee, isSameBotItemActorAssignee } from '../../shared/bots/bot-item-schema'
 import {
   botItemCommentImages,
-  botItemCommentSkills,
   botItemEventId,
   type BotItemCommentImage,
   type BotItemCommentSkill,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { botItemCommentSkills } from '../../shared/bots/bot-item-comment-skills'
 import {
   offsetSentImagePromptMarkers,
   remapSentImagePromptMarkers

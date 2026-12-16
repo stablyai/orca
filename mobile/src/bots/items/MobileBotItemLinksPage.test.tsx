@@ -164,6 +164,7 @@ const germanMap: Record<string, string> = {
   'worktree.agentRowDisplay.failed': 'Fehlgeschlagen',
   'worktree.agentRowDisplay.done': 'Erledigt',
   'bots.chats.statusUnknown': 'Status unbekannt',
+  'bots.chats.askingBot': 'Fragt {{name}}',
   'bots.chats.untitledWorker': 'Mitarbeiter'
 }
 
@@ -248,11 +249,13 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     },
     workerLink('empty', ''),
     workerLink('named', 'Audit search'),
-    { ...workerLink('ref_only', ''), title: null, ref: 'ctx_ref_only', latest: 'ctx_ref_only' }
+    { ...workerLink('ref_only', ''), title: null, ref: 'ctx_ref_only', latest: 'ctx_ref_only' },
+    { ...workerLink('resting', 'Spec PR'), state: 'working', rest: 'asking-bot', settledAt: null }
   ])
+  const bot = { name: 'Cos' }
 
   it('matches server PR fallback title, unnamed automation fallback, displayed PR-watch label, empty worker title fallback, and status text in English', () => {
-    const index = botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, englishT))
+    const index = botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, englishT, bot))
     expect(botItemLinkSearch(index, 'server work yet', 'all').rows.map((r) => r.kind)).toEqual([
       'server-pr'
     ])
@@ -276,7 +279,7 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
   })
 
   it('matches localized fallback titles, PR-watch label, and automation status text in translated locales', () => {
-    const index = botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, germanT))
+    const index = botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, germanT, bot))
     expect(botItemLinkSearch(index, 'serverarbeit', 'all').rows.map((r) => r.kind)).toEqual([
       'server-pr'
     ])
@@ -289,6 +292,10 @@ describe('botItemLinkSearchWords fallback titles and automation status', () => {
     expect(botItemLinkSearch(index, 'weckt den agenten', 'all').rows.map((r) => r.key)).toEqual([
       'automation:watch',
       'automation:a1'
+    ])
+    // A resting worker is found by the label its row shows, bot name included.
+    expect(botItemLinkSearch(index, 'fragt cos', 'all').rows.map((r) => r.key)).toEqual([
+      'dispatch:ctx_resting'
     ])
     expect(botItemLinkSearch(index, 'mitarbeiter', 'all').rows.map((r) => r.key)).toEqual([
       'dispatch:ctx_empty'

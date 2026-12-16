@@ -46,8 +46,8 @@ export function MobileBotItemLinksPage({
   const [filter, setFilter] = useState<BotItemLinkFilter>('all')
   const list = useRef<FlatList<BotItemLinkRow>>(null)
   const index = useMemo(
-    () => botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, t)),
-    [rows, t]
+    () => botItemLinkSearchIndex(rows, (row) => botItemLinkSearchWords(row, t, bot)),
+    [rows, t, bot]
   )
   const activeFilter: BotItemLinkFilter =
     filter === 'all' || index.counts[filter] > 0 ? filter : 'all'
