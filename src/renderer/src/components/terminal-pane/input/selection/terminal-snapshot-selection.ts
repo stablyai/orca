@@ -16,7 +16,8 @@ type TerminalWithSelection = Terminal & { _core?: { _selectionService?: Selectio
 
 // xterm's public select() removes the drag listeners. Preserve the same gesture across CSI 3J.
 export function preserveSnapshotSelection(terminal: Terminal): (() => void) | undefined {
-  const service = (terminal as TerminalWithSelection)._core?._selectionService
+  const target: TerminalWithSelection = terminal
+  const service = target._core?._selectionService
   if (!service?._model || typeof service.refresh !== 'function' || !terminal.buffer.active.baseY) {
     return
   }
