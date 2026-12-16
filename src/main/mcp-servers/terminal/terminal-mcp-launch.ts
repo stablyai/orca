@@ -2,13 +2,9 @@
 // launch that starts no agent of a known CLI afresh, nothing changes.
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
-import {
-  tokenizeStartupCommand,
-  type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
@@ -22,7 +18,6 @@ import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
-import { codexMcpLaunchConfig } from '../../codex/structured/launch/codex-structured-launch-args'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
@@ -31,7 +26,8 @@ import {
   type TerminalMcpAdapter,
   type TerminalMcpDelivery
 } from './terminal-mcp-adapters'
-import { effectiveLaunchEnv, resolveAgentCommandCwd } from './terminal-mcp-delivery'
+import { codexTerminalMcpArgs, codexTerminalLaunchConfig } from './codex-terminal-mcp-args'
+import { effectiveLaunchEnv, resolveAgentCommandCwd, withArgs } from './terminal-mcp-delivery'
 
 /** What a pane got, so a later change to the list can tell whether it still matches. */
 export type TerminalMcpPaneLaunch = {
@@ -222,18 +218,16 @@ export async function withTerminalMcpServers(
   if (!resolvedCwd.ok) {
     return { command: input.command, pane: pane(null) }
   }
-  // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
-  const parsed =
+  const codex =
     adapter.agent === 'codex'
-      ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
+      ? codexTerminalLaunchConfig(
+          { command, shell: input.shell, executable, env: ownEnv },
+          commandSlice,
+          workspaceId
+        )
       : null
-  const codex = parsed?.ok ? codexMcpLaunchConfig(parsed.tokens) : null
-  const checkout =
-    codex?.defaultProjectLayers && workspaceId
-      ? splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
-      : undefined
   const ownConfig = !wsl
-    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null, checkout)
+    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null, codex?.checkout)
     : null
   const direct = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
@@ -247,12 +241,27 @@ export async function withTerminalMcpServers(
       `[mcp-servers] ${adapter.agent}'s own settings already have ${skipped.join(', ')}; this terminal uses those instead of Orca's`
     )
   }
-  if (tools.servers.length === 0) {
-    // Keep tracking a child terminal when only the inherited layer removed its last server.
-    return {
-      command: input.command,
-      pane: pane(inherited?.skipped.length ? fingerprintOf(offered) : null)
+  const launch = {
+    servers: tools.servers,
+    token: tools.env[MCP_TOKEN_ENV] ?? null,
+    command,
+    shell: input.shell,
+    env: input.env,
+    envToDelete: input.envToDelete,
+    cwd: resolvedCwd.cwd
+  }
+  // The parent may have taken the only server this shell could pass. Keep that pane restartable.
+  const beforeInheritance = (): string | null => {
+    if (!inherited?.skipped.length) {
+      return null
     }
+    const { args } = codexTerminalMcpArgs(direct.tools.servers, input.shell)
+    return args.length && withArgs(launch, adapter.executables, args)
+      ? fingerprintOf(offered)
+      : null
+  }
+  if (tools.servers.length === 0) {
+    return { command: input.command, pane: pane(beforeInheritance()) }
   }
   const deliveredNames = new Set(tools.servers.map((server) => server.name))
   const wslDelivery = input.wsl
@@ -262,19 +271,7 @@ export async function withTerminalMcpServers(
       }
     : undefined
   const delivery = await adapter
-    .deliver(
-      {
-        servers: tools.servers,
-        token: tools.env[MCP_TOKEN_ENV] ?? null,
-        command,
-        shell: input.shell,
-        env: input.env,
-        envToDelete: input.envToDelete,
-        cwd: resolvedCwd.cwd,
-        ...(wslDelivery ? { wsl: wslDelivery } : {})
-      },
-      executable
-    )
+    .deliver({ ...launch, ...(wslDelivery ? { wsl: wslDelivery } : {}) }, executable)
     .catch((error: unknown): TerminalMcpDelivery => ({
       delivered: false,
       reason: `its launch config couldn’t be prepared (${String(error)})`,
@@ -292,7 +289,7 @@ export async function withTerminalMcpServers(
     console.warn(
       `[mcp-servers] ${adapter.agent}'s terminal starts without Orca's servers: ${delivery.reason}`
     )
-    return { command: input.command, pane: pane(null) }
+    return { command: input.command, pane: pane(delivery.agentWide ? null : beforeInheritance()) }
   }
   const added = {
     ...relayEnv(input.env, input.envToDelete, tools, delivery.tokenInEnv),

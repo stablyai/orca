@@ -1,9 +1,54 @@
 // A Codex terminal's servers from the host list as `-c mcp_servers.<name>.*` overrides: dotted keys
 // add to the user's servers instead of replacing them, and the relay token is named by its variable
 // (`bearer_token_env_var`), so the command line, which lands in shell history, never holds it.
+import { isAbsolute } from 'node:path'
 import type { BotToolServer } from '../../../shared/bot-tools'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { UnwrappedAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
+import {
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { codexMcpLaunchConfig } from '../../codex/structured/launch/codex-structured-launch-args'
+
+// Assignments and unsets in shell setup take precedence over the host's launch environment.
+const CODEX_HOME_SETUP =
+  /\b(?:CODEX_HOME|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH)=|(?:-u[ \t]+|Remove-Item[ \t]+Env:)(?:CODEX_HOME|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH)\b/i
+
+export function codexTerminalLaunchConfig(
+  launch: {
+    command: string
+    shell: AgentStartupShell
+    executable: string
+    env: NodeJS.ProcessEnv
+  },
+  { start, end }: UnwrappedAgentCommandSlice,
+  workspaceId: string | null
+): { names: string[]; checkout?: string } {
+  const { command, shell, executable, env } = launch
+  const parsed = tokenizeStartupCommand(command.slice(start, end), shell)
+  if (!parsed.ok) {
+    return { names: [] }
+  }
+  const { names, defaultProjectLayers } = codexMcpLaunchConfig(parsed.tokens)
+  const cli = parsed.spans[parsed.tokens.indexOf(executable)]
+  const homeKey = process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
+  const knownHome =
+    env.CODEX_HOME === undefined
+      ? env[homeKey] === process.env[homeKey]
+      : isAbsolute(env.CODEX_HOME) && env.CODEX_HOME === env.CODEX_HOME.trim()
+  if (
+    !workspaceId ||
+    !defaultProjectLayers ||
+    !knownHome ||
+    !cli ||
+    CODEX_HOME_SETUP.test(command.slice(0, start + cli.start))
+  ) {
+    return { names }
+  }
+  return { names, checkout: splitWorktreeIdForFilesystem(workspaceId)?.worktreePath }
+}
 
 /** The relay's header, as a terminal launch's servers name the token (session-mcp-tools.ts). */
 export const RELAY_AUTHORIZATION = `Bearer \${${MCP_TOKEN_ENV}}`
