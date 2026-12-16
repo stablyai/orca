@@ -33,12 +33,26 @@ export function recordManagedSwitchState(
   }
 }
 
-/** Undoes `recorded` unless a newer write replaced it. */
+/** Undoes `recorded` unless a newer write replaced it; the guess marks go back with the cooldowns
+ *  they belong to, so a restored guess can still end early. */
 export function restoreManagedSwitchStatePatch(
   latest: AccountSwitchSettings,
   before: AccountSwitchSettings,
   recorded: RecordedSwitchState,
   provider: OrderedAccountProvider
 ): AccountSwitchStatePatch | null {
-  return restoreAutomaticSwitchStatePatch(latest, before, recorded, provider)
+  const patch = restoreAutomaticSwitchStatePatch(latest, before, recorded, provider)
+  if (
+    !patch ||
+    latest.accountFallbackCooldowns?.[provider] !== recorded.accountFallbackCooldowns[provider]
+  ) {
+    return patch
+  }
+  return {
+    ...patch,
+    accountFallbackCooldowns: {
+      ...latest.accountFallbackCooldowns,
+      [provider]: before.accountFallbackCooldowns?.[provider] ?? {}
+    }
+  }
 }

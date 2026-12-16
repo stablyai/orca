@@ -68,7 +68,8 @@ export function cooldownHolds(
 }
 
 /** The provider's guess marks after a switch wrote `cooldowns`: `key` is marked when its cooldown is
- *  `guessedUntil`, unmarked otherwise, and marks no longer matching their cooldown are dropped. */
+ *  `guessedUntil`, unmarked after a provider reset, and marks no longer matching their cooldown are
+ *  dropped. */
 export function nextFallbackCooldownMarks(
   settings: FallbackCooldownSettings,
   provider: AutomaticAccountSwitchProvider,
@@ -85,7 +86,8 @@ export function nextFallbackCooldownMarks(
   if (key !== undefined) {
     if (guessedUntil !== undefined && cooldowns?.[key] === guessedUntil) {
       marks[key] = guessedUntil
-    } else {
+    } else if (guessedUntil === undefined) {
+      // Why: a shorter guess that left a longer guessed cooldown standing keeps that one's mark.
       delete marks[key]
     }
   }

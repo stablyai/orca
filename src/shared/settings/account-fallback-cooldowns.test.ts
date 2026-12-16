@@ -28,4 +28,9 @@ it('keeps a guess mark only while it is the cooldown it guessed, and clears it o
   expect(nextFallbackCooldownMarks(real, 'codex', { a: GUESS + 1 }, 'a', undefined)).toEqual({
     codex: {}
   })
+
+  // A shorter later guess leaves the longer guessed cooldown standing, and with it its mark.
+  expect(nextFallbackCooldownMarks(marked, 'codex', { a: GUESS }, 'a', GUESS - 1)).toEqual({
+    codex: { a: GUESS }
+  })
 })
