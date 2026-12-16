@@ -16,49 +16,72 @@ export function isImageOrPdfPreviewPath(filePath: string): boolean {
   return !!IMAGE_AND_PDF_PREVIEW_MIME_TYPES[filePreviewExtension(filePath)]
 }
 
-/** Whether the path's `filter=<driver>` runs a smudge or process command, so checkout changes its bytes. */
-export async function hasCheckoutFilter(
+/** Attributes whose built-in checkout conversion rewrites bytes even without a filter driver. */
+const BUILT_IN_CHECKOUT_ATTRS = ['ident', 'eol', 'working-tree-encoding'] as const
+
+/**
+ * Whether checkout rewrites the path's bytes: a configured smudge/process driver selected by
+ * `filter`, or a built-in `ident`/`eol`/`working-tree-encoding` conversion. `text=auto` is
+ * deliberately not probed, as it would make nearly every text read apply filters.
+ */
+export async function hasCheckoutConversion(
   worktreePath: string,
   filePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<boolean> {
-  if (options.signal?.aborted || isImageOrPdfPreviewPath(filePath)) {
+  if (options.signal?.aborted) {
     return false
   }
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   const readOptions = gitReadOptionsForWorktree(worktreePath, options)
   try {
-    // No checkout filter in effective config means no path can select one.
     const stampedConfig = await readStampedGitConfig(worktreePath, options)
-    if (stampedConfig && stampedConfig.checkoutFilterDrivers.size === 0) {
-      return false
-    }
     const { stdout } = await gitExecFileAsync(
-      ['check-attr', '-z', 'filter', '--', gitPath],
+      ['check-attr', '-z', 'filter', ...BUILT_IN_CHECKOUT_ATTRS, '--', gitPath],
       readOptions
     )
-    const driver = stdout.split('\0')[2]
-    if (!driver) {
-      return false
-    }
+    const driver = checkoutAttr(stdout, 'filter')
     // `set`, `unset` and `unspecified` can also be literal driver names, so configured names decide.
-    if (stampedConfig) {
-      return stampedConfig.checkoutFilterDrivers.has(driver)
+    if (driver) {
+      const configured = stampedConfig
+        ? stampedConfig.checkoutFilterDrivers.has(driver)
+        : await hasConfiguredCheckoutDriver(driver, readOptions)
+      if (configured) {
+        return true
+      }
     }
-    // `git config --get` exits 1 for a missing key, so each command is asked separately.
-    const smudge = await readConfigValue(
-      ['config', '--get', `filter.${driver}.smudge`],
-      readOptions
-    )
-    if (smudge !== '') {
-      return true
-    }
-    return (
-      (await readConfigValue(['config', '--get', `filter.${driver}.process`], readOptions)) !== ''
-    )
+    return BUILT_IN_CHECKOUT_ATTRS.some((name) => {
+      const value = checkoutAttr(stdout, name)
+      return value !== undefined && value !== 'unspecified' && value !== 'unset'
+    })
   } catch {
     return false
   }
+}
+
+/** The value of one attribute in `git check-attr -z` output (`<path>\0<attr>\0<value>\0`). */
+function checkoutAttr(stdout: string, name: string): string | undefined {
+  const fields = stdout.split('\0')
+  for (let index = 0; index + 2 < fields.length; index += 3) {
+    if (fields[index + 1] === name) {
+      return fields[index + 2]
+    }
+  }
+  return undefined
+}
+
+async function hasConfiguredCheckoutDriver(
+  driver: string,
+  readOptions: ReturnType<typeof gitReadOptionsForWorktree>
+): Promise<boolean> {
+  // `git config --get` exits 1 for a missing key, so each command is asked separately.
+  const smudge = await readConfigValue(['config', '--get', `filter.${driver}.smudge`], readOptions)
+  if (smudge !== '') {
+    return true
+  }
+  return (
+    (await readConfigValue(['config', '--get', `filter.${driver}.process`], readOptions)) !== ''
+  )
 }
 
 async function readConfigValue(

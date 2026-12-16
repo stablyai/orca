@@ -11,6 +11,13 @@ import {
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
 import { readWorkingTreeSide } from '../diffs/working-tree-side'
+import { gitReportedPath } from '../git-pathspec'
+import { readWorkingSubmoduleHead, subprojectCommitText } from '../submodules/submodule-gitlink-oid'
+import {
+  findContainingSubmodule,
+  listSubmodulePaths,
+  resolveSubmoduleWorktreePath
+} from '../submodules/submodule-paths'
 
 type CommitDiffArgs = {
   /** Null compares the working tree's file, for a review whose later side is the present. */
@@ -62,8 +69,7 @@ async function loadCommitDiff(
       ? readComparedBlobAtOidPath(worktreePath, args.parentOid, leftPath, options, leftConversion)
       : Promise.resolve<GitBlobReadResult>({ content: '', isBinary: false, exists: false }),
     args.commitOid === null
-      ? // Commit comparisons are read-only, so a symlink compares as the link text Git stores.
-        readWorkingTreeSide(worktreePath, args.filePath, options, true)
+      ? readWorkingTreeCommitSide(worktreePath, args.filePath, options)
       : readComparedBlobAtOidPath(worktreePath, args.commitOid, args.filePath, options, conversion)
   ])
   // Why: a working file Git cannot read is a failed diff, never a deletion.
@@ -79,4 +85,33 @@ async function loadCommitDiff(
     args.filePath,
     leftBlob.tooLarge === true || rightBlob.tooLarge === true
   )
+}
+
+/**
+ * The working tree's side of a commit comparison. Commit comparisons are read-only, so a symlink
+ * compares as the link text Git stores. A gitlink's path is a directory, so its submodule HEAD is
+ * the pointer text `git diff` shows instead of a deletion.
+ */
+async function readWorkingTreeCommitSide(
+  worktreePath: string,
+  filePath: string,
+  options: GitDiffReadOptions
+): Promise<GitBlobReadResult> {
+  const side = await readWorkingTreeSide(worktreePath, filePath, options, true)
+  if (side.exists || side.failed) {
+    return side
+  }
+  const gitPath = gitReportedPath(filePath, worktreePath, options).replace(/\/+$/, '')
+  const containing = findContainingSubmodule(
+    await listSubmodulePaths(worktreePath, options),
+    gitPath
+  )
+  if (containing !== gitPath) {
+    return side
+  }
+  const oid = await readWorkingSubmoduleHead(
+    resolveSubmoduleWorktreePath(worktreePath, containing),
+    options
+  )
+  return oid ? { content: subprojectCommitText(oid), isBinary: false, exists: true } : side
 }

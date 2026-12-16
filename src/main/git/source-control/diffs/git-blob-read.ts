@@ -12,7 +12,11 @@ import { offlineGitEnv } from '../../command-runner/git-environment/git-process-
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
-import { hasCheckoutFilter, hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import {
+  hasCheckoutConversion,
+  hasTextconvDriver,
+  isImageOrPdfPreviewPath
+} from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
@@ -57,7 +61,7 @@ export function blobConversion(
   const hasDriver =
     mode === 'checkout'
       ? hasTextconvDriver(worktreePath, filePath, options).then(
-          (hasTextconv) => hasTextconv || hasCheckoutFilter(worktreePath, filePath, options)
+          (hasTextconv) => hasTextconv || hasCheckoutConversion(worktreePath, filePath, options)
         )
       : hasTextconvDriver(worktreePath, filePath, options)
   return { mode, hasDriver }
@@ -260,8 +264,9 @@ export async function readWorkingTreeFile(
   try {
     fileStat = readLinkText ? await lstat(filePath) : await stat(filePath)
   } catch (error) {
-    // Only ENOENT proves deletion; other stat errors leave presence unknown.
-    const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+    // ENOENT and ENOTDIR both prove the path is absent; other stat errors leave presence unknown.
+    const code = (error as NodeJS.ErrnoException)?.code
+    const missing = code === 'ENOENT' || code === 'ENOTDIR'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
   }
   // Why: Git stores a symlink as its target text; following it would compare a different object.

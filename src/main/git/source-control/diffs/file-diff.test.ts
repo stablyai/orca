@@ -19,11 +19,15 @@ vi.mock('./git-blob-read', async (importOriginal) => {
 })
 
 let repo: string | undefined
+const extraDirs: string[] = []
 const realPlatform = process.platform
 
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { value: realPlatform })
   vi.useRealTimers()
+  for (const dir of extraDirs.splice(0)) {
+    await removeTree(dir)
+  }
   if (repo) {
     await removeTree(repo)
   }
@@ -120,6 +124,105 @@ it.skipIf(process.platform === 'win32')(
       kind: 'text',
       originalContent: 'before\n',
       modifiedContent: 'before\n'
+    })
+  }
+)
+
+it.skipIf(process.platform === 'win32')('applies checkout filters to image paths', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await writeFile(join(dir, '.gitattributes'), '*.png filter=lower\n')
+  await git(['config', 'filter.lower.clean', 'tr a-z A-Z'])
+  await git(['config', 'filter.lower.smudge', 'tr A-Z a-z'])
+  await writeFile(join(dir, 'img.png'), Buffer.from('abc\0def\n'))
+  await git(['add', '.'])
+  await commitFixture(git)
+  const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+
+  const diff = await getCommitDiff(dir, {
+    commitOid: null,
+    parentOid: head,
+    filePath: 'img.png'
+  })
+  expect(diff.kind).toBe('binary')
+  expect(diff.originalContent).toBe(diff.modifiedContent)
+})
+
+it.skipIf(process.platform === 'win32')('applies built-in ident checkout conversion', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await writeFile(join(dir, '.gitattributes'), '*.txt ident\n')
+  await writeFile(join(dir, 'f.txt'), '$Id$\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+  // A real checkout writes the ident-expanded text to disk; recreate that state.
+  await rm(join(dir, 'f.txt'))
+  await git(['checkout', '--', 'f.txt'])
+
+  const diff = await getCommitDiff(dir, {
+    commitOid: null,
+    parentOid: head,
+    filePath: 'f.txt'
+  })
+  expect(diff).toMatchObject({ kind: 'text' })
+  expect(diff.originalContent).toBe(diff.modifiedContent)
+  expect(diff.originalContent).toContain('$Id: ')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'shows a checkpoint path whose parent became a file as deleted',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+    await git(['init', '-q'])
+    await mkdir(join(dir, 'sub'), { recursive: true })
+    await writeFile(join(dir, 'sub', 'a.txt'), 'a\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+    const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    await rm(join(dir, 'sub'), { recursive: true, force: true })
+    await writeFile(join(dir, 'sub'), 'now a file\n')
+
+    expect(
+      await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'sub/a.txt' })
+    ).toMatchObject({ kind: 'text', originalContent: 'a\n', modifiedContent: '' })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'reads an initialized submodule as its pointer on the working-tree side',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[], cwd = dir) => gitExecFileAsync(args, { cwd })
+    await git(['init', '-q'])
+    await writeFile(join(dir, 'f.txt'), 'x\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+    const origin = await mkdtemp(join(tmpdir(), 'orca-git-sub-origin-'))
+    extraDirs.push(origin)
+    const originGit = (args: string[]) => gitExecFileAsync(args, { cwd: origin })
+    await originGit(['init', '-q'])
+    await writeFile(join(origin, 'a.txt'), 'one\n')
+    await originGit(['add', '.'])
+    await commitFixture(originGit)
+    await git(['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', origin, 'vendor/lib'])
+    await commitFixture(git)
+    const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    const subHead = (await git(['rev-parse', 'HEAD'], join(dir, 'vendor/lib'))).stdout.trim()
+
+    expect(
+      await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'vendor/lib' })
+    ).toMatchObject({
+      kind: 'text',
+      originalContent: `Subproject commit ${subHead}\n`,
+      modifiedContent: `Subproject commit ${subHead}\n`
     })
   }
 )
