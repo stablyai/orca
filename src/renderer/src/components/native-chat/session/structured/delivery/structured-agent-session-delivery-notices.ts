@@ -72,10 +72,11 @@ export function structuredAgentSessionDeliveryNotices(args: {
   pending: readonly StructuredAgentSessionPendingSend[]
   submissions: readonly AgentJournalSubmission[]
   agentName: string
+  hostAgentName?: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
-  const { agentName, submissions } = args
+  const { agentName, hostAgentName = agentName, submissions } = args
   const notices = new Map<string, NativeChatDeliveryNotice>()
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
@@ -129,11 +130,16 @@ export function structuredAgentSessionDeliveryNotices(args: {
         storedNotSignedInAgentName === undefined
           ? notSignedInReason
           : undefined
-      const failureAgentName = storedNotSignedInAgentName ?? agentName
+      const matchesCurrentAgent =
+        storedNotSignedInAgentName !== undefined && storedNotSignedInAgentName === hostAgentName
+      const failureAgentName =
+        storedNotSignedInAgentName === undefined || matchesCurrentAgent
+          ? agentName
+          : storedNotSignedInAgentName
       const historicalNotSignedIn =
         notSignedInReason !== undefined &&
         (foreignNotSignedInReason !== undefined ||
-          (storedNotSignedInAgentName !== undefined && storedNotSignedInAgentName !== agentName))
+          (storedNotSignedInAgentName !== undefined && !matchesCurrentAgent))
       const detail =
         fact &&
         classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed' &&

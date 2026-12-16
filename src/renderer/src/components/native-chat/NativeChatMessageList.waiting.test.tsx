@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NativeChatMessageList } from './NativeChatMessageList'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -17,6 +17,10 @@ import {
   type AgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { useStructuredAgentSessionDeliveryNotices } from './session/structured/delivery/use-structured-agent-session-delivery-notices'
 import {
   NativeChatHostSetupContext,
   type NativeChatHostSetup
@@ -272,6 +276,7 @@ it('keeps the historical failed agent and drops current setup on a rejected notS
     pending: [],
     submissions: [rejectedWithFact('c-pi', reason, agentSessionFailureFact('notSignedIn'))],
     agentName: 'OpenCode 2',
+    hostAgentName: 'OpenCode 2',
     startFailures: []
   })
   const notice = notices.get(recorded.id)!
@@ -309,6 +314,7 @@ it('keeps foreign rejected notSignedIn wording without the current setup or logi
     pending: [],
     submissions: [rejectedWithFact('c-foreign', reason, agentSessionFailureFact('notSignedIn'))],
     agentName: 'OpenCode 2',
+    hostAgentName: 'OpenCode 2',
     startFailures: []
   })
   const notice = notices.get(recorded.id)!
@@ -330,6 +336,65 @@ it('keeps foreign rejected notSignedIn wording without the current setup or logi
   ).toBeNull()
   expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull()
   expect(signIn).not.toHaveBeenCalled()
+})
+
+it('keeps a current zh-CN Qoder CLI China rejected notSignedIn notice on the localized sign-in path', async () => {
+  await setRendererUiLanguage('zh')
+  try {
+    const localized = structuredAgentLabel('qoder-cn')
+    const canonical = agentHostName('qoder-cn')
+    expect(localized).toBe('Qoder CLI 中国版')
+    expect(canonical).toBe('Qoder CLI China')
+    const reason = agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+      surface: 'rejection',
+      agentName: canonical
+    }).reason
+    const recorded = row(agentJournalSubmissionKey('c-qoder'), 'user', 'Old message')
+    const submission = rejectedWithFact('c-qoder', reason, agentSessionFailureFact('notSignedIn'))
+    const { result } = renderHook(() =>
+      useStructuredAgentSessionDeliveryNotices({
+        pending: [],
+        submissions: [submission],
+        journalItems: [],
+        agentName: localized,
+        hostAgentName: canonical,
+        startFailures: []
+      })
+    )
+    const notice = result.current.get(recorded.id)!
+    expect(notice.failureKind).toBe('notSignedIn')
+    expect(notice.signIn).toMatchObject({ agentName: localized })
+    expect(notice.signIn?.historical).toBeUndefined()
+    const signIn = vi.fn()
+    const setup: NativeChatHostSetup = {
+      signIn: { signingIn: false, signIn, loginCommand: 'qoderclicn' },
+      install: null
+    }
+    render(userRowInSetup(recorded, notice, setup))
+    expect(screen.getByText('Qoder CLI 中国版 尚未登录')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '登录' }))
+    expect(signIn).toHaveBeenCalledTimes(1)
+    cleanup()
+    render(
+      userRowInSetup(recorded, notice, {
+        ...setup,
+        signIn: { signingIn: false, signedIn: true, signIn, loginCommand: 'qoderclicn' }
+      })
+    )
+    expect(screen.getByText('已登录，请重新发送')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '登录' })).toBeNull()
+    cleanup()
+    render(
+      userRowInSetup(recorded, notice, {
+        ...setup,
+        signInAccountLabel: 'Work qoder',
+        switchedToSignInAccount: false
+      })
+    )
+    expect(screen.getByText('Qoder CLI 中国版 尚未使用“Work qoder”账户登录。')).toBeTruthy()
+  } finally {
+    await setRendererUiLanguage('en')
+  }
 })
 
 it('names the target agent while sending and waiting during a cross-agent switch', () => {
