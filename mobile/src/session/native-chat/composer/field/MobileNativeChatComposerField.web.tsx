@@ -1,12 +1,7 @@
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import {
-  StyleSheet,
-  TextInput,
-  View,
-  useWindowDimensions,
-  type TextInputInstance
-} from 'react-native'
+import { StyleSheet, TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
+import { PromptSuggestionSwipeTarget } from './PromptSuggestionSwipeTarget'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
@@ -144,7 +139,8 @@ export function MobileNativeChatComposerField({
   const copied = Boolean(skillToken || dictationPreview)
   // Keep one tree so adding/removing a skill or dictation cannot remount the field and drop focus.
   return (
-    <View
+    <PromptSuggestionSwipeTarget
+      enabled={onAcceptSuggestion !== undefined}
       style={styles.frame}
       onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
     >
@@ -187,7 +183,7 @@ export function MobileNativeChatComposerField({
           }
         }}
       />
-    </View>
+    </PromptSuggestionSwipeTarget>
   )
 }
 
