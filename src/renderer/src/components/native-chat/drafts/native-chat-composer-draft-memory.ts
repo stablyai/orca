@@ -30,6 +30,7 @@ export type UnconfirmedDraftChange = {
 }
 
 export const records = new Map<string, DraftRecord>()
+export const draftScopeKeyListeners = new Set<(scope: string) => void>()
 export type NativeChatDraftPosition = (
   | { at: 'start' | 'end' }
   | { at: 'selection'; from: number; to: number }
@@ -76,6 +77,9 @@ export function installNativeChatDraftRecord(
     records.delete(scope)
   }
   reconcileNativeChatStagedDraft(scope, draft)
+  if (Boolean(previous) !== Boolean(draft)) {
+    draftScopeKeyListeners.forEach((listener) => listener(scope))
+  }
 }
 
 // Changed in memory with no write issued yet; a refused write comes back here for the next flush.
@@ -184,9 +188,7 @@ export function clearDraftMemoryForTests(): void {
   retireNativeChatComposerSubmissionsWhere(() => true)
   clearLaunchDraftSourcesForTests()
   resolveOwner = null
-  for (const draft of records.values()) {
-    retireNativeChatDraftPosition(draft)
-  }
+  records.forEach((draft) => retireNativeChatDraftPosition(draft))
   records.clear()
   dirtyScopes.clear()
   unconfirmed.clear()

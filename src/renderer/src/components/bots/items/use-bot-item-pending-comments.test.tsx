@@ -329,14 +329,17 @@ it('checks older receipts before recovering the remaining comment as a literal q
   }
   const quote = '> Replying to my earlier message:\n> Check the release notes.'
   const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  const recent = Array.from({ length: 50 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
+  const reopened = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true })!
+  const earlier = renderHook(() => useSyncExternalStore(reopened.subscribe, reopened.available))
+  expect(earlier.result.current).toBe(false)
   await act(async () => {
     source.result.current.send('Already sent', [], 'e2')
     source.result.current.send(quote, [], 'e2')
   })
   const [first] = source.result.current.shown
-  const recent = Array.from({ length: 50 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
-  const reopened = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true })
-  expect(reopened?.available()).toBeNull()
+  expect(earlier.result.current).toBeNull()
+  earlier.unmount()
   const partial = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true }, bot)!
   const destination = botItemCommentDraftScope(next, uid)
   await act(async () => settle!.refuse('unavailable'))
@@ -358,7 +361,43 @@ it('checks older receipts before recovering the remaining comment as a literal q
   expect(source.result.current.shown).toEqual([])
 })
 
-it.each(['save', 'send'])(
+it('keeps an unverifiable post pending at the history limit and recovers the next verified draft', async () => {
+  const uid = 'history-limit'
+  const next = { ...bot, id: 'next' }
+  const first = { ...bot, id: 'first' }
+  const item = {
+    ...itemAsking(uid, askEvent('e2', 'Ship it?')),
+    owner: { botId: next.id, name: null }
+  }
+  host.commentOnBotItem.mockRejectedValueOnce(new Error('offline'))
+  const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  await act(async () => source.result.current.send('Possibly sent', [], 'e2'))
+  writeNativeChatDraftCache(botItemCommentDraftScope(first, uid), 'Unsent')
+  const events = Array.from({ length: 248 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
+  events.push(
+    {
+      id: 'e252',
+      kind: 'reassigned',
+      actor: { kind: 'owner' },
+      at: NOW,
+      data: { from: { kind: 'bot', botId: first.id }, to: { kind: 'bot', botId: bot.id } }
+    },
+    {
+      id: 'e253',
+      kind: 'reassigned',
+      actor: { kind: 'owner' },
+      at: NOW,
+      data: { from: { kind: 'bot', botId: bot.id }, to: { kind: 'bot', botId: next.id } }
+    }
+  )
+  const recovery = botItemDraftRecovery(next, uid, item, { events, hasEarlier: true })!
+  expect(recovery.available()).toBe(true)
+  act(() => recovery.recover())
+  expect(readNativeChatDraftCache(botItemCommentDraftScope(next, uid))).toBe('Unsent')
+  expect(source.result.current.shown).toHaveLength(1)
+})
+
+it.each(['save', 'send', 'save after failed delete'])(
   'retires a recovered comment on %s when the draft journal is full',
   async (first) => {
     const uid = `journal-full-${first}`
@@ -377,15 +416,21 @@ it.each(['save', 'send'])(
     const storage = vi
       .spyOn(nativeChatComposerDraftStorage(), 'write')
       .mockReturnValue(write.promise)
+    const remove = vi.spyOn(nativeChatComposerDraftStorage(), 'remove')
     const journal = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
     try {
+      if (first === 'save after failed delete') {
+        remove.mockRejectedValueOnce(new Error('failed delete'))
+        writeNativeChatDraftCache(scope, 'earlier draft')
+        writeNativeChatDraftCache(scope, '')
+      }
       act(() => recovery.recover())
       const restored = readNativeChatComposerDraft(scope)
       expect(restored.text).toBe('Review this')
       expect(source.result.current.shown).toHaveLength(1)
-      if (first === 'save') {
+      if (first !== 'send') {
         await act(async () => write.resolve())
         expect(source.result.current.shown).toEqual([])
       }
@@ -396,6 +441,7 @@ it.each(['save', 'send'])(
       expect(recovery.available()).toBe(false)
     } finally {
       write.resolve()
+      remove.mockRestore()
       storage.mockRestore()
       journal.mockRestore()
     }

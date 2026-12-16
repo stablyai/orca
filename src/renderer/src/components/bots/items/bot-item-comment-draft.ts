@@ -1,12 +1,13 @@
 // An item's comment box draft, kept in chat's draft store so it outlives the box.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { moveNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-move'
-import { nativeChatComposerDraftWriteSettled } from '../../native-chat/drafts/native-chat-composer-draft-persistence'
+import { subscribeToNativeChatComposerDraftSave } from '../../native-chat/drafts/native-chat-composer-draft-persistence'
 import { moveNativeChatStagedFiles } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   botItemPendingCommentKeys,
   botItemPendingCommentRecovery,
   botItemPendingCommentText,
+  subscribeToBotItemPendingCommentKeys,
   type BotItemPendingComment
 } from '../../../../../shared/bots/bot-item-pending-comments'
 import {
@@ -23,10 +24,10 @@ import {
   type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import {
-  isNativeChatComposerDraftUnsaved,
   nativeChatComposerDraftScopes,
   readNativeChatComposerDraft,
-  subscribeToNativeChatComposerDraft
+  subscribeToNativeChatComposerDraft,
+  subscribeToNativeChatComposerDraftScopes
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,
@@ -89,44 +90,62 @@ function hasDraft(scope: string): boolean {
 
 // A full journal can leave the draft live while storage commits or the box sends and clears it.
 function retireWhenSavedOrCleared(scope: string, retire: () => void): void {
-  let refused = false
-  const stop = subscribeToNativeChatComposerDraft(scope, () => {
-    if (!hasDraft(scope) || (refused && !isNativeChatComposerDraftUnsaved(scope))) {
-      stop()
-      retire()
+  const stopSave = subscribeToNativeChatComposerDraftSave(scope, finish)
+  const stopDraft = subscribeToNativeChatComposerDraft(scope, () => {
+    if (!hasDraft(scope)) {
+      finish()
     }
   })
-  void nativeChatComposerDraftWriteSettled(scope).then((saved) => {
-    if (saved) {
-      stop()
-      retire()
-    } else {
-      refused = true
-    }
-  })
+  function finish(): void {
+    stopSave()
+    stopDraft()
+    retire()
+  }
 }
 
 // Local keys warrant an older read, but only the assignment history can verify a former owner.
-function hasUnverifiedOwner(bot: BotRef, uid: string, sources: ReadonlySet<string>): boolean {
+function unverifiedOwnerKeys(bot: BotRef, uid: string, sources: ReadonlySet<string>) {
   const host = `${bot.hostId}\0`
-  const draftPrefix = `bot-item-comment:${host}`
-  for (const scope of nativeChatComposerDraftScopes()) {
-    if (scope.startsWith(draftPrefix) && scope.endsWith(`:${uid}`)) {
-      const id = scope.slice(draftPrefix.length, -uid.length - 1)
-      if (id !== bot.id && !sources.has(id) && hasDraft(scope)) {
-        return true
+  const matches = (key: string, prefix: string, suffix: string) => {
+    if (!key.startsWith(prefix) || !key.endsWith(suffix)) {
+      return false
+    }
+    const id = key.slice(prefix.length, -suffix.length)
+    return id !== bot.id && !sources.has(id)
+  }
+  const draft = (scope: string) => matches(scope, `bot-item-comment:${host}`, `:${uid}`)
+  const pending = (key: string) => matches(key, host, `\0${uid}`)
+  return {
+    present: () => {
+      for (const scope of nativeChatComposerDraftScopes()) {
+        if (draft(scope) && hasDraft(scope)) {
+          return true
+        }
+      }
+      for (const key of botItemPendingCommentKeys()) {
+        if (pending(key)) {
+          return true
+        }
+      }
+      return false
+    },
+    subscribe: (listener: () => void) => {
+      const stopDrafts = subscribeToNativeChatComposerDraftScopes((scope) => {
+        if (draft(scope)) {
+          listener()
+        }
+      })
+      const stopPending = subscribeToBotItemPendingCommentKeys((key) => {
+        if (pending(key)) {
+          listener()
+        }
+      })
+      return () => {
+        stopDrafts()
+        stopPending()
       }
     }
   }
-  for (const key of botItemPendingCommentKeys()) {
-    if (key.startsWith(host) && key.endsWith(`\0${uid}`)) {
-      const id = key.slice(host.length, -uid.length - 1)
-      if (id !== bot.id && !sources.has(id)) {
-        return true
-      }
-    }
-  }
-  return false
 }
 
 const RECOVERY_EVENT_LIMIT = 5 * BOT_ITEM_LIMITS.eventsPage
@@ -177,6 +196,7 @@ export function botItemDraftRecovery(
   if (!sources.size && !canFindOwner) {
     return null
   }
+  const unverified = canFindOwner ? unverifiedOwnerKeys(bot, uid, sources) : null
   const candidates = [...sources].map((id) => {
     const owner = { hostId: bot.hostId, id }
     const scope = botItemCommentDraftScope(owner, uid)
@@ -197,20 +217,26 @@ export function botItemDraftRecovery(
         return source
       }
       const entry = source.pending.firstFailure()
+      if (entry === 'earlier' && !canPage) {
+        continue
+      }
       if (entry) {
         return entry === 'earlier' ? entry : source
       }
     }
-    return canFindOwner && hasUnverifiedOwner(bot, uid, sources) ? 'earlier' : undefined
+    return unverified?.present() ? 'earlier' : undefined
   }
   return {
     /** Null while another page could verify a previous owner or the original send. */
     available: (): boolean | null => {
       const source = recoverable()
-      return source === 'earlier' ? (canPage ? null : false) : Boolean(source)
+      return source === 'earlier' ? null : Boolean(source)
     },
     subscribe: (listener: () => void) => {
       const stops = [subscribeToNativeChatComposerDraft(destination, listener)]
+      if (unverified) {
+        stops.push(unverified.subscribe(listener))
+      }
       for (const { scope, pending } of candidates) {
         stops.push(subscribeToNativeChatComposerDraft(scope, listener), pending.subscribe(listener))
       }

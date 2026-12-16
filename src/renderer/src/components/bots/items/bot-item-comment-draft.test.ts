@@ -106,15 +106,18 @@ it('offers the nearest remaining draft along a continuous reassignment history o
   const recent = activity.slice(0, 50)
   const partial = (events: BotItemEvent[]) =>
     botItemDraftRecovery(current, item.uid, item, { events, hasEarlier: true })
+  const buried = partial(recent)!
+  const changes: (boolean | null)[] = []
+  const stop = buried.subscribe(() => changes.push(buried.available()))
   writeNativeChatDraftCache(
     botItemCommentDraftScope({ ...bot, hostId: 'runtime:away' }, item.uid),
     'away'
   )
   writeNativeChatDraftCache(botItemCommentDraftScope(bot, 'other'), 'other')
-  expect(partial(recent)?.available()).toBe(false)
+  expect(buried.available()).toBe(false)
   writeNativeChatDraftCache(first, 'original')
-  const buried = partial(recent)!
-  expect(buried.available()).toBeNull()
+  stop()
+  expect(changes).toEqual([null])
   buried.recover()
   expect(readNativeChatComposerDraft(destination).text).toBe('')
   expect(partial([events[2], ...recent])).toBeNull()

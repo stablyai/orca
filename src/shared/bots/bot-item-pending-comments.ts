@@ -43,6 +43,7 @@ export class BotItemCommentMayHaveArrived extends Error {}
 const NONE: readonly BotItemPendingComment[] = []
 const pendingByItem = new Map<string, readonly BotItemPendingComment[]>()
 const listeners = new Map<string, Set<() => void>>()
+const keyListeners = new Set<(key: string) => void>()
 // One queue per item, so its comments reach the host in the order they were sent.
 const queues = new Map<string, Promise<void>>()
 let sent = 0
@@ -52,12 +53,13 @@ function nextPendingId(): string {
   return `pending:${sent}`
 }
 
-function read(key: string): readonly BotItemPendingComment[] {
-  return pendingByItem.get(key) ?? NONE
-}
+const read = (key: string): readonly BotItemPendingComment[] => pendingByItem.get(key) ?? NONE
 
-export function botItemPendingCommentKeys(): Iterable<string> {
-  return pendingByItem.keys()
+export const botItemPendingCommentKeys = (): Iterable<string> => pendingByItem.keys()
+
+export function subscribeToBotItemPendingCommentKeys(listener: (key: string) => void): () => void {
+  keyListeners.add(listener)
+  return () => keyListeners.delete(listener)
 }
 
 function write(
@@ -73,6 +75,9 @@ function write(
     pendingByItem.delete(key)
   } else {
     pendingByItem.set(key, next)
+  }
+  if (!prev.length || !next.length) {
+    keyListeners.forEach((listener) => listener(key))
   }
   listeners.get(key)?.forEach((listener) => listener())
 }
