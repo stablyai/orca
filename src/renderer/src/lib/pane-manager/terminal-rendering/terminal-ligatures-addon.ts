@@ -15,6 +15,22 @@ function cloneRanges(ranges: readonly LigatureRange[]): LigatureRange[] {
   return ranges.map(([start, end]) => [start, end])
 }
 
+/** Font GSUB ranges are code-point indices; xterm joiners consume UTF-16 offsets. */
+function codePointRangesToUtf16(text: string, ranges: readonly LigatureRange[]): LigatureRange[] {
+  if (!/[\uD800-\uDFFF]/.test(text)) {
+    return cloneRanges(ranges)
+  }
+  const utf16AtCodePoint: number[] = [0]
+  for (let i = 0; i < text.length;) {
+    i += text.codePointAt(i)! > 0xffff ? 2 : 1
+    utf16AtCodePoint.push(i)
+  }
+  return ranges.map(([start, end]) => [
+    utf16AtCodePoint[start] ?? text.length,
+    utf16AtCodePoint[end] ?? text.length
+  ])
+}
+
 class LigatureRangeCache {
   private readonly entries = new Map<string, { ranges: LigatureRange[]; size: number }>()
   private cachedCharacters = 0
@@ -164,7 +180,7 @@ export class TerminalLigaturesAddon extends LigaturesAddon {
               if (this.cache !== cache || terminal.options.fontFamily !== family) {
                 return
               }
-              fromFont = (value) => cloneRanges(font.findLigatureRanges(value))
+              fromFont = (value) => codePointRangesToUtf16(value, font.findLigatureRanges(value))
               cache.clear()
               terminal.refresh(0, terminal.rows - 1)
             })

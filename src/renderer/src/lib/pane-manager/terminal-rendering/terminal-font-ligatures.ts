@@ -56,10 +56,11 @@ function attach(subscriber: Subscriber, faces: Face[]): void {
     return
   }
   for (const family of families) {
-    if (genericFamilies.has(family)) {
+    const familyKey = family.toLowerCase()
+    if (genericFamilies.has(familyKey)) {
       return
     }
-    const face = faces.find((item) => item.family === family)
+    const face = faces.find((item) => item.family.toLowerCase() === familyKey)
     if (!face) {
       continue
     }
