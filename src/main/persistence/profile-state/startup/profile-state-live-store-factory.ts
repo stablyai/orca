@@ -13,7 +13,10 @@ import {
   ProfileStateWorkerAuthority,
   type ProfileStateWorkerAuthorityOptions
 } from '../profile-state-worker-authority'
-import { openProfileStateDatabaseReadOnly } from '../database/profile-state-database'
+import {
+  openProfileStateDatabaseReadOnly,
+  ProfileStateWalSharedMemoryError
+} from '../database/profile-state-database'
 import {
   isNonCorruptProfileStateOpenError,
   ProfileStateDatabaseOpenError
@@ -106,6 +109,10 @@ export async function createLiveProfileStateStore(
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
     }
     if (!admitted) {
+      if (error instanceof ProfileStateDatabaseOpenError && error.code === 'wal-shm-unsupported') {
+        // The writer sends only the code, message and SQLite cause. We already know its path.
+        throw new ProfileStateWalSharedMemoryError(options.databaseFile, error.cause)
+      }
       if (
         error instanceof ProfileStateDatabaseOpenError &&
         !isNonCorruptProfileStateOpenError(error)
