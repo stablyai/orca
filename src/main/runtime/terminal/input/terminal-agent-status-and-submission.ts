@@ -258,7 +258,8 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
   protected readPromptHookStart(
     ptyId: string,
     generation: number,
-    explicit: ReturnType<typeof selectFreshExplicitAgentStatus>
+    explicit: ReturnType<typeof selectFreshExplicitAgentStatus>,
+    promptDigest?: string
   ): number | null {
     return this.agentPromptCorrelation.observeHookStart(
       ptyId,
@@ -266,7 +267,7 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
       explicit?.status === 'working' && explicit.mainAgentWorkingStartedAt !== null
         ? (explicit.turnStartedAt ?? explicit.mainAgentWorkingStartedAt)
         : null,
-      explicit?.turnPrompt
+      promptDigest
     )
   }
 

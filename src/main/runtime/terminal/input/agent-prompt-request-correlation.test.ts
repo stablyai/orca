@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { submittedPromptDigest } from '../../../../shared/agent-hook-listener/submitted-prompt-digest'
 import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 
 it('reserves one hook per queued prompt even when the earlier receipt is replayed last', () => {
@@ -40,7 +41,7 @@ it('does not let an earlier unresolved send claim a later prompt after it goes i
       historical: true
     })
   register('unobserved')
-  correlation.observeHookStart('pty', 1, 10, 'later')
+  correlation.observeHookStart('pty', 1, 10, submittedPromptDigest('later'))
   register('later')
 
   expect(retry('unobserved')).toBe(false)

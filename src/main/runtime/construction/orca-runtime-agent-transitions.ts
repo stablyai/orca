@@ -216,7 +216,6 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     const transitions = this.agentTransitions
     // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
     transitions.subscribe((change) => this.terminalUsageLimit.observe(change))
-    this.subscribePromptHooks(transitions)
     transitions.subscribeHostLists((change) => this.terminalAgentPhonePush.observe(change))
     followAgentPhasesForBots(transitions, this.botChangeNotices, {
       hasBots: () => this.bots.list().length > 0,
@@ -308,6 +307,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       }
     })
     const subscribe = store.subscribeEnrichedStatus?.bind(store)
+    const detachPrompts = subscribe?.((row) => this.observePromptHookStart(row))
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
       : () => {}
@@ -315,6 +315,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       detachCrew()
       detachRows()
       this.crewChanges.notify(new Set(['status', 'names']))
+      detachPrompts?.()
       detachTitles()
       detachTransitions()
       store.setHookRowWorkspace?.(null)

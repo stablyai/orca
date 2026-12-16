@@ -1,6 +1,6 @@
 import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
 import { promptQueueKey } from './terminal-agent-status-and-submission'
-import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
@@ -24,21 +24,17 @@ import {
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
 export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
-  protected subscribePromptHooks(transitions: AgentTransitionDetector): void {
-    transitions.subscribe((change) => {
-      if (
-        change.kind === 'observed' &&
-        change.phase === 'working' &&
-        (this.agentPromptCorrelation.needsHookStart() ||
-          this.agentPromptSubmissionTailByPtyId.size > 0) &&
-        !transitions.latestRow(change.paneKey)?.structuredHost
-      ) {
-        this.observePromptHookStart(change.paneKey)
-      }
-    })
-  }
-
-  private observePromptHookStart(paneKey: string): void {
+  protected observePromptHookStart(row: EnrichedAgentHookEventPayload): void {
+    if (
+      row.structuredHost ||
+      row.isReplay ||
+      row.payload.state !== 'working' ||
+      (!this.agentPromptCorrelation.needsHookStart() &&
+        this.agentPromptSubmissionTailByPtyId.size === 0)
+    ) {
+      return
+    }
+    const { paneKey } = row
     const pty = this.getPtyRecordForPaneKey(paneKey)
     if (!pty?.connected) {
       return
@@ -55,10 +51,17 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     const handle =
       this.handleByPtyId.get(ptyId) ?? this.getExistingTerminalHandlesForPtyId(ptyId)[0]
     if (handle) {
+      const explicit = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
       this.readPromptHookStart(
         ptyId,
         generation,
-        this.getFreshExplicitAgentStatusForPty(handle, ptyId)
+        explicit,
+        row.turnStartedAt !== undefined &&
+          row.turnStartedAt === explicit?.turnStartedAt &&
+          !row.toolAgentId &&
+          row.hasExplicitPrompt
+          ? row.submittedPromptDigest
+          : undefined
       )
     }
   }

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { submittedPromptDigest } from '../../../../shared/agent-hook-listener/submitted-prompt-digest'
 import type { AgentPromptTurnStartEvidence } from './agent-prompt-submission-verification'
 
 /** Attribute each PTY-wide turn to the oldest eligible queued prompt; one turn cannot settle multiple requests. */
@@ -20,11 +20,6 @@ type RegisteredRequest = AgentPromptRequestBaseline & {
 }
 
 type HookStart = { generation: number; at: number; assigned: boolean; promptHash?: string }
-
-function promptHash(prompt?: string): string | undefined {
-  const text = prompt?.trim()
-  return text ? createHash('sha256').update(text).digest('hex') : undefined
-}
 
 function reserveHookStart(requests: RegisteredRequest[], start: HookStart): void {
   const eligible = requests.filter(
@@ -76,14 +71,14 @@ export class AgentPromptRequestCorrelation {
     ptyId: string,
     generation: number,
     startedAt: number | null,
-    prompt?: string
+    promptHash?: string
   ): number | null {
     const prior = this.latestHookByPty.get(ptyId)
     const last = prior?.generation === generation ? prior.at : null
     if (startedAt === null || startedAt <= (last ?? 0)) {
       return last
     }
-    const start = { generation, at: startedAt, assigned: false, promptHash: promptHash(prompt) }
+    const start = { generation, at: startedAt, assigned: false, promptHash }
     this.latestHookByPty.set(ptyId, start)
     const requests = this.requestsByPty.get(ptyId)
     if (requests) {
@@ -102,7 +97,7 @@ export class AgentPromptRequestCorrelation {
     if (existing !== -1) {
       requests.splice(existing, 1)
     }
-    requests.push({ ...request, promptHash: promptHash(prompt) })
+    requests.push({ ...request, promptHash: submittedPromptDigest(prompt) })
     // A hook can arrive between Enter and registration. Reconsider only an unclaimed reservation.
     const last = this.latestHookByPty.get(ptyId)
     if (
