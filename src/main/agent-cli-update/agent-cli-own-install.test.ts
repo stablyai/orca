@@ -116,7 +116,14 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     }
     await link('../other/bin/node', 'only-node/node')
     await link('nvm', 'current-node')
+    await link('../nvm/bin/node', 'own-node/node')
+    await file('own-node/npm')
     await file('bun/bin/bun')
+    await file('other-bun/bun')
+    await file(`disk/node_modules/${PACKAGE.slice('node_modules/'.length)}`)
+    await link('../../disk/node_modules', 'linked/lib/node_modules')
+    await link(`../lib/${PACKAGE}`, 'linked/bin/omp')
+    await link('../../linked/bin/omp', 'home/to-linked/omp')
     await file(`custom/lib/${PACKAGE}`)
     await link(`../lib/${PACKAGE}`, 'custom/bin/omp')
     await file(`nvm/lib/${PACKAGE}`)
@@ -157,9 +164,12 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     ["npm's link", ['nvm/bin', OTHER], 'nvm/bin', false],
     ["npm's link, behind another Node", [OTHER, 'nvm/bin'], 'nvm/bin', true],
     ["npm's link, behind another Node's node alone", ['only-node', 'nvm/bin'], 'nvm/bin', true],
+    ["npm's link, behind a link to its own Node", ['own-node', 'nvm/bin'], 'nvm/bin', false],
     ["npm's link, in a linked Node folder", ['current-node/bin', 'nvm/bin'], null, false],
     ["npm's link in a custom prefix", [OTHER, 'custom/bin'], 'custom/bin', false],
     ["bun's link", [OTHER, 'bun/bin'], 'bun/bin', false],
+    ["bun's link, behind another bun", ['other-bun', 'bun/bin'], 'bun/bin', false],
+    ["the user's link to a linked package folder", ['home/to-linked'], 'linked/bin', true],
     ["the user's link to npm's link", ['home/.local/bin', 'nvm/bin'], 'nvm/bin', true],
     ["the user's link to bun's link", ['home/bin', 'bun/bin'], 'bun/bin', true],
     ["the user's link to a custom prefix", ['home/to-custom', 'custom/bin'], 'custom/bin', true],

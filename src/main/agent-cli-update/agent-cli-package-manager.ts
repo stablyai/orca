@@ -11,15 +11,14 @@ export type AgentCliPackageManager = {
   link: string
   /** PATH finds the command through that link. */
   commandOnPath: boolean
-  /** PATH finds the manager in that folder first, or the folder holds none (a custom npm prefix). */
+  /** The manager PATH finds installs into that folder; assumed of a folder without npm (a custom prefix). */
   managerOnPath: boolean
 }
 
-// Where each keeps global packages, from the bin folder it links commands into. npm installs into
-// the prefix of the Node that runs it, so both have to come from the same folder.
-const MANAGERS = [
-  { kind: 'npm', packages: '../lib/node_modules', programs: ['npm', 'node'] },
-  { kind: 'bun', packages: '../install/global/node_modules', programs: ['bun'] }
+// Where each keeps global packages, from the bin folder it links commands into.
+const GLOBAL_PACKAGES = [
+  ['npm', '../lib/node_modules'],
+  ['bun', '../install/global/node_modules']
 ] as const
 // A Homebrew keg or Nix package can hold an npm prefix of its own, which npm doesn't update.
 const PACKAGED_PREFIX = /[/\\](?:Cellar|Caskroom|(?:nix|gnu)[/\\]store)[/\\]/
@@ -45,6 +44,35 @@ async function lastLink(program: string, realPath: string): Promise<string | nul
   return null
 }
 
+async function owningManager(folder: string, realPath: string): Promise<'npm' | 'bun' | null> {
+  for (const [kind, packages] of GLOBAL_PACKAGES) {
+    const root = await realpath(join(folder, packages)).catch(() => null)
+    if (root && isPathInsideOrEqual(root, realPath)) {
+      return kind
+    }
+  }
+  return null
+}
+
+async function onPath(name: string, pathEnv: string): Promise<string | null> {
+  const found = await resolveCliCommandAsync(name, { pathEnv, installDirAllowed: () => false })
+  return isAbsolute(found) ? found : null
+}
+
+async function leadsToManager(kind: 'npm' | 'bun', folder: string, pathEnv: string) {
+  if (kind === 'bun') {
+    // Every bun installs into the same global folder.
+    return (await onPath('bun', pathEnv)) !== null || (await onPath('bun', folder)) === null
+  }
+  // Any npm installs into the prefix of the Node that runs it.
+  const [npm, own, first] = await Promise.all([
+    onPath('npm', folder),
+    onPath('node', folder),
+    onPath('node', pathEnv)
+  ])
+  return !npm || !own || (first !== null && (await realpath(first)) === (await realpath(own)))
+}
+
 /** Null for any other install, and for one that isn't a link (a script, a Windows shim). */
 export async function agentCliPackageManager(
   program: string,
@@ -54,26 +82,25 @@ export async function agentCliPackageManager(
   if (!/[/\\]node_modules[/\\]/.test(realPath)) {
     return null
   }
-  const link = await lastLink(program, realPath).catch(() => null)
-  const folder = link && (await realpath(dirname(link)).catch(() => null))
-  const manager =
-    folder &&
-    !PACKAGED_PREFIX.test(`${folder}/`) &&
-    MANAGERS.find(({ packages }) => isPathInsideOrEqual(join(folder, packages), realPath))
-  if (!link || !folder || !manager) {
+  try {
+    const link = await lastLink(program, realPath)
+    const folder = link && (await realpath(dirname(link)))
+    if (!folder || PACKAGED_PREFIX.test(`${folder}/`)) {
+      return null
+    }
+    const kind = await owningManager(folder, realPath)
+    if (!kind) {
+      return null
+    }
+    const pathEnv = env.PATH ?? ''
+    const command = await onPath(basename(link), pathEnv)
+    return {
+      kind,
+      link,
+      commandOnPath: command !== null && (await realpath(dirname(command))) === folder,
+      managerOnPath: await leadsToManager(kind, folder, pathEnv)
+    }
+  } catch {
     return null
-  }
-  const inFolderFirst = async (name: string, pathEnv: string): Promise<boolean> => {
-    const found = await resolveCliCommandAsync(name, { pathEnv, installDirAllowed: () => false })
-    return isAbsolute(found) && (await realpath(dirname(found)).catch(() => null)) === folder
-  }
-  const firstOn = async (pathEnv: string): Promise<boolean> =>
-    (await Promise.all(manager.programs.map((name) => inFolderFirst(name, pathEnv)))).every(Boolean)
-  const pathEnv = env.PATH ?? ''
-  return {
-    kind: manager.kind,
-    link,
-    commandOnPath: await inFolderFirst(basename(link), pathEnv),
-    managerOnPath: !(await firstOn(folder)) || (await firstOn(pathEnv))
   }
 }

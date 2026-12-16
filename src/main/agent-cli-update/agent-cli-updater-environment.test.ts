@@ -55,6 +55,12 @@ describe('the command shown for an npm or bun install', () => {
     expect(shown({ commandOnPath: false }, npmInstall)).toBe('npm install -g omp@latest')
   })
 
+  it("leads with the owning folder for an updater behind the user's own link", () => {
+    expect(shown({ commandOnPath: false }, { runnable: true, args: ['update'] })).toBe(
+      'PATH=/opt/bin:"$PATH" omp update'
+    )
+  })
+
   it("is bun's for a bun install", () => {
     expect(shown({ kind: 'bun' }, npmInstall)).toBe('bun add -g omp@latest')
   })
