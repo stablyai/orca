@@ -38,7 +38,7 @@ afterEach(() => {
 })
 
 function openOwn(worktreeId: string, relativePath: string): string {
-  return useAppStore.getState().openFile(
+  const fileId = useAppStore.getState().openFile(
     {
       filePath: `/repo/${relativePath}`,
       relativePath,
@@ -48,6 +48,10 @@ function openOwn(worktreeId: string, relativePath: string): string {
     },
     { selection: 'background' }
   )
+  if (typeof fileId !== 'string') {
+    throw new Error('Expected synchronous open')
+  }
+  return fileId
 }
 
 it.each([
