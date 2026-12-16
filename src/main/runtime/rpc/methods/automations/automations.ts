@@ -27,6 +27,7 @@ import {
   withCallerHome
 } from './runs-in-caller-chat'
 import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { AUTOMATION_PROMPT_CACHE_STATS_METHOD } from './automation-prompt-cache-stats'
 
 function mutationOwner(
   id: string,
@@ -61,6 +62,7 @@ function refuseFromLookAround(callerSessionId: string | undefined, context: RpcC
 }
 
 export const AUTOMATION_METHODS = [
+  AUTOMATION_PROMPT_CACHE_STATS_METHOD,
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',

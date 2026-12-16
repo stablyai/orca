@@ -8192,7 +8192,8 @@
           "85457c02fe": "Claude",
           "b2cf4310ce": "Overview",
           "grokUsageTab": "Grok",
-          "trackingSince": "Tracking since {{value0}}"
+          "trackingSince": "Tracking since {{value0}}",
+          "promptCacheTab": "Prompt cache"
         },
         "UsageOverviewPane": {
           "33f7b043d2": "Providers",
@@ -8328,6 +8329,19 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "PromptCacheStatsSection": {
+          "workers": "Workers",
+          "bots": "Bots",
+          "automations": "Automations",
+          "noRuns": "No runs yet",
+          "loading": "Loading…",
+          "unavailable": "This host can’t report prompt cache numbers.",
+          "provider": "Provider",
+          "unknownColumn": "Unknown",
+          "cacheReadColumn": "Cache read",
+          "cacheWriteColumn": "Cache write",
+          "description": "Share of prompt tokens served from the provider cache. Runs under {{floor}} prompt tokens are left out of the rates and tokens saved; cache read and write count every measured run."
         }
       },
       "sparse": {
