@@ -79,5 +79,12 @@ describe('status bar usage unit label', () => {
     expect(hiddenRow?.textContent).not.toContain('Remaining')
     expect(hiddenRow?.textContent).toContain('37%')
     expect(hidden.container.querySelector('[data-measure-unit]')).toBeNull()
+    // The visible word is gone, so the trigger's description carries the unit for screen readers.
+    const trigger = hidden.container.querySelector('[data-usage-trigger]')
+    const describedBy = (trigger?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => hidden.container.ownerDocument.getElementById(id)?.textContent)
+      .join(' ')
+    expect(describedBy).toContain('usage remaining')
   })
 })

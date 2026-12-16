@@ -7809,7 +7809,9 @@
           },
           "usageUnitLabel": {
             "used": "Used",
-            "remaining": "Remaining"
+            "remaining": "Remaining",
+            "usedDescription": "Percentages show usage used",
+            "remainingDescription": "Percentages show usage remaining"
           },
           "mergeSnapshotAndSessions": {
             "unattributed": "Unattributed"
