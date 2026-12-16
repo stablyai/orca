@@ -30,6 +30,10 @@ const APK_POLICY = `claude-code policy:
   2.1.345-r1:
     https://downloads.claude.ai/claude-code/apk/stable
 `
+// `apk upgrade` never takes a version that only a tagged repository carries.
+const APK_TAGGED = `${APK_POLICY}  2.1.349-r1:
+    @latest https://downloads.claude.ai/claude-code/apk/latest
+`
 const APK_NO_LISTS = `claude-code policy:
   2.1.109-r1:
     lib/apk/db/installed
@@ -47,6 +51,7 @@ describe('system package answers', () => {
     ['apt', APT_POLICY.replace('Candidate: 2.1.345-1', 'Candidate: (none)'), null],
     ['dnf', '2.1.345\n', '2.1.345'],
     ['apk', APK_POLICY, '2.1.345'],
+    ['apk', APK_TAGGED, '2.1.345'],
     ['apk', APK_NO_LISTS, null]
   ] as const)('%s offers %j as %s', (manager, stdout, version) => {
     expect(SYSTEM_PACKAGE_MANAGERS[manager].readOffer(stdout).candidateVersion).toBe(version)

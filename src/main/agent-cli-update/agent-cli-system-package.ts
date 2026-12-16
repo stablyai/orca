@@ -86,14 +86,14 @@ export const SYSTEM_PACKAGE_MANAGERS: Record<'pacman' | 'apt' | 'dnf' | 'apk', M
     },
     offer: (name) => ['apk', ['policy', name]],
     readOffer: (stdout) => {
-      // Each version line is followed by the places that carry it; the installed database isn't an offer.
+      // Each version is followed by the places that carry it; the installed database and `@tag` repositories aren't offers.
       let candidateVersion: string | null = null
       let version: string | null = null
       for (const line of stdout.split('\n')) {
         const heading = /^ {2}(\S+):$/.exec(line)
         if (heading) {
           version = cliVersion(heading[1])
-        } else if (version && /^ {4}\S/.test(line) && !line.includes('lib/apk/db/installed')) {
+        } else if (version && /^ {4}[^\s@]/.test(line) && !line.includes('lib/apk/db/installed')) {
           if (!candidateVersion || compareAppVersions(version, candidateVersion) > 0) {
             candidateVersion = version
           }
