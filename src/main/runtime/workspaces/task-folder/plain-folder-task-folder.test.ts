@@ -248,4 +248,48 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     }).trim()
     expect(remainingHead).toBe(expectedHead)
   })
+
+  // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
+  it('leaves no worktree, branch or task folder when a member post-checkout hook fails', async () => {
+    const parentRoot = await createTempDir('orca-plain-parent-')
+    const taskRoot = path.join(await createTempDir('orca-plain-task-'), 'feat-x')
+    const apiPath = path.join(parentRoot, 'api')
+    await fs.mkdir(apiPath)
+    initGitRepo(apiPath)
+    const hookPath = path.join(apiPath, '.git', 'hooks', 'post-checkout')
+    await fs.mkdir(path.dirname(hookPath), { recursive: true })
+    await fs.writeFile(hookPath, '#!/bin/sh\necho "hook failed" >&2\nexit 1\n', { mode: 0o755 })
+
+    await expect(
+      materializePlainFolderTaskFolder({
+        plan: {
+          projectId: 'proj',
+          anchor: {
+            memberId: 'anchor',
+            displayName: 'acme',
+            kind: 'folder',
+            sourcePath: parentRoot,
+            segment: 'acme'
+          },
+          companions: [
+            {
+              memberId: 'api',
+              displayName: 'api',
+              kind: 'git',
+              sourcePath: apiPath,
+              segment: 'api'
+            }
+          ]
+        },
+        taskRootPath: taskRoot,
+        branchName: 'feat/x'
+      })
+    ).rejects.toThrow(/hook failed/)
+
+    const read = (...args: string[]): string =>
+      execFileSync('git', args, { cwd: apiPath, encoding: 'utf8' }).trim()
+    expect(read('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
+    expect(read('branch', '--format=%(refname:short)')).toBe('main')
+    await expect(fs.lstat(taskRoot)).rejects.toMatchObject({ code: 'ENOENT' })
+  }, 30_000)
 })
