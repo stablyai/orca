@@ -17,7 +17,7 @@ export function PrCreateReviewMessage({ message }: { message: PrCreateReviewMess
       {inspectUrl ? (
         <ListGroup>
           <ListRow
-            title={t('sourceControl.inspectMatchingDraft', 'Inspect matching draft')}
+            title={t('sourceControl.inspectMatchingDraft', 'Inspect pull request')}
             onPress={() => void openExternalLink(inspectUrl)}
           />
         </ListGroup>

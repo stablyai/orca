@@ -11,7 +11,7 @@ export function notifyHostedReviewCandidate(
     const url = result.candidateReview.url
     toast.error(result.error, {
       action: {
-        label: translate('sourceControl.inspectMatchingDraft', 'Inspect matching draft'),
+        label: translate('sourceControl.inspectMatchingDraft', 'Inspect pull request'),
         onClick: () => openAppHttpLink(url, { worktreeId })
       }
     })
