@@ -11,7 +11,12 @@ import type { WorkerListResult } from './worker-view-results'
 describe('worker worktree selection', () => {
   it('requires exactly one worker-show target', () => {
     expect(() =>
-      assertWorkerShowTarget(new Map([['dispatch', 'd1'], ['worktree', 'active']]))
+      assertWorkerShowTarget(
+        new Map([
+          ['dispatch', 'd1'],
+          ['worktree', 'active']
+        ])
+      )
     ).toThrow(RuntimeClientError)
     expect(() => assertWorkerShowTarget(new Map())).toThrow(RuntimeClientError)
     expect(assertWorkerShowTarget(new Map([['dispatch', 'd1']]))).toEqual({
@@ -72,6 +77,10 @@ describe('worker worktree selection', () => {
     } satisfies WorkerListResult['workers'][number]
     expect(() => assertWorktreeFilteredWorkerList([row], 'wt-1')).toThrow(RuntimeClientError)
     assertWorktreeFilteredWorkerList([{ ...row, resource: { worktreeId: 'wt-1' } }], 'wt-1')
+    const paired = { ...row, resource: null, worktreeId: 'wt-1' }
+    assertWorktreeFilteredWorkerList([paired], 'wt-1')
+    expect(resolveWorkerShowDispatchFromList([paired], 'wt-1')).toBe('d')
+    expect(() => assertWorktreeFilteredWorkerList([paired], 'wt-other')).toThrow(RuntimeClientError)
   })
 
   it('reads workspace ids from list rows', () => {

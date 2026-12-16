@@ -140,6 +140,7 @@ async function remoteWorkerListRow(
   name: (environmentId: string, recorded: string | null) => Promise<string>
 ) {
   return {
+    worktreeId: record.worktree_id,
     dispatchId: record.dispatch_id,
     taskId: record.task_id,
     runId: record.run_id,
@@ -197,9 +198,11 @@ export async function withRemoteWorkerRows<Page extends WorkerListPage>(
     return known
   }
   const rows = await Promise.all(
-    listRemoteDispatches(db, { runId: params.run, worktreeId: params.worktreeId, limit: Math.max(0, maxRows) }).map(
-      async (record) => await remoteWorkerListRow(record, name)
-    )
+    listRemoteDispatches(db, {
+      runId: params.run,
+      worktreeId: params.worktreeId,
+      limit: Math.max(0, maxRows)
+    }).map(async (record) => await remoteWorkerListRow(record, name))
   )
   const warnings =
     rows.length < total

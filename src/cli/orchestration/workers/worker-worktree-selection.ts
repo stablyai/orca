@@ -36,7 +36,12 @@ export async function resolveOrchestrationWorktreeId(
 export function workerListWorkspaceId(
   worker: WorkerListResult['workers'][number]
 ): string | undefined {
-  return worker.projection?.workspace?.id ?? worker.resource?.worktreeId ?? undefined
+  return (
+    worker.projection?.workspace?.id ??
+    worker.resource?.worktreeId ??
+    worker.worktreeId ??
+    undefined
+  )
 }
 
 export function assertWorktreeFilteredWorkerList(
@@ -88,10 +93,7 @@ export function assertWorkerShowTarget(flags: Map<string, string | boolean>): {
   const dispatch = getPresentStringFlag(flags, 'dispatch')
   const worktree = flags.has('worktree')
   if (dispatch && worktree) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Pass --dispatch or --worktree, not both.'
-    )
+    throw new RuntimeClientError('invalid_argument', 'Pass --dispatch or --worktree, not both.')
   }
   if (!dispatch && !worktree) {
     throw new RuntimeClientError(
@@ -141,9 +143,9 @@ export function resolveWorkerShowDispatchFromList(
   return chosen.dispatchId
 }
 
-export function workerListRunScopeForWorktree(
-  flags: Map<string, string | boolean>
-): { forceAllRuns: boolean } {
+export function workerListRunScopeForWorktree(flags: Map<string, string | boolean>): {
+  forceAllRuns: boolean
+} {
   return { forceAllRuns: flags.has('worktree') && !flags.has('run') }
 }
 
