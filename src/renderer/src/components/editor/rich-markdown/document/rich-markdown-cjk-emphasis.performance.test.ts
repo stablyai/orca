@@ -1,5 +1,5 @@
 // PR #71294: unmasking the CJK after each opener must not copy the whole paragraph per opener.
-import { Tokenizer, type Tokens } from 'marked'
+import { Tokenizer } from 'marked'
 import { afterEach, expect, it, vi } from 'vitest'
 import { maskCjkBesidePunctuatedAsterisks } from './rich-markdown-cjk-emphasis'
 import { createTiptapMarkedFacade } from './tiptap-marked-facade'
@@ -25,8 +25,12 @@ it.each([1_000, 4_000])('copies a bounded masked tail for each of %i CJK openers
     return emStrong.call(this, src, maskedSrc, prevChar)
   })
 
-  const paragraph = createTiptapMarkedFacade().lexer(source)[0] as Tokens.Paragraph
+  const marked = createTiptapMarkedFacade()
+  let strong = 0
+  marked.walkTokens(marked.lexer(source), (token) => {
+    strong += token.type === 'strong' ? 1 : 0
+  })
 
-  expect(paragraph.tokens.filter((token) => token.type === 'strong')).toHaveLength(openers)
+  expect(strong).toBe(openers)
   expect(copiedChars).toBeLessThan(source.length * 4)
 })
