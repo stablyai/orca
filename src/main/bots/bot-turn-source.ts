@@ -31,15 +31,13 @@ const WINDOWS_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
 const DIRECT_PATH_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
 const HOME_NAME_PATTERN = { 'MEMORY.md': /memory\.md/i, 'SOUL.md': /soul\.md/i } as const
 
-const homeTarget = (folder: string, name: 'SOUL.md' | 'MEMORY.md'): string =>
+const homeTarget = (folder: string, filePath: string): string =>
   process.platform === 'win32' || WINDOWS_PATH.test(folder)
-    ? win32.resolve(folder, name).toLowerCase()
-    : comparableLocalPath(resolve(folder, name))
+    ? win32.resolve(folder, filePath).toLowerCase()
+    : comparableLocalPath(resolve(folder, filePath))
 
 const matchesHomeTarget = (folder: string, filePath: string, target: string): boolean =>
-  (process.platform === 'win32' || WINDOWS_PATH.test(folder)
-    ? win32.resolve(folder, filePath).toLowerCase()
-    : comparableLocalPath(resolve(folder, filePath))) === target
+  homeTarget(folder, filePath) === target
 
 const ownField = (record: unknown, key: string): unknown =>
   typeof record === 'object' && record !== null && key in record
@@ -73,7 +71,9 @@ function mayTouchHomeFile(
     return (
       (body.paths
         ? body.paths.some(hits)
-        : !isNativeChatFileCountPath(body.path) && hits(body.path)) || pattern.test(body.patch.head)
+        : isNativeChatFileCountPath(body.path)
+          ? body.patch.truncated
+          : hits(body.path)) || pattern.test(body.patch.head)
     )
   }
   if (body.kind !== 'tool-call' || body.state !== 'completed') {
@@ -96,8 +96,15 @@ function mayTouchHomeFile(
   if (DIRECT_PATH_TOOLS.has(body.name)) {
     return hits(stringField(body.input, 'file_path') ?? stringField(body.input, 'path'))
   }
+  const diffPath = stringField(body.input, 'path') ?? stringField(body.input, 'file_path')
   return (
-    (body.name === 'Diff' && body.output !== undefined && pattern.test(body.output.head)) ||
+    (body.name === 'Diff' &&
+      body.output !== undefined &&
+      (pattern.test(body.output.head) ||
+        (body.output.truncated &&
+          !Array.isArray(ownField(body.input, 'paths')) &&
+          diffPath !== null &&
+          isNativeChatFileCountPath(diffPath)))) ||
     containsPattern(body.input, pattern)
   )
 }
@@ -187,7 +194,6 @@ export function memoryFactProof(
     )
   )
   const added = new Set<string>()
-  let sawTruncated = false
   for (const item of turn) {
     const { body } = item
     if (!mayTouchHomeFile(body, folder, 'MEMORY.md', target)) {
@@ -207,8 +213,7 @@ export function memoryFactProof(
         stringField(body.input, 'patch') === null &&
         stringField(body.input, 'diff') === null)
     ) {
-      sawTruncated = true
-      continue
+      return 'truncated'
     }
     const isDiff = body.kind === 'diff' || (body.kind === 'tool-call' && body.name === 'Diff')
     for (const file of landedEditFiles(body) ?? []) {
@@ -216,37 +221,36 @@ export function memoryFactProof(
         continue
       }
       if (file.truncated) {
-        sawTruncated = true
-        continue
+        return 'truncated'
       }
+      const keysOf = (kind: 'add' | 'del') =>
+        new Set(file.lines.flatMap((line) => (line.kind === kind ? [factKey(line.text)] : [])))
+      const [delKeys, addKeys] = [keysOf('del'), keysOf('add')]
       if (
         isDiff
           ? wholeFileDiffRewrite(file, hadFacts)
           : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind, hadFacts)
       ) {
+        for (const key of added) {
+          if (!addKeys.has(key)) {
+            added.delete(key)
+          }
+        }
         continue
       }
-      // Fold edits in order: pure removals drop earlier proof, pure adds record proof, retained lines do neither.
-      const [delKeys, addKeys] = (['del', 'add'] as const).map(
-        (kind) =>
-          new Set(file.lines.flatMap((line) => (line.kind === kind ? [factKey(line.text)] : [])))
-      )
-      for (const key of delKeys!) {
-        if (key !== null && !addKeys!.has(key)) {
+      for (const key of delKeys) {
+        if (key !== null && !addKeys.has(key)) {
           added.delete(key)
         }
       }
-      for (const key of addKeys!) {
-        if (key !== null && !delKeys!.has(key)) {
+      for (const key of addKeys) {
+        if (key !== null && !delKeys.has(key)) {
           added.add(key)
         }
       }
     }
   }
-  if (change.added.every((line) => added.has(botMemoryLineKey(line) ?? ''))) {
-    return 'wrote'
-  }
-  return sawTruncated ? 'truncated' : 'none'
+  return change.added.every((line) => added.has(botMemoryLineKey(line) ?? '')) ? 'wrote' : 'none'
 }
 
 /** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */
