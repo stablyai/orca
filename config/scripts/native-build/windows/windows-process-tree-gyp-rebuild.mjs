@@ -43,6 +43,7 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process_worker.cc', 'SetError("windows process walk stopped'],
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
   ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
+  ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX)'],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
   ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],

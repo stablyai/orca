@@ -500,7 +500,9 @@
       "photosAccessDenied": "请在“设置”中允许 Orca 添加照片",
       "imageTooLarge": "图片过大",
       "previousImage": "上一张图片",
-      "nextImage": "下一张图片"
+      "nextImage": "下一张图片",
+      "imageLoading": "正在载入图片",
+      "imageLoadFailed": "无法载入图片"
     },
     "nativeChatProse": {
       "attachedImage": "附件图片",
@@ -516,7 +518,6 @@
       "durationSeconds": "{{seconds}} 秒",
       "edited": "编辑了",
       "editing": "正在编辑",
-      "exitCode": "退出码 {{exitCode}}",
       "fetched": "获取了",
       "fetching": "正在获取",
       "listed": "列出了",
@@ -540,7 +541,8 @@
       "triedSearchWeb": "尝试搜索网页",
       "task": "任务",
       "scheduling": "正在安排",
-      "scheduled": "已安排"
+      "scheduled": "已安排",
+      "opensDetails": "打开详情"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -1472,7 +1474,9 @@
     },
     "eventRow": {
       "running": "运行中",
-      "failed": "失败"
+      "failed": "失败",
+      "failedValue": "失败",
+      "doneValue": "完成"
     },
     "workerApproval": {
       "allowFor": "允许 {{worker}} 使用 {{tool}}？",
@@ -1534,7 +1538,8 @@
       "openOnComputer": "此文件类型无法在手机上预览。请在电脑上打开 {{name}}。",
       "hostUpdateFeature": "附件预览需要更新版本。",
       "loading": "正在加载附件…",
-      "markdownTruncated": "正在显示前 {{loaded}} / {{total}}。轻按「源码」查看其余内容。"
+      "markdownTruncated": "正在显示前 {{loaded}} / {{total}}。轻按「源码」查看其余内容。",
+      "changed": "附件在加载时已更改。"
     },
     "agentSession": {
       "launchFailed": "无法打开 {{agent}} 聊天。",
@@ -1593,6 +1598,46 @@
       "serverUnsupported": "此服务器暂不支持切换智能体",
       "hostUnreachable": "无法连接到 {{host}}",
       "loadFailed": "无法加载代理"
+    },
+    "turnSummary": {
+      "fileEdited": "已编辑 1 个文件",
+      "filesEdited": "已编辑 {{value0}} 个文件",
+      "fileRead": "已读取 1 个文件",
+      "filesRead": "已读取 {{value0}} 个文件",
+      "search": "1 次搜索",
+      "searches": "{{value0}} 次搜索",
+      "folderListed": "已列出 1 个文件夹",
+      "foldersListed": "已列出 {{value0}} 个文件夹",
+      "command": "1 条命令",
+      "commands": "{{value0}} 条命令",
+      "webSearch": "1 次网页搜索",
+      "webSearches": "{{value0}} 次网页搜索",
+      "browserStep": "1 步浏览器操作",
+      "browserSteps": "{{value0}} 步浏览器操作",
+      "integrationCall": "1 次集成调用",
+      "integrationCalls": "{{value0}} 次集成调用",
+      "agent": "1 个智能体",
+      "agents": "{{value0}} 个智能体",
+      "planUpdated": "已更新计划",
+      "tool": "1 个工具",
+      "tools": "{{value0}} 个工具",
+      "failed": "{{value0}} 项失败"
+    },
+    "toolSheet": {
+      "failed": "失败",
+      "done": "完成",
+      "stopped": "已停止",
+      "exitCode": "退出码 {{value0}}",
+      "copyFailed": "复制失败",
+      "copyCommand": "复制命令",
+      "copyOutput": "复制输出",
+      "command": "命令",
+      "output": "输出",
+      "openFile": "打开文件",
+      "copyAnswer": "复制回答",
+      "headOnly": "仅显示开头部分。重新打开以加载其余内容。",
+      "asked": "要求",
+      "answer": "回答"
     }
   },
   "common": {
@@ -1646,7 +1691,8 @@
     },
     "agentSpinner": {
       "monitoring": "监控后台任务",
-      "unconfirmed": "无法确认"
+      "unconfirmed": "无法确认",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "监控后台任务",
@@ -2161,7 +2207,17 @@
         "model": "选择模型",
         "effort": "选择推理强度",
         "planSwitch": "切换到计划模式",
-        "buildSwitch": "切换到构建模式"
+        "buildSwitch": "切换到构建模式",
+        "antigravityBoost": "调用 Boost 多智能体编排器处理复杂任务",
+        "antigravityBrowser": "调用浏览器智能体执行网页任务",
+        "antigravityCompact": "立即压缩对话（总结历史以释放上下文窗口）",
+        "antigravityGoal": "持续运行直至指定目标完全达成",
+        "antigravityGrillMe": "通过提问访谈对齐计划",
+        "antigravityLearn": "回顾近期的成功或纠正以沉淀可复用技能或规则",
+        "antigravityPlan": "执行任务前先仔细规划",
+        "antigravitySchedule": "按定期计划或一次性计时器执行指令",
+        "antigravityTeamwork": "调用多智能体团队自主处理大型项目",
+        "antigravityUsage": "显示会话 Token 用量与账户配额"
       },
       "turnDiff": {
         "partial": "部分差异",
@@ -2222,7 +2278,36 @@
       "slackMirror": {
         "retry": "重试",
         "switch": "将此聊天发布到 Slack",
-        "delete": "从 Slack 中删除"
+        "delete": "从 Slack 中删除",
+        "channel": "同时发布到 {{channel}} 中的话题",
+        "detailChannel": "你的消息和 {{bot}} 的回复，{{channel}} 中的所有人都能看到。工具调用和工作者只留在 Orca 中",
+        "detailExternal": "你的消息和 {{bot}} 的回复，{{channel}} 中的所有人都能看到，包括你所在工作区以外的人。工具调用和工作者只留在 Orca 中",
+        "detailFallback": "会以 {{bot}} 的身份发布，并附上你的名字。在 Slack 中更新后，即可以你的名义发布",
+        "detailOwnDm": "你的消息和 {{bot}} 的回复，只有你能在此私信中看到。工具调用和工作者只留在 Orca 中",
+        "detailRemoved": "{{bot}} 已被移出该频道",
+        "detailRemovedFrom": "{{bot}} 已被移出 {{channel}}",
+        "detailSomeonesDm": "你的消息和 {{bot}} 的回复，此私信中的对方会看到。工具调用和工作者只留在 Orca 中",
+        "detailTheirDm": "你的消息和 {{bot}} 的回复，{{name}} 会在其私信中看到。工具调用和工作者只留在 Orca 中",
+        "detailThread": "你的消息和 {{bot}} 的回复，频道中的所有人都能看到。工具调用和工作者只留在 Orca 中",
+        "detailUnavailable": "此 Slack 话题已被删除，或其所在频道已归档",
+        "failed": "未发布到 Slack",
+        "failedEmpty": "未发布到 Slack · 没有可发布的内容",
+        "failedFile": "未发布到 Slack · 文件过大",
+        "failedTooLong": "未发布到 Slack · 消息过长",
+        "headingChannel": "{{channel}} 中的 Slack 话题",
+        "headingDm": "Slack 私信",
+        "headingThread": "Slack 话题",
+        "off": "仅在 Orca 中",
+        "offNotInChannel": "仅在 Orca 中 · 不在频道中",
+        "offUnavailable": "仅在 Orca 中 · 话题不可用",
+        "ownDm": "同时发布到你与 {{bot}} 的私信",
+        "posting": "正在发布到 Slack…",
+        "shortChannel": "{{channel}} 话题",
+        "shortDm": "Slack 私信",
+        "shortThread": "Slack 话题",
+        "someonesDm": "同时发布到某人与 {{bot}} 的私信",
+        "theirDm": "同时发布到 {{name}} 与 {{bot}} 的私信",
+        "thread": "同时发布到 Slack 话题"
       },
       "dismissDeliveryNotice": "关闭",
       "typedBy": {
@@ -2754,7 +2839,8 @@
       "loading": "正在加载媒体…",
       "needsNewerOrca": "预览媒体需要更新的版本。",
       "updateRequired": "更新 Orca Mobile 以在此工作区中播放媒体",
-      "unsupportedCodec": "无法播放此媒体文件。此设备可能不支持其编解码器。"
+      "unsupportedCodec": "无法播放此媒体文件。此设备可能不支持其编解码器。",
+      "changed": "文件在下载过程中已更改。请重试预览"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "无法验证 SSH 连接。请重新连接主机后重试"
@@ -2932,6 +3018,7 @@
     },
     "activeAgents": {
       "heading": "活跃",
+      "nothingRunning": "没有正在运行的项目",
       "seeAll": "查看所有智能体"
     },
     "bots": {
@@ -4995,7 +5082,26 @@
         "yesterday": "昨天",
         "undoAction": "撤销",
         "nothingToUndo": "没有可撤销的内容：这些行之后已被更改",
-        "empty": "还没有更改"
+        "empty": "还没有更改",
+        "aChat": "某个聊天",
+        "added": "已添加：{{fact}}",
+        "addedMany": "添加了 {{count}} 行",
+        "bot": "“忘记”，来自 {{chat}}",
+        "changedMany": "更改了 {{count}} 行",
+        "chat": "聊天“{{title}}”",
+        "chatFrom": "{{chat}} · 来自 {{source}}",
+        "edited": "已编辑：{{fact}}",
+        "forgot": "已忘记：{{fact}}",
+        "forgotMany": "忘记了 {{count}} 行",
+        "kept": "Orca · 被 {{chat}} 覆盖",
+        "keptMany": "保留了被其他聊天覆盖的 {{count}} 行",
+        "keptOne": "保留了被另一个聊天覆盖的一行",
+        "owner": "你，在设置中",
+        "secret": "{{author}} · 无法撤销：其中包含机密信息",
+        "tidied_other": "整理了 {{count}} 行",
+        "tidied_one": "整理了 {{count}} 行",
+        "tidyUp": "整理 · 撤销会还原它对 MEMORY.md 的全部更改",
+        "undo": "撤销"
       },
       "githubStatus": {
         "notInstalled": "未安装 Orca",
@@ -6386,6 +6492,10 @@
       "update": "Orca 需要 iOS {{version}} 及以上版本。请在“设置 > 通用 > 软件更新”中更新",
       "cannotUpdate": "Orca 需要 iOS {{version}} 及以上版本，此设备无法安装",
       "noUpdateOffered": "如果未提示更新，Orca 无法在此设备上运行"
+    },
+    "shellTooOld": {
+      "title": "更新 Orca 以打开此工作区",
+      "body": "此版本的应用无法打开它下载的工作区。"
     }
   },
   "workspace": {
@@ -7319,7 +7429,11 @@
       "memberAgents_one": "{{count}} 个智能体",
       "stoppedBeforeReply": "回复前已停止",
       "noReply": "已结束，没有回复",
-      "continuedInNextMessage": "已在你的下一条消息中继续"
+      "continuedInNextMessage": "已在你的下一条消息中继续",
+      "allBotsCount": "所有 bots · {{count}}",
+      "correctMention": "请修正提及",
+      "mentionedCount": "已提及 {{count}} 个",
+      "unavailableBot": "不可用的 bot"
     },
     "templates": {
       "title": "Bot 模板",
@@ -7861,7 +7975,8 @@
         "needsYou": "只看需要你",
         "label": "筛选事项",
         "clear": "清除筛选",
-        "clearAll": "清除筛选"
+        "clearAll": "清除筛选",
+        "owner": "所有者"
       },
       "tab": "事项",
       "field": {
@@ -7906,7 +8021,9 @@
         "startedAfterActor": "启动了：",
         "answeredSummary": "{{summary}} · {{count}} 个问题",
         "expandAnsweredAsk": "显示已回答的问题：{{summary}}",
-        "expandPreviousAsk": "显示上一个问题：{{summary}}"
+        "expandPreviousAsk": "显示上一个问题：{{summary}}",
+        "anotherAgent": "另一个智能体",
+        "you": "你"
       },
       "comment": {
         "offline": "{{host}} 已离线。你的评论已保留，它恢复连接后即可再次评论",
@@ -8048,7 +8165,11 @@
         "until": "暂缓至 {{when}}",
         "pickTitle": "暂缓至",
         "pickDay": "暂缓到哪一天？",
-        "pickHour": "几点？"
+        "pickHour": "几点？",
+        "later": "今天晚些时候",
+        "monday": "周一",
+        "week": "一周后",
+        "inHours": "{{count}} 小时后"
       },
       "readFailedTitle": "无法加载事项",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
@@ -8941,6 +9062,7 @@
       "groupNameTaken": "{{name}} 已在这个群组中。成员需要不同的名称，提及才不会混淆",
       "groupPostFromHost": "要在包含其他电脑上机器人的群组中发帖，请使用 {{host}}",
       "groupPeerTooOld": "请更新 {{host}} 上的 Orca，才能把它的机器人加入群组",
+      "groupRelayedWslHost": "另一台电脑的 WSL 主机上的机器人只能与同一主机上的机器人组成群组",
       "attachmentUnreadable": "无法读取 {{name}}",
       "attachmentTooLarge": "{{name}} 超过 {{maxMb}} MB",
       "attachmentUploading": "{{name}} 仍在上传",
@@ -9092,7 +9214,10 @@
         "moved": "此链接已在其他地方更新。请重新打开“分享 bot”查看",
         "unavailable": "Orca Cloud 暂不支持分享 bot",
         "avatarRefused": "Orca Cloud 拒绝了此 bot 的头像。请换一张图片后重试",
-        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试"
+        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试",
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接后重试。",
+        "newerSchema": "请更新 Orca 以打开这个共享 bot。",
+        "packageInvalid": "无法打开这个共享 bot。请向分享者索取新链接。"
       },
       "reconnect": "请重新登录 Orca 以分享",
       "flag": {

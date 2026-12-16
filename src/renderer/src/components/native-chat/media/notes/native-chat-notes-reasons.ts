@@ -25,6 +25,34 @@ export function nativeChatAnnotateReason(
   return null
 }
 
+export const notePlacement = {
+  label: (t: Translate) =>
+    t(
+      'components.native-chat.notes.mediaLabel',
+      'Media. Click to pin a spot or drag to box an area; Enter pins the center.'
+    ),
+  locked(t: Translate, original: string | null, failed: boolean, draftOnly: boolean): string {
+    if (failed) {
+      return t(
+        'components.native-chat.notes.annotateUnavailable',
+        'Notes can’t be drawn on this image.'
+      )
+    }
+    if (original && draftOnly) {
+      return t(
+        'components.native-chat.notes.imageChangedDraft',
+        'Image changed. Discard this note to see the new image.'
+      )
+    }
+    return original
+      ? t(
+          'components.native-chat.notes.imageChanged',
+          'Image changed. Clear notes to add new ones.'
+        )
+      : t('components.native-chat.notes.imageNotReady', 'The image isn’t ready yet.')
+  }
+}
+
 /** Why the chat's message box can't take notes now; null when it can. */
 export type NativeChatNotesBlocked =
   | 'unavailable'

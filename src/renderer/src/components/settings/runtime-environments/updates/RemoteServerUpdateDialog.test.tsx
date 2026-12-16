@@ -151,6 +151,8 @@ it.each([
       </Root>
     )
 
+    // The check code loads on first use; let that import land before driving the fake clock.
+    await act(() => vi.dynamicImportSettled())
     // Run well past the first check settling: a loop that restarts after it would show up here.
     await act(() => vi.advanceTimersByTimeAsync(50))
     const update = screen.getByRole('button', { name: 'Update server' })
