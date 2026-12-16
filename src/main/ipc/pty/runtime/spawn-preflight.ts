@@ -76,6 +76,7 @@ export async function prepareRuntimePtySpawn(
   const target = await resolvePtySpawnStartupTarget({
     worktreeId: args.worktreeId,
     cwd: args.cwd,
+    automationStartDir: args.automationStartDir,
     sessionId: ctx.sessionId,
     connectionId: args.connectionId,
     shellOverride: args.shellOverride,

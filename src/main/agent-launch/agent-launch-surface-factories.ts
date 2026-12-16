@@ -185,6 +185,7 @@ export function terminalLaunchInputs(intent: AgentLaunchIntent) {
     // `null` is a value the caller meant, so this tests for absence rather than falsiness.
     ...(intent.agentArgs !== undefined ? { agentArgs: intent.agentArgs } : {}),
     ...(intent.cwd ? { cwd: intent.cwd } : {}),
+    ...(intent.automationStartDir ? { automationStartDir: intent.automationStartDir } : {}),
     ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
     ...(intent.paneKey ? { paneKey: intent.paneKey } : {}),
     ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {})

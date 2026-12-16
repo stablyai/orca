@@ -9,6 +9,11 @@ import {
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { stat } from 'node:fs/promises'
+import {
+  AutomationStartDirectoryError,
+  resolveAutomationStartDirectory
+} from '../../../filesystem/automation-start-directory'
+
 import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -240,5 +245,17 @@ export async function localStartupCwdDirectoryExists(path: string): Promise<bool
     return (await stat(path)).isDirectory()
   } catch {
     return false
+  }
+}
+
+export async function resolveAutomationPtyStartupCwd(
+  workspace: { path: string; connectionId: string | null } | undefined,
+  startDir: string
+): Promise<{ cwd: string }> {
+  if (!workspace) {
+    throw new AutomationStartDirectoryError('Could not resolve the automation workspace.')
+  }
+  return {
+    cwd: await resolveAutomationStartDirectory(workspace.path, startDir, workspace.connectionId)
   }
 }

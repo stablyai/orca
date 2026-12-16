@@ -153,7 +153,7 @@ export async function launchAutomationTerminalAgent(
             agent,
             prompt: startupPrompt ?? '',
             title: run.title,
-            ...(cwd ? { cwd } : {}),
+            ...(cwd ? { cwd, automationStartDir: automation.startDir ?? undefined } : {}),
             suppressStartupUpdatePrompt: true,
             ...automationTerminalLaunchInputs(automation),
             // Run now is the user's act and may start a stopped WSL distro; a scheduled run never does.

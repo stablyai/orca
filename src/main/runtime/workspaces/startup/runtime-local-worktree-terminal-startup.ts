@@ -121,7 +121,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       const launchRuntime = args.startupLaunchRuntime
       const terminal = await ports.createTerminal(`id:${worktree.id}`, {
         command: sequencedStartup.command,
-        ...(cwd ? { cwd } : {}),
+        ...(cwd ? { cwd, automationStartDir: request.startupWorkspaceSubdirectory } : {}),
         ...paneIdentity(request.startupPaneKey),
         ...(request.startupTitle ? { title: request.startupTitle } : {}),
         ...(setup && startup ? { claudeAgentTeamsSourceCommand: startup.command } : {}),

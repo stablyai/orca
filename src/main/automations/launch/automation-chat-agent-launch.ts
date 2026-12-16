@@ -92,7 +92,12 @@ async function launchChat(
         // Structured sessions start at the workspace root.
         surface: cwd ? 'terminal' : 'chat',
         ...(cwd
-          ? { cwd, agentArgs: views.agentArgs, sessionOptions: views.sessionOptions }
+          ? {
+              cwd,
+              automationStartDir: automation.startDir ?? undefined,
+              agentArgs: views.agentArgs,
+              sessionOptions: views.sessionOptions
+            }
           : views.chatSessionOptions !== undefined
             ? { sessionOptions: {}, chatOptions: views.chatSessionOptions }
             : {}),

@@ -16,6 +16,17 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
+
+export function resolveTerminalCreateCwd(
+  workspacePath: string,
+  launch: TerminalCreateOptions
+): string {
+  const cwd = launch.automationStartDir
+    ? launch.cwd
+    : resolveTerminalStartupCwd(workspacePath, launch.cwd)
+  return cwd ?? workspacePath
+}
 
 export type TerminalCreateOptions = {
   command?: string
@@ -23,6 +34,7 @@ export type TerminalCreateOptions = {
   shellOverride?: string
   claudeAgentTeamsSourceCommand?: string
   cwd?: string
+  automationStartDir?: string
   /** The caller's own measured pane size; wins over the group's measured size and the 120x40 fallback. */
   initialSize?: { cols: number; rows: number }
   env?: Record<string, string>

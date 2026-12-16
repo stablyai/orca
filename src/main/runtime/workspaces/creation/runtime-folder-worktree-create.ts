@@ -222,7 +222,7 @@ export async function createRuntimeFolderWorktree(args: {
       const launchRuntime = args.startupLaunchRuntime
       const terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {
         command: args.startup.command,
-        ...(cwd ? { cwd } : {}),
+        ...(cwd ? { cwd, automationStartDir: request.startupWorkspaceSubdirectory } : {}),
         ...paneIdentity(request.startupPaneKey),
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
