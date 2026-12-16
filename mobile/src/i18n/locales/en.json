@@ -1025,6 +1025,7 @@
     },
     "activeAgents": {
       "heading": "Active",
+      "nothingRunning": "Nothing running",
       "seeAll": "See all agents"
     },
     "bots": {
@@ -4349,7 +4350,7 @@
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
     "restartNote": {
-      "continued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
+      "continued": "Orca asked the agent to continue after the restart.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
       "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
       "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
@@ -7483,7 +7484,8 @@
       "needsYouCount": "{{count}} needs you",
       "open": "Open",
       "delete": "Delete chat",
-      "noMessages": "No messages yet"
+      "noMessages": "No messages yet",
+      "kindConnector": "{{source}} chat"
     },
     "row": {
       "replyingIn": "Replying in {{place}}",

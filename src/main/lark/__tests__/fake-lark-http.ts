@@ -1,22 +1,90 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { FakeLarkHttpState } from './fake-lark-http-types'
+import { handleFakeHistoryHttp, type FakeLarkListMessagesRequest } from './fake-lark-messages'
 
-export type {
-  FakeLarkAppConfig,
-  FakeLarkEndpointOverride,
-  FakeLarkHttpState,
-  FakeLarkListedMessage,
-  FakeLarkPushAck,
-  FakeLarkResource,
-  FakeLarkWsClientConfig,
-  RecordedMessageOp
-} from './fake-lark-http-types'
+export type FakeLarkAppConfig = {
+  appId: string
+  appSecret: string
+  botOpenId: string
+  botName: string
+  activateStatus?: number
+  groupMsgMissing?: boolean
+  replyInThreadUnsupported?: boolean
+  recalledMessageIds?: string[]
+  reactionError?: { httpStatus: number; code: number; msg: string }
+  deleteReactionError?: { httpStatus: number; code: number; msg: string }
+  patchError?: { httpStatus: number; code: number; msg: string }
+  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
+  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chatMembersPageSize?: number
+  chatMembersError?: { httpStatus: number; code: number; msg: string }
+  threadMessages?: Record<string, Record<string, unknown>[]>
+  listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
+  listMessagesDelayMs?: number
+}
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
 const VALID_LARK_EMOJI_TYPES = new Set(
   'OK THUMBSUP DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
 )
+
+export type RecordedMessageOp = {
+  kind: 'send' | 'reply' | 'patch' | 'delete'
+  messageId: string
+  targetId?: string
+  msgType?: string
+  content?: string
+  replyInThread?: boolean
+  uuid?: string
+}
+
+export type FakeLarkWsClientConfig = {
+  PingInterval: number
+  ReconnectCount: number
+  ReconnectInterval: number
+  ReconnectNonce: number
+}
+
+export type FakeLarkEndpointOverride =
+  | { httpStatus: number; body?: unknown }
+  | { code: number; msg?: string }
+
+export type FakeLarkPushAck = {
+  ackCode: number
+  ackData: unknown
+  latencyMs: number
+  bizRt?: string
+  seqId: bigint
+  logId: bigint
+  payloadEncoding?: string
+  payloadType?: string
+}
+
+export type FakeLarkResource = {
+  bytes: Buffer
+  contentType?: string
+  status?: number
+  headers?: Record<string, string>
+}
+
+export type FakeLarkHttpState = {
+  baseUrl: string
+  port: number
+  apps: Map<string, FakeLarkAppConfig>
+  tokens: Map<string, string>
+  ops: RecordedMessageOp[]
+  reactions: { messageId: string; emojiType: string }[]
+  deletedReactions: { messageId: string; reactionId: string }[]
+  uploads: { fileName: string; fileKey: string }[]
+  resources: Map<string, FakeLarkResource>
+  resourceRequests: { messageId: string; fileKey: string; type?: string }[]
+  nextMessageId: (prefix: string) => string
+  wsClientConfig: FakeLarkWsClientConfig
+  endpointOverrides: FakeLarkEndpointOverride[]
+  endpointCalls: { appId: string; locale?: string }[]
+  listMessagesRequests: FakeLarkListMessagesRequest[]
+  chatMemberRequests: { appId: string; chatId: string }[]
+}
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -204,25 +272,10 @@ export function handleFakeLarkHttp(
     return void res.end(resource.bytes)
   }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
-  if (msgMatch && req.method === 'GET') {
-    const id = decodeURIComponent(msgMatch[1]!)
-    const found = Object.values(app.messages ?? {})
-      .flat()
-      .find((entry) => entry.message_id === id)
-    sendJson(res, 200, { code: 0, data: { items: found ? [found] : [] } })
-    return
-  }
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     if (req.method === 'PATCH' && app.patchError) {
       const { httpStatus, code, msg } = app.patchError
       return sendJson(res, httpStatus, { code, msg })
-    }
-    if (req.method === 'DELETE' && app.deleteError) {
-      sendJson(res, app.deleteError.httpStatus, {
-        code: app.deleteError.code,
-        msg: app.deleteError.msg
-      })
-      return
     }
     const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
     state.ops.push({
@@ -242,30 +295,19 @@ export function handleFakeLarkHttp(
     const items = (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name }))
     return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
   }
-  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(path)
-  if (membersMatch && req.method === 'GET') {
-    const chat = (app.chats ?? []).find((c) => c.chatId === membersMatch[1])
-    const items = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
-    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
-  }
-  if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
-    if (app.groupMsgMissing) {
-      return sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
-    }
-    const url = new URL(req.url ?? '/', state.baseUrl)
-    const containerId = url.searchParams.get('container_id') ?? ''
-    const sortType = url.searchParams.get('sort_type') ?? 'ByCreateTimeAsc'
-    const pageSize = Number(url.searchParams.get('page_size') ?? '20')
-    const baseItems = [...(app.messages?.[containerId] ?? [])]
-    if (sortType === 'ByCreateTimeDesc') {
-      baseItems.reverse()
-    }
-    const items =
-      Number.isFinite(pageSize) && pageSize > 0 ? baseItems.slice(0, pageSize) : baseItems
-    return sendJson(res, 200, {
-      code: 0,
-      data: { items, has_more: items.length < baseItems.length }
+  if (
+    handleFakeHistoryHttp({
+      app,
+      path,
+      method: req.method,
+      url: new URL(req.url ?? '/', state.baseUrl),
+      listMessagesRequests: state.listMessagesRequests,
+      chatMemberRequests: state.chatMemberRequests,
+      res,
+      sendJson
     })
+  ) {
+    return
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })
 }

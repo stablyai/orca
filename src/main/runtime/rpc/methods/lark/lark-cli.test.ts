@@ -145,7 +145,7 @@ describe('LARK_CLI_METHODS', () => {
         { chatId: 'oc_group_alpha', name: 'Release Ops', members: [] },
         { chatId: 'oc_group_beta', name: 'Design Reviews', members: [] }
       ],
-      messages: {
+      threadMessages: {
         oc_group_alpha: [
           {
             message_id: 'om_msg_099',
@@ -719,7 +719,7 @@ describe('LARK_CLI_METHODS', () => {
       appSecret: SECRET_A2,
       botOpenId: 'ou_bot_scout_2',
       botName: 'Scout International',
-      messages: {
+      threadMessages: {
         omt_woke_1: [
           {
             message_id: 'om_woke_root',

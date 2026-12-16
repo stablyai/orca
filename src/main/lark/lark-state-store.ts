@@ -66,21 +66,16 @@ export class LarkStateStore {
       return
     }
     if (res.status === 'ok') {
-      for (const thread of res.snapshot.threads) {
-        this.threads.set(pairKey(thread.appId, thread.threadId), thread)
-      }
-      for (const person of res.snapshot.seenPeople) {
-        this.seenPeople.set(pairKey(person.appId, person.openId), person)
-      }
-      for (const seen of res.snapshot.seenMessages) {
-        this.seenMessages.set(pairKey(seen.appId, seen.messageId), seen)
-      }
-      for (const card of res.snapshot.pendingStatusCards ?? []) {
-        this.pendingStatusCards.set(pairKey(card.appId, card.messageId), {
-          ...card,
-          deliveryIds: [...card.deliveryIds]
+      const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
+      threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
+      seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
+      seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
+      pendingStatusCards.forEach((c) =>
+        this.pendingStatusCards.set(pairKey(c.appId, c.messageId), {
+          ...c,
+          deliveryIds: [...c.deliveryIds]
         })
-      }
+      )
     }
     this.loaded = true
   }
@@ -95,11 +90,8 @@ export class LarkStateStore {
     }
     this.seenMessages.delete(key)
     this.seenMessages.set(key, { appId, messageId, seenAt: now })
-    for (const oldest of this.seenMessages.keys()) {
-      if (this.seenMessages.size <= MAX_SEEN_MESSAGES) {
-        break
-      }
-      this.seenMessages.delete(oldest)
+    while (this.seenMessages.size > MAX_SEEN_MESSAGES) {
+      this.seenMessages.delete(this.seenMessages.keys().next().value!)
     }
     this.insertsSincePrune += 1
     this.schedulePersist()
@@ -135,12 +127,7 @@ export class LarkStateStore {
     return removed
   }
 
-  recordSeenPerson(
-    appId: string,
-    openId: string,
-    name: string = '',
-    now: number = Date.now()
-  ): void {
+  recordSeenPerson(appId: string, openId: string, name = '', now = Date.now()): void {
     const key = pairKey(appId, openId)
     const existing = this.seenPeople.get(key)
     this.seenPeople.set(key, {
@@ -165,19 +152,46 @@ export class LarkStateStore {
     botId: string
     now?: number
   }): void {
-    const now = input.now ?? Date.now()
-    const key = pairKey(input.appId, input.threadId)
+    const { now = Date.now(), ...fields } = input
+    const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)
     this.threads.set(key, {
-      appId: input.appId,
-      threadId: input.threadId,
-      rootMessageId: input.rootMessageId,
-      chatId: input.chatId,
-      botId: input.botId,
+      ...existing,
+      ...fields,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
-    capForApp(this.threads, input.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    capForApp(this.threads, fields.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    this.schedulePersist()
+  }
+
+  recordThreadHandled(
+    appId: string,
+    threadId: string,
+    createTime: string | null | undefined,
+    now = Date.now(),
+    reset = false
+  ): void {
+    const key = pairKey(appId, threadId)
+    const existing = this.threads.get(key)
+    if (!existing) {
+      return
+    }
+    if (createTime === null) {
+      if (existing.lastHandledCreateTime) {
+        const { lastHandledCreateTime: _cleared, ...rest } = existing
+        this.threads.set(key, { ...rest, updatedAt: now })
+        this.schedulePersist()
+      }
+      return
+    }
+    const nextMs = createTime?.trim() ? Number(createTime) : Number.NaN
+    if (!Number.isFinite(nextMs)) {
+      return
+    }
+    const prev = existing.lastHandledCreateTime
+    const lastHandledCreateTime = !reset && prev && Number(prev) > nextMs ? prev : createTime
+    this.threads.set(key, { ...existing, updatedAt: now, lastHandledCreateTime })
     this.schedulePersist()
   }
 
@@ -207,15 +221,12 @@ export class LarkStateStore {
 
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
     const key = pairKey(card.appId, card.messageId)
-    this.pendingStatusCards.set(key, {
-      ...card,
-      deliveryIds: [...new Set(card.deliveryIds)]
-    })
+    this.pendingStatusCards.set(key, { ...card, deliveryIds: [...new Set(card.deliveryIds)] })
     capForApp(
       this.pendingStatusCards,
       card.appId,
       MAX_PENDING_STATUS_CARDS_PER_APP,
-      (entry) => entry.createdAt
+      (e) => e.createdAt
     )
     this.schedulePersist()
   }
@@ -233,22 +244,18 @@ export class LarkStateStore {
   }
 
   listPendingStatusCards(appId: string, externalId?: string): LarkPendingStatusCard[] {
-    const out: LarkPendingStatusCard[] = []
-    for (const entry of this.pendingStatusCards.values()) {
-      if (entry.appId === appId && (externalId === undefined || entry.externalId === externalId)) {
-        out.push({ ...entry, deliveryIds: [...entry.deliveryIds] })
-      }
-    }
-    out.sort((a, b) => a.createdAt - b.createdAt)
-    return out
+    return [...this.pendingStatusCards.values()]
+      .filter((e) => e.appId === appId && (externalId === undefined || e.externalId === externalId))
+      .map((e) => ({ ...e, deliveryIds: [...e.deliveryIds] }))
+      .sort((a, b) => a.createdAt - b.createdAt)
   }
 
   purgeApp(appId: string): void {
-    const t = deleteForApp(this.threads, appId)
-    const p = deleteForApp(this.seenPeople, appId)
-    const m = deleteForApp(this.seenMessages, appId)
-    const s = deleteForApp(this.pendingStatusCards, appId)
-    if (t || p || m || s) {
+    if (
+      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
+        .map((m) => deleteForApp(m, appId))
+        .some(Boolean)
+    ) {
       this.schedulePersist()
     }
   }
