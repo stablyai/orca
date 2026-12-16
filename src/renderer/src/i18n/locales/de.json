@@ -24191,6 +24191,7 @@
         "settingsRejected": "Codex konnte das ausgewählte Modell und den Denkaufwand nicht anwenden. Diese Zieländerung wurde nicht gesendet. Die Auswahl prüfen und erneut versuchen.",
         "settingsUnconfirmed": "Codex hat das ausgewählte Modell und den Denkaufwand nicht bestätigt. Diese Zieländerung wurde nicht gesendet. Den Chat prüfen und erneut versuchen.",
         "pauseUnconfirmed": "Codex wurde gestoppt, aber das Pausieren des Ziels wurde nicht bestätigt. Das Ziel vor dem Fortfahren prüfen.",
+        "workloadUnconfirmed": "Codex hat die Stoppanforderung angenommen. Orca konnte nicht bestätigen, dass alle Hintergrundaufgaben beendet sind. Prüfe vor dem Fortfahren, ob noch Befehle laufen.",
         "stopUnconfirmed": "Codex konnte „Stoppen“ nicht bestätigen. Den Chat vor dem Fortfahren prüfen.",
         "noGoal": "Codex hat in diesem Chat kein Ziel, das geändert werden kann. Mit /goal und anschließender Zielbeschreibung ein Ziel festlegen."
       },

@@ -24194,6 +24194,7 @@
         "settingsRejected": "Codex 無法套用所選的模型與推理強度。此次目標變更未送出。請檢查選項後再試一次。",
         "settingsUnconfirmed": "Codex 未確認所選的模型與推理強度。此次目標變更未送出。請查看聊天後再試一次。",
         "pauseUnconfirmed": "Codex 已停止執行，但尚未確認目標已暫停。請先確認目標狀態再繼續。",
+        "workloadUnconfirmed": "Codex 已接受停止要求。Orca 無法確認所有背景工作是否都已結束。請檢查是否仍有指令在執行，再繼續操作。",
         "stopUnconfirmed": "Codex 無法確認「停止」操作。請先查看聊天再繼續。",
         "noGoal": "此聊天中 Codex 沒有可變更的目標。請輸入 /goal 並接上目標內容來設定。"
       },
