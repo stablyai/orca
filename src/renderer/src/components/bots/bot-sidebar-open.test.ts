@@ -54,6 +54,7 @@ vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 vi.mock('./BotHoverNeedsYou', () => ({ revealBotHome: mocks.revealHome }))
 
 import { openBotFromSidebar, openBotHomePanelFromSidebar } from './BotRow'
+import { openBotUpNext } from './bot-up-next-reveal'
 import { activeTabOf } from './bot-palette-open-focus'
 import { openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
@@ -132,6 +133,21 @@ afterEach(() => {
 })
 
 describe('bot sidebar and workspace open', () => {
+  it('dismisses an earlier creation for Suggestions but yields to a later creation', async () => {
+    useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'home-chat',
+      label: 'Home'
+    })
+    useAppStore.setState({ activeWorktreeId: HOME_KEY, activePendingCreationId: 'earlier' })
+    expect(await openBotUpNext(BOT, () => true)).toBe(true)
+    expect(useAppStore.getState().activePendingCreationId).toBeNull()
+
+    const opening = openBotUpNext(BOT, () => true)
+    useAppStore.setState({ activePendingCreationId: 'later' })
+    expect(await opening).toBe(false)
+    expect(useAppStore.getState().activePendingCreationId).toBe('later')
+  })
+
   it('preserves a bot’s open non-Home chat when switching to another bot and back from the sidebar', async () => {
     mocks.rpc.mockImplementation(async () => ({}))
     useAppStore.setState({

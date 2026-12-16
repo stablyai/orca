@@ -1,5 +1,4 @@
-// Opening an item from outside the panel (a chat's item chip): that bot's Items tab shows it. The ask
-// names its bot and is taken once, by that bot's panel, however often panels remount.
+// A chat's item chip or the sidebar's Suggestions count targets one bot's panel, once.
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
@@ -10,19 +9,68 @@ import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
-export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
+export type BotPanelOpenRequest =
+  | { bot: string; kind: 'item'; uid: string; ownerBotId?: string }
+  | { bot: string; kind: 'suggestions' }
 
-let request: BotItemOpenRequest | null = null
+type Request = (BotPanelOpenRequest | { kind: 'opening' }) & { release?: () => void }
+
+let request: Request | null = null
 const listeners = new Set<() => void>()
 
-function announce(): void {
+function setRequest(next: Request | null): void {
+  request?.release?.()
+  request = next
+  if (next && next.kind !== 'opening') {
+    appStoreActions.setRightSidebarTab('bot-activity')
+    appStoreActions.setRightSidebarOpen(true)
+    if (next.kind === 'suggestions' && request === next) {
+      next.release = subscribeAppStoreKeys(
+        [
+          'activeWorktreeId',
+          'activeWorkspaceExecutionHostId',
+          'activeView',
+          'activePendingCreationId',
+          'rightSidebarOpen',
+          'rightSidebarTab',
+          'rightSidebarRouteRequestId'
+        ],
+        () => declineBotPanelOpenRequest(next)
+      )
+    }
+  }
   listeners.forEach((listener) => listener())
+}
+
+// Reserve the same slot while the workspace opens, before the panel can take the request.
+export function beginBotSuggestionsRequest(
+  bot: BotRef,
+  release: () => void
+): { current: () => boolean; finish: (opened: boolean) => void } {
+  const opening = { kind: 'opening', release } as const
+  setRequest(opening)
+  return {
+    current: () => request === opening,
+    finish: (opened: boolean) => {
+      if (request === opening) {
+        setRequest(opened ? { bot: botRefKey(bot), kind: 'suggestions' } : null)
+      }
+    }
+  }
+}
+
+export function cancelBotSuggestionsRequest(): void {
+  if (request && request.kind !== 'item') {
+    setRequest(null)
+  }
 }
 
 export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
@@ -30,10 +78,7 @@ export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void
   if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
     return
   }
-  request = { bot: botRefKey(bot), uid, ownerBotId }
-  useAppStore.getState().setRightSidebarTab('bot-activity')
-  useAppStore.getState().setRightSidebarOpen(true)
-  announce()
+  setRequest({ bot: botRefKey(bot), kind: 'item', uid, ownerBotId })
 }
 
 /** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
@@ -134,7 +179,7 @@ export function runBotItemLinkOpen(
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
 export function hasPendingBotItemOpenRequest(bot: BotRef): boolean {
-  return request !== null && request.bot === botRefKey(bot)
+  return request?.kind === 'item' && request.bot === botRefKey(bot)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -143,30 +188,38 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** The ask waiting for `bot`'s panel to take it, or null. */
-export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | null {
-  const pending = useSyncExternalStore(subscribe, () => request)
+export function usePendingBotPanelOpenRequest(bot: BotRef): BotPanelOpenRequest | null {
+  const pending = useSyncExternalStore(subscribe, () =>
+    request?.kind === 'opening' ? null : request
+  )
   return pending?.bot === botRefKey(bot) ? pending : null
 }
 
 /** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
-export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
+export function declineBotPanelOpenRequest(ask: BotPanelOpenRequest): void {
   if (request === ask) {
-    request = null
-    announce()
+    setRequest(null)
   }
 }
 
-/** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
+export function isCurrentBotPanelOpenRequest(ask: BotPanelOpenRequest): boolean {
+  return request === ask
+}
+
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownerBotId?: string) => void
+  open: (uid: string, ownerBotId?: string) => void,
+  showSuggestions?: () => void
 ): void {
-  const pending = usePendingBotItemOpenRequest(bot)
+  const pending = usePendingBotPanelOpenRequest(bot)
   useEffect(() => {
-    if (pending && request === pending) {
-      request = null
-      announce()
-      open(pending.uid, pending.ownerBotId)
+    if (pending && request === pending && (pending.kind === 'item' || showSuggestions)) {
+      setRequest(null)
+      if (pending.kind === 'item') {
+        open(pending.uid, pending.ownerBotId)
+      } else {
+        showSuggestions?.()
+      }
     }
-  }, [pending, open])
+  }, [pending, open, showSuggestions])
 }

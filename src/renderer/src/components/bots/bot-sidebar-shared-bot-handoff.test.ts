@@ -19,7 +19,9 @@ import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/sh
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { publishBots, readHostBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { openBotWorkspace } from '@/lib/bot-catalog'
 import { endSharedBotPendingOpen, readSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { openBotUpNext } from './bot-up-next-reveal'
 
 const mocks = vi.hoisted(() => {
   const openBotWorkspacePromises: Promise<boolean>[] = []
@@ -297,6 +299,26 @@ describe('connecting shared bot placeholder hand-off', () => {
       return {}
     })
   }
+
+  it('keeps an earlier Suggestions request canceled after the chosen shared bot goes offline', async () => {
+    const chat = Promise.withResolvers<{ sessionId: string }>()
+    mocks.rpc.mockImplementation(async (_, method) =>
+      method === 'bots.chat.open' ? chat.promise : { bots: [BOT] }
+    )
+    publishHosts({ hosts: [acceptedShare], sharing: true, requests: [] })
+    const opening = openBotUpNext(BOT, () => true)
+    await openBotWorkspace(readHostBots(SHARED_HOST)[0])
+    expect(readSharedBotPendingOpen()?.hostId).toBe(SHARED_HOST)
+    publishHosts({
+      hosts: [{ ...acceptedShare, link: 'offline', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    expect(readSharedBotPendingOpen()).toBeNull()
+
+    chat.resolve({ sessionId: 'home-chat' })
+    await expect(opening).resolves.toBe(false)
+  })
 
   it('opens the shared bot Home chat when its folder is already in the catalog with 0 tabs', async () => {
     mockSharedBotRpc()

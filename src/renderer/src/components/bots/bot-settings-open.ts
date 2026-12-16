@@ -33,7 +33,7 @@ function openBotSettingsPanel(bot: Bot, place: BotSettingsPlace | undefined): bo
   if (!openBotHome(bot)) {
     return false
   }
-  setBotSettingsPlace('panel', viewPlace(bot.id, place))
+  setBotSettingsPlace('panel', { ...viewPlace(bot.id, place), hostId: bot.hostId })
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-activity')
   setRightSidebarOpen(true)

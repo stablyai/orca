@@ -82,13 +82,15 @@ function selectLocalActiveTabForWorktree(
   return null
 }
 
+type OpenOptions = BotHomeOpenOptions & { activate?: typeof openBotHome }
+
 /**
  * Opens the bot's workspace on its last active tab, falling back to Home only when the workspace
  * isn't in the catalog yet or has no live active tab.
  */
 export async function openBotWorkspace(
   bot: Bot,
-  options?: Omit<BotHomeOpenOptions, 'draft'>
+  options?: Omit<OpenOptions, 'draft'>
 ): Promise<boolean> {
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
@@ -108,7 +110,8 @@ export async function openBotWorkspace(
   }
   const hadPending = readSharedBotPendingOpen() !== null
   const opened =
-    Boolean(useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) && openBotHome(bot)
+    Boolean(useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) &&
+    (options?.activate ?? openBotHome)(bot)
   const activeTab = opened
     ? selectLocalActiveTabForWorktree(useAppStore.getState(), worktreeId, bot.hostId)
     : null
@@ -143,7 +146,7 @@ export async function openBotWorkspace(
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
-export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
+export async function openBotHomeTab(bot: Bot, options?: OpenOptions): Promise<boolean> {
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
     return rememberSharedBotOpen(bot, (listed, current) =>
@@ -174,7 +177,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     callerCurrentActive ? options?.current?.() !== false : readSharedBotPendingOpen() === null
   const openHomeNow = (): boolean => {
     const before = callerCurrent()
-    const opened = intent.navigate(() => openBotHome(bot))
+    const opened = intent.navigate(() => (options?.activate ?? openBotHome)(bot))
     // Opening a pending shared agent's real Home ends its remembered-click state via
     // onWorkspaceActivation; that hand-off itself is not a superseding navigation.
     if (opened && before && !callerCurrent()) {

@@ -18,6 +18,10 @@ import { botMemoryFactHasWords } from '../../../../../shared/bot-memory-quick-ad
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { toast } from 'sonner'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
+import {
+  useBotSettingsLeaveGuard,
+  useBotSettingsLeaveNotice
+} from '@/components/bots/settings-view/bot-settings-leave-guard'
 import type { BotHomeFile } from './use-bot-home-file'
 import { useSaveOnClose } from './use-save-on-close'
 
@@ -121,9 +125,25 @@ export function BotMemoryList({
     }
   }
 
-  // Closing (Back, Escape, another bot) saves open drafts, as Soul's editor does.
+  // Either editor can still have a draft while the other saves.
   const unsavedEdit = editing !== null && !saving && draft.trim() !== '' && draft !== editing.text
   const unsavedQuickAdd = !saving && botMemoryFactHasWords(quickAdd)
+  const blocked = saving || unsavedEdit || unsavedQuickAdd
+  const notice = useBotSettingsLeaveNotice(blocked)
+  useBotSettingsLeaveGuard(async (destination) => {
+    if (destination !== 'suggestions' || !blocked) {
+      return true
+    }
+    toast.info(t('settings.bots.memory', 'Memory'), {
+      id: notice,
+      description: saving
+        ? t('settings.bots.saving', 'Saving…')
+        : t('settings.bots.unsaved', 'Unsaved')
+    })
+    return false
+  })
+
+  // Closing (Back, Escape, another bot) saves open drafts, as Soul's editor does.
   useSaveOnClose(
     unsavedEdit || unsavedQuickAdd
       ? () => {

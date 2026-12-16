@@ -9,6 +9,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { ChatWorkersActivity } from './ChatWorkersActivity'
 import { BotUpNextSection } from './BotUpNextSection'
+import { glowNativeChatComposer } from '@/components/native-chat/native-chat-composer-glow'
+import { botUpNextGlowScope } from './bot-up-next-reveal'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from './use-bot-activity'
 import { useBotAutomationDelete } from './use-bot-automation-delete'
 import { hiddenAutomationCardKeys, withoutHiddenAutomations } from './bot-automation-delete-hides'
@@ -52,7 +54,11 @@ import { useBotPeoplePick } from './BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
+import {
+  cancelBotSuggestionsRequest,
+  hasPendingBotItemOpenRequest,
+  useBotItemOpenRequest
+} from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
@@ -67,7 +73,9 @@ import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/r
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
 function focusGearAfterClose(panel: HTMLElement | null): void {
-  requestAnimationFrame(() => panel?.querySelector<HTMLElement>('[data-bot-panel-gear]')?.focus())
+  requestAnimationFrame(() =>
+    panel?.querySelector<HTMLElement>('[data-bot-panel-gear]')?.focus({ preventScroll: true })
+  )
 }
 
 /** The right sidebar's Activity panel: a bot's header and Activity list or its settings, a group's
@@ -82,7 +90,7 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={bot.id} bot={bot} />
+  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
@@ -98,15 +106,8 @@ function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
-  const settings = useBotSettingsPlace('panel', bot.id)
+  const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
-  if (!settings) {
-    return (
-      <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-        <BotActivityTab bot={bot} />
-      </div>
-    )
-  }
   const close = (): void => {
     const hadFocus = panel.current?.contains(document.activeElement) ?? false
     setBotSettingsPlace('panel', null)
@@ -114,14 +115,19 @@ function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
       focusGearAfterClose(panel.current)
     }
   }
+  // Capture can rerender a controlled field before React reads the edit that canceled the request.
   return (
-    <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-      <BotSettingsView
-        bot={bot}
-        host="panel"
-        onExit={close}
-        onDeleted={() => setBotSettingsPlace('panel', null)}
-      />
+    <div ref={panel} onInput={cancelBotSuggestionsRequest} className="flex min-h-0 flex-1 flex-col">
+      {settings ? (
+        <BotSettingsView
+          bot={bot}
+          host="panel"
+          onExit={close}
+          onDeleted={() => setBotSettingsPlace('panel', null)}
+        />
+      ) : (
+        <BotActivityTab bot={bot} />
+      )}
     </div>
   )
 }
@@ -190,7 +196,7 @@ function BotActivityTab({
         : null,
     [entries, pick.kind, bot.shareViewer, ownerFallback]
   )
-  const walk = useBotItemWalk(list, botRefKey(bot))
+  const walk = useBotItemWalk(list, botRefKey(bot), cancelBotSuggestionsRequest)
   useMarkBotItemsOpened(
     bot,
     read,
@@ -198,12 +204,19 @@ function BotActivityTab({
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
   const openItem = (uid: string): void => {
+    cancelBotSuggestionsRequest()
     setReturnTo(null)
     walk.open(uid)
   }
-  // A chat's item chip asks for an item: open it here when it is this bot's.
-  useBotItemOpenRequest(bot, openItem)
+  useBotItemOpenRequest(bot, openItem, () => {
+    if (walk.uid !== null) {
+      walk.close()
+    }
+    setReturnTo(null)
+    glowNativeChatComposer(botUpNextGlowScope(bot))
+  })
   const back = (): void => {
+    cancelBotSuggestionsRequest()
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => list.groups[id].map((item) => item.uid))
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
@@ -323,7 +336,9 @@ function BotActivityTab({
         <BotProjectContextChip
           bot={bot}
           readOnly={readOnly || offline}
-          onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
+          onOpenBotSettings={() =>
+            setBotSettingsPlace('panel', { botId: bot.id, hostId: bot.hostId, page: null })
+          }
         />
         <BotUpcomingSection
           bot={bot}
