@@ -4,12 +4,18 @@ import { createStructuredAgentSessionSubscribeAsks } from './structured-agent-se
 function viewer(supported: Promise<boolean> | boolean, shown: boolean) {
   const calls: { viewerId: string; shown: boolean; seq: number }[] = []
   const listeners = new Set<() => void>()
+  const refreshListeners = new Set<() => void>()
   const state = { shown }
   return {
     calls,
+    listeners,
+    refreshListeners,
     show: (next: boolean): void => {
       state.shown = next
       listeners.forEach((listener) => listener())
+    },
+    refresh: (): void => {
+      refreshListeners.forEach((listener) => listener())
     },
     viewer: {
       supported,
@@ -17,6 +23,10 @@ function viewer(supported: Promise<boolean> | boolean, shown: boolean) {
       subscribeShown: (changed: () => void) => {
         listeners.add(changed)
         return () => listeners.delete(changed)
+      },
+      subscribeRefresh: (refresh: () => void) => {
+        refreshListeners.add(refresh)
+        return () => refreshListeners.delete(refresh)
       },
       setShown: async (viewerId: string, next: boolean, seq: number) => {
         calls.push({ viewerId, shown: next, seq })
@@ -122,5 +132,38 @@ describe('a live-text viewer', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('sends one fresh sequenced shown=true report on refresh only while shown and registered', () => {
+    const reader = viewer(true, true)
+    const asks = createStructuredAgentSessionSubscribeAsks({ liveTextViewer: reader.viewer })
+    const ask = asks.read()
+    if (ask instanceof Promise) {
+      throw new Error('a local viewer opens in the same turn')
+    }
+    const id = ask.capabilities?.liveTextViewer?.id
+
+    // Before registration, refresh signals are ignored.
+    reader.refresh()
+    expect(reader.calls).toEqual([])
+
+    asks.registered()
+    reader.refresh()
+    expect(reader.calls).toEqual([{ viewerId: id, shown: true, seq: 2 }])
+
+    // While hidden, refresh emits nothing.
+    reader.show(false)
+    reader.refresh()
+    expect(reader.calls).toEqual([
+      { viewerId: id, shown: true, seq: 2 },
+      { viewerId: id, shown: false, seq: 3 }
+    ])
+
+    asks.dispose()
+    expect(reader.listeners.size).toBe(0)
+    expect(reader.refreshListeners.size).toBe(0)
+    reader.show(true)
+    reader.refresh()
+    expect(reader.calls).toHaveLength(2)
   })
 })

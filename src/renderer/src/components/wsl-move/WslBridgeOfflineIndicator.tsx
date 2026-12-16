@@ -1,5 +1,5 @@
 import React from 'react'
-import { toast } from 'sonner'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Unplug } from 'lucide-react'
 import {
   DropdownMenu,
@@ -85,9 +85,11 @@ export function WslBridgeOfflineIndicator({
           <>
             <DropdownMenuItem
               onSelect={() =>
-                void window.api.ui
-                  .writeClipboardText(wslSetVersion2Command(distro))
-                  .then(() => toast.success(t('wslMove.removalNotice.copied', 'Command copied')))
+                void copyClipboardText({
+                  text: wslSetVersion2Command(distro),
+                  failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy"),
+                  successMessage: t('wslMove.removalNotice.copied', 'Command copied')
+                })
               }
             >
               {t('wslMove.offline.copyCommand', 'Copy {{command}}', {

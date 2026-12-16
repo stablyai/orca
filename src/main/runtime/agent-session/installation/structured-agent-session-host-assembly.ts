@@ -1,7 +1,9 @@
+import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
 import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { subscribeTurnContextFeeds } from './structured-agent-session-turn-context-feeds'
+import { subscribeAccountRecoveryFeed } from './account-recovery-turn-feed'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -111,6 +113,7 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
       : {}),
@@ -170,6 +173,7 @@ export async function installOnJournal(
     endPooledRunPart: (sessionId, workload) =>
       store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
+  const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery
@@ -194,11 +198,18 @@ export async function installOnJournal(
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
+  let stopAccountRecovery: (() => void) | undefined
   let stopTurnAttention: (() => void) | undefined
   let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
   try {
+    stopAccountRecovery = subscribeAccountRecoveryFeed(
+      host,
+      store,
+      deps.usageLimitAutoContinue?.noteTurnSucceeded,
+      deps.usageLimitAutoContinue?.subscribeFallbackCooldownUsageRecovery
+    )
     turnAttention = deps.createTurnAttention?.()
     if (turnAttention) {
       const installed = host
@@ -248,6 +259,8 @@ export async function installOnJournal(
     setStructuredAgentSessionHost(host)
     turnAttention?.start()
   } catch (error) {
+    stopAccountRecovery?.()
+    stopCodexProofPruning()
     turnAttention?.stop()
     stopTurnAttention?.()
     detachCatalog?.()
@@ -267,6 +280,8 @@ export async function installOnJournal(
       deps.logger
     ),
     stopBackgroundWork: () => {
+      stopAccountRecovery?.()
+      stopCodexProofPruning()
       turnAttention?.stop()
       stopTurnAttention?.()
       const namingStopped = providerNaming.stop()

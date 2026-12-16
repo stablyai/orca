@@ -33,7 +33,7 @@ const bundle = await build({
           return resolve('tests/windows-titlebar/stubs.js')
         }
         if (
-          /\/(store(\/index|\/actions|\/use-app-store-keys)?|use-translate|useShortcutLabel|workspace-navigation-history|app-rail-navigation|app-rail-layout|ActivityTitlebarControls|context-menu|bot-workspace|use-bot-now)$/.test(
+          /\/(store(\/index|\/actions|\/use-app-store-keys)?|use-translate|useShortcutLabel|workspace-navigation-history|app-rail-navigation|app-rail-layout|ActivityTitlebarControls|right-sidebar-preload|context-menu|bot-workspace|use-bot-now)$/.test(
             id
           )
         ) {

@@ -14,6 +14,7 @@ export type LarkRoutedMessage = {
   role: 'owner' | 'member'
   senderName?: string
   isGroup: boolean
+  mentionedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
@@ -38,7 +39,7 @@ export type LarkRouterDeps = {
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
     text: string
-  ) => Promise<void>
+  ) => Promise<boolean | void>
   sendNote?: (app: LarkAppCredential, event: LarkInboundMessageEvent, text: string) => Promise<void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (

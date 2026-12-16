@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
-import type { RecordedSkillTreeStat } from './bot-skill-copy-stat-cache'
+import { createSettledFileCache, type RecordedSkillTreeStat } from './bot-skill-copy-stat-cache'
 import { compareCodeUnits, digestSkillTree, inspectPathState } from './bot-skill-copy-tree'
 
 const COPIES_MANIFEST_DIR = '.orca'
 const COPIES_MANIFEST_FILE = 'bot-skill-copies.json'
 const COPIES_MANIFEST_VERSION = 1
 const SHA256_HEX = /^[a-f0-9]{64}$/u
+const manifestCache = createSettledFileCache<ReadonlyMap<string, ManagedSkillCopyEntry>>(4_096)
 
 export type ManagedSkillCopyBackupCleanup =
   | { name: string; status: 'retiring' }
@@ -237,53 +238,53 @@ export async function readManagedSkillCopies(
   home: string,
   realHome: string
 ): Promise<ReadManagedSkillCopiesResult> {
-  const orcaDir = join(home, COPIES_MANIFEST_DIR)
-  const dirState = await inspectPathState(orcaDir)
-  if (dirState.state === 'missing') {
-    return { status: 'ok', entries: new Map() }
-  }
-  if (dirState.state === 'unreadable') {
-    return { status: 'unreadable' }
-  }
-  if ((await realFolderUnderRoot(home, realHome, [COPIES_MANIFEST_DIR])) !== 'real') {
-    return { status: 'unreadable' }
-  }
   const manifestPath = join(realHome, COPIES_MANIFEST_DIR, COPIES_MANIFEST_FILE)
-  const fileState = await inspectPathState(manifestPath)
-  if (fileState.state === 'missing') {
-    return { status: 'ok', entries: new Map() }
+  const miss = (ok: boolean): ReadManagedSkillCopiesResult => {
+    manifestCache.delete(manifestPath)
+    return ok ? { status: 'ok', entries: new Map() } : { status: 'unreadable' }
   }
-  if (fileState.state === 'unreadable' || !fileState.stat.isFile()) {
-    return { status: 'unreadable' }
+  const dirState = await inspectPathState(join(home, COPIES_MANIFEST_DIR))
+  if (dirState.state === 'missing') {
+    return miss(true)
   }
-  let raw: string
-  try {
-    raw = await readFile(manifestPath, 'utf8')
-  } catch (error) {
-    return isDefinitiveAbsence(error)
-      ? { status: 'ok', entries: new Map() }
-      : { status: 'unreadable' }
+  if (
+    dirState.state === 'unreadable' ||
+    (await realFolderUnderRoot(home, realHome, [COPIES_MANIFEST_DIR])) !== 'real'
+  ) {
+    return miss(false)
   }
+  const fileStat = await lstat(manifestPath, { bigint: true }).catch((error: unknown) =>
+    isDefinitiveAbsence(error) ? null : ('unreadable' as const)
+  )
+  if (fileStat === null || fileStat === 'unreadable' || !fileStat.isFile()) {
+    return miss(fileStat === null)
+  }
+  const cached = manifestCache.get(manifestPath, fileStat)
+  if (cached) {
+    return { status: 'ok', entries: new Map(cached) }
+  }
+  const readStartedAtMs = Date.now()
   let parsed: unknown
   try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return { status: 'unreadable' }
+    parsed = JSON.parse(await readFile(manifestPath, 'utf8'))
+  } catch (error) {
+    return miss(isDefinitiveAbsence(error))
   }
-  if (!isRecord(parsed) || parsed.version !== COPIES_MANIFEST_VERSION) {
-    return { status: 'unreadable' }
-  }
-  const record = parsed.entries
-  if (!isRecord(record)) {
-    return { status: 'unreadable' }
+  if (
+    !isRecord(parsed) ||
+    parsed.version !== COPIES_MANIFEST_VERSION ||
+    !isRecord(parsed.entries)
+  ) {
+    return miss(false)
   }
   const entries: ManagedSkillCopyMap = new Map()
-  for (const [name, value] of Object.entries(record)) {
+  for (const [name, value] of Object.entries(parsed.entries)) {
     const entry = isValidSkillEntryName(name) ? parseCopyEntry(name, value) : null
     if (entry) {
-      entries.set(name, entry)
+      entries.set(name, Object.freeze(entry))
     }
   }
+  await manifestCache.rememberIfUnchanged(manifestPath, fileStat, readStartedAtMs, new Map(entries))
   return { status: 'ok', entries }
 }
 
@@ -294,6 +295,7 @@ export async function writeManagedSkillCopies(
 ): Promise<void> {
   const state = await realFolderUnderRoot(home, realHome, [COPIES_MANIFEST_DIR])
   const manifestPath = join(realHome, COPIES_MANIFEST_DIR, COPIES_MANIFEST_FILE)
+  manifestCache.delete(manifestPath)
   if (entries.size === 0) {
     if (state === 'real') {
       const existing = await lstat(manifestPath).catch(() => null)

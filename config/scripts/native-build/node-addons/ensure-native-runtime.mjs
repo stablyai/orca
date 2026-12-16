@@ -337,6 +337,10 @@ function loadNativeModule(moduleName) {
     require(moduleName).getFocusAssistState()
     return
   }
+  if (moduleName === '@orca/windows-power') {
+    require(moduleName).isModernStandbyCapable()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
     probeWindowsRegistryModule(require, moduleName)
     return

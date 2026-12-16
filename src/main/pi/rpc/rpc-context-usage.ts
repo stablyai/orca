@@ -30,20 +30,27 @@ export class PiRpcContextUsage {
     this.compactedTokens = parsed.success ? parsed.data.estimatedTokensAfter : undefined
   }
 
-  setModel(model: PiRpcModel | undefined, at: number): ProviderTimelineEvent[] {
-    const changed = model?.id !== this.model?.id || model?.provider !== this.model?.provider
+  /** A first sighting is no switch, yet its usage is read back: a replacement Pi starts fresh. */
+  setModel(
+    model: PiRpcModel | undefined,
+    at: number
+  ): { readBack: boolean; events: ProviderTimelineEvent[] } {
+    const readBack = model?.id !== this.model?.id || model?.provider !== this.model?.provider
+    const switched = readBack && this.model !== undefined
     this.model = model
-    return model?.contextWindow && model.contextWindow > 0
-      ? [
-          {
-            type: 'context.usage',
-            usage: {
-              window: { tokens: model.contextWindow, capturedAt: at },
-              ...(changed ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
+    const events: ProviderTimelineEvent[] =
+      model?.contextWindow && model.contextWindow > 0
+        ? [
+            {
+              type: 'context.usage',
+              usage: {
+                window: { tokens: model.contextWindow, capturedAt: at },
+                ...(switched ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
+              }
             }
-          }
-        ]
-      : []
+          ]
+        : []
+    return { readBack, events }
   }
 
   live(value: unknown, at: number): ProviderTimelineEvent[] {

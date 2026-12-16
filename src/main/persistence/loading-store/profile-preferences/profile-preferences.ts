@@ -1,3 +1,4 @@
+import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -24,9 +25,9 @@ import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
-  chatHistorySwitches,
+  recordSwitchWrites,
   createSettingsFlushRollback,
-  type ChatHistoryWrites
+  type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
@@ -55,7 +56,7 @@ const profilePreferencesContext = Symbol('ProfilePreferences')
 type ProfilePreferencesContext = {
   runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
-  chatHistoryWrites: ChatHistoryWrites
+  switchWrites: SwitchWrites
 }
 
 export class ProfilePreferences {
@@ -65,7 +66,7 @@ export class ProfilePreferences {
     this[profilePreferencesContext] = {
       runtime,
       scheduling,
-      chatHistoryWrites: { deleteOrcaChatsWithWorkspace: 0, deleteAgentTranscriptsWithWorkspace: 0 }
+      switchWrites: {}
     }
   }
 
@@ -95,19 +96,16 @@ export class ProfilePreferences {
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
-    const { runtime, scheduling, chatHistoryWrites } = this[profilePreferencesContext]
+    const { runtime, scheduling, switchWrites } = this[profilePreferencesContext]
+    const ui = runtime.state.ui
     return updateSettingsOperation(
       {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
         scheduleSave: () => {
-          for (const key of chatHistorySwitches) {
-            if (key in updates || 'deleteChatHistoryWithWorkspace' in updates) {
-              chatHistoryWrites[key] += 1
-            }
-          }
-          scheduleSave(scheduling, ['settings'])
+          recordSwitchWrites(switchWrites, updates)
+          scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
         notifySettingsChanged: (changed, originWebContentsId) =>
           notifySettingsChanged(this, changed, originWebContentsId)
@@ -125,8 +123,19 @@ export class ProfilePreferences {
       shouldUpdate?: (current: GlobalSettings) => boolean
     } = {}
   ): Promise<GlobalSettings> {
-    const { runtime, chatHistoryWrites } = this[profilePreferencesContext]
-    let changedUpdates: Partial<GlobalSettings> = {}
+    const { runtime, switchWrites } = this[profilePreferencesContext]
+    let changed: [string, unknown][] = []
+    const enablingRail =
+      updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
+    const publishLiveChanges = (originWebContentsId?: number): void => {
+      if (options.notifyListeners && changed.length) {
+        const live = new Map(Object.entries(runtime.state.settings))
+        const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
+        if (matches.length) {
+          notifySettingsChanged(this, Object.fromEntries(matches), originWebContentsId)
+        }
+      }
+    }
     await runtime.runDurableMutation(() => {
       const previous = runtime.state.settings
       if (options.shouldUpdate && !options.shouldUpdate(previous)) {
@@ -135,37 +144,29 @@ export class ProfilePreferences {
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
       const updateKeys = new Set(Object.keys(updates))
-      changedUpdates = Object.fromEntries(
-        Object.entries(next).filter(
-          ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-        )
+      changed = Object.entries(next).filter(
+        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
       )
-      const rollback = createSettingsFlushRollback(
-        runtime,
-        chatHistoryWrites,
-        previous,
-        next,
-        updates
-      )
-      // Never let a later unrelated flush persist an unconfirmed Auto choice.
+      const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
+      // Never let a later unrelated flush persist an unconfirmed choice.
       return {
         value: undefined,
         writtenHostIds: [],
-        rollback,
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates
+        rollback: () => {
+          rollback()
+          // A later matching edit looked unchanged against the tentative settings.
+          if (enablingRail) {
+            try {
+              publishLiveChanges()
+            } catch (error) {
+              console.error('[preferences] Settings rollback listener failed:', error)
+            }
+          }
+        },
+        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
       }
     })
-    if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
-      const currentEntries = new Map(Object.entries(runtime.state.settings))
-      const liveUpdates = Object.fromEntries(
-        Object.entries(changedUpdates).filter(([key, value]) =>
-          Object.is(currentEntries.get(key), value)
-        )
-      )
-      if (Object.keys(liveUpdates).length > 0) {
-        notifySettingsChanged(this, liveUpdates, options.originWebContentsId)
-      }
-    }
+    publishLiveChanges(options.originWebContentsId)
     return this.getSettings()
   }
 
@@ -182,6 +183,17 @@ export class ProfilePreferences {
 
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
     return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
+  }
+
+  getOnboardingProgress(): OnboardingProgress {
+    return this[profilePreferencesContext].runtime.state.ui ?? {}
+  }
+
+  saveStarNagCleanAgentRuns(runs: number): void {
+    // Main-only accounting must not broadcast the whole UI snapshot to every window.
+    const { runtime, scheduling } = this[profilePreferencesContext]
+    runtime.state.ui = { ...runtime.state.ui, starNagCleanAgentRuns: runs }
+    scheduleSave(scheduling, ['ui'])
   }
 
   getUI(): PersistedState['ui'] {
@@ -217,7 +229,8 @@ export class ProfilePreferences {
     }
   ): PersistedState['onboarding'] {
     const current = this.getOnboarding()
-    this[profilePreferencesContext].runtime.state.onboarding = {
+    const { runtime, scheduling } = this[profilePreferencesContext]
+    runtime.state.onboarding = {
       ...current,
       ...updates,
       checklist: {
@@ -225,7 +238,18 @@ export class ProfilePreferences {
         ...updates.checklist
       }
     }
-    scheduleSave(this[profilePreferencesContext].scheduling, ['onboarding'])
+    const ui = runtime.state.ui
+    // Why: reopening onboarding restarts the settle wait, so launches before the replay must not count.
+    if (
+      updates.closedAt === null &&
+      ui?.onboardingSettled === false &&
+      ui.launchesSinceOnboardingClosed
+    ) {
+      runtime.state.ui = { ...ui, launchesSinceOnboardingClosed: 0 }
+      scheduleSave(scheduling, ['onboarding', 'ui'])
+    } else {
+      scheduleSave(scheduling, ['onboarding'])
+    }
     return this.getOnboarding()
   }
 

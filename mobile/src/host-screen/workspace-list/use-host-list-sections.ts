@@ -54,6 +54,10 @@ export type HostListSectionsInputs = {
   state: HostScreenState
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
+  /** First bot reads or relay discovery are still in flight for this screen. */
+  botsLoading?: boolean
+  /** Relay discovery completed with no fresh snapshot for this connection. */
+  botsDiscoveryFailed?: boolean
   /** A phone's list caps its Bots section so workspaces start on screen one; a sidebar lists every bot. */
   capBots: boolean
   /** Incremented by pull-to-refresh so failed repo icons retry immediately. */
@@ -147,7 +151,6 @@ function useLegacyHostListSections({
 }
 
 const NO_SECTIONS: Section[] = []
-const PHONE_FEED_LINEAGE = { acceptLegacyLineage: true }
 
 function useFeedHostListSections({
   client,
@@ -189,7 +192,7 @@ function useFeedHostListSections({
     () =>
       domains
         ? buildSidebarFeedRows(domains, catalog, view, {
-            ...PHONE_FEED_LINEAGE,
+            acceptLegacyLineage: true,
             botListedWorktreeIdentities: botListedIdentities,
             forcedVisibleWorktreeIdentities: searchHidden.forcedIdentities
           })
@@ -281,6 +284,8 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     hostId: inputs.hostId,
     hostCapabilities: inputs.hostCapabilities,
     listings: bots,
+    loading: inputs.botsLoading,
+    discoveryFailed: inputs.botsDiscoveryFailed,
     rows: displayWorktrees,
     collapsedGroups,
     repoHostIdByRepoId: state.repoHostIdByRepoId,
