@@ -2,7 +2,10 @@ import { readFile, readlink } from 'node:fs/promises'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
-import { readWindowsProcessTable } from '../windows/windows-process-table'
+import {
+  readWindowsProcessTable,
+  readWindowsProcessTableFresh
+} from '../windows/windows-process-table'
 import { runPortScanCommand } from './port-scan-command-client'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
@@ -171,7 +174,8 @@ async function scanWindowsNetstatPorts(
     return { ports, metadataAvailable: false }
   }
   const metadata = await loadWindowsProcessMetadata(
-    new Set(ports.flatMap((p) => (p.pid ? [p.pid] : [])))
+    new Set(ports.flatMap((p) => (p.pid ? [p.pid] : []))),
+    options.requireMetadata
   )
   return {
     ports: ports.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
@@ -205,6 +209,7 @@ async function scanLinuxProcPorts(
     rawPorts.push({
       host: socket.host,
       port: socket.port,
+      socketId: String(socket.inode),
       pid,
       ...metadata.get(pid ?? -1)
     })
@@ -238,7 +243,8 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
 }
 
 async function loadWindowsProcessMetadata(
-  pids: Set<number>
+  pids: Set<number>,
+  requireFresh = false
 ): Promise<Map<number, ProcessMetadata>> {
   const result = new Map<number, ProcessMetadata>()
   if (pids.size === 0) {
@@ -246,10 +252,12 @@ async function loadWindowsProcessMetadata(
   }
   try {
     // Native snapshots avoid ~700ms PowerShell startup, visible conhost windows and Group Policy failures.
-    for (const row of await readWindowsProcessTable()) {
+    const readTable = requireFresh ? readWindowsProcessTableFresh : readWindowsProcessTable
+    for (const row of await readTable()) {
       if (pids.has(row.pid)) {
         result.set(row.pid, {
           processName: row.name,
+          creationTimeMs: row.creationTimeMs,
           commandLine: row.command || undefined
         })
       }

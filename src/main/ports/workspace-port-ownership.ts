@@ -1,5 +1,11 @@
 import path from 'node:path'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
+import {
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
+import { createRepoRowExecutionHostLookup } from '../../shared/execution-host/worktree-execution-host-resolution'
+import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type {
   WorkspacePortKillRequest,
@@ -9,7 +15,11 @@ import type {
 } from '../../shared/workspace/ports/workspace-ports'
 import { advertisedUrlWatcher } from './advertised-url-watcher'
 import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
-import { scanWorkspacePorts, type WorkspacePortProbeSource } from './local-workspace-port-scanner'
+import {
+  scanWorkspacePorts,
+  readPortListener,
+  type WorkspacePortProbeSource
+} from './local-workspace-port-scanner'
 import type { WorkspacePortScanOptions } from './local-workspace-port-scan-state'
 import {
   getCachedStoreWorkspacePortProbeSnapshot,
@@ -26,14 +36,9 @@ function buildStoreWorkspacePortProbes(
   store: PortProbeStore,
   repoId?: string
 ): WorkspacePortProbe[] {
-  const repos = store.getRepos()
-  const repoForFilter = repoId ? repos.find((repo) => repo.id === repoId) : undefined
-  if (repoId && (!repoForFilter || repoForFilter.connectionId)) {
-    return []
-  }
-  const reposById = repoForFilter ? undefined : new Map(repos.map((repo) => [repo.id, repo]))
+  const repos = createRepoRowExecutionHostLookup(store.getRepos())
   const probes: WorkspacePortProbe[] = []
-  const allMeta = store.getAllWorktreeMeta()
+  const allMeta = readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID, repoId)
   for (const worktreeId in allMeta) {
     if (!Object.hasOwn(allMeta, worktreeId)) {
       continue
@@ -42,12 +47,16 @@ function buildStoreWorkspacePortProbes(
     if (!parsed || (repoId && parsed.repoId !== repoId)) {
       continue
     }
-    const repo = repoForFilter ?? reposById?.get(parsed.repoId)
-    if (!repo || repo.connectionId) {
-      continue
-    }
     const meta = allMeta[worktreeId]
-    if (!meta) {
+    const repo = repos.byHost(parsed.repoId, LOCAL_EXECUTION_HOST_ID)
+    if (
+      !meta ||
+      !repo ||
+      !isRepoOnCatalogHost(repo) ||
+      (meta.hostId
+        ? meta.hostId !== LOCAL_EXECUTION_HOST_ID
+        : repos.rowsFor(parsed.repoId).length !== 1)
+    ) {
       continue
     }
     const worktreePath = isFolderRepo(repo)
@@ -55,6 +64,8 @@ function buildStoreWorkspacePortProbes(
       : parsed.worktreePath
     probes.push({
       id: worktreeId,
+      hostId: meta.hostId,
+      instanceId: meta.instanceId,
       repoId: parsed.repoId,
       displayName: meta.displayName || path.basename(worktreePath),
       path: worktreePath
@@ -97,6 +108,8 @@ export function filterWorkspacePortProbes(
     return [
       {
         id: worktree.id,
+        hostId: worktree.hostId,
+        instanceId: worktree.instanceId,
         repoId: worktree.repoId,
         displayName: worktree.displayName || path.basename(worktree.path),
         path: worktree.path
@@ -105,47 +118,75 @@ export function filterWorkspacePortProbes(
   })
 }
 
-export async function killWorkspacePort(
-  source: WorkspacePortProbeSource,
-  args: WorkspacePortKillRequest
-): Promise<WorkspacePortKillResult> {
-  if (!Number.isSafeInteger(args.pid) || args.pid <= 0 || !Number.isSafeInteger(args.port)) {
-    return { ok: false, reason: 'Invalid process or port.' }
-  }
-
-  // Stop authorization needs fresh owner metadata, even during background skip cycles (#11161).
-  const removalGeneration = advertisedUrlWatcher.worktreeRemovalGeneration
-  const scan = await scanWorkspacePortProbes(source, { requireMetadata: true })
-  const port = scan.ports.find(
-    (candidate) => candidate.pid === args.pid && candidate.port === args.port
+function sameLocalWorkspace(
+  probe: WorkspacePortProbe | undefined,
+  expected: WorkspacePortProbe
+): boolean {
+  return (
+    probe?.hostId === LOCAL_EXECUTION_HOST_ID &&
+    probe.instanceId === expected.instanceId &&
+    probe.id === expected.id &&
+    probe.repoId === expected.repoId &&
+    probe.path === expected.path
   )
+}
 
-  if (!port) {
-    return { ok: false, reason: 'The port is no longer listening.' }
-  }
-  if (port.kind !== 'workspace') {
-    return { ok: false, reason: 'Only workspace-owned local processes can be stopped here.' }
-  }
-  const pid = port.pid
-  if (!pid) {
-    return { ok: false, reason: 'The owning process is unknown.' }
+export async function killWorkspacePort(
+  store: PortProbeStore,
+  args: WorkspacePortKillRequest,
+  getProbes: () => readonly WorkspacePortProbe[] | Promise<readonly WorkspacePortProbe[]> = () =>
+    getStoreWorkspacePortProbes(store, args.repoId)
+): Promise<WorkspacePortKillResult> {
+  const { pid } = args
+  if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(args.port)) {
+    return { ok: false, reason: 'Invalid process or port.' }
   }
   if (pid === process.pid) {
     return { ok: false, reason: 'Orca cannot stop its own process.' }
   }
 
-  // A removed and recreated workspace can have the same ID and path.
-  const current = typeof source === 'function' ? await source() : source
-  const { worktreeId, repoId, path } = port.owner
-  if (
-    removalGeneration !== advertisedUrlWatcher.worktreeRemovalGeneration ||
-    !current.some(
-      (probe) => probe.id === worktreeId && probe.repoId === repoId && probe.path === path
-    )
-  ) {
-    return { ok: false, reason: 'Workspace ownership changed. Rescan before stopping the process.' }
-  }
+  const scan = advertisedUrlWatcher.localScans.begin()
+  try {
+    const probes = await getProbes()
+    const initial = probes.length ? await readPortListener(probes, args) : undefined
+    if (!initial) {
+      return { ok: false, reason: 'The port is no longer listening.' }
+    }
+    const { probe, listener } = initial
+    if (!probe?.instanceId || probe.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return { ok: false, reason: 'Only workspace-owned local processes can be stopped here.' }
+    }
 
+    const current = await getProbes()
+    const changed = {
+      ok: false,
+      reason: 'Workspace ownership changed. Rescan before stopping the process.'
+    } as const
+    if (scan.wasRemoved(probe.id) || !current.some((row) => sameLocalWorkspace(row, probe))) {
+      return changed
+    }
+    const live = await readPortListener(current, args)
+    if (
+      !live ||
+      !sameLocalWorkspace(live.probe, probe) ||
+      live.listener.host !== listener.host ||
+      live.listener.socketId !== listener.socketId ||
+      live.listener.creationTimeMs !== listener.creationTimeMs ||
+      live.listener.processName !== listener.processName ||
+      live.listener.cwd !== listener.cwd ||
+      live.listener.commandLine !== listener.commandLine ||
+      scan.wasRemoved(probe.id) ||
+      !sameLocalWorkspace(getCachedStoreWorkspacePortProbes(store).getWorktree(probe.id), probe)
+    ) {
+      return changed
+    }
+    return signalPortOwner(pid)
+  } finally {
+    scan.release()
+  }
+}
+
+function signalPortOwner(pid: number): WorkspacePortKillResult {
   try {
     process.kill(pid, 'SIGTERM')
     return { ok: true }

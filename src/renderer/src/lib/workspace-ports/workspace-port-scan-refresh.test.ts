@@ -124,18 +124,35 @@ it('does not restore a departed host even if its key returns before the response
   expect(publisher.getWorkspacePortScansByKey()).toEqual({})
 })
 
+const relay = {
+  environmentId: 'relayed-wsl:win:Ubuntu',
+  pairedEnvironmentId: 'win',
+  pairedName: 'PC',
+  label: 'Ubuntu',
+  distro: 'Ubuntu',
+  relay: 'ready'
+} as const
+const target = { kind: 'environment', environmentId: relay.environmentId } as const
+
+it('publishes a manual WSL wake when the relay becomes ready in the same contact epoch', async () => {
+  setRelayedWslHosts([{ ...relay, idle: true }])
+  setWorkspacePortScanTargets([target])
+  const wake = Promise.withResolvers<WorkspacePortScanResult>()
+  vi.mocked(runWorkspacePortScanForTarget).mockReturnValueOnce(wake.promise)
+  const publisher = createPublisher()
+  const opening = refreshWorkspacePortScanForTarget({ ...publisher, runtimeTarget: target })
+  setRelayedWslHosts([relay])
+  setWorkspacePortScanTargets([target])
+  wake.resolve(latest)
+  await opening
+  expect(publisher.getWorkspacePortScansByKey()).toEqual({
+    'environment:relayed-wsl:win:Ubuntu:all': latest
+  })
+})
+
 it.each(['disconnect', 'idle'])(
   'only shares a WSL recovery within one contact epoch after %s',
   async (outage) => {
-    const relay = {
-      environmentId: 'relayed-wsl:win:Ubuntu',
-      pairedEnvironmentId: 'win',
-      pairedName: 'PC',
-      label: 'Ubuntu',
-      distro: 'Ubuntu',
-      relay: 'ready'
-    } as const
-    const target = { kind: 'environment', environmentId: relay.environmentId } as const
     const recover = () =>
       startWorkspacePortScan(target, { mode: 'visible', polling: true, fresh: true })!
     setRelayedWslHosts([relay])

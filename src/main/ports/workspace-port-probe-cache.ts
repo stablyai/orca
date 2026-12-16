@@ -13,14 +13,14 @@ const CATALOG_DOMAINS = new Set<string>(REPO_CATALOG_DOMAINS)
 const WORKTREE_META_DOMAINS = new Set<string>(WORKTREE_METADATA_DOMAINS)
 
 export type PortProbeStore = Pick<Store, 'getRepos' | 'getAllWorktreeMeta'> &
-  Partial<Pick<Store, 'onStateWritten' | 'onWorktreeMetaWritten'>>
+  Partial<Pick<Store, 'getAllWorktreeMetaForHost' | 'onStateWritten' | 'onWorktreeMetaWritten'>>
 
 type ProbeBuilder = (store: PortProbeStore, repoId?: string) => WorkspacePortProbe[]
 type ProbeNormalizer = (probes: readonly WorkspacePortProbe[]) => NormalizedWorkspacePortProbe[]
 
 export class WorkspacePortProbeSnapshot {
   private readonly normalizedByRawPath = new Map<string, string>()
-  private readonly pathByWorktreeId = new Map<string, string>()
+  private readonly byWorktreeId = new Map<string, WorkspacePortProbe>()
   private index: WorkspacePortPathIndex | null = null
   private indexGeneration = -1
   private aliasesComplete: boolean
@@ -50,7 +50,7 @@ export class WorkspacePortProbeSnapshot {
     const uniquePaths: string[] = []
     for (const entry of normalized) {
       worktreeIds.add(entry.worktree.id)
-      this.pathByWorktreeId.set(entry.worktree.id, entry.worktree.path)
+      this.byWorktreeId.set(entry.worktree.id, entry.worktree)
       if (!this.normalizedByRawPath.has(entry.worktree.path)) {
         this.normalizedByRawPath.set(entry.worktree.path, entry.normalizedPath)
         uniquePaths.push(entry.worktree.path)
@@ -70,8 +70,8 @@ export class WorkspacePortProbeSnapshot {
     return this.normalizedByRawPath.has(workspacePath)
   }
 
-  getPathForWorktreeId(worktreeId: string): string | undefined {
-    return this.pathByWorktreeId.get(worktreeId)
+  getWorktree(worktreeId: string): WorkspacePortProbe | undefined {
+    return this.byWorktreeId.get(worktreeId)
   }
 
   isAliasesFresh(now: number): boolean {
@@ -277,13 +277,19 @@ function getOrCreateStoreCache(store: PortProbeStore): StorePortProbeCache | nul
       const isStructuralMeta =
         !isCatalog &&
         domains.some((domain) => WORKTREE_META_DOMAINS.has(domain)) &&
-        (!hasMetaWrite || !options?.preservesWorktreeMetaKeys)
+        (!hasMetaWrite ||
+          !options?.preservesWorktreeMetaKeys ||
+          !options.notifiesWorktreeMetaListeners)
       if (isCatalog || isStructuralMeta) {
         created.bumpRevision()
       }
     })
     store.onWorktreeMetaWritten?.(({ previous, next }) => {
-      if (previous?.displayName !== next.displayName) {
+      if (
+        previous?.displayName !== next.displayName ||
+        previous?.hostId !== next.hostId ||
+        previous?.instanceId !== next.instanceId
+      ) {
         created.bumpRevision()
       }
     })
@@ -303,7 +309,9 @@ export function getCachedStoreWorkspacePortProbeSnapshot(
   }
   const oneShot = new StorePortProbeCache()
   const probes = buildProbes(store, repoId)
-  const rows = probes.map((w) => `${w.id}\0${w.repoId}\0${w.displayName}\0${w.path}`).sort()
+  const rows = probes
+    .map((w) => `${w.id}\0${w.repoId}\0${w.hostId}\0${w.instanceId}\0${w.displayName}\0${w.path}`)
+    .sort()
   return new WorkspacePortProbeSnapshot(
     oneShot,
     oneShot.revision,

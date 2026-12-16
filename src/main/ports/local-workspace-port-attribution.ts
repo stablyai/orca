@@ -83,7 +83,7 @@ export function refreshMissingTrackedWorktreeAliases(
   )
 }
 
-function attributePortToNormalizedWorkspaces(
+export function attributePortToNormalizedWorkspaces(
   port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
   index: WorkspacePortPathIndex
 ): WorkspacePortOwner | undefined {
@@ -129,7 +129,8 @@ export function attributePortsToWorkspaces(
 
 export function enrichPort(
   { port, owner }: AttributedListeningPort,
-  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined
+  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined,
+  readOnly = false
 ): WorkspacePort {
   const base = {
     id: `${port.host}:${port.port}:${port.pid ?? 'unknown'}`,
@@ -142,8 +143,12 @@ export function enrichPort(
   }
 
   if (owner) {
-    // Limit URL enrichment to workspace-owned ports so unrelated terminals cannot label external/container ports.
-    const advertised = urlWatcher?.lookup(owner.worktreeId, port.port, port.pid)
+    // A late result can reuse a validated URL, but cannot pin or evict one.
+    const entry = urlWatcher?.lookup(owner.worktreeId, port.port, readOnly ? undefined : port.pid)
+    const advertised =
+      !readOnly || (port.pid !== undefined && entry?.validatedListenerPid === port.pid)
+        ? entry
+        : undefined
     return {
       ...base,
       protocol: advertised?.protocol ?? base.protocol,
@@ -164,7 +169,8 @@ export function reconcileAdvertisedUrls(
   urlWatcher: Pick<AdvertisedUrlWatcher, 'reconcileWorkspaces'> &
     Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds'>>,
   scannedWorktreeIds?: ReadonlySet<string>,
-  fullScan = false
+  fullScan = false,
+  isCurrent?: (worktreeId: string) => boolean
 ): void {
   const observationsByWorktree = new Map<string, { port: number; pid?: number }[]>()
   if (urlWatcher.getTrackedWorktreeIds && scannedWorktreeIds) {
@@ -192,7 +198,14 @@ export function reconcileAdvertisedUrls(
     }
   }
   // Invalidate disappeared/changed listeners before lazy lookup can pin a stale banner.
-  urlWatcher.reconcileWorkspaces(observationsByWorktree, fullScan)
+  if (isCurrent) {
+    for (const id of observationsByWorktree.keys()) {
+      if (!isCurrent(id)) {
+        observationsByWorktree.delete(id)
+      }
+    }
+  }
+  urlWatcher.reconcileWorkspaces(observationsByWorktree, fullScan, isCurrent)
 }
 
 export function compareWorkspacePorts(a: WorkspacePort, b: WorkspacePort): number {

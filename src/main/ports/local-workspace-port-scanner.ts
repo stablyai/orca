@@ -1,9 +1,11 @@
 import type {
+  WorkspacePortKillRequest,
   WorkspacePortProbe,
   WorkspacePortScanResult
 } from '../../shared/workspace/ports/workspace-ports'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from './advertised-url-watcher'
 import {
+  attributePortToNormalizedWorkspaces,
   attributePortsToWorkspaces,
   compareWorkspacePorts,
   enrichPort,
@@ -12,6 +14,7 @@ import {
   resolveWorkspacePortProbes,
   reconcileAdvertisedUrls
 } from './local-workspace-port-attribution'
+import { WorkspacePortPathIndex } from './workspace-port-path-index'
 import { scanPlatformListeningPorts } from './local-workspace-platform-port-scanner'
 import {
   getWorkspacePortScanCooldown,
@@ -20,24 +23,19 @@ import {
   recordWorkspacePortScanSuccess,
   recordWorkspacePortScanTimeout,
   warnWorkspacePortScanFailure,
+  type PlatformListeningPortScan,
+  type RawListeningPort,
   type WorkspacePortScanOptions
 } from './local-workspace-port-scan-state'
 
 const MAX_PORTS = 200
-let nextScanSequence = 0
-const lastAppliedScan = new WeakMap<ScanUrlWatcher, number>()
 
 export type WorkspacePortProbeSource =
   | readonly WorkspacePortProbe[]
   | (() => readonly WorkspacePortProbe[] | Promise<readonly WorkspacePortProbe[]>)
 
-type ScanUrlWatcher = Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
-  Partial<
-    Pick<
-      AdvertisedUrlWatcher,
-      'getTrackedWorktreeIds' | 'hasLocalScanEvidence' | 'worktreeRemovalGeneration'
-    >
-  >
+type ScanUrlWatcher = Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces' | 'localScans'> &
+  Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds' | 'hasLocalScanEvidence'>>
 
 export function skippedWorkspacePortScan(
   worktrees: readonly WorkspacePortProbe[],
@@ -56,25 +54,9 @@ export function skippedWorkspacePortScan(
   return undefined
 }
 
-export async function scanWorkspacePorts(
-  source: WorkspacePortProbeSource,
-  urlWatcher: ScanUrlWatcher = advertisedUrlWatcher,
-  options: WorkspacePortScanOptions = {}
-): Promise<WorkspacePortScanResult> {
-  const sequence = ++nextScanSequence
-  let removalGeneration: number | undefined
-  let worktrees: readonly WorkspacePortProbe[]
-  // A removal can invalidate the runtime catalog before the listener scan starts.
-  do {
-    removalGeneration = urlWatcher.worktreeRemovalGeneration
-    worktrees = typeof source === 'function' ? await source() : source
-  } while (removalGeneration !== urlWatcher.worktreeRemovalGeneration)
-
-  const skipped = skippedWorkspacePortScan(worktrees, options, urlWatcher)
-  if (skipped) {
-    return skipped
-  }
-
+async function observeWorkspaceListeners(
+  options: WorkspacePortScanOptions
+): Promise<PlatformListeningPortScan | WorkspacePortScanResult> {
   const cooldown = getWorkspacePortScanCooldown()
   if (cooldown.isCoolingDown) {
     return makeUnavailableWorkspacePortScan(
@@ -84,13 +66,70 @@ export async function scanWorkspacePorts(
     )
   }
 
-  const isCurrent = (): boolean =>
-    sequence >= (lastAppliedScan.get(urlWatcher) ?? 0) &&
-    removalGeneration === urlWatcher.worktreeRemovalGeneration &&
-    (!options.probeCache || options.probeCache.isCurrent())
   try {
-    const { ports: rawPorts, metadataAvailable } = await scanPlatformListeningPorts(options)
+    const result = await scanPlatformListeningPorts(options)
     recordWorkspacePortScanSuccess()
+    return result
+  } catch (error) {
+    if (isWorkspacePortScanCommandTimeout(error)) {
+      recordWorkspacePortScanTimeout()
+    }
+    warnWorkspacePortScanFailure(error)
+    return makeUnavailableWorkspacePortScan(`Port scanning is unavailable on ${process.platform}.`)
+  }
+}
+
+export async function readPortListener(
+  probes: readonly WorkspacePortProbe[],
+  args: WorkspacePortKillRequest
+): Promise<{ listener: RawListeningPort; probe?: WorkspacePortProbe } | undefined> {
+  // Resolve aliases first so no catalog or filesystem awaits follow the live ownership check.
+  const resolved = await resolveWorkspacePortProbes(probes, true)
+  const index = new WorkspacePortPathIndex(resolved.probes)
+  const scan = await observeWorkspaceListeners({ requireMetadata: true })
+  if (!('metadataAvailable' in scan) || !scan.metadataAvailable) {
+    return undefined
+  }
+  const listener = scan.ports.find((row) => row.pid === args.pid && row.port === args.port)
+  if (!listener) {
+    return undefined
+  }
+  const owner = attributePortToNormalizedWorkspaces(listener, index)
+  const probe =
+    owner &&
+    probes.find(
+      (row) => row.id === owner.worktreeId && row.repoId === owner.repoId && row.path === owner.path
+    )
+  return { listener, probe }
+}
+
+export async function scanWorkspacePorts(
+  source: WorkspacePortProbeSource,
+  urlWatcher: ScanUrlWatcher = advertisedUrlWatcher,
+  options: WorkspacePortScanOptions = {}
+): Promise<WorkspacePortScanResult> {
+  let scan = urlWatcher.localScans.begin()
+  try {
+    let worktrees = typeof source === 'function' ? await source() : source
+    // Re-read an async catalog if a workspace it returned was removed during discovery.
+    while (typeof source === 'function' && worktrees.some(({ id }) => scan.wasRemoved(id))) {
+      scan.release()
+      scan = urlWatcher.localScans.begin()
+      worktrees = await source()
+    }
+
+    const skipped = skippedWorkspacePortScan(worktrees, options, urlWatcher)
+    if (skipped) {
+      return skipped
+    }
+
+    const result = await observeWorkspaceListeners(options)
+    if (!('metadataAvailable' in result)) {
+      return result
+    }
+
+    const catalogCurrent = (): boolean => !options.probeCache || options.probeCache.isCurrent()
+    const { ports: rawPorts, metadataAvailable } = result
     let attributedPorts: ReturnType<typeof attributePortsToWorkspaces>
     let complete: boolean
     let scannedWorktreeIds: ReadonlySet<string> | undefined
@@ -106,11 +145,11 @@ export async function scanWorkspacePorts(
         complete &&
         rawPorts.length > 0 &&
         urlWatcher.getTrackedWorktreeIds &&
-        isCurrent()
+        catalogCurrent()
       ) {
         const refreshed = await refreshMissingTrackedWorktreeAliases(
           options.probeCache,
-          urlWatcher.getTrackedWorktreeIds(),
+          [...urlWatcher.getTrackedWorktreeIds()].filter(scan.isCurrent),
           attributedPorts,
           resolved.freshlyResolvedPaths
         )
@@ -131,31 +170,41 @@ export async function scanWorkspacePorts(
       normalizedWorktrees = resolved.probes
       attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
     }
-    // Both reconciliation and lookup can evict a banner validated by a newer scan.
-    if (isCurrent()) {
-      lastAppliedScan.set(urlWatcher, sequence)
-      // Missing metadata cannot prove listener loss; only PTY output can restore an evicted URL (#11161).
-      if (metadataAvailable && complete) {
-        const fullScan = !options.requireMetadata && !options.repoId && !options.probeCache?.repoId
-        reconcileAdvertisedUrls(
-          attributedPorts,
-          normalizedWorktrees,
-          urlWatcher,
-          scannedWorktreeIds,
-          fullScan
-        )
-      }
+    // Only complete observations can prove listener loss. Partial scans may still validate live URLs.
+    if (catalogCurrent() && metadataAvailable && !complete) {
+      scan.apply(attributedPorts.flatMap(({ owner }) => (owner ? [owner.worktreeId] : [])))
+    }
+    if (catalogCurrent() && metadataAvailable && complete) {
+      const fullScan = !options.requireMetadata && !options.repoId && !options.probeCache?.repoId
+      scan.apply(fullScan ? 'all' : (scannedWorktreeIds ?? worktrees.map(({ id }) => id)))
+      reconcileAdvertisedUrls(
+        attributedPorts,
+        normalizedWorktrees,
+        urlWatcher,
+        scannedWorktreeIds,
+        fullScan,
+        scan.isCurrent
+      )
     }
     const ports = attributedPorts
-      .map((port) => enrichPort(port, isCurrent() ? urlWatcher : undefined))
+      .map((port) => {
+        const id = port.owner?.worktreeId
+        if (!id || scan.wasRemoved(id)) {
+          return enrichPort(port, undefined)
+        }
+        return enrichPort(
+          port,
+          urlWatcher,
+          !scan.isCurrent(id) || !metadataAvailable || !catalogCurrent()
+        )
+      })
       .sort(compareWorkspacePorts)
       .slice(0, MAX_PORTS)
     return { platform: process.platform, scannedAt: Date.now(), ports }
   } catch (error) {
-    if (isWorkspacePortScanCommandTimeout(error)) {
-      recordWorkspacePortScanTimeout()
-    }
     warnWorkspacePortScanFailure(error)
     return makeUnavailableWorkspacePortScan(`Port scanning is unavailable on ${process.platform}.`)
+  } finally {
+    scan.release()
   }
 }

@@ -1,5 +1,9 @@
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+
 export type WorkspacePortProbe = {
   id: string
+  hostId?: ExecutionHostId
+  instanceId?: string
   repoId: string
   displayName: string
   path: string

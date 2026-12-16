@@ -24,10 +24,11 @@ export function listenerScanState(
 
 export function pruneOrphanedLocalSnapshots(
   snapshots: Map<string, AdvertisedUrlScanSnapshot>,
-  observations: ReadonlyMap<string, unknown>
+  observations: ReadonlyMap<string, unknown>,
+  isCurrent?: (worktreeId: string) => boolean
 ): void {
   for (const [id, snapshot] of snapshots) {
-    if (snapshot.source === 'local' && !observations.has(id)) {
+    if (snapshot.source === 'local' && !observations.has(id) && (!isCurrent || isCurrent(id))) {
       snapshots.delete(id)
     }
   }

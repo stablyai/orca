@@ -11,6 +11,7 @@ import {
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
+import { WorkspacePortScanOrder } from './workspace-port-scan-order'
 import { considerAdvertisedUrl } from './advertised-url-cache-update'
 import {
   collectTrackedAdvertisedUrlWorktreeIds,
@@ -59,7 +60,7 @@ export class AdvertisedUrlWatcher {
   private readonly localPtys = new Set<string>()
   private readonly pending = new Map<string, string>()
   private readonly cache = new Map<CacheKey, AdvertisedUrl>()
-  private removalGeneration = 0
+  readonly localScans = new WorkspacePortScanOrder()
   private readonly scanSnapshots = new Map<string, AdvertisedUrlScanSnapshot>()
   private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
   private readonly startupAbsentAllowances = new Set<CacheKey>()
@@ -120,12 +121,8 @@ export class AdvertisedUrlWatcher {
     }
   }
 
-  get worktreeRemovalGeneration(): number {
-    return this.removalGeneration
-  }
-
   forgetWorktree(worktreeId: string): void {
-    this.removalGeneration += 1
+    this.localScans.forgetWorktree(worktreeId)
     // Reused worktree IDs must not inherit removed-worktree scan baselines. A teammate's own
     // terminals (bound under their key) go with the Home they run in.
     for (const [ptyId, boundWorktreeId] of this.ptyToWorktree) {
@@ -238,10 +235,11 @@ export class AdvertisedUrlWatcher {
 
   reconcileWorkspaces(
     observations: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>,
-    fullScan = false
+    fullScan = false,
+    isCurrent?: (worktreeId: string) => boolean
   ): void {
     if (fullScan) {
-      pruneOrphanedLocalSnapshots(this.scanSnapshots, observations)
+      pruneOrphanedLocalSnapshots(this.scanSnapshots, observations, isCurrent)
     }
     this.reconcileObservedWorkspaces(
       'local',
@@ -318,7 +316,7 @@ export class AdvertisedUrlWatcher {
   }
 
   clear(): void {
-    this.removalGeneration += 1
+    this.localScans.clear()
     this.buffers.clear()
     this.ptyToWorktree.clear()
     this.localPtys.clear()

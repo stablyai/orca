@@ -27,6 +27,7 @@ export type WorkspacePortScanRequest = {
 type HostScans = {
   target: RuntimeClientTarget
   followable: boolean
+  idle: boolean
   generation: number
   pollGeneration?: number
   pending?: { mode: WorkspacePortScanMode; fresh: boolean; request: WorkspacePortScanRequest }
@@ -47,8 +48,21 @@ export function setWorkspacePortScanTargets(targets: readonly RuntimeClientTarge
     const relay =
       target.kind === 'environment' && relayedWslHostsSnapshot().get(target.environmentId)
     const followable = !relay || isFollowableRelayedWslHost(relay)
-    if (hosts.get(key)?.followable !== followable) {
-      hosts.set(key, { target, followable, generation: 0 })
+    const host = hosts.get(key)
+    const idle = Boolean(relay && relay.idle)
+    // The manual request itself can wake the distro before its reply arrives.
+    if (
+      host?.idle &&
+      followable &&
+      relay &&
+      host.pending?.mode === 'manual' &&
+      host.pending.request.isCurrent()
+    ) {
+      host.followable = true
+      host.idle = false
+      host.pollGeneration = undefined
+    } else if (host?.followable !== followable || host.idle !== idle) {
+      hosts.set(key, { target, followable, idle, generation: 0 })
     }
   }
 }

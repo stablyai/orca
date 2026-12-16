@@ -12,7 +12,6 @@ import type {
 } from '../../../shared/workspace/ports/workspace-ports'
 import {
   getCachedStoreWorkspacePortProbes,
-  getStoreWorkspacePortProbes,
   hasStoreWorkspacePortProbe,
   killWorkspacePort,
   scanWorkspacePortProbes
@@ -82,7 +81,7 @@ export function registerWorkspacePortIpcHandlers(
       if (!args) {
         return { ok: false, reason: 'Invalid process or port.' }
       }
-      return killWorkspacePort(() => getStoreWorkspacePortProbes(store, args.repoId), args)
+      return killWorkspacePort(store, args)
     }
   )
 

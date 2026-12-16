@@ -62,12 +62,8 @@ describe('workspace-port-probe-cache', () => {
     const target1 = hostWorktreeTarget({ id: `repo-1::${wt1}`, hostId: 'local' })
     store.setWorktreeMeta(target1, { displayName: 'Worktree One' })
 
-    const getAllMetaSpy = vi.spyOn(store, 'getAllWorktreeMeta')
-
     const snap1 = getCachedStoreWorkspacePortProbes(store)
-    expect(getAllMetaSpy).toHaveBeenCalledTimes(1)
     expect(hasStoreWorkspacePortProbe(store, target1.id)).toBe(true)
-    expect(getAllMetaSpy).toHaveBeenCalledTimes(1)
 
     const resolved1 = await resolveCachedWorkspacePortProbes(snap1, 1_000)
     expect(resolved1.complete).toBe(true)
@@ -82,7 +78,6 @@ describe('workspace-port-probe-cache', () => {
     expect(snap2).toBe(snap1)
     expect(snap2.revision).toBe(snap1.revision)
     expect(snap2.cacheKey).toBe(snap1.cacheKey)
-    expect(getAllMetaSpy).toHaveBeenCalledTimes(1)
 
     const resolved2 = await resolveCachedWorkspacePortProbes(snap2, 60_000)
     expect(resolved2.getIndex()).toBe(index1)
@@ -427,31 +422,101 @@ describe('workspace-port-probe-cache', () => {
     expect(watcher.hasLocalScanEvidence()).toBe(false)
   })
 
-  it('refuses Stop if the workspace was removed and recreated during listener discovery', async () => {
-    const id = `repo::${workDir}`
-    const probe = { id, repoId: 'repo', displayName: 'App', path: workDir }
-    const request = { pid: 42, port: 5173 }
-    vi.spyOn(process, 'kill').mockReturnValue(true)
-    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockImplementationOnce(async () => {
-      advertisedUrlWatcher.forgetWorktree(id)
-      return { metadataAvailable: true, ports: [{ host: '127.0.0.1', cwd: workDir, ...request }] }
-    })
-    expect(await killWorkspacePort(async () => [probe], request)).toMatchObject({ ok: false })
-  })
-
-  it('refuses Stop when the store no longer routes the workspace locally', async () => {
+  function localListener() {
     const store = createStore()
     const target = hostWorktreeTarget({ id: `repo::${workDir}`, hostId: 'local' })
     store.addRepo(makeRepo({ id: 'repo', path: workDir }))
-    store.setWorktreeMeta(target, { displayName: 'App' })
+    store.setWorktreeMeta(target, { displayName: 'App', instanceId: 'initial' })
     const request = { pid: 42, port: 5173 }
+    const listener = { host: '127.0.0.1', cwd: workDir, ...request }
     vi.spyOn(process, 'kill').mockReturnValue(true)
-    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockImplementationOnce(async () => {
-      store.removeWorktreeMeta(target)
-      return { metadataAvailable: true, ports: [{ host: '127.0.0.1', cwd: workDir, ...request }] }
+    return { store, target, request, listener }
+  }
+
+  it.each(['target', 'other'])(
+    'scopes a removal during Stop to the %s workspace',
+    async (which) => {
+      const { store, target, request, listener } = localListener()
+      vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+        .mockImplementationOnce(async () => {
+          advertisedUrlWatcher.forgetWorktree(which === 'target' ? target.id : 'repo::/other')
+          return { metadataAvailable: true, ports: [listener] }
+        })
+        .mockResolvedValue({ metadataAvailable: true, ports: [listener] })
+      expect((await killWorkspacePort(store, request)).ok).toBe(which === 'other')
+    }
+  )
+
+  it('refuses Stop if a PID stops owning the port during the second catalog read', async () => {
+    const { store, request, listener } = localListener()
+    let listening = true
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockImplementation(async () => ({
+      metadataAvailable: true,
+      ports: listening ? [listener] : []
+    }))
+    let reads = 0
+    const stop = await killWorkspacePort(store, request, async () => {
+      if (++reads === 2) {
+        listening = false
+      }
+      return getStoreWorkspacePortProbes(store)
     })
-    const stop = await killWorkspacePort(() => getStoreWorkspacePortProbes(store), request)
-    expect(stop).toMatchObject({ ok: false })
+    expect(stop.ok).toBe(false)
+  })
+
+  it('refuses Stop when the same workspace path changes instance during the final listener check', async () => {
+    const { store, target, request, listener } = localListener()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+      .mockResolvedValueOnce({ metadataAvailable: true, ports: [listener] })
+      .mockImplementationOnce(async () => {
+        store.setWorktreeMeta(target, { instanceId: 'replacement' })
+        return { metadataAvailable: true, ports: [listener] }
+      })
+    expect((await killWorkspacePort(store, request)).ok).toBe(false)
+  })
+
+  it('refuses Stop when the store no longer routes the workspace locally', async () => {
+    const { store, target, request, listener } = localListener()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockImplementation(async () => {
+      store.removeWorktreeMeta(target)
+      return { metadataAvailable: true, ports: [listener] }
+    })
+    expect((await killWorkspacePort(store, request)).ok).toBe(false)
+  })
+
+  it('never authorizes a local listener from a paired repo or a paired metadata row', async () => {
+    const store = createStore()
+    store.addRepo(makeRepo({ id: 'paired', path: workDir, executionHostId: 'runtime:pc' }))
+    store.addRepo(makeRepo({ id: 'local', path: join(workDir, 'local') }))
+    store.setWorktreeMeta(hostWorktreeTarget({ id: `paired::${workDir}`, hostId: 'local' }), {})
+    store.setWorktreeMeta(hostWorktreeTarget({ id: `local::${workDir}`, hostId: 'runtime:pc' }), {})
+    expect(getStoreWorkspacePortProbes(store)).toEqual([])
+  })
+
+  it('keeps HTTPS for a late scan without letting it overwrite a newer listener snapshot', async () => {
+    const watcher = new AdvertisedUrlWatcher()
+    const app = { id: `repo::${workDir}`, repoId: 'repo', displayName: 'App', path: workDir }
+    const otherPath = join(workDir, 'other')
+    mkdirSync(otherPath)
+    const other = { ...app, repoId: 'other', id: `other::${otherPath}`, path: otherPath }
+    const listener = { host: '127.0.0.1', port: 5173, pid: 42, cwd: workDir }
+    const sibling = { ...listener, cwd: otherPath, pid: 43, port: 3000 }
+    const delayed = Promise.withResolvers<PlatformListeningPortScan>()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValueOnce({ metadataAvailable: true, ports: [listener] })
+    watcher.bindPty('app', app.id)
+    watcher.ingest('app', 'ready on https://app.local:5173\n')
+    watcher.bindPty('other', other.id)
+    watcher.ingest('other', 'ready on https://other.local:3000\n')
+    const older = scanWorkspacePorts([app, other], watcher)
+    await scanWorkspacePorts([app], watcher, { repoId: 'repo' })
+    delayed.resolve({ metadataAvailable: true, ports: [listener, sibling] })
+    expect((await older).ports).toMatchObject([
+      { protocol: 'https', advertisedUrl: 'https://other.local:3000' },
+      { protocol: 'https', advertisedUrl: 'https://app.local:5173' }
+    ])
+    expect(watcher.lookup(other.id, 3000)?.validatedListenerPid).toBe(43)
   })
 
   it('keeps newer listener snapshots and validated URLs when an older full scan finishes last', async () => {
