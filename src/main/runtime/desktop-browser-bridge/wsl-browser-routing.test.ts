@@ -488,21 +488,17 @@ describe('WSL managed host browser routing (#52523)', () => {
       result: { tabs: [{ browserPageId: 'routed-page-1' }] }
     })
 
-    // Detaching the routed desktop falls back to desktop_browser_bridge_unrouted;
-    // disconnecting the control socket cleans up automatically and falls back to desktop_browser_bridge_unavailable.
+    // Detaching the routed desktop falls back to unrouted; disconnecting or explicit null clears it.
     routedHandle.detach()
     await expect(tabList('ssh-unrouted-again')).resolves.toMatchObject({
       ok: false,
       error: { code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE }
     })
-
     runtime.cleanupSubscriptionsForConnection(controlCaller.connectionId)
     await expect(tabList('ssh-disconnected')).resolves.toMatchObject({
       ok: false,
       error: { code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE }
     })
-
-    // Explicit reason: null clears the recorded status without dropping the socket.
     await setUnrouted('unrouted-reopen', 'global')
     await expect(setUnrouted('unrouted-clear', null)).resolves.toMatchObject({
       ok: true,
@@ -516,29 +512,24 @@ describe('WSL managed host browser routing (#52523)', () => {
     // With a local headless engine installed, hiddenEngineTabRefusal and explainMissingEngineTab
     // still surface desktop_browser_bridge_unrouted through the runtime's browserHost adapter.
     setRuntimeBrowserCommandsFactory(
-      (host) => {
-        const target = Object.create(null)
-        return new Proxy(target, {
+      (host) =>
+        new Proxy(Object.create(null), {
           get: (_t, property) => {
-            if (property === 'then' || typeof property !== 'string') {
-              return undefined
-            }
             const forward = (): unknown =>
               explainMissingEngineTab(host, () => {
                 throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
               })
-            return (
-              orcadClientPageCommand(
-                host,
-                property,
-                forward,
-                () => true,
-                () => false
-              ) ?? forward
-            )
+            return property === 'then' || typeof property !== 'string'
+              ? undefined
+              : (orcadClientPageCommand(
+                  host,
+                  property,
+                  forward,
+                  () => true,
+                  () => false
+                ) ?? forward)
           }
-        })
-      },
+        }),
       {
         headless: true,
         clientHostingWithoutEngine: true,
@@ -549,13 +540,14 @@ describe('WSL managed host browser routing (#52523)', () => {
     const engineRuntime = createRuntime()
     const engineBridge = getDesktopBrowserBridgeRegistry(engineRuntime.runtime)
     engineBridge.setUnroutedReason('conn-engine', 'host')
+    const cli = { caller: LOCAL_CLI_RPC_CALLER }
     await expect(
       engineRuntime.dispatcher.dispatch(
         rpc('ssh-engine-create', 'browser.tabCreate', {
           worktree: WORKSPACE.path,
           url: 'https://example.com'
         }),
-        { caller: LOCAL_CLI_RPC_CALLER }
+        cli
       )
     ).resolves.toMatchObject({
       ok: false,
@@ -567,7 +559,7 @@ describe('WSL managed host browser routing (#52523)', () => {
     await expect(
       engineRuntime.dispatcher.dispatch(
         rpc('ssh-engine-snap', 'browser.snapshot', { worktree: WORKSPACE.path }),
-        { caller: LOCAL_CLI_RPC_CALLER }
+        cli
       )
     ).resolves.toMatchObject({
       ok: false,

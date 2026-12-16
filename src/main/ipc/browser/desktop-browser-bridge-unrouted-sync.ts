@@ -15,14 +15,13 @@ import { isDesktopBrowserBridgeHostStopped } from './desktop-browser-bridge-reco
 
 const UNROUTED_STATUS_TIMEOUT_MS = 10_000
 
-const reportedUnroutedByEnvironmentId = new Map<
-  string,
-  {
-    socket: object
-    socketGeneration: number
-    reason: DesktopBrowserBridgeUnroutedReason | null
-  }
->()
+type ReportedUnroutedEntry = {
+  socket: object
+  socketGeneration: number
+  state: DesktopBrowserBridgeUnroutedReason | null | 'uncertain' | 'unsupported'
+}
+
+const reportedUnroutedByEnvironmentId = new Map<string, ReportedUnroutedEntry>()
 
 export function sshTargetBrowserUnroutedReason(
   targetId: string
@@ -47,12 +46,8 @@ export function isSshTargetBrowsingRouted(targetId: string): boolean {
   return sshTargetBrowserUnroutedReason(targetId) === undefined
 }
 
-export function clearDesktopBrowserBridgeUnroutedStatusCache(environmentId?: string): void {
-  if (environmentId) {
-    reportedUnroutedByEnvironmentId.delete(environmentId)
-  } else {
-    reportedUnroutedByEnvironmentId.clear()
-  }
+export function clearDesktopBrowserBridgeUnroutedStatusCache(): void {
+  reportedUnroutedByEnvironmentId.clear()
 }
 
 export function syncDesktopBrowserBridgeUnroutedStatuses(
@@ -98,7 +93,7 @@ export function syncDesktopBrowserBridgeUnroutedStatuses(
     const socketGeneration = socket.socketGeneration.peek()
     const prev = reportedUnroutedByEnvironmentId.get(environmentId)
     const sameSocket = prev?.socket === socket && prev.socketGeneration === socketGeneration
-    if (sameSocket && prev.reason === desired) {
+    if (sameSocket && (prev.state === desired || prev.state === 'unsupported')) {
       continue
     }
     if (desired === null && !sameSocket) {
@@ -108,24 +103,28 @@ export function syncDesktopBrowserBridgeUnroutedStatuses(
       }
       continue
     }
-    const next = { socket, socketGeneration, reason: desired }
+    const next: ReportedUnroutedEntry = { socket, socketGeneration, state: desired }
     reportedUnroutedByEnvironmentId.set(environmentId, next)
+    const setFallbackState = (state: 'uncertain' | 'unsupported'): void => {
+      if (reportedUnroutedByEnvironmentId.get(environmentId) === next) {
+        reportedUnroutedByEnvironmentId.set(environmentId, { socket, socketGeneration, state })
+      }
+    }
     void socket
       .request(
         DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
         { reason: desired },
         UNROUTED_STATUS_TIMEOUT_MS
       )
-      .catch(() => {
-        if (reportedUnroutedByEnvironmentId.get(environmentId) !== next) {
-          return
-        }
-        if (sameSocket && prev.reason !== null) {
-          // Restore the prior unrouted record so a later sync still clears or updates the live socket.
-          reportedUnroutedByEnvironmentId.set(environmentId, prev)
-        } else {
-          reportedUnroutedByEnvironmentId.delete(environmentId)
-        }
-      })
+      .then(
+        (response) => {
+          if (response && !response.ok) {
+            setFallbackState(
+              response.error.code === 'method_not_found' ? 'unsupported' : 'uncertain'
+            )
+          }
+        },
+        () => setFallbackState('uncertain')
+      )
   }
 }

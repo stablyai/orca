@@ -259,7 +259,6 @@ export function installDesktopBrowserBridge(options: {
   setDesktopBrowserBridgeControl({
     reconcile: reconcileAll,
     resetEnvironment: (environmentId) => {
-      clearDesktopBrowserBridgeUnroutedStatusCache(environmentId)
       manager?.resetEnvironment(environmentId)
       syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
     },
