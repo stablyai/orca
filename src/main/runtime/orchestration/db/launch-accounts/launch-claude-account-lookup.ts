@@ -47,7 +47,8 @@ const UNBOUND_MESSAGE = 'The chat could not be started on its Claude account. Tr
  *  ask for; a retry naming the same account joins it. Creates of an id share one binding step, run
  *  by those with a `db`; a create without one waits for it. A `plain` create (agentSession.create
  *  or ensure, which never calls `assertBound`) is held off like any other, but may still reach a
- *  chat that already exists, which no launch can rebind. When the last create of the id ends, a binding it recorded is removed unless one
+ *  chat that already exists, which no launch can rebind; a host that cannot install answers it
+ *  with its own failure. When the last create of the id ends, a binding it recorded is removed unless one
  *  committed the chat or the chat's record exists, whatever the creates answered.
  *  A create naming no account clears a binding a crash left behind. */
 export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(input: {
@@ -64,11 +65,11 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
   const { db, sessionId } = input
   const accountId = input.accountId ?? null
   const exists = input.exists ?? chatExists
-  const reachesExistingChat = (): Promise<boolean> =>
-    input.ensureHost().then(
-      () => exists(sessionId),
-      () => false
-    )
+  // A host that cannot install refuses with its own reason, never as a chat still starting.
+  const reachesExistingChat = async (): Promise<boolean> => {
+    await input.ensureHost()
+    return exists(sessionId)
+  }
   const running = creating.get(sessionId)
   if (running && running.accountId !== accountId) {
     if (input.plain && (await reachesExistingChat())) {
