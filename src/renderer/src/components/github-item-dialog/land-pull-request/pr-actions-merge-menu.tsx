@@ -57,10 +57,12 @@ export function PRActionsMergeMenu({
               ) : (
                 <GitMerge className="size-3.5" />
               )}
-              {mergePresentation.autoMergeAction?.label ??
-                (mergePresentation.directMergeAvailable
-                  ? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
-                  : mergePresentation.label)}
+              {mergePresentation.checking
+                ? mergePresentation.label
+                : (mergePresentation.autoMergeAction?.label ??
+                  (mergePresentation.directMergeAvailable
+                    ? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
+                    : mergePresentation.label))}
               <ChevronDown className="size-3 opacity-60" />
             </Button>
           </DropdownMenuTrigger>
@@ -77,7 +79,7 @@ export function PRActionsMergeMenu({
       <DropdownMenuContent align="start" className="w-52">
         {mergePresentation.autoMergeAction && (
           <DropdownMenuItem
-            disabled={!canMergeWithRepoContext || mergePending}
+            disabled={!canMergeWithRepoContext || mergePending || mergePresentation.checking}
             onSelect={() => onAutoMerge()}
           >
             <GitMerge className="size-4" />
