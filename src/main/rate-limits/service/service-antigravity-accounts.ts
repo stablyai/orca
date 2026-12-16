@@ -280,8 +280,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     limits: ProviderRateLimits,
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
+    // A re-read that can't verify its login must not publish the quota its first attempt dropped.
+    const unverified = options?.switchRetry && limits.status === 'ok' ? null : limits
     if (!read?.login) {
-      return limits
+      return unverified
     }
     const { signal, isStillValid, targetKey, snapshotGen } = read
     const nameGeneration = this.displayNames.capture()
@@ -289,10 +291,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     try {
       finish = await read.recorder.finish(read.target, read.login, limits, signal)
     } catch {
-      return isStillValid() ? limits : null
+      return isStillValid() ? unverified : null
     }
     if (!isStillValid() || !finish) {
-      return isStillValid() ? limits : null
+      return isStillValid() ? unverified : null
     }
     if (finish.accounts) {
       this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)

@@ -52,12 +52,21 @@ afterEach(() => {
 
 type Lane = 'host' | 'explicit WSL target' | 'passive join'
 type Failure = 'vault EACCES' | 'login read timeout' | 'login read error'
-// Which completions are inconclusive, and what the re-read returns.
-type When = 'first' | 'second, hold' | 'second, quota'
+// Which step is inconclusive (the first completion always is), and what the re-read returns.
+type When =
+  | 'first completion'
+  | 're-read completion, hold'
+  | 're-read completion, quota'
+  | 're-read snapshot, quota'
 
 const LANES: Lane[] = ['host', 'explicit WSL target', 'passive join']
 const FAILURES: Failure[] = ['vault EACCES', 'login read timeout', 'login read error']
-const WHENS: When[] = ['first', 'second, hold', 'second, quota']
+const WHENS: When[] = [
+  'first completion',
+  're-read completion, hold',
+  're-read completion, quota',
+  're-read snapshot, quota'
+]
 const CASES = LANES.flatMap((lane) =>
   FAILURES.flatMap((failure) => WHENS.map((when) => [lane, failure, when] as const))
 )
@@ -86,63 +95,64 @@ async function runLane(
   return read
 }
 
-it.each(CASES)(
-  '%s: %s at the %s completion spends at most one re-read',
-  async (lane, failure, when) => {
-    const { rate, controls, events } = await laneHost(lane)
-    const run = async () => {
-      if (lane !== 'host') {
-        rate.setAntigravityFetchTarget(UBUNTU)
-        await rate.syncAntigravityAccountsSnapshot()
-        Object.assign(controls, { running: true, guestAgy: true })
-      }
-      const failing = when === 'first' ? 1 : 2
-      let usages = 0
-      let statPending = false
-      let loginPending = false
-      controls.onEvent = (event) => {
-        if (event === 'usage') {
-          usages += 1
-          controls.signInRequired = usages > 1 && when !== 'second, quota'
-          statPending = loginPending = true
-        } else if (event === controls.email && loginPending) {
-          loginPending = false
-          if (failure !== 'vault EACCES' && usages <= failing) {
-            throw new Error(
-              failure === 'login read timeout' ? 'security timed out' : 'keychain error'
-            )
-          }
+it.each(CASES)('%s: %s at the %s spends at most one re-read', async (lane, failure, when) => {
+  const { rate, controls, events } = await laneHost(lane)
+  const run = async () => {
+    if (lane !== 'host') {
+      rate.setAntigravityFetchTarget(UBUNTU)
+      await rate.syncAntigravityAccountsSnapshot()
+      Object.assign(controls, { running: true, guestAgy: true })
+    }
+    const quotaRetry = when.endsWith('quota')
+    const failing = when.startsWith('re-read completion') ? 2 : 1
+    let usages = 0
+    let statPending = false
+    let loginPending = false
+    // A pending check is the completion right after a usage run; a snapshot failure hits every read before the re-read.
+    const fails = (pending: boolean) =>
+      (pending && usages <= failing) || (when === 're-read snapshot, quota' && usages === 1)
+    controls.onEvent = (event) => {
+      if (event === 'usage') {
+        usages += 1
+        controls.signInRequired = usages > 1 && !quotaRetry
+        statPending = loginPending = true
+      } else if (event === controls.email) {
+        const pending = loginPending
+        loginPending = false
+        if (failure !== 'vault EACCES' && fails(pending)) {
+          throw new Error(
+            failure === 'login read timeout' ? 'security timed out' : 'keychain error'
+          )
         }
-      }
-      vaultStat.mockImplementation(async () => {
-        if (statPending) {
-          statPending = false
-          if (failure === 'vault EACCES' && usages <= failing) {
-            throw Object.assign(new Error('denied'), { code: 'EACCES' })
-          }
-        }
-      })
-      const generation = rate.generation()
-      const read = await runLane(lane, rate)
-      const live = (await rate.getState()).antigravity
-      expect(events.filter((event) => event === 'usage').length).toBeLessThanOrEqual(2)
-      expect(rate.generation()).toBe(generation)
-      expect(live?.weekly ?? null).toBeNull()
-      if (when === 'second, quota') {
-        expect(live?.status).toBe('fetching')
-        if (read) {
-          expect(read).toMatchObject({ reading: null, switched: true })
-        }
-        return
-      }
-      expect(live?.usageMetadata?.failureKind).toBe('missing-credentials')
-      if (read) {
-        expect(read.reading?.usageMetadata?.failureKind).toBe('missing-credentials')
       }
     }
-    await (lane === 'host' ? run() : withPlatform('win32', run))
+    vaultStat.mockImplementation(async () => {
+      const pending = statPending
+      statPending = false
+      if (failure === 'vault EACCES' && fails(pending)) {
+        throw Object.assign(new Error('denied'), { code: 'EACCES' })
+      }
+    })
+    const generation = rate.generation()
+    const read = await runLane(lane, rate)
+    const live = (await rate.getState()).antigravity
+    expect(events.filter((event) => event === 'usage').length).toBeLessThanOrEqual(2)
+    expect(rate.generation()).toBe(generation)
+    expect(live?.weekly ?? null).toBeNull()
+    if (quotaRetry) {
+      expect(live?.status).toBe('fetching')
+      if (read) {
+        expect(read).toMatchObject({ reading: null, switched: true })
+      }
+      return
+    }
+    expect(live?.usageMetadata?.failureKind).toBe('missing-credentials')
+    if (read) {
+      expect(read.reading?.usageMetadata?.failureKind).toBe('missing-credentials')
+    }
   }
-)
+  await (lane === 'host' ? run() : withPlatform('win32', run))
+})
 
 it.each(LANES)(
   '%s: a confirmed switch moves the generation once and re-reads once',
