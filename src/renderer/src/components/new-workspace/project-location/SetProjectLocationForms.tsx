@@ -29,7 +29,7 @@ export function ExistingFolderForm({
   isSubmitting: boolean
   onBack: () => void
   onPathChange: (value: string) => void
-  onKindChange: (value: RepoKind) => void
+  onKindChange?: (value: RepoKind) => void
   onBrowse: () => void
   onSubmit: () => void
 }): React.JSX.Element {
@@ -69,26 +69,28 @@ export function ExistingFolderForm({
           <FolderOpen className="size-4" />
         </Button>
       </div>
-      <Select value={setupKind} onValueChange={(value) => onKindChange(value as RepoKind)}>
-        <SelectTrigger
-          density="compact"
-          className="h-9"
-          aria-label={t(
-            'auto.components.new.workspace.SetProjectLocationDialog.projectType',
-            'Project type'
-          )}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="git">
-            {t('auto.components.settings.RepositoryPane.setupKindGit', 'Git repo')}
-          </SelectItem>
-          <SelectItem value="folder">
-            {t('auto.components.settings.RepositoryPane.setupKindFolder', 'Folder')}
-          </SelectItem>
-        </SelectContent>
-      </Select>
+      {onKindChange ? (
+        <Select value={setupKind} onValueChange={(value) => onKindChange(value as RepoKind)}>
+          <SelectTrigger
+            density="compact"
+            className="h-9"
+            aria-label={t(
+              'auto.components.new.workspace.SetProjectLocationDialog.projectType',
+              'Project type'
+            )}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="git">
+              {t('auto.components.settings.RepositoryPane.setupKindGit', 'Git repo')}
+            </SelectItem>
+            <SelectItem value="folder">
+              {t('auto.components.settings.RepositoryPane.setupKindFolder', 'Folder')}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      ) : null}
       <div className="flex justify-end">
         <Button
           type="button"

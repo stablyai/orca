@@ -40,7 +40,10 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 }
 
 export type NativeChatComposerRoom = {
-  replies?: (draft: string) => React.ReactNode
+  replies?: {
+    label: (draft: string) => string
+    render: (label: string) => React.ReactNode
+  }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
   withFiles?: true

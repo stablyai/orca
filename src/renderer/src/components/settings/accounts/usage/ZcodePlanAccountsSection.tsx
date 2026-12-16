@@ -130,7 +130,7 @@ export function ZcodePlanAccountsSection({
       }
       description={t(
         'auto.components.settings.ZcodePlanAccountsSection.subtitle',
-        'Track Z.AI or Zhipu (BigModel) GLM Coding Plan usage in the status bar. Save the plan API key here — no ZCode CLI setup needed.'
+        'Show GLM Coding Plan usage in the status bar with a Z.AI or Zhipu API key. No ZCode CLI required.'
       )}
       action={
         consoleUrl ? (
@@ -276,7 +276,7 @@ export function ZcodePlanAccountsSection({
         title={t('auto.components.settings.ZcodePlanAccountsSection.siteTitle', 'Plan site')}
         description={t(
           'auto.components.settings.ZcodePlanAccountsSection.siteDescription',
-          'Pick the console your Coding Plan belongs to: Z.AI for the international site, Zhipu BigModel for the mainland site.'
+          'Choose Z.AI for international plans or Zhipu BigModel for mainland China.'
         )}
         keywords={SEARCH_KEYWORDS}
         className="space-y-2 py-3"
@@ -378,7 +378,7 @@ export function ZcodePlanAccountsSection({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.ZcodePlanAccountsSection.keyHelp',
-            'The same key your coding tools use for the plan (for example Claude Code with ANTHROPIC_BASE_URL pointed at the site). Switching the site above changes which host receives it.'
+            'Use your coding tool’s plan key. Changing sites changes where Orca sends it.'
           )}
         </p>
       </SearchableSetting>
