@@ -28,9 +28,14 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     this.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
   }
 
-  // Catalog changes need fresh Git scans; metadata-only edits do not.
-  notifyWorktreeCatalogChangedForRemoteClients(repoId: string): void {
-    this.invalidateWorktreeScanCacheForRepo(repoId)
+  // A watcher may need a scan. An already published catalog stays authoritative.
+  notifyWorktreeCatalogChangedForRemoteClients(
+    repoId: string,
+    options?: { invalidateGitScans?: boolean }
+  ): void {
+    if (options?.invalidateGitScans !== false) {
+      this.invalidateWorktreeScanCacheForRepo(repoId)
+    }
     if (this.soleLocalRepo(repoId)) {
       this.notifyWorktreesChangedForRemoteClients(repoId)
     }
@@ -38,9 +43,7 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
 
   // Head patches keep the patched scan authoritative; only clients refetch.
   notifyWorktreeHeadsPatchedForRemoteClients(repoId: string): void {
-    if (this.soleLocalRepo(repoId)) {
-      this.notifyWorktreesChangedForRemoteClients(repoId)
-    }
+    this.notifyWorktreeCatalogChangedForRemoteClients(repoId, { invalidateGitScans: false })
   }
 
   /** The base-dir watcher saw index, HEAD or ref moves; `worktreePaths` null means any checkout. */

@@ -47,7 +47,8 @@ export function worktreeCatalogHygienePlan(
   store: Store,
   repo: Repo,
   gitOptions: { wslDistro?: string },
-  claimsHygiene: boolean
+  claimsHygiene: boolean,
+  onListingChanged?: (observation: WorktreeCatalogObservation) => void
 ): Pick<WorktreeCatalogFlightPlan, 'captureWitness' | 'observed'> {
   return {
     captureWitness: () => {
@@ -114,7 +115,7 @@ export function worktreeCatalogHygienePlan(
     observed: (observation) => {
       const worktrees = observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
       // Changed listings invalidate hygiene conclusions even when native events were lost.
-      recordLocalWorktreeListingForPruneGate(
+      const changed = recordLocalWorktreeListingForPruneGate(
         repo.id,
         worktrees.map((worktree) => worktree.path)
       )
@@ -134,6 +135,9 @@ export function worktreeCatalogHygienePlan(
         gitOptions
       )
       witness.rootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
+      if (changed && observation.outcome.kind === 'rows') {
+        onListingChanged?.(observation)
+      }
     }
   }
 }
