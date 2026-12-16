@@ -5153,6 +5153,7 @@
       "output": "Output",
       "openFile": "Open file",
       "copyAnswer": "Copy answer",
+      "headOnly": "Showing the start only. Reopen to load the rest.",
       "asked": "Asked",
       "answer": "Answer"
     }

@@ -16,6 +16,10 @@ export type MobileNativeChatFullToolOutput = {
   partial: { shown: string; total: string } | null
   /** The whole output is still on its way; until then `text` is the clipped head. */
   loading: boolean
+  /** `text` is the host's read, not the transcript's copy. */
+  whole: boolean
+  /** The read failed, so `text` is only the transcript's clipped head; reopening reads again. */
+  headOnly: boolean
 }
 
 /** A step's whole output once its sheet opens: the transcript keeps only a clipped head of long ones. */
@@ -64,6 +68,12 @@ export function useMobileNativeChatFullToolOutput(
   }, [wanted, body, itemId, source])
   const held = read?.body === body ? read : null
   return held?.full
-    ? { ...held.full, loading: false }
-    : { text: body?.output ?? null, partial: null, loading: wanted && held === null }
+    ? { ...held.full, loading: false, whole: true, headOnly: false }
+    : {
+        text: body?.output ?? null,
+        partial: null,
+        loading: wanted && held === null,
+        whole: false,
+        headOnly: wanted && held !== null
+      }
 }

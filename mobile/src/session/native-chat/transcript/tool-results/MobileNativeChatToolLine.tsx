@@ -17,6 +17,7 @@ import {
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatToolLineView } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-view'
+import { nativeChatPlainCommandInput } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
@@ -31,9 +32,11 @@ import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
-import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import {
+  MobileNativeChatStepOutputNotice,
+  MobileNativeChatSubagentStepDetail
+} from './MobileNativeChatSubagentStepDetail'
 import { useMobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
 import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
@@ -225,6 +228,9 @@ export function MobileNativeChatToolLine({
   )
   // The row says what the step was for, so its sheet always carries the command itself.
   const commandDetail = label?.commandDetail ?? (label?.command ? label.target : null)
+  // Only a command written as one string is copied: an argv joined for show would lose its boundaries.
+  const copyCommand =
+    call && label?.command ? nativeChatPlainCommandInput(call.input)?.trim() || null : null
   const verb = label?.verb ? nativeChatToolRowVerbCopy(t)[label.verb] : null
   const commandAlone = label?.command === true && verb !== null && label.target.length > 0
   const mcp = call ? mcpToolIdentity(call.name, call.mcpIdentity) : null
@@ -249,8 +255,6 @@ export function MobileNativeChatToolLine({
   const type = toolType(fontScale)
   // The right column's state and time use the caption size every row's value column uses.
   const valueType = chatMetaType(fontScale)
-  // A subagent's words in its sheet read at the chat's own size, face and spacing.
-  const sheetProse = useNativeChatProseText(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
   // A subagent's step reads as its assignment and its whole answer, without the frame Claude hands back.
@@ -266,6 +270,11 @@ export function MobileNativeChatToolLine({
           answer: sheetOutput.text ? mobileNativeChatSubagentReport(sheetOutput.text) : null
         }
       : null
+  // Once read whole, the sheet shows what Copy output copies, with no second read of its own.
+  const shownBody =
+    body && sheetOutput.whole && sheetOutput.text !== null
+      ? { ...body, output: sheetOutput.text, fullOutputItemId: undefined }
+      : body
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
   const status = failed
     ? 'failed'
@@ -347,62 +356,38 @@ export function MobileNativeChatToolLine({
           status={status}
           duration={duration}
           exitCode={call?.exitCode}
-          command={commandDetail}
+          command={copyCommand}
           output={subagent ? subagent.answer : sheetOutput.text}
           outputLoading={sheetOutput.loading}
           openFile={openFile}
           copyOutputLabel={subagent ? t('chat.toolSheet.copyAnswer', 'Copy answer') : undefined}
         >
           {subagent ? (
-            <View style={[styles.detail, styles.detailInSheet]}>
-              {subagent.prompt ? (
-                <>
-                  <Text style={[styles.sheetSection, type.meta]}>
-                    {t('chat.toolSheet.asked', 'Asked')}
-                  </Text>
-                  <MobileNativeChatMarkdown
-                    {...sheetProse}
-                    content={subagent.prompt}
-                    tone="reply"
-                    rangeSelectable
-                  />
-                </>
-              ) : null}
-              {subagent.answer ? (
-                <>
-                  <Text style={[styles.sheetSection, type.meta]}>
-                    {t('chat.toolSheet.answer', 'Answer')}
-                  </Text>
-                  <MobileNativeChatMarkdown
-                    {...sheetProse}
-                    content={subagent.answer}
-                    tone="reply"
-                    rangeSelectable
-                  />
-                  {sheetOutput.partial ? (
-                    <Text style={[styles.sheetSection, type.meta]}>
-                      {t(
-                        'session.nativeChatFullContent.partialOutput',
-                        'Showing {{shown}} of {{total}}.',
-                        sheetOutput.partial
-                      )}
-                    </Text>
-                  ) : null}
-                </>
-              ) : null}
-            </View>
-          ) : (
-            <ToolLineDetail
-              memberId={memberId}
-              disclosureKey={disclosureKey}
-              call={call}
-              body={body}
-              fullCommand={commandDetail}
-              commandLanguage={label?.commandLanguage ?? null}
-              results={results}
+            <MobileNativeChatSubagentStepDetail
+              prompt={subagent.prompt}
+              answer={subagent.answer}
+              output={sheetOutput}
               fontScale={fontScale}
-              inSheet
             />
+          ) : (
+            <>
+              <ToolLineDetail
+                memberId={memberId}
+                disclosureKey={disclosureKey}
+                call={call}
+                body={shownBody}
+                fullCommand={commandDetail}
+                commandLanguage={label?.commandLanguage ?? null}
+                results={results}
+                fontScale={fontScale}
+                inSheet
+              />
+              {/* The output box offers its own retry, so only the host's cut needs saying here. */}
+              <MobileNativeChatStepOutputNotice
+                output={{ ...sheetOutput, headOnly: false }}
+                fontScale={fontScale}
+              />
+            </>
           )}
         </MobileNativeChatToolLineSheet>
       ) : null}
