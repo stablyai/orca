@@ -136,12 +136,11 @@ export async function isIndependentTargetlessTurn(
   if (body?.kind !== 'message' || body.command !== undefined || body.connectorClaim !== undefined) {
     return false
   }
-  if (
-    submission.origin !== 'host' ||
-    submission.source !== undefined ||
-    body.origin !== undefined
-  ) {
+  if (submission.origin !== 'host' || submission.source !== undefined) {
     return true
+  }
+  if (body.origin !== undefined) {
+    return body.origin !== 'restart-continuation'
   }
   // Automatic handoff keeps the original sender on the queue card.
   if (!submission.queuedMessageId || body.from !== undefined) {

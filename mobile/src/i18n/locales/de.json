@@ -3022,6 +3022,7 @@
     },
     "activeAgents": {
       "heading": "Aktiv",
+      "nothingRunning": "Nichts läuft",
       "seeAll": "Alle Agenten anzeigen"
     },
     "bots": {

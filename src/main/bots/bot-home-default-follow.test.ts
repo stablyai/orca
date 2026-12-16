@@ -95,6 +95,7 @@ async function createBotHarness(
     bots,
     chats: {
       sourcesAfter: async () => ({ places: [], urls: [] }),
+      latestTurn: async () => [],
       turnRanSince: async () => false
     },
     work: {
