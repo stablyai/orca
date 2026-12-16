@@ -557,7 +557,8 @@
       "triedSearchWeb": "Попытка поиска в интернете",
       "task": "Задача",
       "scheduling": "Планирование",
-      "scheduled": "Запланировано"
+      "scheduled": "Запланировано",
+      "opensDetails": "Открывает подробности"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Загрузить сообщение повторно",
@@ -1558,7 +1559,9 @@
     },
     "eventRow": {
       "running": "Выполняется",
-      "failed": "Сбой"
+      "failed": "Сбой",
+      "failedValue": "ошибка",
+      "doneValue": "готово"
     },
     "workerApproval": {
       "title": "{{worker}} · {{title}}",
@@ -1690,6 +1693,46 @@
       "serverUnsupported": "Этот сервер пока не поддерживает смену агента",
       "hostUnreachable": "Не удаётся связаться с {{host}}",
       "loadFailed": "Не удалось загрузить агентов"
+    },
+    "turnSummary": {
+      "fileEdited": "Изменён 1 файл",
+      "filesEdited": "Изменено файлов: {{value0}}",
+      "fileRead": "Прочитан 1 файл",
+      "filesRead": "Прочитано файлов: {{value0}}",
+      "search": "1 поиск",
+      "searches": "Поисков: {{value0}}",
+      "folderListed": "Просмотрена 1 папка",
+      "foldersListed": "Просмотрено папок: {{value0}}",
+      "command": "1 команда",
+      "commands": "Команд: {{value0}}",
+      "webSearch": "1 поиск в интернете",
+      "webSearches": "Поисков в интернете: {{value0}}",
+      "browserStep": "1 шаг в браузере",
+      "browserSteps": "Шагов в браузере: {{value0}}",
+      "integrationCall": "1 вызов интеграции",
+      "integrationCalls": "Вызовов интеграции: {{value0}}",
+      "agent": "1 агент",
+      "agents": "Агентов: {{value0}}",
+      "planUpdated": "План обновлён",
+      "tool": "1 инструмент",
+      "tools": "Инструментов: {{value0}}",
+      "failed": "С ошибками: {{value0}}"
+    },
+    "toolSheet": {
+      "failed": "Ошибка",
+      "done": "Готово",
+      "stopped": "Остановлено",
+      "exitCode": "код выхода: {{value0}}",
+      "copyFailed": "Не удалось скопировать",
+      "copyCommand": "Копировать команду",
+      "copyOutput": "Копировать вывод",
+      "command": "Команда",
+      "output": "Вывод",
+      "openFile": "Открыть файл",
+      "copyAnswer": "Копировать ответ",
+      "headOnly": "Показано только начало. Откройте снова, чтобы загрузить остальное.",
+      "asked": "Запрос",
+      "answer": "Ответ"
     }
   },
   "common": {

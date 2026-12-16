@@ -12,6 +12,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { mobileNativeChatStepExitCode } from './mobile-native-chat-step-words'
 
 /** Long enough to read "Copied", short enough that a second copy finds the button ready. */
 const COPIED_MS = 1600
@@ -51,6 +52,7 @@ export function MobileNativeChatToolLineSheet({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
+  const failingExitCode = mobileNativeChatStepExitCode(exitCode)
   // Only a failing exit code is news; a clean one is the norm.
   const subtitle = [
     status === 'failed'
@@ -62,8 +64,8 @@ export function MobileNativeChatToolLineSheet({
           : status === 'done'
             ? t('chat.toolSheet.done', 'Done')
             : null,
-    exitCode !== undefined && Number.isSafeInteger(exitCode) && exitCode !== 0
-      ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: exitCode })
+    failingExitCode !== undefined
+      ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: failingExitCode })
       : null,
     duration
   ]
