@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -29,6 +32,7 @@ import {
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import { reportWorkerStopsAcrossRestart } from './restart-worker-stop-report'
 import { observeWorker } from './worker-presence-report'
 import {
   endsWorkerAttempt,
@@ -63,8 +67,8 @@ afterEach(async () => {
   lane = rig = db = undefined
 })
 
-function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
-  const d = (db = new OrchestrationDb(':memory:'))
+function seed(paired = false, stage: 'ready' | 'stopping' = 'ready', filename = ':memory:') {
+  const d = (db = new OrchestrationDb(filename))
   const run = d.createRun({
     objective: 'review',
     coordinatorHandle: 'coord',
@@ -98,7 +102,12 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
       runtimeEpoch: 'e1',
       mutationReceipt: receipt
     })
-    d.prepareRemoteAttachmentAuthority({ ...auth, terminalHandle: HANDLE })
+    d.prepareRemoteAttachmentAuthority({
+      ...auth,
+      terminalHandle: HANDLE,
+      terminalOwnership: 'created',
+      hostScope: JSON.stringify(HOST)
+    })
     d.recordRemoteAttachmentStage({
       dispatchId: id,
       stage,
@@ -142,15 +151,21 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
 
 async function startChat(
   paired = false,
-  wrap?: (f: StructuredAgentSessionRequestFailure) => StructuredAgentSessionRequestFailure
+  wrap?: (f: StructuredAgentSessionRequestFailure) => StructuredAgentSessionRequestFailure | null,
+  filename?: string
 ) {
-  const base = seed(paired)
+  const base = seed(paired, 'ready', filename)
   const reports: Promise<void>[] = []
   rig = await createQueuedMessageTestRig({
     sessionId: SESSION,
     restartable: true,
     hostDeps: {
-      onRequestFailure: (f) => void reports.push(escalateChatWorkerError(wrap?.(f) ?? f, base.deps))
+      onRequestFailure: (f) => {
+        const failure = wrap ? wrap(f) : f
+        if (failure) {
+          reports.push(escalateChatWorkerError(failure, base.deps))
+        }
+      }
     }
   })
   setStructuredAgentSessionHost(rig.host)
@@ -278,6 +293,72 @@ describe('settleFailedWorkerTurn', () => {
     const rStop = seed(true, 'stopping')
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
+
+  it.each([false, true])(
+    'recovers committed quota mail after a restart (paired: %s)',
+    async (paired) => {
+      const folder = mkdtempSync(join(tmpdir(), 'orca-quota-replay-'))
+      const file = join(folder, 'orchestration.db')
+      try {
+        const w = await startChat(paired, () => null, file)
+        await w.failTurn('usageLimitReached')
+        expect(await w.mail()).toEqual([])
+        expect(w.relayed()).toEqual([])
+        expect(readWorkerPresence(w.d, w.id)).toBeNull()
+        const cut = await rig!.journal().reads.usageLimitCut()
+        expect(cut?.turnItemId).toBeTruthy()
+
+        await rig!.crashRestartHostFromDisk()
+        const host = rig!.host
+        setStructuredAgentSessionHost(host)
+        structuredWorkerIdentities.forget(HANDLE)
+        w.d.close()
+        const reopened = (db = new OrchestrationDb(file))
+        const start = () =>
+          reportWorkerStopsAcrossRestart({
+            db: reopened,
+            reportDeps: { ...w.deps, getDb: () => reopened },
+            reportRestingPane: async () => {},
+            reportUnconfirmedStart: async () => {},
+            chats: {
+              cutByLastRun: new Set(),
+              lineageRoot: (id) => id,
+              open: host.conversation,
+              lastOutput: () => undefined,
+              offeredCuts: () => host.restartResume.offeredCuts(),
+              cutOf: (id, cuts) => host.restartResume.cutOf(id, cuts)
+            }
+          })
+        const mail = () =>
+          paired
+            ? reopened.listFederationRelay({
+                dispatchId: w.id,
+                direction: 'to_home',
+                afterSequence: 0
+              })
+            : reopened.getUnreadRunMailbox(w.run.id, 20, ['escalation'])
+        await start()
+        const first = mail()
+        expect(first).toHaveLength(1)
+        const envelope = JSON.parse(first[0]!.payload!)
+        expect(paired ? JSON.parse(envelope.payload) : envelope).toMatchObject({
+          dispatchId: w.id,
+          failureKind: 'usageLimitReached',
+          requestId: cut!.turnItemId
+        })
+        expect(readWorkerPresence(reopened, w.id)?.fence).toBe(
+          `request:${SESSION}:turn:${cut!.turnItemId}`
+        )
+        await start()
+        expect(mail()).toEqual(first)
+        expect(w.woken).toHaveLength(paired ? 0 : 1)
+      } finally {
+        db?.close()
+        db = undefined
+        rmSync(folder, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('queues one remote quota escalation before output drains, including after a rolled-back enqueue', async () => {
     let failure: StructuredAgentSessionRequestFailure | undefined

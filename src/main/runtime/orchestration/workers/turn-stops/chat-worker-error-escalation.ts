@@ -65,6 +65,12 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
 
 const REQUEST_FENCE = 'request:'
 
+export function chatWorkerRequestFence(
+  request: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind' | 'id'>
+): string {
+  return `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`
+}
+
 /** Its worker began another turn, or rested after one, since the failure: other failed requests'
  *  reports aside, that is the newer news. */
 function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
@@ -92,15 +98,19 @@ export type ChatWorkerRestartFailure = {
 export async function escalateChatWorkerError(
   request: StructuredAgentSessionRequestFailure,
   deps: WorkerTurnStopReportDeps,
-  restart?: ChatWorkerRestartFailure
+  restart?: ChatWorkerRestartFailure,
+  onlyDispatchId?: string
 ): Promise<void> {
   // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
   const failedRun = restart?.settledRun(request.sessionId) ?? null
   try {
     const db = deps.getDb()
-    const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
+    const local = db ? chatWorkerDispatches(request.sessionId, db) : []
+    const targets = onlyDispatchId
+      ? local.filter(({ dispatch }) => dispatch.id === onlyDispatchId)
+      : local
     const remote =
-      db && targets.length === 0 ? chatWorkerRemoteAttachment(request.sessionId, db) : null
+      db && local.length === 0 ? chatWorkerRemoteAttachment(request.sessionId, db) : null
     if (!db || (targets.length === 0 && !remote)) {
       return
     }
@@ -109,6 +119,9 @@ export async function escalateChatWorkerError(
       targets.map(({ dispatch }) => [dispatch.id, readWorkerPresence(db, dispatch.id)?.generation])
     )
     const remoteDispatchId = remote && workerTurnStopDispatchId(remote.target)
+    if (remote && onlyDispatchId && remoteDispatchId !== onlyDispatchId) {
+      return
+    }
     const seenRemote = remoteDispatchId
       ? readWorkerPresence(db, remoteDispatchId)?.generation
       : undefined
@@ -269,7 +282,7 @@ export async function escalateChatWorkerError(
           target,
           {
             presence: 'at-rest',
-            fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+            fence: chatWorkerRequestFence(request),
             legacyStopKey: `request:${request.kind}:${request.id}`,
             legacyReportId: chatWorkerErrorEscalationId(dispatch.id, request),
             ...(repeatKind && lastReportWasSameFailure(db, dispatch, from, repeatKind, retry)
@@ -291,9 +304,19 @@ export async function escalateChatWorkerError(
         )
         continue
       }
-      report({ kind: 'local', dispatch })
-      if (limit?.continues) {
-        deps.usageLimitStall?.arm(dispatch.id)
+      const reportLocal = () => {
+        if (!dispatchCurrent()) {
+          return
+        }
+        report({ kind: 'local', dispatch })
+        if (limit?.continues) {
+          deps.usageLimitStall?.arm(dispatch.id)
+        }
+      }
+      if (quotaTurn && onlyDispatchId && request.turn) {
+        settlements.push(request.turn.runIfCurrent(reportLocal))
+      } else {
+        reportLocal()
       }
     }
     await Promise.all(settlements)

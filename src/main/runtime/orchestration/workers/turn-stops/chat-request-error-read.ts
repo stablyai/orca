@@ -88,7 +88,7 @@ export function unrecordedChatRequestError(
     : { text: `${agentName} ended its turn with an error and recorded no message.` }
 }
 
-/** Require delivered mail for this dispatch and no work since. Stall reminders leave the cutoff alone. */
+/** Require an actual report and a bounded check for work since it. */
 export function lastReportWasSameFailure(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
@@ -96,31 +96,52 @@ export function lastReportWasSameFailure(
   kind: string,
   retry?: { sessionId: string; ids: string[] }
 ): boolean {
-  const row = db.db
-    .prepare(`SELECT payload, sequence FROM messages WHERE to_handle = ? AND from_handle = ?
-    ${retry ? "AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.stalledSince') END IS NULL" : ''}
-    ORDER BY sequence DESC LIMIT 1`)
-    .get(dispatchReportMailbox(db, dispatch), from)
-  const payload = parsePayload(typeof row?.payload === 'string' ? row.payload : null)
-  const id = payload?.requestId
-  const matches =
-    !retry ||
-    (payload?.sessionId === retry.sessionId && typeof id === 'string' && retry.ids.includes(id))
-  if (!matches || payload?.failureKind !== kind || payload.dispatchId !== dispatch.id) {
+  const generation = readWorkerPresence(db, dispatch.id)?.reportedGeneration
+  const report =
+    generation == null ? undefined : db.getMessageById(presenceReportId(dispatch.id, generation))
+  if (
+    !report ||
+    report.from_handle !== from ||
+    report.to_handle !== dispatchReportMailbox(db, dispatch)
+  ) {
     return false
   }
-  let cutoff = row?.sequence
-  if (payload.stalledSince !== undefined) {
-    const generation = readWorkerPresence(db, dispatch.id)?.reportedGeneration
-    cutoff =
-      generation == null
-        ? undefined
-        : db.getMessageById(presenceReportId(dispatch.id, generation))?.sequence
+  const payload = parsePayload(report.payload)
+  if (payload?.failureKind !== kind || payload.dispatchId !== dispatch.id) {
+    return false
   }
-  const mail =
-    'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
+  if (
+    retry &&
+    (payload.sessionId !== retry.sessionId ||
+      typeof payload.requestId !== 'string' ||
+      !retry.ids.includes(payload.requestId))
+  ) {
+    return false
+  }
+  const inbound = db.db
+    .prepare(
+      'SELECT from_handle FROM messages WHERE to_handle = ? AND sequence > ? ORDER BY sequence DESC LIMIT 16'
+    )
+    .all(`dispatch:${dispatch.id}`, report.sequence)
+  if (inbound.length === 16 || inbound.some((row) => row.from_handle !== BACKGROUND_WAKE_SENDER)) {
+    return false
+  }
+  // Seek on the worker's sends, including the cutoff's timestamp for same-tick replies.
+  // A full window cannot prove there was no newer coordinator mail.
+  const outbound = db.db
+    .prepare(`SELECT sequence, to_handle, payload FROM messages
+    INDEXED BY idx_messages_crew_from
+    WHERE from_handle = ? AND type <> 'heartbeat' AND julianday(created_at) >= julianday(?)
+    ORDER BY julianday(created_at), to_handle, sequence LIMIT 16`)
+    .all(from, report.created_at)
   return (
-    typeof cutoff === 'number' &&
-    !db.db.prepare(mail).get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
+    outbound.length < 16 &&
+    !outbound.some(
+      (row) =>
+        Number(row.sequence) > report.sequence &&
+        row.to_handle === report.to_handle &&
+        parsePayload(typeof row.payload === 'string' ? row.payload : null)?.stalledSince ===
+          undefined
+    )
   )
 }
