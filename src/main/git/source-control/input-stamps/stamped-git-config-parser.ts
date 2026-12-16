@@ -14,13 +14,15 @@ export type StampedGitConfigKey =
   | 'status.showuntrackedfiles'
   | 'core.untrackedcache'
   | 'feature.manyfiles'
+  | 'lfs.storage'
 
 const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['attr.tree', 'attr.tree'],
   ['core.attributesfile', 'core.attributesfile'],
   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
   ['core.untrackedcache', 'core.untrackedcache'],
-  ['feature.manyfiles', 'feature.manyfiles']
+  ['feature.manyfiles', 'feature.manyfiles'],
+  ['lfs.storage', 'lfs.storage']
 ])
 
 export type ParsedGitConfigList = {

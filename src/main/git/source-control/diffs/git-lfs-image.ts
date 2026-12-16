@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
 import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
@@ -15,9 +16,12 @@ import {
 } from '../../command-runner/git-runtime-options'
 import type { GitLfsPointer } from '../../objects/git-lfs-pointer'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
+import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 
 const LFS_IMAGE_READ_TIMEOUT_MS = 5_000
+// Two sides of one diff can read together without occupying every default libuv worker.
+const imageReads = new PrioritySemaphore(2)
 
 // Smudge can download objects, write logs and install hooks. Preview only verified local bytes.
 export async function readCachedLfsImage(
@@ -31,7 +35,14 @@ export async function readCachedLfsImage(
   // Network storage can stall in open(). Stop waiting while the read still owns any late handle.
   const timeout = AbortSignal.timeout(LFS_IMAGE_READ_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-  const read = findCachedImage(worktreePath, pointer, { ...options, signal })
+  const read = imageReads.acquire(0, signal).then(async (release) => {
+    try {
+      signal.throwIfAborted()
+      return await findCachedImage(worktreePath, pointer, { ...options, signal })
+    } finally {
+      release()
+    }
+  })
   return waitForPromiseWithSignal(read, signal).catch(() => null)
 }
 
@@ -44,16 +55,33 @@ async function findCachedImage(
   if (!dirs || options.signal?.aborted) {
     return null
   }
-  const cached = await readObject(join(dirs.commonDir, 'lfs'), pointer, options.signal)
-  if (cached || options.signal?.aborted) {
-    return cached
+  const config = await readStampedGitConfig(worktreePath, options)
+  const configured = config
+    ? config.values.get('lfs.storage')
+    : await readUnstampedStorage(worktreePath, options)
+  const storage = configured
+    ? resolveGitMetadataPath(dirs.commonDir, configured, options)
+    : join(dirs.commonDir, 'lfs')
+  return storage && !options.signal?.aborted ? readObject(storage, pointer, options.signal) : null
+}
+
+async function readUnstampedStorage(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<string | undefined> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['config', '-z', '--get', 'lfs.storage'],
+      gitReadOptionsForWorktree(worktreePath, options)
+    )
+    return stdout.split('\0')[0]
+  } catch (error) {
+    // Git reports a missing setting with exit code 1.
+    if ((error as { code?: number })?.code === 1) {
+      return undefined
+    }
+    throw error
   }
-  const { stdout } = await gitExecFileAsync(
-    ['config', '-z', '--get', 'lfs.storage'],
-    gitReadOptionsForWorktree(worktreePath, options)
-  )
-  const storage = resolveGitMetadataPath(dirs.commonDir, stdout.split('\0')[0] ?? '', options)
-  return storage ? readObject(storage, pointer, options.signal) : null
 }
 
 async function readObject(
