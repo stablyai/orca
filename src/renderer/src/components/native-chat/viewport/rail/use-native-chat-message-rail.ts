@@ -183,7 +183,13 @@ export function useNativeChatMessageRail({
     }
     measure()
     const observer = new ResizeObserver((entries) =>
-      flushSync(() => measure(entries.find((entry) => entry.target === element)?.contentRect.width))
+      // The wrapper's box includes the scroller's gutters; only the scroller's own entry gives its content width.
+      flushSync(() =>
+        measure(
+          entries.find((entry) => entry.target !== readable || readable === element)?.contentRect
+            .width
+        )
+      )
     )
     observer.observe(element)
     if (readable !== element) {
