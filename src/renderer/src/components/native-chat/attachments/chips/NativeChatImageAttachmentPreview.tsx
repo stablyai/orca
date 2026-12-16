@@ -318,7 +318,7 @@ function NativeChatImageThumbnail({
                 ? `${label} (${uploadProgress}%)`
                 : label
           }
-          data-native-chat-copy-image-src={imageExport.copySrc}
+          {...imageExport.buttonProps}
           onClick={() =>
             canRetryUpload ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
           }

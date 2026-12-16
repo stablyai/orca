@@ -10,8 +10,25 @@ type UnloadAttempt = {
   completeCheck: (proceed: boolean) => void
 }
 
-// A timed-out check leaves a weak marker to veto a late native reply.
-const attempts = new WeakMap<Electron.WebContents, UnloadAttempt | null>()
+type UnloadCheck = { onInterrupted?: () => void }
+const checks = new WeakMap<AbortSignal, UnloadCheck>()
+// An interrupted check still owns its native reply until Electron acknowledges the veto.
+const attempts = new WeakMap<Electron.WebContents, UnloadAttempt | UnloadCheck>()
+
+/** Only the refresh admitted by this unload can retry after an in-page navigation. */
+export function onBrowserGuestUnloadInterrupted(
+  signal: AbortSignal,
+  retry: () => void
+): (() => void) | undefined {
+  const check = checks.get(signal)
+  if (!check) {
+    return undefined
+  }
+  check.onInterrupted = retry
+  return () => {
+    delete check.onInterrupted
+  }
+}
 
 // Electron uses preventDefault() on will-prevent-unload to allow leaving the page.
 export function allowPageUnload(event: Electron.Event): void {
@@ -21,27 +38,29 @@ export function allowPageUnload(event: Electron.Event): void {
 export function installBrowserGuestUnloadPolicy(guest: Electron.WebContents): () => void {
   const willPreventUnload = (event: Electron.Event): void => {
     const attempt = attempts.get(guest)
-    if (attempt) {
+    if (attempt && 'completeCheck' in attempt) {
       attempt.prevented = true
     } else {
       allowPageUnload(event)
     }
   }
   const beforeUnloadFired = (event: Electron.Event, proceed: boolean): void => {
-    if (!attempts.has(guest)) {
+    const attempt = attempts.get(guest)
+    if (!attempt) {
       return
     }
     // Electron's native close ignores a negative beforeunload reply for webviews unless this event is vetoed.
     event.preventDefault()
-    const attempt = attempts.get(guest)
-    if (attempt) {
+    if ('completeCheck' in attempt) {
       attempt.completeCheck(proceed)
     } else {
       attempts.delete(guest)
+      attempt.onInterrupted?.()
     }
   }
   const forgetStaleAttempt = (): void => {
-    if (attempts.get(guest) === null) {
+    const attempt = attempts.get(guest)
+    if (attempt && !('completeCheck' in attempt)) {
       attempts.delete(guest)
     }
   }
@@ -84,10 +103,27 @@ export async function attemptBrowserGuestUnload(
   const signal = options.signal
     ? AbortSignal.any([navigation.signal, options.signal])
     : navigation.signal
-  guest.on('did-start-navigation', abort)
+  const check: UnloadCheck = {}
+  checks.set(signal, check)
+  const abortInPage = (): void => {
+    if (signal.aborted) {
+      return
+    }
+    abort()
+    const attempt = attempts.get(guest)
+    if (!attempt) {
+      check.onInterrupted?.()
+    } else if (!('completeCheck' in attempt)) {
+      attempts.set(guest, check)
+    }
+  }
+  const started = (
+    event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+  ): void => (event.isSameDocument ? abortInPage() : abort())
+  guest.on('did-start-navigation', started)
   guest.on('did-navigate', abort)
   guest.on('did-frame-navigate', abort)
-  guest.on('did-navigate-in-page', abort)
+  guest.on('did-navigate-in-page', abortInPage)
   try {
     if (options.prepare && !(await options.prepare(signal))) {
       return 'aborted'
@@ -99,10 +135,11 @@ export async function attemptBrowserGuestUnload(
   } catch {
     return 'failed'
   } finally {
-    guest.off('did-start-navigation', abort)
+    checks.delete(signal)
+    guest.off('did-start-navigation', started)
     guest.off('did-navigate', abort)
     guest.off('did-frame-navigate', abort)
-    guest.off('did-navigate-in-page', abort)
+    guest.off('did-navigate-in-page', abortInPage)
   }
 }
 
@@ -125,7 +162,7 @@ function closeBrowserGuest(
       clearTimeout(timer)
       options.signal?.removeEventListener('abort', abort)
       if (awaitingNativeReply && !checked) {
-        attempts.set(guest, null)
+        attempts.set(guest, {})
       } else {
         attempts.delete(guest)
       }

@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  attemptBrowserGuestUnload,
+  canAttemptBrowserGuestUnload,
+  installBrowserGuestUnloadPolicy
+} from '../../navigation/browser-guest-unload-policy'
+import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
@@ -107,15 +112,17 @@ function createFakeGuest(url = 'https://example.com/page') {
       payload
     )
   }
-  const verifyClean = (frame: FakeFrame): void => {
-    reply(frame, { ready: true })
-    const generation = frame.challenges.at(-1)!
+  const reportClean = (frame: FakeFrame, generation = frame.challenges.at(-1)!): void => {
     reply(frame, {
       generation,
       dirty: false,
       pictureInPicture: false,
       contentType: 'text/html'
     })
+  }
+  const verifyClean = (frame: FakeFrame): void => {
+    reply(frame, { ready: true })
+    reportClean(frame)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal WebContents test double implementing the events and frame methods exercised by discard protection.
   const webContents = guest as unknown as Electron.WebContents
@@ -124,6 +131,7 @@ function createFakeGuest(url = 'https://example.com/page') {
     emitter,
     mainFrame,
     reply,
+    reportClean,
     verifyClean,
     setPostPageState: (hasPost: boolean) => {
       pageState = makeFormPostPageState(hasPost)
@@ -457,6 +465,76 @@ describe('browser guest discard protection across subframes', () => {
       vi.useRealTimers()
     }
   })
+
+  it.each(['failed child send', 'iframe history during native unload'])(
+    'requires fresh reports for one hidden retry after %s',
+    async (interruption) => {
+      vi.useFakeTimers()
+      const { guest, emitter, mainFrame, reportClean, verifyClean } = createFakeGuest()
+      const child = createFakeFrame(2, 7, mainFrame)
+      mainFrame.framesInSubtree = [mainFrame, child]
+      let rearms = 0
+      const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
+        if (rearm) {
+          rearms += 1
+        }
+      })
+      const uninstall = installBrowserGuestUnloadPolicy(guest)
+      try {
+        verifyClean(mainFrame)
+        verifyClean(child)
+        setBrowserGuestSemanticVisibility(guest, false)
+        let stale: string
+        if (interruption === 'failed child send') {
+          stale = child.challenges.at(-1)!
+          child.failNextSend = true
+          expect(await refreshBrowserGuestDiscardProtection(guest)).toBe(false)
+        } else {
+          const closing = Promise.withResolvers<void>()
+          guest.close = () => closing.resolve()
+          const unload = attemptBrowserGuestUnload(guest, {
+            prepare: (signal) => refreshBrowserGuestDiscardProtection(guest, signal)
+          })
+          reportClean(mainFrame)
+          reportClean(child)
+          await closing.promise
+          stale = child.challenges.at(-1)!
+          emitter.emit('did-start-navigation', {
+            isMainFrame: false,
+            isSameDocument: true,
+            frame: child
+          })
+          emitter.emit('did-navigate-in-page', {}, 'https://example.com/#next', false, 2, 7)
+          expect(await unload).toBe('aborted')
+          vi.advanceTimersByTime(10_000)
+          expect(rearms).toBe(0)
+          expect(canAttemptBrowserGuestUnload(guest)).toBe(false)
+          const late = new Event('-before-unload-fired', { cancelable: true })
+          emitter.emit(late.type, late, true)
+          expect(late.defaultPrevented).toBe(true)
+          expect(canAttemptBrowserGuestUnload(guest)).toBe(true)
+        }
+        reportClean(mainFrame)
+        reportClean(child, stale)
+        vi.advanceTimersByTime(10_000)
+        expect(rearms).toBe(0)
+        reportClean(child)
+        vi.advanceTimersByTime(10_000)
+        expect(rearms).toBe(1)
+        child.failNextSend = true
+        expect(await refreshBrowserGuestDiscardProtection(guest)).toBe(false)
+        reportClean(mainFrame)
+        vi.advanceTimersByTime(1_000)
+        reportClean(child)
+        vi.advanceTimersByTime(10_000)
+        expect(rearms).toBe(1)
+      } finally {
+        uninstall()
+        dispose()
+        vi.useRealTimers()
+      }
+    }
+  )
 
   it('rejects live challenges across an in-page navigation but keeps the hidden episode retry', async () => {
     vi.useFakeTimers()

@@ -260,7 +260,7 @@ function NativeChatImageTileContent({
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}
         title={tooltip}
-        data-native-chat-copy-image-src={imageExport.copySrc}
+        {...imageExport.buttonProps}
         onClick={onOpen}
         className={cn(
           'relative flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
+import { moveNativeChatNoteMark } from './native-chat-media-notes'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 
 afterEach(cleanup)
@@ -48,6 +49,19 @@ it('keeps Redo when a saved draft matches the note restored by Undo', () => {
   expect(result.current.canUndo).toBe(false)
   act(() => expect(result.current.redo()).toBe(true))
   expect(result.current.notes[0].text).toBe('B')
+})
+
+it('preserves Redo when a move clamps to the saved edge of a box', () => {
+  const edge = { kind: 'box', x: 0.75, y: 0, width: 0.25, height: 0.5 } as const
+  const { result } = renderHook(() =>
+    useNativeChatNotesEditor({ notes: [{ id: 'n', number: 1, text: 'A', mark: edge }] })
+  )
+  act(() => result.current.move('n', moveNativeChatNoteMark(edge, -0.25, 0)))
+  act(() => expect(result.current.undo()).toBe(true))
+  act(() => result.current.move('n', moveNativeChatNoteMark(edge, 0.25, -0.25)))
+  expect(result.current.canUndo).toBe(false)
+  act(() => expect(result.current.redo()).toBe(true))
+  expect(result.current.notes[0].mark.x).toBe(0.5)
 })
 
 it('reserves a pending pin’s frame when restoring history, counting the same millisecond once', () => {

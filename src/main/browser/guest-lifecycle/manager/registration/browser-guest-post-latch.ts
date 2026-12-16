@@ -1,4 +1,5 @@
 import type { BrowserGuestDiscardProtection } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { onBrowserGuestUnloadInterrupted } from '../../navigation/browser-guest-unload-policy'
 import {
   hasRecentBrowserGuestAudio,
   readBrowserGuestHiddenEpisode
@@ -123,9 +124,12 @@ export function createGuestProtectionRefresher(args: {
 }) {
   let published: BrowserGuestDiscardProtection | undefined
   let hadPictureInPicture = false
+  let stopWatchingUnload: (() => void) | undefined
   let retryEpisode: ReturnType<typeof readBrowserGuestHiddenEpisode>
   let retry: ReturnType<typeof setTimeout> | undefined
   const cancelRetry = (): void => {
+    stopWatchingUnload?.()
+    stopWatchingUnload = undefined
     retryEpisode = undefined
     clearTimeout(retry)
     retry = undefined
@@ -200,6 +204,17 @@ export function createGuestProtectionRefresher(args: {
     }
     cancelRetry()
     const episode = readBrowserGuestHiddenEpisode(args.guest)
+    const rememberInterruption = (): boolean => {
+      if (
+        !episode ||
+        episode.retriedRefresh ||
+        episode !== readBrowserGuestHiddenEpisode(args.guest)
+      ) {
+        return false
+      }
+      retryEpisode = episode
+      return true
+    }
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         finish?.('interrupted')
@@ -214,13 +229,15 @@ export function createGuestProtectionRefresher(args: {
         outstanding.clear()
         clearTimeout(timer)
         signal?.removeEventListener('abort', clear)
-        if (
-          outcome === 'interrupted' &&
-          episode &&
-          !episode.retriedRefresh &&
-          episode === readBrowserGuestHiddenEpisode(args.guest)
-        ) {
-          retryEpisode = episode
+        if (outcome === 'interrupted') {
+          rememberInterruption()
+        } else if (outcome === 'admit' && signal && episode && !episode.retriedRefresh) {
+          stopWatchingUnload = onBrowserGuestUnloadInterrupted(signal, () => {
+            stopWatchingUnload = undefined
+            if (rememberInterruption()) {
+              args.challengeAllFrames()
+            }
+          })
         }
         resolve(outcome === 'admit')
       }
@@ -228,7 +245,7 @@ export function createGuestProtectionRefresher(args: {
       challenging = true
       try {
         if (!args.challengeAllFrames()) {
-          clear()
+          finish?.('interrupted')
         }
       } finally {
         challenging = false
