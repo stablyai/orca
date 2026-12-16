@@ -18771,6 +18771,7 @@
           "reconnectTitle": "La session de votre compte Orca a expiré.",
           "reconnectBody": "Connectez-vous à nouveau pour utiliser Orca Relay, ou utilisez le réseau local pour effectuer le couplage via Tailscale ou le même Wi‑Fi.",
           "notEntitledTitle": "Orca Relay n'est pas inclus avec ce compte Orca.",
+          "certificateBody": "Orca n’a pas pu vérifier le certificat du serveur. Essayez un autre réseau ou utilisez le LAN pour appairer via Tailscale ou le même Wi-Fi.",
           "rateLimitedBody": "Orca Relay est occupé. Attendez une minute et réessayez, ou utilisez le LAN pour appairer via Tailscale ou le même Wi‑Fi.",
           "signInTitle": "Orca Relay nécessite un compte Orca.",
           "signInBody": "Connectez-vous dans Paramètres > Compte Orca pour utiliser Orca Relay, ou utilisez le réseau local (LAN) pour appairer via Tailscale ou le même Wi‑Fi."
@@ -36113,6 +36114,7 @@
     "antigravityKeychainUnanswered": "Le trousseau n'a pas répondu. Déverrouillez-le puis réessayez.",
     "antigravityKeychainDenied": "L'accès à la connexion agy dans le trousseau a été refusé à Orca. Autorisez-le lorsque demandé pour afficher ou changer de compte.",
     "antigravityMultipleSignInRequests": "Antigravity a lancé plusieurs demandes de connexion Google.",
+    "orcaAccountCertificateFailed": "Orca n’a pas pu vérifier le certificat du serveur de connexion ({{code}}). Vérifiez les paramètres réseau ou ceux du proxy.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d'une politique d'organisation invalide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
     "gitAmInProgress": "Terminez ou annulez le git am en cours avant de commiter.",
