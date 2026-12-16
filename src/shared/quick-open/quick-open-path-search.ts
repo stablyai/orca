@@ -125,10 +125,10 @@ export class QuickOpenPathRanker {
   }
 
   consider(path: string): void {
-    const file = prepareQuickOpenFile(path, this.inputIndex++)
     if (this.normalizedQuery === null) {
       return
     }
+    const file = prepareQuickOpenFile(path, this.inputIndex++)
     const score = scoreQuickOpenTerms(this.normalizedQuery, file)
     if (score === null) {
       return
