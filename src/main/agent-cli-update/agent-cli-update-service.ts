@@ -81,10 +81,9 @@ function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
 function latestRelease(
   agent: AgentCliUpdateAgent,
   installed: string,
-  realPath: string,
-  env: Readonly<Record<string, string>>
+  cli: OwnAgentCli
 ): Promise<string | null> {
-  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed, realPath, env))
+  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed, cli.realPath, cli))
 }
 
 async function readReleaseState(
@@ -94,7 +93,7 @@ async function readReleaseState(
 ): Promise<{ version: string; latest: string; behind: boolean } | null> {
   const version = await installedVersion(agent, cli, recheck)
   // Which release line is latest can depend on the installed major and installation channel.
-  const latest = version ? await latestRelease(agent, version, cli.realPath, cli.env) : null
+  const latest = version ? await latestRelease(agent, version, cli) : null
   if (!version || !latest) {
     return null
   }
@@ -279,7 +278,7 @@ async function updateAgentCli(
     }
     return { ok: true }
   }
-  const latest = after ? await latestRelease(agent, after, updated.realPath, updated.env) : null
+  const latest = after ? await latestRelease(agent, after, updated) : null
   return manualUpdateResult(agent, updated, after, latest, result, command)
 }
 

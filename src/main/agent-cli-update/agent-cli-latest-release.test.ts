@@ -3,14 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { claudeUpdateChannel, fetch, invalidatePin, refreshPin } = vi.hoisted(() => ({
+const { claudeUpdateChannel, fetch, invalidatePin, refreshPin, runProcess } = vi.hoisted(() => ({
   claudeUpdateChannel: vi.fn(),
   fetch: vi.fn(),
   invalidatePin: vi.fn(),
-  refreshPin: vi.fn()
+  refreshPin: vi.fn(),
+  runProcess: vi.fn()
 }))
 
 vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch }) }))
+vi.mock('@orca/process-host', () => ({ runProcess }))
 vi.mock('../claude/managed-runtime/claude-managed-runtime', () => ({
   claudeUpdateChannel,
   CLAUDE_MANAGED_RUNTIME: {
@@ -79,9 +81,6 @@ describe('unified Grok/Cursor CLI release lookup', () => {
       if (url.startsWith('https://x.ai/cli/unified-alpha/')) {
         return new Response('2.0.18\n')
       }
-      if (url === 'https://registry.npmjs.org/@xai-official%2fgrok/latest') {
-        return new Response(JSON.stringify({ version: '1.0.106' }))
-      }
       return new Response('not found', { status: 404 })
     })
 
@@ -94,17 +93,10 @@ describe('unified Grok/Cursor CLI release lookup', () => {
 
     // Missing config defaults to stable unified and falls back to GCS when x.ai returns 503.
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.15')
-    // Windows/standalone 2.x grok without an explicit unified channel falls back to npm.
-    expect(
-      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
-    ).toBe('1.0.106')
 
-    // BOM-prefixed config with mixed-case channel selects the alpha feed for both Cursor and Windows grok.
+    // BOM-prefixed config with mixed-case channel selects the alpha feed.
     writeFileSync(join(grokHome, 'config.toml'), '\uFEFF[cli]\nchannel = "Unified-Alpha"\n')
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.18')
-    expect(
-      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
-    ).toBe('2.0.18')
 
     // GROK_UPDATE_CHANNEL overrides config.toml; requirements.toml outranks both.
     expect(await grokUnifiedFeed({ ...env, GROK_UPDATE_CHANNEL: 'unified' })).toBe('unified')
@@ -122,6 +114,56 @@ describe('unified Grok/Cursor CLI release lookup', () => {
       '[cli]\nartifact_base = "https://mirror.example/cli"\n'
     )
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBeNull()
+  })
+})
+
+// Each output is what a real Grok printed for `update --check --json`.
+describe("Grok's own update check", () => {
+  const answers: Record<string, { code: number; stdout?: string; stderr?: string }> = {
+    // Native 1.0.110 on the enterprise channel, which is behind stable.
+    '/native/grok': {
+      code: 0,
+      stdout:
+        '{"currentVersion":"1.0.110","latestVersion":"1.0.100","updateAvailable":false,"installer":"internal","channel":"enterprise","autoUpdate":null,"error":null}\n'
+    },
+    '/unified/grok': {
+      code: 0,
+      stdout:
+        '{"currentVersion":"2.0.15","installedVersion":"2.0.15","latestVersion":"2.0.21","updateAvailable":true}\n'
+    },
+    '/offline/grok': {
+      code: 0,
+      stdout:
+        '{"currentVersion":"1.0.110","latestVersion":null,"updateAvailable":false,"installer":"internal","channel":"stable","autoUpdate":null,"error":"Couldn\'t reach the Grok CLI update server. Check your internet connection and try again."}\n'
+    },
+    '/refusing/grok': {
+      code: 1,
+      stderr:
+        'Error: Grok is not updating: config defines no custom channel with binary = "agent-host"\n'
+    }
+  }
+
+  it.each([
+    ['/native/grok', '1.0.100'],
+    ['/unified/grok', '2.0.21'],
+    ['/offline/grok', null],
+    ['/refusing/grok', null]
+  ])('%s names %s', async (program, latest) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    runProcess.mockImplementation(async (spec: { program: string; args: string[] }) => ({
+      signal: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      ...(spec.args.join(' ') === 'update --check --json'
+        ? answers[spec.program]
+        : { code: 2, stderr: 'error: unexpected argument' })
+    }))
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(
+      await latestAgentCliRelease({ kind: 'grok-update-check', program, installed: '1.0.110' })
+    ).toBe(latest)
   })
 })
 

@@ -8,10 +8,9 @@ import {
   fetchGrokUnifiedLatest,
   grokUnifiedFeed,
   grokUnifiedPointer,
-  mapUnifiedGrokChannel,
-  readGrokChannelPolicy,
   type GrokUnifiedFeed
 } from './grok-unified-release'
+import { grokUpdateCheckVersion } from './grok-update-check'
 
 export { grokUnifiedFeed, grokUnifiedPointer, type GrokUnifiedFeed }
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
@@ -37,12 +36,14 @@ export type AgentCliReleaseSource =
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
   | { kind: 'agy' }
-  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). When `fallbackNpm`
-   *  is set, only an explicit unified channel selects the unified feed; otherwise it falls back to npm. */
+  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). */
+  | { kind: 'grok-unified'; env?: Readonly<Record<string, string | undefined>> }
+  /** What `program update --check --json` names: the release this Grok build's own update installs here. */
   | {
-      kind: 'grok-unified'
+      kind: 'grok-update-check'
+      program: string
+      installed: string
       env?: Readonly<Record<string, string | undefined>>
-      fallbackNpm?: string
     }
 
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
@@ -61,18 +62,35 @@ const acpRegistrySchema = lazyZodSchema(() =>
   })
 )
 
-const versionLookups = new Map<string, AgentCliCachedLookup<string>>()
+type VersionLookup = {
+  lookup: AgentCliCachedLookup<string>
+  fetchVersion: () => Promise<string>
+}
+const versionLookups = new Map<string, VersionLookup>()
+
+function versionLookup(
+  key: string,
+  fetchVersion: () => Promise<string>
+): AgentCliCachedLookup<string> {
+  let known = versionLookups.get(key)
+  if (known) {
+    // The next lookup asks with this call's inputs, such as a launch environment changed since.
+    known.fetchVersion = fetchVersion
+  } else {
+    const created: VersionLookup = {
+      fetchVersion,
+      lookup: createAgentCliCachedLookup(`${key} release`, () => created.fetchVersion())
+    }
+    versionLookups.set(key, (known = created))
+  }
+  return known.lookup
+}
 
 function lookUpVersion(
   key: string,
   fetchVersion: () => Promise<string>
 ): Promise<AgentCliLookupResult<string>> {
-  let lookup = versionLookups.get(key)
-  if (!lookup) {
-    lookup = createAgentCliCachedLookup(`${key} release`, fetchVersion)
-    versionLookups.set(key, lookup)
-  }
-  return lookup.withFreshness()
+  return versionLookup(key, fetchVersion).withFreshness()
 }
 
 async function fetchJson(url: string, accept?: string): Promise<unknown> {
@@ -136,7 +154,7 @@ const acpRegistryLookup = createAgentCliCachedLookup('ACP registry release', acp
 
 /** Marks healthy cached release answers stale so the next lookup refreshes them immediately. */
 export function invalidateAgentCliReleaseCache(): void {
-  for (const lookup of versionLookups.values()) {
+  for (const { lookup } of versionLookups.values()) {
     lookup.invalidate()
   }
   acpRegistryLookup.invalidate()
@@ -223,26 +241,25 @@ export async function latestAgentCliReleaseWithFreshness(
       return platform ? lookUpVersion(`agy ${platform}`, () => agyLatest(platform)) : unavailable
     }
     case 'grok-unified': {
-      const policy = await readGrokChannelPolicy(source.env)
-      if (policy.artifactBase) {
-        return unavailable
-      }
-      const feed = source.fallbackNpm
-        ? policy.channel
-          ? mapUnifiedGrokChannel(policy.channel, true)
-          : null
-        : policy.channel
-          ? mapUnifiedGrokChannel(policy.channel)
-          : 'unified'
+      const feed = await grokUnifiedFeed(source.env)
       if (!feed) {
-        return source.fallbackNpm
-          ? lookUpVersion(`npm ${source.fallbackNpm}`, () => npmDistTagVersion(source.fallbackNpm!))
-          : unavailable
+        return unavailable
       }
       const pointer = grokUnifiedPointer()
       return lookUpVersion(`grok-unified ${feed} ${pointer}`, () =>
         fetchGrokUnifiedLatest(feed, pointer, fetchText, VERSION)
       )
+    }
+    case 'grok-update-check': {
+      // Each build answers by its own rules, and a channel switch installs another build.
+      const lookup = versionLookup(`Grok ${source.installed} at ${source.program}`, () =>
+        grokUpdateCheckVersion(source.program, source.env)
+      )
+      // Grok can take a minute to give up on a feed: this check moves on and a later one reads the answer.
+      return waitForPromiseWithSignal(
+        lookup.withFreshness(),
+        AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+      ).catch(() => ({ value: lookup.last(), fresh: false }))
     }
   }
 }

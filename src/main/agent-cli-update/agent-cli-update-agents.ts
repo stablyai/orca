@@ -26,7 +26,8 @@ type AgentCliUpdateDefinition = {
   latest: (
     installed: string,
     realPath: string,
-    env?: Readonly<Record<string, string>>
+    /** The CLI as found: the command its update runs and the environment it runs in. */
+    cli?: { program: string; env: Readonly<Record<string, string>> }
   ) => AgentCliReleaseSource
   plan: (installed: string, realPath: string) => AgentCliUpdatePlan
 }
@@ -108,6 +109,21 @@ function isUnifiedGrokBinary(realPath: string): boolean {
   return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
 }
 
+function isGrokCask(realPath: string): boolean {
+  const owner = homebrewOwner(realPath)
+  return owner?.cask === true && owner.keg === 'grok-build'
+}
+
+// On these installs `grok update` installs nothing: it names the package manager's command.
+function grokPackageManagerCommand(realPath: string): string | null {
+  if (isGrokCask(realPath)) {
+    return 'brew upgrade --cask grok-build'
+  }
+  return /[/\\]WinGet[/\\]Packages[/\\]xAI\.GrokBuild_/i.test(realPath)
+    ? 'winget upgrade --id xAI.GrokBuild -e'
+    : null
+}
+
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a
 // package manager behind the release is caught by the version read after it.
 const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDefinition> = {
@@ -141,16 +157,24 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
             ? { runnable: true, args: ['update'] }
             : { runnable: false, command: manualCodexUpdateCommand(realPath) }))
   },
-  // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
-  // whose config selects a unified channel) follow the unified feed.
+  // Which release `grok update` installs depends on how Grok was installed and on its channel,
+  // mirror and version settings, so Grok's own check names it. Homebrew's cask can trail that
+  // release; WinGet's package can too, and Orca has no feed for it.
   grok: {
-    latest: (installed, realPath, env) =>
-      isUnifiedGrokBinary(realPath)
-        ? { kind: 'grok-unified', env }
-        : !isNpmInstall(realPath) && isUnifiedCursorVersion(installed)
-          ? { kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' }
-          : npm('@xai-official/grok'),
-    plan: selfUpdate('update')
+    latest: (installed, realPath, cli) =>
+      isGrokCask(realPath)
+        ? { kind: 'homebrew-cask', cask: 'grok-build' }
+        : {
+            kind: 'grok-update-check',
+            program: cli?.program ?? realPath,
+            installed,
+            env: cli?.env
+          },
+    plan: (_installed, realPath) =>
+      packageManagerPlan(grokPackageManagerCommand(realPath)) ?? {
+        runnable: true,
+        args: ['update']
+      }
   },
   opencode: {
     latest: (installed) => npm(opencodePackage(installed)),
@@ -194,9 +218,9 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       const version = parseCliVersion(output)
       return version && !isUnifiedCursorVersion(version) ? version.split('-')[0] : version
     },
-    latest: (installed, realPath, env) =>
+    latest: (installed, realPath, cli) =>
       isUnifiedCursorVersion(installed) || isUnifiedGrokBinary(realPath)
-        ? { kind: 'grok-unified', env }
+        ? { kind: 'grok-unified', env: cli?.env }
         : { kind: 'acp-registry', id: 'cursor' },
     plan: selfUpdate('update')
   },

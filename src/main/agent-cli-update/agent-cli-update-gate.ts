@@ -1,4 +1,5 @@
-// Checks of an agent's own CLI and updates of it never overlap on this host.
+// Checks of an agent's own CLI and updates of it never overlap on this host, except a Grok release
+// check its check stopped waiting for.
 
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 
