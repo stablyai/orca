@@ -165,14 +165,14 @@
 }
 
 /* The transcript extended behind the dock shows only above the dock, ending exactly at its top;
-   the scrollbar lane (its 16px hover width included) stays whole. A mask, not a backing, keeps
+   the scrollbar's track reserve stays whole, clear of the transcript's lane padding. A mask, not a backing, keeps
    translucent windows seamless and, unlike a clip, still lets wheel input reach the transcript
    beside docked rows. */
 [data-native-chat-viewport] > [data-native-chat-scroll] {
   mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
   mask-size:
     100% calc(100% - var(--native-chat-viewport-bottom-inset, 0px)),
-    max(16px, var(--native-chat-scrollbar-track-reserve, 0px)) 100%;
+    max(11px, var(--native-chat-scrollbar-track-reserve, 0px)) 100%;
   mask-position:
     left top,
     right top;
