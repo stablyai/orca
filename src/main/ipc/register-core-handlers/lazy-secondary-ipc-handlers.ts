@@ -5,6 +5,7 @@ import type { StatsCollector } from '../../stats/collector'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const HOSTED_REVIEW_IPC_CHANNELS = [
+  'hostedReview:listCnbTasks',
   'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',

@@ -1,4 +1,16 @@
 {
+  "cnbTasks": {
+    "source": "CNB",
+    "repository": "CNB 仓库",
+    "refresh": "刷新",
+    "issues": "议题",
+    "pulls": "合并请求",
+    "open": "进行中",
+    "closed": "已关闭",
+    "error": "无法加载 CNB 任务。请确认已安装 cnb，运行 cnb status 检查登录状态后刷新。",
+    "loading": "正在加载 CNB 任务…",
+    "empty": "没有匹配的任务。"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

@@ -11,6 +11,7 @@ const fork = { owner: 'long-fork-owner-organization', repo: 'long-repository-nam
 function ForkSourceBar(): React.JSX.Element {
   const sourceOptions = getSourceOptions()
   const fields = {
+    cnbSource: { projects: [], active: false, select: () => {} },
     visibleSourceOptions: sourceOptions,
     taskSource: 'github',
     taskSourceAvailabilityNoticeByProvider: {},

@@ -137,6 +137,10 @@ export function registerHostedReviewHandlers(
   stats: StatsCollector,
   ipc: IpcHandleRegistrar
 ): void {
+  ipc.handle('hostedReview:listCnbTasks', async (_event, input: unknown) => {
+    const { listCnbTasks } = await import('../../source-control/cnb-tasks')
+    return listCnbTasks(store, input)
+  })
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     if (args.taskFolderWorktreeId) {
       if (args.repoId || args.repoOwnerExecutionHostId) {

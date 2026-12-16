@@ -15,7 +15,10 @@ import type {
   HostedReviewInfo
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 
+import type { CnbTaskPage, CnbTaskQuery } from '../../../shared/work-items/cnb-tasks'
+
 export type HostedReviewApi = {
+  listCnbTasks: (args: CnbTaskQuery) => Promise<CnbTaskPage>
   forBranch: {
     (
       args: HostedReviewForBranchArgs & { reportReadOutcome?: false }
