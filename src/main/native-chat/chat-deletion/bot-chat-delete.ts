@@ -19,6 +19,7 @@ import {
   conversationRecordReader,
   resolveLineageRunningSession
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { CLIENT_ENVIRONMENT_PREFIX } from '../../runtime/orchestration/federation/client-asks/client-ask-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { journalSqlReads } from '../agent-session-journal/journal-sql-reads'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-host'
@@ -63,9 +64,16 @@ export function botChatDeletionGuard(
       db.db
         .prepare(
           `SELECT 1 FROM peer_questions_out
-           WHERE awaiting = 1 AND asker IN (SELECT value FROM json_each(?)) LIMIT 1`
+           WHERE awaiting = 1 AND asker IN (SELECT value FROM json_each(?1))
+           UNION ALL
+           SELECT 1 FROM federation_relay_items i
+           JOIN peer_mail_conversations c ON c.conversation_id = i.dispatch_id
+           WHERE i.direction = 'to_worker' AND i.kind = 'client_ask' AND i.acked_at IS NULL
+             AND c.role = 'home' AND c.environment_id LIKE ?2
+             AND c.local_party IN (SELECT value FROM json_each(?1))
+           LIMIT 1`
         )
-        .get(askers)
+        .get(askers, `${CLIENT_ENVIRONMENT_PREFIX}%`)
     ) {
       return true
     }

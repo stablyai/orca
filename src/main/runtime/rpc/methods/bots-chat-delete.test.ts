@@ -228,7 +228,7 @@ it.each(['chat', 'run'])(
   }
 )
 
-it('keeps a question queued during deletion until the paired computer answers', async () => {
+async function setupPairedAsk(type: 'question' | 'handoff') {
   const { host, store, db, hooks, remove } = await setupDeletion()
   await setPermission(true)
   await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
@@ -236,20 +236,61 @@ it('keeps a question queued during deletion until the paired computer answers', 
   const pairing = { environmentId: clientEnvironmentId('device', 'desktop'), peerFingerprint: 'fp' }
   const conversation = (localParty: string) =>
     db.openHomePeerMailConversation({ ...pairing, localParty, localPaneKey: null }).conversation_id
-  const home = `orca_session_id:${HOME}`
-  recordPeerQuestionOut(db, {
-    ...pairing,
-    conversationId: conversation(home),
-    messageId: 'msg_other',
-    asker: home
+  const payload = (senderLabel: string, kind: 'question' | 'handoff') => ({
+    type: kind,
+    to: 'bot:peer',
+    subject: 'Check this',
+    senderLabel,
+    rootSession: senderLabel
   })
+  const home = `orca_session_id:${HOME}`
+  const other = { conversationId: conversation(home), messageId: 'msg_other' }
+  recordPeerQuestionOut(db, { ...pairing, ...other, asker: home })
+  queueClientItem(db, { ...other, kind: 'client_ask', payload: payload(home, 'question') })
   const asker = `orca_session_id:${TASK_CHAT}`
   const conversationId = conversation(asker)
-  const messageId = 'msg_question'
-  hooks.duringRead = async () => {
-    recordPeerQuestionOut(db, { ...pairing, conversationId, messageId, asker })
-    queueClientItem(db, { conversationId, messageId, kind: 'client_ask', payload: {} })
+  const messageId = `msg_${type}`
+  const pending = () => db.listPendingFederationRelay(conversationId, 'to_worker')
+  const acknowledge = () => {
+    const items = pending()
+    expect(items).toMatchObject([{ message_id: messageId, acked_at: null }])
+    db.acknowledgeFederationRelay({
+      dispatchId: conversationId,
+      direction: 'to_worker',
+      throughSequence: items[0]!.sequence
+    })
   }
+  hooks.duringRead = async () => {
+    if (type === 'question') {
+      recordPeerQuestionOut(db, { ...pairing, conversationId, messageId, asker })
+    }
+    queueClientItem(db, {
+      conversationId,
+      messageId,
+      kind: 'client_ask',
+      payload: payload(asker, type)
+    })
+    if (type === 'question') {
+      acknowledge()
+    }
+  }
+  return { store, db, hooks, remove, conversationId, messageId, pending, acknowledge }
+}
+
+it('keeps a handoff queued during deletion until the paired computer takes it', async () => {
+  const { store, hooks, remove, acknowledge } = await setupPairedAsk('handoff')
+  await expect(remove()).rejects.toThrow(/inactive/)
+  hooks.duringRead = async () => acknowledge()
+  await expect(remove()).rejects.toThrow(/inactive/)
+  delete hooks.duringRead
+  expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(false)
+  acknowledge()
+  expect(await remove()).toEqual({ chatId: TASK_CHAT })
+})
+
+it('keeps a delivered question until the paired computer answers', async () => {
+  const { store, db, hooks, remove, conversationId, messageId, pending } =
+    await setupPairedAsk('question')
   await expect(remove()).rejects.toThrow(/inactive/)
   const settle = () =>
     settlePeerQuestionsOut(db, conversationId, { replyTo: messageId, threadId: messageId })
@@ -260,9 +301,7 @@ it('keeps a question queued during deletion until the paired computer answers', 
   expect(
     db.db.prepare('SELECT awaiting FROM peer_questions_out WHERE message_id = ?').get(messageId)
   ).toEqual({ awaiting: 1 })
-  expect(
-    db.listFederationRelay({ dispatchId: conversationId, direction: 'to_worker', afterSequence: 0 })
-  ).toMatchObject([{ message_id: messageId, acked_at: null }])
+  expect(pending()).toEqual([])
   settle()
   expect(await remove()).toEqual({ chatId: TASK_CHAT })
 })
