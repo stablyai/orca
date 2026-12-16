@@ -109,9 +109,11 @@ function collectBlockLines(markdown: string): BlockLine[] {
       quoteDepth = depth
     }
     const unquoted = line.trim()
-    for (const item of expandFlattenedTableLine(unquoted) ?? [{ text: unquoted, isCode: false }]) {
-      blocks.push(item)
-    }
+    const pipes=unquoted.includes('|') ? findUnescapedPipes(unquoted) : undefined
+    const expanded=pipes && pipes.length>=4 ? expandFlattenedTableLine(unquoted,pipes) : null
+    if(expanded) {
+      for(const item of expanded) blocks.push(item)
+    } else blocks.push({text:unquoted,isCode:false,...(pipes ? {pipes} : {})})
   }
   return blocks
 }
@@ -142,16 +144,14 @@ function findUnescapedPipes(text: string): number[] {
 }
 
 /** Structured session summaries flatten newlines to spaces; recover pipe-delimited table rows before stripping. */
-function expandFlattenedTableLine(trimmed: string): BlockLine[] | null {
-  if(!trimmed.includes('|')) return null
-  const pipes = findUnescapedPipes(trimmed)
+function expandFlattenedTableLine(trimmed: string,pipes:number[]): BlockLine[] | null {
   const rowBreaks: number[] = []
   for (let p = 0; p + 1 < pipes.length; p += 1) {
     if (!/\S/.test(trimmed.slice(pipes[p] + 1, pipes[p + 1]))) {
       rowBreaks.push(p)
     }
   }
-  if (pipes.length < 4 || rowBreaks.length === 0) {
+  if (rowBreaks.length === 0) {
     return null
   }
   const prefix = trimmed.slice(0, pipes[0]).trim()
