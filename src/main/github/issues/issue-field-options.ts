@@ -15,6 +15,20 @@ import {
 import { acquire, release } from '../execution/github-operation-slots'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 
+export function buildRepositoryLabelsApiArgs(
+  owner: string,
+  repo: string,
+  includeColors: boolean
+): string[] {
+  return [
+    'api',
+    '--paginate',
+    `repos/${owner}/${repo}/labels?per_page=100`,
+    '--jq',
+    includeColors ? '.[] | {name, color}' : '.[].name'
+  ]
+}
+
 export async function listLabels(
   repoPath: string,
   preference?: IssueSourcePreference,
@@ -45,29 +59,13 @@ export async function listLabels(
   }
   await acquire()
   try {
-    if (includeColors) {
-      const { stdout } = await ghExecFileAsync(
-        [
-          'api',
-          '--paginate',
-          `repos/${ownerRepo.owner}/${ownerRepo.repo}/labels?per_page=100`,
-          '--jq',
-          '.[] | {name, color}'
-        ],
-        ghOptions
-      )
-      return parseLabelColorNdjson(stdout)
-    }
     const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        '--paginate',
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/labels?per_page=100`,
-        '--jq',
-        '.[].name'
-      ],
+      buildRepositoryLabelsApiArgs(ownerRepo.owner, ownerRepo.repo, includeColors === true),
       ghOptions
     )
+    if (includeColors) {
+      return parseLabelColorNdjson(stdout)
+    }
     return stdout
       .trim()
       .split('\n')

@@ -5,6 +5,10 @@ import type { GitHubTaskObservation } from '@/lib/work-items/github/github-task-
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import {
+  extractGitHubLabelData,
+  mergeGitHubLabelColors
+} from '../../../../../shared/github/work-items/label-colors'
 import type { HostIdentityFence } from '../../../runtime/rpc/environment-revisions/host-identity-fence'
 import { applyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 
@@ -62,14 +66,22 @@ export function sameFacts(a: TaskFacts, b: TaskFacts, unknownAssigneesMatch = tr
   )
 }
 export function facts(item: GitHubWorkItem): Partial<GitHubWorkItem> {
-  const { title, state, labels, assignees } = item
-  return { title, state, labels, ...(assignees === undefined ? {} : { assignees }) }
+  const { title, state, labels, labelColors, assignees } = item
+  return {
+    title,
+    state,
+    labels,
+    ...(labelColors ? { labelColors } : {}),
+    ...(assignees === undefined ? {} : { assignees })
+  }
 }
 export function withFacts(row: GitHubWorkItem, visible: GitHubWorkItem): GitHubWorkItem {
   const users = new Map(row.assignees?.map((user) => [login(user.login), user]))
+  const mergedLabelColors = mergeGitHubLabelColors(row.labelColors, visible.labelColors)
   return {
     ...row,
     ...facts(visible),
+    ...(mergedLabelColors ? { labelColors: mergedLabelColors } : {}),
     ...(visible.assignees === undefined
       ? {}
       : { assignees: visible.assignees.map((user) => users.get(login(user.login)) ?? user) }),
@@ -102,7 +114,7 @@ export function projectRowFacts(row: GitHubProjectRow): TaskFacts {
   return {
     title: row.content.title,
     state: row.content.state === 'CLOSED' ? 'closed' : 'open',
-    labels: row.content.labels.map((label) => label.name),
+    ...extractGitHubLabelData(row.content.labels),
     assignees: row.content.assignees.map((user) => ({
       login: user.login,
       name: user.name,

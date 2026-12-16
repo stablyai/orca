@@ -1,9 +1,11 @@
 import React from 'react'
 import { ChevronDown, LoaderCircle, Pencil } from 'lucide-react'
 import { GitHubLabelChip, GitHubLabelColorDot } from '@/components/github/github-label-chip'
+import type { RepoLabelsMetadataView } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { resolveGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import { GitHubLabelsSettingsLink } from './github-labels-settings-link'
 
 const checkIcon = (
@@ -30,12 +32,7 @@ export function GHEditSectionLabelsColumn({
 }: {
   localLabels: string[]
   labelColors?: Readonly<Record<string, string>>
-  repoLabels: {
-    data: string[]
-    labelColors?: Readonly<Record<string, string>>
-    loading: boolean
-    error: string | null
-  }
+  repoLabels: RepoLabelsMetadataView
   repositoryLabelsUrl: string | null
   isPending: boolean
   popoverOpen: boolean
@@ -44,7 +41,7 @@ export function GHEditSectionLabelsColumn({
 }): React.JSX.Element {
   const t = useTranslate()
   const colorFor = (name: string): string | undefined =>
-    labelColors?.[name] ?? repoLabels.labelColors?.[name]
+    resolveGitHubLabelColor(name, labelColors, repoLabels.labelColors)
   return (
     <section className="min-w-0">
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
@@ -135,12 +132,7 @@ export function GHEditSectionLabelsPill({
 }: {
   localLabels: string[]
   labelColors?: Readonly<Record<string, string>>
-  repoLabels: {
-    data: string[]
-    labelColors?: Readonly<Record<string, string>>
-    loading: boolean
-    error: string | null
-  }
+  repoLabels: RepoLabelsMetadataView
   repositoryLabelsUrl: string | null
   isPending: boolean
   popoverOpen: boolean
@@ -149,7 +141,7 @@ export function GHEditSectionLabelsPill({
 }): React.JSX.Element {
   const t = useTranslate()
   const colorFor = (name: string): string | undefined =>
-    labelColors?.[name] ?? repoLabels.labelColors?.[name]
+    resolveGitHubLabelColor(name, labelColors, repoLabels.labelColors)
   return (
     <Popover open={popoverOpen} onOpenChange={onPopoverOpenChange}>
       <PopoverTrigger asChild>
@@ -164,10 +156,7 @@ export function GHEditSectionLabelsPill({
             </span>
           ) : (
             localLabels.map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-1 text-[10px] text-foreground"
-              >
+              <span key={name} className="inline-flex items-center gap-1 text-3xs text-foreground">
                 <GitHubLabelColorDot color={colorFor(name)} />
                 {name}
               </span>

@@ -34,6 +34,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
 import { GitHubLabelChip } from '@/components/github/github-label-chip'
+import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { GHAssigneesCell } from './AssigneesCell'
 import { PRReviewCell } from '../pull-requests/ReviewCell'
@@ -209,7 +210,11 @@ export function TaskPageGitHubRows({
                     </span>
                   ) : null}
                   {item.labels.slice(0, 3).map((label) => (
-                    <GitHubLabelChip key={label} name={label} color={item.labelColors?.[label]} />
+                    <GitHubLabelChip
+                      key={label}
+                      name={label}
+                      color={getGitHubLabelColor(item.labelColors, label)}
+                    />
                   ))}
                 </div>
               </div>

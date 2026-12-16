@@ -44,7 +44,7 @@ export function GitHubLabelColorDot({
     <span
       aria-hidden="true"
       className={cn(
-        'inline-block size-2 shrink-0 rounded-full ring-1 ring-inset ring-black/15 dark:ring-white/20',
+        'inline-block size-2 shrink-0 rounded-full border border-border',
         !normalized && 'bg-muted-foreground/40',
         className
       )}

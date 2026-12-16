@@ -113,38 +113,15 @@ export function registerGitHubIssueMutationHandlers(store: Store, ipc: IpcHandle
       const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)
       const connectionId = getGitHubRepoConnectionId(repo)
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      const includeColors = args.includeColors === true
-      if (includeColors) {
-        return listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          connectionId,
-          localGitOptions[0],
-          args.ownerRepo,
-          expectedGhAccount,
-          true
-        )
-      }
-      if (expectedGhAccount !== undefined) {
-        return listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          connectionId,
-          localGitOptions[0],
-          args.ownerRepo,
-          expectedGhAccount
-        )
-      }
-      if (args.ownerRepo) {
-        return listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          connectionId,
-          localGitOptions[0],
-          args.ownerRepo
-        )
-      }
-      return listLabels(repo.path, repo.issueSourcePreference, connectionId, ...localGitOptions)
+      return listLabels(
+        repo.path,
+        repo.issueSourcePreference,
+        connectionId,
+        localGitOptions[0],
+        args.ownerRepo,
+        expectedGhAccount,
+        args.includeColors === true
+      )
     }
   )
 

@@ -10,7 +10,9 @@ import {
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import {
+  getGitHubLabelColor,
   normalizeGitHubLabelColor,
+  splitGitHubLabelEntries,
   type GitHubLabelEntry
 } from '../../../../../shared/github/work-items/label-colors'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
@@ -57,21 +59,15 @@ export function useRepoLabelsBySlug(
             throw new Error(res.error.message)
           }
           return res.labels.map((name) => {
-            const color = normalizeGitHubLabelColor(res.labelColors?.[name])
+            const color = normalizeGitHubLabelColor(getGitHubLabelColor(res.labelColors, name))
             return color ? { name, color } : { name }
           })
         })
   })
-  const data = useMemo(() => result.data.map((entry) => entry.name), [result.data])
-  const labelColors = useMemo(() => {
-    const colors: Record<string, string> = {}
-    for (const entry of result.data) {
-      if (entry.color) {
-        colors[entry.name] = entry.color
-      }
-    }
-    return colors
-  }, [result.data])
+  const { labels: data, labelColors } = useMemo(
+    () => splitGitHubLabelEntries(result.data),
+    [result.data]
+  )
   return {
     data,
     labelColors,

@@ -13,6 +13,7 @@ import {
   useRepoLabelsBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { resolveGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
@@ -210,10 +211,10 @@ export function GHEditSection({
               localLabels.map((name) => (
                 <span
                   key={name}
-                  className="inline-flex items-center gap-1 text-[10px] text-foreground"
+                  className="inline-flex items-center gap-1 text-3xs text-foreground"
                 >
                   <GitHubLabelColorDot
-                    color={item.labelColors?.[name] ?? repoLabels.labelColors[name]}
+                    color={resolveGitHubLabelColor(name, item.labelColors, repoLabels.labelColors)}
                   />
                   {name}
                 </span>
@@ -240,7 +241,11 @@ export function GHEditSection({
                   onClick={() =>
                     toggleIssueLabel({
                       label,
-                      labelColor: repoLabels.labelColors[label] ?? item.labelColors?.[label],
+                      labelColor: resolveGitHubLabelColor(
+                        label,
+                        item.labelColors,
+                        repoLabels.labelColors
+                      ),
                       localLabels,
                       item,
                       repoPath,
@@ -266,7 +271,7 @@ export function GHEditSection({
                     {localLabels.includes(label) && checkIcon}
                   </span>
                   <GitHubLabelColorDot
-                    color={item.labelColors?.[label] ?? repoLabels.labelColors[label]}
+                    color={resolveGitHubLabelColor(label, item.labelColors, repoLabels.labelColors)}
                   />
                   <span className="min-w-0 truncate">{label}</span>
                 </button>

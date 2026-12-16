@@ -6,6 +6,7 @@ import { LoaderCircle, Check } from 'lucide-react'
 import { GitHubLabelChip, GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import { cn } from '@/lib/class-names'
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
 import { GitHubAssigneeAvatar } from '../listing/Avatars'
 export function GitHubIssueLabelSelector({
   labels,
@@ -59,7 +60,7 @@ export function GitHubIssueLabelSelector({
                   <GitHubLabelChip
                     key={label}
                     name={label}
-                    color={labelColors?.[label]}
+                    color={getGitHubLabelColor(labelColors, label)}
                     className="px-2 py-0.5 text-2xs"
                   />
                 ))}
@@ -93,7 +94,7 @@ export function GitHubIssueLabelSelector({
                 >
                   {selectedSet.has(label) ? <Check className="size-2.5" /> : null}
                 </span>
-                <GitHubLabelColorDot color={labelColors?.[label]} />
+                <GitHubLabelColorDot color={getGitHubLabelColor(labelColors, label)} />
                 <span className="min-w-0 truncate">{label}</span>
               </button>
             ))

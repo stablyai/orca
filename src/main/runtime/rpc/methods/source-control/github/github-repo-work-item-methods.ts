@@ -83,19 +83,12 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     share: 'not-shared',
     params: RepoLabelsParams,
     handler: async (params, { runtime }) =>
-      params.includeColors
-        ? runtime.listRepoLabels(
-            params.repo,
-            params.ownerRepo,
-            params.expectedGhAccount,
-            params.includeColors
-          )
-        : params.expectedGhAccount !== undefined
-          ? runtime.listRepoLabels(params.repo, params.ownerRepo, params.expectedGhAccount)
-          : runtime.listRepoLabels(
-              params.repo,
-              ...(params.ownerRepo ? ([params.ownerRepo] as const) : ([] as const))
-            )
+      runtime.listRepoLabels(
+        params.repo,
+        params.ownerRepo,
+        params.expectedGhAccount,
+        params.includeColors
+      )
   }),
   defineMethod({
     name: 'github.listAssignableUsers',

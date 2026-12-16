@@ -1,7 +1,7 @@
 import type React from 'react'
 
 export function colorHex(color: string): string {
-  if (!color) {
+  if (typeof color !== 'string' || !color) {
     return 'inherit'
   }
   if (color.startsWith('#')) {
@@ -51,7 +51,7 @@ export function labelChipColors(color: string): ChipColors {
     fgDark: '#e6edf3',
     border: 'rgba(125,125,125,0.36)'
   }
-  if (!color) {
+  if (typeof color !== 'string' || !color) {
     return fallback
   }
   const hex = color.startsWith('#') ? color.slice(1) : color
@@ -67,12 +67,65 @@ export function labelChipColors(color: string): ChipColors {
   if (isNeutral && (l > 0.85 || l < 0.15)) {
     return fallback
   }
+  const fgLightSat = isNeutral ? s : Math.max(s, 0.45)
   return {
     bg: `rgba(${r}, ${g}, ${b}, 0.18)`,
     border: `rgba(${r}, ${g}, ${b}, 0.3)`,
-    fgLight: hslToCss(h, isNeutral ? s : Math.max(s, 0.45), 0.32),
+    fgLight: hslToCss(h, fgLightSat, lightForegroundLightness(h, fgLightSat, r, g, b)),
     fgDark: hslToCss(h, isNeutral ? s : Math.max(s, 0.5), 0.85)
   }
+}
+
+function srgbLinear(channel: number): number {
+  const norm = channel / 255
+  return norm <= 0.03928 ? norm / 12.92 : ((norm + 0.055) / 1.055) ** 2.4
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  return 0.2126 * srgbLinear(r) + 0.7152 * srgbLinear(g) + 0.0722 * srgbLinear(b)
+}
+
+function contrastRatio(fg: [number, number, number], bg: [number, number, number]): number {
+  const l1 = relativeLuminance(fg[0], fg[1], fg[2])
+  const l2 = relativeLuminance(bg[0], bg[1], bg[2])
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  let rn = 0
+  let gn = 0
+  let bn = 0
+  if (h < 60) {
+    ;[rn, gn, bn] = [c, x, 0]
+  } else if (h < 120) {
+    ;[rn, gn, bn] = [x, c, 0]
+  } else if (h < 180) {
+    ;[rn, gn, bn] = [0, c, x]
+  } else if (h < 240) {
+    ;[rn, gn, bn] = [0, x, c]
+  } else if (h < 300) {
+    ;[rn, gn, bn] = [x, 0, c]
+  } else {
+    ;[rn, gn, bn] = [c, 0, x]
+  }
+  return [Math.round((rn + m) * 255), Math.round((gn + m) * 255), Math.round((bn + m) * 255)]
+}
+
+/** Darken light-mode chip text until it clears 4.5:1 contrast over the 18%-tinted white surface (needed for yellow/green/cyan hues). */
+function lightForegroundLightness(h: number, s: number, r: number, g: number, b: number): number {
+  const bg: [number, number, number] = [
+    Math.round(r * 0.18 + 255 * 0.82),
+    Math.round(g * 0.18 + 255 * 0.82),
+    Math.round(b * 0.18 + 255 * 0.82)
+  ]
+  let l = 0.32
+  while (l > 0.12 && contrastRatio(hslToRgb(h, s, l), bg) < 4.5) {
+    l = Math.max(0.12, l - 0.02)
+  }
+  return l
 }
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {

@@ -4,6 +4,11 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import {
+  getGitHubLabelColor,
+  mergeGitHubLabelColors,
+  setGitHubLabelColor
+} from '../../../../../shared/github/work-items/label-colors'
 
 /** One edit's own semantic change: set title or state, add or remove named members (logins lower-cased). */
 export type TaskChange = {
@@ -39,8 +44,11 @@ export function applyTaskChange<T extends TaskFacts>(item: T, change: TaskChange
     if (labels.includes(name) !== present) {
       labels = present ? [...labels, name] : labels.filter((value) => value !== name)
     }
-    if (present && change.labelColors?.[name] && labelColors?.[name] !== change.labelColors[name]) {
-      labelColors = { ...labelColors, [name]: change.labelColors[name] }
+    const nextColor = present ? getGitHubLabelColor(change.labelColors, name) : undefined
+    if (nextColor && getGitHubLabelColor(labelColors, name) !== nextColor) {
+      const nextMap = mergeGitHubLabelColors(labelColors, undefined) ?? {}
+      setGitHubLabelColor(nextMap, name, nextColor)
+      labelColors = nextMap
     }
   }
   let assignees = item.assignees
@@ -62,10 +70,7 @@ export function applyTaskChange<T extends TaskFacts>(item: T, change: TaskChange
 }
 /** Coalesces a later change over an earlier one: the last set or membership edit per field/member wins. */
 export function composeTaskChanges(earlier: TaskChange | undefined, later: TaskChange): TaskChange {
-  const mergedLabelColors =
-    earlier?.labelColors || later.labelColors
-      ? { ...earlier?.labelColors, ...later.labelColors }
-      : undefined
+  const mergedLabelColors = mergeGitHubLabelColors(earlier?.labelColors, later.labelColors)
   return {
     title: later.title ?? earlier?.title,
     state: later.state ?? earlier?.state,

@@ -4,6 +4,7 @@ import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
 import type { GitHubProjectMutationResult } from '../../../../../shared/github/projects/project-result-types'
 import type { ProjectRowContentPatch } from './project-row-content'
+import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '../../../runtime/repository-github/github-slug-owner-api'
 import { runtimeTargetForProjectRowOwner } from './github-project-row-owner'
@@ -288,7 +289,11 @@ export function patchGitHubProjectRowContent(
   if (patch.labels !== undefined) {
     const existingByName = new Map(previousRow.content.labels.map((l) => [l.name, l]))
     nextContent.labels = patch.labels.map(
-      (name) => existingByName.get(name) ?? { name, color: patch.labelColors?.[name] ?? '808080' }
+      (name) =>
+        existingByName.get(name) ?? {
+          name,
+          color: getGitHubLabelColor(patch.labelColors, name) ?? '808080'
+        }
     )
   }
   if (patch.assignees !== undefined) {

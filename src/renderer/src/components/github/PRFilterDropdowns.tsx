@@ -11,7 +11,7 @@ import {
   useRepoLabelsBySlug,
   useRepoAssigneesBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import type { PickerOption } from '@/components/github/PRFilterPickers'
+import { buildLabelPickerOptions, type PickerOption } from '@/components/github/PRFilterPickers'
 import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
 import {
   filterDraftLabel,
@@ -185,9 +185,7 @@ export default function PRFilterDropdowns({
   }, [authorLoginsAtOpen, authorLogins, parsed.authors])
   const labelOpts = useMemo<PickerOption[]>(
     () =>
-      hasPrimarySlug
-        ? labelsState.data.map((n) => ({ key: n, primary: n, color: labelsState.labelColors[n] }))
-        : [],
+      hasPrimarySlug ? buildLabelPickerOptions(labelsState.data, labelsState.labelColors) : [],
     [hasPrimarySlug, labelsState.data, labelsState.labelColors]
   )
 

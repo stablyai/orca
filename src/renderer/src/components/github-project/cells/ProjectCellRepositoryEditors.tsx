@@ -10,6 +10,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
+import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import { EmptyProjectCell, ProjectLabelChip, ProjectUserChip } from './ProjectCellValueEditors'
 
 type RepositoryEditorProps = {
@@ -172,7 +173,7 @@ export function ProjectLabelsCell({
                     <Check
                       className={cn('size-3 shrink-0', selected ? 'opacity-100' : 'opacity-0')}
                     />
-                    <GitHubLabelColorDot color={metadata.labelColors[name]} />
+                    <GitHubLabelColorDot color={getGitHubLabelColor(metadata.labelColors, name)} />
                     <span className="min-w-0 truncate">{name}</span>
                   </button>
                 )

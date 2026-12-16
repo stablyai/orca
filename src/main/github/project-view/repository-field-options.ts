@@ -2,7 +2,8 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
-import { parseLabelColorNdjson } from '../issues/issue-field-options'
+import { buildRepositoryLabelsApiArgs, parseLabelColorNdjson } from '../issues/issue-field-options'
+import { splitGitHubLabelEntries } from '../../../shared/github/work-items/label-colors'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runGraphql } from './project-graphql'
 import { validateSlugArgs } from './project-argument-validation'
@@ -38,26 +39,13 @@ export async function listLabelsBySlug(
   noteRepositoryRateLimitSpend(args, 'core')
   try {
     const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        '--paginate',
-        `repos/${args.owner}/${args.repo}/labels?per_page=100`,
-        '--jq',
-        '.[] | {name, color}'
-      ],
+      buildRepositoryLabelsApiArgs(args.owner, args.repo, true),
       { encoding: 'utf-8', ...projectGhExecOptions(args.host) }
     )
-    const entries = parseLabelColorNdjson(stdout)
-    const labels: string[] = []
-    let labelColors: Record<string, string> | undefined
-    for (const entry of entries) {
-      labels.push(entry.name)
-      if (entry.color) {
-        labelColors ??= {}
-        labelColors[entry.name] = entry.color
-      }
-    }
-    return labelColors ? { ok: true, labels, labelColors } : { ok: true, labels }
+    const { labels, labelColors } = splitGitHubLabelEntries(parseLabelColorNdjson(stdout))
+    return Object.keys(labelColors).length > 0
+      ? { ok: true, labels, labelColors }
+      : { ok: true, labels }
   } catch (error) {
     const { stderr, stdout } = extractExecError(error)
     return { ok: false, error: classifyProjectError(stderr, stdout, args.host) }

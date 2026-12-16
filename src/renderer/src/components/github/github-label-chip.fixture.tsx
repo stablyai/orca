@@ -2,10 +2,19 @@ import { defineFixture } from '@/component-fixtures/component-fixture'
 import { GHEditSectionLabelsColumn } from '@/components/github-item-dialog/edit-item-fields/gh-edit-section-labels'
 import { GitHubLabelChip } from './github-label-chip'
 
-const SAMPLE_LABELS = ['bug', 'priority:high', 'enhancement', 'help wanted', 'wontfix', 'uncolored']
+const SAMPLE_LABELS = [
+  'bug',
+  'priority:high',
+  'needs-triage',
+  'enhancement',
+  'help wanted',
+  'wontfix',
+  'uncolored'
+]
 const SAMPLE_COLORS: Record<string, string> = {
   bug: 'd73a4a',
   'priority:high': 'db6d28',
+  'needs-triage': 'ffff00',
   enhancement: 'a2eeef',
   'help wanted': '008672',
   wontfix: 'ffffff'

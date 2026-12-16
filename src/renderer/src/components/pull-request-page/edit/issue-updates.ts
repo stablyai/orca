@@ -1,6 +1,10 @@
 import { toast } from 'sonner'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import {
+  mergeGitHubLabelColors,
+  setGitHubLabelColor
+} from '../../../../../shared/github/work-items/label-colors'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 
@@ -99,19 +103,23 @@ export function toggleIssueLabel(args: {
   const newLabels = isAdding
     ? [...prevLabels, args.label]
     : prevLabels.filter((l) => l !== args.label)
-  const addedLabelColor =
-    isAdding && args.labelColor ? { [args.label]: args.labelColor } : undefined
+  let addedLabelColor: Record<string, string> | undefined
+  if (isAdding && args.labelColor) {
+    addedLabelColor = {}
+    setGitHubLabelColor(addedLabelColor, args.label, args.labelColor)
+  }
 
   const applyLabels = (labels: string[], includeAddedColor: boolean): void => {
     const labelColorsPatch = includeAddedColor ? addedLabelColor : undefined
+    const mergedLabelColors = labelColorsPatch
+      ? mergeGitHubLabelColors(args.item.labelColors, labelColorsPatch)
+      : undefined
     args.onLabelsChange(labels)
     args.patchWorkItem(
       args.item.id,
       {
         labels,
-        ...(labelColorsPatch
-          ? { labelColors: { ...args.item.labelColors, ...labelColorsPatch } }
-          : {})
+        ...(mergedLabelColors ? { labelColors: mergedLabelColors } : {})
       },
       args.item.repoId,
       {

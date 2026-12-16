@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/class-names'
 import { useRepoLabelsBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { useTranslate } from '@/i18n/use-translate'
+import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 
 export function LabelsEditor({
   owner,
@@ -64,7 +65,7 @@ export function LabelsEditor({
                   }}
                 >
                   <Check className={cn('size-3 shrink-0', isOn ? 'opacity-100' : 'opacity-0')} />
-                  <GitHubLabelColorDot color={metadata.labelColors[name]} />
+                  <GitHubLabelColorDot color={getGitHubLabelColor(metadata.labelColors, name)} />
                   <span className="min-w-0 truncate">{name}</span>
                 </button>
               )

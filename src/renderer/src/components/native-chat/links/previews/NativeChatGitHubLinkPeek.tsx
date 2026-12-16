@@ -20,6 +20,7 @@ import {
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink
 } from '../../../../../../shared/github/repositories/links'
+import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
@@ -294,7 +295,7 @@ function GitHubPeekContent({
                 <GitHubLabelChip
                   key={label}
                   name={label}
-                  color={state.value.labelColors?.[label]}
+                  color={getGitHubLabelColor(state.value.labelColors, label)}
                   title={label}
                   className="max-w-full truncate"
                 />

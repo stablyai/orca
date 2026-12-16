@@ -9,7 +9,8 @@ import type { GitHubAssignableUser } from '../../../../../shared/github/pull-req
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import {
-  normalizeGitHubLabelList,
+  splitGitHubLabelEntries,
+  toGitHubLabelEntries,
   type GitHubLabelEntry,
   type GitHubLabelListItem
 } from '../../../../../shared/github/work-items/label-colors'
@@ -24,6 +25,10 @@ type GitHubMetadataOptions = {
 
 export type RepoLabelsMetadataState = MetadataListState<string> & {
   labelColors: Record<string, string>
+}
+
+export type RepoLabelsMetadataView = MetadataListState<string> & {
+  labelColors?: Readonly<Record<string, string>>
 }
 
 const EMPTY_LABELS: GitHubLabelEntry[] = []
@@ -80,23 +85,11 @@ export function useRepoLabels(
             includeColors: true
           })
       })
-      const { labels, labelColors } = normalizeGitHubLabelList(items)
-      return labels.map((name) =>
-        labelColors[name] ? { name, color: labelColors[name] } : { name }
-      )
+      return toGitHubLabelEntries(items)
     }
   })
   const resolved = result.resolvedKey === cacheKey ? result.data : EMPTY_LABELS
-  const data = useMemo(() => resolved.map((entry) => entry.name), [resolved])
-  const labelColors = useMemo(() => {
-    const colors: Record<string, string> = {}
-    for (const entry of resolved) {
-      if (entry.color) {
-        colors[entry.name] = entry.color
-      }
-    }
-    return colors
-  }, [resolved])
+  const { labels: data, labelColors } = useMemo(() => splitGitHubLabelEntries(resolved), [resolved])
   return {
     data,
     labelColors,

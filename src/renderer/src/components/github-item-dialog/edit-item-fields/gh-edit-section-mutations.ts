@@ -9,6 +9,7 @@ import { beginEdit, isTrackedEdit } from './gh-edit-task-record'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { setGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 import { parseGitHubItemRepository } from '../../../../../shared/github/work-items/work-item-target'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -144,7 +145,11 @@ export function runGHEditLabelToggle({
   let settle: (success: boolean) => GitHubWorkItem = () => item
   const prevLabels = localLabels
   const newLabels = isAdding ? [...prevLabels, label] : prevLabels.filter((l) => l !== label)
-  const labelColorsPatch = isAdding && labelColor ? { [label]: labelColor } : undefined
+  let labelColorsPatch: Record<string, string> | undefined
+  if (isAdding && labelColor) {
+    labelColorsPatch = {}
+    setGitHubLabelColor(labelColorsPatch, label, labelColor)
+  }
 
   void run('labels', {
     mutate: () =>
