@@ -222,7 +222,7 @@ export async function resolvePluginSettings(
   }
   const rows = await Promise.all(
     fields.map((field) =>
-      !onlyKey || onlyKey.split('/')[0] === field.key ? expand(field) : [field]
+      !onlyKey || onlyKey.split('/')[0] === field.key ? expand(field) : Promise.resolve([field])
     )
   )
   return currentWorker(service, pluginKey) === plugin ? { fields: rows.flat(), actions } : fallback
