@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
+import { keepAbsentPaneBindingForSwap } from './absent-pane-owner'
 import { FakeWindow, fakeInvokeEvent } from '../delivery/pty-window-holder-test-harness'
 import { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { mayAttachPty } from '../ipc/attach-pane'
@@ -67,10 +71,10 @@ it('refuses a replacement whose sender lost ownership while waiting for the pane
   expect(live.has('owned')).toBe(true)
 })
 
-it('uses the verified saved pane’s tab owner only until a holder is bound', () => {
+it('returns a proven absent PTY to its saved tab owner while the durable swap is pending', () => {
   const main = new FakeWindow()
   const second = new FakeWindow()
-  let bound = false
+  const ownership = new WindowOwnershipService()
   const holders = new PtyWindowHolderRegistry(main.asDelivery())
   holders.registerWindow(second.asDelivery())
   setPtyHostBindings({
@@ -86,8 +90,10 @@ it('uses the verified saved pane’s tab owner only until a holder is bound', ()
       })
     },
     runtime: {
+      onPtyExit: () => {},
       windowOwnership: {
-        hasPtyBinding: () => bound,
+        hasPtyBinding: ownership.hasPtyBinding,
+        unbindPty: ownership.unbindPty,
         groups: { ownerOfTab: (_ws: string, id: string) => (id === pane.tabId ? 'second' : 'main') }
       }
     }
@@ -98,9 +104,17 @@ it('uses the verified saved pane’s tab owner only until a holder is bound', ()
     expect(allowed(second, 'saved')).toBe(true)
     expect(allowed(main, 'saved')).toBe(false)
     expect(allowed(second, 'unrelated')).toBe(false)
-    bound = true
+    ownership.bindPty('saved', workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, pane.worktreeId))
     expect(allowed(second, 'saved')).toBe(false)
     expect(allowed(main, 'saved')).toBe(true)
+
+    const swap = keepAbsentPaneBindingForSwap(
+      { runtime: deps.runtime, store: deps.store, worktreeId: pane.worktreeId },
+      { ...pane, ptyId: 'saved' }
+    )
+    expect(swap?.ptyId).toBe('saved')
+    expect(allowed(second, 'saved')).toBe(true)
+    expect(allowed(main, 'saved')).toBe(false)
   } finally {
     holders.dispose()
     setPtyHostBindings({})

@@ -9,7 +9,6 @@ import type {
   PtySpawnExecutionFacts,
   SpawnAdapter
 } from './spawn-operation-state'
-import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
 
 export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
   adapter: SpawnAdapter<State>
@@ -45,27 +44,26 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
   const target = spawnWorktreeTarget(args.worktreeId, args.connectionId)
   const ownership = runtime?.windowOwnership
   const workspace = target && workspaceIdentityOf(target.hostId, target.id)
-  if (workspace && sessionId) {
-    // Early provider output must reach the workspace's owner before registration.
-    ownership?.bindPty(sessionId, workspace)
-  }
+  const minted = ctx.ownsNewIncarnation && !args.sessionId && !args.agentSessionCreateOperationId
   try {
+    if (workspace && sessionId) {
+      // Early provider output must reach the workspace's owner before registration.
+      ownership?.bindPty(sessionId, workspace)
+    }
     const chooseFresh = await prepareSavedPtyResume(ctx, facts)
     await executePtySpawn(ctx, facts, chooseFresh)
     return facts
-  } catch (error) {
-    // The next provider mints a different ID. Caller and idempotent operation IDs survive retries.
+  } finally {
+    // A canceled start or a joined owner discards the provisional ID. Keep any actual provider result.
     if (
-      error instanceof LocalPtyProviderChangedError &&
+      minted &&
       workspace &&
       sessionId &&
-      ctx.ownsNewIncarnation &&
-      !args.sessionId &&
-      !args.agentSessionCreateOperationId &&
+      ctx.result.id !== sessionId &&
+      ctx.rejectedRegistrationCandidate?.id !== sessionId &&
       ownership?.workspaceOfPty(sessionId) === workspace
     ) {
       ownership.unbindPty(sessionId)
     }
-    throw error
   }
 }

@@ -1,6 +1,11 @@
 // A start takes the spawn lease of the list its workspace names, on the Home it runs in: a teammate's
 // own start is never refused by, nor wakes, the owner's sleep of the Home (worktree-terminal-sleep-key.ts).
 import { expect, it } from 'vitest'
+import {
+  clearHostQuitPending,
+  markHostQuitPending
+} from '../../../startup/quit/host-shutdown-state'
+import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { runPtySpawn } from './spawn-operation'
@@ -105,15 +110,43 @@ it('cannot steal a plain restore binding after the worktree lease yields', async
   expect(windowOwnership.hasPtyBinding('saved')).toBe(false)
 })
 
-it('drops the first provider’s minted binding even if retry preparation fails', async () => {
+function freshSpawnState() {
   const windowOwnership = new WindowOwnershipService()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stale provider fails dispatch before the provider is called.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these starts stop before reaching the provider.
   const deps = {
     runtime: { windowOwnership },
     getLocalPtyStartupPromise: () => undefined,
     resolvePtySpawnStartupCwd: () => '/'
   } as unknown as PtyRuntimeControllerDeps
   const state = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, worktreeId: 'folder:f-1' })
+  return { state, windowOwnership }
+}
+
+it('leaves no minted binding after a pending quit cancels dispatch and is vetoed', async () => {
+  const { state, windowOwnership } = freshSpawnState()
+  try {
+    await expect(
+      runPtySpawn({
+        state,
+        prepare: async () => {
+          state.ownsNewIncarnation = true
+          state.effectiveSessionAppId = 'canceled'
+          markHostQuitPending()
+        },
+        facts: () => ({ sessionId: 'canceled', paneKey: null }),
+        commit: async () => {
+          throw new Error('unreachable')
+        }
+      })
+    ).rejects.toBeInstanceOf(LocalPtyHostShuttingDownError)
+  } finally {
+    clearHostQuitPending()
+  }
+  expect(windowOwnership.hasPtyBinding('canceled')).toBe(false)
+})
+
+it('drops the first provider’s minted binding even if retry preparation fails', async () => {
+  const { state, windowOwnership } = freshSpawnState()
   const retry = new Error('retry refused')
   await expect(
     runPtySpawn({

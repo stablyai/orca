@@ -194,6 +194,39 @@ describe('HermesHookService', () => {
     }
   )
 
+  it.skipIf(process.platform === 'win32').each(['profiles', 'plugins'])(
+    'retains a shared plugin until a broken %s link can be resolved on retry',
+    async (broken) => {
+      const root = makeTempHome()
+      const plugin = managedHome(root)
+      const profiles = join(root, 'homes')
+      const profile = join(profiles, 'work')
+      mkdirSync(profile, { recursive: true })
+      const config = join(profile, 'config.yaml')
+      writeFileSync(config, 'plugins: { enabled: [orca-status, other] }\n')
+      const links = {
+        profiles: [join(root, 'profiles'), profiles],
+        plugins: [join(profile, 'plugins'), join(root, 'plugins')]
+      }
+      for (const [name, [link, destination]] of Object.entries(links)) {
+        symlinkSync(name === broken ? join(root, 'missing') : destination, link)
+      }
+
+      const service = new HermesHookService()
+      expect((await service.remove()).state).toBe('error')
+      expect(existsSync(plugin)).toBe(true)
+      const [link, destination] = broken === 'profiles' ? links.profiles : links.plugins
+      unlinkSync(link)
+      symlinkSync(destination, link)
+      expect(getAgentHookConfigPaths(await service.getRemovalStatus({}))).toContain(
+        realpathSync(config)
+      )
+      expect((await service.remove()).state).toBe('not_installed')
+      expect(parse(readFileSync(config, 'utf8'))).toEqual({ plugins: { enabled: ['other'] } })
+      expect(existsSync(plugin)).toBe(false)
+    }
+  )
+
   it('keeps readable homes in the inventory when a sibling marker cannot be read', async () => {
     const root = makeTempHome()
     const plugin = managedHome(root)

@@ -1,5 +1,5 @@
 import { lstat, readdir, readFile, realpath, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { writeHooksJsonAsync } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import type { ManagedAgentHookRemovalOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
@@ -23,6 +23,22 @@ type Approval = ManagedAgentHookRemovalOptions['assertApprovedPaths']
 function missingOnly(error: unknown): null {
   if (isNoEntryError(error)) {
     return null
+  }
+  throw error
+}
+
+// ENOENT can mean a dangling link or a failed child lookup during readdir.
+async function missingDirectory(error: unknown, ...paths: string[]): Promise<null> {
+  if (isNoEntryError(error)) {
+    for (const path of paths) {
+      const entry = await lstat(path).catch(missingOnly)
+      if (!entry) {
+        return null
+      }
+      if (entry.isSymbolicLink()) {
+        await realpath(path)
+      }
+    }
   }
   throw error
 }
@@ -64,19 +80,22 @@ function describeError(path: string, error: unknown): string {
 
 async function inventory(roots: readonly string[]) {
   const errors: string[] = []
+  let discoveryComplete = true
   const homes = new Set(roots)
   for (const root of roots) {
     const profiles = join(root, 'profiles')
     try {
-      for (const entry of await readdir(profiles, { withFileTypes: true })) {
+      const entries = await readdir(profiles, { withFileTypes: true }).catch((error) =>
+        missingDirectory(error, root, profiles)
+      )
+      for (const entry of entries ?? []) {
         if (entry.isDirectory() || entry.isSymbolicLink()) {
           homes.add(join(profiles, entry.name))
         }
       }
     } catch (error) {
-      if (!isNoEntryError(error)) {
-        errors.push(describeError(profiles, error))
-      }
+      discoveryComplete = false
+      errors.push(describeError(profiles, error))
     }
   }
   const targets: Target[] = []
@@ -84,7 +103,10 @@ async function inventory(roots: readonly string[]) {
   for (const home of homes) {
     let pluginDir: string | null = null
     try {
-      pluginDir = await realpath(getPluginDir(home)).catch(missingOnly)
+      const plugin = getPluginDir(home)
+      pluginDir = await realpath(plugin).catch((error) =>
+        missingDirectory(error, home, dirname(plugin), plugin)
+      )
       if (!pluginDir) {
         continue
       }
@@ -95,6 +117,8 @@ async function inventory(roots: readonly string[]) {
     } catch (error) {
       if (pluginDir) {
         blocked.add(pluginDir)
+      } else {
+        discoveryComplete = false
       }
       errors.push(describeError(home, error))
     }
@@ -102,7 +126,7 @@ async function inventory(roots: readonly string[]) {
   const paths = [
     ...new Set(targets.flatMap(({ configPath, pluginDir }) => [configPath, pluginDir]))
   ]
-  return { targets, paths, errors, blocked }
+  return { targets, paths, errors, blocked, discoveryComplete }
 }
 
 function status(paths: string[], errors: string[], present: boolean): AgentHookInstallStatus {
@@ -157,7 +181,7 @@ export async function removeHermesHooks(
   roots: readonly string[],
   approve: Approval
 ): Promise<AgentHookInstallStatus> {
-  const { targets, paths, errors, blocked } = await inventory(roots)
+  const { targets, paths, errors, blocked, discoveryComplete } = await inventory(roots)
   approve?.('hermes', paths)
   // Profiles can share a plugins directory while keeping independent config files.
   for (const [pluginDir, group] of Map.groupBy(targets, (target) => target.pluginDir)) {
@@ -169,7 +193,8 @@ export async function removeHermesHooks(
         errors.push(describeError(target.configPath, error))
       }
     }
-    if (blocked.has(pluginDir)) {
+    // An unresolved profile could share any directory. Keep its markers for the next inventory.
+    if (!discoveryComplete || blocked.has(pluginDir)) {
       continue
     }
     try {
