@@ -156,7 +156,7 @@ export async function sendQueuedStructuredAgentMessage(
         interruptTurnId = await queuedPick.turnToInterrupt(ctx.journal, row, picksOtherAgent, work)
         const queued = queuedReceipt(held.card ?? row)
         return held.paused
-          ? invalid('The queue is paused. Resume it to run this after the current turn.')
+          ? invalid('The queue is paused. Resume it after this turn to run this message.')
           : { ok: true, value: { clientMessageId: operationId, queued } }
       }
       const submissionId = operationId

@@ -3,10 +3,10 @@ import {
   type QueuedMessageCard
 } from './structured-agent-session-queued-cards'
 
-export type QueuedMessageSendNowAction = 'steer' | 'interrupt' | 'send' | 'next'
+export type QueuedMessageSendNowAction = 'steer' | 'interrupt' | 'send' | 'resume'
 
-/** Steer, interrupt (no mid-turn messages, or a pick for another agent), send, or next (an
- *  automation run, which waits for its own turn after the running one). */
+/** Steer, interrupt (no mid-turn messages, or a pick for another agent), send, or resume (an
+ *  automation run, released to run in its place in the queue after the running turn). */
 export function queuedMessageCardSendNowAction(
   card: Pick<
     QueuedMessageCard,
@@ -21,7 +21,7 @@ export function queuedMessageCardSendNowAction(
   }
   // An automation run never joins or ends the turn; a returned one is resent once the turn ends.
   if (card.automationRun) {
-    return card.hold === 'returned' ? 'send' : 'next'
+    return card.hold === 'returned' ? 'send' : 'resume'
   }
   if (steerInterrupts || card.targetsOtherAgent || card.interruptsTurn) {
     return 'interrupt'

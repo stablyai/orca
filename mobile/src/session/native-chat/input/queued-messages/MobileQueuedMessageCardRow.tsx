@@ -7,6 +7,7 @@ import {
   CircleStop,
   Image as ImageIcon,
   MoreHorizontal,
+  Play,
   Send,
   SquareTerminal
 } from 'lucide-react-native'
@@ -131,7 +132,7 @@ function QueuedMessageCardContents({
   const busy = busyControl !== undefined
   const sendNow = mobileQueuedSendNowAction(card, agentWorking, steerInterrupts)
   const interrupts = sendNow === 'interrupt'
-  const runsNext = sendNow === 'next'
+  const resumes = sendNow === 'resume'
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
     headLight?.subscribe ?? subscribeNever,
@@ -219,8 +220,8 @@ function QueuedMessageCardContents({
               label={
                 interrupts
                   ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                  : runsNext
-                    ? t('session.queuedMessageCardRow.runNext', 'Run next')
+                  : resumes
+                    ? t('session.queuedMessageCardRow.resumeRun', 'Resume')
                     : t('session.queuedMessageCardRow.sendNow', 'Send now')
               }
               iconOnly
@@ -230,10 +231,10 @@ function QueuedMessageCardContents({
                       'session.queuedMessageCardRow.interruptHint',
                       "Stop the agent's current turn and send this message now"
                     )
-                  : runsNext
+                  : resumes
                     ? t(
-                        'session.queuedMessageCardRow.runNextHint',
-                        'Runs right after the current turn.'
+                        'session.queuedMessageCardRow.resumeRunHint',
+                        'Runs in its place in the queue.'
                       )
                     : returned
                       ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
@@ -251,6 +252,12 @@ function QueuedMessageCardContents({
               icon={
                 interrupts ? (
                   <CircleStop
+                    size={QUEUE_ICON_SIZE}
+                    color={lit ? colors.bgBase : colors.textPrimary}
+                    strokeWidth={2}
+                  />
+                ) : resumes ? (
+                  <Play
                     size={QUEUE_ICON_SIZE}
                     color={lit ? colors.bgBase : colors.textPrimary}
                     strokeWidth={2}

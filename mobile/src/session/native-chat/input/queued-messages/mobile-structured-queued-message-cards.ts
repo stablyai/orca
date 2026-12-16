@@ -47,7 +47,7 @@ function queuedMessageCardCaption(
       if (card.pausedReason !== QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
         return t('chat.queuedMessages.pausedState', 'Paused')
       }
-      // A run's button may read Run next, so its caption names no button.
+      // A run's button may read Resume, so its caption names no button.
       if (card.automationRun) {
         return t('chat.queuedMessages.couldNotSend', "Couldn't send")
       }

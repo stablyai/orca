@@ -346,8 +346,8 @@ export function MobileNativeChatQueuedMessages({
                   id: 'sendNow',
                   label: menuInterrupts
                     ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                    : menuAction === 'next'
-                      ? t('session.queuedMessageCardRow.runNext', 'Run next')
+                    : menuAction === 'resume'
+                      ? t('session.queuedMessageCardRow.resumeRun', 'Resume')
                       : t('session.queuedMessageCardRow.sendNow', 'Send now'),
                   ...(menuInterrupts
                     ? {
@@ -357,7 +357,7 @@ export function MobileNativeChatQueuedMessages({
                         )
                       }
                     : {}),
-                  icon: menuInterrupts ? CircleStop : Send,
+                  icon: menuInterrupts ? CircleStop : menuAction === 'resume' ? Play : Send,
                   disabled: busyIds.has(menuCard.messageId) || steerHeld,
                   onPress: () => void run(menuCard.messageId, onSend)
                 }

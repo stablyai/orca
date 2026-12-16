@@ -1,4 +1,4 @@
-import { CircleStop, CornerDownRight, Send } from 'lucide-react'
+import { CircleStop, CornerDownRight, Play, Send } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -19,13 +19,13 @@ export function queuedMessageCardSendNow(
   hint: string
 } {
   const action = queuedMessageCardSendNowAction(card, agentWorking, steerInterrupts)
-  if (action === 'next') {
+  if (action === 'resume') {
     return {
       action,
-      label: t('components.native-chat.queuedMessages.runNext', 'Run next'),
+      label: t('components.native-chat.queuedMessages.resumeRun', 'Resume'),
       hint: t(
-        'components.native-chat.queuedMessages.runNextHint',
-        'Runs right after the current turn.'
+        'components.native-chat.queuedMessages.resumeRunHint',
+        'Runs in its place in the queue.'
       )
     }
   }
@@ -68,6 +68,8 @@ export function QueuedMessageSendNowIcon({
     <CornerDownRight className={className} />
   ) : action === 'interrupt' ? (
     <CircleStop className={className} />
+  ) : action === 'resume' ? (
+    <Play className={className} />
   ) : (
     <Send className={className} />
   )

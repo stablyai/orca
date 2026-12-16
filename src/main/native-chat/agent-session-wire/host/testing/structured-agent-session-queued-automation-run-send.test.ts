@@ -94,7 +94,7 @@ const MAIL: AgentMessageSource = {
 
 // Same agent, and a run picked for another agent: both check the pause on the released card.
 it.each([undefined, { agent: 'claude' }])(
-  "refuses Run next while a queue pause would keep a held run from going after another agent's turn (pick %o)",
+  "refuses Resume while a queue pause would keep a held run from going after another agent's turn (pick %o)",
   async (targetSelection) => {
     const current = await createQueuedMessageTestRig({
       hostDeps: { isProviderSwitchReleased: () => true }
@@ -143,7 +143,7 @@ it.each([undefined, { agent: 'claude' }])(
 
     expect(await current.sendNow(run)).toMatchObject({
       ok: false,
-      refusal: { message: 'The queue is paused. Resume it to run this after the current turn.' }
+      refusal: { message: 'The queue is paused. Resume it after this turn to run this message.' }
     })
     expect(await current.handoff(run)).toBeUndefined()
     // Released, it now waits on the pause itself, so the queue's Resume covers it.
@@ -151,7 +151,7 @@ it.each([undefined, { agent: 'claude' }])(
   }
 )
 
-it('refuses Run next for a held run a restart pause skipped while it was held', async () => {
+it('refuses Resume for a held run a restart pause skipped while it was held', async () => {
   const current = await createQueuedMessageTestRig({ restartable: true })
   rig = current
   const working = await current.workingSend()
@@ -186,7 +186,7 @@ it('refuses Run next for a held run a restart pause skipped while it was held', 
 
   expect(await current.sendNow(run)).toMatchObject({
     ok: false,
-    refusal: { message: 'The queue is paused. Resume it to run this after the current turn.' }
+    refusal: { message: 'The queue is paused. Resume it after this turn to run this message.' }
   })
   expect(await current.handoff(run)).toBeUndefined()
 })
