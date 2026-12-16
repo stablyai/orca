@@ -25,6 +25,8 @@ export const claudeAccountsApi = {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
   }) => ipcRenderer.invoke('claudeAccounts:select', args),
+  nextBelowLimit: (args: { eligibleAccountIds: string[] }) =>
+    ipcRenderer.invoke('claudeAccounts:nextBelowLimit', args),
   moveUnheldRunningSessions: (args: {
     change: ClaudeHostSelectionChange
     heldPtyIds: string[]

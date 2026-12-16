@@ -102,6 +102,8 @@ it('replaces an older synchronous observation with a newer async login', async (
   writeFileSync(state, JSON.stringify({ oauthAccount: { emailAddress: 'a@example.test' } }))
   expect(readClaudeFolderLogin(state)?.email).toBe('a@example.test')
   writeFileSync(state, JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } }))
+  // Why: same-size writes in one timestamp tick share a signature on coarse filesystem clocks.
+  utimesSync(state, new Date(2), new Date(2))
   expect((await readClaudeFolderLoginAsync(state))?.email).toBe('b@example.test')
   expect(readClaudeFolderLogin(state, 5_000)?.email).toBe('b@example.test')
 })

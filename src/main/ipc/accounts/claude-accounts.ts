@@ -47,6 +47,9 @@ export function registerClaudeAccountIpcHandlers(
         ? claudeAccounts.selectAccountForTarget(args.accountId, args)
         : claudeAccounts.selectAccount(args.accountId)
   )
+  ipc.handle('claudeAccounts:nextBelowLimit', (_event, args: { eligibleAccountIds: string[] }) =>
+    claudeAccounts.nextAccountBelowLimit(args.eligibleAccountIds)
+  )
   ipc.handle(
     'claudeAccounts:moveUnheldRunningSessions',
     (_event, args: { change: ClaudeHostSelectionChange; heldPtyIds: string[] }) =>
