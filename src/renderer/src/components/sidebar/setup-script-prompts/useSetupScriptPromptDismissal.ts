@@ -3,10 +3,7 @@ import { track } from '@/diagnostics/telemetry/telemetry'
 import { isSetupScriptPromptDismissed } from '@/runtime/repo-hooks/setup-script-prompt'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getEphemeralVmCheckoutIdentity } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { buildSetupScriptPromptActionTelemetry } from '../../../../../shared/workspace-setup/setup-script-telemetry'
@@ -26,11 +23,9 @@ export function useSetupScriptPromptDismissal(input: {
     'ephemeralVmRuntimesByWorkspaceId',
     activeRepo && activeWorktree?.repoId === activeRepo.id ? activeWorktree.id : null
   )
-  const host = activeRepo && vm ? parseExecutionHostId(getRepoExecutionHostId(activeRepo)) : null
   const recipeSourceRepoId =
-    (host?.kind === 'runtime' && host.environmentId === vm?.runtimeEnvironmentId) ||
-    (host?.kind === 'ssh' && !vm?.runtimeEnvironmentId && host.targetId === vm?.sshTargetId)
-      ? vm?.sourceRepoId
+    vm && activeRepoHostIdentity && getEphemeralVmCheckoutIdentity(vm) === activeRepoHostIdentity
+      ? vm.sourceRepoId
       : undefined
   const dismissed = activeRepoHostIdentity
     ? isSetupScriptPromptDismissed(

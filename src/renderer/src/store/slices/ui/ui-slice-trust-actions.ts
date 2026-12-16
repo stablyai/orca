@@ -1,3 +1,4 @@
+import { isRepoOnCatalogHost } from '../../../../../shared/execution-host/execution-host'
 import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import {
@@ -43,17 +44,18 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
     setupScriptPromptDismissedRepoIds: [],
     dismissSetupScriptPrompt: (repoHostIdentity, recipeSourceRepoId) =>
       set((s) => {
-        const dismissalKey = getSetupScriptPromptDismissalKey(repoHostIdentity)
-        if (!repoHostIdentity || s.setupScriptPromptDismissedRepoIds.includes(dismissalKey)) {
+        const keys = [getSetupScriptPromptDismissalKey(repoHostIdentity)]
+        if (
+          recipeSourceRepoId &&
+          s.repos.some((repo) => repo.id === recipeSourceRepoId && isRepoOnCatalogHost(repo))
+        ) {
+          keys.push(getRecipeSetupScriptPromptDismissalKey(recipeSourceRepoId))
+        }
+        const missing = keys.filter((key) => !s.setupScriptPromptDismissedRepoIds.includes(key))
+        if (!repoHostIdentity || !missing.length) {
           return s
         }
-        const next = [...s.setupScriptPromptDismissedRepoIds, dismissalKey]
-        if (recipeSourceRepoId) {
-          const recipeKey = getRecipeSetupScriptPromptDismissalKey(recipeSourceRepoId)
-          if (!next.includes(recipeKey)) {
-            next.push(recipeKey)
-          }
-        }
+        const next = [...s.setupScriptPromptDismissedRepoIds, ...missing]
         window.api.ui.set({ setupScriptPromptDismissedRepoIds: next }).catch(console.error)
         return { setupScriptPromptDismissedRepoIds: next }
       }),

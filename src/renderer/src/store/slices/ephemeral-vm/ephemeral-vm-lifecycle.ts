@@ -1,5 +1,15 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
+import { splitWorktreeId } from '../../../../../shared/worktree/id'
+import {
+  getRecipeSetupScriptPromptDismissalKey,
+  getSetupScriptPromptDismissalKey
+} from '../../../runtime/repo-hooks/setup-script-prompt'
 import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   getEphemeralVmHostState,
@@ -86,6 +96,19 @@ export function projectEphemeralVmWorkspaceRuntimes(
   return byWorkspaceId
 }
 
+export function getEphemeralVmCheckoutIdentity(vm: EphemeralVmWorkspaceRuntime): string | null {
+  const repoId = splitWorktreeId(vm.workspaceId)?.repoId
+  if (!repoId) {
+    return null
+  }
+  if (vm.runtimeEnvironmentId) {
+    return getRepoHostIdentityForParts(repoId, toRuntimeExecutionHostId(vm.runtimeEnvironmentId))
+  }
+  return vm.sshTargetId
+    ? getRepoHostIdentityForParts(repoId, toSshExecutionHostId(vm.sshTargetId))
+    : null
+}
+
 function sameRuntimes(
   a: Record<string, EphemeralVmWorkspaceRuntime>,
   b: Record<string, EphemeralVmWorkspaceRuntime>
@@ -120,7 +143,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   [],
   [],
   EphemeralVmLifecycleSlice
-> = (set) => ({
+> = (set, get) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
@@ -136,11 +159,29 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
-      set((state) =>
-        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
-          ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
-      )
+      if (sameRuntimes(get().ephemeralVmRuntimesByWorkspaceId, next)) {
+        return
+      }
+      set({ ephemeralVmRuntimesByWorkspaceId: next })
+
+      // A checkout can be dismissed before the VM has attached to its workspace.
+      const { setupScriptPromptDismissedRepoIds, dismissSetupScriptPrompt } = get()
+      if (!setupScriptPromptDismissedRepoIds.length) {
+        return
+      }
+      const dismissed = new Set(setupScriptPromptDismissedRepoIds)
+      for (const vm of Object.values(next)) {
+        if (
+          !vm.sourceRepoId ||
+          dismissed.has(getRecipeSetupScriptPromptDismissalKey(vm.sourceRepoId))
+        ) {
+          continue
+        }
+        const checkout = getEphemeralVmCheckoutIdentity(vm)
+        if (checkout && dismissed.has(getSetupScriptPromptDismissalKey(checkout))) {
+          dismissSetupScriptPrompt(checkout, vm.sourceRepoId)
+        }
+      }
     })()
     latestRefresh = refresh
     return refresh
