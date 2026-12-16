@@ -206,7 +206,7 @@ export function SidebarBotsSectionContent({
 
   const listShown = !collapsed && entries.length > 0
   const onlyBot = windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
-  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
+  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, homeWorkers, endForReveal)
   const revealId = pendingRenameKey ?? focusRequest?.entryId ?? reveal.request?.target.entryKey
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
@@ -221,10 +221,10 @@ export function SidebarBotsSectionContent({
     },
     [endForReveal]
   )
-  if (
-    pendingRenameKey !== null &&
-    (collapsed || !entries.some((entry) => entry.id === pendingRenameKey))
-  ) {
+  const rowFocus = focusRequest || keyboardPreview || reveal.request?.beginRename
+  const cancelRename =
+    collapsed || searchOpen || newMenuOpen || creation || editingGroup || rowFocus
+  if (pendingRenameKey && (cancelRename || !entries.some((e) => e.id === pendingRenameKey))) {
     setPendingRenameKey(null)
   }
   useLayoutEffect(() => {

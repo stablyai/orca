@@ -25,6 +25,7 @@ import {
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
+import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
 export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
@@ -49,6 +50,7 @@ export function useBotsSidebarReveal(
   listRef: React.RefObject<HTMLDivElement | null>,
   listShown: boolean,
   entries: readonly BotsRevealEntry[],
+  homeWorkers: readonly BotHomeWorkersEntry[],
   /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
   beforeReveal: () => void
 ): BotsRevealContextValue {
@@ -264,7 +266,7 @@ export function useBotsSidebarReveal(
     }
     const frame = window.requestAnimationFrame(() => handPendingRevealToBots(pending))
     return () => window.cancelAnimationFrame(frame)
-  }, [pending, entries])
+  }, [pending, entries, homeWorkers])
 
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {
