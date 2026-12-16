@@ -135,7 +135,14 @@ describe('orcad instance lock from an ended WSL distro instance', () => {
 })
 
 describe('readLinuxPidNamespaceView', () => {
-  type Fake = { ns: string; comm?: string; argv0?: string; nspid?: string; unreadable?: boolean }
+  type Fake = {
+    ns: string
+    comm?: string
+    argv0?: string
+    nspid?: string
+    unreadable?: boolean
+    statusUnreadable?: boolean
+  }
   const init: Fake = { ns: '[222]', comm: 'SessionLeader', argv0: '/init', nspid: '9' }
   const uid = process.getuid?.() ?? 0
 
@@ -152,6 +159,9 @@ describe('readLinuxPidNamespaceView', () => {
       if (fake.unreadable) {
         chmodSync(join(proc, pid, 'ns'), 0o000)
       }
+      if (fake.statusUnreadable) {
+        chmodSync(join(proc, pid, 'status'), 0o000)
+      }
     }
     try {
       return readLinuxPidNamespaceView('[222]', '[111]', proc, viewUid)
@@ -160,6 +170,9 @@ describe('readLinuxPidNamespaceView', () => {
         if (fake.unreadable) {
           chmodSync(join(proc, pid, 'ns'), 0o700)
         }
+        if (fake.statusUnreadable) {
+          chmodSync(join(proc, pid, 'status'), 0o600)
+        }
       }
     }
   }
@@ -167,6 +180,19 @@ describe('readLinuxPidNamespaceView', () => {
   it('is ended from the top-level namespace when no process of ours is in the lock namespace', () => {
     expect(view({ '9': init, '50': { ns: '[222]' } })).toBe('ended')
     expect(view({ '9': { ...init, comm: 'Relay(51)' }, '50': { ns: '[222]' } })).toBe('ended')
+  })
+
+  // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours but non-dumpable.
+  it('places non-dumpable processes of ours by their single NSpid entry (systemd distro)', () => {
+    expect(
+      view({
+        '305': { ...init, nspid: '305', unreadable: true },
+        '306': { ...init, comm: 'Relay(307)', nspid: '306', unreadable: true },
+        '335': { ns: '[222]', comm: 'systemd', nspid: '335', unreadable: true },
+        '336': { ns: '[222]', comm: '(sd-pam)', nspid: '336', unreadable: true },
+        '735': { ns: '[222]' }
+      })
+    ).toBe('ended')
   })
 
   it('is live when a process here (a child namespace) is in the lock namespace', () => {
@@ -182,8 +208,16 @@ describe('readLinuxPidNamespaceView', () => {
     ],
     ['our own namespace is not shown', { '9': { ...init, ns: '[444]' } }],
     [
-      'one of our namespace links is unreadable',
-      { '9': init, '50': { ns: '[222]' }, '70': { ns: '[333]', unreadable: true } }
+      'an unreadable link belongs to a process in a nested namespace (could be the lock one)',
+      { '9': init, '50': { ns: '[222]' }, '70': { ns: '[111]', unreadable: true, nspid: '70\t3' } }
+    ],
+    [
+      'neither the link nor the status of one of our processes can be read',
+      {
+        '9': init,
+        '50': { ns: '[222]' },
+        '70': { ns: '[333]', unreadable: true, statusUnreadable: true }
+      }
     ]
   ] as const)('is unknown when %s', (_why, processes) => {
     expect(view(processes)).toBe('unknown')

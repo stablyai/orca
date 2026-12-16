@@ -842,7 +842,7 @@
 1 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
 24 src/main/orcad/instance-lock/orcad-instance-lock.ts # one-shot orcad start: lock acquisition is synchronous by design; +4 for the ended-PID-namespace reclaim (WSL distro restarted by wsl --terminate)
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
-5 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start and the stale-lock reclaim tool: WSL checks and the /proc namespace view, only for a same-boot lock from another PID namespace
+8 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start and the stale-lock reclaim tool: WSL checks and the /proc namespace view, only for a same-boot lock from another PID namespace; status reads place non-dumpable processes (systemd --user)
 2 src/main/orcad/instance-lock/orcad-lock-holder-locality.ts
 7 src/main/orcad/instance-lock/orcad-process-start-time.ts
 13 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach

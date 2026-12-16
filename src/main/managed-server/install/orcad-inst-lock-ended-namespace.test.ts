@@ -36,8 +36,10 @@ type FakeProcess = {
   argv0?: string
   /** NSpid values; more than one means nested below the /proc mount's namespace. */
   nspid?: string
-  /** Its namespace link cannot be read. */
+  /** Its namespace link cannot be read (a non-dumpable process). */
   unreadable?: boolean
+  /** Its status cannot be read either. */
+  statusUnreadable?: boolean
 }
 
 type Scenario = {
@@ -85,6 +87,9 @@ function lockDead(scenario: Scenario, shell = '/bin/sh'): number {
     writeFileSync(join(proc, pid, 'status'), `Name:\tx\nNSpid:\t${fake.nspid ?? pid}\n`)
     if (fake.unreadable) {
       chmodSync(join(proc, pid, 'ns'), 0o000)
+    }
+    if (fake.statusUnreadable) {
+      chmodSync(join(proc, pid, 'status'), 0o000)
     }
   }
   const lockPath = join(root, 'orcad.lock')
@@ -168,12 +173,22 @@ describeOnPosix.each(SHELLS)(
         { processes: { '9': { ...WSL_INIT, ns: '[444]' } } }
       ],
       [
-        'when one of our namespace links cannot be read',
+        'when an unreadable link belongs to a process in a nested namespace (could be the lock one)',
         {
           processes: {
             '9': WSL_INIT,
             '57': { ns: '[222]' },
-            '58': { ns: '[333]', unreadable: true }
+            '58': { ns: '[111]', unreadable: true, nspid: '58\t3' }
+          }
+        }
+      ],
+      [
+        'when neither the link nor the status of one of our processes can be read',
+        {
+          processes: {
+            '9': WSL_INIT,
+            '57': { ns: '[222]' },
+            '58': { ns: '[333]', unreadable: true, statusUnreadable: true }
           }
         }
       ],
@@ -185,6 +200,41 @@ describeOnPosix.each(SHELLS)(
     ]
     it.each(unverifiable)('stays unverifiable %s', (_why, change) => {
       expect(lockDead({ ...restartedDistro, ...change }, shell)).toBe(1)
+    })
+
+    // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours but non-dumpable.
+    it('places non-dumpable processes of ours by their single NSpid entry (systemd distro)', () => {
+      const systemdDistro: Scenario = {
+        ...restartedDistro,
+        processes: {
+          '1': { ns: '[222]', comm: 'systemd', argv0: '/sbin/init', nspid: '1', unreadable: true },
+          '2': {
+            ns: '[222]',
+            comm: 'init-systemd(qa',
+            argv0: '/init',
+            nspid: '2',
+            unreadable: true
+          },
+          '305': { ...WSL_INIT, nspid: '305', unreadable: true },
+          '306': { ...WSL_INIT, comm: 'Relay(307)', nspid: '306', unreadable: true },
+          '335': {
+            ns: '[222]',
+            comm: 'systemd',
+            argv0: '/usr/lib/systemd/systemd',
+            nspid: '335',
+            unreadable: true
+          },
+          '336': {
+            ns: '[222]',
+            comm: '(sd-pam)',
+            argv0: '(sd-pam)',
+            nspid: '336',
+            unreadable: true
+          },
+          '735': { ns: '[222]' }
+        }
+      }
+      expect(lockDead(systemdDistro, shell)).toBe(0)
     })
 
     it('skips a process of ours that exits between the scan and the namespace listing', () => {

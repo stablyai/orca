@@ -12,9 +12,12 @@
  * - this process is in the distro instance's top-level PID namespace: a WSL `/init` session process
  *   (SessionLeader or Relay) is visible in /proc and, like this process, sits at the /proc mount's
  *   own namespace level (one NSpid entry);
- * - every process this uid owns in /proc has a readable namespace link, our own namespace is among
- *   them, and none is in the lock's namespace. A namespace started below this one (a container) shows
- *   its processes here, so a live holder in one is still seen.
+ * - every process this uid owns in /proc is placed outside the lock's namespace: by its namespace
+ *   link, or, when that link cannot be read (a non-dumpable process such as `systemd --user`), by a
+ *   single NSpid entry in its world-readable status, which puts it in this /proc's own namespace,
+ *   ours. Our own namespace must be among the links read. A namespace started below this one (a
+ *   container) shows its processes here with more NSpid entries, so a live holder in one is still
+ *   seen, or keeps the lock when its link cannot be read.
  * Anything this cannot read counts as "unknown" and keeps the lock.
  */
 import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
@@ -52,6 +55,15 @@ function atProcNamespaceLevel(status: string): boolean {
   return line !== undefined && /^\d+$/u.test(line)
 }
 
+/** A process's status text; null when unreadable, undefined once the process is gone. */
+function readProcStatus(dir: string): string | null | undefined {
+  try {
+    return readFileSync(`${dir}/status`, 'utf8')
+  } catch (error) {
+    return hasErrorCode(error, 'ENOENT') ? undefined : null
+  }
+}
+
 function readOrNull(read: () => string): string | null {
   try {
     return read()
@@ -66,8 +78,8 @@ export function readLinuxPidNamespaceView(
   procRoot = '/proc',
   uid: number | undefined = process.getuid?.()
 ): LinuxPidNamespaceView {
-  const ownStatus = readOrNull(() => readFileSync(`${procRoot}/self/status`, 'utf8'))
-  if (uid === undefined || ownStatus === null || !atProcNamespaceLevel(ownStatus)) {
+  const ownStatus = readProcStatus(`${procRoot}/self`)
+  if (uid === undefined || !ownStatus || !atProcNamespaceLevel(ownStatus)) {
     return 'unknown'
   }
   let entries: string[]
@@ -87,8 +99,8 @@ export function readLinuxPidNamespaceView(
       const comm = readOrNull(() => readFileSync(`${dir}/comm`, 'utf8'))?.trim() ?? ''
       if (WSL_INIT_SESSION_COMM.test(comm)) {
         const argv0 = readOrNull(() => readFileSync(`${dir}/cmdline`, 'utf8'))?.split('\0')[0]
-        const status = readOrNull(() => readFileSync(`${dir}/status`, 'utf8'))
-        sawInit = argv0 === '/init' && status !== null && atProcNamespaceLevel(status)
+        const status = readProcStatus(dir)
+        sawInit = argv0 === '/init' && !!status && atProcNamespaceLevel(status)
       }
     }
     let owner: number
@@ -107,7 +119,16 @@ export function readLinuxPidNamespaceView(
       if (hasErrorCode(error, 'ENOENT')) {
         continue
       }
-      return 'unknown' // One of ours we cannot read may be the holder.
+      // Non-dumpable (e.g. `systemd --user`): its world-readable status still places it. One NSpid
+      // entry is this /proc's own namespace, ours, so not the lock's; nested or unreadable may be.
+      const status = readProcStatus(dir)
+      if (status === undefined) {
+        continue // Exited since the listing.
+      }
+      if (status === null || !atProcNamespaceLevel(status)) {
+        return 'unknown'
+      }
+      continue
     }
     const linked = link.slice(link.indexOf(':') + 1)
     if (linked === namespace) {
