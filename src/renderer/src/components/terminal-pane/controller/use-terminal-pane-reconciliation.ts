@@ -24,7 +24,9 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
     persistLayoutSnapshot,
     ptyRecoveryStatesByPaneId,
     restoredLayout,
-    tabId
+    suppressLayoutPersistRef,
+    tabId,
+    worktreeId
   } = controller
   // Retain the last host layout to prove leaf retirement, which may wait for PTY exit.
   const hostLayoutLeafIdsRef = useRef<ReadonlySet<string>>(new Set())
@@ -47,6 +49,8 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
     persistLayoutSnapshot,
     ptyRecoveryStatesByPaneId,
     restoredLayout,
+    suppressLayoutPersistRef,
+    worktreeId,
     hostLayoutLeafIdsRef
   })
 

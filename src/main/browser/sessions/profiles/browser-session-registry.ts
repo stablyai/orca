@@ -35,6 +35,7 @@ import {
   clearBrowserRoutePartitionPolicies,
   installBrowserRoutePartitionPolicies
 } from '../../routing/sessions/browser-session-route-policies'
+import { trackAttachedBrowserExtensionSessionIdle } from '../../extensions/profile-sessions/browser-extension-idle-tracking'
 import {
   attachBrowserExtensionsToProfileSession,
   getBrowserExtensionSessionForProfile
@@ -169,7 +170,15 @@ class BrowserSessionRegistry {
         return
       }
     }
-    attachBrowserExtensionsToProfileSession(profile, this.getEnabledExtensionIds(profileId))
+    const sess = attachBrowserExtensionsToProfileSession(
+      profile,
+      this.getEnabledExtensionIds(profileId)
+    )
+    if (sess) {
+      trackAttachedBrowserExtensionSessionIdle(profileId, sess, () =>
+        this.attachExtensions(profileId)
+      )
+    }
   }
 
   /** A remote page's session uses its local profile's list. */
