@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   beforeDeadline,
@@ -10,6 +11,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
 import { createRepoRowExecutionHostLookup } from '../../shared/execution-host/worktree-execution-host-resolution'
+import { parseLinuxStartTicks } from '../orcad/instance-lock/parse-linux-start-ticks'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type {
@@ -172,7 +174,13 @@ export async function killWorkspacePort(
     ) {
       return undefined
     }
-    return readPortListener(probes, args, deadline)
+    const [owner, startTicks] = await Promise.all([
+      readPortListener(probes, args, deadline),
+      process.platform === 'linux'
+        ? readFile(`/proc/${pid}/stat`, 'utf8').then(parseLinuxStartTicks, () => null)
+        : null
+    ])
+    return owner && { ...owner, startTime: owner.listener.creationTimeMs ?? startTicks }
   }
   try {
     const initial = await beforeDeadline(readOwner(), deadline)
@@ -196,10 +204,11 @@ export async function killWorkspacePort(
       !sameLocalWorkspace(live.probe, probe) ||
       live.listener.host !== listener.host ||
       live.listener.socketId !== listener.socketId ||
-      live.listener.creationTimeMs !== listener.creationTimeMs ||
-      live.listener.processName !== listener.processName ||
+      live.startTime !== initial.startTime ||
       live.listener.cwd !== listener.cwd ||
-      live.listener.commandLine !== listener.commandLine ||
+      (initial.startTime === null &&
+        (live.listener.processName !== listener.processName ||
+          live.listener.commandLine !== listener.commandLine)) ||
       scan.wasRemoved(probe.id) ||
       !sameLocalWorkspace(getCachedStoreWorkspacePortProbes(store).getWorktree(probe.id), probe)
     ) {

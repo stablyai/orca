@@ -12,14 +12,17 @@ import {
 } from './advertised-url-parsing'
 import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
 
-export type CachedAdvertisedUrl = AdvertisedUrl & { snapshotListenerPid?: number }
+export type CachedAdvertisedUrl = AdvertisedUrl & {
+  snapshotListenerPid?: number
+  pendingReprint?: boolean
+}
 
 export function considerAdvertisedUrl(args: {
   url: URL
   ptyId: string
   worktreeId: string
   timestamp: number
-  cache: Map<CacheKey, AdvertisedUrl>
+  cache: Map<CacheKey, CachedAdvertisedUrl>
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
   currentScanState: ListenerScanState | undefined
@@ -47,13 +50,18 @@ export function considerAdvertisedUrl(args: {
   }
   const key = cacheKey(args.worktreeId, port)
   const existing = args.cache.get(key)
+  const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
   if (
     existing &&
-    (existing.ptyId === candidate.ptyId && existing.origin === candidate.origin
+    (reprint
       ? existing.validatedListenerPid !== undefined &&
         existing.validatedListenerPid === candidate.snapshotListenerPid
       : !shouldReplace(existing, candidate))
   ) {
+    if (reprint) {
+      // Late scans still need the validated PID until a live lookup checks the reprint.
+      existing.pendingReprint = true
+    }
     existing.lastSeenAt = args.timestamp
     return []
   }

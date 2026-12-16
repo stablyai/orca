@@ -519,6 +519,33 @@ describe('workspace-port-probe-cache', () => {
     }
   )
 
+  it.each([
+    [1000, 1000, true],
+    [1000, 2000, false],
+    [undefined, undefined, false]
+  ] as const)(
+    'checks a retitled listener against start times %s and %s',
+    async (before, after, ok) => {
+      const { store, listener } = localListener()
+      // Keep the synthetic PID outside Linux's PID range so /proc cannot supply a start time.
+      const server = { ...listener, pid: 2_147_483_647, socketId: '123' }
+      vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+        .mockResolvedValueOnce({
+          metadataAvailable: true,
+          ports: [
+            { ...server, creationTimeMs: before, processName: 'node', commandLine: 'node vite' }
+          ]
+        })
+        .mockResolvedValueOnce({
+          metadataAvailable: true,
+          ports: [
+            { ...server, creationTimeMs: after, processName: 'vite', commandLine: 'vite ready' }
+          ]
+        })
+      expect((await killWorkspacePort(store, server)).ok).toBe(ok)
+    }
+  )
+
   it('refuses Stop if a PID stops owning the port during the second catalog read', async () => {
     const { store, request, listener } = localListener()
     let listening = true
@@ -603,6 +630,20 @@ describe('workspace-port-probe-cache', () => {
     watcher.ingest('pty', 'https://app.local:5173\n')
     watcher.reconcileWorkspaces(new Map([['app', []]]))
     expect(watcher.lookup('app', 5173, 84)?.origin).toBe('https://app.local:5173')
+  })
+
+  it('validates a reprinted HTTPS banner on a partial scan after a listener restart', () => {
+    const watcher = new AdvertisedUrlWatcher()
+    watcher.bindPty('pty', 'app')
+    watcher.ingest('pty', 'https://app.local:5173\n')
+    watcher.reconcileWorkspaces(new Map([['app', [{ port: 5173, pid: 42 }]]]))
+    watcher.lookup('app', 5173, 42)
+    watcher.ingest('pty', 'https://app.local:5173\n')
+    expect(watcher.lookup('app', 5173)?.validatedListenerPid).toBe(42)
+    expect(watcher.lookup('app', 5173, 84)?.origin).toBe('https://app.local:5173')
+    watcher.reconcileWorkspaces(new Map([['app', [{ port: 5173, pid: 84 }]]]))
+    expect(watcher.lookup('app', 5173, 84)?.protocol).toBe('https')
+    expect(watcher.lookup('app', 5173, 85)).toBeUndefined()
   })
 
   it('reads a fresh banner without pinning it when skipped metadata matches the last listener', async () => {

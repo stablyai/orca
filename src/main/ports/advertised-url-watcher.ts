@@ -12,7 +12,7 @@ import {
   type ListenerScanState
 } from './advertised-url-parsing'
 import { WorkspacePortScanOrder } from './workspace-port-scan-order'
-import { considerAdvertisedUrl } from './advertised-url-cache-update'
+import { considerAdvertisedUrl, type CachedAdvertisedUrl } from './advertised-url-cache-update'
 import {
   collectTrackedAdvertisedUrlWorktreeIds,
   listenerScanState,
@@ -59,7 +59,7 @@ export class AdvertisedUrlWatcher {
   private readonly ptyToWorktree = new Map<string, string>()
   private readonly localPtys = new Set<string>()
   private readonly pending = new Map<string, string>()
-  private readonly cache = new Map<CacheKey, AdvertisedUrl>()
+  private readonly cache = new Map<CacheKey, CachedAdvertisedUrl>()
   readonly localScans = new WorkspacePortScanOrder()
   private readonly scanSnapshots = new Map<string, AdvertisedUrlScanSnapshot>()
   private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
@@ -204,8 +204,9 @@ export class AdvertisedUrlWatcher {
   lookup(worktreeId: string, port: number, currentListenerPid?: number): AdvertisedUrl | undefined {
     const entry = this.cache.get(cacheKey(worktreeId, port))
     if (entry && currentListenerPid !== undefined) {
-      if (entry.validatedListenerPid === undefined) {
+      if (entry.validatedListenerPid === undefined || entry.pendingReprint) {
         entry.validatedListenerPid = currentListenerPid
+        entry.pendingReprint = false
       } else if (entry.validatedListenerPid !== currentListenerPid) {
         // A changed listener PID invalidates the old banner.
         this.invalidate(worktreeId, port)
