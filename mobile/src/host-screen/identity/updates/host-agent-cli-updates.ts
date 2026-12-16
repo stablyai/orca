@@ -156,7 +156,8 @@ function checkEntry(
         (lag) => (entry.updatedAt.get(lag.agent) ?? 0) <= sentAt
       )
       for (const [agent, row] of lost) {
-        if (entry.unanswered.get(agent) === row) {
+        // Still offered, the run may be going on; a later check reads how it ended.
+        if (entry.unanswered.get(agent) === row && !updates.some((u) => u.agent === agent)) {
           entry.unanswered.delete(agent)
         }
       }
@@ -265,8 +266,8 @@ export async function runHostAgentCliUpdate(
   ).finally(release)
   const settled = settleRun(hostId, entry, agent, result, target)
   if (late && settled) {
-    // The ceiling only means the answer is late: a check can already read the CLI, and a later
-    // answer from the host still decides the row unless something replaced it.
+    // The ceiling only means the answer is late: a later one from the host still decides the row
+    // unless something replaced it.
     markUnanswered(hostId, entry, client, agent, settled)
     void late.then((answer) => {
       if (entry.state.runs[agent] === settled) {
@@ -303,7 +304,7 @@ function settleAnswer(
   }
 }
 
-/** The host joins a run already going, so the check after a reconnect reads it once finished. */
+/** The run may still be going there; the check once it finishes settles the row. */
 function markUnanswered(
   hostId: string,
   entry: HostEntry,

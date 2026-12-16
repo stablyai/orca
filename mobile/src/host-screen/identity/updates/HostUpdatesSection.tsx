@@ -16,6 +16,7 @@ import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/share
 import { canUpdateOrcaFromPhone } from '../../../host-descriptors/host-orca-update-support'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
+import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
 import { OrcaLogo } from '../../../components/icons/OrcaLogo'
@@ -100,13 +101,20 @@ export function HostUpdatesSection(props: {
   // Only while Edit computer is in front: a screen pushed over it must not re-check on a reconnect.
   useFocusEffect(
     useCallback(() => {
+      let stop: (() => void) | undefined
       if (cliUpdates && online && client) {
+        stop = subscribeSharedClientEvents(client, (event) => {
+          if (event.type === 'agentCliUpdateFinished') {
+            void checkHostAgentCliUpdates(hostId, client, { force: true })
+          }
+        })
         void checkHostAgentCliUpdates(hostId, client)
       }
       // Reads the computer's own updater only: a check there would also start one on its screen.
       if (orcaUpdates && online && client) {
         void readHostOrcaUpdate(client, hostId)
       }
+      return stop
     }, [cliUpdates, orcaUpdates, online, client, hostId])
   )
   const updatedTo = orca.entry?.phase === 'updated' ? orca.entry.currentVersion : null

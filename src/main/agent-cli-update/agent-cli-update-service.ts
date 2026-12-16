@@ -60,7 +60,7 @@ type AutoUpdate = {
 }
 type Run = { manual?: AgentCliUpdateSettings; auto?: AutoUpdate; started: boolean }
 const runs = new Map<AgentCliUpdateAgent, { run: Run; result: Promise<AgentCliUpdateRunResult> }>()
-// Calls of checkAgentCliUpdates not yet answered, with the agents updated while they were out.
+// Calls of checkAgentCliUpdates not yet answered, with the agents whose update ended while they were out.
 const answering = new Set<{
   agents: readonly AgentCliUpdateAgent[]
   updated: Set<AgentCliUpdateAgent>
@@ -171,7 +171,7 @@ export async function checkAgentCliUpdates(
   answering.add(call)
   try {
     const reads = await Promise.all(agents.map((agent) => sharedCheck(agent, settings, list)))
-    // An agent updated while this was out is read again, after its update.
+    // An agent whose update ended while this was out is read again.
     while (call.updated.size > 0 && !disabled()) {
       const again = [...call.updated]
       call.updated.clear()
@@ -186,7 +186,8 @@ export async function checkAgentCliUpdates(
     const channelLags = reads.flatMap((read) => (read?.channelLag ? [read.channelLag] : []))
     return {
       updates: reads.flatMap((read) => (read?.update ? [read.update] : [])),
-      current: agents.filter((_agent, index) => reads[index]?.current === true),
+      // A read from before a running update can't say its CLI is current.
+      current: agents.filter((agent, index) => reads[index]?.current === true && !runs.has(agent)),
       ...(channelLags.length > 0 ? { channelLags } : {})
     }
   } finally {
@@ -293,13 +294,6 @@ export function runAgentCliUpdate(
     return existing.result
   }
   const run: Run = { manual: auto ? undefined : settings, auto, started: false }
-  // Later checks start their own read behind the update, and calls already out read this agent again.
-  checks.delete(agent)
-  for (const call of answering) {
-    if (call.agents.includes(agent)) {
-      call.updated.add(agent)
-    }
-  }
   const result = updateThroughGate(agent, async () => {
     const first = updateAgentCli(agent, run.manual ?? settings, run)
     if (!run.auto) {
@@ -310,6 +304,13 @@ export function runAgentCliUpdate(
     return run.manual && !run.started ? updateAgentCli(agent, run.manual, run) : answer
   }).finally(() => {
     runs.delete(agent)
+    // Later checks start their own read, and calls still out read this agent again.
+    checks.delete(agent)
+    for (const call of answering) {
+      if (call.agents.includes(agent)) {
+        call.updated.add(agent)
+      }
+    }
     if (!run.auto) {
       notifyAgentCliUpdateFinished(agent)
     }
