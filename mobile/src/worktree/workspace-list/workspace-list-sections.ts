@@ -188,11 +188,10 @@ export function buildMobileWorkspacePlan(
           hiddenRows.isHidden
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
-        const listedRepoIds = new Set(filtered.map((w) => w.repoId))
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
           projectCatalog.repos.filter(
             (repo) =>
-              !(isRepoAlwaysShown(repo) ? listedRepoIds : representedRepoIds).has(repo.id) &&
+              (isRepoAlwaysShown(repo) || !representedRepoIds.has(repo.id)) &&
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
               (!query ||

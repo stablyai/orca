@@ -39,13 +39,13 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     ) {
       continue
     }
-    const hasNoWorktrees = (args.worktreesByRepo[repo.id]?.length ?? 0) === 0
-    if (hasNoWorktrees) {
+    // Always-shown: sections dedupe it, so rows moved to Pinned or filtered out never drop the header.
+    if (isRepoAlwaysShown(repo) || (args.worktreesByRepo[repo.id]?.length ?? 0) === 0) {
       placeholderRepoIds.add(repo.id)
       continue
     }
-    // Workspace filters must not change persisted Project Group membership (#8865), nor drop an always-shown project.
-    if (repo.projectGroupId != null || isRepoAlwaysShown(repo)) {
+    // Workspace filters must not change persisted Project Group membership (#8865).
+    if (repo.projectGroupId != null) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()
         for (let j = 0; j < args.visibleWorktrees.length; j += 1) {
