@@ -18,12 +18,17 @@ export type GitHubPRMergeabilityIdentity = {
 export type GitHubPRMergeabilityRead = GitHubPRMergeabilityFields & GitHubPRMergeabilityIdentity
 
 export type GitHubPRMergeabilitySurface = {
+  /** Null when the host refused or could not read; that retries without spending an attempt. */
   read: () => Promise<GitHubPRMergeabilityRead | null>
   isVisible: () => boolean
+  /** False while automatic PR reads are off on the host that reads this PR. */
+  canRead?: () => boolean
 }
 
 /** GitHub starts computing on the first read, so the first re-read usually resolves; later ones back off. */
 export const MERGEABILITY_RECHECK_DELAYS_MS = [2_500, 5_000, 10_000] as const
+/** Reads that came back with nothing (refused by the host's budget or failed) retry this often at most. */
+export const MERGEABILITY_RECHECK_MAX_MISSES = 3
 /** PRs no surface shows any more keep their attempts and answer, newest first, up to this many. */
 export const MERGEABILITY_RECHECK_IDLE_ENTRIES = 64
 /** A kept answer older than this is read again when a surface next shows the PR still computing. */
@@ -33,6 +38,7 @@ type Entry = {
   surfaces: Set<GitHubPRMergeabilitySurface>
   identity: GitHubPRMergeabilityIdentity
   attempts: number
+  misses: number
   timer: ReturnType<typeof setTimeout> | null
   /** Bumped on every reset, so a read begun for an older head or base is dropped. */
   generation: number
@@ -66,17 +72,23 @@ function adopt(
   }
 }
 
+function entryKey(key: string, headSha: string | null | undefined): string {
+  return `${key}\u0000${headSha ?? ''}`
+}
+
+function readable(surface: GitHubPRMergeabilitySurface): boolean {
+  return surface.isVisible() && surface.canRead?.() !== false
+}
+
 /**
  * One bounded re-read per PR head and base that some visible surface shows as GitHub-computing,
- * shared by every surface. Attempts and answers outlive the surfaces (bounded LRU) so reopening a
- * PR neither restarts the cap nor shows Checking again; a new head or base starts over.
+ * shared by every surface. Each head has its own entry, and attempts and answers outlive the
+ * surfaces (bounded LRU), so reopening a PR neither restarts the cap nor shows Checking again; a new
+ * head, or a new base under the same head, starts over.
  */
 export class GitHubPRMergeabilityRecheck {
   private readonly entries = new Map<string, Entry>()
   private readonly listeners = new Set<() => void>()
-
-  /** `canRead` is false while automatic PR reads are off; nothing arms then. */
-  constructor(private readonly canRead: () => boolean = () => true) {}
 
   /** Notifies when any PR's shared answer appears or goes away. */
   onChange(listener: () => void): () => void {
@@ -100,6 +112,7 @@ export class GitHubPRMergeabilityRecheck {
     const hadAnswer = entry.resolved !== null
     entry.identity = identity
     entry.attempts = 0
+    entry.misses = 0
     entry.generation += 1
     entry.reading = false
     entry.resolved = null
@@ -109,10 +122,11 @@ export class GitHubPRMergeabilityRecheck {
   }
 
   subscribe(
-    key: string,
+    prKey: string,
     surface: GitHubPRMergeabilitySurface,
     identity: GitHubPRMergeabilityIdentity = {}
   ): () => void {
+    const key = entryKey(prKey, identity.headSha)
     let entry = this.entries.get(key)
     if (entry) {
       // Re-insert so the map's order is least recently used first.
@@ -132,6 +146,7 @@ export class GitHubPRMergeabilityRecheck {
         surfaces: new Set(),
         identity: adopt({}, identity),
         attempts: 0,
+        misses: 0,
         timer: null,
         generation: 0,
         reading: false,
@@ -174,10 +189,10 @@ export class GitHubPRMergeabilityRecheck {
 
   /** The shared answer for a PR at this head and base; stable between changes so render reads can compare it. */
   resolved(
-    key: string,
+    prKey: string,
     identity: GitHubPRMergeabilityIdentity = {}
   ): GitHubPRMergeabilityRead | null {
-    const resolved = this.entries.get(key)?.resolved ?? null
+    const resolved = this.entries.get(entryKey(prKey, identity.headSha))?.resolved ?? null
     return resolved && sameMergeabilityIdentity(resolved, identity) ? resolved : null
   }
 
@@ -195,24 +210,29 @@ export class GitHubPRMergeabilityRecheck {
       entry.reading ||
       entry.resolved ||
       entry.attempts >= MERGEABILITY_RECHECK_DELAYS_MS.length ||
-      !this.canRead()
+      entry.misses >= MERGEABILITY_RECHECK_MAX_MISSES ||
+      !Array.from(entry.surfaces).some((surface) => surface.canRead?.() !== false)
     ) {
       return
     }
+    // A miss waits the longest step so a spent budget is not asked again at once.
+    const delay =
+      entry.misses > 0
+        ? MERGEABILITY_RECHECK_DELAYS_MS.at(-1)
+        : MERGEABILITY_RECHECK_DELAYS_MS[entry.attempts]
     entry.timer = setTimeout(() => {
       entry.timer = null
       void this.fire(key, entry)
-    }, MERGEABILITY_RECHECK_DELAYS_MS[entry.attempts])
+    }, delay)
   }
 
   private async fire(key: string, entry: Entry): Promise<void> {
-    const readers = Array.from(entry.surfaces).filter((surface) => surface.isVisible())
-    if (readers.length === 0 || !this.canRead()) {
+    const readers = Array.from(entry.surfaces).filter(readable)
+    if (readers.length === 0) {
       return
     }
     const generation = entry.generation
     const current = () => this.entries.get(key) === entry && entry.generation === generation
-    entry.attempts += 1
     entry.reading = true
     let fields: GitHubPRMergeabilityRead | null = null
     // Surfaces may reach the PR through different routes; one that cannot read hands off to the next.
@@ -229,7 +249,17 @@ export class GitHubPRMergeabilityRecheck {
     // A reply carrying neither field proves nothing about mergeability.
     const answered =
       fields && (fields.mergeable != null || fields.mergeStateStatus != null) ? fields : null
-    if (answered && !isGitHubMergeabilityComputing({ state: 'open', ...answered })) {
+    if (!answered) {
+      entry.misses += 1
+      this.arm(key, entry)
+      return
+    }
+    entry.attempts += 1
+    // An answer for another head belongs to that head's surfaces, which read it themselves.
+    if (
+      !differs(answered.headSha, entry.identity.headSha) &&
+      !isGitHubMergeabilityComputing({ state: 'open', ...answered })
+    ) {
       // The answer holds for the head it reports and the base the surfaces showed when it was read.
       entry.identity = adopt(entry.identity, answered)
       entry.resolved = {

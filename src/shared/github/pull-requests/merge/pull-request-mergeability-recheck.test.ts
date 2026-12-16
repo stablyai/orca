@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   GitHubPRMergeabilityRecheck,
   MERGEABILITY_RECHECK_IDLE_ENTRIES,
+  MERGEABILITY_RECHECK_MAX_MISSES,
   withGitHubPRMergeability,
   type GitHubPRMergeabilityRead
 } from './pull-request-mergeability-recheck'
@@ -10,10 +11,17 @@ import type { PRInfo } from '../pull-request-types'
 
 const KEY = 'https://github.com/o/r/pull/7'
 
-function surface(visible: boolean, answers: (GitHubPRMergeabilityRead | null)[] = []) {
+function surface(
+  visible: boolean,
+  answers: (GitHubPRMergeabilityRead | null)[] = [],
+  canRead = () => true
+) {
   return {
-    read: vi.fn(async () => answers.shift() ?? { mergeable: 'UNKNOWN' as const }),
-    isVisible: () => visible
+    read: vi.fn(async () =>
+      answers.length > 0 ? (answers.shift() ?? null) : { mergeable: 'UNKNOWN' as const }
+    ),
+    isVisible: () => visible,
+    canRead
   }
 }
 
@@ -89,7 +97,7 @@ it('keeps an answer for a reopened PR but drops it when the base moves', async (
   })
 })
 
-it('drops a read in flight when the head changes and re-reads for the new head', async () => {
+it("gives a new head its own read while the old head's read is still out", async () => {
   const recheck = new GitHubPRMergeabilityRecheck()
   let finish: (value: GitHubPRMergeabilityRead) => void = () => {}
   const slow = {
@@ -97,39 +105,55 @@ it('drops a read in flight when the head changes and re-reads for the new head',
     isVisible: () => true
   }
   const a = recheck.subscribe(KEY, slow, { headSha: 'h1' })
-  const b = recheck.subscribe(KEY, surface(true), { headSha: 'h1' })
   await vi.advanceTimersByTimeAsync(2_500)
   expect(slow.read).toHaveBeenCalledTimes(1)
-  // Both surfaces move to the new head one at a time while the old read is still out.
   a()
   const next = surface(true, [{ mergeable: 'MERGEABLE', headSha: 'h2' }])
   recheck.subscribe(KEY, next, { headSha: 'h2' })
-  b()
   finish({ mergeable: 'CONFLICTING', headSha: 'h1' })
   await vi.advanceTimersByTimeAsync(2_500)
   expect(next.read).toHaveBeenCalledTimes(1)
   expect(recheck.resolved(KEY, { headSha: 'h2' })).toMatchObject({ mergeable: 'MERGEABLE' })
+  expect(recheck.resolved(KEY, { headSha: 'h1' })).toMatchObject({ mergeable: 'CONFLICTING' })
 })
 
-it('never resolves from a reply with neither field, and reads nothing while automatic reads are off', async () => {
+it("never resolves from an empty reply or another head's answer, and reads nothing while reads are off", async () => {
   let on = false
-  const recheck = new GitHubPRMergeabilityRecheck(() => on)
-  const s = surface(true, [{}, { mergeable: 'MERGEABLE' }])
-  recheck.subscribe(KEY, s)
+  const recheck = new GitHubPRMergeabilityRecheck()
+  const s = surface(
+    true,
+    [{}, { mergeable: 'MERGEABLE', headSha: 'other' }, { mergeable: 'MERGEABLE', headSha: 'h1' }],
+    () => on
+  )
+  recheck.subscribe(KEY, s, { headSha: 'h1' })
   await vi.advanceTimersByTimeAsync(60_000)
   expect(s.read).not.toHaveBeenCalled()
   on = true
   recheck.resume()
-  await vi.advanceTimersByTimeAsync(2_500)
-  expect(recheck.resolved(KEY)).toBeNull()
-  await vi.advanceTimersByTimeAsync(5_000)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(s.read).toHaveBeenCalledTimes(3)
+  expect(recheck.resolved(KEY, { headSha: 'h1' })).toMatchObject({ mergeable: 'MERGEABLE' })
+})
+
+it('retries a refused read without spending an attempt, a bounded number of times', async () => {
+  const recheck = new GitHubPRMergeabilityRecheck()
+  const refused = surface(true, [null, null, { mergeable: 'MERGEABLE' }])
+  recheck.subscribe(KEY, refused)
+  await vi.advanceTimersByTimeAsync(60_000)
   expect(recheck.resolved(KEY)).toMatchObject({ mergeable: 'MERGEABLE' })
+  const never = surface(true, Array<null>(20).fill(null))
+  recheck.subscribe(`${KEY}/x`, never)
+  await vi.advanceTimersByTimeAsync(600_000)
+  expect(never.read).toHaveBeenCalledTimes(MERGEABILITY_RECHECK_MAX_MISSES)
 })
 
 it('keeps a bounded number of closed PRs', () => {
-  const recheck = new GitHubPRMergeabilityRecheck(() => false)
+  const recheck = new GitHubPRMergeabilityRecheck()
   for (let i = 0; i <= MERGEABILITY_RECHECK_IDLE_ENTRIES + 10; i += 1) {
-    recheck.subscribe(`${KEY}/${i}`, surface(false))()
+    recheck.subscribe(
+      `${KEY}/${i}`,
+      surface(false, [], () => false)
+    )()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the private map size.
   expect((recheck as unknown as { entries: Map<string, unknown> }).entries.size).toBe(

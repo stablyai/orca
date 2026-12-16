@@ -6,7 +6,7 @@ afterEach(() => {
   setPRAutoRefreshCadence('default')
 })
 
-it('admits a re-check only within the background budget and never while Auto-refresh is Off', () => {
+it('admits re-checks only within half the background budget and never while Auto-refresh is Off', () => {
   setPRAutoRefreshCadence('off')
   expect(takeBudgetedPRReadStart()).toBe(false)
   setPRAutoRefreshCadence('default')
@@ -14,5 +14,5 @@ it('admits a re-check only within the background budget and never while Auto-ref
   while (takeBudgetedPRReadStart() && admitted < 100) {
     admitted += 1
   }
-  expect(admitted).toBe(20)
+  expect(admitted).toBe(10)
 })

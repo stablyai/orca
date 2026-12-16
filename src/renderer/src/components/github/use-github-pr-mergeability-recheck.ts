@@ -14,9 +14,10 @@ import {
   type GitHubPRMergeabilityRead
 } from '../../../../shared/github/pull-requests/merge/pull-request-mergeability-recheck'
 import {
-  getPRAutoRefreshCadence,
+  getPRAutoRefreshCadenceForHost,
   subscribePRAutoRefreshCadence
 } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { getGitHubSourceRuntimeTarget } from '@/lib/work-items/github/github-source-runtime-context'
 
 export type GitHubPRMergeabilityReadTarget = {
   url: string
@@ -25,10 +26,18 @@ export type GitHubPRMergeabilityReadTarget = {
   sourceContext?: TaskSourceContext | null
 }
 
-// Auto-refresh Off makes no automatic re-reads; the surface keeps Checking until a manual refresh.
-export const githubPRMergeabilityRecheck = new GitHubPRMergeabilityRecheck(
-  () => getPRAutoRefreshCadence() !== 'off'
-)
+export const githubPRMergeabilityRecheck = new GitHubPRMergeabilityRecheck()
+const subscribeRecheck = (listener: () => void) => githubPRMergeabilityRecheck.onChange(listener)
+
+// Auto-refresh Off on the host that reads the PR makes no automatic re-reads; Checking stays until a manual refresh.
+function hostAllowsAutomaticReads(target: GitHubPRMergeabilityReadTarget | null): boolean {
+  const runtime = getGitHubSourceRuntimeTarget(target?.sourceContext)
+  return (
+    getPRAutoRefreshCadenceForHost(
+      runtime.kind === 'environment' ? runtime.environmentId : null
+    ) !== 'off'
+  )
+}
 
 let resumeInstalled = false
 
@@ -112,10 +121,8 @@ export function useGitHubPRMergeabilityRecheck(
   const headSha = item?.headSha ?? undefined
   const baseSha = item?.baseSha ?? undefined
   const baseRefName = item?.baseRefName ?? undefined
-  const resolved = useSyncExternalStore(
-    (listener) => githubPRMergeabilityRecheck.onChange(listener),
-    () =>
-      key ? githubPRMergeabilityRecheck.resolved(key, { headSha, baseSha, baseRefName }) : null
+  const resolved = useSyncExternalStore(subscribeRecheck, () =>
+    key ? githubPRMergeabilityRecheck.resolved(key, { headSha, baseSha, baseRefName }) : null
   )
   const targetRef = useRef(target)
   useLayoutEffect(() => {
@@ -131,7 +138,8 @@ export function useGitHubPRMergeabilityRecheck(
       {
         read: () =>
           targetRef.current ? readMergeability(targetRef.current) : Promise.resolve(null),
-        isVisible: () => isOnScreen(elementRef.current)
+        isVisible: () => isOnScreen(elementRef.current),
+        canRead: () => hostAllowsAutomaticReads(targetRef.current)
       },
       { headSha, baseSha, baseRefName }
     )

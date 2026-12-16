@@ -99,7 +99,7 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
       : (supportedProvider ?? 'github')
   const shown = demanded && isSupportedRepo && branch !== null
   // GitHub's settled mergeability reaches the merge control and the next step through the same PR.
-  const review = useMobilePrMergeabilityRecheck(input, shownReview, reviewProvider, shown)
+  const review = useMobilePrMergeabilityRecheck(input, target, shownReview, reviewProvider, shown)
   const pr = review?.kind === 'found' ? review.pr : null
   const isGitLabReview = reviewProvider === 'gitlab'
   const gitlabProject = review?.kind === 'found' ? (review.gitlabProject ?? null) : null

@@ -164,14 +164,6 @@ export async function getWorkItemByOwnerRepo(
   localGitOptions: LocalGitExecOptions = {},
   options: { preview?: boolean; budgeted?: boolean } = {}
 ): Promise<MainWorkItem | null> {
-  // An automatic re-check reads only within the PR refresh queue's background budget and cadence.
-  if (options.budgeted) {
-    const { takeBudgetedPRReadStart } =
-      await import('../../pull-requests/refresh/pr-refresh-coordinator')
-    if (!takeBudgetedPRReadStart()) {
-      return null
-    }
-  }
   const { item } = await getWorkItemWithExactRepository(
     repoPath,
     ownerRepo,
@@ -179,7 +171,18 @@ export async function getWorkItemByOwnerRepo(
     type,
     connectionId,
     localGitOptions,
-    { preview: options.preview }
+    {
+      preview: options.preview,
+      // An automatic re-check reads only within the PR refresh queue's background budget and cadence.
+      ...(options.budgeted
+        ? {
+            admit: async () =>
+              (
+                await import('../../pull-requests/refresh/pr-refresh-coordinator')
+              ).takeBudgetedPRReadStart()
+          }
+        : {})
+    }
   )
   return item
 }
@@ -195,6 +198,8 @@ export async function getWorkItemWithExactRepository(
     preview?: boolean
     issueDetails?: { fresh: boolean }
     includeChecksSummary?: boolean
+    /** Asked once the repository matched, right before reading; false skips the read. */
+    admit?: () => Promise<boolean>
   } = {}
 ): Promise<WorkItemRepositoryLookup> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
@@ -205,7 +210,7 @@ export async function getWorkItemWithExactRepository(
       connectionId,
       localGitOptions
     )
-    if (!matchedRepository) {
+    if (!matchedRepository || (options.admit && !(await options.admit()))) {
       return { item: null, repository: null }
     }
     await acquire()

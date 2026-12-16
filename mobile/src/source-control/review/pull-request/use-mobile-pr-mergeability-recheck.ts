@@ -7,14 +7,24 @@ import {
 import type { GitHubWorkItem } from '../../../../../src/shared/github/work-items/work-item-types'
 import { matchesGitHubWorkItemTarget } from '../../../../../src/shared/github/work-items/work-item-target'
 import { useAppActive } from '../../../hooks/use-now'
+import { useHostQuery } from '../../../query/host-query'
+import type { HostQueryTarget } from '../../../query/host-query-key'
+import {
+  NO_SOURCE_CONTROL_SETTINGS_INPUT,
+  sourceControlSettingsQuery
+} from '../../settings/mobile-source-control-settings'
+import type { PRAutoRefreshCadence } from '../../../../../src/shared/source-control/hosted-review/review-refresh-policy'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { githubWorkItemBySlugRead } from '../../../tasks/providers/mobile-task-source-search-operations'
 import { mobileRepoSelectorFromWorktreeId } from '../creation/mobile-hosted-review-service'
 import { prDetailsRepo } from './mobile-pr-queries'
 import type { PrBranchReview, PrSidebarProvider } from './mobile-pr-sidebar-state'
 
-// The host reads within its own PR refresh budget and returns nothing while its Auto-refresh is Off.
+// The host reads within its own PR refresh budget; its Auto-refresh Off makes no automatic re-reads.
 const recheck = new GitHubPRMergeabilityRecheck()
+const subscribeRecheck = (listener: () => void) => recheck.onChange(listener)
+const selectPrAutoRefresh = (settings: { prAutoRefresh?: PRAutoRefreshCadence }) =>
+  settings.prAutoRefresh ?? 'default'
 
 /**
  * While the PR on screen reads as GitHub still computing, joins the same bounded re-read desktop
@@ -22,6 +32,7 @@ const recheck = new GitHubPRMergeabilityRecheck()
  */
 export function useMobilePrMergeabilityRecheck(
   input: { hostId: string; client: RpcClient | null; worktreeId: string },
+  target: HostQueryTarget,
   review: PrBranchReview | undefined,
   provider: PrSidebarProvider,
   shown: boolean
@@ -37,19 +48,32 @@ export function useMobilePrMergeabilityRecheck(
   const headSha = pr?.headSha
   const baseSha = pr?.baseSha
   const baseRefName = pr?.baseRefName
-  const resolved = useSyncExternalStore(
-    (listener) => recheck.onChange(listener),
-    () => (key ? recheck.resolved(key, { headSha, baseSha, baseRefName }) : null)
+  const resolved = useSyncExternalStore(subscribeRecheck, () =>
+    key ? recheck.resolved(key, { headSha, baseSha, baseRefName }) : null
   )
-  const live = useRef({ client, repository, number: pr?.number ?? 0, visible: false })
+  const hostCadence = useHostQuery(
+    sourceControlSettingsQuery,
+    { hostId, client },
+    { exec: target.exec },
+    NO_SOURCE_CONTROL_SETTINGS_INPUT,
+    { enabled: key !== null, select: selectPrAutoRefresh }
+  ).data
+  const canRead = hostCadence !== undefined && hostCadence !== 'off'
+  const live = useRef({ client, repository, number: pr?.number ?? 0, visible: false, canRead })
   useLayoutEffect(() => {
-    live.current = { client, repository, number: pr?.number ?? 0, visible: shown && appActive }
+    live.current = {
+      client,
+      repository,
+      number: pr?.number ?? 0,
+      visible: shown && appActive,
+      canRead
+    }
   })
   useEffect(() => {
-    if (shown && appActive) {
+    if (shown && appActive && canRead) {
       recheck.resume()
     }
-  }, [shown, appActive])
+  }, [shown, appActive, canRead])
   useEffect(() => {
     if (!key) {
       return
@@ -58,6 +82,7 @@ export function useMobilePrMergeabilityRecheck(
       key,
       {
         isVisible: () => live.current.visible,
+        canRead: () => live.current.canRead,
         read: async () => {
           const { client: current, repository: repo, number } = live.current
           if (!current || !repo) {
