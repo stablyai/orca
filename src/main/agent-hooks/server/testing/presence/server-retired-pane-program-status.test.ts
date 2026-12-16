@@ -142,7 +142,9 @@ it('gives a running program its own row where an agent ended, and keeps that age
   expect(shown()).toEqual([{ agent: 'dsh', state: 'done', since: START + 60_000, ...own }])
   expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
 
-  // A resume Orca types into a retired pane names its conversation first: that row is the run's own.
+  // A resume Orca types into a retired pane names its conversation first: that row is the run's
+  // own, even when seeded in the millisecond the last program's exit was recorded.
+  server.reconcileEndedProcessForPaneKeys([PANE], { endedPresence: { agent: 'dsh', ended: true } })
   server.retireProcessAuthority(PANE, { confirmedExit: true })
   server.recordLaunchResumeIdentity({
     paneKey: PANE,
@@ -151,8 +153,9 @@ it('gives a running program its own row where an agent ended, and keeps that age
     providerSession: { key: 'session_id', id: 'resumed' },
     launchedAt: START + 60_000
   })
+  vi.setSystemTime(START + 60_001)
   ingestProgramStatusOsc(server, report('state=working:app=dsh-tui'))
   expect(shown()).toEqual([
-    { agent: 'dsh', state: 'working', since: START + 60_000, session: 'resumed' }
+    { agent: 'dsh', state: 'working', since: START + 60_001, session: 'resumed' }
   ])
 })

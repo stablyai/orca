@@ -73,19 +73,23 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     const row = this.state.lastStatusByPaneKey.get(paneKey) as
       | (AgentHookEventPayload & WithAgentStatusObservation)
       | undefined
+    const keptForResume = row?.providerSessionOnly === true
+    // A launch seed names the conversation of the run now reporting, even one seeded in the
+    // millisecond its predecessor's exit was recorded.
+    const seeded =
+      keptForResume && row.observation?.origin === 'launch' && !row.agentPresence?.ended
     // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
     const exit = this.agentExitedAtByPaneKey.get(paneKey)
     const ended =
       row !== undefined &&
+      !seeded &&
       (row.agentPresence?.ended || exit !== undefined) &&
       this.paneAgentIdentity(paneKey, null)?.ended === true
     // An exit recorded this millisecond would read the successor's row as ended too.
     if (exit && exit.at >= Date.now()) {
       this.forgetAgentExit(paneKey)
     }
-    // A launch seed names the conversation of the run now reporting.
-    const keptForResume = row?.providerSessionOnly === true && row.observation?.origin !== 'launch'
-    return ended || (retired && keptForResume)
+    return ended || (retired && keptForResume && !seeded)
   }
 
   /** Users' quits seen before their agents' exits were recorded. */
