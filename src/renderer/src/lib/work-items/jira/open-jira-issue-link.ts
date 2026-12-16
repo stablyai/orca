@@ -4,7 +4,6 @@ import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/lin
 import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-reveal'
 import { explicitJiraBrowserOpenSignal } from '@/lib/browser/navigation/http-link-jira-routing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
-import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
@@ -152,8 +151,12 @@ async function openInTasks(
         getPreferredSite(matches, null, status.selectedSiteId, status.activeSiteId)
     })
     if (resolution.kind === 'resolved' && resolution.boundSourceContext) {
-      // The issue shows only on Tasks' Jira tab, which needs Tasks' own host to be connected.
-      const shown = isCurrentRequest() && (await tasksJiraConnected()) && tasksShowJira()
+      // The issue shows only on Tasks' Jira tab, which needs Tasks' own host to be connected; that
+      // host can differ from the link's, and the store reads its status again when it is not current.
+      const shown =
+        isCurrentRequest() &&
+        (await useAppStore.getState().confirmJiraConnection()) &&
+        tasksShowJira()
       if (!isCurrentRequest()) {
         return true
       }
@@ -206,21 +209,4 @@ function tasksShowJira(): boolean {
     { gitlabInstalled: false, linearConnected: false },
     settings?.defaultTaskSource ?? 'github'
   ).includes('jira')
-}
-
-/** Whether Tasks' Jira tab lists issues rather than its connect prompt. That tab reads the status of
- *  Tasks' own host, which can differ from the link's; a status from another host or session is read
- *  again first, as Tasks does. */
-async function tasksJiraConnected(): Promise<boolean> {
-  const current = (): boolean => {
-    const state = useAppStore.getState()
-    return (
-      state.jiraStatusChecked &&
-      state.jiraStatusContextKey === getProviderRuntimeContextKey(state.settings)
-    )
-  }
-  if (!current()) {
-    await useAppStore.getState().checkJiraConnection()
-  }
-  return current() && useAppStore.getState().jiraStatus.connected
 }

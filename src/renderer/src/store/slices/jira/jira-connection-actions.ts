@@ -9,6 +9,7 @@ import {
 import { jiraReadStatus } from '@/runtime/jira/runtime-jira-summary-client'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { translate } from '@/i18n/i18n'
+import type { JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
 import type { JiraSlice, JiraSliceGet, JiraSliceSet } from './jira-slice-contract'
 import {
   beginJiraMutation,
@@ -27,6 +28,7 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 type JiraConnectionActions = Pick<
   JiraSlice,
   | 'checkJiraConnection'
+  | 'confirmJiraConnection'
   | 'readJiraStatus'
   | 'connectJira'
   | 'testJiraConnection'
@@ -55,44 +57,53 @@ export function createJiraConnectionActions(
   set: JiraSliceSet,
   get: JiraSliceGet
 ): JiraConnectionActions {
+  // `force` reads the status every time; otherwise a checked status of the current host and session
+  // answers. False when the read failed, or a newer read, a mutation or a host change superseded it.
+  const refreshJiraStatus = async (force: boolean): Promise<boolean> => {
+    const contextKey = getProviderRuntimeContextKey(get().settings)
+    if (!force && get().jiraStatusChecked && get().jiraStatusContextKey === contextKey) {
+      return get().jiraStatus.connected
+    }
+    const statusReadGeneration = nextJiraStatusReadGeneration()
+    const mutationGeneration = currentJiraMutationGeneration()
+    if (get().jiraStatusContextKey !== contextKey) {
+      set({ jiraStatusChecked: false })
+    }
+    let status: JiraConnectionStatus | null = null
+    try {
+      status = await jiraStatus(defaultScopeSource(get().settings))
+    } catch {
+      // A failed read leaves `status` null; it is stored as disconnected below.
+    }
+    if (
+      mutationGeneration !== currentJiraMutationGeneration() ||
+      !isCurrentJiraStatusRead(statusReadGeneration) ||
+      getProviderRuntimeContextKey(get().settings) !== contextKey
+    ) {
+      return false
+    }
+    if (!status) {
+      if (get().jiraStatusContextKey !== contextKey || get().jiraStatus.connected) {
+        set((state) => jiraStatusUpdate(state, contextKey, { connected: false, viewer: null }))
+      } else if (!get().jiraStatusChecked) {
+        set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })
+      }
+      return false
+    }
+    const previous = get().jiraStatus
+    if (get().jiraStatusContextKey !== contextKey || hasJiraStatusChanged(previous, status)) {
+      set((state) => jiraStatusUpdate(state, contextKey, status))
+    } else if (!get().jiraStatusChecked) {
+      set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })
+    }
+    return status.connected
+  }
   return {
     checkJiraConnection: async () => {
-      const contextKey = getProviderRuntimeContextKey(get().settings)
-      const statusReadGeneration = nextJiraStatusReadGeneration()
-      const mutationGeneration = currentJiraMutationGeneration()
-      if (get().jiraStatusContextKey !== contextKey) {
-        set({ jiraStatusChecked: false })
-      }
-      try {
-        const status = await jiraStatus(defaultScopeSource(get().settings))
-        if (
-          mutationGeneration !== currentJiraMutationGeneration() ||
-          !isCurrentJiraStatusRead(statusReadGeneration) ||
-          getProviderRuntimeContextKey(get().settings) !== contextKey
-        ) {
-          return
-        }
-        const previous = get().jiraStatus
-        if (get().jiraStatusContextKey !== contextKey || hasJiraStatusChanged(previous, status)) {
-          set((state) => jiraStatusUpdate(state, contextKey, status))
-        } else if (!get().jiraStatusChecked) {
-          set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })
-        }
-      } catch {
-        if (
-          mutationGeneration !== currentJiraMutationGeneration() ||
-          !isCurrentJiraStatusRead(statusReadGeneration) ||
-          getProviderRuntimeContextKey(get().settings) !== contextKey
-        ) {
-          return
-        }
-        if (get().jiraStatusContextKey !== contextKey || get().jiraStatus.connected) {
-          set((state) => jiraStatusUpdate(state, contextKey, { connected: false, viewer: null }))
-        } else if (!get().jiraStatusChecked) {
-          set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })
-        }
-      }
+      await refreshJiraStatus(true)
     },
+
+    confirmJiraConnection: () => refreshJiraStatus(false),
 
     readJiraStatus: async (sourceContext) => jiraReadStatus(sourceContext),
 
