@@ -58,9 +58,9 @@ export function BotSidebarFolderHeader({
                 type="button"
                 className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-left text-[13px] text-sidebar-foreground hover:bg-sidebar-accent"
                 aria-expanded={!folder.collapsed}
-                aria-label={t('bots.folders.toggle', '{{name}}, {{count}} bots', {
+                aria-label={t('bots.folders.toggle', '{{name}}, {{total}} bots', {
                   name: folder.name,
-                  count: memberCount
+                  total: memberCount
                 })}
                 onClick={() =>
                   appStoreActions.setBotSidebarFolderCollapsed(folder.id, !folder.collapsed)
@@ -156,7 +156,7 @@ function FolderNameField({
   return (
     <Input
       surface="inline"
-      className="h-6 min-w-0 flex-1 px-1.5 text-[13px]"
+      className="h-6 min-w-0 flex-1"
       value={draft}
       aria-label={t('bots.folders.name', 'Folder name')}
       autoFocus
