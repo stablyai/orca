@@ -1,5 +1,6 @@
 // Per-conversation active turn slot manager (typing refresh via chained setTimeout, status message & Stop index).
 import { randomBytes } from 'node:crypto'
+import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { TelegramConversationTarget } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard } from './telegram-bridge-delivery'
@@ -7,6 +8,10 @@ import type { TelegramStateStore } from './telegram-state-store'
 
 const MAX_SLOT_TTL_MS = 10 * 60_000
 const TYPING_REFRESH_MS = 4_500
+
+export type TelegramAckTarget = { chatId: number; messageId: number }
+
+const ackKey = (chatId: number, messageId: number): string => `${chatId}:${messageId}`
 
 export type TurnSlot = {
   shortTurnId: string
@@ -23,11 +28,19 @@ export class TelegramTurnSlots {
   readonly turns = new Map<string, TurnSlot[]>()
   readonly stopIndex = new Map<string, string>()
   private readonly opening = new Set<TurnSlot>()
+  private readonly ackReactions?: ConnectorAckReactions<TelegramAckTarget>
 
   constructor(
     private readonly stateStore: TelegramStateStore,
-    private readonly now: () => number
-  ) {}
+    private readonly now: () => number,
+    getClient?: (id: string) => TelegramBotApiClient | null
+  ) {
+    if (getClient) {
+      this.ackReactions = new ConnectorAckReactions<TelegramAckTarget>(async (botId, _k, t) => {
+        await getClient(botId)?.setMessageReaction({ chatId: t.chatId, messageId: t.messageId })
+      }, '[telegram-bridge]')
+    }
+  }
 
   async open(
     client: TelegramBotApiClient,
@@ -36,9 +49,15 @@ export class TelegramTurnSlots {
     msgId: number
   ): Promise<TurnSlot> {
     const threadId = target.kind === 'topic' ? target.threadId : undefined
-    void client
+    const key = ackKey(target.chatId, msgId)
+    const addReaction = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
-      .catch(() => undefined)
+      .then(() => ({ chatId: target.chatId, messageId: msgId }))
+    if (this.ackReactions) {
+      this.ackReactions.track(target.telegramBotId, key, addReaction, externalId)
+    } else {
+      void addReaction.catch(() => undefined)
+    }
     const sendTyping = () =>
       void client
         .sendChatAction({ chatId: target.chatId, action: 'typing', messageThreadId: threadId })
@@ -93,12 +112,14 @@ export class TelegramTurnSlots {
       }
     } catch (error) {
       await this.retire(client, slot)
+      await this.ackReactions?.clear(target.telegramBotId, [key])
       throw error
     } finally {
       this.opening.delete(slot)
     }
     if (!slot.active) {
       await this.retire(client, slot)
+      await this.ackReactions?.clear(target.telegramBotId, [key])
       return slot
     }
     this.turns.set(externalId, [...(this.turns.get(externalId) ?? []), slot])
@@ -110,7 +131,8 @@ export class TelegramTurnSlots {
   async finish(
     client: TelegramBotApiClient,
     externalId: string,
-    only?: TurnSlot
+    only?: TurnSlot,
+    options?: { clearAck?: boolean }
   ): Promise<TurnSlot | undefined> {
     const queue = this.turns.get(externalId)
     const slot = only ? queue?.find((s) => s === only) : queue?.[0]
@@ -123,7 +145,28 @@ export class TelegramTurnSlots {
     }
     this.stopIndex.delete(slot.shortTurnId)
     await this.retire(client, slot)
+    if (options?.clearAck) {
+      await this.ackReactions?.clear(slot.target.telegramBotId, [
+        ackKey(slot.target.chatId, slot.replyToMessageId)
+      ])
+    }
     return slot
+  }
+
+  /** Closes one slot per message an answer covers; returns all retired slots in FIFO order. */
+  async finishOldestSlots(
+    client: TelegramBotApiClient,
+    externalId: string,
+    count: number
+  ): Promise<TurnSlot[]> {
+    const retired: TurnSlot[] = []
+    for (let i = 0; i < count; i += 1) {
+      const slot = await this.finish(client, externalId)
+      if (slot) {
+        retired.push(slot)
+      }
+    }
+    return retired
   }
 
   /** Closes one slot per message an answer covers; the first, which carries the reply target. */
@@ -132,14 +175,24 @@ export class TelegramTurnSlots {
     externalId: string,
     count: number
   ): Promise<TurnSlot | undefined> {
-    const first = await this.finish(client, externalId)
-    for (let i = 1; i < count; i += 1) {
-      await this.finish(client, externalId)
-    }
-    return first
+    return (await this.finishOldestSlots(client, externalId, count))[0]
+  }
+
+  clearAckTargets(botId: string, targets: readonly TelegramAckTarget[]): Promise<void> {
+    return (
+      this.ackReactions?.clear(
+        botId,
+        targets.map((t) => ackKey(t.chatId, t.messageId))
+      ) ?? Promise.resolve()
+    )
+  }
+
+  clearAckConversation(botId: string, externalId: string): Promise<void> {
+    return this.ackReactions?.clearConversation(botId, externalId) ?? Promise.resolve()
   }
 
   clearBot(id?: string): void {
+    this.ackReactions?.forget(id)
     const prefix = id ? `telegram:${id}:` : ''
     for (const s of this.opening) {
       if (id && s.target.telegramBotId !== id) {

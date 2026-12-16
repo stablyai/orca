@@ -17,7 +17,7 @@ import {
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
-import type { TurnSlot } from './telegram-bridge-slots'
+import type { TelegramAckTarget, TurnSlot } from './telegram-bridge-slots'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const PAGE_ROWS = 50
@@ -31,8 +31,10 @@ const SILENT_OUTCOMES = new Set(['quiet', 'unattributed', 'stop_covered'])
 type AnswerProgress = {
   rows: Set<string>
   slot?: TurnSlot
+  retiredSlots: TurnSlot[]
   chunksSent: number
   posted: boolean
+  acksCleared: boolean
 }
 
 /** Progress per answer; oldest forgotten first. */
@@ -42,7 +44,13 @@ export class TelegramAnswerProgress {
   get(key: string): AnswerProgress {
     let entry = this.answers.get(key)
     if (!entry) {
-      entry = { rows: new Set(), chunksSent: 0, posted: false }
+      entry = {
+        rows: new Set(),
+        retiredSlots: [],
+        chunksSent: 0,
+        posted: false,
+        acksCleared: false
+      }
       this.answers.set(key, entry)
       if (this.answers.size > REMEMBERED_ANSWERS) {
         this.answers.delete(this.answers.keys().next().value!)
@@ -78,7 +86,8 @@ export type DrainTelegramOutboxParams = {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   getBot: () => Bot | null
-  finishSlot: (id: string, count: number) => Promise<TurnSlot | undefined>
+  finishSlot: (id: string, count: number) => Promise<TurnSlot | TurnSlot[] | undefined>
+  clearAckReactions?: (targets: readonly TelegramAckTarget[]) => Promise<void>
   progress: TelegramAnswerProgress
   onRetryAfter?: (delayMs: number) => void
   now: () => number
@@ -177,9 +186,20 @@ async function drainAnswer(
       !progress.rows.has(r.deliveryId) && !r.deliveryId.startsWith(LOCAL_REPORT_DELIVERY_PREFIX)
   )
   if (fresh.length > 0) {
-    const slot = await p.finishSlot(externalId, fresh.length)
-    progress.slot ??= slot
+    const finished = await p.finishSlot(externalId, fresh.length)
+    const retired = Array.isArray(finished) ? finished : finished ? [finished] : []
+    progress.slot ??= retired[0]
+    progress.retiredSlots.push(...retired)
     fresh.forEach((r) => progress.rows.add(r.deliveryId))
+  }
+  const clearAcks = async () => {
+    if (!p.clearAckReactions || progress.acksCleared || progress.retiredSlots.length === 0) {
+      return
+    }
+    progress.acksCleared = true
+    await p.clearAckReactions(
+      progress.retiredSlots.map((s) => ({ chatId: s.target.chatId, messageId: s.replyToMessageId }))
+    )
   }
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
@@ -213,6 +233,7 @@ async function drainAnswer(
       })
     }
     progress.posted = true
+    await clearAcks()
     await ack()
     return 'done'
   } catch (error) {
@@ -223,6 +244,7 @@ async function drainAnswer(
       return 'next'
     }
     if (isPermanentSendFailure(error)) {
+      await clearAcks()
       await ack().catch(() => p.onRetryAfter?.(15_000))
       return 'next'
     }
