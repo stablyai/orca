@@ -83,7 +83,7 @@ export function growSpacedPathStartRanges(
     if (
       grownByStart.some(
         (seen) =>
-          seen.startIndex === start.range.startIndex && seen.wordEndIndex === start.rawEndIndex
+          seen.startIndex === start.range.startIndex && seen.wordEndIndex >= start.rawEndIndex
       )
     ) {
       continue

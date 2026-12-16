@@ -26,8 +26,10 @@ function readDollarNameStart(lineText: string, matchStart: number): number {
   return /[\\/]/.test(lineText[start - 1] ?? '') ? matchStart : start
 }
 
-/** Open `()` and `[]` depths after `text`, or `null` once `text` hits an unmatched closing bracket. */
-function measureOpenWrapperDepths(text: string): { paren: number; bracket: number } | null {
+/** Open `()` and `[]` depths after `text`, or the index where `text` first hits an unmatched closing bracket. */
+function measureWrapperDepths(
+  text: string
+): { paren: number; bracket: number; unmatchedIndex: null } | { unmatchedIndex: number } {
   let paren = 0
   let bracket = 0
   for (let index = 0; index < text.length; index++) {
@@ -36,19 +38,19 @@ function measureOpenWrapperDepths(text: string): { paren: number; bracket: numbe
       paren++
     } else if (char === ')') {
       if (paren === 0) {
-        return null
+        return { unmatchedIndex: index }
       }
       paren--
     } else if (char === '[') {
       bracket++
     } else if (char === ']') {
       if (bracket === 0) {
-        return null
+        return { unmatchedIndex: index }
       }
       bracket--
     }
   }
-  return { paren, bracket }
+  return { paren, bracket, unmatchedIndex: null }
 }
 
 /** End index of a `$` continuation from `matchEnd`, stopping at the first unmatched `)` or `]`. */
@@ -105,16 +107,22 @@ export function readDollarNameRanges(
   matchText: string
 ): { range: DetectedTerminalFileLinkRange; rawEndIndex: number }[] {
   const hasLeadingDollar = lineText[matchStart - 1] === '$'
-  const openDepths = lineText[matchEnd] === '$' ? measureOpenWrapperDepths(matchText) : null
-  if (!hasLeadingDollar && openDepths === null) {
+  const hasTrailingDollar = lineText[matchEnd] === '$'
+  if (!hasLeadingDollar && !hasTrailingDollar) {
+    return []
+  }
+  const wrapper = measureWrapperDepths(matchText)
+  if (!hasLeadingDollar && wrapper.unmatchedIndex !== null) {
     return []
   }
   const start = hasLeadingDollar ? readDollarNameStart(lineText, matchStart) : matchStart
   const rawEndIndex =
-    openDepths !== null
-      ? readDollarContinuationEnd(lineText, matchEnd, openDepths.paren, openDepths.bracket)
-      : matchEnd
-  if (rawEndIndex === matchEnd && start === matchStart) {
+    wrapper.unmatchedIndex !== null
+      ? matchStart + wrapper.unmatchedIndex
+      : hasTrailingDollar
+        ? readDollarContinuationEnd(lineText, matchEnd, wrapper.paren, wrapper.bracket)
+        : matchEnd
+  if (rawEndIndex <= matchEnd && start === matchStart) {
     return []
   }
   const whole = trimTerminalPathBoundaryPunctuation(lineText.slice(start, rawEndIndex), start)

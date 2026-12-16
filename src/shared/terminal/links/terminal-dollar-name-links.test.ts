@@ -15,6 +15,15 @@ describe('terminal paths with a $ in a name', () => {
     ['(src/a.ts)$routes/$id.tsx', '$routes/$id.tsx', null, null],
     ['[src/a.ts]$routes/$id.tsx', '$routes/$id.tsx', null, null],
     ['($routes/a.ts)$other/b.ts', '$other/b.ts', null, null],
+    ['at ($routes/a.ts)method', '$routes/a.ts', null, null],
+    ['($routes/a.ts)($other/b.ts)', '$routes/a.ts', null, null],
+    ['($routes/a.ts)($other/b.ts)', '$other/b.ts', null, null],
+    ['($routes/a.ts)foo$bar/b.ts', '$routes/a.ts', null, null],
+    ['($routes/a.ts)foo$bar/b.ts', 'foo$bar/b.ts', null, null],
+    ['($routes/a.ts)[$other/b.ts]', '$routes/a.ts', null, null],
+    ['($routes/a.ts)[$other/b.ts]', '$other/b.ts', null, null],
+    ['at (foo$bar/a.ts)method', 'foo$bar/a.ts', null, null],
+    ['($routes/a.ts)已改', '$routes/a.ts', null, null],
     ['(src/$a.ts)$routes/$id.tsx', '$routes/$id.tsx', null, null],
     ['[src/$a.ts]$routes/$id.tsx', 'src/$a.ts', null, null],
     ['[src/$a.ts]$routes/$id.tsx', '$routes/$id.tsx', null, null],
@@ -75,7 +84,7 @@ describe('terminal paths with a $ in a name', () => {
     expect(guesses.map((link) => link.pathText)).not.toContain('$HOME')
   })
 
-  it.each(['user@host:~/proj$ echo hi', '-IC:\\proj$ a.txt'])(
+  it.each(['user@host:~/proj$ echo hi', '-IC:\\proj$ a.txt', '/tmp/proj$! echo hi'])(
     'does not duplicate spaced growth spans for %s',
     (lineText) => {
       const { guesses } = extractTerminalFileLinkReadings(lineText)
@@ -83,4 +92,12 @@ describe('terminal paths with a $ in a name', () => {
       expect(spans).toEqual([...new Set(spans)])
     }
   )
+
+  it('does not leak prose after a closing paren into a leading-$ guess', () => {
+    expect(
+      readingsAt('at ($routes/a.ts)method', 'at ($routes/a.ts)'.length).filter((reading) =>
+        reading.pathText.includes('$')
+      )
+    ).toEqual([])
+  })
 })

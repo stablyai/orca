@@ -112,13 +112,16 @@ export function openFilePathLinkAtBufferPosition(
     })
   }
 
-  // Why: only a written path, a confirmed guess, or an unspaced `$` guess takes the click; prose beside a path stays ordinary text.
+  // Why: only a written path, a confirmed guess, or an unspaced `$` guess without an OSC 8 link takes the click; prose beside a path stays ordinary text.
   if (
     !links.some(
       (link) =>
         !link.guess ||
         link.cachedExists === true ||
-        (link.cachedExists !== false && link.pathText.includes('$') && !/\s/.test(link.pathText))
+        (link.cachedExists !== false &&
+          !link.hasOscLink &&
+          link.pathText.includes('$') &&
+          !/\s/.test(link.pathText))
     )
   ) {
     return false
