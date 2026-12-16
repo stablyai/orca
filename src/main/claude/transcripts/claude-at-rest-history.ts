@@ -40,7 +40,9 @@ export const CLAUDE_AT_REST_MAX_RECORDS = 2_000
 
 export type ClaudeAtRestHistoryReconciler = {
   reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
-  proveAdvance: (input: Advance) => Promise<(() => Promise<boolean>) | undefined>
+  proveAdvance: (
+    input: Advance
+  ) => Promise<((signal?: AbortSignal) => Promise<boolean>) | undefined>
   forget: (sessionId: string) => void
   clear: () => void
   readonly cacheSize: number
@@ -89,7 +91,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
   const history = {
     async run(
       input: StructuredAgentSessionGoneRun | Advance
-    ): Promise<(() => Promise<boolean>) | undefined> {
+    ): Promise<((signal?: AbortSignal) => Promise<boolean>) | undefined> {
       const advance = 'settlement' in input ? input : undefined
       const { record, journal, logger, assertCurrent } = input
       const head = activeProviderContext(record).head?.handle
@@ -199,8 +201,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           tail.rows.every(
             (row) => row.sessionId === undefined || row.sessionId === providerSessionId
           ) && isCompleteClaudeAtRestTail(tail)
-        const current = async () => {
-          const latest = await cache.statAdmittedFile(proof.transcriptPath, signal, assertCurrent)
+        const current = async (active = signal) => {
+          const latest = await cache.statAdmittedFile(proof.transcriptPath, active, assertCurrent)
           return latest.kind === 'found' && isAtRestHistoryProofEqual(latest.proof, proof)
         }
         if (advance) {
@@ -220,18 +222,19 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             }
             return
           }
-          return async () => {
+          return async (interrupt) => {
+            const active = interrupt ? AbortSignal.any([signal, interrupt]) : signal
             const selected = await resolveAdmittedClaudeTranscriptPath(
               admittedHome,
               providerSessionId,
               cwd,
-              signal,
+              active,
               assertCurrent
             )
             return (
               selected.kind === 'found' &&
               selected.transcriptPath === proof.transcriptPath &&
-              current()
+              current(active)
             )
           }
         }

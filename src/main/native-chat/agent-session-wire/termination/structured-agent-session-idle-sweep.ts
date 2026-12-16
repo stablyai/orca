@@ -8,7 +8,7 @@ import type { StructuredAgentSessionHostSession } from '../host/structured-agent
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
-import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { readHostStructuredAgentSessionWork as readHostWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
 import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
 
@@ -149,7 +149,7 @@ export class StructuredAgentSessionIdleSweep {
     tasks: StructuredAgentSessionTaskQueue,
     id: string,
     current: () => boolean,
-    revalidate: () => Promise<boolean>
+    revalidate: (signal?: AbortSignal) => Promise<boolean>
   ): Promise<boolean> => {
     const { deps } = this
     const session = deps.sessions.get(id)
@@ -161,9 +161,11 @@ export class StructuredAgentSessionIdleSweep {
     if (!session?.child) {
       return false
     }
-    const free = async () =>
+    const free = async (signal?: AbortSignal) =>
+      !signal?.aborted &&
       idle() &&
-      !(await this.owesWork(id, session)) &&
+      !(await this.owesWork(id, session, signal)) &&
+      !signal?.aborted &&
       !(await session.journal.reads.pendingSubmissions()).length &&
       idle()
     const confirmed = (await free()) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
@@ -172,11 +174,12 @@ export class StructuredAgentSessionIdleSweep {
     }
     return tasks.retireIfIdle(
       id,
-      async () =>
+      async (signal) =>
         idle() &&
         (await deps.drainProviderEvidence(id)) === 'drained' &&
-        (await free()) &&
-        (await revalidate()),
+        (await free(signal)) &&
+        !signal.aborted &&
+        (await revalidate(signal)),
       async (currentTask) => {
         await deps.stopAgent(id, () => currentTask() && idle())
         return deps.sessions.get(id) === session && !session.child && !deps.isDisposed()
@@ -325,25 +328,21 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  private async queuedOrDelivering(sessionId: string, session: StructuredAgentSessionHostSession) {
+  /** Without a child, leftover turns/prompts are history and cannot retain the handle. */
+  private async owesWork(
+    sessionId: string,
+    session: StructuredAgentSessionHostSession,
+    signal?: AbortSignal
+  ): Promise<boolean> {
     return (
       this.deps.deliveryActive(sessionId) ||
       (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(
         isQueuedAgentJournalSubmission
-      )
-    )
-  }
-
-  /** Without a child, leftover turns/prompts are history and cannot retain the handle. */
-  private async owesWork(
-    sessionId: string,
-    session: StructuredAgentSessionHostSession
-  ): Promise<boolean> {
-    return (
-      (await this.queuedOrDelivering(sessionId, session)) ||
+      ) ||
+      signal?.aborted === true ||
       structuredAgentSessionChildHasOpenWork(
         this.workReads(sessionId),
-        await readHostStructuredAgentSessionWork(this.deps, sessionId, { kind: 'child-work' })
+        await readHostWork(this.deps, sessionId, { kind: 'child-work' }, signal)
       )
     )
   }

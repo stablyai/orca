@@ -19,7 +19,7 @@ export type StructuredAgentSessionAdapterAccount = {
   /** Read-only proof that external transcript history advanced past an idle child's last commit. */
   proveExternalHistoryAdvance?(
     input: StructuredAgentSessionExternalHistoryAdvanceInput
-  ): Promise<(() => Promise<boolean>) | undefined>
+  ): Promise<((signal?: AbortSignal) => Promise<boolean>) | undefined>
   /** Drops what reconciling cached for a closed chat. */
   forgetAtRestHistory?(sessionId: string): void
 }

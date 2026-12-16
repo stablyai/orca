@@ -286,3 +286,27 @@ it('does no transcript work while a new root turn is running and checks the same
   await refresh()
   expect(session.child).toBeNull()
 })
+
+it('abandons remaining journal and file reads when a read-only operation interrupts the drain', async () => {
+  const { rig, session, refresh, write } = await warmChat()
+  await write(outside)
+  const entered = Promise.withResolvers<void>()
+  const drain = Promise.withResolvers<boolean>()
+  vi.spyOn(rig.host.collaboratorsForTests().runtimeState, 'flushEventSink').mockImplementationOnce(
+    () => {
+      entered.resolve()
+      return drain.promise
+    }
+  )
+  const flight = refresh()
+  await entered.promise
+  await rig.host.serialize(SESSION, async () => session.child?.phase)
+  await flight
+  const requests = vi.spyOn(ReaderSlot.prototype, 'request')
+  const stats = io.stat
+  drain.resolve(true)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(requests).not.toHaveBeenCalled()
+  expect(io.stat).toBe(stats)
+  expect(session.child?.phase).toBe('ready')
+})

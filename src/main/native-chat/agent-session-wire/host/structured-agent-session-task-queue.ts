@@ -21,17 +21,23 @@ export class StructuredAgentSessionTaskQueue {
   /** Yield read-only retirement checks to any newly queued operation. Never abandon a started close. */
   async retireIfIdle(
     id: string,
-    check: () => Promise<boolean>,
+    check: (signal: AbortSignal) => Promise<boolean>,
     stop: (stillIdle: () => boolean) => Promise<boolean>
   ): Promise<boolean> {
+    const interruption = new AbortController()
     const queued = Promise.withResolvers<false>()
     const interrupt = () => {
       this.idleChecks.delete(id)
       queued.resolve(false)
+      interruption.abort()
     }
     const current = () => this.idleChecks.get(id) === interrupt
     const result = this.serialize(id, async () => {
-      if (!current() || !(await Promise.race([queued.promise, check()])) || !current()) {
+      if (
+        !current() ||
+        !(await Promise.race([queued.promise, check(interruption.signal)])) ||
+        !current()
+      ) {
         return false
       }
       return stop(current)
