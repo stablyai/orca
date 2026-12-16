@@ -5,6 +5,7 @@ import {
   liveCookieScopeKey,
   liveCookieSignature,
   noteScopeChange,
+  savedCookieLiveSignature,
   valueScopeChange,
   type ScopeChange
 } from './browser-session-cookie-scopes'
@@ -170,9 +171,13 @@ export function createSessionCookieTracker(
       // Even an insert matching the file counts: it may be a partitioned twin, which this event can't
       // show. A removal or an expiring cookie can hide a partition change, so only CDP can tell.
       // In a scope launch couldn't restore, the jar may hold another cookie: only CDP can tell.
-      const unrestored = tracker.unrestored.has(key)
+      const unrestored = tracker.unrestored.get(key)
+      // A retry can emit its insert before the write resolves. Projection still fences unconfirmed scopes.
+      const retryInsert =
+        tracker.reading &&
+        unrestored?.some((saved) => savedCookieLiveSignature(saved) === liveCookieSignature(cookie))
       const change: ScopeChange =
-        unrestored || removed || !cookie.session ? 'other' : valueScopeChange()
+        (unrestored && !retryInsert) || removed || !cookie.session ? 'other' : valueScopeChange()
       noteScopeChange(tracker.changedScopes, key, change)
       if (tracker.changedDuringSave) {
         noteScopeChange(tracker.changedDuringSave, key, change)

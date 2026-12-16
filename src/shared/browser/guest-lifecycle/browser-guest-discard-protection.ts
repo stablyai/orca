@@ -29,10 +29,24 @@ export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection 
   browserPageId: string
 }
 
+export type BrowserPageAttachFailureReason = 'keychain_locked' | 'cookies_unread'
+
+/** Electron prefixes errors rejected by preparePageAttach with the IPC method name. */
+export function browserPageAttachFailureReason(
+  error: unknown
+): BrowserPageAttachFailureReason | undefined {
+  const message = error instanceof Error ? error.message : String(error)
+  if (message.endsWith('browser_session_cookie_restore_unread:keychain_locked')) {
+    return 'keychain_locked'
+  }
+  return message.includes('browser_session_cookie_restore_unread') ? 'cookies_unread' : undefined
+}
+
 type BrowserPageAttachFailedEvent = {
   browserPageId: string
   attachToken: string
   webContentsId?: number
+  reason?: BrowserPageAttachFailureReason
 }
 
 export type BrowserGuestDiscardApi = {

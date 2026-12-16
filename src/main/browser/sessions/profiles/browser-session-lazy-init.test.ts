@@ -136,6 +136,18 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     )
   })
 
+  it('lets imports finish after a proxy failure while keeping navigation gated', async () => {
+    mockState.applyInitialProxy.mockResolvedValueOnce(false)
+    mockState.awaitProxies.mockRejectedValueOnce(new Error('proxy_down'))
+    const initializer = createInitializer()
+    await expect(
+      initializer.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+    ).resolves.toBeUndefined()
+    await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
+      'browser_session_proxy_failed'
+    )
+  })
+
   it('completes cookie-only readiness even when proxy setup is stalled', async () => {
     const stalledProxy = createDeferred<boolean>()
     mockState.applyInitialProxy.mockReturnValueOnce(stalledProxy.promise)

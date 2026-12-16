@@ -187,23 +187,33 @@ export function persistBrowserSessionMeta(
   }
 }
 
+export function forgetPendingBrowserCookieImport(
+  meta: BrowserSessionMeta,
+  partition: string,
+  defaultPartition: string
+): Partial<BrowserSessionMeta> {
+  const pendingCookieImports = { ...meta.pendingCookieImports }
+  delete pendingCookieImports[partition]
+  const defaultPendingImport = pendingCookieImports[defaultPartition]
+  return {
+    pendingCookieImports,
+    pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null
+  }
+}
+
 /** Meta updates that forget a deleted profile: its staged cookie import and its enabled extensions. */
 export function forgetBrowserSessionProfileMeta(
   meta: BrowserSessionMeta,
   profile: Pick<BrowserSessionProfile, 'id' | 'partition'>,
   defaultPartition: string
 ): Partial<BrowserSessionMeta> {
-  const pendingCookieImports = { ...meta.pendingCookieImports }
-  delete pendingCookieImports[profile.partition]
-  const defaultPendingImport = pendingCookieImports[defaultPartition]
   const enabledExtensionIdsByProfileId = { ...meta.enabledExtensionIdsByProfileId }
   delete enabledExtensionIdsByProfileId[profile.id]
   const pinnedExtensionIdsByProfileId = { ...meta.pinnedExtensionIdsByProfileId }
   delete pinnedExtensionIdsByProfileId[profile.id]
   return {
     profiles: meta.profiles.filter((entry) => entry?.id !== profile.id),
-    pendingCookieImports,
-    pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null,
+    ...forgetPendingBrowserCookieImport(meta, profile.partition, defaultPartition),
     enabledExtensionIdsByProfileId,
     pinnedExtensionIdsByProfileId
   }

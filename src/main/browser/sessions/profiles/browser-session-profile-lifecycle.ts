@@ -1,5 +1,6 @@
 import { session } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { isManagedBrowserProfileOf } from '../../../../shared/browser/profiles/browser-profile-scope'
 import { getOrcaProfileBrowserSessionPartition } from '../../../../shared/orca-profiles/orca-profiles'
 import type {
   BrowserSessionProfile,
@@ -8,6 +9,7 @@ import type {
 import { installBrowserSessionPartitionPolicies } from '../partition-policies/browser-session-partition-policies'
 import {
   forgetBrowserSessionProfileMeta,
+  forgetPendingBrowserCookieImport,
   type BrowserSessionMeta,
   type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
@@ -36,6 +38,13 @@ export async function createBrowserSessionProfile(
     return null
   }
   ctx.hydrateProfiles()
+  if (owner) {
+    for (const existing of ctx.profiles.values()) {
+      if (isManagedBrowserProfileOf(existing, owner)) {
+        return existing
+      }
+    }
+  }
   const id = randomUUID()
   const partition = getOrcaProfileBrowserSessionPartition(ctx.activeOrcaProfileId, id)
   const profile: BrowserSessionProfile = { id, scope, partition, label, source: null, owner }
@@ -74,11 +83,16 @@ export function updateBrowserSessionProfileSource(
 
 function persistProfileSource(
   ctx: BrowserSessionProfileLifecycleContext,
-  profile: BrowserSessionProfile
+  profile: BrowserSessionProfile,
+  clearPendingImport = false
 ): void {
-  ctx.persistMeta(({ profiles }) => {
+  ctx.persistMeta((meta) => {
+    const { profiles } = meta
+    const pending = clearPendingImport
+      ? forgetPendingBrowserCookieImport(meta, profile.partition, ctx.defaultPartition)
+      : {}
     if (profile.id === 'default') {
-      return { defaultSource: profile.source }
+      return { ...pending, defaultSource: profile.source }
     }
     const index = profiles.findIndex(
       (entry) => entry?.id === profile.id && entry.partition === profile.partition
@@ -87,7 +101,7 @@ function persistProfileSource(
       throw new Error('browser_profile_deleted')
     }
     profiles[index] = { ...profiles[index], source: profile.source }
-    return { profiles }
+    return { ...pending, profiles }
   })
   ctx.profiles.set(profile.id, profile)
 }
@@ -163,7 +177,7 @@ export async function clearBrowserProfileCookies(
     ctx.lazyInit.markCookiesCleared(profile.partition)
     const current = ctx.profiles.get(profileId)
     if (current?.partition === profile.partition) {
-      persistProfileSource(ctx, { ...current, source: null })
+      persistProfileSource(ctx, { ...current, source: null }, true)
       ctx.onProfilesChanged()
     }
     return true

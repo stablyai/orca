@@ -235,14 +235,11 @@ export function bindBrowserPageWebviewListeners({
     })
   })
 
-  const unbindDeferredAttachFailure = bindBrowserPageDeferredAttachFailureHandler(
-    webview,
-    guestRecovery.failAttach
-  )
+  const attachFailure = bindBrowserPageDeferredAttachFailureHandler(webview, guestRecovery)
   const retry = needsInitialNavigation && consumeBrowserPageExplicitAttachRetry(browserTabId)
-  const failedPartition = failedBrowserPageAttachments.get(browserTabId)
-  if (!retry && failedPartition === args.webviewPartition) {
-    guestRecovery.failAttach()
+  const failure = failedBrowserPageAttachments.get(browserTabId)
+  if (!retry && failure?.partition === args.webviewPartition) {
+    attachFailure.failAttach(failure)
   } else if (needsInitialNavigation) {
     failedBrowserPageAttachments.delete(browserTabId)
     publishNativeChatVisualGuestTheme()
@@ -272,12 +269,12 @@ export function bindBrowserPageWebviewListeners({
   }
 
   return () => {
-    unbindDeferredAttachFailure()
+    attachFailure.unbind()
     webview.removeEventListener('did-finish-load', attachedNavigationReady)
     webview.removeEventListener('did-fail-load', attachedNavigationReady)
     // A parked page still waiting to attach opens its latest address when main answers; keep the
     // private request it queued for that. Close and purge discard it, and it expires on its own.
-    if (!isBrowserPageAttachWaiting(webview)) {
+    if (!isBrowserPageAttachWaiting(webview) && !webview.dataset.orcaAttachRequestedUrl) {
       discardKagiPrivateInitialNavigation(browserTabId)
     }
     unsubscribeMetadata()

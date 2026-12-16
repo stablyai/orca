@@ -337,6 +337,27 @@ describe('clear ownership, revocation and receipts (C5.4)', () => {
 })
 
 describe('per-jar quit reservation and cutoff (C5.5)', () => {
+  it('keeps a retried cookie on immediate quit when its insert arrives before the write resolves', async () => {
+    const setup = await launchProfiles()
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [
+      sessionCookie('sid', 'example.com')
+    ])
+    const { jars, restore } = await launchProfiles(['a'], { unrestorable: ['sid'] })
+    const jar = jars.get('a')!
+    expect(jar.names()).toEqual([])
+    const set = jar.cookies.set
+    jar.cookies.set = async (details) => {
+      await set(details)
+      await settle()
+    }
+    await restore.restoreBrowserSessionCookies([
+      { id: 'a', scope: 'default', partition: PART_A, label: 'a', source: null }
+    ])
+    expect(jar.names()).toEqual(['sid'])
+    await restore.flushBrowserSessionCookiesOnQuit()
+    expect(storedCookies('a')).toMatchObject([{ name: 'sid', value: 'sid-value' }])
+  })
+
   it('a held unlink on jar A does not block jar B quit save or let post-cutoff work precede jar B quit', async () => {
     const setup = await launchProfiles(['a', 'b'])
     await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [

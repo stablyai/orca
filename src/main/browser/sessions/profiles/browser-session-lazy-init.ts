@@ -20,7 +20,7 @@ export type EnsureBrowserSessionInitOptions = {
    * 'cookies': require only local cookie restoration to finish (never blocked by network proxy setup).
    */
   readiness?: 'navigation' | 'cookies'
-  /** Wait for full session-cookie restoration instead of the bounded navigation wait. */
+  /** Cookie imports and copies use this legacy flag for cookie-only readiness. */
   waitForCookieRestore?: boolean
   /** Allow an unread snapshot failure to pass (for full cookie clear recovery). */
   allowUnreadSnapshot?: boolean
@@ -209,7 +209,9 @@ export class BrowserSessionLazyInitializer {
     options: EnsureBrowserSessionInitOptions | undefined,
     wasLocalProfile: boolean
   ): Promise<void> {
-    const cookiesOnly = options?.readiness === 'cookies'
+    const cookiesOnly =
+      options?.readiness === 'cookies' ||
+      (options?.readiness === undefined && options?.waitForCookieRestore === true)
     const fullCookies = cookiesOnly || options?.waitForCookieRestore === true
     const retryWait = options?.retryWait === true
     const waits: Promise<void>[] = []

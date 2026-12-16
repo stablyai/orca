@@ -1,15 +1,28 @@
 import type { MutableRefObject } from 'react'
+import {
+  browserPageAttachFailureReason,
+  type BrowserPageAttachFailureReason
+} from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
+import type { BrowserPageGuestRecovery } from '../recovery/browser-page-guest-recovery'
 import { webviewRegistry } from '../webview-registry'
 import { takeKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
-export const failedBrowserPageAttachments = new Map<string, string>()
+type AttachFailure = { partition: string; reason?: BrowserPageAttachFailureReason }
+export const failedBrowserPageAttachments = new Map<string, AttachFailure>()
 const issuedMarkers = new WeakMap<Electron.WebviewTag, string>()
-const failureHandlersByWebview = new WeakMap<Electron.WebviewTag, () => void>()
+const failureHandlersByWebview = new WeakMap<
+  Electron.WebviewTag,
+  (failure: AttachFailure) => void
+>()
 let attachFailedSubscriptionInstalled = false
 
-function notifyWebviewAttachFailure(pageId: string, webview: Electron.WebviewTag): void {
+function notifyWebviewAttachFailure(
+  pageId: string,
+  webview: Electron.WebviewTag,
+  reason?: BrowserPageAttachFailureReason
+): void {
   if (webviewRegistry.get(pageId) !== webview) {
     return
   }
@@ -17,9 +30,10 @@ function notifyWebviewAttachFailure(pageId: string, webview: Electron.WebviewTag
   delete webview.dataset.orcaAttachRequestedUrl
   delete webview.dataset.orcaAttachPending
   delete webview.dataset.orcaAttachMarker
-  failedBrowserPageAttachments.set(pageId, webview.getAttribute('partition') ?? '')
+  const failure = { partition: webview.getAttribute('partition') ?? '', reason }
+  failedBrowserPageAttachments.set(pageId, failure)
   if (webview.isConnected) {
-    failureHandlersByWebview.get(webview)?.()
+    failureHandlersByWebview.get(webview)?.(failure)
   }
 }
 
@@ -32,7 +46,7 @@ function ensureMainAttachFailedSubscription(): void {
     return
   }
   attachFailedSubscriptionInstalled = true
-  subscribe(({ browserPageId, attachToken, webContentsId }) => {
+  subscribe(({ browserPageId, attachToken, webContentsId, reason }) => {
     const webview = webviewRegistry.get(browserPageId)
     if (
       !webview ||
@@ -50,20 +64,35 @@ function ensureMainAttachFailedSubscription(): void {
       }
     }
     issuedMarkers.delete(webview)
-    notifyWebviewAttachFailure(browserPageId, webview)
+    notifyWebviewAttachFailure(browserPageId, webview, reason)
   })
 }
 
-/** Binds the currently mounted failure handler for a persistent webview; returns an unbind cleanup. */
 export function bindBrowserPageDeferredAttachFailureHandler(
   webview: Electron.WebviewTag,
-  onFailed: () => void
-): () => void {
+  recovery: BrowserPageGuestRecovery
+): { failAttach: (failure: AttachFailure) => void; unbind: () => void } {
   ensureMainAttachFailedSubscription()
-  failureHandlersByWebview.set(webview, onFailed)
-  return () => {
-    if (failureHandlersByWebview.get(webview) === onFailed) {
-      failureHandlersByWebview.delete(webview)
+  let observer: MutationObserver | undefined
+  const failAttach = ({ reason }: AttachFailure): void => {
+    // Queue address-bar URLs like a pending attach, but keep the Retry action available.
+    webview.dataset.orcaAttachWaiting = 'failed'
+    observer ??= new MutationObserver(() => {
+      if (webview.dataset.orcaAttachRequestedUrl) {
+        recovery.retryRecovery()
+      }
+    })
+    observer.observe(webview, { attributeFilter: ['data-orca-attach-requested-url'] })
+    recovery.failAttach(reason)
+  }
+  failureHandlersByWebview.set(webview, failAttach)
+  return {
+    failAttach,
+    unbind: () => {
+      observer?.disconnect()
+      if (failureHandlersByWebview.get(webview) === failAttach) {
+        failureHandlersByWebview.delete(webview)
+      }
     }
   }
 }
@@ -124,14 +153,14 @@ export function startBrowserPageDeferredAttach({
         webview.dataset.orcaAttachMarker = marker
       }
     })
-    .catch(() => {
-      notifyWebviewAttachFailure(browserTabId, webview)
+    .catch((error: unknown) => {
+      notifyWebviewAttachFailure(browserTabId, webview, browserPageAttachFailureReason(error))
     })
 }
 
 /** Still waiting for its profile's extensions: no page to drive or validate yet. */
 export function isBrowserPageAttachWaiting(webview: Electron.WebviewTag): boolean {
-  return webview.dataset.orcaAttachWaiting !== undefined
+  return webview.dataset.orcaAttachWaiting === 'true'
 }
 
 /** A tab remounted after its wait ended while it was out of the document attaches now. */

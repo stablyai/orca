@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { browserPageAttachFailureReason } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   holdWebviewFirstLoadForExtensionsIfLoaded,
   observeBrowserExtensionGuestIfLoaded
@@ -173,7 +174,8 @@ function holdWebviewFirstLoadUntilReady(
           embedder.send('browser:attach-failed', {
             browserPageId: pageId,
             attachToken: options?.attachToken,
-            webContentsId: guest.id
+            webContentsId: guest.id,
+            reason: browserPageAttachFailureReason(error)
           })
         }
       })
