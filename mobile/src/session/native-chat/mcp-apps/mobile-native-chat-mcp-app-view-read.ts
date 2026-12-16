@@ -1,0 +1,191 @@
+import * as z from 'zod'
+import { readMcpAppPages } from '../../../../../src/shared/native-chat/mcp-apps/mcp-app-document-pages'
+import {
+  MCP_APP_MAX_HTML_BYTES,
+  type McpAppSnapshot,
+  type McpAppToolResult
+} from '../../../../../src/shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
+import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
+
+export type MobileNativeChatMcpAppViewRead =
+  | { kind: 'ready'; view: McpAppSnapshot }
+  /** The host's refusal, by its own name for it (a newer host may know more names). */
+  | { kind: 'refused'; error: string }
+  /** No verdict on the view: the host did not answer. */
+  | { kind: 'unreachable' }
+
+export type MobileNativeChatMcpAppViewCall =
+  | { ok: true; result: McpAppToolResult }
+  | { ok: false; code: 'refused' | 'failed'; message?: string }
+
+const READ_TIMEOUT_MS = 30_000
+// A view's tool call may wait for the person to answer a permission ask on the host.
+const CALL_TIMEOUT_MS = 10 * 60_000 + 15_000
+
+const record = z.record(z.string(), z.unknown())
+const toolResult = z.object({
+  content: z.array(z.unknown()),
+  structuredContent: record.optional(),
+  _meta: record.optional(),
+  isError: z.boolean().optional()
+})
+const failure = z.object({
+  ok: z.literal(false),
+  message: z.string(),
+  confirm: z.object({ tool: z.string() }).optional()
+})
+const domains = z.array(z.string()).optional()
+const snapshot = z.object({
+  html: z.string().max(MCP_APP_MAX_HTML_BYTES),
+  input: z.unknown(),
+  result: toolResult.nullable(),
+  cancelled: z.string().optional(),
+  tool: record.optional(),
+  csp: z
+    .object({ connectDomains: domains, resourceDomains: domains, baseUriDomains: domains })
+    .optional()
+})
+const viewRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'agentSession.read-mcp-app-view',
+    method: 'agentSession.mcpAppDocument',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'native-chat-mcp-app-view',
+      z.union([
+        z.object({
+          ok: z.literal(true),
+          snapshot,
+          htmlLength: z.number().optional(),
+          revision: z.string().optional()
+        }),
+        z.object({ ok: z.literal(false), reason: z.enum(['gone', 'not-an-app']) })
+      ])
+    )
+  })
+)
+const viewToolCall = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'agentSession.call-mcp-app-view-tool',
+    method: 'agentSession.mcpAppCallTool',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'native-chat-mcp-app-view-call',
+      z.union([z.object({ ok: z.literal(true), value: toolResult }), failure])
+    )
+  })
+)
+const viewResourceRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'agentSession.read-mcp-app-view-resource',
+    method: 'agentSession.mcpAppReadResource',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'native-chat-mcp-app-view-resource',
+      z.union([
+        z.object({ ok: z.literal(true), value: z.object({ contents: z.array(z.unknown()) }) }),
+        failure
+      ])
+    )
+  })
+)
+
+export async function readMobileNativeChatMcpAppView(
+  source: MobileNativeChatMcpAppViewSource,
+  itemId: string,
+  revision: string | undefined,
+  viewId: string | undefined
+): Promise<MobileNativeChatMcpAppViewRead> {
+  let error = 'not_found'
+  try {
+    const view = await readMcpAppPages(revision, async (page) => {
+      const response = await viewRead.request(
+        source.client,
+        { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), ...page },
+        { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
+      )
+      if (
+        !response.ok &&
+        isMobileMethodUnavailableError(response.error.code, response.error.message)
+      ) {
+        error = 'unsupported'
+        return { ok: false, reason: 'gone' }
+      }
+      const reply = viewRead.interpret(response)
+      if (!reply) {
+        throw new Error('No app document reply.')
+      }
+      return reply
+    })
+    return view ? { kind: 'ready', view } : { kind: 'refused', error }
+  } catch {
+    return { kind: 'unreachable' }
+  }
+}
+
+export async function callMobileNativeChatMcpAppViewTool(
+  source: MobileNativeChatMcpAppViewSource,
+  itemId: string,
+  viewId: string | undefined,
+  name: string,
+  args: Record<string, unknown>,
+  confirm: (tool: string) => Promise<boolean>
+): Promise<MobileNativeChatMcpAppViewCall> {
+  try {
+    const call = async (confirmed?: true) =>
+      viewToolCall.interpret(
+        await viewToolCall.request(
+          source.client,
+          {
+            sessionId: source.sessionId,
+            itemId,
+            ...(viewId ? { viewId } : {}),
+            name,
+            arguments: args,
+            ...(confirmed ? { confirmed } : {})
+          },
+          { timeoutMs: CALL_TIMEOUT_MS, budgetSpansConnect: true }
+        )
+      )
+    let reply = await call()
+    if (reply && !reply.ok && reply.confirm) {
+      if (!(await confirm(reply.confirm.tool))) {
+        return { ok: false, code: 'refused' }
+      }
+      reply = await call(true)
+    }
+    return reply?.ok
+      ? { ok: true, result: reply.value }
+      : { ok: false, code: 'failed', message: reply?.message }
+  } catch {
+    return { ok: false, code: 'failed' }
+  }
+}
+export async function readMobileNativeChatMcpAppViewResource(
+  source: MobileNativeChatMcpAppViewSource,
+  itemId: string,
+  viewId: string | undefined,
+  uri: string
+): Promise<
+  { ok: true; contents: unknown[] } | { ok: false; code: 'refused' | 'failed'; message?: string }
+> {
+  try {
+    const response = await viewResourceRead.request(
+      source.client,
+      { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), uri },
+      { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
+    )
+    const reply = viewResourceRead.interpret(response)
+    return reply?.ok
+      ? { ok: true, contents: reply.value.contents }
+      : { ok: false, code: 'failed', message: reply?.message }
+  } catch {
+    return { ok: false, code: 'failed' }
+  }
+}
