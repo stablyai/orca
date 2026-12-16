@@ -11,7 +11,6 @@ import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycl
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
-type SucceededRecord = Pick<AgentSessionRecord, 'provider' | 'launchedAccount' | 'location'>
 type RecoverySettings = Partial<
   Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>
 >
@@ -52,10 +51,11 @@ export function createHostAccountRecovery(
         }
       },
       isSystemNonSubscription: (p) => {
-        const env = { ...process.env, ...launchEnv(p) }
-        return p === 'claude'
-          ? CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => Boolean(env[name]?.trim()))
-          : Boolean(env.OPENAI_API_KEY?.trim())
+        const env = p === 'claude' ? launchEnv(p) : undefined
+        return Boolean(
+          env &&
+          CLAUDE_NON_SUBSCRIPTION_ENV.some((n) => (n in env ? env[n] : process.env[n])?.trim())
+        )
       },
       rateLimitsSource
     } satisfies AccountRecoveryOptions
@@ -68,62 +68,62 @@ export function createAccountRecoveryDeps(
   updateSettings: ((patch: Partial<GlobalSettings>) => void) | undefined,
   options?: AccountRecoveryOptions
 ) {
-  const attach = (s: UsageReader): (() => void) =>
-    s.onStateChange && updateSettings
-      ? s.onStateChange(() => {
-          const now = Date.now()
-          for (const p of ['claude', 'codex'] as const) {
-            if (!hasActiveFallbackCooldown(settings(), p, now)) {
-              continue
-            }
-            const patch = clearFallbackCooldownsAfterReadings(
-              settings(),
-              p,
-              s.cachedAccountUsage(p, true)
-            )
-            if (patch) {
-              updateSettings(patch)
-            }
-          }
-        })
-      : () => {}
   return {
-    noteTurnSucceeded: (record: SucceededRecord, startedAt: number) => {
+    noteTurnSucceeded: (
+      record: Pick<AgentSessionRecord, 'provider' | 'launchedAccount' | 'location'>,
+      startedAt: number
+    ) => {
       try {
-        const { provider, launchedAccount } = record
-        if ((provider !== 'claude' && provider !== 'codex') || record.location.wslDistro !== null) {
+        const { provider: p, launchedAccount: acc } = record
+        if ((p !== 'claude' && p !== 'codex') || record.location.wslDistro !== null) {
           return
         }
         const key =
-          launchedAccount?.route === 'managed' && launchedAccount.accountId
-            ? launchedAccount.accountId
-            : launchedAccount?.route === 'system' && !options?.isSystemNonSubscription?.(provider)
-              ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
+          acc?.route === 'managed' && acc.accountId
+            ? acc.accountId
+            : acc?.route === 'system' && !options?.isSystemNonSubscription?.(p)
+              ? HOST_SYSTEM_DEFAULT_USAGE_IDS[p]
               : undefined
         if (key === undefined) {
           return
         }
-        options?.noteRecovered?.(provider, key, startedAt)
-        const patch = clearFallbackCooldownAfterSuccess(settings(), provider, key, startedAt)
+        options?.noteRecovered?.(p, key, startedAt)
+        const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, startedAt)
         if (patch) {
           updateSettings?.(patch)
         }
-      } catch {
-        // Recovery must never disrupt the shared turn-completion broadcast.
+      } catch (error) {
+        console.warn('[accounts] Fallback cooldown recovery failed:', error)
       }
     },
     subscribeFallbackCooldownUsageRecovery: () => {
-      if (!updateSettings) {
-        return () => {}
-      }
       const source = options?.rateLimitsSource
       let stop: (() => void) | undefined
       const bind = (s: UsageReader | null) => {
         stop?.()
-        stop = s ? attach(s) : undefined
+        stop =
+          s?.onStateChange && updateSettings
+            ? s.onStateChange(() => {
+                const now = Date.now()
+                for (const p of ['claude', 'codex'] as const) {
+                  const patch = hasActiveFallbackCooldown(settings(), p, now)
+                    ? clearFallbackCooldownsAfterReadings(
+                        settings(),
+                        p,
+                        s.cachedAccountUsage(p, true)
+                      )
+                    : null
+                  if (patch) {
+                    updateSettings(patch)
+                  }
+                }
+              })
+            : undefined
       }
-      bind(source ? source.usageRateLimits() : rateLimits())
-      source?.onRateLimits.add(bind)
+      if (updateSettings) {
+        bind(source ? source.usageRateLimits() : rateLimits())
+        source?.onRateLimits.add(bind)
+      }
       return () => {
         source?.onRateLimits.delete(bind)
         stop?.()
@@ -138,22 +138,28 @@ export function subscribeAccountRecoveryFeed(
   noteTurnSucceeded: ((record: AgentSessionRecord, startedAt: number) => void) | undefined,
   subscribeUsageRecovery?: () => () => void
 ): () => void {
-  const seen = new Map<string, { running: number | null; idle: number; started: number | null }>()
+  const seen = new Map<
+    string,
+    { run: number | null; idle: number; start: number | null; turn?: string }
+  >()
+  const put = (
+    id: string,
+    v: { run: number | null; idle: number; start: number | null; turn?: string }
+  ) => setBounded(seen, id, v, 256)
   const stopTurns = noteTurnSucceeded
     ? host.subscribeTurnCompletions({
         id: 'host-account-recovery',
         onObserved: (id, isRunning) => {
-          const now = Date.now()
           const cur = seen.get(id)
-          if (isRunning && (!cur || cur.running === null)) {
-            setBounded(
-              seen,
-              id,
-              { running: cur ? now : 0, idle: cur?.idle ?? 0, started: cur?.started ?? null },
-              256
-            )
-          } else if (!isRunning && (!cur || cur.running !== null)) {
-            setBounded(seen, id, { running: null, idle: now, started: cur?.running ?? null }, 256)
+          if (isRunning && (!cur || cur.run === null)) {
+            put(id, {
+              ...cur,
+              run: cur ? Date.now() : 0,
+              idle: cur?.idle ?? 0,
+              start: cur?.start ?? null
+            })
+          } else if (!isRunning && (!cur || cur.run !== null)) {
+            put(id, { ...cur, run: null, idle: Date.now(), start: cur?.run ?? null })
           }
         },
         onClosed: (id) => seen.delete(id),
@@ -161,15 +167,14 @@ export function subscribeAccountRecoveryFeed(
           if (event.type !== 'completion' || event.completion.outcome !== 'success') {
             return
           }
-          const id = event.completion.sessionId
+          const { sessionId: id, turnId } = event.completion
           const cur = seen.get(id)
-          const observed = cur?.started ?? cur?.idle ?? 0
-          if (cur) {
-            cur.started = null
-            if (cur.running === null) {
-              cur.idle = Date.now()
-            }
+          if (cur?.turn === turnId) {
+            return
           }
+          const observed = cur?.start ?? cur?.idle ?? 0
+          const idle = cur && cur.run !== null ? cur.idle : Date.now()
+          put(id, { run: cur?.run ?? null, idle, start: null, turn: turnId })
           const record = store.getRecord(id)
           const at =
             record?.location.executionHostId === store.hostId

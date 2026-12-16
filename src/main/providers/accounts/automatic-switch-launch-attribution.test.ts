@@ -673,6 +673,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       'acct-b': NOW + HOUR
     })
 
+    // Guessed source cooldowns carry a fallback mark, chained continues below cap stay eligible, and recovery blocks stale re-stamps.
     const guessedA: AutomaticAccountSwitchCut = {
       ...cutA,
       cut: { turnItemId: 't-guess', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 }
@@ -714,9 +715,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     expect(clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW - 1)).toBeNull()
     expect(
       clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW + 1)?.accountCooldowns
-    ).toEqual({
-      codex: {}
-    })
+    ).toEqual({ codex: {} })
     const replaced = applyManagedCooldownUpdates(marked, 'codex', { a: NOW + HOUR }, {}, NOW)!
     expect(replaced.accountFallbackCooldowns).toEqual({ codex: {} })
     expect(applyManagedCooldownUpdates(replaced, 'codex', {}, { a: g0 }, NOW)).toBeNull()

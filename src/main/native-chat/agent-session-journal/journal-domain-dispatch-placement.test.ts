@@ -166,42 +166,33 @@ describe('a steer answered in a turn', () => {
     const id = codexTurnLifecycleIdentity('chat', 't1')
     const resetsAt = 1_800_003_600_000
     const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
-    const fail = {
-      kind: 'turn' as const,
-      turnId: 't1',
-      state: 'completed' as const,
-      outcome: 'failure' as const,
-      completedAt: 50,
-      userItemId: agentJournalSubmissionKey('m1')
+    const fail: Parameters<typeof applyJournalDomainItem>[2] = {
+      kind: 'item',
+      identity: id,
+      body: {
+        kind: 'turn',
+        turnId: 't1',
+        state: 'completed',
+        outcome: 'failure',
+        completedAt: 50,
+        userItemId: agentJournalSubmissionKey('m1')
+      },
+      options: { turnScope: { kind: 'thread' }, fence: 1 }
     }
-    applyJournalDomainItem(
-      chat.db,
-      chat.target,
-      {
-        kind: 'item',
-        identity: id,
-        body: fail,
-        options: { turnScope: { kind: 'thread' }, fence: 1 }
-      },
-      50
-    )
-    applyJournalDomainItem(
-      chat.db,
-      chat.target,
-      {
-        kind: 'item',
-        identity: { provider: 'orca', clientMessageId: 't1-limit' },
-        body: { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
-        options: { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(id) }, fence: 1 }
-      },
-      51
-    )
-    const cut = readJournalSqlUsageLimitCut(
-      new JournalSqlStatusContext(
-        new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
-      )
-    )
-    expect(cut).toMatchObject({ turnItemId: agentJournalItemKey(id), resetsAt, chain: 0 })
+    const status: Parameters<typeof applyJournalDomainItem>[2] = {
+      kind: 'item',
+      identity: { provider: 'orca', clientMessageId: 't1-limit' },
+      body: { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
+      options: { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(id) }, fence: 1 }
+    }
+    applyJournalDomainItem(chat.db, chat.target, fail, 50)
+    applyJournalDomainItem(chat.db, chat.target, status, 51)
+    const scope = new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
+    expect(readJournalSqlUsageLimitCut(new JournalSqlStatusContext(scope))).toMatchObject({
+      turnItemId: agentJournalItemKey(id),
+      resetsAt,
+      chain: 0
+    })
   })
 
   it('moves into the turn when that turn began after the message was sent', () => {

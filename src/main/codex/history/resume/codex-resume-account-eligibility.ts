@@ -30,6 +30,7 @@ type CodexResumeEligibilitySettings = Partial<
   Pick<
     GlobalSettings,
     | 'accountCooldowns'
+    | 'accountFallbackCooldowns'
     | 'activeCodexManagedAccountId'
     | 'activeCodexManagedAccountIdsByRuntime'
     | 'codexManagedAccounts'
@@ -60,15 +61,13 @@ export function isCodexHostAccountBlocked(args: {
   const latest = observations
     ? getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
     : null
-  if (cooldownHolds(settings, 'codex', hostCooldownAccountKey('codex', accountId), latest, now)) {
-    return true
-  }
   const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-  if (subscriptionSpentUntil(reading, undefined, now) !== undefined) {
-    return true
-  }
   const signedOutAt = account && latest ? usageSignedOutAt(latest) : undefined
-  return Boolean(account && signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt)
+  return (
+    cooldownHolds(settings, 'codex', hostCooldownAccountKey('codex', accountId), latest, now) ||
+    subscriptionSpentUntil(reading, undefined, now) !== undefined ||
+    Boolean(account && signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt)
+  )
 }
 
 export function resolveCodexHostHomeOwner(

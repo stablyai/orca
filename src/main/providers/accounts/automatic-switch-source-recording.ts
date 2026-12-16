@@ -95,11 +95,7 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     hasRecoveredAfter?: (key: string, since: number) => boolean
   }
 ): Promise<T> {
-  const hasRecovered = createProviderRecoveryCheck(
-    provider,
-    deps.rateLimits?.cachedAccountUsage(provider, true),
-    deps.hasRecoveredAfter
-  )
+  let hasRecovered: ((key: string, since: number) => boolean) | undefined
   const explicitUpdates: Record<string, number> = {}
   const guessedUpdates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
@@ -133,11 +129,18 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
       if (until > (explicitUpdates[key] ?? 0)) {
         explicitUpdates[key] = until
       }
-    } else if (
-      !hasRecovered(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS) &&
-      until > (guessedUpdates[key] ?? 0)
-    ) {
-      guessedUpdates[key] = until
+    } else {
+      hasRecovered ??= createProviderRecoveryCheck(
+        provider,
+        deps.rateLimits?.cachedAccountUsage(provider, true),
+        deps.hasRecoveredAfter
+      )
+      if (
+        !hasRecovered(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS) &&
+        until > (guessedUpdates[key] ?? 0)
+      ) {
+        guessedUpdates[key] = until
+      }
     }
   }
   const patch = applyManagedCooldownUpdates(

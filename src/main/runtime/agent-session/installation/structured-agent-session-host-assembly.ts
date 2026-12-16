@@ -189,12 +189,6 @@ export async function installOnJournal(
       onState: delivery.reconcile
     })
   }
-  const stopAccountRecovery = subscribeAccountRecoveryFeed(
-    host,
-    store,
-    deps.usageLimitAutoContinue?.noteTurnSucceeded,
-    deps.usageLimitAutoContinue?.subscribeFallbackCooldownUsageRecovery
-  )
   const turnContextHost = host
   subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
     writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body)
@@ -202,11 +196,18 @@ export async function installOnJournal(
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
+  let stopAccountRecovery: (() => void) | undefined
   let stopTurnAttention: (() => void) | undefined
   let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
   try {
+    stopAccountRecovery = subscribeAccountRecoveryFeed(
+      host,
+      store,
+      deps.usageLimitAutoContinue?.noteTurnSucceeded,
+      deps.usageLimitAutoContinue?.subscribeFallbackCooldownUsageRecovery
+    )
     turnAttention = deps.createTurnAttention?.()
     if (turnAttention) {
       const installed = host
@@ -256,7 +257,7 @@ export async function installOnJournal(
     setStructuredAgentSessionHost(host)
     turnAttention?.start()
   } catch (error) {
-    stopAccountRecovery()
+    stopAccountRecovery?.()
     turnAttention?.stop()
     stopTurnAttention?.()
     detachCatalog?.()
@@ -276,7 +277,7 @@ export async function installOnJournal(
       deps.logger
     ),
     stopBackgroundWork: () => {
-      stopAccountRecovery()
+      stopAccountRecovery?.()
       turnAttention?.stop()
       stopTurnAttention?.()
       const namingStopped = providerNaming.stop()

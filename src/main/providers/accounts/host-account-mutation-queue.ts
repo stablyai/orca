@@ -98,20 +98,20 @@ export class HostAccountMutationQueue {
         picked === null || this.coveredBySystemDefault(picked)
           ? HOST_SYSTEM_DEFAULT_USAGE_IDS[this.provider]
           : picked
-      const drop = (m: FloorSettings['accountCooldowns']) => {
+      const clearKey = (m: FloorSettings['accountCooldowns']) => {
         const entry = m?.[this.provider]
         if (!entry || !Object.hasOwn(entry, key)) {
           return undefined
         }
-        const { [key]: _cleared, ...rest } = entry
+        const { [key]: _, ...rest } = entry
         return { ...m, [this.provider]: rest }
       }
-      const accountCooldowns = drop(settings.accountCooldowns)
-      const accountFallbackCooldowns = drop(settings.accountFallbackCooldowns)
+      const accountCooldowns = clearKey(settings.accountCooldowns)
+      const accountFallbackCooldowns = clearKey(settings.accountFallbackCooldowns)
       return accountCooldowns || accountFallbackCooldowns
         ? {
-            ...(accountCooldowns ? { accountCooldowns } : {}),
-            ...(accountFallbackCooldowns ? { accountFallbackCooldowns } : {})
+            ...(accountCooldowns && { accountCooldowns }),
+            ...(accountFallbackCooldowns && { accountFallbackCooldowns })
           }
         : null
     } catch (error) {

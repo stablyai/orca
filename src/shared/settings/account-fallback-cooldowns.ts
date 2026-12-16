@@ -5,7 +5,11 @@ import {
 } from '../agent-usage/rate-limits/account-usage-observations'
 import { rateLimitShowsRoom } from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
-import type { AccountCooldowns, AutomaticAccountSwitchProvider } from './host-owned-settings'
+import {
+  restoreAutomaticAccountSwitchProviderMap,
+  type AccountCooldowns,
+  type AutomaticAccountSwitchProvider as P
+} from './host-owned-settings'
 
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
 type CooldownSettings = {
@@ -14,7 +18,6 @@ type CooldownSettings = {
 }
 type UsageObs = AccountUsageObservations<ProviderRateLimits> | undefined
 type Reading = ProviderRateLimits | null | undefined
-type P = AutomaticAccountSwitchProvider
 type MP = 'claude' | 'codex'
 
 export const cutCooldownResetAt = (
@@ -29,8 +32,7 @@ const isActive = (u: number | undefined, now: number): u is number =>
   u !== undefined && Number.isFinite(u) && u > now
 const fallbackStart = (u: number | undefined, fb: number | undefined) =>
   u !== undefined && Number.isFinite(u) && fb === u ? u - DEFAULT_ACCOUNT_COOLDOWN_MS : undefined
-
-export const observedHostCooldownReading = (obs: UsageObs, p: MP, key: string) =>
+const hostReading = (obs: UsageObs, p: MP, key: string) =>
   obs
     ? getObservedAccountUsage(obs, {
         accountId: key === HOST_SYSTEM_DEFAULT_USAGE_IDS[p] ? null : key,
@@ -38,15 +40,13 @@ export const observedHostCooldownReading = (obs: UsageObs, p: MP, key: string) =
         wslDistro: null
       })
     : null
-
-export const readingProvesRecoveryAfter = (r: Reading, since: number): boolean =>
+const showsRoomAfter = (r: Reading, since: number): boolean =>
   r?.status === 'ok' && r.updatedAt > since && rateLimitShowsRoom(r)
 
 export const createProviderRecoveryCheck =
   (p: MP, obs: UsageObs, tracker?: (key: string, since: number) => boolean) =>
   (key: string, since: number): boolean =>
-    Boolean(tracker?.(key, since)) ||
-    readingProvesRecoveryAfter(observedHostCooldownReading(obs, p, key), since)
+    Boolean(tracker?.(key, since)) || showsRoomAfter(hostReading(obs, p, key), since)
 
 export const accountCooldownStands = (
   until: number | undefined,
@@ -55,7 +55,7 @@ export const accountCooldownStands = (
   now: number
 ): boolean => {
   const start = isActive(until, now) ? fallbackStart(until, fb) : null
-  return start !== null && (start === undefined || !readingProvesRecoveryAfter(r, start))
+  return start !== null && (start === undefined || !showsRoomAfter(r, start))
 }
 
 export const cooldownHolds = (s: CooldownSettings, p: P, k: string, r: Reading, now: number) =>
@@ -81,14 +81,13 @@ export const activeCooldownKeys = (
   return Object.entries(s.accountCooldowns?.[p] ?? {})
     .filter(
       ([k, u]) =>
-        isActive(u, now) &&
-        (!check || cooldownHolds(s, p, k, observedHostCooldownReading(obs, p, k), now))
+        isActive(u, now) && (!check || cooldownHolds(s, p, k, hostReading(obs, p, k), now))
     )
     .map(([k]) => k)
     .sort()
 }
 
-const packCooldowns = (
+const pack = (
   s: CooldownSettings,
   p: P,
   cooldowns: Record<string, number>,
@@ -142,7 +141,7 @@ export function applyManagedCooldownUpdates(
   }
   apply(explicit, false)
   apply(guessed, true)
-  return changed ? packCooldowns(s, p, nextC, nextM) : null
+  return changed ? pack(s, p, nextC, nextM) : null
 }
 
 function clearFallbackCooldownKeys(
@@ -166,7 +165,7 @@ function clearFallbackCooldownKeys(
       delete nextM[k]
     }
   }
-  return nextC && nextM ? packCooldowns(s, p, nextC, nextM) : null
+  return nextC && nextM ? pack(s, p, nextC, nextM) : null
 }
 
 export const clearFallbackCooldownAfterSuccess = (
@@ -178,7 +177,22 @@ export const clearFallbackCooldownAfterSuccess = (
 
 export const clearFallbackCooldownsAfterReadings = (s: CooldownSettings, p: MP, obs: UsageObs) =>
   obs
-    ? clearFallbackCooldownKeys(s, p, (k, start) =>
-        readingProvesRecoveryAfter(observedHostCooldownReading(obs, p, k), start)
-      )
+    ? clearFallbackCooldownKeys(s, p, (k, start) => showsRoomAfter(hostReading(obs, p, k), start))
     : null
+
+export const restoreFallbackCooldownPatch = (
+  latest: Pick<CooldownSettings, 'accountFallbackCooldowns'>,
+  before: Pick<CooldownSettings, 'accountFallbackCooldowns'>,
+  recorded: Pick<CooldownSettings, 'accountFallbackCooldowns'>,
+  p: P
+) =>
+  recorded.accountFallbackCooldowns?.[p] !== undefined &&
+  latest.accountFallbackCooldowns?.[p] === recorded.accountFallbackCooldowns[p]
+    ? {
+        accountFallbackCooldowns: restoreAutomaticAccountSwitchProviderMap(
+          latest.accountFallbackCooldowns,
+          p,
+          before.accountFallbackCooldowns?.[p]
+        )
+      }
+    : undefined
