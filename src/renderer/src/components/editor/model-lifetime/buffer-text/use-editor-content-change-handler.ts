@@ -6,6 +6,8 @@ import { isEditorContentAtBaseline } from './editor-content-dirty-state'
 import { isEditorBaselineRestampPending } from '../../save/queue/editor-save-disk-precondition'
 import { applyEditorBufferText } from './editor-buffer-adapter'
 import { appStoreActions } from '@/store/actions'
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { notifyEditorFileCacheStale } from '../../autosave/editor-autosave'
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
 export function useEditorContentChangeHandler({
@@ -41,24 +43,23 @@ export function useEditorContentChangeHandler({
         return
       }
       const ignoreTrailingWhitespace = file.language === 'markdown'
-      if (file.mode === 'edit') {
-        const loaded = fileContentsRef.current[file.id]
-        const atBaseline = isEditorContentAtBaseline(content, loaded, ignoreTrailingWhitespace)
-        const atSavedText =
-          atBaseline &&
-          (!ignoreTrailingWhitespace || isEditorContentAtBaseline(content, loaded, false))
-        markFileDirty(file.id, !atBaseline)
-        // Why: back at the saved text, a kept draft could later restore stale text into the model.
-        if (atSavedText) {
-          clearEditorDraft(file.id)
+      const loaded =
+        file.mode === 'edit' ? fileContentsRef.current[file.id] : diffContentsRef.current[file.id]
+      const atBaseline = isEditorContentAtBaseline(content, loaded, ignoreTrailingWhitespace)
+      const atSavedText =
+        atBaseline &&
+        (!ignoreTrailingWhitespace || isEditorContentAtBaseline(content, loaded, false))
+      // Adopt a clean Keep's comparison before markFileDirty can drop the draft displaying it.
+      if (atSavedText && loaded?.cleanKeepComparison !== undefined) {
+        for (const id of editorBufferSiblingViewIds(state, file.id)) {
+          notifyEditorFileCacheStale(id, loaded.cleanKeepComparison, 'keep')
         }
-        return
       }
-      const diffContent = diffContentsRef.current[file.id]
-      markFileDirty(
-        file.id,
-        !isEditorContentAtBaseline(content, diffContent, ignoreTrailingWhitespace)
-      )
+      markFileDirty(file.id, !atBaseline)
+      // Why: back at the saved text, a kept draft could later restore stale text into the model.
+      if (atSavedText && file.mode === 'edit') {
+        clearEditorDraft(file.id)
+      }
     },
     [clearEditorDraft, markFileDirty, setEditorDraft]
   )

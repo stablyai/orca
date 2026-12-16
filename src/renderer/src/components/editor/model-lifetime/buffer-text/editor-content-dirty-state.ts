@@ -35,6 +35,9 @@ function isEditorContentUnchanged(
 type EditorContentBaseline = FileContent | DiffContent
 
 function getBaselineText(baseline: EditorContentBaseline): string {
+  if (baseline.cleanKeepComparison !== undefined) {
+    return baseline.cleanKeepComparison
+  }
   if ('kind' in baseline) {
     return baseline.kind === 'text' ? (baseline.keptDiskText ?? baseline.modifiedContent) : ''
   }

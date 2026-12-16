@@ -209,20 +209,19 @@ export function useEditorPanelExternalContentEvents({
         const fileId: string = event.detail.fileId
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         const content: string | undefined = event.detail.savedContent
+        const canReplace =
+          event.detail.reason !== 'keep' ||
+          useAppStore.getState().editorDrafts[fileId] !== undefined
         if (
           file?.mode === 'diff' &&
           (event.detail.reason === 'keep' || typeof content === 'string')
         ) {
-          setDiffContents((prev) => withDiffDiskText(prev, fileId, content, 'keep'))
+          setDiffContents((prev) => withDiffDiskText(prev, fileId, content, 'keep', canReplace))
           return
         }
         // Keep already read the file. A second read can replace a dirty tab with a load error.
-        if (
-          file?.mode === 'edit' &&
-          event.detail.reason === 'keep' &&
-          useAppStore.getState().editorDrafts[fileId] !== undefined
-        ) {
-          setFileContents((prev) => withKeptEditorText(prev, fileId, content))
+        if (file?.mode === 'edit' && event.detail.reason === 'keep') {
+          setFileContents((prev) => withKeptEditorText(prev, fileId, content, canReplace))
           return
         }
         setFileContents((prev) => updateStaleEditorText(prev, fileId, content))

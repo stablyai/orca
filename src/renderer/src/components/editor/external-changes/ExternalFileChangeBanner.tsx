@@ -103,7 +103,12 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
   // Advance the disk baseline so dismissal survives restart; a failed read safely leaves the banner eligible to return.
   const target = getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)
   // Track the read so an immediate save compares against the disk the user chose to overwrite.
-  const generation = captureEditorViewEditGeneration(file.id)
+  const generations = new Map(
+    editorModelSiblingTabs(state, file).map((tab) => [
+      tab.id,
+      captureEditorViewEditGeneration(tab.id)
+    ])
+  )
   const resource = editorSaveResourceKey(file, state)
   const read = target
     ? readRuntimeFileContent({
@@ -120,15 +125,17 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     : Promise.resolve(null)
   const restamp: Promise<void> = read.then((result) => {
     // A newer conflict, reload, discard or save owns the baseline.
-    const readOwner = (now: typeof state): OpenFile | undefined => {
-      const view = now.openFiles.find((tab) => tab.id === file.id)
-      return view &&
-        !generation.discarded &&
-        resource === editorSaveResourceKey(view, now) &&
-        isEditorBaselineRestampCurrent(file.id, restamp)
-        ? view
-        : undefined
-    }
+    const readOwner = (now: typeof state): OpenFile | undefined =>
+      now.openFiles.find((view) => {
+        const generation = generations.get(view.id)
+        return (
+          generation &&
+          !generation.discarded &&
+          (view.id === file.id || resource !== null) &&
+          resource === editorSaveResourceKey(view, now) &&
+          isEditorBaselineRestampCurrent(view.id, restamp)
+        )
+      })
     const current = useAppStore.getState()
     const liveFile = readOwner(current)
     if (!liveFile) {
@@ -137,51 +144,35 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     // A repeated conflict invalidates the old comparison even if this read failed.
     const disk =
       result && !result.isBinary && liveFile.externalMutation === undefined ? result : undefined
-    const moved = disk
-      ? setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(disk.content))
-      : []
-    if (isEditorModelDirty(current, liveFile)) {
-      // Undo can run as soon as the pending read settles. Commit the comparison text first.
-      flushSync(() => {
-        for (const tab of editorModelSiblingTabs(current, liveFile)) {
-          // A custom editor can own unflushed input with no draft to shadow the cache.
-          if (current.editorDrafts[tab.id] !== undefined) {
-            notifyEditorFileCacheStale(tab.id, disk?.content, 'keep')
-          }
-        }
-      })
-      const latest = useAppStore.getState()
-      const latestFile = readOwner(latest)
-      const draft = latest.editorDrafts[file.id]
-      if (
-        disk &&
-        latestFile &&
-        latestFile.externalMutation === undefined &&
-        draft !== undefined &&
-        isEditorContentAtBaseline(draft, disk, false) &&
-        !hasPendingEditorBufferChange(latest, file.id)
-      ) {
-        latest.markFileDirty(file.id, false)
-        if (latestFile.mode === 'edit') {
-          latest.clearEditorDraft(file.id)
-        }
+    if (disk) {
+      setEditorDiskBaseline(current, liveFile.id, getDiskBaselineSignature(disk.content))
+    }
+    // Undo can run as soon as the pending read settles, including in a previously clean view.
+    flushSync(() => {
+      for (const tab of editorModelSiblingTabs(current, liveFile)) {
+        notifyEditorFileCacheStale(tab.id, disk?.content, 'keep')
       }
+    })
+    const latest = useAppStore.getState()
+    const latestFile = readOwner(latest)
+    if (!disk || !latestFile || latestFile.externalMutation !== undefined) {
       return
     }
-    for (const tab of moved) {
-      current.setExternalMutation(tab.id, null)
-      if (current.editorDrafts[tab.id] === undefined) {
-        notifyEditorFileCacheStale(tab.id)
+    const draft = latest.editorDrafts[latestFile.id]
+    if (
+      draft !== undefined &&
+      isEditorContentAtBaseline(draft, disk, false) &&
+      !hasPendingEditorBufferChange(latest, latestFile.id)
+    ) {
+      latest.markFileDirty(latestFile.id, false)
+      if (latestFile.mode === 'edit') {
+        latest.clearEditorDraft(latestFile.id)
       }
     }
   })
   // A clean close can reopen the same path and ID without discarding a draft.
-  trackEditorBaselineRestamp(state, file.id, restamp, (release) =>
-    subscribeAppStoreKeys(['openFiles'], () => {
-      if (!useAppStore.getState().openFiles.some((tab) => tab.id === file.id)) {
-        release()
-      }
-    })
+  trackEditorBaselineRestamp(state, file.id, restamp, (prune) =>
+    subscribeAppStoreKeys(['openFiles'], () => prune(useAppStore.getState().openFiles))
   )
 }
 

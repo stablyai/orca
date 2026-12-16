@@ -244,21 +244,30 @@ export function trackEditorBaselineRestamp(
   state: AppState,
   fileId: string,
   restamp: Promise<void>,
-  onClose: (release: () => void) => () => void
+  onViewsChanged: (prune: (open: readonly OpenFile[]) => void) => () => void
 ): void {
   const views = editorBufferSiblingViewIds(state, fileId)
   for (const id of views) {
     pendingBaselineRestamps.set(id, restamp)
   }
-  const release = (): void => {
-    unsubscribe()
+  const prune = (open?: readonly OpenFile[]): void => {
+    let pending = false
     for (const id of views) {
-      if (isEditorBaselineRestampCurrent(id, restamp)) {
+      if (!isEditorBaselineRestampCurrent(id, restamp)) {
+        continue
+      }
+      if (open?.some((tab) => tab.id === id)) {
+        pending = true
+      } else {
         pendingBaselineRestamps.delete(id)
       }
     }
+    if (!pending) {
+      unsubscribe()
+    }
   }
-  const unsubscribe = onClose(release)
+  const unsubscribe = onViewsChanged(prune)
+  const release = (): void => prune()
   void restamp.then(release, release)
 }
 

@@ -70,7 +70,7 @@ export function syncEditorPanelContentCache(
       openIds.has(id) &&
       !entry.loadError &&
       !entry.mediaUrl &&
-      entry.content.length <= MAX_CACHED_CHARS
+      entry.content.length + (entry.cleanKeepComparison?.length ?? 0) <= MAX_CACHED_CHARS
     ) {
       setWithLRU(cachedFileContents, id, entry, MAX_CACHED_FILES)
     } else {
@@ -87,7 +87,8 @@ export function syncEditorPanelContentCache(
     const size =
       (entry.originalContent?.length ?? 0) +
       (entry.modifiedContent?.length ?? 0) +
-      (entry.keptDiskText?.length ?? 0)
+      (entry.keptDiskText?.length ?? 0) +
+      (entry.cleanKeepComparison?.length ?? 0)
     if (openIds.has(id) && size <= MAX_CACHED_CHARS) {
       setWithLRU(cachedDiffContents, id, entry, MAX_CACHED_DIFFS)
     } else {
