@@ -133,8 +133,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       isCurrentContext,
       ...(!transportEnabled || fence === null
         ? {
-            hold: (id: string, encoded: string, view: typeof optionState) =>
-              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
+            hold: (id: string, encoded: string, view: typeof optionState, sessionOnly?: boolean) =>
+              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view, sessionOnly)
           }
         : {}),
       flush: () => {
@@ -192,6 +192,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       checkCliUpdate,
       ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
       admits: writer.admits,
+      setSessionOption: (id, value) => writer.setOption(id, value, { sessionOnly: true }),
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}

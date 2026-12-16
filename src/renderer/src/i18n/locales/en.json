@@ -29563,6 +29563,8 @@
       "terminalFocusPreviousPane": "Focus previous pane",
       "terminalEqualizePaneSizes": "Equalize pane sizes",
       "terminalExpandPane": "Expand / collapse pane",
+      "chatPreviousModel": "Previous model",
+      "chatNextModel": "Next model",
       "chatFind": "Find in chat",
       "chatIncreaseReasoningEffort": "Increase reasoning effort",
       "chatDecreaseReasoningEffort": "Decrease reasoning effort",

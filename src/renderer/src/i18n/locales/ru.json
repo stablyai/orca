@@ -30274,6 +30274,10 @@
   },
   "keybindings": {
     "title": {
+      "chatIncreaseReasoningEffort": "Повысить интенсивность рассуждений",
+      "chatDecreaseReasoningEffort": "Снизить интенсивность рассуждений",
+      "chatPreviousModel": "Предыдущая модель",
+      "chatNextModel": "Следующая модель",
       "chatFind": "Найти в чате",
       "editorFind": "Найти в редакторе",
       "editorReplace": "Заменить в редакторе",
