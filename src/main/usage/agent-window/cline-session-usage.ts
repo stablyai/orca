@@ -17,8 +17,15 @@ export type ClineWindowUsage = {
   model: string | null
 }
 
-export function clineSessionsDir(home = homedir()): string {
-  return process.env.CLINE_SESSION_DATA_DIR?.trim() || join(home, '.cline', 'data', 'sessions')
+/** Where Cline may keep sessions: the explicit override alone, else the chat's pinned account
+ *  home, the CLINE_DIR it runs with, and the default home. */
+export function clineSessionsDirs(accountHome: string | null = null, home = homedir()): string[] {
+  const override = process.env.CLINE_SESSION_DATA_DIR?.trim()
+  if (override) {
+    return [override]
+  }
+  const roots = [accountHome, process.env.CLINE_DIR?.trim() || null, join(home, '.cline')]
+  return [...new Set(roots.flatMap((root) => (root ? [join(root, 'data', 'sessions')] : [])))]
 }
 
 const SESSION_ID = /^[A-Za-z0-9_-]+$/
@@ -75,18 +82,23 @@ function messagesPath(dir: string, sessionId: string): string {
   return join(dir, sessionId, `${sessionId}.messages.json`)
 }
 
-/** One session's responses in the window; null when it has no readable messages file. */
+/** One session's responses in the window; null when no directory has a readable messages file. */
 export async function readClineSessionUsage(
   sessionId: string,
   from: number,
   to: number,
-  dir = clineSessionsDir()
+  dirs: readonly string[] = clineSessionsDirs()
 ): Promise<ClineWindowUsage | null> {
   if (!SESSION_ID.test(sessionId)) {
     return null
   }
-  const content = await readFile(messagesPath(dir, sessionId), 'utf8').catch(() => null)
-  return content === null ? null : sumClineSessionUsage(content, from, to)
+  for (const dir of dirs) {
+    const content = await readFile(messagesPath(dir, sessionId), 'utf8').catch(() => null)
+    if (content !== null) {
+      return sumClineSessionUsage(content, from, to)
+    }
+  }
+  return null
 }
 
 /** Sessions started in `worktreePath` that may hold responses in the window: started by `to`
@@ -95,11 +107,27 @@ export async function findClineSessionsInWorktree(
   worktreePath: string,
   from: number,
   to: number,
-  dir = clineSessionsDir(),
+  dirs: readonly string[] = clineSessionsDirs(),
   platform: NodeJS.Platform = process.platform
 ): Promise<string[]> {
-  const entries = await readdir(dir).catch((): string[] => [])
   const wanted = normalizeRuntimePathForLocalPlatform(worktreePath, platform)
+  const found = new Set<string>()
+  for (const dir of dirs) {
+    for (const sessionId of await clineSessionsIn(dir, wanted, from, to, platform)) {
+      found.add(sessionId)
+    }
+  }
+  return [...found]
+}
+
+async function clineSessionsIn(
+  dir: string,
+  wanted: string,
+  from: number,
+  to: number,
+  platform: NodeJS.Platform
+): Promise<string[]> {
+  const entries = await readdir(dir).catch((): string[] => [])
   const found: string[] = []
   for (const sessionId of entries) {
     const startedAt = Number(/^(\d+)_/.exec(sessionId)?.[1])
