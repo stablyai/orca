@@ -19,7 +19,10 @@ function remoteDownloadUpdateRequiredMessage(): string {
   )
 }
 
-export type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
+export type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>> & {
+  /** Pins probe, pages and preview to one pairing, so a re-pair cannot switch hosts mid-download. */
+  expectedEnvironmentPairingRevision?: number
+}
 
 export async function remoteChunkedDownloadAvailable(
   remoteArgs: RemoteFileDownloadArgs
@@ -34,7 +37,10 @@ export async function remoteChunkedDownloadAvailable(
         offset: 0,
         length: 1
       },
-      { timeoutMs: 60_000 }
+      {
+        timeoutMs: 60_000,
+        expectedEnvironmentPairingRevision: remoteArgs.expectedEnvironmentPairingRevision
+      }
     )
     return true
   } catch (error) {
@@ -69,15 +75,20 @@ export async function downloadRemoteRuntimeFile(
   remoteArgs: RemoteFileDownloadArgs,
   suggestedName: string
 ): Promise<RuntimeFileDownloadResult> {
-  if (!(await remoteChunkedDownloadAvailable(remoteArgs))) {
-    return downloadRemoteFileViaPreview(remoteArgs, suggestedName)
+  // Why captured before the first await: every page of one download must come from one host.
+  const pinned = {
+    ...remoteArgs,
+    expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(
+      remoteArgs.target.environmentId,
+      remoteArgs.expectedEnvironmentPairingRevision
+    )
   }
-  // Why: every chunk must come from the pairing that was current when the download started.
-  const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
-    remoteArgs.target.environmentId
-  )
+  if (!(await remoteChunkedDownloadAvailable(pinned))) {
+    return downloadRemoteFileViaPreview(pinned, suggestedName)
+  }
+  const { expectedEnvironmentPairingRevision } = pinned
   return streamDownloadedFile(suggestedName, (offset) =>
-    readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision)
+    readRemoteDownloadChunk(pinned, offset, expectedEnvironmentPairingRevision)
   )
 }
 
@@ -159,7 +170,10 @@ export async function downloadRemoteFileViaPreview(
       remoteArgs.target,
       'files.readPreview',
       { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-      { timeoutMs: 15_000 }
+      {
+        timeoutMs: 15_000,
+        expectedEnvironmentPairingRevision: remoteArgs.expectedEnvironmentPairingRevision
+      }
     )
     // Legacy empty metadata-free binary means unsupported; recognized zero-byte previews remain valid.
     if (result.isBinary && !result.content && !result.isImage && !result.mimeType) {

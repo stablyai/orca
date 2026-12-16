@@ -37,6 +37,7 @@ import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-fi
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinations'
+import { isOptedInToExternalApp, remembersExternalAppOpen } from './terminal-external-app-opt-in'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -135,7 +136,9 @@ export function openDetectedFilePath(
       try {
         const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
           ...deps,
-          openWithSystemDefault
+          // Why: the host's path description never falls back to this computer, so an opted-in type
+          // cannot reroute a workspace file or launch a host's file in the OS.
+          openWithSystemDefault: openWithSystemDefault || isOptedInToExternalApp(mappedFilePath)
         })
         if (linkOwner?.kind === 'grant') {
           hostGrant = hostGrantedEditorFields(linkOwner)
@@ -186,9 +189,13 @@ export function openDetectedFilePath(
       explicitGroupRequest,
       openWithSystemDefault
     })
+    // A remembered opt-in routes like Shift only after resolution proves the file is this computer's;
+    // a client-local fallback or a host swap re-decides from the resolved context.
+    const rememberedExternal =
+      clientLocal && !openWithSystemDefault && remembersExternalAppOpen(deps, mappedFilePath)
     const opensWithSystemDefault = pageDestination
       ? pageDestination === 'system'
-      : openWithSystemDefault
+      : openWithSystemDefault || rememberedExternal
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
@@ -220,6 +227,7 @@ export function openDetectedFilePath(
     }
 
     // Shift+Cmd/Ctrl must match popover’s Download & open with default app; OS cannot directly launch remote paths.
+    // The remembered opt-in stays off this branch: a remote download-and-launch needs an explicit choice per click.
     if (openWithSystemDefault && !canOpenWithSystemDefault) {
       const download = { grant: hostGrant, isCurrent: isCurrentRequest }
       if (await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath, download)) {
