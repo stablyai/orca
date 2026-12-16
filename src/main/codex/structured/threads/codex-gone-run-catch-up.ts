@@ -27,6 +27,7 @@ import {
 } from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
 import type { JsonRecord } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import { isPermanentJournalFailure } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { CODEX_GONE_RUN_READ_TIMEOUT_MS } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
@@ -141,6 +142,10 @@ export async function catchUpCodexGoneRun(
       return
     }
   } catch (error) {
+    input.assertCurrent?.()
+    if (input.assertCurrent && isPermanentJournalFailure(error)) {
+      throw error
+    }
     return isUnsupportedCodexGoneRunPath(error) && !signal.aborted ? undefined : 'incomplete'
   } finally {
     clearTimeout(timer)

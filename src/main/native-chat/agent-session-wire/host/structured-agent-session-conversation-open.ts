@@ -1,3 +1,4 @@
+import { isPermanentJournalFailure } from '../recovery/structured-agent-session-recovery-retry'
 import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Open and settle the crash boundary before any reader, command or child: damaged journals fail;
 // handed-over sends remain permanently unknown. Unhanded personal text becomes a paused card,
@@ -65,6 +66,8 @@ export type StructuredAgentSessionGoneRun = {
 export type StructuredAgentSessionConversationOpenOptions = {
   acquisition?: boolean
   skipStaleOnIncomplete?: boolean
+  assertGoneRunCurrent?: () => void
+  onJournalOpened?: (journal: AgentSessionJournal) => void
 }
 
 export type StructuredAgentSessionConversationOpenContext = {
@@ -122,7 +125,11 @@ export async function openStructuredAgentSessionConversationJournal(
   const { store } = deps
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.
-  const kept = !options.acquisition && (await structuredAgentSessionKeptAtOpen(record))
+  const kept =
+    !options.acquisition &&
+    !options.assertGoneRunCurrent &&
+    (await structuredAgentSessionKeptAtOpen(record))
+  options.assertGoneRunCurrent?.()
   // A reattach's own open comes after the launch listing it reattaches from, so no wait here.
   const keptWriter =
     kept || (options.acquisition && keptRunningProviderRelayPid(sessionId) !== null)
@@ -152,12 +159,16 @@ export async function openStructuredAgentSessionConversationJournal(
         }
       : {})
   })
+  options.onJournalOpened?.(journal)
   // No local child writes unopened journals; settle the gone generation before readers/new children.
   let incomplete = false
   if (!options.acquisition && !kept) {
     incomplete = await settleGoneGeneration(deps, record, journal, {
-      readHistory: true,
-      skipStaleOnIncomplete: options.skipStaleOnIncomplete
+      ...options,
+      readHistory: true
+    }).catch(async (error: unknown) => {
+      await journal.close().catch(() => {})
+      throw error
     })
   }
   try {
@@ -221,27 +232,24 @@ async function settleGoneGeneration(
   record: AgentSessionConversationView,
   journal: AgentSessionJournal,
   /** Only where no agent of this app writes the chat. */
-  options: { readHistory: boolean; skipStaleOnIncomplete?: boolean } = { readHistory: false }
+  options?: StructuredAgentSessionConversationOpenOptions & { readHistory: boolean }
 ): Promise<boolean> {
+  const assertCurrent = options?.assertGoneRunCurrent
   try {
     let running = await journal.reads.runningTurn({ root: true })
-    const adapter = options.readHistory
-      ? deps.agents?.registration(record.provider)?.adapter
-      : undefined
-    if (adapter?.catchUpGoneRun && running && isRootAgentJournalItem(running.item)) {
-      const incomplete = await catchUpGoneRun(adapter.catchUpGoneRun.bind(adapter), {
-        record,
-        journal,
-        runningItem: running.item,
-        logger: deps.logger
-      })
+    assertCurrent?.()
+    if (options?.readHistory && running && isRootAgentJournalItem(running.item)) {
+      const incomplete = await catchUpGoneRun(deps, record, journal, assertCurrent, running.item)
+      assertCurrent?.()
       if (incomplete && options.skipStaleOnIncomplete) {
         return true
       }
       running = await journal.reads.runningTurn({ root: true })
+      assertCurrent?.()
     }
     if (running) {
       await repairRunningUsageLimitTurn(journal, record.currentFence, running)
+      assertCurrent?.()
     }
     await settleStaleStructuredAgentSessionState({
       journal,
@@ -253,12 +261,13 @@ async function settleGoneGeneration(
       failureTextContext: structuredAgentSessionFailureWordsContext(record)
     })
   } catch (error) {
+    assertCurrent?.()
+    if (assertCurrent && isPermanentJournalFailure(error)) {
+      throw error
+    }
     // Best effort; next open/acquisition retries.
-    deps.logger.warn("settling a gone agent's work on open failed", {
-      scope: 'open-dead-generation',
-      sessionId: record.sessionId,
-      error
-    })
+    const fields = { scope: 'open-dead-generation', sessionId: record.sessionId, error }
+    deps.logger.warn("settling a gone agent's work on open failed", fields)
     return true
   }
   return false
@@ -266,18 +275,27 @@ async function settleGoneGeneration(
 
 /** A turn the gone run left running may have finished in the agent's own history; read that first. */
 async function catchUpGoneRun(
-  catchUp: (input: StructuredAgentSessionGoneRun) => Promise<'incomplete' | void>,
-  input: StructuredAgentSessionGoneRun
+  deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
+  record: AgentSessionConversationView,
+  journal: AgentSessionJournal,
+  assertCurrent?: () => void,
+  runningItem?: AgentJournalRenderItem
 ): Promise<boolean> {
+  const adapter = deps.agents?.registration(record.provider)?.adapter
+  if (!adapter?.catchUpGoneRun) {
+    return false
+  }
   try {
-    return (await catchUp(input)) === 'incomplete'
+    const input = { record, journal, runningItem, logger: deps.logger, assertCurrent }
+    return (await adapter.catchUpGoneRun(input)) === 'incomplete'
   } catch (error) {
+    assertCurrent?.()
+    if (assertCurrent && isPermanentJournalFailure(error)) {
+      throw error
+    }
     // Settlement goes on as it would without the history.
-    input.logger.warn("reading a gone agent's history on open failed", {
-      scope: 'open-gone-run-history',
-      sessionId: input.record.sessionId,
-      error
-    })
+    const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
+    deps.logger.warn("reading a gone agent's history on open failed", fields)
     return true
   }
 }
