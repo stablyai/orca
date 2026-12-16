@@ -166,7 +166,12 @@ export function createCodexAtRestHistoryReconciler(options: Options = {}) {
         if (!proof) {
           return
         }
-        nextTwinCheck.set(proof, now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS)
+        nextTwinCheck.set(
+          proof,
+          probed.kind === 'changed'
+            ? (nextTwinCheck.get(probed.previousProof) ?? 0)
+            : now() + source.AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS
+        )
         const prevClean = probed.kind === 'unchanged' ? undefined : probed.previousCleanProof
         const isTwinSwitch =
           prevClean !== undefined &&
