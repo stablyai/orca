@@ -50,6 +50,11 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     scope: 'all' | ReadonlySet<string>
   } | null = null
   private stopFollowingProviderRebinds: (() => void) | null = null
+  private localPtyProviderStartupAwaiter: (() => Promise<void>) | null = null
+
+  setLocalPtyProviderStartupAwaiter(awaiter: (() => Promise<void>) | null): void {
+    this.localPtyProviderStartupAwaiter = awaiter
+  }
 
   /** Serialize startup, window, attach and provider-rebind placement; a call during a pass queues another so late terminals are included. Optional workspace scope supports sweeps. */
   placeUnshownLiveTerminals(worktreeId?: string): Promise<LiveTerminalPlacement> {
@@ -122,10 +127,6 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     if (scope === 'all') {
       await this.unbindPanesFromOtherWorkspacesTerminals()
     }
-    const recoverStandard = this.canRecoverPersistentLocalPtysFn()
-    if (!recoverStandard && scope === 'all') {
-      this.markDeadBoundPanesSleeping('default')
-    }
     // Resolve the catalog once, but never make a responsive owner wait for the other census.
     const resolved = await this.getResolvedWorktreeMap().catch((error: unknown) => {
       console.warn('[layout] live terminal workspace census failed:', error)
@@ -141,13 +142,33 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
       )
     ]
     const placements = await Promise.all([
-      ...(recoverStandard ? [this.placeLocalOwner(scope, workspaces, 'default')] : []),
+      this.placeStandardOwnerAfterStartup(scope, workspaces),
       this.placeLocalOwner(scope, workspaces, 'rex')
     ])
     return {
       placed: placements.flatMap((placement) => placement.placed),
       declined: placements.flatMap((placement) => placement.declined)
     }
+  }
+
+  private async placeStandardOwnerAfterStartup(
+    scope: 'all' | ReadonlySet<string>,
+    workspaces: ResolvedWorktree[]
+  ): Promise<LiveTerminalPlacement> {
+    // Provider startup must not block the independent Rex census.
+    if (!this.canRecoverPersistentLocalPtysFn()) {
+      const startup =
+        this.localPtyProviderStartupAwaiter?.() ??
+        this.ptyController?.awaitLocalPtyProviderStartup?.()
+      await startup?.catch(() => {})
+    }
+    if (!this.canRecoverPersistentLocalPtysFn()) {
+      if (scope === 'all') {
+        this.markDeadBoundPanesSleeping('default')
+      }
+      return { placed: [], declined: [] }
+    }
+    return this.placeLocalOwner(scope, workspaces, 'default')
   }
 
   private async placeLocalOwner(

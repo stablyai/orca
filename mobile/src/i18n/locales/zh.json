@@ -2238,15 +2238,23 @@
         "commandDescription": "从最新回复为此聊天创建分支"
       },
       "usage": {
-        "description": "显示此聊天所用 Codex 账户的用量",
+        "description": "显示此聊天的账号和用量",
         "sharedAccount": "当前共享账户",
-        "failed": "无法加载 Codex 用量，请重试",
+        "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",
         "apiKeyAuth": "使用 API 密钥时无法查看 Codex 用量，请使用 ChatGPT 账户登录 Codex 以查看用量",
-        "title": "Codex 用量",
-        "loading": "正在加载 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在加载 {{provider}} 用量…",
         "account": "此聊天使用的账户",
-        "retry": "重试"
+        "retry": "重试",
+        "noQuota": "无法获取此账号的配额。",
+        "claudeAccount": "Claude 账号",
+        "googleAccount": "已保存的 Google 账号",
+        "customAuth": "API 密钥或自定义端点",
+        "geminiKey": "Gemini API 密钥",
+        "signedOut": "未登录",
+        "unknown": "账号不可用",
+        "payPerUse": "按量付费"
       },
       "workerDock": {
         "coordinator": "等待协调者",
@@ -2292,6 +2300,15 @@
         "role": {
           "generalPurpose": "通用"
         }
+      },
+      "botContext": {
+        "soul": "已应用更新后的灵魂",
+        "memory": "记忆已在此聊天之外编辑"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 项更改",
+        "changes_other": "{{count}} 项更改",
+        "tidiedMemory": "已整理记忆"
       }
     },
     "hostOfflineBanner": {
@@ -4231,6 +4248,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "仅限 CLI",
+      "chatOnly": "仅限聊天",
       "saveChangesTo": "要保存对 {{name}} 的更改吗？",
       "saveChangesToNotes": "要保存对 {{count}} 份笔记的更改吗？",
       "editsOnPhone": "你的编辑仅保存在此手机上",
@@ -7121,7 +7139,8 @@
       "action": "新的主聊天",
       "hint": "重新开始",
       "title": "开始新的主聊天？",
-      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话"
+      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "与 {{name}} 的支线聊天",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -7299,7 +7318,8 @@
       "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。",
       "memberAgents_one": "{{count}} 个智能体",
       "stoppedBeforeReply": "回复前已停止",
-      "noReply": "已结束，没有回复"
+      "noReply": "已结束，没有回复",
+      "continuedInNextMessage": "已在你的下一条消息中继续"
     },
     "templates": {
       "title": "Bot 模板",
@@ -8429,7 +8449,13 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}"
+      "action": "切换到 {{agent}}",
+      "changesHeading": "变更内容",
+      "homeChatContinuesOn": "主聊天将继续使用 {{agent}}",
+      "newChatsUse": "新聊天和自动化将使用 {{agent}}",
+      "staysSameHeading": "保持不变",
+      "keptItems": "主聊天记录、记忆、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的智能体"
     },
     "tools": {
       "add": "添加工具",

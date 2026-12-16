@@ -168,10 +168,72 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   const mode: SelectionMode = e.shiftKey && currentIndex !== null ? 'range' : 'replace'
   ctx.handlers.moveSelection(targetNode.path, mode)
 
-  // Focus the new row so subsequent arrows and existing Enter/Delete shortcuts follow the selection.
-  requestAnimationFrame(() => {
-    ctx.handlers.focusRowAtIndex(resolved.targetIndex)
-    ctx.handlers.scrollToIndex(resolved.targetIndex)
-  })
+  // Scroll before focusing so large virtualized jumps (PageDown/End) mount the target row without losing explorer focus.
+  ctx.handlers.scrollToIndex(resolved.targetIndex)
+  ctx.handlers.focusRowAtIndex(resolved.targetIndex)
   return true
+}
+
+const PENDING_FOCUS_TIMEOUT_MS = 300
+
+/** Focuses a virtualized explorer row immediately if mounted, or holds focus in the shell until it mounts. */
+export function createFileExplorerRowFocusController(
+  getContainer: () => HTMLDivElement | null,
+  focusInExplorer: () => boolean
+): { focusRowAtIndex: (index: number) => void; cancel: () => void } {
+  let pendingCleanup: (() => void) | null = null
+  const cancel = (): void => {
+    pendingCleanup?.()
+    pendingCleanup = null
+  }
+
+  const focusMountedRow = (index: number): boolean => {
+    const wrapper = getContainer()?.querySelector<HTMLElement>(`[data-index="${index}"]`)
+    const button = wrapper?.querySelector<HTMLButtonElement>('button')
+    if (!button) {
+      return false
+    }
+    button.focus({ preventScroll: true })
+    return document.activeElement === button
+  }
+
+  const focusRowAtIndex = (index: number): void => {
+    cancel()
+    if (focusMountedRow(index)) {
+      return
+    }
+    const container = getContainer()
+    if (!container) {
+      return
+    }
+    // Keep focus inside the explorer shell while a virtualized jump unmounts the previous row.
+    if (!container.hasAttribute('tabindex')) {
+      container.tabIndex = -1
+    }
+    container.focus({ preventScroll: true })
+
+    let rafId = 0
+    const tryFocus = (): void => {
+      if (!focusInExplorer() || focusMountedRow(index)) {
+        cancel()
+      }
+    }
+    const observer = new MutationObserver(tryFocus)
+    observer.observe(container, { childList: true, subtree: true })
+    const timeoutId = window.setTimeout(cancel, PENDING_FOCUS_TIMEOUT_MS)
+    rafId = requestAnimationFrame(() => {
+      rafId = 0
+      tryFocus()
+    })
+    pendingCleanup = () => {
+      observer.disconnect()
+      window.clearTimeout(timeoutId)
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+    }
+  }
+
+  return { focusRowAtIndex, cancel }
 }

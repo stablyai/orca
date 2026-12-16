@@ -1,3 +1,4 @@
+import { clientOnboardingUI } from './client-onboarding-ui'
 import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
@@ -248,7 +249,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     if (!this.store?.getUI) {
       throw new Error('runtime_unavailable')
     }
-    return this.store.getUI()
+    return clientOnboardingUI(this.store.getUI(), this.authoritativeWindowId)
   }
 
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
@@ -260,7 +261,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
       throw new Error('runtime_unavailable')
     }
     this.store.updateUI(updates)
-    return this.store.getUI()
+    return this.getUIState()
   }
 
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps claims none. */
@@ -315,7 +316,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     if (!this.store?.recordFeatureInteraction) {
       throw new Error('runtime_unavailable')
     }
-    return this.store.recordFeatureInteraction(id)
+    return clientOnboardingUI(this.store.recordFeatureInteraction(id), this.authoritativeWindowId)
   }
 
   getClientSettings() {
