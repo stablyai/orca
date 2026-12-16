@@ -30,7 +30,11 @@ import type {
 } from '../../providers/accounts/provider-live-usage-accounts'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { keepLiveClaudeOnMissingOAuthScope, mergeFetchAlongsideLive } from './service-live-merge'
+import {
+  keepLiveClaudeOnMissingOAuthScope,
+  mergeFetchAlongsideLive,
+  reconcileLiveClaudeCache
+} from './service-live-merge'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
@@ -189,11 +193,28 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
         : current
     }
     // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
-    const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
+    const now = Date.now()
+    const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, now)
     if (keptLive) {
       return keptLive
     }
-    return this.applyFetchAlongsideLive(fresh, previous, current)
+    const startedAt = this.lastClaudeAuthSnapshot?.startedAt ?? fresh.updatedAt
+    const settled = this.applyFetchAlongsideLive(
+      fresh,
+      previous,
+      current,
+      Math.min(startedAt, fresh.updatedAt)
+    )
+    this.liveClaudeUsage = reconcileLiveClaudeCache(this.liveClaudeUsage, settled, now)
+    if (fresh.status === 'ok') {
+      this.claudeSessionReports.reconcileAuthoritative(
+        this.lastClaudeAuthSnapshot?.configDir ?? null,
+        fresh,
+        current ?? previous,
+        now
+      )
+    }
+    return settled
   }
 
   /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
@@ -247,20 +268,22 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
         }
       },
       before,
-      live
+      live,
+      fetchedObservedAt
     )
   }
 
   protected applyFetchAlongsideLive(
     fresh: ProviderRateLimits,
     before: ProviderRateLimits | null,
-    current: ProviderRateLimits | null
+    current: ProviderRateLimits | null,
+    fetchedObservedAt?: number
   ): ProviderRateLimits {
     return mergeFetchAlongsideLive({
       fresh,
       before,
       current,
-      claudeResetInFlight: this.claudeResetInFlight,
+      fetchedObservedAt,
       now: Date.now(),
       applyStalePolicy: (next, prev) => this.applyStalePolicy(next, prev)
     })
@@ -287,7 +310,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       ),
       home: authPreparation?.configDir,
       provenance: authPreparation?.provenance ?? 'system',
-      readingAccount: authPreparation?.readingAccount
+      readingAccount: authPreparation?.readingAccount,
+      startedAt: Date.now()
     }
     if (
       this.liveClaudeUsage?.usageMetadata?.authProvenance !== snapshot.provenance ||

@@ -132,7 +132,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           if (form) {
             const statusLineEvent = readClaudeStatusLineRateLimits(form)
             if (statusLineEvent) {
-              this.onClaudeStatusLine?.(statusLineEvent)
+              this.onClaudeStatusLine?.(this.withClaudeStatusLineActivity(statusLineEvent))
             }
             const modelReport = readClaudeStatusLineModel(form)
             if (modelReport) {
