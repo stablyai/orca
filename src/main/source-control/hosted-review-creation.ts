@@ -1,12 +1,14 @@
 import { boundBitbucketDraftCreation } from '../bitbucket/draft-creation-budget'
 import { verifyExistingDraftForCreation } from '../bitbucket/verify-existing-draft'
-import { supportsStackedCreation } from './hosted-review-creation-capabilities'
+import {
+  supportsStackedCreation,
+  type HostedReviewCreationEligibilityInput
+} from './hosted-review-creation-capabilities'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult,
   HostedReviewCreationEligibility,
-  HostedReviewCreationEligibilityArgs,
   HostedReviewLookupOutcome
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
@@ -34,16 +36,6 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
-
-// Ignore legacy wire connectionId; only the resolved execution host authorizes routing.
-type HostedReviewCreationEligibilityInput = Omit<
-  HostedReviewCreationEligibilityArgs,
-  'connectionId'
-> & {
-  executionHostId: ExecutionHostId
-  // Create enforces submitted base; renderer preview may correct a local-only parent.
-  enforceBaseOnRemote?: boolean
-} & HostedReviewExecutionOptions
 
 async function prepareHostedReviewBase(
   repoPath: string,
