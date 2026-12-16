@@ -16409,15 +16409,11 @@
           "notFromCatalog": "nicht aus einem Katalog",
           "allInstalledTitle": "Alle Katalog-Plugins sind installiert",
           "showInstalled": "Installierte Plugins anzeigen",
-          "verified": "verifiziert",
-          "unverified": "nicht verifiziert",
           "catalogLoading": "Katalog",
           "catalogFailedTitle": "Der Plugin-Katalog konnte nicht geladen werden.",
           "catalogFailedBody": "Deine installierten Plugins funktionieren weiterhin.",
-          "sourceFailedTitle": "Dieser Katalog konnte nicht geladen werden.",
           "sourceFailedBody": "Deine installierten Plugins funktionieren weiterhin.",
           "sources": "Quellen…",
-          "sourceStaleTitle": "Dieser Katalog konnte nicht aktualisiert werden.",
           "sourceStaleBody": "Angezeigt wird die Kopie vom {{value0}}.",
           "shownOf": "{{value0}} von {{value1}}"
         },
@@ -22101,10 +22097,7 @@
         "PluginListRow": {
           "official": "Offiziell"
         },
-        "PluginListGroup": {
-          "showAll": "{{value0}} weitere anzeigen",
-          "showAllTotal": "Alle {{value0}} Plugins anzeigen"
-        }
+        "PluginListGroup": {}
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -22557,11 +22550,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "gerade eben",
-          "added": "Hinzugefügt {{value0}}",
-          "featured": "Empfohlen",
-          "featuredDetail": "am häufigsten installiert, eins pro Kategorie",
-          "newlyAdded": "Neu hinzugefügt",
-          "newlyAddedDetail": "aus all deinen Katalogen"
+          "added": "Hinzugefügt {{value0}}"
         },
         "PluginsPage": {
           "close": "Plugins schließen"

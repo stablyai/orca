@@ -16224,16 +16224,12 @@
           "sources": "Catalog sources…"
         },
         "PluginManager": {
-          "verified": "verified",
-          "unverified": "unverified",
           "catalogLoading": "Catalog",
           "catalogFailedTitle": "Couldn’t load the plugin catalog.",
           "catalogFailedBody": "Your installed plugins keep working.",
           "retry": "Retry",
-          "sourceFailedTitle": "Couldn’t load this catalog.",
           "sourceFailedBody": "Your installed plugins keep working.",
           "sources": "Sources…",
-          "sourceStaleTitle": "Couldn’t refresh this catalog.",
           "sourceStaleBody": "Showing the copy from {{value0}}.",
           "shownOf": "{{value0}} of {{value1}}",
           "installed": "Installed",
@@ -16248,7 +16244,11 @@
           "updateAll": "Update all…",
           "notFromCatalog": "not from a catalog",
           "allInstalledTitle": "Every catalog plugin is installed",
-          "showInstalled": "Show installed plugins"
+          "showInstalled": "Show installed plugins",
+          "namedSourceFailedTitle": "Couldn’t load {{value0}}.",
+          "namedSourceStaleTitle": "Couldn’t refresh {{value0}}.",
+          "results": "Results",
+          "allPlugins": "All plugins"
         },
         "PluginDetailPage": {
           "bundled": "Bundled with Orca",
@@ -22133,10 +22133,7 @@
           "clearSearch": "Clear search",
           "notInstalled": "Not installed"
         },
-        "PluginListGroup": {
-          "showAll": "Show {{value0}} more",
-          "showAllTotal": "Show all {{value0}} plugins"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Official"
         }
@@ -22619,13 +22616,24 @@
         "PluginCatalogHighlights": {
           "justNow": "just now",
           "added": "Added {{value0}}",
-          "featured": "Featured",
-          "featuredDetail": "most installed, one per category",
-          "newlyAdded": "Newly added",
-          "newlyAddedDetail": "across your catalogs"
+          "seeAll": "See all",
+          "popular": "Popular",
+          "topThemes": "Top themes",
+          "seeAllLabel": "See all: {{value0}}",
+          "popularDetail": "most installed tools",
+          "topThemesDetail": "themes and icons",
+          "newThisWeek": "New this week"
         },
         "PluginsPage": {
           "close": "Close plugins"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "Sort plugins",
+          "sortPopular": "Most installed",
+          "sortNewest": "Newest",
+          "sortName": "Name",
+          "showMore": "Show more · {{value0}} left",
+          "showEverything": "All plugins"
         }
       },
       "agent-workspace-trust-decision": {
