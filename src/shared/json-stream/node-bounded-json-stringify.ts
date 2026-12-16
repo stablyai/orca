@@ -121,6 +121,8 @@ export function stringifyJsonWithinByteLimit(
     }
   }
 
+  // Bound retained key data even for records with many distinct field names.
+  const keySizes = new Map<string,number>()
   const serialized = JSON.stringify(
     value,
     function (key, rawValue) {
@@ -145,7 +147,13 @@ export function stringifyJsonWithinByteLimit(
         }
         if (!Array.isArray(this)) {
           const separatorBytes = indentBytes > 0 ? 2 : 1
-          addBytes(jsonStringBytes(key, maxBytes - bytes - separatorBytes) + separatorBytes)
+          const remaining=maxBytes-bytes-separatorBytes
+          let size=keySizes.get(key)
+          if(size===undefined || remaining<key.length+2){
+            size=jsonStringBytes(key,remaining)
+            if(size<=remaining && keySizes.size<128 && key.length<=128) keySizes.set(key,size)
+          }
+          addBytes(size+separatorBytes)
         }
         if(!emitted) nonempty.add(this)
       }
