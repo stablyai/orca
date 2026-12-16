@@ -30,9 +30,9 @@ describe('RuntimeMobileSpeechCatalog recommended model', () => {
   })
 
   it('follows the phone language unless the host sets a dictation language', async () => {
-    expect(await recommendedIds({}, 'ko-KR')).toEqual(['sense-voice-zh-en-ja-ko-yue'])
-    expect(await recommendedIds({ dictationLanguage: 'de' }, 'ko-KR')).toEqual([
-      'parakeet-tdt-0.6b-v3-int8'
+    expect(await recommendedIds({}, 'ru-RU')).toEqual(['parakeet-tdt-0.6b-v3-int8'])
+    expect(await recommendedIds({ dictationLanguage: 'de' }, 'ru-RU')).toEqual([
+      'cohere-transcribe-2.0-nano'
     ])
   })
 
@@ -41,11 +41,13 @@ describe('RuntimeMobileSpeechCatalog recommended model', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' })
     Object.defineProperty(process, 'arch', { value: 'arm64' })
     expect(await recommendedIds({ speechGpu: 'auto' }, 'en-US')).toEqual([
-      'parakeet-tdt-0.6b-v3-int8'
+      'cohere-transcribe-2.0-nano'
     ])
     expect(await recommendedIds({ speechGpu: 'auto' }, undefined)).toEqual([
-      'parakeet-tdt-0.6b-v3-int8'
+      'cohere-transcribe-2.0-nano'
     ])
-    expect(await recommendedIds({ speechGpu: 'auto' }, 'ko-KR')).toEqual(['whisper-large-v3-turbo'])
+    expect(await recommendedIds({ speechGpu: 'auto' }, 'yue-HK')).toEqual([
+      'whisper-large-v3-turbo'
+    ])
   })
 })

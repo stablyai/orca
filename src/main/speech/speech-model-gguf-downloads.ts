@@ -8,7 +8,7 @@ type GgufDownload = readonly [
   sha256: string
 ]
 
-// handy-computer's GGUF conversions for transcribe-cpp 0.4.x, pinned by revision and hash.
+// handy-computer's GGUF conversions for transcribe-cpp, pinned by revision and hash. Cohere Transcribe 2 needs 0.6.
 const GGUF_DOWNLOADS = {
   'parakeet-tdt-0.6b-v3-int8': [
     'handy-computer/parakeet-tdt-0.6b-v3-gguf',
@@ -58,6 +58,20 @@ const GGUF_DOWNLOADS = {
     'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf',
     751_094_240,
     'b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c'
+  ],
+  'cohere-transcribe-2.0': [
+    'handy-computer/cohere-transcribe-2.0-gguf',
+    'c5ee570b152bafdede71a08da15a10526d889209',
+    'cohere-transcribe-2.0-Q8_0.gguf',
+    2_352_361_856,
+    '5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca'
+  ],
+  'cohere-transcribe-2.0-nano': [
+    'handy-computer/cohere-transcribe-2.0-nano-gguf',
+    'e964315c3683c5c767418452ccce0819f455ac11',
+    'cohere-transcribe-2.0-nano-Q8_0.gguf',
+    527_797_280,
+    '2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89'
   ]
 } satisfies Record<string, GgufDownload>
 

@@ -1,5 +1,6 @@
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import {
+  COHERE_TRANSCRIBE_2_LANGUAGES,
   DICTATION_LANGUAGES,
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES,
@@ -16,6 +17,37 @@ const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
 
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
   {
+    // The recommended default and first row. Keep Parakeet TDT v3 next, ahead of the rest, so it
+    // stays the pick for the languages it covers and Nano lacks (Russian, Ukrainian, Swedish, ...).
+    id: 'cohere-transcribe-2.0-nano',
+    label: 'Cohere Transcribe 2 Nano',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0-nano'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0-nano'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false,
+    recommended: true
+  },
+  {
+    id: 'cohere-transcribe-2.0',
+    label: 'Cohere Transcribe 2',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
     id: 'parakeet-tdt-0.6b-v3-int8',
     label: 'Parakeet TDT v3',
     type: 'transducer',
@@ -27,8 +59,7 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     ...getSpeechModelErrorRates('parakeet-tdt-0.6b-v3-int8'),
     licence: 'CC-BY-4.0',
     sampleRate: 16000,
-    streaming: false,
-    recommended: true
+    streaming: false
   },
   {
     // Ahead of v2, which measures the same, so it wins the tie as the most accurate English pick.
