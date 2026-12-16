@@ -176,11 +176,17 @@ export function createMainWindow(
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.
-      recordDurableCrashBreadcrumb('system_session_end', {
-        reasons: Array.isArray(event?.reasons)
-          ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
-          : ''
-      })
+      recordDurableCrashBreadcrumb(
+        'system_session_end',
+        {
+          reasons: Array.isArray(event?.reasons)
+            ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
+            : ''
+        },
+        undefined,
+        undefined,
+        'sync'
+      )
       agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
       // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.

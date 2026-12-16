@@ -12,7 +12,7 @@ import {
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 
-vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn() } }))
+vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn(), setState: vi.fn() } }))
 
 let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'

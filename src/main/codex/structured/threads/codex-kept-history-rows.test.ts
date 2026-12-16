@@ -3,9 +3,29 @@ import { readTestJournalItems } from '../../../native-chat/agent-session-journal
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'
 import { openKeptCodexState } from './codex-kept-snapshot'
-import { chat, SESSION, THREAD } from './codex-thread-catch-up-contract-test-fixture'
+import { chat, SESSION, THREAD, turn } from './codex-thread-catch-up-contract-test-fixture'
 
 type Chat = Awaited<ReturnType<typeof chat>>
+
+it('extends a saved terminal continuation across a Codex resume', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([turn(0)])
+  await c.open([turn(0), turn(1)])
+  expect((await c.texts()).filter((text) => text === '(continued-outside)')).toHaveLength(1)
+
+  await c.reopen()
+  await c.open([turn(0), turn(1), turn(2)])
+
+  expect(await c.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    '(continued-outside)',
+    'user:ask 1',
+    'assistant:answer 1',
+    'user:ask 2',
+    'assistant:answer 2'
+  ])
+})
 
 /** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
 async function reopenKept(c: Chat, turns: unknown[]) {

@@ -12,6 +12,9 @@ export type PluginModuleSpecifierResolution =
 /** Whether a plugin-relative `/`-separated path names a file of the plugin. */
 export type PluginFileExists = (relativePath: string) => Promise<boolean>
 
+/** Maps an alternate spelling to the verified plugin-relative path on disk, or null. */
+export type PluginFileAliasResolver = (relativePath: string) => Promise<string | null>
+
 const isOrcaSpecifier = (specifier: string): boolean =>
   specifier === 'orca' || specifier.startsWith('orca/')
 
@@ -31,7 +34,8 @@ function relativeSpecifier(fromPath: string, toPath: string): string {
 export async function resolvePluginModuleSpecifier(
   fromPath: string,
   specifier: string,
-  exists: PluginFileExists
+  exists: PluginFileExists,
+  resolveAlias?: PluginFileAliasResolver
 ): Promise<PluginModuleSpecifierResolution> {
   if (isOrcaSpecifier(specifier) || isUrlSpecifier(specifier)) {
     return { kind: 'keep' }
@@ -56,9 +60,19 @@ export async function resolvePluginModuleSpecifier(
   if (target === '..' || target.startsWith('../')) {
     return { kind: 'refuse', reason: `cannot import "${specifier}": it is outside the plugin` }
   }
-  for (const candidate of pluginModuleCandidatePaths(target.replace(/\/$/, ''))) {
+  const candidates = pluginModuleCandidatePaths(target.replace(/\/$/, ''))
+  // Why two passes: an alias of an earlier candidate must not displace a listed name.
+  for (const candidate of candidates) {
     if (await exists(candidate)) {
       return { kind: 'rewrite', specifier: relativeSpecifier(fromPath, candidate) + suffix }
+    }
+  }
+  if (resolveAlias) {
+    for (const candidate of candidates) {
+      const resolved = await resolveAlias(candidate)
+      if (resolved !== null) {
+        return { kind: 'rewrite', specifier: relativeSpecifier(fromPath, resolved) + suffix }
+      }
     }
   }
   return {

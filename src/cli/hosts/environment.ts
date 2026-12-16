@@ -92,7 +92,10 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       id: environment.id,
       selector: `--environment ${quoteCliCommandArgument(environment.name)}`
     }))
-    const relayed = await listRelayedWslHostsForCli(paired)
+    const relayed =
+      flags.get('include-wsl') === true
+        ? await listRelayedWslHostsForCli(paired)
+        : { hosts: [], unknown: [] }
     const hosts = [
       {
         kind: 'local' as const,

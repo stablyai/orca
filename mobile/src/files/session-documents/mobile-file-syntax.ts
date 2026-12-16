@@ -1,4 +1,8 @@
-import { common, createLowlight } from 'lowlight'
+import {
+  ensureLowlightLanguage,
+  resolveCommonGrammarName,
+  type LowlightInstance
+} from './mobile-lowlight-registry'
 import { detectMobileFileLanguage, mobileSyntaxAlias } from './mobile-file-language'
 import { tokenKindForClasses } from './mobile-file-syntax-tokens'
 import { trimSyntaxSegmentsToLineBoundary } from './mobile-code-line-display'
@@ -25,12 +29,9 @@ export type MobileHighlightedDiffLine<TLine> = TLine & {
   highlighted: boolean
 }
 
-type LowlightRoot = ReturnType<ReturnType<typeof createLowlight>['highlight']>
+type LowlightRoot = ReturnType<LowlightInstance['highlight']>
 type LowlightChild = LowlightRoot['children'][number]
 
-let lowlightInstance: ReturnType<typeof createLowlight> | null = null
-const getLowlight = (): ReturnType<typeof createLowlight> =>
-  (lowlightInstance ??= createLowlight(common))
 export const MAX_FILE_HIGHLIGHT_CHARS = 48_000
 const MAX_FILE_HIGHLIGHT_SEGMENTS = 3_000
 const MAX_DIFF_HIGHLIGHT_CHARS = 24_000
@@ -41,7 +42,7 @@ const MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS = 96
 export function resolveMobileSyntaxLanguage(filePath: string, preferredLanguage?: string): string {
   const detected = detectMobileFileLanguage(filePath, preferredLanguage)
   const normalized = mobileSyntaxAlias(detected)
-  return getLowlight().registered(normalized) ? normalized : 'plaintext'
+  return resolveCommonGrammarName(normalized) ? normalized : 'plaintext'
 }
 
 export function highlightMobileCode(
@@ -55,12 +56,14 @@ export function highlightMobileCode(
     code.length === 0 ||
     maxHighlightChars <= 0 ||
     maxHighlightSegments <= 1 ||
-    normalizedLanguage === 'plaintext' ||
-    !getLowlight().registered(normalizedLanguage)
+    normalizedLanguage === 'plaintext'
   ) {
     return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
   }
-  const engine = getLowlight()
+  const engine = ensureLowlightLanguage(normalizedLanguage)
+  if (!engine) {
+    return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
+  }
 
   const highlightLength = getHighlightBoundary(code, maxHighlightChars)
   try {
@@ -95,8 +98,11 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
   language: string
 ): MobileHighlightedDiffLine<TLine>[] {
   const normalizedLanguage = mobileSyntaxAlias(language)
-  const engine = getLowlight()
-  if (!engine.registered(normalizedLanguage) || normalizedLanguage === 'plaintext') {
+  if (normalizedLanguage === 'plaintext') {
+    return lines.map((line) => plainHighlightedLine(line))
+  }
+  const engine = ensureLowlightLanguage(normalizedLanguage)
+  if (!engine) {
     return lines.map((line) => plainHighlightedLine(line))
   }
 

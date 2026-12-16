@@ -13,6 +13,7 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
+import { acpSteerCommand } from '../turns/acp-pending-steers'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
@@ -39,6 +40,7 @@ type DispatchOutcome = adapterTypes.AgentSessionDispatchOutcome
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
   readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
+  readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
@@ -47,9 +49,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
-    if (deps.spec.reconcileAtRestHistory) {
-      this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
-    }
+    const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
+    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
@@ -171,16 +172,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
-        const mode = mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
-        const guard = msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
-            ...guard
+            steerCommand: acpSteerCommand(session, input.body),
+            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
-          mode
+          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
@@ -229,22 +229,17 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   )
 
   launchAccountKey = (id: string) =>
-    relayWork.acpChildLaunchAccountKey(this.children.sessions.get(id), this.deps.spec.launchAccount)
-
-  launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.children.sessions.get(id))
-
+    relayWork.acpChildLaunchAccountKey(this.session(id), this.deps.spec.launchAccount)
+  launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
   permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
-    const s = this.children.sessions.get(id)
+    const s = this.session(id)
     return childState.isAcpReadySession(s)
       ? perm.acpPermissionModeRequiresAcquisition(s, mode)
       : undefined
   }
-
-  runningPermissionMode = (id: string) =>
-    childState.acpRunningPermissionMode(this.children.sessions.get(id))
-
+  runningPermissionMode = (id: string) => childState.acpRunningPermissionMode(this.session(id))
   permissionModeRefusedByPolicy = (id: string, mode: AgentChatPermissionChoice) =>
-    childState.isAcpPermissionModeRefusedByPolicy(this.children.sessions.get(id), mode)
+    childState.isAcpPermissionModeRefusedByPolicy(this.session(id), mode)
   permissionModePickRefused = this.permissionModeRefusedByPolicy
 
   applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (input) => {
@@ -278,15 +273,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     readAcpLiveOptions(this.live(input.sessionId))
 
   // Not gated on ready: a list reported mid-startup is published only when it arrives.
-  readCommands = (sessionId: string) =>
-    this.children.sessions.get(sessionId)?.options.readCommands()
+  readCommands = (id: string) => this.session(id)?.options.readCommands()
 
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
-  holdsDispatch = (sessionId: string): boolean => {
-    const session = this.children.sessions.get(sessionId)
-    return session ? childState.isAcpReadySession(session) && session.turns.running : false
+  holdsDispatch = (id: string): boolean => {
+    const s = this.session(id)
+    return s ? childState.isAcpReadySession(s) && s.turns.running : false
   }
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
@@ -303,12 +297,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
 
-  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
-    relayWork.acpChildConfirmIdle(this.children.sessions.get(sessionId))
-
-  relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.children.sessions.get(id))
-  keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
-    relayWork.acpChildKeptLaunchOutgrown(this.children.sessions.get(id), toolsOutdated, owesWork)
+  private session = (id: string) => this.children.sessions.get(id)
+  confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())
+  reconcileStaleChildWork = (id: string) =>
+    relayWork.acpChildReconcileStaleWork(this.session(id), this.now())
+  relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.session(id), this.now())
+  keptLaunchOutgrown = (id: string, o: boolean, w: () => Promise<boolean>) =>
+    relayWork.acpChildKeptLaunchOutgrown(this.session(id), o, w)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
     this.children.endedBeforeAcquire.get(sessionId) === generation

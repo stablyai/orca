@@ -1,6 +1,7 @@
-// Signs agy itself in from Orca: `agy acp --login` on this host prints Google's link, which only the
-// starting client sees, and reads back the code that client pastes. One flow per host. Its login is
-// agy's own, the one terminal agy and every Antigravity chat use.
+// Signs agy itself in from Orca: `agy login --no-browser` (`agy acp --login` on an agy without it)
+// on this host prints Google's link, which only the starting client sees, and reads back the code
+// that client pastes; both speak that one-line protocol. One flow per host. Its login is agy's own
+// Google login, the one terminal agy and Antigravity chats on agy's login use.
 
 import { randomUUID } from 'node:crypto'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -8,7 +9,13 @@ import { spawnProcess } from '@orca/process-host'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agyOpensHostBrowser } from './antigravity-chat-credential'
-import { agyLoginFailure, agyLoginLogSummary } from './antigravity-sign-in-failure'
+import {
+  agyLoginExitFailure,
+  agyLoginFailure,
+  agyLoginLogSummary,
+  isUnsupportedAgyLoginCommand,
+  type AgyLoginExit
+} from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
@@ -58,6 +65,9 @@ export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefine
 export function antigravitySignInHoldsNativeLogin(): boolean {
   return active !== null
 }
+
+/** Settles once the running sign-in lets go of agy's login, after its `signedIn` work. */
+export const antigravitySignInReleased = (): Promise<void> | null => active?.done ?? null
 
 const settled = (phase: Phase): boolean =>
   phase !== 'starting' && phase !== 'waiting' && phase !== 'verifying'
@@ -154,13 +164,34 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   }
 }
 
-/** Runs `agy acp --login` to its end: null when it signed in, else what to tell the person. */
+/** Runs agy's login to its end: null when it signed in, else what to tell the person. An older agy
+ *  has no `agy login`, so only its refusal of that syntax falls back to `agy acp --login`. */
 async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<string | null> {
   const { signal } = current.ended
   const { command, env } = await host.agy(signal)
   signal.throwIfAborted()
-  current.hostOpenedBrowser = agyOpensHostBrowser(env)
-  const agy = spawnProcess({ program: command, args: ['acp', '--login'], env, stdio: 'pipe' })
+  const login = await runAgyLogin(current, command, env, ['login', '--no-browser'])
+  if (
+    login?.exited &&
+    !current.link &&
+    !signal.aborted &&
+    isUnsupportedAgyLoginCommand(login.tail)
+  ) {
+    return agyLoginExitFailure(await runAgyLogin(current, command, env, ['acp', '--login']))
+  }
+  return agyLoginExitFailure(login)
+}
+
+async function runAgyLogin(
+  current: Flow,
+  command: string,
+  env: Record<string, string>,
+  args: string[]
+): Promise<AgyLoginExit> {
+  const { signal } = current.ended
+  // `--no-browser` keeps agy from opening a browser on this host; `acp --login` may open one.
+  current.hostOpenedBrowser = args[0] === 'acp' && agyOpensHostBrowser(env)
+  const agy = spawnProcess({ program: command, args, env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
   let tailTruncated = false
@@ -194,7 +225,7 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
         agy.once('close', (code, exitSignal) => resolve({ code, signal: exitSignal }))
       }
     )
-    if (exit.code === 0) {
+    if (exit.code === 0 && !signal.aborted) {
       return null
     }
     const beforeLink = !current.link
@@ -203,10 +234,10 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
         exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
       const summary = agyLoginLogSummary(tail, { truncated: tailTruncated })
       console.warn(
-        `[antigravity] agy acp --login exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
+        `[antigravity] agy ${args.join(' ')} exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
       )
     }
-    return agyLoginFailure(tail, { beforeLink, truncated: tailTruncated })
+    return { tail, truncated: tailTruncated, beforeLink, exited: exit.code !== null }
   } finally {
     signal.removeEventListener('abort', stop)
   }

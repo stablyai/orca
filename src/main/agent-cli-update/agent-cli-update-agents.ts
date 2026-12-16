@@ -6,6 +6,7 @@ import {
   parseCliVersion
 } from '../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cli-installation'
+import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
@@ -87,6 +88,18 @@ function manualCodexUpdateCommand(realPath: string): string {
   )
 }
 
+// Volta runs the copy it installed: its Windows shims are .cmd scripts in its bin folder, its other
+// shims link to volta-shim. The CLI's own update changes npm's copy instead, or refuses.
+function voltaInstallCommand(pkg: string, realPath: string): string | null {
+  return /[/\\]volta[/\\]bin[/\\][^/\\]+\.cmd$|(?:^|[/\\])volta-shim(?:\.exe)?$/i.test(realPath)
+    ? `volta install ${pkg}@latest`
+    : null
+}
+
+// `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
+const opencodePackage = (installed: string): string =>
+  compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
+
 function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
@@ -112,12 +125,21 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   codex: {
     parseVersion: parseCodexCliVersion,
     silentDownload: true,
-    // Codex's npm, Homebrew and standalone builds all publish from this release.
-    latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
+    // `codex update` on a cask install runs `brew upgrade --cask codex`, whose cask trails the
+    // release its npm and standalone builds publish from.
+    latest: (_installed, realPath) => {
+      const owner = homebrewOwner(realPath)
+      return owner?.cask && owner.keg === 'codex'
+        ? { kind: 'homebrew-cask', cask: 'codex' }
+        : { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }
+    },
     plan: (installed, realPath) =>
-      compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
-        ? { runnable: true, args: ['update'] }
-        : { runnable: false, command: manualCodexUpdateCommand(realPath) }
+      isCodexDesktopAppBinaryPath(realPath)
+        ? { runnable: false, command: 'https://chatgpt.com/codex' }
+        : (packageManagerPlan(voltaInstallCommand('@openai/codex', realPath)) ??
+          (compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
+            ? { runnable: true, args: ['update'] }
+            : { runnable: false, command: manualCodexUpdateCommand(realPath) }))
   },
   // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
   // whose config selects a unified channel) follow the unified feed.
@@ -130,13 +152,22 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
           : npm('@xai-official/grok'),
     plan: selfUpdate('update')
   },
-  // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
   opencode: {
-    latest: (installed) =>
-      npm(compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'),
-    plan: selfUpdate('upgrade')
+    latest: (installed) => npm(opencodePackage(installed)),
+    plan: (installed, realPath) =>
+      packageManagerPlan(voltaInstallCommand(opencodePackage(installed), realPath)) ?? {
+        runnable: true,
+        args: ['upgrade']
+      }
   },
-  opencode2: { latest: () => npm('@opencode/cli'), plan: selfUpdate('upgrade') },
+  opencode2: {
+    latest: () => npm('@opencode/cli'),
+    plan: (_installed, realPath) =>
+      packageManagerPlan(voltaInstallCommand('@opencode/cli', realPath)) ?? {
+        runnable: true,
+        args: ['upgrade']
+      }
+  },
   omp: { latest: () => npm('@oh-my-pi/pi-coding-agent'), plan: selfUpdate('update') },
   // An npm install's loader runs the newest copy in Copilot's package cache.
   copilot: {
@@ -174,7 +205,15 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   hermes: {
     updatesOutsideLauncher: true,
     latest: () => ({ kind: 'github', repo: 'NousResearch/hermes-agent', tagPrefix: 'v' }),
-    plan: () => ({ runnable: false, command: 'hermes update' })
+    // Hermes dropped Homebrew and its formula no longer updates, so a keg moves to Hermes' installer.
+    plan: (_installed, realPath) => ({
+      runnable: false,
+      command:
+        homebrewOwner(realPath)?.keg === 'hermes-agent'
+          ? (agentSessionInstallCommand('hermes', process.platform) ??
+            'https://hermes-agent.nousresearch.com/docs/getting-started/installation')
+          : 'hermes update'
+    })
   },
   // `goose update` replaces its own binary with the stable release's.
   goose: {

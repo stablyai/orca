@@ -201,7 +201,8 @@ export class WorkspaceLayoutStream {
   ): Promise<T & { frameSeq: number }> {
     // Wait for pending writes before answering the layout request.
     const result = await afterRequestWrites(request)
-    this.flush()
+    // Explicit layout RPCs during a quit prompt (e.g. Save & Close) must still deliver their answering frame.
+    this.flush({ forceDuringQuit: true })
     if (this.projecting && !this.recheckAll && !this.isSuppressedForQuit()) {
       notifyLayoutStreamState(
         this.shown,
@@ -262,13 +263,18 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private flush(): void {
-    if (this.isSuppressedForQuit()) {
+  private flush(options?: { forceDuringQuit?: boolean }): void {
+    const suppressedForQuit = this.isSuppressedForQuit()
+    if (suppressedForQuit && options?.forceDuringQuit !== true) {
       return
     }
-    const { dirty, touched, liveRefs } = this
+    const { dirty, liveRefs } = this
+    // Keep commit notifications deferred while ownership is frozen for quit so cancel replays them after thaw.
+    const touched = suppressedForQuit ? null : this.touched
     const remoteDirty = this.remotePool.takeDirty()
-    this.touched = null
+    if (!suppressedForQuit) {
+      this.touched = null
+    }
     let recheckAll = false
     if (dirty || liveRefs.size > 0) {
       this.dirty = false
