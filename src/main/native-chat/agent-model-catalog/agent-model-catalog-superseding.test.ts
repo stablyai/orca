@@ -15,18 +15,17 @@ const modelIds = (r: { origin: string; models?: readonly { id: string }[] }) =>
 const abortable = <T>(p: Promise<T>, signal?: AbortSignal): Promise<T> =>
   !signal
     ? p
-    : new Promise<T>((resolve, reject) => {
-        const fail = () => reject(new Error('aborted'))
-        if (signal.aborted) {
-          fail()
-        } else {
-          signal.addEventListener('abort', fail, { once: true })
-          p.then(
-            (v) => (signal.removeEventListener('abort', fail), resolve(v)),
-            (e) => (signal.removeEventListener('abort', fail), reject(e))
-          )
-        }
-      })
+    : Promise.race([
+        p,
+        new Promise<never>((_, reject) => {
+          const fail = () => reject(new Error('aborted'))
+          if (signal.aborted) {
+            fail()
+          } else {
+            signal.addEventListener('abort', fail, { once: true })
+          }
+        })
+      ])
 function createAgyFixture(opts?: {
   onResolveAccount?: (attempt: number) => Promise<typeof HOME>
   onProbe?: (attempt: number, signal?: AbortSignal) => Promise<AgentModelCatalogSuccess>
@@ -58,9 +57,9 @@ function twoPhaseProbes() {
   return {
     gates,
     started,
-    onProbe: (attempt: number, signal?: AbortSignal) => (
-      started[attempt - 1].resolve(),
-      abortable(gates[attempt - 1].promise, signal)
+    onProbe: (n: number, s?: AbortSignal) => (
+      started[n - 1].resolve(),
+      abortable(gates[n - 1].promise, s)
     )
   }
 }
@@ -76,7 +75,6 @@ it('a single relist probes once without self-invalidating', async () => {
     f.probeCount()
   ]).toEqual([['g-pro', 'g-flash', 'g-neon'], 2])
 })
-
 it('supersedes a retired first demandAndRead instead of settling unknown', async () => {
   const gate = Promise.withResolvers<AgentModelCatalogSuccess>()
   const started = Promise.withResolvers<void>()
@@ -104,7 +102,6 @@ it('supersedes a retired first demandAndRead instead of settling unknown', async
     1
   ])
 })
-
 it('supersedes a fingerprint-invalidated waiting read while projection is pending', async () => {
   const projecting = Promise.withResolvers<boolean>()
   const p = twoPhaseProbes()
@@ -126,7 +123,6 @@ it('supersedes a fingerprint-invalidated waiting read while projection is pendin
   const res = await waiting
   expect([modelIds(res), res.listingInProgress, f.probeCount()]).toEqual([['g-neon'], undefined, 2])
 })
-
 it('preserves listingInProgress and waitExpired when superseded at the deadline', async () => {
   const p = twoPhaseProbes()
   const f = createAgyFixture({ onProbe: p.onProbe })
@@ -143,4 +139,27 @@ it('preserves listingInProgress and waitExpired when superseded at the deadline'
   await p.started[1].promise
   p.gates[1].resolve(listed(['g-neon']))
   expect(modelIds(await f.service.read({ agent: AGY, waitForListing: true }))).toEqual(['g-neon'])
+})
+it('carries unconsumed relist intent across supersession during account resolution', async () => {
+  let failFirst = true
+  const f = createAgyFixture({
+    onResolveAccount: async (n) => {
+      if (n === 2) {
+        await Promise.resolve()
+        f.service.retireContext()
+      }
+      return HOME
+    },
+    onProbe: async () => {
+      if (failFirst) {
+        failFirst = false
+        throw new Error('probe failed')
+      }
+      return listed(['g-neon'])
+    }
+  })
+  const failed = await f.service.read({ agent: AGY, waitForListing: true })
+  expect([failed.origin, f.probeCount()]).toEqual(['unknown', 1])
+  const retried = await f.service.read({ agent: AGY, relist: true, waitForListing: true })
+  expect([modelIds(retried), f.probeCount()]).toEqual([['g-neon'], 2])
 })

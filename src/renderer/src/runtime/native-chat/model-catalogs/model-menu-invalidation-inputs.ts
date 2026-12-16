@@ -28,19 +28,23 @@ const SHELL_POLICY: readonly SettingKey[] = [
   'httpProxyBypassRules'
 ]
 const LAUNCH_MAPS = ['agentCmdOverrides', 'agentDefaultEnv', 'agentDefaultArgs'] as const
+const PAIRED_MUTATIONS = new Set([
+  'command',
+  'arguments',
+  'user-arguments',
+  'environment-set',
+  'environment-remove'
+])
 
 export const pairedLaunchMutationAgent = (
-  mutation: AgentLaunchSettingsMutation | undefined
+  m: AgentLaunchSettingsMutation | undefined
 ): string | undefined | null =>
-  !mutation
+  !m
     ? undefined
-    : mutation.type === 'command' ||
-        mutation.type === 'arguments' ||
-        mutation.type === 'user-arguments' ||
-        mutation.type === 'environment-set' ||
-        mutation.type === 'environment-remove' ||
-        (mutation.type === 'launch-choices' && mutation.userArgs !== undefined)
-      ? optionCatalogAgent(mutation.agent)
+    : 'agent' in m &&
+        typeof m.agent === 'string' &&
+        (PAIRED_MUTATIONS.has(m.type) || (m.type === 'launch-choices' && m.userArgs !== undefined))
+      ? optionCatalogAgent(m.agent)
       : null
 
 const mapOf = (
@@ -58,11 +62,11 @@ export function affectedAgentsForLocalSettingsChange(
     return 'all'
   }
   const affected = new Set<string>()
-  for (const [agent, keys] of Object.entries(ACCOUNTS)) {
+  Object.entries(ACCOUNTS).forEach(([agent, keys]) => {
     if (anyChanged(keys, prev, next)) {
       affected.add(agent)
     }
-  }
+  })
   for (const key of LAUNCH_MAPS) {
     const prevMap = mapOf(prev, key)
     const nextMap = mapOf(next, key)
@@ -105,9 +109,9 @@ export function localAgentContext(
   const launch = LAUNCH_MAPS.map((key) => {
     const map = mapOf(settings, key)
     return Object.keys(map ?? {})
-      .filter((entry) => optionCatalogAgent(entry) === canonical && map?.[entry] !== undefined)
+      .filter((e) => optionCatalogAgent(e) === canonical && map?.[e] !== undefined)
       .sort()
-      .map((entry) => [entry, map?.[entry]])
+      .map((e) => [e, map?.[e]])
   })
   return [host, account, launch]
 }

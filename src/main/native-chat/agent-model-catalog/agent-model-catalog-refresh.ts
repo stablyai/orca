@@ -50,6 +50,8 @@ export type AgentModelCatalogRefresh = {
   want: (model: string | undefined) => void
   /** Lists its catalog again once its scope is resolved (a user's Refresh). */
   relist: () => void
+  /** True once this refresh has applied relistScope for its resolved scope. */
+  relistApplied: () => boolean
 }
 
 type Held = AgentModelCatalogRefresh & { workspaceId?: string; end: () => void }
@@ -97,6 +99,7 @@ export function createAgentModelCatalogRefreshes(context: {
     let demand: ((model: string) => void) | undefined
     let projecting: Promise<void> | undefined
     let relisting = false
+    let relistApplied = false
     let endedByContext = false
     let resolvedFingerprint: string | undefined
     let scopeRevisionAtBind: number | undefined
@@ -170,6 +173,7 @@ export function createAgentModelCatalogRefreshes(context: {
         return
       }
       if (relisting) {
+        relistApplied = true
         deps.store.relistScope(fingerprint)
       }
       scopeRevisionAtBind = deps.store.scopeRevision(fingerprint)
@@ -258,11 +262,13 @@ export function createAgentModelCatalogRefreshes(context: {
       relist: () => {
         relisting = true
         if (resolvedFingerprint !== undefined && active()) {
+          relistApplied = true
           deps.store.relistScope(resolvedFingerprint)
           scopeRevisionAtBind = deps.store.scopeRevision(resolvedFingerprint)
           register?.()
         }
       },
+      relistApplied: () => relistApplied,
       workspaceId: launch.records.record?.location.workspaceId,
       end
     }

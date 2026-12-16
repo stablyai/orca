@@ -25,16 +25,12 @@ const h = vi.hoisted(() => {
   }
 })
 const sub = <T>(set: Set<T>, fn: T) => (set.add(fn), () => set.delete(fn))
-
 vi.mock('@/store/index', () => ({
-  useAppStore: {
-    getState: () => h.box,
-    subscribe: (l: (s: { settings: Partial<GlobalSettings> }) => void) => sub(h.store, l)
-  }
+  useAppStore: { getState: () => h.box, subscribe: (l: never) => sub(h.store, l) }
 }))
 vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
   appRuntimeStatusSubscriptions: () => ({
-    subscribeStatusChanges: (l: (c: { ids: ReadonlySet<string> }) => void) => sub(h.status, l)
+    subscribeStatusChanges: (l: never) => sub(h.status, l)
   }),
   readRuntimeHostStatusEntry: () =>
     h.box.caps && {
@@ -58,9 +54,7 @@ vi.mock('../../rpc/environment-revisions/runtime-environment-revision', () => ({
   runtimeEnvironmentContinuityStamp: () => 'rev-1'
 }))
 vi.mock('../../agent-launch-settings/agent-launch-settings-transport', () => ({
-  subscribeHostAgentLaunchSettings: (
-    l: (o: AgentLaunchSettingsOwner, m?: AgentLaunchSettingsMutation) => void
-  ) => sub(h.launch, l)
+  subscribeHostAgentLaunchSettings: (l: never) => sub(h.launch, l)
 }))
 vi.mock('../../provider-accounts/sign-in/antigravity-chat-sign-in-status', () => ({
   observeAntigravityChatSignIn: (target: unknown) => {
@@ -91,8 +85,8 @@ const CLAUDE: AgentPickerEntry = {
   structured: { options: {} },
   catalog: { origin: 'unknown' }
 }
-const emitLaunch = (envId: string, m?: AgentLaunchSettingsMutation) =>
-  Array.from(h.launch).forEach((l) => l({ environmentId: envId }, m))
+const emitLaunch = (environmentId: string, m?: AgentLaunchSettingsMutation) =>
+  Array.from(h.launch).forEach((l) => l({ environmentId }, m))
 const fireStatus = () => h.status.forEach((l) => l({ ids: new Set(['env-1']) }))
 const setSettings = (next: Partial<GlobalSettings>) => {
   h.box.settings = next
@@ -196,16 +190,12 @@ it('tracks Antigravity capability gain/loss, refreshes agents, and detaches aban
 it('mid-read invalidations retire old request before requeue and settle replacement', async () => {
   const cases = [
     [
-      'paired launch command',
+      'paired',
       REMOTE,
-      () => emitLaunch('env-1', { type: 'command', agent: 'claude', value: '/bin/claude' })
+      () => emitLaunch('env-1', { type: 'command', agent: 'claude', value: '/c' })
     ],
-    [
-      'local claude-agent-teams edit',
-      LOCAL,
-      () => setSettings({ agentCmdOverrides: { 'claude-agent-teams': '/bin/claude' } })
-    ],
-    ['WSL contact regained with unchanged status', REMOTE, () => h.contact.forEach((l) => l())]
+    ['teams', LOCAL, () => setSettings({ agentCmdOverrides: { 'claude-agent-teams': '/c' } })],
+    ['wsl', REMOTE, () => h.contact.forEach((l) => l())]
   ] as const
   for (const [name, target, trigger] of cases) {
     const [first, second] = [0, 1].map(() =>

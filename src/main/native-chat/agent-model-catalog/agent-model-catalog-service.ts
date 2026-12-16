@@ -111,6 +111,51 @@ export function createAgentModelCatalogService(
       params.operation.current({ ignoreRetirement: true })
     )
   }
+  const runWithSuperseding = async (
+    params: AgentModelCatalogReadParams,
+    opDeadline: number | undefined,
+    supersedeUntil: number,
+    step: (
+      attemptParams: AgentModelCatalogReadParams,
+      operation: ReturnType<typeof captureRead>
+    ) => Promise<{ refresh?: AgentModelCatalogRefresh; settled: boolean }>
+  ): Promise<{ readParams: AgentModelCatalogReadParams; settled: boolean }> => {
+    let pendingRelist = params.relist === true
+    let readParams = params
+    const maxAttempts = 8
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const attemptParams =
+        attempt === 0
+          ? params
+          : { ...params, operation: undefined, relist: pendingRelist || undefined }
+      const operation =
+        attemptParams.operation ??
+        captureRead({ ...attemptParams, deadline: opDeadline }, params.operation?.signal)
+      const { refresh, settled } = await step(attemptParams, operation)
+      if (refresh?.relistApplied()) {
+        pendingRelist = false
+      }
+      readParams =
+        attempt === 0
+          ? pendingRelist || !params.relist
+            ? params
+            : { ...params, relist: undefined }
+          : { ...attemptParams, operation, relist: pendingRelist || undefined }
+      if (!canSupersede(params, refresh, attempt)) {
+        return { readParams, settled }
+      }
+      if (Date.now() >= supersedeUntil || attempt + 1 >= maxAttempts) {
+        // Superseding at the deadline still leaves demand for the replacement scope.
+        const next = { ...params, operation: undefined, relist: pendingRelist || undefined }
+        lookup.request(
+          next,
+          captureRead({ ...next, deadline: undefined }, params.operation?.signal)
+        )
+        return { readParams: next, settled: false }
+      }
+    }
+    return { readParams, settled: false }
+  }
   // The read asks for the shared refresh and waits on it only within its own budget.
   const demand = async (params: AgentModelCatalogReadParams): Promise<void> => {
     const operation = params.operation ?? captureRead(params)
@@ -149,43 +194,21 @@ export function createAgentModelCatalogService(
     async read(params) {
       const waits = !params.savedOnly && params.waitForListing
       const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
-      let readParams = params
-      if (waits) {
-        const maxAttempts = 8
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-          const attemptParams =
-            attempt === 0 ? params : { ...params, operation: undefined, relist: undefined }
-          const operation =
-            attemptParams.operation ??
-            captureRead({ ...attemptParams, deadline }, params.operation?.signal)
-          let joined: AgentModelCatalogRefresh | undefined
-          await waitForAgentModelCatalogRead({
-            params: attemptParams,
-            reader: { deadline, signal: operation.signal },
-            store: deps.store,
-            refresh: () => {
-              joined = lookup.request(attemptParams, operation)
-              return joined
-            },
-            binding: () => bindings.get(requestKey(attemptParams))
-          })
-          readParams = attempt === 0 ? params : { ...attemptParams, operation }
-          if (!canSupersede(params, joined, attempt)) {
-            break
-          }
-          if (Date.now() >= deadline || attempt + 1 >= maxAttempts) {
-            // Superseding at the deadline still leaves demand for the replacement scope.
-            const replacementParams = { ...params, operation: undefined, relist: undefined }
-            const replacementOp = captureRead(
-              { ...replacementParams, deadline: undefined },
-              params.operation?.signal
-            )
-            lookup.request(replacementParams, replacementOp)
-            readParams = replacementParams
-            break
-          }
-        }
-      }
+      const readParams = waits
+        ? (
+            await runWithSuperseding(params, deadline, deadline, async (attemptParams, op) => {
+              let joined: AgentModelCatalogRefresh | undefined
+              await waitForAgentModelCatalogRead({
+                params: attemptParams,
+                reader: { deadline, signal: op.signal },
+                store: deps.store,
+                refresh: () => (joined = lookup.request(attemptParams, op)),
+                binding: () => bindings.get(requestKey(attemptParams))
+              })
+              return { refresh: joined, settled: true }
+            })
+          ).readParams
+        : params
       const expired = waits && Date.now() >= deadline
       // Expiry ends the wait, but a still-current scope can describe the listing left behind.
       const answerParams =
@@ -214,46 +237,27 @@ export function createAgentModelCatalogService(
         readDeadline ?? Infinity,
         Date.now() + AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS
       )
-      let readParams = params
-      let settled = false
-      const maxAttempts = 8
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const attemptParams =
-          attempt === 0 ? params : { ...params, operation: undefined, relist: undefined }
-        const operation =
-          attemptParams.operation ??
-          captureRead({ ...attemptParams, deadline: readDeadline }, params.operation?.signal)
-        const refresh = lookup.request(attemptParams, operation)
-        let inputsChecked = !refresh
-        void refresh?.inputsChecked.then(() => {
-          inputsChecked = true
-        })
-        // Inputs this refresh finds changed already report their listing; the listing is never waited on.
-        await waitWithinAgentModelCatalogRead(
-          {
-            deadline: Math.min(operation.deadline ?? Infinity, inputCheckDeadline),
-            signal: operation.signal
-          },
-          refresh?.inputsChecked
-        )
-        readParams = attempt === 0 ? params : { ...attemptParams, operation }
-        if (canSupersede(params, refresh, attempt)) {
-          if (Date.now() < inputCheckDeadline && attempt + 1 < maxAttempts) {
-            continue
-          }
-          const replacementParams = { ...params, operation: undefined, relist: undefined }
-          const replacementOp = captureRead(
-            { ...replacementParams, deadline: undefined },
-            params.operation?.signal
+      const { readParams, settled } = await runWithSuperseding(
+        params,
+        readDeadline,
+        inputCheckDeadline,
+        async (attemptParams, op) => {
+          const refresh = lookup.request(attemptParams, op)
+          let inputsChecked = !refresh
+          void refresh?.inputsChecked.then(() => {
+            inputsChecked = true
+          })
+          // Inputs this refresh finds changed already report their listing; the listing is never waited on.
+          await waitWithinAgentModelCatalogRead(
+            {
+              deadline: Math.min(op.deadline ?? Infinity, inputCheckDeadline),
+              signal: op.signal
+            },
+            refresh?.inputsChecked
           )
-          lookup.request(replacementParams, replacementOp)
-          readParams = replacementParams
-          settled = false
-          break
+          return { refresh, settled: inputsChecked || !op.current() }
         }
-        settled = inputsChecked || !operation.current()
-        break
-      }
+      )
       const answer = await this.read(readParams)
       // The refresh may still find its inputs changed, so the client follows with a waiting read.
       return settled ? answer : { ...answer, listingInProgress: true }

@@ -67,23 +67,12 @@ export function createRefreshListingRegistrar(input: {
   holders: ReadonlySet<AbortSignal>
   targets: ReadonlySet<string>
   active: () => boolean
-}): {
-  register: (holder?: AbortSignal) => void
-  demand: (model: string) => void
-  completion: () => Promise<AgentModelCatalogEntry | null> | undefined
-} {
+}) {
   const { agent, fingerprint, lifetime, store, admission, tasks, holders, targets, active } = input
-  const accountAdmission = admission.forAccount(
+  const acct = admission.forAccount(
     agentModelCatalogFingerprint({ agent, accountHome: input.probeHome, wslDistro: null })
   )
-  const lister = scopedAgentModelCatalogLister({
-    legacy: input.legacy,
-    signal: lifetime,
-    resolved: input.resolved,
-    probe: input.probe,
-    probeHome: input.probeHome,
-    workspacePath: input.workspacePath
-  })
+  const lister = scopedAgentModelCatalogLister({ ...input, signal: lifetime })
   let completion: Promise<AgentModelCatalogEntry | null> | undefined
   const attach = (holder: AbortSignal) => {
     if (holder.aborted || !active()) {
@@ -98,7 +87,7 @@ export function createRefreshListingRegistrar(input: {
         void task.finally(() => tasks.delete(task)).catch(() => {})
         return task
       },
-      { signal: holder, lifetime, admission: accountAdmission }
+      { signal: holder, lifetime, admission: acct }
     )
   }
   const register = (holder?: AbortSignal) => {
@@ -106,31 +95,16 @@ export function createRefreshListingRegistrar(input: {
       return
     }
     if (store.isListing(fingerprint)) {
-      if (holder) {
-        attach(holder)
-      } else {
-        for (const live of holders) {
-          attach(live)
-        }
-      }
+      ;(holder ? [holder] : [...holders]).forEach(attach)
     } else if (
       store.probeDue(fingerprint) ||
-      [...targets].some((model) => store.efforts.due(fingerprint, model))
+      [...targets].some((m) => store.efforts.due(fingerprint, m))
     ) {
-      for (const live of holders) {
-        attach(live)
-      }
-      for (const model of targets) {
-        store.efforts.demand(fingerprint, model)
-      }
+      holders.forEach(attach)
+      targets.forEach((m) => store.efforts.demand(fingerprint, m))
     }
   }
-  const demand = (model: string) => {
-    if (!store.isListing(fingerprint)) {
-      register()
-    } else {
-      store.efforts.demand(fingerprint, model)
-    }
-  }
+  const demand = (m: string) =>
+    store.isListing(fingerprint) ? store.efforts.demand(fingerprint, m) : register()
   return { register, demand, completion: () => completion }
 }
