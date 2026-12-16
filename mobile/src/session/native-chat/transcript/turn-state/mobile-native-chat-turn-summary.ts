@@ -149,6 +149,7 @@ function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChat
       lifecycle === 'failed' ||
       lifecycle === 'interrupted' ||
       lifecycle === 'running' ||
+      (lifecycle !== 'completed' && pair.result === undefined) ||
       pair.result?.isError === true
     ) {
       unlandedCalls.add(pair.call)
@@ -158,7 +159,10 @@ function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChat
   const clauses = nativeChatToolRunClauses(visibleCalls)
   // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
   const editedPaths = new Set<string>()
-  for (const edit of buildEditSummaries(blocks).values()) {
+  for (const [call, edit] of buildEditSummaries(blocks)) {
+    if (nativeChatToolCategory(call.name, call.mcpIdentity, call.input) !== 'fileChange') {
+      continue
+    }
     for (const file of edit.files) {
       editedPaths.add(file.path)
     }
@@ -172,12 +176,7 @@ function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChat
       succeededFileChanges += 1
     }
   }
-  const hasFileChangeClause = clauses.some((clause) => clause.category === 'fileChange')
-  const editCount = hasFileChangeClause
-    ? editedPaths.size > 0
-      ? editedPaths.size
-      : succeededFileChanges
-    : 0
+  const editCount = editedPaths.size > 0 ? editedPaths.size : succeededFileChanges
   const edits: NativeChatToolRunClause[] =
     editCount > 0 ? [{ category: 'fileChange', count: editCount }] : []
   return {

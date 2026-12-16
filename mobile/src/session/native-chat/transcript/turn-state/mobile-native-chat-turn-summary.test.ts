@@ -86,5 +86,54 @@ describe('mobileNativeChatTurnSummaries', () => {
       clauses: [{ category: 'fileChange', count: 1 }],
       failed: 0
     })
+
+    // An unanswered stateless edit call has not landed and must not count as edited.
+    const unansweredStateless = [
+      assistant('a5', [
+        {
+          type: 'tool-call',
+          name: 'Edit',
+          callId: 'e5',
+          input: { file_path: 'src/pending.ts', old_string: 'a', new_string: 'b' }
+        }
+      ])
+    ]
+    expect(mobileNativeChatTurnSummaries(unansweredStateless, ['t5']).get('t5')).toEqual({
+      clauses: [],
+      failed: 0
+    })
+
+    // A shell command running apply_patch (category 'unknown') must not turn a failed Edit into 1 file edited.
+    const failedEditPlusShellPatch = [
+      assistant('a6', [
+        {
+          type: 'tool-call',
+          name: 'Edit',
+          callId: 'e6',
+          input: { file_path: 'src/a.ts', old_string: 'x', new_string: 'y' },
+          state: 'failed'
+        },
+        { type: 'tool-result', callId: 'e6', output: 'failed', isError: true },
+        {
+          type: 'tool-call',
+          name: 'exec_command',
+          callId: 'sh1',
+          input: {
+            cmd: "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: src/b.ts\n+export {}\n*** End Patch\nEOF"
+          },
+          state: 'completed'
+        },
+        {
+          type: 'tool-result',
+          callId: 'sh1',
+          output: 'Success. Updated the following files:\nA src/b.ts\n',
+          isError: false
+        }
+      ])
+    ]
+    expect(mobileNativeChatTurnSummaries(failedEditPlusShellPatch, ['t6']).get('t6')).toEqual({
+      clauses: [{ category: 'unknown', count: 1 }],
+      failed: 1
+    })
   })
 })

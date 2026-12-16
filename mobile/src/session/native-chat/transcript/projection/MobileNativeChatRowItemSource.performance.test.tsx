@@ -7,25 +7,31 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 
 let foldedMailNotifications = 0
+type StoreSubscribe = (onStoreChange: () => void) => () => void
+const wrappedSubscribers = new WeakMap<StoreSubscribe, StoreSubscribe>()
+
+function wrapSubscribe(subscribe: StoreSubscribe): StoreSubscribe {
+  let wrapped = wrappedSubscribers.get(subscribe)
+  if (!wrapped) {
+    wrapped = (onStoreChange) =>
+      subscribe(() => {
+        foldedMailNotifications += 1
+        onStoreChange()
+      })
+    wrappedSubscribers.set(subscribe, wrapped)
+  }
+  return wrapped
+}
 
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>()
   return {
     ...actual,
     useSyncExternalStore: <T,>(
-      subscribe: (onStoreChange: () => void) => () => void,
+      subscribe: StoreSubscribe,
       getSnapshot: () => T,
       getServerSnapshot?: () => T
-    ): T =>
-      actual.useSyncExternalStore(
-        (onStoreChange) =>
-          subscribe(() => {
-            foldedMailNotifications += 1
-            onStoreChange()
-          }),
-        getSnapshot,
-        getServerSnapshot
-      )
+    ): T => actual.useSyncExternalStore(wrapSubscribe(subscribe), getSnapshot, getServerSnapshot)
   }
 })
 
