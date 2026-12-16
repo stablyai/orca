@@ -150,11 +150,13 @@ export async function sendQueuedStructuredAgentMessage(
       if (pickRefusal) {
         return { ok: false, refusal: pickRefusal }
       }
-      if (
-        await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
-      ) {
-        const card =
-          (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
+      // An automation run is not the person's words: Send gives it its own turn, never the running one.
+      const ownTurn = picksOtherAgent || row.body.origin === 'automation-run'
+      if (ownTurn && row.state === 'returned' && queuedPick.queuedSendBusy(work)) {
+        return invalid('Send this message again once the current turn ends.')
+      }
+      if (await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, ownTurn)) {
+        const card = (await ctx.journal.queuedMessages.steerWhenReady(messageId, ownTurn)) ?? row
         interruptTurnId = await queuedPick.turnToInterrupt(ctx.journal, row, picksOtherAgent, work)
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }

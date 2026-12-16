@@ -42,19 +42,26 @@ export function queuedCardPicksOtherAgent(
   )
 }
 
+/** A running turn, or submissions it owes, that a manual Send would have to steer into. */
+export function queuedSendBusy(
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
+): boolean {
+  return work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+}
+
 /** A manual Send that can't hand over now stays a card. Work that can't take input yet (starting,
- *  stopping, a different Codex choice) gets it as a steer; a card picked for another agent never
- *  steers, and switches once the turn ends. */
+ *  stopping, a different Codex choice) gets it as a steer; a card that needs its own turn (a pick
+ *  for another agent, an automation run) never steers, and goes once the turn ends. */
 export async function queuedSendWaits(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
   record: AgentSessionRecord | null,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
   row: QueuedMessageRow,
-  picksOtherAgent: boolean
+  ownTurn: boolean
 ): Promise<boolean> {
-  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
-  if (picksOtherAgent) {
+  const busy = queuedSendBusy(work)
+  if (ownTurn) {
     return busy
   }
   return (
@@ -114,7 +121,7 @@ export async function queuedSendPickRefusal(
   if (deviceRefusal) {
     return deviceRefusal
   }
-  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  const busy = queuedSendBusy(work)
   // Check open worker tasks even while busy so manual Send never interrupts a turn for a blocked switch.
   const block = await sessionProviderSwitchOwedWorkBlock(
     context,
