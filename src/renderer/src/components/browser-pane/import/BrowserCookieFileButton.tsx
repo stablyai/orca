@@ -71,7 +71,7 @@ export function BrowserCookieFileButton({
         {profiles.map(({ id, name }) => (
           <DropdownMenuItem key={id} onSelect={() => void onImport(name)}>
             <span className="truncate" title={name}>
-              Ardia · {name}
+              {t('browser.import.ardiaProfile', 'Ardia · {{name}}', { name })}
             </span>
             <span className="ml-auto shrink-0 text-xs text-muted-foreground">
               {t('browser.import.chooseJson', 'Choose JSON…')}

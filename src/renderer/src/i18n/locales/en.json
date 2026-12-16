@@ -898,6 +898,7 @@
       "fromFile": "Cookie file…",
       "chooseFile": "Choose a cookie file…",
       "chooseJson": "Choose JSON…",
+      "ardiaProfile": "Ardia · {{name}}",
       "cancel": "Cancel",
       "importing": "Importing…",
       "submit": "Import",
