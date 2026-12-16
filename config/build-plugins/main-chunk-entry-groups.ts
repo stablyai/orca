@@ -1,5 +1,6 @@
 import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
@@ -203,6 +204,8 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend', priority: 24 },
   { name: 'packed-backend-deferred', priority: 23.95 },
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
+  // Above every lazy domain so none of them is required by it.
+  { name: PACKED_BACKEND_AGENT_SESSION_CHUNK, priority: 23.91 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
