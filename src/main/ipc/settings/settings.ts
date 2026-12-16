@@ -56,10 +56,18 @@ export function registerSettingsHandlers(
     }
   })
 
-  const readSettings = async (): Promise<GlobalSettings> =>
-    withEffectiveSharedCodexServersSetting(
-      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    )
+  // A paired enable is visible in memory before the writer can confirm or roll it back.
+  const pendingRailSaves = new Set<Promise<GlobalSettings>>()
+  const readSettledSettings = async (): Promise<GlobalSettings> => {
+    while (pendingRailSaves.size) {
+      await Promise.allSettled(pendingRailSaves)
+    }
+    return withEffectiveSharedCodexServersSetting(store.getSettings())
+  }
+  const readSettings = async (): Promise<GlobalSettings> => {
+    await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    return readSettledSettings()
+  }
   ipcMain.handle('settings:get', readSettings)
 
   ipcMain.handle(
@@ -90,7 +98,7 @@ export function registerSettingsHandlers(
         { prBotAuthorOverrides: next },
         { notifyListeners: true, originWebContentsId: event.sender.id }
       )
-      return withEffectiveSharedCodexServersSetting(store.getSettings())
+      return readSettledSettings()
     }
   )
 
@@ -105,7 +113,8 @@ export function registerSettingsHandlers(
       store,
       agentAwakeService,
       event,
-      args
+      args,
+      pendingRailSaves
     )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
@@ -116,7 +125,7 @@ export function registerSettingsHandlers(
         await import('../../ai-vault-search/session-search-enablement')
       applySessionSearchSettingsChange(before, result)
     }
-    return withEffectiveSharedCodexServersSetting(store.getSettings())
+    return readSettledSettings()
   })
 
   ipcMain.handle(
@@ -133,12 +142,11 @@ export function registerSettingsHandlers(
           await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
         environmentId = (await resolveEnvironment(registryRoot(), requestedId)).id
       }
-      return withEffectiveSharedCodexServersSetting(
-        store.updateSettings(
-          { activeRuntimeEnvironmentId: environmentId },
-          { notifyListeners: true, originWebContentsId: event.sender.id }
-        )
+      store.updateSettings(
+        { activeRuntimeEnvironmentId: environmentId },
+        { notifyListeners: true, originWebContentsId: event.sender.id }
       )
+      return readSettledSettings()
     }
   )
 
