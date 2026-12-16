@@ -126,7 +126,7 @@ function agyPostLinkFailureDetail(output: string, truncated = false): string | n
 
 /** Whether agy rejected `agy login --no-browser` as syntax it predates. */
 export const isUnsupportedAgyLoginCommand = (output: string): boolean =>
-  /unknown command "login"|(?:unknown flag|flag provided but not defined): --?no-browser(?![\w-])/i.test(
+  /(?:unknown command|unexpected argument) "login"|(?:unknown flag|flag provided but not defined): --?no-browser(?![\w-])/i.test(
     output
   )
 
