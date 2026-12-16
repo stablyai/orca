@@ -10,6 +10,7 @@ import {
   CREATE_WORKTREE_ITEM_ID,
   getNextWorktreePaletteSelection
 } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
+import { getCmdJOpeningFocus } from '@/lib/workspace/search/palette/cmd-j-open-session'
 import { useAppStore } from '@/store/index'
 import { CREATE_WORKSPACE_QUICK_ACTION_ITEM_ID } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteListEntries } from '../results/use-worktree-jump-palette-list-entries'
@@ -95,7 +96,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       createLookupGuard.invalidate()
       const appState = useAppStore.getState()
       activeGroupSnapshotRef.current = captureCmdJActiveGroupSnapshot(appState, activeWorktreeId)
-      const focused = document.activeElement
+      const focused = getCmdJOpeningFocus(openSession)
       // A batched reopen can leave focus inside the same dialog.
       if (!dialogElement?.contains(focused)) {
         previousWorktreeIdRef.current = activeWorktreeId

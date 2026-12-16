@@ -1,3 +1,4 @@
+import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { settleEvictedModalData } from './modal-slot-dismissal'
 
@@ -13,7 +14,7 @@ export function createUiModalActions(set: UISliceSet, get: UISliceGet): Partial<
       set({
         activeModal: modal,
         // Each palette opening owns its selection and buffered shortcuts, even with a reused seed.
-        modalData: modal === 'worktree-palette' ? { ...data } : data
+        modalData: modal === 'worktree-palette' ? createCmdJOpenSession(data) : data
       })
       settleEvictedModalData(evicted)
     },

@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 
 const ENABLED_ITEM = '[cmdk-item]:not([aria-disabled="true"])'
@@ -83,12 +82,9 @@ export function usePaletteKeyboardSelectionReveal(
     onValueChange: (itemId: string) => {
       if (keyboardMoveRef.current && query === deferredQuery) {
         selectExplicitly(itemId)
-      } else if (itemId === CREATE_WORKTREE_ITEM_ID || explicitSelectionRef.current) {
-        if (itemId !== selectedItemId && itemId !== explicitSelectionRef.current?.itemId) {
-          setReassertSelection(true)
-        }
-      } else if (query === deferredQuery) {
-        setSelectedItemId(itemId)
+      } else if (itemId !== selectedItemId && itemId !== explicitSelectionRef.current?.itemId) {
+        // cmdk resets to the first DOM row on search changes, even if recents rank above it.
+        setReassertSelection(true)
       }
     },
     // Bubble phase skips keys claimed by the emoji picker or Filter menu.
