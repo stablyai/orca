@@ -181,8 +181,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   }, [commandSelectedItemId, explicitSelectionRef, setSelectedItemId, tabsReady])
   const listedDomainParserStatus = useListedDomainParserReady()
   const settingsReady = !!deferredQuery.trim() && settingsStatus === 'ready'
-  // Late cmdk callbacks can restore stale cursors; commit the new list head when deferred query changes,
-  // and again when results arrive after the opening frame so a seeded query picks the full list's head.
+  const firstEnabledId = defaultSelectionItemId ?? selectionItemIds[0]
+  // Late cmdk callbacks can restore stale cursors as results and host capabilities arrive.
   // The empty query clears instead: a re-run mount effect (StrictMode) would commit the head before recent tabs load.
   useLayoutEffect(() => {
     if (explicitSelectionRef.current?.query === deferredQuery) {
@@ -202,8 +202,16 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
         autoSelectCreateAction: taskSourceUrl !== null
       })
     )
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset only for a new query or newly available result sources.
-  }, [deferredQuery, listedDomainParserStatus, openSession, resultsReady, settingsReady, tabsReady])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset only on query, readiness, or default changes.
+  }, [
+    deferredQuery,
+    firstEnabledId,
+    listedDomainParserStatus,
+    openSession,
+    resultsReady,
+    settingsReady,
+    tabsReady
+  ])
   useEffect(() => {
     const isCreateWorkspaceHighlighted =
       commandSelectedItemId === CREATE_WORKTREE_ITEM_ID ||

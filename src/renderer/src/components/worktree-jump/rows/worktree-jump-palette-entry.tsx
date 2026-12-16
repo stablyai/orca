@@ -64,12 +64,22 @@ export function WorktreeJumpPaletteEntry({
             Array.from(
               controller.listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? []
             )
-          const previousIndex = rows().findIndex((row) => row.dataset.value === renderKey)
+          const previousRows = rows()
+          const hintIndex = previousRows.findIndex((row) => row.dataset.value === renderKey)
+          const nextRowId = previousRows[hintIndex + 1]?.dataset.value
           flushSync(() => entry.onSeeMore?.())
-          const expandedItem = rows()[previousIndex]
-          if (expandedItem?.dataset.value && expandedItem.ariaDisabled !== 'true') {
-            controller.selectExplicitly(expandedItem.dataset.value)
-            expandedItem.scrollIntoView({ block: 'nearest' })
+          const expandedRows = rows()
+          for (let index = hintIndex; expandedRows[index]; index++) {
+            const row = expandedRows[index]
+            const id = row.dataset.value
+            if (id === renderKey || id === nextRowId) {
+              break
+            }
+            if (id && row.ariaDisabled !== 'true') {
+              controller.selectExplicitly(id)
+              row.scrollIntoView({ block: 'nearest' })
+              break
+            }
           }
           controller.inputRef.current?.focus()
         }}
