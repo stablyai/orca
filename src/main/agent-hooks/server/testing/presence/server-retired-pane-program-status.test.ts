@@ -96,7 +96,11 @@ it('revives a retired pane only on a running program report written after the fi
   }
 })
 
-it('replaces only an ended agent’s row, and keeps that agent’s late exit proof and hooks out', async () => {
+it('gives a running program its own row where an agent ended, and keeps that agent’s leftovers out', async () => {
+  const START = Date.parse('2026-01-01T00:00:00Z')
+  vi.useFakeTimers({ toFake: ['Date'], now: START })
+  let proveExit: (verdict: 'exited') => void = () => {}
+  probe.mockImplementation(() => new Promise((resolve) => (proveExit = resolve)))
   const turn = (session: string, pid: number) =>
     postHookEvent(
       server,
@@ -110,50 +114,45 @@ it('replaces only an ended agent’s row, and keeps that agent’s late exit pro
       agent: row.agentType,
       state: row.state,
       session: row.providerSession?.id,
-      resumeOnly: row.providerSessionOnly
+      resumeOnly: row.providerSessionOnly,
+      since: row.stateStartedAt
     }))
   const own = { session: undefined, resumeOnly: undefined }
 
-  // The same agent restarts once its exit is proven; the retired row matches its report.
-  const START = Date.parse('2026-01-01T00:00:00Z')
-  vi.useFakeTimers({ toFake: ['Date'], now: START })
-  probe.mockResolvedValueOnce('exited')
+  // The same agent starts again mid-turn before the first one's exit is proven: the hidden row a
+  // retired pane keeps for resume matches its report, and is still not its conversation.
   expect((await turn('first', 4001)).status).toBe(204)
   server.retireProcessAuthority(PANE, { confirmedExit: true })
-  await new Promise((resolve) => setImmediate(resolve))
   vi.setSystemTime(START + 60_000)
   ingestProgramStatusOsc(server, report('state=working:app=claude-code'))
-  expect(server.getStatusSnapshot()[0]?.stateStartedAt).toBe(START + 60_000)
-  await postHookEvent(server, buildBody({ hook_event_name: 'Stop', session_id: 'first' }))
-  expect(shown()).toEqual([{ agent: 'claude', state: 'working', ...own }])
-  expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
-
-  // Another agent starts where a hooked one ended mid-turn, before that one's exit proof lands.
-  let proveExit: (verdict: 'exited') => void = () => {}
-  probe.mockImplementationOnce(() => new Promise((resolve) => (proveExit = resolve)))
-  expect((await turn('second', 4002)).status).toBe(204)
-  expect(shown()).toEqual([{ agent: 'claude', state: 'working', session: 'second' }])
-  server.retireProcessAuthority(PANE, { confirmedExit: true })
-  ingestProgramStatusOsc(server, report('state=idle:app=dsh-tui'))
   proveExit('exited')
-  await new Promise((resolve) => setImmediate(resolve))
-  expect(shown()).toEqual([{ agent: 'dsh', state: 'done', ...own }])
-
-  // That row has no session to keep, so its proven exit removes it; the exit must not hide a
-  // successor reporting in the same millisecond.
-  server.reconcileEndedProcessForPaneKeys([PANE], { confirmedExit: 'proven' })
-  expect(shown()).toEqual([])
-  ingestProgramStatusOsc(server, report('state=working:app=dsh-tui'))
+  await postHookEvent(server, buildBody({ hook_event_name: 'Stop', session_id: 'first' }))
+  expect(shown()).toEqual([{ agent: 'claude', state: 'working', since: START + 60_000, ...own }])
   expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
 
-  // A resume Orca types into the retired pane names its conversation first: that row is the run's own.
+  // No retirement: an agent's proven exit leaves an ended row, and a program reports in the same
+  // millisecond.
+  expect((await turn('second', 4002)).status).toBe(204)
+  server.reconcileEndedProcessForPaneKeys([PANE], {
+    preserveResumeIdentity: true,
+    endedPresence: { agent: 'claude', ended: true }
+  })
+  expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
+  ingestProgramStatusOsc(server, report('state=idle:app=dsh-tui'))
+  expect(shown()).toEqual([{ agent: 'dsh', state: 'done', since: START + 60_000, ...own }])
+  expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
+
+  // A resume Orca types into a retired pane names its conversation first: that row is the run's own.
+  server.retireProcessAuthority(PANE, { confirmedExit: true })
   server.recordLaunchResumeIdentity({
     paneKey: PANE,
     worktreeId: 'wt-1',
     agentType: 'dsh',
     providerSession: { key: 'session_id', id: 'resumed' },
-    launchedAt: Date.parse('2100-01-01T00:00:00Z')
+    launchedAt: START + 60_000
   })
   ingestProgramStatusOsc(server, report('state=working:app=dsh-tui'))
-  expect(shown()).toEqual([{ agent: 'dsh', state: 'working', session: 'resumed' }])
+  expect(shown()).toEqual([
+    { agent: 'dsh', state: 'working', since: START + 60_000, session: 'resumed' }
+  ])
 })

@@ -1,7 +1,8 @@
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
-import { sameOpenCodeStatusAgent } from '../../../shared/agent-status/identity/agent-status-identity'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { WithAgentStatusObservation } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { recordAgentExit } from './agent-exit-evidence'
 import type { PaneAgentIdentity } from './pane-agent-identity'
 import { AgentHookServerState } from './server-state'
@@ -65,10 +66,13 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
 
   /** Whether a running program's report replaces the pane's row rather than updating it, which
    *  would keep an ended agent's presence, session, cancelled turn and children. It replaces the
-   *  row of an agent that ended, and in a retired pane another agent's resume-only row, whose
-   *  exit proof it need not wait for. */
-  protected takesOverEndedAgentRow(paneKey: string, retired: boolean, agent?: string): boolean {
-    const row = this.state.lastStatusByPaneKey.get(paneKey)
+   *  row of an agent that ended, and the hidden row a retired pane kept for resume: whether that
+   *  agent still runs is unproven, and an unknown conversation is safer than the wrong one. */
+  protected takesOverEndedAgentRow(paneKey: string, retired: boolean): boolean {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
+    const row = this.state.lastStatusByPaneKey.get(paneKey) as
+      | (AgentHookEventPayload & WithAgentStatusObservation)
+      | undefined
     // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
     const exit = this.agentExitedAtByPaneKey.get(paneKey)
     const ended =
@@ -79,16 +83,9 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     if (exit && exit.at >= Date.now()) {
       this.forgetAgentExit(paneKey)
     }
-    const kept = row?.payload.agentType
-    return (
-      ended ||
-      (retired &&
-        row?.providerSessionOnly === true &&
-        agent !== undefined &&
-        agent !== kept &&
-        // OSC 7501 names OpenCode 2 `opencode`.
-        !(kept !== undefined && sameOpenCodeStatusAgent(agent, kept)))
-    )
+    // A launch seed names the conversation of the run now reporting.
+    const keptForResume = row?.providerSessionOnly === true && row.observation?.origin !== 'launch'
+    return ended || (retired && keptForResume)
   }
 
   /** Users' quits seen before their agents' exits were recorded. */

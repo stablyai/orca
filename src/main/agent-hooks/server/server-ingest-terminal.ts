@@ -171,8 +171,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const recorded = this.state.lastStatusByPaneKey.get(paneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
-    const replacesEndedAgent =
-      programSpeaks && this.takesOverEndedAgentRow(paneKey, hearsProgram, event.payload.agentType)
+    const replacesEndedAgent = programSpeaks && this.takesOverEndedAgentRow(paneKey, hearsProgram)
     const previous = replacesEndedAgent ? undefined : recorded
     mutationBefore ??= replacesEndedAgent ? recorded : undefined
     // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
