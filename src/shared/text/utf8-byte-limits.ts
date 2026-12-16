@@ -55,6 +55,14 @@ const MAX_UTF8_SCRATCH_BYTES = 1024 * 1024
 const utf8Encoder = new TextEncoder()
 let utf8Scratch = new Uint8Array(0)
 
+function encodedPrefixLength(text: string, maxBytes: number): number {
+    if (utf8Scratch.length < maxBytes) {
+      const capacity = Math.min(MAX_UTF8_SCRATCH_BYTES, Math.max(maxBytes, utf8Scratch.length * 2))
+      utf8Scratch = new Uint8Array(capacity)
+    }
+  return utf8Encoder.encodeInto(text, utf8Scratch.subarray(0, maxBytes)).read
+}
+
 export function isUtf8ByteLengthWithinLimit(text: string, maxBytes: number): boolean {
   if (text.length === 0) {
     return true
@@ -67,11 +75,7 @@ export function isUtf8ByteLengthWithinLimit(text: string, maxBytes: number): boo
     return true
   }
   if (Number.isSafeInteger(maxBytes) && maxBytes <= MAX_UTF8_SCRATCH_BYTES) {
-    if (utf8Scratch.length < maxBytes) {
-      const capacity = Math.min(MAX_UTF8_SCRATCH_BYTES, Math.max(maxBytes, utf8Scratch.length * 2))
-      utf8Scratch = new Uint8Array(capacity)
-    }
-    return utf8Encoder.encodeInto(text, utf8Scratch.subarray(0, maxBytes)).read === text.length
+    return encodedPrefixLength(text, maxBytes) === text.length
   }
   return !measureUtf8ByteLength(text, { stopAfterBytes: maxBytes }).exceededLimit
 }
@@ -100,6 +104,10 @@ export function clampUtf8TextTail(text: string, maxBytes: number): Utf8TextTail 
 export function clampUtf8TextPrefix(text: string, maxBytes: number): string {
   if (!text || maxBytes <= 0) {
     return ''
+  }
+  if (text.length * 3 <= maxBytes) return text
+  if (maxBytes >= 128 && Number.isSafeInteger(maxBytes) && maxBytes <= MAX_UTF8_SCRATCH_BYTES) {
+    return text.slice(0, encodedPrefixLength(text, maxBytes))
   }
   let bytes = 0
   let end = 0
