@@ -10,6 +10,7 @@ import { isCodexAppFallback } from '../../../../shared/shell/command-resolution/
 import { installedManagedAgentCommand } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { agentExecutableStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { readCodexCliVersion } from './codex-cli-installation-error'
+import { classifyStaticCodexExecutable } from './codex-cli-static-executable'
 
 export const VERSION_CACHE_TTL_MS = 2_000
 const STAMP_CACHE_TTL_MS = 500
@@ -31,53 +32,7 @@ export type CodexFreshnessProbeTarget = {
   readonly stamp?: string | null
 }
 
-// Per-directory version-manager shims resolve a different binary per cwd/env.
-const CWD_SENSITIVE_SHIM_PATH = /[\\/](?:shims|(?:\.?volta|\.proto|aquaproj-aqua)[\\/]bin)[\\/]/i
-const SHIM_MANAGER_BINARY = /(?:^|[\\/])(?:mise|rtx|asdf|volta-shim|proto-shim)(?:\.exe)?$/i
 const IGNORED_VERSION_ENV_KEY = /^(?:ORCA_|CODEX_HOME$|PWD$|OLDPWD$)/i
-
-function stampPaths(stamp: string | null | undefined): string[] {
-  if (!stamp) {
-    return []
-  }
-  try {
-    const parsed: unknown = JSON.parse(stamp)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
-    const paths: string[] = []
-    const collect = (entry: unknown): void => {
-      if (Array.isArray(entry) && typeof entry[0] === 'string') {
-        paths.push(entry[0])
-      }
-    }
-    collect(parsed[0])
-    collect(parsed[1])
-    if (Array.isArray(parsed[2])) {
-      for (const extra of parsed[2]) {
-        collect(extra)
-      }
-    }
-    return paths
-  } catch {
-    return []
-  }
-}
-
-function isCwdSensitiveTarget(t: CodexFreshnessProbeTarget): boolean {
-  if (
-    t.customCommand === true ||
-    !t.command ||
-    !isAbsolute(t.command) ||
-    t.prefixArgs.some((arg) => !isAbsolute(arg)) ||
-    CWD_SENSITIVE_SHIM_PATH.test(t.command)
-  ) {
-    return true
-  }
-  return stampPaths(t.stamp).some(
-    (p) => CWD_SENSITIVE_SHIM_PATH.test(p) || SHIM_MANAGER_BINARY.test(p)
-  )
-}
 
 export function parseCodexInitializeVersion(result: unknown): string | null {
   const ua =
@@ -186,6 +141,8 @@ export class CodexCliFreshnessProbeCache {
     maxEntries: 128
   })
   private readonly inFlight = new Map<string, Promise<string | null>>()
+  private readonly staticCache = new BoundedMap<string, boolean>({ maxEntries: 64 })
+  private readonly staticInFlight = new Map<string, Promise<boolean>>()
   private generation = 0
   private seq = 0
   constructor(
@@ -196,6 +153,45 @@ export class CodexCliFreshnessProbeCache {
     this.generation += 1
     this.cache.clear()
     this.inFlight.clear()
+    this.staticCache.clear()
+    this.staticInFlight.clear()
+  }
+  private async isCwdSensitive(t: CodexFreshnessProbeTarget): Promise<boolean> {
+    // Fail closed when stamp is missing: we cannot verify target identity or invalidate infinite TTL.
+    if (
+      t.customCommand === true ||
+      !t.command ||
+      !isAbsolute(t.command) ||
+      t.prefixArgs.length > 0 ||
+      !t.stamp
+    ) {
+      return true
+    }
+    const key = JSON.stringify([t.command, t.stamp])
+    const cached = this.staticCache.get(key)
+    if (cached !== undefined) {
+      return !cached
+    }
+    const existing = this.staticInFlight.get(key)
+    if (existing) {
+      return !(await existing)
+    }
+    const gen = this.generation
+    const pending = classifyStaticCodexExecutable(t)
+      .then((result) => {
+        if (result !== 'io-error' && this.generation === gen) {
+          this.staticCache.set(key, result === 'static')
+        }
+        return result === 'static'
+      })
+      .catch(() => false)
+      .finally(() => {
+        if (this.staticInFlight.get(key) === pending) {
+          this.staticInFlight.delete(key)
+        }
+      })
+    this.staticInFlight.set(key, pending)
+    return !(await pending)
   }
   private run(
     command: string,
@@ -251,8 +247,15 @@ export class CodexCliFreshnessProbeCache {
       () => agentExecutableStamp(t)
     )
   }
-  readVersion(t: CodexFreshnessProbeTarget, epoch: number, bypass = false): Promise<string | null> {
-    const cwdSensitive = isCwdSensitiveTarget(t)
+  async readVersion(
+    t: CodexFreshnessProbeTarget,
+    epoch: number,
+    bypass = false
+  ): Promise<string | null> {
+    if (!t.command) {
+      return null
+    }
+    const cwdSensitive = await this.isCwdSensitive(t)
     const parts: unknown[] = ['version', t.scopeKey, t.stamp ?? '', epoch]
     if (cwdSensitive) {
       const envEntries = Object.entries(t.env)
@@ -261,7 +264,7 @@ export class CodexCliFreshnessProbeCache {
       const envHash = createHash('sha256').update(JSON.stringify(envEntries)).digest('hex')
       parts.push(t.cwd, envHash)
     }
-    // Scope + stamp + epoch uniquely identify a non-shim binary's version until the cache clears.
+    // Scope + stamp + epoch uniquely identify a provably static executable's version until clear.
     const ttlFor = (value: string | null): number =>
       value !== null && !cwdSensitive && t.stamp ? Number.POSITIVE_INFINITY : VERSION_CACHE_TTL_MS
     return this.run(t.command, parts, ttlFor, bypass, async () => {
