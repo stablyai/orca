@@ -162,7 +162,7 @@ To message an agent that already runs on a paired server, send with `--on`,
 using the same server names as `worker-start --on`:
 
 ```bash
-ORCA orchestration send --on <server> --to <term_…|orca_session_id:…|bot:<name>> --type status|handoff|question|dispatch|merge_ready --subject "<text>" --body "<text>"
+ORCA orchestration send --on <server> --to <term_…|orca_session_id:…|bot:<name>> --type status|handoff|question|dispatch|merge_ready --subject "<text>" --body-file <file>
 ```
 
 `--on` carries ordinary mail only. `escalation`, `decision_gate`, `worker_done`
@@ -174,9 +174,10 @@ A bot there takes only `status`, `handoff` or `question`, plus
 the request as its owner's.
 
 Your own Orca carries the mail and keeps the conversation. Replies come back to
-your own mailbox and wake you like local mail. The other agent answers
-with a plain `reply --id <msg_id> --body <text>`; no flag is needed on either
-side. Mail from another server names its sender as `<sender> on <server name>`.
+your own mailbox and wake you like local mail. The other agent writes the
+answer to a file and sends it with `reply --id <msg_id> --body-file <file>`.
+Replies need no `--on` flag. Mail from another server names its sender as
+`<sender> on <server name>`.
 
 `--environment <server>` runs one command on that server and delivers nothing back
 to you, so an agent never mails with it. Your mailbox stays on your own Orca:
