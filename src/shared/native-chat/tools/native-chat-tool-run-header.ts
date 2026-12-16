@@ -2,7 +2,6 @@ import { nativeChatAskRunBlocks } from '../input/questions/native-chat-ask-row'
 import {
   isToolCallBlock,
   type NativeChatBlock,
-  type NativeChatTimedToolCallBlock,
   type NativeChatToolCallBlock
 } from '../native-chat-types'
 import { describeLatestToolCall, selectActiveToolCall } from './native-chat-tool-activity'
@@ -39,13 +38,19 @@ export type NativeChatLiveStep = {
   startedAt: number | null
 }
 
+/** Projected structured calls carry `startedAt` (`NativeChatTimedToolCallBlock`); stored blocks do not. */
+function callStartedAt(call: NativeChatToolCallBlock): number | undefined {
+  const startedAt: unknown = Reflect.get(call, 'startedAt')
+  return typeof startedAt === 'number' ? startedAt : undefined
+}
+
 function liveStep(calls: readonly NativeChatToolCallBlock[]): NativeChatLiveStep | undefined {
   const running = calls.filter((call) => call.state === 'running' && call.name !== 'Diff')
   const newest = running.at(-1)
   if (!newest) {
     return undefined
   }
-  const starts = running.map((call) => (call as NativeChatTimedToolCallBlock).startedAt)
+  const starts = running.map(callStartedAt)
   const startedAt = starts.every((start): start is number => start !== undefined)
     ? Math.min(...starts)
     : null
