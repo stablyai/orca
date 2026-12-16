@@ -206,6 +206,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
+  proveExternalHistoryAdvance: async (input) =>
+    (await import('./antigravity-transcript-reconcile')).proveAntigravityAdvance(input),
   reconcileAtRestHistory: async (input) =>
     (await import('./antigravity-transcript-reconcile')).reconcileAntigravityTranscriptHistory(
       input

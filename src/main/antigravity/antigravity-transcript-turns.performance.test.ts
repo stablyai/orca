@@ -68,7 +68,7 @@ async function read(filePath: string) {
   const base = {
     files: [filePath],
     isFullTranscript: true,
-    isTopPriority: true,
+    selection: new Map(),
     cacheKey: filePath
   }
   const stamp = (await revalidateAntigravitySourceStamp({ ...base, stamp: '' }, signal))!

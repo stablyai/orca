@@ -41,6 +41,7 @@ type DispatchOutcome = adapterTypes.AgentSessionDispatchOutcome
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
+  readonly proveExternalHistoryAdvance?: SessionAdapter['proveExternalHistoryAdvance']
   readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
   readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
   private readonly children: AcpStructuredChildren
@@ -50,8 +51,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly dispatchGates = new AcpSessionDispatchGates()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
-    const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
-    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
+    this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
+    this.proveExternalHistoryAdvance = deps.spec.proveExternalHistoryAdvance
+    this.forgetAtRestHistory = deps.spec.forgetAtRestHistory
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
@@ -319,14 +321,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   }
 
   // Until startup opens the session, the host retains responsibility for held sends.
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.children.sessions.get(sessionId)?.turns?.heldSends
+  heldSends = (id: string) => this.session(id)?.turns?.heldSends
 
   stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (i) =>
     childStop.stopAcpChildren(this.live(i.sessionId), i.fence, i.taskIds, i.acknowledge)
 
-  backgroundTaskStops = (sessionId: string) =>
-    childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
+  backgroundTaskStops = (id: string) => childStop.acpChildStopCapabilities(this.session(id))
 
   // A released or closed session's start has no reader left for its ending.
   closeSession = (sessionId: string): Promise<boolean> => {
