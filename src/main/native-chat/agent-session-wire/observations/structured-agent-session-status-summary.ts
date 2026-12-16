@@ -216,11 +216,12 @@ export function renamedStructuredStatusSummary(
     stagedTargetSelection: prevStagedTargetSelection,
     ...rest
   } = previous
-  const model = record
+  const savedModel = record
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
-    : prevModel
+    : prevSavedModel
+  // The reported model stays in `rest`; it outranks the saved selection, as in the full builder.
+  const model = record ? (rest.reportedModel ?? savedModel) : prevModel
   const effort = record ? record.options?.effort : prevEffort
-  const savedModel = record ? model : prevSavedModel
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
