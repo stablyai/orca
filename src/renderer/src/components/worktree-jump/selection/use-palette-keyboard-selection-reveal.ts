@@ -6,17 +6,44 @@ const ENABLED_ITEM = '[cmdk-item]:not([aria-disabled="true"])'
 const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
 const VIM_MOVE_KEYS = new Set(['n', 'j', 'p', 'k'])
 
+export function isPaletteNavigationKey(event: React.KeyboardEvent): boolean {
+  return MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key))
+}
+
 /** cmdk scrolls before the controlled selection lands. A rerank can also move the same row. */
-export function usePaletteKeyboardSelectionReveal({
-  listRef,
-  inputRef,
-  commandSelectedItemId: selectedItemId,
-  listEntryRenderKeys,
-  selectionMovedByUserRef
-}: WorktreeJumpPaletteController) {
+export function usePaletteKeyboardSelectionReveal(
+  {
+    listRef,
+    inputRef,
+    resultsReady,
+    visible,
+    commandSelectedItemId: selectedItemId,
+    listEntryRenderKeys,
+    selectionMovedByUserRef
+  }: WorktreeJumpPaletteController,
+  cancelPendingEnter: () => void
+) {
   const keyboardMoveRef = useRef(false)
   const previousId = useRef('')
   const selectedIndex = listEntryRenderKeys.indexOf(selectedItemId)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    // cmdk updates the active descendant on its own moves, but not on controlled reranks.
+    const selected =
+      visible && resultsReady && selectedItemId
+        ? list?.querySelector(`[cmdk-item][data-value="${CSS.escape(selectedItemId)}"]`)
+        : null
+    for (const element of [inputRef.current, list]) {
+      if (!element || element.getAttribute('aria-activedescendant') === (selected?.id ?? null)) {
+        continue
+      }
+      if (selected?.id) {
+        element.setAttribute('aria-activedescendant', selected.id)
+      } else {
+        element.removeAttribute('aria-activedescendant')
+      }
+    }
+  }, [inputRef, listRef, resultsReady, selectedItemId, selectedIndex, visible])
   useLayoutEffect(() => {
     const list = listRef.current
     const retained = previousId.current === selectedItemId && selectionMovedByUserRef.current
@@ -40,7 +67,7 @@ export function usePaletteKeyboardSelectionReveal({
         event.target === inputRef.current &&
         !event.defaultPrevented &&
         !isImeCompositionKeyDown(event) &&
-        (MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key)))
+        isPaletteNavigationKey(event)
       if (keyboardMoveRef.current) {
         selectionMovedByUserRef.current = true
       }
@@ -48,6 +75,7 @@ export function usePaletteKeyboardSelectionReveal({
     onPointerSelection: (event: MouseEvent) => {
       keyboardMoveRef.current = false
       if (event.target instanceof Element && event.target.closest(ENABLED_ITEM)) {
+        cancelPendingEnter()
         selectionMovedByUserRef.current = true
       }
     }

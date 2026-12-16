@@ -23,6 +23,7 @@ vi.mock('@/lib/workspace/search/worktrees/worktree-palette-document', async (imp
   }
 })
 
+import * as metadata from '../settings/navigation/build-settings-navigation-metadata'
 import { useAppStore } from '@/store'
 import WorktreeJumpPalette from './WorktreeJumpPalette'
 import { makeRepo, makeWorktree } from './worktree-jump-palette-test-fixtures'
@@ -54,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   useAppStore.setState(initialState, true)
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -126,4 +128,29 @@ it('builds results once while unrelated store writes keep arriving', async () =>
     host.remove()
     vi.unstubAllGlobals()
   }
+})
+
+it('defers cached Settings metadata on a fresh mount after the close linger', async () => {
+  const build = vi.spyOn(metadata, 'buildSettingsNavigationMetadata')
+  render(<WorktreeJumpPalette />)
+  act(() => useAppStore.getState().openModal('worktree-palette', { query: 'theme' }))
+  await act(async () => {
+    await vi.dynamicImportSettled()
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(build).toHaveBeenCalled()
+  act(() => useAppStore.getState().closeModal())
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(400)
+  })
+  build.mockClear()
+  act(() => useAppStore.getState().openModal('worktree-palette', { query: 'theme' }))
+  await act(async () => {
+    await vi.dynamicImportSettled()
+  })
+  expect(build).not.toHaveBeenCalled()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100)
+  })
+  expect(build).toHaveBeenCalled()
 })

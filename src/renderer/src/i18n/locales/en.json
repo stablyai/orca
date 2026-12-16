@@ -3504,6 +3504,8 @@
     },
     "tasksHeader": "Tasks",
     "taskCreate": "Create workspace",
+    "retrySettings": "Retry settings",
+    "retryTasks": "Retry tasks",
     "settingsSearchFailed": "Settings could not be searched",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",

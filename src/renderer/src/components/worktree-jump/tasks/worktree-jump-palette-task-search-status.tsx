@@ -1,6 +1,6 @@
-import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
+import { PaletteRetryButton } from '../rows/worktree-jump-palette-row-content'
 
 export function WorktreeJumpPaletteTaskSearchStatus({
   loading,
@@ -28,9 +28,7 @@ export function WorktreeJumpPaletteTaskSearchStatus({
             {t('worktreeJumpPalette.taskSearchFailed', 'Some task sources could not be searched')}:{' '}
             {failures.join(', ')}
           </span>
-          <Button variant="ghost" size="sm" onClick={onRetry}>
-            {t('worktreeJumpPalette.taskSearchRetry', 'Retry')}
-          </Button>
+          <PaletteRetryButton source="tasks" onRetry={onRetry} />
         </>
       )}
     </div>

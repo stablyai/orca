@@ -19,7 +19,10 @@ type WorktreeJumpPaletteCreateActionInput = WorktreeJumpPaletteStoreState &
   ReturnType<typeof useWorktreeJumpPaletteSelectionActions> &
   WorktreeJumpPaletteSelectionLifecycle &
   WorktreeJumpPaletteTaskUrl &
-  Pick<WorktreeJumpPaletteWorktrees, 'hasQuery'> & { revealResultsNow: () => void }
+  Pick<WorktreeJumpPaletteWorktrees, 'hasQuery'> & {
+    recentTabsReady: boolean
+    revealResultsNow: () => void
+  }
 
 export function useWorktreeJumpPaletteCreateAction({
   digitShortcutItemsRef,
@@ -31,7 +34,7 @@ export function useWorktreeJumpPaletteCreateAction({
   handleSelectItem,
   inputRef,
   setDialogElement,
-  resultsReady,
+  recentTabsReady,
   revealResultsNow,
   ...createWorktreeInput
 }: WorktreeJumpPaletteCreateActionInput) {
@@ -46,7 +49,7 @@ export function useWorktreeJumpPaletteCreateAction({
       return
     }
     return subscribeCmdJRowIndexJump((index) => {
-      if (!resultsReady) {
+      if (!recentTabsReady) {
         pendingRowJumpRef.current = index
         revealResultsNow()
         return
@@ -61,7 +64,7 @@ export function useWorktreeJumpPaletteCreateAction({
     handleSelectItem,
     hasQuery,
     query.length,
-    resultsReady,
+    recentTabsReady,
     revealResultsNow,
     scope,
     visible
@@ -72,7 +75,7 @@ export function useWorktreeJumpPaletteCreateAction({
       return
     }
     const index = pendingRowJumpRef.current
-    if (!resultsReady || index === null) {
+    if (!recentTabsReady || index === null) {
       return
     }
     pendingRowJumpRef.current = null
@@ -85,7 +88,7 @@ export function useWorktreeJumpPaletteCreateAction({
     handleSelectItem,
     hasQuery,
     query.length,
-    resultsReady,
+    recentTabsReady,
     scope,
     visible
   ])

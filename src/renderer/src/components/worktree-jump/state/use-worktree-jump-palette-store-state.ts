@@ -46,10 +46,12 @@ const NO_OPEN_FILES: AppState['openFiles'] = []
 export function useWorktreeJumpPaletteStoreState({
   visible,
   lingering,
+  includesSettings,
   paintReady
 }: {
   visible: boolean
   lingering: boolean
+  includesSettings: boolean
   /** False for the opening frame: result sources stay empty so the input paints first. */
   paintReady: boolean
 }) {
@@ -58,9 +60,10 @@ export function useWorktreeJumpPaletteStoreState({
     SettingsNavSection[] | 'loading' | 'slow' | 'failed' | 'retrying'
   >('loading')
   const settingsStatus = Array.isArray(settingsState) ? ('ready' as const) : settingsState
-  // A manual retry keeps the fallback list mounted, including its explicit selection.
-  const waitingForSettings = settingsStatus === 'loading' || settingsStatus === 'slow'
-  const resultsReady = paintReady && !waitingForSettings
+  const waitingForSettings =
+    includesSettings && settingsStatus !== 'ready' && settingsStatus !== 'failed'
+  // Retry keeps explicit fallback choices available while the default is still being ranked.
+  const resultsReady = paintReady && (!waitingForSettings || settingsStatus === 'retrying')
 
   // Freeze age labels for one palette session; live status dots own their clock separately.
   // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
@@ -276,6 +279,7 @@ export function useWorktreeJumpPaletteStoreState({
     openNewTerminalTabInActiveWorkspace,
     settingsSections: Array.isArray(settingsState) ? settingsState : NO_SETTINGS_SECTIONS,
     settingsStatus,
+    includesSettings,
     waitingForSettings,
     setSettingsState,
     statusInputsLingering: lingering
