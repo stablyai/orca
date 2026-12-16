@@ -133,6 +133,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'npm install -g @deepseek-ai/dsh'
   },
   {
+    agent: 'qoder',
+    loginCommand: ['qodercli', 'login'],
+    installCommand: 'npm install -g @qoder-ai/qodercli'
+  },
+  {
     agent: 'qoder-cn',
     loginCommand: ['qoderclicn'],
     slashCommand: '/login',

@@ -96,7 +96,7 @@ function isRequestedModelListed(
   if (agent === 'dsh') {
     return Boolean(DSH_ACP_DIALECT.unlistedChatModel?.(modelId, models))
   }
-  if (agent === 'qoder-cn') {
+  if (agent === 'qoder' || agent === 'qoder-cn') {
     return Boolean(QODER_CN_ACP_DIALECT.unlistedChatModel?.(modelId, models))
   }
   return false
