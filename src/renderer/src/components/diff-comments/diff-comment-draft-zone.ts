@@ -6,9 +6,11 @@ import { remapDiffCommentDraft } from './diff-comment-draft-remap'
 import { useEditorScopedDraftProtection } from './active-diff-comment-drafts'
 import {
   captureDetachingDiffCommentSubmissions,
+  dismissQueuedDraftToast,
   runProtectedDiffCommentSubmit,
   useFailedDiffCommentSubmitQueue,
-  type InFlightDiffCommentSubmission
+  type InFlightDiffCommentSubmission,
+  type QueuedDiffCommentDraft
 } from './diff-comment-draft-submit'
 import {
   createDiffCommentDraftZoneEntry,
@@ -20,10 +22,7 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
-export type DiffCommentDraft = {
-  lineNumber: number
-  startLine?: number
-}
+export type DiffCommentDraft = DraftZoneEntry['draft']
 
 export type UseDiffCommentDraftZoneArgs = {
   editor: monacoEditor.ICodeEditor | null
@@ -62,7 +61,7 @@ export function useDiffCommentDraftZone({
   // Keep in-flight submissions protected from parking across model-identity swaps until they settle.
   const inFlightSubmissionsRef = useRef<Map<object, InFlightDiffCommentSubmission>>(new Map())
   // Keep displaced failed submissions protected and recoverable without clobbering a newer draft.
-  const failedSubmitQueueRef = useRef<CarriedDiffCommentDraft[]>([])
+  const failedSubmitQueueRef = useRef<QueuedDiffCommentDraft[]>([])
   const previousModelIdentityRef = useRef(monacoModelIdentity)
   const reanchorFrameRef = useRef<number | null>(null)
   const onAddCommentClickRef = useRef<
@@ -98,6 +97,7 @@ export function useDiffCommentDraftZone({
     return () => {
       unmountedRef.current = true
       inFlight.clear()
+      failedQueue.forEach(dismissQueuedDraftToast)
       failedQueue.length = 0
     }
   }, [])

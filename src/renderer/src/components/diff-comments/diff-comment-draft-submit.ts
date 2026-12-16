@@ -14,12 +14,36 @@ export type InFlightDiffCommentSubmission = {
   snapshot: CarriedDiffCommentDraft
 }
 
+export type QueuedDiffCommentDraft = {
+  pending: CarriedDiffCommentDraft
+  toastId?: string | number
+}
+
+export function dismissQueuedDraftToast({ toastId }: QueuedDiffCommentDraft): void {
+  if (toastId !== undefined) {
+    toast.dismiss(toastId)
+  }
+}
+
+function takeQueuedDraft(
+  queue: QueuedDiffCommentDraft[],
+  queued = queue[0]
+): CarriedDiffCommentDraft | undefined {
+  const index = queue.indexOf(queued)
+  if (index === -1) {
+    return undefined
+  }
+  queue.splice(index, 1)
+  dismissQueuedDraftToast(queued)
+  return queued.pending
+}
+
 /** Manages protected per-submission retry queuing when a failed submit is displaced by another draft. */
 export function useFailedDiffCommentSubmitQueue(args: {
   unmountedRef: MutableRefObject<boolean>
   draftZoneRef: MutableRefObject<DraftZoneEntry | null>
   pendingDraftRef: MutableRefObject<CarriedDiffCommentDraft | null>
-  failedSubmitQueueRef: MutableRefObject<CarriedDiffCommentDraft[]>
+  failedSubmitQueueRef: MutableRefObject<QueuedDiffCommentDraft[]>
   reopenDraftRef: MutableRefObject<(pending: CarriedDiffCommentDraft) => boolean>
   syncDraftProtection: (node?: Element | null) => void
 }): {
@@ -39,7 +63,7 @@ export function useFailedDiffCommentSubmitQueue(args: {
     if (unmountedRef.current || draftZoneRef.current || pendingDraftRef.current) {
       return
     }
-    const next = failedSubmitQueueRef.current.shift()
+    const next = takeQueuedDraft(failedSubmitQueueRef.current)
     if (!next) {
       return
     }
@@ -57,22 +81,21 @@ export function useFailedDiffCommentSubmitQueue(args: {
   ])
 
   const restoreQueuedFailedSubmit = useCallback(
-    (pending: CarriedDiffCommentDraft): void => {
+    (queued: QueuedDiffCommentDraft): void => {
       if (unmountedRef.current) {
         return
       }
-      const index = failedSubmitQueueRef.current.indexOf(pending)
-      if (index === -1) {
+      const pending = takeQueuedDraft(failedSubmitQueueRef.current, queued)
+      if (!pending) {
         return
       }
-      failedSubmitQueueRef.current.splice(index, 1)
       const current = draftZoneRef.current
       if (current && !current.submitting && current.body.trim().length > 0) {
-        failedSubmitQueueRef.current.unshift(snapshotDiffCommentDraft(current))
+        failedSubmitQueueRef.current.unshift({ pending: snapshotDiffCommentDraft(current) })
       }
       const previousPending = pendingDraftRef.current
       if (previousPending && previousPending.body.trim().length > 0) {
-        failedSubmitQueueRef.current.unshift(previousPending)
+        failedSubmitQueueRef.current.unshift({ pending: previousPending })
       }
       pendingDraftRef.current = null
       if (!reopenDraftRef.current(pending)) {
@@ -91,13 +114,10 @@ export function useFailedDiffCommentSubmitQueue(args: {
   )
 
   const discardQueuedFailedSubmit = useCallback(
-    (pending: CarriedDiffCommentDraft): void => {
-      const index = failedSubmitQueueRef.current.indexOf(pending)
-      if (index === -1) {
-        return
+    (queued: QueuedDiffCommentDraft): void => {
+      if (takeQueuedDraft(failedSubmitQueueRef.current, queued)) {
+        syncDraftProtection()
       }
-      failedSubmitQueueRef.current.splice(index, 1)
-      syncDraftProtection()
     },
     [failedSubmitQueueRef, syncDraftProtection]
   )
@@ -108,10 +128,11 @@ export function useFailedDiffCommentSubmitQueue(args: {
         return
       }
       if (draftZoneRef.current || pendingDraftRef.current) {
-        failedSubmitQueueRef.current.push(pending)
+        const queued: QueuedDiffCommentDraft = { pending }
+        failedSubmitQueueRef.current.push(queued)
         syncDraftProtection()
-        notifyDisplacedFailedDiffCommentSubmit({
-          pending,
+        queued.toastId = notifyDisplacedFailedDiffCommentSubmit({
+          queued,
           onRestore: restoreQueuedFailedSubmit,
           onDiscard: discardQueuedFailedSubmit
         })
@@ -156,16 +177,16 @@ export function captureDetachingDiffCommentSubmissions(
 
 /** Shows a recoverable toast when a failed comment submit is queued behind another active draft. */
 export function notifyDisplacedFailedDiffCommentSubmit(args: {
-  pending: CarriedDiffCommentDraft
-  onRestore: (pending: CarriedDiffCommentDraft) => void
-  onDiscard: (pending: CarriedDiffCommentDraft) => void
-}): void {
-  const { pending, onRestore, onDiscard } = args
-  toast.error(
+  queued: QueuedDiffCommentDraft
+  onRestore: (queued: QueuedDiffCommentDraft) => void
+  onDiscard: (queued: QueuedDiffCommentDraft) => void
+}): string | number {
+  const { queued, onRestore, onDiscard } = args
+  return toast.error(
     translate(
       'auto.components.diff.comments.displacedFailedSubmit',
       'Failed to save comment on line {{line}}',
-      { line: pending.draft.lineNumber }
+      { line: queued.pending.draft.lineNumber }
     ),
     {
       duration: 12_000,
@@ -175,11 +196,11 @@ export function notifyDisplacedFailedDiffCommentSubmit(args: {
       },
       action: {
         label: translate('auto.components.diff.comments.restoreDraft', 'Restore'),
-        onClick: () => onRestore(pending)
+        onClick: () => onRestore(queued)
       },
       cancel: {
         label: translate('auto.components.diff.comments.discardDraft', 'Discard'),
-        onClick: () => onDiscard(pending)
+        onClick: () => onDiscard(queued)
       }
     }
   )
