@@ -15,6 +15,7 @@ import {
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { folderIdOfBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-folders'
+import { expandCollapsedBotSidebarFolder } from './reveal-bot-sidebar-row'
 import {
   botSidebarEntryKey,
   getHostKeyedBotSidebarEntries,
@@ -181,7 +182,7 @@ export function SidebarBotsSection({
   )
   const listing = useBotSidebarFolderListing(entries, windowScoped || tabScoped)
   const selectionForEntry = useBotSidebarSelection({
-    entries,
+    entries: listing.entries,
     activeWorkspaceId: activeBotMatchWorkspaceId,
     activeGroupId
   })
@@ -232,6 +233,7 @@ export function SidebarBotsSection({
   const handleRenameEntry = useCallback(
     (entryKey: string) => {
       endForReveal()
+      expandCollapsedBotSidebarFolder(entryKey)
       setPendingRenameKey(entryKey)
       if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
         appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)

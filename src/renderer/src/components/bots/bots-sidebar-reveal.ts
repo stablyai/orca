@@ -20,6 +20,7 @@ import {
   wantedDepth,
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
+import { expandCollapsedBotSidebarFolder } from './reveal-bot-sidebar-row'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
@@ -217,6 +218,7 @@ export function useBotsSidebarReveal(
           store.toggleCollapsedGroup(key)
         }
       }
+      expandCollapsedBotSidebarFolder(plan.target.entryKey)
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {

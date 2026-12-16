@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import {
   Bot as BotIcon,
   Download,
@@ -47,6 +47,7 @@ export function BotSidebarNewMenu({
   onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const retainNameFocus = useRef(false)
   const newBotLabel = t('bots.section.newBot', 'New bot')
   const newLabel = t('bots.section.new', 'New bot or group')
   return (
@@ -69,7 +70,18 @@ export function BotSidebarNewMenu({
           {newLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
+      <DropdownMenuContent
+        side="bottom"
+        align="start"
+        sideOffset={6}
+        onCloseAutoFocus={(event) => {
+          if (!retainNameFocus.current) {
+            return
+          }
+          retainNameFocus.current = false
+          event.preventDefault()
+        }}
+      >
         {/* New bot opens its dialog on click or Enter; hover or › shows the other ways to add one. */}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger
@@ -127,7 +139,12 @@ export function BotSidebarNewMenu({
           </DropdownMenuItem>
         )}
         {onNewFolder ? (
-          <DropdownMenuItem onSelect={onNewFolder}>
+          <DropdownMenuItem
+            onSelect={() => {
+              retainNameFocus.current = true
+              onNewFolder?.()
+            }}
+          >
             <span className={BOT_MENU_ROW}>
               <FolderPlus className="size-3.5" />
               {t('bots.folders.new', 'New folder')}

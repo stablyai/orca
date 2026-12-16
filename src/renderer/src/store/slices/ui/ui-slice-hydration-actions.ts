@@ -58,6 +58,7 @@ import {
   hydrateReadAndBotState,
   sanitizeTaskResumeState
 } from './ui-slice-bot-sidebar-hydration'
+import { botSidebarFoldersAfterHydration } from './bot-sidebar-folders-hydration'
 import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
 import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
@@ -245,6 +246,11 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           activeView: source === 'sync' ? s.activeView : sanitizeHydratedActiveView(ui.activeView),
           persistedUIReady: true
         }
+        hydrated.botSidebarFolders = botSidebarFoldersAfterHydration(
+          source,
+          hydrated.botSidebarFolders,
+          s.botSidebarFolders
+        )
         keepUnchangedHydratedFields(s, hydrated as Partial<UISlice>)
         // Capture authoritative baseline before overlaying dirty/in-flight local fields or their diff vanishes (STA-5781). Nonnumeric width fallback may differ from main until the next drag.
         const authoritative = capturePersistedUIWriteBaseline(hydrated)

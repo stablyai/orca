@@ -25,7 +25,7 @@ export function BotSidebarMoveToFolderItems({ entryId }: { entryId: string }): J
         <FolderInput className="size-3.5" />
         {t('bots.folders.moveTo', 'Move to folder')}
       </ContextMenuSubTrigger>
-      <ContextMenuSubContent className="w-52">
+      <ContextMenuSubContent className="max-h-(--radix-context-menu-content-available-height) w-52 overflow-x-hidden overflow-y-auto scrollbar-sleek">
         <ContextMenuItem
           disabled={current === null}
           onSelect={() => appStoreActions.moveBotSidebarEntryToFolder(entryId, null)}

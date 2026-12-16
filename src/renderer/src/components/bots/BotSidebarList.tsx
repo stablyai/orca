@@ -88,14 +88,18 @@ export function BotSidebarList({
 }): JSX.Element {
   const t = useTranslate()
   const folderTargets = rows.some((item) => item.kind === 'folder')
+  const filtersHideEveryBot = !collapsed && savedEntryCount > 0 && entryCount === 0
   return (
     <>
       {collapsed || windowScoped ? null : <SharedBotRequestRows />}
-      {collapsed ? null : savedEntryCount > 0 && entryCount === 0 ? (
+      {filtersHideEveryBot ? (
         <div className="px-4 text-xs text-muted-foreground">
           {t('bots.options.noneMatch', 'No bots match these filters.')}
         </div>
-      ) : entryCount === 0 && unresolvedClaims.length === 0 && !folderTargets ? (
+      ) : null}
+      {collapsed || (filtersHideEveryBot && !folderTargets) ? null : entryCount === 0 &&
+        unresolvedClaims.length === 0 &&
+        !folderTargets ? (
         hasRequests || windowScoped || !knownNoBot ? null : (
           <SidebarBotsEmptyState onNewBot={openNewBot} />
         )

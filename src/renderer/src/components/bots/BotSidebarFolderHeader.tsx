@@ -33,10 +33,21 @@ export function BotSidebarFolderHeader({
 }): JSX.Element {
   const t = useTranslate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const retainRenameFocus = useRef(false)
   const actionsLabel = t('bots.folders.actions', 'Folder actions for {{name}}', {
     name: folder.name
   })
-  const startRename = (): void => onRenamingChange(folder.id)
+  const startRename = (): void => {
+    retainRenameFocus.current = true
+    onRenamingChange(folder.id)
+  }
+  const keepRenameFocus = (event: Event): void => {
+    if (!retainRenameFocus.current) {
+      return
+    }
+    retainRenameFocus.current = false
+    event.preventDefault()
+  }
   const remove = (): void => appStoreActions.deleteBotSidebarFolder(folder.id)
   return (
     <div
@@ -73,7 +84,7 @@ export function BotSidebarFolderHeader({
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
+        <ContextMenuContent className="w-52" onCloseAutoFocus={keepRenameFocus}>
           <ContextMenuItem onSelect={startRename}>
             <Pencil className="size-3.5" />
             {t('bots.folders.rename', 'Rename folder')}
@@ -104,7 +115,12 @@ export function BotSidebarFolderHeader({
             {actionsLabel}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end" side="bottom" sideOffset={6}>
+        <DropdownMenuContent
+          align="end"
+          side="bottom"
+          sideOffset={6}
+          onCloseAutoFocus={keepRenameFocus}
+        >
           <DropdownMenuItem onSelect={startRename}>
             <Pencil className="size-3.5" />
             {t('bots.folders.rename', 'Rename folder')}

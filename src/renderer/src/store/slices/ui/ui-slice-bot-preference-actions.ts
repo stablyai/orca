@@ -16,6 +16,10 @@ import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
+import {
+  ackBotSidebarFoldersWrite,
+  noteBotSidebarFoldersWrite
+} from './bot-sidebar-folders-hydration'
 
 function commitBotSidebarFolders(
   set: UISliceSet,
@@ -25,8 +29,13 @@ function commitBotSidebarFolders(
   if (botSidebarFolders === get().botSidebarFolders) {
     return
   }
+  const write = noteBotSidebarFoldersWrite(botSidebarFolders)
   set({ botSidebarFolders })
-  window.api.ui.set({ botSidebarFolders }).catch(console.error)
+  // Ack only the latest write, so an older save's broadcast cannot roll a newer edit back.
+  window.api.ui.set({ botSidebarFolders }).then(
+    () => ackBotSidebarFoldersWrite(write),
+    () => ackBotSidebarFoldersWrite(write)
+  )
 }
 
 /** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
@@ -55,8 +64,7 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       if (botSidebarFolders === current) {
         return null
       }
-      set({ botSidebarFolders })
-      window.api.ui.set({ botSidebarFolders }).catch(console.error)
+      commitBotSidebarFolders(set, get, botSidebarFolders)
       return id
     },
     renameBotSidebarFolder: (folderId, name) => {

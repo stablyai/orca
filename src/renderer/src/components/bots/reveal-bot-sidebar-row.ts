@@ -79,14 +79,9 @@ export function revealBotSidebarRow({
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
-  const folderId = folderIdOfBotSidebarEntry(store.botSidebarFolders, sidebarKey)
-  const folder = folderId
-    ? store.botSidebarFolders?.folders.find((item) => item.id === folderId)
-    : undefined
-  if (folder?.collapsed) {
-    appStoreActions.setBotSidebarFolderCollapsed(folder.id, false)
-  }
-  let retries = defer ? 1 : 0
+  // Search commits its list first, then this expands the folder, so the row is not mounted yet.
+  const expandedFolder = expandCollapsedBotSidebarFolder(sidebarKey)
+  let retries = defer || expandedFolder ? 8 : 0
   let seekDeadline: number | null = null
   const step = (): void => {
     frame = null
@@ -112,7 +107,7 @@ export function revealBotSidebarRow({
         ?.focus({ preventScroll: true })
     }
   }
-  if (defer) {
+  if (defer || expandedFolder) {
     frame = requestAnimationFrame(step)
   } else {
     step()
@@ -122,6 +117,18 @@ export function revealBotSidebarRow({
 
 // The sidebar's bot search hides the list while it shows results; a reveal then has nothing to show.
 let sidebarSearchHasQuery = false
+
+/** Opens a collapsed folder that contains this sidebar row. Returns whether it changed. */
+export function expandCollapsedBotSidebarFolder(entryId: string): boolean {
+  const folders = useAppStore.getState().botSidebarFolders
+  const folderId = folderIdOfBotSidebarEntry(folders, entryId)
+  const folder = folderId ? folders?.folders.find((item) => item.id === folderId) : undefined
+  if (!folder?.collapsed) {
+    return false
+  }
+  appStoreActions.setBotSidebarFolderCollapsed(folder.id, false)
+  return true
+}
 
 export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
   sidebarSearchHasQuery = hasQuery
