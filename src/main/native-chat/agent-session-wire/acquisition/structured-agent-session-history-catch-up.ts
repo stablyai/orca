@@ -96,6 +96,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   }
   const deadline = Date.now() + input.timeoutMs
   const timer = setTimeout(() => controller.abort(new Error('catch-up-deadline')), input.timeoutMs)
+  timer.unref?.()
   const check = () => {
     if (controller.signal.aborted || Date.now() >= deadline) {
       throw new Error('catch-up-cancelled')

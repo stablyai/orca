@@ -1,3 +1,4 @@
+import * as host from '../host-runtime-capabilities'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
@@ -12,7 +13,7 @@ import {
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
-import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from './runtime-status-page-hosting-capabilities'
+import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
 import { isBrowserEngineSidecarLaunch } from '../rpc/callers/browser-engine-sidecar-launch'
 import {
   hasOrcaServerSignInInstalled,
@@ -58,31 +59,16 @@ import {
   TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY,
   TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY
 } from '../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
-import type { RuntimeDegradation } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
-
-import {
-  type RuntimeStatus,
-  BROWSER_UNAVAILABLE_ERROR_CODE,
-  browserUnavailableMessage
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  TERMINAL_PERSISTENCE_DEGRADATION_CAPABILITY,
-  TERMINAL_PERSISTENCE_UNAVAILABLE_CODE,
-  TERMINAL_PERSISTENCE_UNAVAILABLE_MESSAGE
-} from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
+import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../shared/mobile-web-bundle/mobile-web-bundle-capability'
 import { hasValidBundledMobileWebBundle } from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
-import { runtimeTerminalDegradation } from '../terminal/launch/native-terminal-availability'
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
 import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
 
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from './platform-probe/runtime-machine-name'
 import { getManagedServerActions } from './management/managed-server-actions-registry'
 import { isRemoteServerUpdaterConfigured } from './management/remote-server-updater'
-import {
-  REMOTE_SERVER_UPDATE_CAPABILITY,
-  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import * as update from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { getRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import { HOST_RECIPE_VM_WAKE_CAPABILITY } from '../../../shared/remote-runtime/recipe-vm-wake'
 import {
@@ -99,6 +85,7 @@ import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-work
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
 import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
+import { buildRuntimeStatusDegradations } from './runtime-status-degradations'
 
 export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
   private cachedCapabilitiesMask = -1
@@ -150,7 +137,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const supportsFloatingWorkspaceBrowser = hasRenderer
       ? floatingWorkspaceEnabled
       : hasOffscreen || hasHeadlessCommands || canHostClientPages
+    const consent = host.agentCliConsentOwner(this) !== undefined
+    const autoUpdate = host.supportsAgentCliAutoUpdate()
     const capabilitiesMask =
+      host.cliCapabilityMask(consent, autoUpdate) |
       (hasRenderer ? 1 : 0) |
       (hasOffscreen ? 1 << 1 : 0) |
       (hasHeadlessCommands ? 1 << 2 : 0) |
@@ -207,13 +197,16 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (!disableAuthSessionTabs ||
             capability !== SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY) &&
           (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY || durablePromptDelivery) &&
-          (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
-          (capability !== REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
+          (capability !== update.REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
+          (capability !== update.REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
           // Only hosts running their own usage poller can consume saved keys or spend Claude resets.
           (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(
+        ...(consent && autoUpdate ? ['agent-cli-receipts.v1'] : []),
+        ...(consent ? [host.AGENT_CLI_CONSENT_CAPABILITY] : []),
+        ...(autoUpdate ? [host.AGENT_CLI_AUTO_UPDATE_CAPABILITY] : []),
         BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
         ...(hasOffscreen || hasHeadlessCommands ? [BROWSER_HEADLESS_RUNTIME_CAPABILITY] : []),
         // Only initialized identity stores can serve this process-wide, pre-ready mode; orcad serves its engine's.
@@ -255,39 +248,16 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         (leases !== undefined && hasActivePairedPageHost(leases) === true) ||
         (desktopBrowserBridge && Boolean(peekDesktopBrowserBridgeRegistry(this)?.hasAttachment())))
     const cause = hasPairedDesktopBrowser ? null : rawCause
-    const terminalDegradation = runtimeTerminalDegradation()
-    const persistentPtysUnavailable = !this.canRecoverPersistentLocalPtysFn()
-    let degradations: RuntimeDegradation[] | undefined
-    if (cause || terminalDegradation || persistentPtysUnavailable) {
-      degradations = []
-      if (cause) {
-        degradations.push({
-          code: BROWSER_UNAVAILABLE_ERROR_CODE,
-          capability: BROWSER_HEADLESS_RUNTIME_CAPABILITY,
-          message: browserUnavailableMessage(cause.reason, cause.detail),
-          reason: cause.reason,
-          ...(cause.detail ? { detail: cause.detail } : {})
-        })
-      }
-      if (terminalDegradation) {
-        degradations.push(terminalDegradation)
-      }
-      // Hosts that never wire this check default to true and claim nothing.
-      if (persistentPtysUnavailable) {
-        degradations.push({
-          code: TERMINAL_PERSISTENCE_UNAVAILABLE_CODE,
-          capability: TERMINAL_PERSISTENCE_DEGRADATION_CAPABILITY,
-          message: TERMINAL_PERSISTENCE_UNAVAILABLE_MESSAGE
-        })
-      }
-    }
+    const degradations = buildRuntimeStatusDegradations(
+      this,
+      cause,
+      this.canRecoverPersistentLocalPtysFn
+    )
     const gitBashAvailable =
       process.platform === 'win32' ? readCachedGitBashAvailability() : undefined
+    const configuredShell = settings?.terminalWindowsShell ?? null
     const terminalWindowsShell =
-      resolveAvailableWindowsTerminalShell(
-        settings?.terminalWindowsShell ?? null,
-        gitBashAvailable
-      ) ?? null
+      resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
     return {
       runtimeId: this.runtimeId,
       rendererGraphEpoch: this.rendererGraphEpoch,

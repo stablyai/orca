@@ -443,9 +443,10 @@ describe('runPullWithDivergenceFallback', () => {
       if (effectiveArgs.length === 0) {
         throw divergentError
       }
+      return 'retry stderr'
     })
 
-    await runPullWithDivergenceFallback([], runPull)
+    await expect(runPullWithDivergenceFallback([], runPull)).resolves.toBe('retry stderr')
 
     expect(calls).toEqual([[], ['--no-rebase']])
     expect(runPull).toHaveBeenCalledTimes(2)

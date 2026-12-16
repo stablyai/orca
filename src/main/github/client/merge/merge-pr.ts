@@ -99,10 +99,7 @@ export async function mergePR(
     if (expectedHeadSha) {
       args.push('--match-head-commit', expectedHeadSha)
     }
-    await ghExecFileAsync(args, {
-      ...ghOptions,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }
-    })
+    await ghExecFileAsync(args, ghOptions)
     return { ok: true }
   } catch (err) {
     const message =

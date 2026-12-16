@@ -10,14 +10,12 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import { feedback, layout } from '../../../../theme/mobile-theme'
 import {
-  HALF_RULE_GAP,
+  chatRowType,
   scaledTranscriptGlyphSize,
-  scaledType,
-  TEXT_SIZE,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  TURN_LINE_HEIGHT,
-  turnLineHit
+  turnLineHit,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -25,20 +23,22 @@ import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeCh
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
-import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
   line,
   waitingOn,
   onToggleReasoning,
-  fontScale
+  fontScale,
+  gapAbove
 }: {
   line: LiveLine
   /** The chat's agent, named on the line until the turn's first output. */
   waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
+  /** The list's gap under the last row it draws. */
+  gapAbove: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -56,28 +56,19 @@ export function MobileNativeChatLiveLine({
   )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  const bot = useContext(MobileNativeChatBotIdentityContext)
-  const { hidden, underTurnBar } = line
-  const labelType = scaledType(TEXT_SIZE, fontScale, 5)
-  const glyphSize = scaledTranscriptGlyphSize(fontScale)
-  // Keeps the 10 pt gap from the turn line to the live label text across text zoom levels.
-  const underTurnBarStyle = underTurnBar
-    ? {
-        marginTop: Math.max(
-          0,
-          HALF_RULE_GAP - Math.max(0, TURN_LINE_HEIGHT - labelType.lineHeight) / 2
-        )
-      }
-    : undefined
+  const { hidden } = line
+  const labelType = chatRowType(fontScale)
+  const glyphSize = scaledTranscriptGlyphSize(fontScale, 14)
+  const apart = gapAbove > 0 ? { paddingTop: gapAbove } : undefined
   if (resolved.source === 'compacting') {
     return (
-      <View style={[styles.body, underTurnBarStyle]}>
-        <MobileNativeChatDivider label={label} state="running" />
+      <View style={[styles.body, apart]}>
+        <MobileNativeChatDivider label={label} fontScale={fontScale} state="running" />
       </View>
     )
   }
   return (
-    <View style={!hidden ? underTurnBarStyle : undefined}>
+    <View style={!hidden ? apart : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
           sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
       <Pressable
@@ -96,16 +87,19 @@ export function MobileNativeChatLiveLine({
       >
         {hidden ? null : (
           <>
-            {/* Under the turn line of a chat with no face, the spinner starts on the text edge. */}
-            <View style={[styles.glyph, underTurnBar && !bot && styles.glyphOnEdge]}>
-              <LoadingSpinner size={glyphSize} color={colors.textSecondary} />
+            <View style={styles.glyph}>
+              <LoadingSpinner size={glyphSize} color={colors.textMuted} />
             </View>
             <Text style={[styles.label, labelType]} numberOfLines={1}>
               {label}
             </Text>
             {reasoning ? (
-              <View style={open ? styles.caretOpen : undefined}>
-                <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+              <View style={[styles.rowEnd, open && styles.caretOpen]}>
+                <ChevronRight
+                  size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+                  color={colors.textMuted}
+                  strokeWidth={2}
+                />
               </View>
             ) : null}
           </>
@@ -132,9 +126,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 0,
     overflow: 'hidden'
   },
-  glyphOnEdge: {
-    alignItems: 'flex-start'
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -151,9 +142,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   label: {
-    color: colors.textSecondary,
+    color: colors.textMuted,
     flexShrink: 1
   },
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },

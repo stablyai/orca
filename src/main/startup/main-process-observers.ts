@@ -22,6 +22,7 @@ import {
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
+import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 import {
   getLastRustPtyHostLaunchStatus,
@@ -41,6 +42,7 @@ import type { NativeHangTelemetry } from '../hang-watchdog/previous-native-hang-
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
 const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 
@@ -104,6 +106,7 @@ export function initializeMainProcessObservers(store: Store): void {
   // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
   const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)
+  initializeSyntheticTitleRuntime()
   const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
     (blocked) => state.agentAwakeService?.setBlockedByTeam(blocked)
@@ -136,6 +139,10 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
+  setBunAotRuntimeHealthSink({
+    isEnabled: isTelemetryEnabled,
+    track: (payload) => track('bun_aot_runtime_health', payload)
+  })
   // Inject tracking because plain-Node daemon/CLI imports of pty-backend cannot load Electron telemetry.
   const reportMainRustPtyHostLaunch = (status: RustPtyHostLaunchStatus): void => {
     trackRustNativeDaemonLaunch({

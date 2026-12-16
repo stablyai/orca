@@ -1,9 +1,8 @@
 import {
   resumeInvocationFromOptions,
+  titleSearchResumeAsTargetless,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const GROK_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['grok'],
@@ -13,11 +12,11 @@ export const GROK_SESSION_HISTORY: StructuredAgentSessionHistory = {
     if (args.includes('--fork-session')) {
       return null
     }
-    const invocation = resumeInvocationFromOptions(args, {
-      targetless: ['-c', '--continue'],
-      markers: ['-r', '--resume', '--load']
-    })
-    // Grok reads a non-UUID value as a session title, which may name any of the folder's sessions.
-    return invocation?.target && !UUID.test(invocation.target) ? { target: null } : invocation
+    return titleSearchResumeAsTargetless(
+      resumeInvocationFromOptions(args, {
+        targetless: ['-c', '--continue'],
+        markers: ['-r', '--resume', '--load']
+      })
+    )
   }
 }

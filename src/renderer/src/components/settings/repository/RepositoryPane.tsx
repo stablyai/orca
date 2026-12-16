@@ -25,6 +25,7 @@ import { RepositorySidebarVisibilitySection } from './RepositorySidebarVisibilit
 import { RepositoryRemoveProjectSection } from './RepositoryRemoveProjectSection'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRepositoryPaneSearchMetadata } from './repository-search'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { useTranslate } from '@/i18n/use-translate'
@@ -104,11 +105,9 @@ export function RepositoryPane({
       updateRepo(repoId, updates, { hostId: selectedHostId }),
     [updateRepo, selectedHostId]
   )
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const settings = useAppStore((state) => state.settings)
-  const worktreeVisibilityDefaultsByHost = useAppStore(
-    (state) => state.worktreeVisibilityDefaultsByHost
-  )
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const settings = useAppStoreKey('settings')
+  const worktreeVisibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   const repoOwnerSettings = settings
     ? {
         ...settings,
@@ -357,14 +356,14 @@ export function RepositoryPane({
           updateProject={updateProject}
           writeSourceControlAiSettings={writeSourceControlAiSettings}
           refreshRepoWorktrees={refreshRepoWorktrees}
-          onBack={() => setActiveSubpage(null)}
+          onBack={onSubPageChange ? undefined : () => setActiveSubpage(null)}
         />
       </div>
     )
   }
 
   return (
-    <div ref={setRepositoryPaneRootRef} className="space-y-8">
+    <div ref={setRepositoryPaneRootRef} className="space-y-10">
       {visibleSections}
     </div>
   )

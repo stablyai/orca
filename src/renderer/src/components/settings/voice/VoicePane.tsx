@@ -5,7 +5,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
@@ -49,7 +49,7 @@ export function VoicePane({
   // Keep fallback identity stable so parent renders cannot repeat fetch effects.
   const [defaultVoiceSettings] = useState(getDefaultVoiceSettings)
   const voiceSettings = settings.voice ?? defaultVoiceSettings
-  const modelStates = useAppStore((s) => s.modelStates)
+  const modelStates = useAppStoreKey('modelStates')
   const refreshModelStates = appStoreActions.refreshModelStates
   const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const systemLanguageTag = useLanguageReadiness((s) => s.detection?.detectedTag)
@@ -276,7 +276,7 @@ export function VoicePane({
       : suggestedModel?.id
 
   return (
-    <div ref={handlePaneRef} className="flex flex-col gap-8">
+    <div ref={handlePaneRef} className="flex flex-col gap-10">
       <VoiceDictationSettings
         voiceSettings={voiceSettings}
         catalogLoaded={loadedCatalog !== null}

@@ -22,9 +22,7 @@ description: >-
 If your prompt has a preamble with Task and Dispatch IDs, you are a worker:
 follow the preamble. To ask your coordinator, run `ask`, then end your turn;
 Orca wakes you with the answer. To hand work off with nothing back, use `orca-cli`.
-When you report your effort, take it from the dispatch's `--effort` or your process
-argv, not from a numeric `reasoning_effort`: that number is not on a 0–100 scale
-(claude-opus-5-5: low=5, medium=10, high=15, xhigh=40).
+If asked, quote the settings line or report unknown. Never infer effort from numeric `reasoning_effort`.
 
 ## Recipe
 
@@ -119,6 +117,8 @@ Never:
   message) means run that command. Answer a `question` with
   `ORCA orchestration reply --id <message_id> --body "<answer>"` when the answer
   follows from the task or the user's instructions; otherwise ask the user first.
+  While you ask the user, keep the worker (the question's `from`) waiting with
+  `ORCA orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject "Asking the user" --body "<what you asked>"`.
 - An `escalation` with `stopReason` means the worker stopped without
   `worker_done`: for `lost`, inspect `worker-show` first — the original agent
   may still be running, and `unverifiable` liveness does not authorize sending

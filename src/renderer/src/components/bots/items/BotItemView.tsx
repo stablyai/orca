@@ -13,6 +13,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
+import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -27,11 +28,9 @@ import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import {
   NativeChatLinkActionRequestContext,
-  NativeChatLinkClickContext,
-  useNativeChatLinkActionRequestHost
+  NativeChatLinkClickContext
 } from '../../native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/native-chat-link-peek-context'
-import { useNativeChatLinkActions } from '../../native-chat/links/actions/use-native-chat-link-actions'
 import { BotItemActivityList } from './BotItemActivityList'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
@@ -56,6 +55,7 @@ import {
 } from './BotItemAssigneeMenu'
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
+import { useBotItemLinkHost } from './bot-item-link-opened'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 export function BotItemView({
@@ -271,9 +271,11 @@ export function BotItemBody({
               comment.current?.answer(words)
             },
             steps,
-            sent
+            sent,
+            // The bot the steps and sends key by, not the card's owning bot, for a reassigned item.
+            otherDraftsScope: (askId: string) => botItemOtherDraftsScope(viewBot, item.uid, askId)
           },
-    [deleted, comment, quick, answerNone, answerWaiting, steps, sent]
+    [deleted, comment, quick, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
   )
   const headerRef = useScrollToInitialBotItemQuestion(
     scrollRef,
@@ -283,12 +285,7 @@ export function BotItemBody({
     follow.scrollMessageToTop
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
-    sessionId: null,
-    isVisible: true,
-    resolveWebLinkSource
-  })
-  const linkActionHost = useNativeChatLinkActionRequestHost(links.requestLinkActions, pane)
+  const links = useBotItemLinkHost(fileContext?.fileLinkContext ?? null, pane, resolveWebLinkSource)
   return (
     <div
       ref={pane}
@@ -296,6 +293,7 @@ export function BotItemBody({
       tabIndex={-1}
       data-bot-item-focus-home=""
       className="flex min-h-0 flex-1 flex-col outline-none"
+      {...links.paneProps}
     >
       {notice}
       {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
@@ -311,7 +309,7 @@ export function BotItemBody({
             >
               <NativeChatFileLinkExistenceContext value={fileContext?.existence ?? null}>
                 <NativeChatLinkClickContext value={links.onLinkClick}>
-                  <NativeChatLinkActionRequestContext value={linkActionHost}>
+                  <NativeChatLinkActionRequestContext value={links.linkActionHost}>
                     <div className="relative flex min-h-0 flex-1 flex-col">
                       <div
                         ref={scrollRef}
@@ -393,7 +391,11 @@ export function BotItemBody({
                 </NativeChatLinkClickContext>
               </NativeChatFileLinkExistenceContext>
             </NativeChatLinkPeekProvider>
-            <LinkActionPopover request={links.linkActionRequest} onClose={links.closeLinkActions} />
+            <LinkActionPopover
+              request={links.linkActionRequest}
+              onClose={links.closeLinkActions}
+              onOpenSettings={links.onOpenSettings}
+            />
             <NativeChatSelectionQuote rootRef={pane} composerRef={comment} enabled={!deleted} />
             {deleted ? (
               nav && <BotItemNavRow nav={nav} />

@@ -3,6 +3,7 @@ import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memor
 import { useTranslate } from '@/i18n/use-translate'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
+import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type { NativeChatHostOutage } from './use-native-chat-host-outage'
 
 export function useNativeChatHostOutageNotice(
@@ -49,6 +50,7 @@ export function useNativeChatHostOutageNotice(
       : t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
           hostName: outage.hostLabel
         }),
+    ...(offline ? { content: nativeChatHostOfflineNoticeContent(outage.hostLabel) } : {}),
     ...(outage.canReconnect
       ? {
           action: {

@@ -2,13 +2,14 @@ import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
 import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
-import { buildUsageOverview, formatUsageCost, formatUsageTokens } from './usage-overview-model'
+import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
+import { formatTokens } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -39,22 +40,22 @@ function formatUpdatedAt(
 export function UsageOverviewPane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const claudeFailure = useAppStore((state) => state.claudeUsageFailure)
-  const claudeScanState = useAppStore((state) => state.claudeUsageScanState)
-  const claudeSummary = useAppStore((state) => state.claudeUsageSummary)
-  const claudeDaily = useAppStore((state) => state.claudeUsageDaily)
-  const codexFailure = useAppStore((state) => state.codexUsageFailure)
-  const codexScanState = useAppStore((state) => state.codexUsageScanState)
-  const codexSummary = useAppStore((state) => state.codexUsageSummary)
-  const codexDaily = useAppStore((state) => state.codexUsageDaily)
-  const openCodeFailure = useAppStore((state) => state.openCodeUsageFailure)
-  const openCodeScanState = useAppStore((state) => state.openCodeUsageScanState)
-  const openCodeSummary = useAppStore((state) => state.openCodeUsageSummary)
-  const openCodeDaily = useAppStore((state) => state.openCodeUsageDaily)
-  const museFailure = useAppStore((state) => state.museUsageFailure)
-  const museScanState = useAppStore((state) => state.museUsageScanState)
-  const museSummary = useAppStore((state) => state.museUsageSummary)
-  const museDaily = useAppStore((state) => state.museUsageDaily)
+  const claudeFailure = useAppStoreKey('claudeUsageFailure')
+  const claudeScanState = useAppStoreKey('claudeUsageScanState')
+  const claudeSummary = useAppStoreKey('claudeUsageSummary')
+  const claudeDaily = useAppStoreKey('claudeUsageDaily')
+  const codexFailure = useAppStoreKey('codexUsageFailure')
+  const codexScanState = useAppStoreKey('codexUsageScanState')
+  const codexSummary = useAppStoreKey('codexUsageSummary')
+  const codexDaily = useAppStoreKey('codexUsageDaily')
+  const openCodeFailure = useAppStoreKey('openCodeUsageFailure')
+  const openCodeScanState = useAppStoreKey('openCodeUsageScanState')
+  const openCodeSummary = useAppStoreKey('openCodeUsageSummary')
+  const openCodeDaily = useAppStoreKey('openCodeUsageDaily')
+  const museFailure = useAppStoreKey('museUsageFailure')
+  const museScanState = useAppStoreKey('museUsageScanState')
+  const museSummary = useAppStoreKey('museUsageSummary')
+  const museDaily = useAppStoreKey('museUsageDaily')
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
@@ -270,7 +271,7 @@ export function UsageOverviewPane(): React.JSX.Element {
             <div className="mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.3887b94ce5', 'Total tokens')}
-                value={formatUsageTokens(overview.totalTokens, intlLocale)}
+                value={formatTokens(overview.totalTokens, intlLocale)}
                 icon={<Sparkles className="size-4" />}
               />
               <StatCard
@@ -298,7 +299,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                 )}
               </div>
             ) : overview.hasAnyData ? (
-              <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+              <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
                 <DailyIntensityGrid days={recentDays} bestDay={overview.bestDay} />
                 <TokenMixBar overview={overview} />
               </div>
@@ -307,7 +308,7 @@ export function UsageOverviewPane(): React.JSX.Element {
         ) : null}
       </section>
 
-      <section className="space-y-3">
+      <section className="@container space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h4 className="text-sm font-semibold text-foreground">
@@ -332,7 +333,7 @@ export function UsageOverviewPane(): React.JSX.Element {
             })}
           </Badge>
         </div>
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid gap-3 @min-[580px]:grid-cols-2">
           {overview.providers.map((provider) => (
             <ProviderUsageRow
               key={provider.id}

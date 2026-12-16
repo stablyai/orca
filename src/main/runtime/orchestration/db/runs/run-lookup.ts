@@ -49,11 +49,15 @@ const CURRENT_RUN_FOR_PANE_LEAF_SQL = `SELECT ${RUN_COLUMN_LIST} FROM runs
            AND instr(coordinator_pane_key, ':') > 1
            AND ${RUN_PANE_KEY_MATCH_SUFFIX_SQL} = ?
          ORDER BY rowid DESC LIMIT 1`
+// Empty-table statistics can outlive thousands of Runs. A coordinator session is selective.
+const RUNS_BOUND_TO_SESSION_SQL = `SELECT ${RUN_COLUMN_LIST} FROM runs
+         WHERE legacy = 0 AND unlikely(coordinator_orca_session_id = +?)
+         ORDER BY rowid DESC`
 // Use one query to preserve newest-first rowid order across pane and session matches; filter identity in JavaScript.
 const RUNS_BOUND_TO_COORDINATOR_SQL = `SELECT ${RUN_COLUMN_LIST} FROM runs
          WHERE legacy = 0 AND (
-           (coordinator_pane_key IS NOT NULL AND ${RUN_PANE_KEY_MATCH_SUFFIX_SQL} = ?)
-           OR coordinator_orca_session_id = ?
+           (coordinator_pane_key IS NOT NULL AND ${RUN_PANE_KEY_MATCH_SUFFIX_SQL} = +?)
+           OR coordinator_orca_session_id = +?
          )
          ORDER BY rowid DESC`
 
@@ -224,8 +228,12 @@ export function runsBoundToCoordinator(
   if (caller.orcaSessionId === null) {
     return caller.paneKey === null ? [] : this.runsBoundToPane(caller.paneKey)
   }
-  const suffix = caller.paneKey === null ? null : paneKeyMatchSuffix(caller.paneKey)
-  const rows = this.db.prepare(RUNS_BOUND_TO_COORDINATOR_SQL).all(suffix, caller.orcaSessionId)
+  const rows =
+    caller.paneKey === null
+      ? this.db.prepare(RUNS_BOUND_TO_SESSION_SQL).all(caller.orcaSessionId)
+      : this.db
+          .prepare(RUNS_BOUND_TO_COORDINATOR_SQL)
+          .all(paneKeyMatchSuffix(caller.paneKey), caller.orcaSessionId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns the row shape its schema and row type define, like every row cast in db/.
   return (rows as RunRow[]).filter((run) => runBoundToCoordinator(run, caller))
 }
