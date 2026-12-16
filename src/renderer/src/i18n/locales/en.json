@@ -28287,9 +28287,7 @@
     },
     "pause": {
       "pause": "Pause account from auto switching",
-      "resume": "Resume account for auto switching",
-      "badge": "Paused",
-      "badgeTooltip": "Paused from automatic switching"
+      "resume": "Resume account for auto switching"
     },
     "rowMenu": {
       "moreActions": "More actions",
