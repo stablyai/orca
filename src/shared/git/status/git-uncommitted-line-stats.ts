@@ -38,6 +38,9 @@ function parseNumstatCount(value: string): number | undefined {
 // Normalize -M old => new and dir/{old => new}/file to post-rename paths used by porcelain status.
 function normalizeNumstatPath(rawPath: string): string {
   const decodedPath = decodeGitCQuotedPath(rawPath)
+  if (!decodedPath.includes(' => ')) {
+    return decodedPath
+  }
   const braced = /^(.*)\{(.+) => (.+)\}(.*)$/.exec(decodedPath)
   if (braced) {
     return `${braced[1]}${braced[3]}${braced[4]}`
@@ -103,7 +106,9 @@ function parseNulDelimitedNumstat(
     }
     stats.set(path, {
       added: parseNumstatCount(first < 0 ? record : record.slice(0, first)),
-      removed: parseNumstatCount(first < 0 ? '' : record.slice(first + 1, second < 0 ? undefined : second))
+      removed: parseNumstatCount(
+        first < 0 ? '' : record.slice(first + 1, second < 0 ? undefined : second)
+      )
     })
   }
   return stats
