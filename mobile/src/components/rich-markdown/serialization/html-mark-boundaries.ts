@@ -135,10 +135,17 @@ export function finalizeMarks(
     const nextIdx = nonEmpty(parts, ci, 1)
     const prev = prevIdx !== -1 ? parts[prevIdx]! : ''
     const next = nextIdx !== -1 ? parts[nextIdx]! : ''
-    // A mark opening right against a bare URL would be read as more of that URL, unless the URL is no link when written as one.
+    // A mark opening right against a bare URL would be read as more of that URL, so the URL is written as a link
+    // when the reader takes it back as one. A `!` or backslash before it is spelled out, or `[` would not start a link.
     if (partKinds[prevIdx] === PART_OTHER && /^https?:\/\/\S+$/i.test(prev)) {
       const link = prev.slice(0, bareUrlLinkEnd(prev))
-      if (readsAsLinkLabel(link, link)) {
+      const beforeUrl = nonEmpty(parts, prevIdx, -1)
+      const before = beforeUrl === -1 ? '' : parts[beforeUrl]!
+      const literal = /[!\\]$/.test(before)
+      if ((!literal || partKinds[beforeUrl] === PART_PLAIN) && readsAsLinkLabel(link, link)) {
+        if (literal) {
+          parts[beforeUrl] = `${before.slice(0, -1)}&#${before.charCodeAt(before.length - 1)};`
+        }
         parts[prevIdx] = explicitLink(prev)
       }
     }
