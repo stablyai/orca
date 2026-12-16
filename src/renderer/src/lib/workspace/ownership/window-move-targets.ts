@@ -18,6 +18,7 @@ import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
 export type ExistingWindowMoveTarget = {
   readonly windowKey: string
   readonly label: string
+  readonly disabled: boolean
 }
 
 function describeBotWindow(entry: WindowClaims): string | null {
@@ -38,17 +39,20 @@ function describeBotWindow(entry: WindowClaims): string | null {
 /**
  * Open windows `item` can move into: Main (when it lives elsewhere) and every other window whose
  * claims admit it, by the same rule main validates with, so the list never offers a refused move.
+ * While `offline`, only Main stays enabled: returning there is a local release, not a host update.
  */
 export function resolveExistingWindowMoveTargets(
   item: WindowClaim,
   ownerWindowKey: string,
-  snapshot: WindowOwnershipSnapshot
+  snapshot: WindowOwnershipSnapshot,
+  offline = false
 ): ExistingWindowMoveTarget[] {
   const targets: ExistingWindowMoveTarget[] = []
   if (ownerWindowKey !== MAIN_WINDOW_KEY) {
     targets.push({
       windowKey: MAIN_WINDOW_KEY,
-      label: translate('sidebar.windowMenu.mainWindow', 'Main Window')
+      label: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
+      disabled: false
     })
   }
   for (const entry of snapshot.claims) {
@@ -64,7 +68,8 @@ export function resolveExistingWindowMoveTargets(
       windowKey: entry.windowKey,
       label:
         (item.kind === 'bot' ? describeBotWindow(entry) : null) ??
-        formatWindowLabelFromSnapshot(entry.windowKey, snapshot)
+        formatWindowLabelFromSnapshot(entry.windowKey, snapshot),
+      disabled: offline
     })
   }
   return targets

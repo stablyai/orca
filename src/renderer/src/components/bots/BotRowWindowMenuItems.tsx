@@ -59,7 +59,7 @@ export function BotRowWindowMenuItems({
     botId: bot.id
   }
   const ownerKey = windowKey ?? ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, bot.hostId)
-  const destinations = resolveExistingWindowMoveTargets(claim, ownerKey, snapshot)
+  const destinations = resolveExistingWindowMoveTargets(claim, ownerKey, snapshot, offline)
   const canOpenInNewWindow = allowPopOut && canMoveToNewWindow(ownerKey, snapshot)
   if (!windowKey && !canOpenInNewWindow && destinations.length === 0) {
     return null
@@ -114,7 +114,9 @@ export function BotRowWindowMenuItems({
       ) : null}
       {destinations.length > 0 ? (
         <ContextMenuSub>
-          <ContextMenuSubTrigger disabled={offline}>
+          <ContextMenuSubTrigger
+            disabled={destinations.every((destination) => destination.disabled)}
+          >
             <AppWindow className="size-3.5" />
             {t('sidebar.windowMenu.moveToWindow', 'Move to Window')}
           </ContextMenuSubTrigger>
@@ -122,6 +124,7 @@ export function BotRowWindowMenuItems({
             {destinations.map((destination) => (
               <ContextMenuItem
                 key={destination.windowKey}
+                disabled={destination.disabled}
                 onSelect={() => handleMove({ windowKey: destination.windowKey })}
               >
                 <span className="max-w-52 truncate">{destination.label}</span>
