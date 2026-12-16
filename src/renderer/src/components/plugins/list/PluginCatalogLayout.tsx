@@ -48,6 +48,7 @@ export function PluginCatalogLayout({
     >
       <div className="flex flex-wrap items-center gap-2">
         <Tabs
+          className="max-w-full"
           value={filter}
           onValueChange={(value) => {
             if (isPluginCatalogFilter(value)) {
@@ -56,6 +57,7 @@ export function PluginCatalogLayout({
           }}
         >
           <TabsList
+            className="max-w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto"
             aria-label={t(
               'auto.components.pluginCatalog.PluginCatalogLayout.filter',
               'Plugin filter'
@@ -64,7 +66,7 @@ export function PluginCatalogLayout({
             <TabsTrigger value="all">
               {t('auto.components.pluginCatalog.PluginCatalogLayout.all', 'All')}
               {totalCount !== null ? (
-                <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                <span className="text-xs font-normal tabular-nums text-muted-foreground @max-[300px]/plugin-list:sr-only">
                   {uiNumberFormat({}, intlLocale).format(totalCount)}
                 </span>
               ) : null}

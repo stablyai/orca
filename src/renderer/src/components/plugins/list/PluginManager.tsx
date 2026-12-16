@@ -21,6 +21,7 @@ import {
   CatalogCard,
   CatalogNotice,
   PluginCardSkeletons,
+  PluginCatalogSourceNotices,
   type CatalogCardHandlers
 } from '../catalog/PluginCatalogGroups'
 import { PluginBrowseAll } from '../catalog/PluginBrowseAll'
@@ -179,20 +180,23 @@ export function PluginManager({
     filter,
     t
   })
-  const visibleCatalogCount = browse.rows.length
   const resultCount =
     filter === 'installed' || filter === 'updates'
       ? visibleInstalled.length
-      : visibleCatalogCount + (filter === 'all' ? uncataloged.length : 0)
-  const nothingMatches = narrowed && resultCount === 0
+      : browse.rows.length + (filter === 'all' ? uncataloged.length : 0)
+  const installedReady = !pluginsLoading && !pluginsError
+  const catalogReady = !catalog.loading && (!catalog.error || catalog.sources.length > 0)
+  const resultsReady = installedReady && (!browsing || catalogReady)
+  const nothingMatches = narrowed && resultsReady && resultCount === 0
   const everythingInstalled =
     filter === 'available' &&
     !narrowed &&
     !catalog.loading &&
+    installedReady &&
     !catalog.error &&
     catalog.sources.length > 0 &&
     catalog.sources.every((source) => !source.error) &&
-    visibleCatalogCount === 0
+    browse.rows.length === 0
 
   const installedTitle = t('auto.components.settings.PluginManager.installed', 'Installed')
   const installedGroup = pluginsLoading ? (
@@ -353,6 +357,9 @@ export function PluginManager({
             }
           />
         ) : null}
+        {nothingMatches && browsing ? (
+          <PluginCatalogSourceNotices catalog={catalog} openSources={() => setSourcesOpen(true)} />
+        ) : null}
         {nothingMatches ? (
           <PluginNoMatches
             query={query}
@@ -362,16 +369,13 @@ export function PluginManager({
               setListFilter(NO_PLUGIN_LIST_FILTER)
             }}
           />
-        ) : (filter === 'installed' || filter === 'updates') &&
-          !pluginsLoading &&
-          !pluginsError &&
-          visibleInstalled.length === 0 ? (
+        ) : !browsing && installedReady && visibleInstalled.length === 0 ? (
           <PluginNoneInstalled onBrowse={() => setTab('all')} />
         ) : everythingInstalled ? (
           <PluginAllInstalled onShowInstalled={() => setTab('installed')} />
-        ) : filter === 'all' || filter === 'available' ? (
+        ) : browsing ? (
           <div className="@container/plugin-catalog space-y-8">
-            {!narrowed && !catalog.loading && !pluginsLoading && !pluginsError ? (
+            {!narrowed && !catalog.loading && installedReady ? (
               <PluginCatalogHighlights
                 entries={allEntries}
                 orcaVersion={orcaVersion}
@@ -381,8 +385,8 @@ export function PluginManager({
               />
             ) : null}
             {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
-            {filter === 'all' || pluginsError || pluginsLoading ? installedGroup : null}
-            {filter === 'available' && (pluginsLoading || pluginsError) ? null : (
+            {filter === 'all' || !installedReady ? installedGroup : null}
+            {filter === 'available' && !installedReady ? null : (
               <PluginBrowseAll
                 browse={browse}
                 catalog={catalog}
@@ -395,7 +399,7 @@ export function PluginManager({
           <div className="@container/plugin-catalog">{installedGroup}</div>
         )}
         <p className="sr-only" aria-live="polite">
-          {narrowed ? resultCountLabel(resultCount, t) : ''}
+          {narrowed && resultsReady ? resultCountLabel(resultCount, t) : ''}
         </p>
       </PluginCatalogLayout>
       {dialogs}

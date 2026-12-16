@@ -106,7 +106,7 @@ export function PluginCompactCard({
   return (
     <li
       data-plugin-key={entry.pluginKey}
-      className="group/plugin-card @container/plugin-row relative flex min-w-0 items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2.5 transition-colors hover:border-foreground/20 hover:bg-accent/40 has-[[data-plugin-row-name]:focus-visible]:ring-2 has-[[data-plugin-row-name]:focus-visible]:ring-ring"
+      className="group/plugin-card @container/plugin-row relative flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-border/60 bg-card px-3 py-2.5 transition-colors hover:border-foreground/20 hover:bg-accent/40 has-[[data-plugin-row-name]:focus-visible]:ring-2 has-[[data-plugin-row-name]:focus-visible]:ring-ring"
       onPointerEnter={onIntent}
       onPointerLeave={onIntentEnd}
     >
@@ -119,7 +119,7 @@ export function PluginCompactCard({
         </span>
       ) : null}
       <CompactThumb entry={entry} palettes={palettes} />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-1 basis-28 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <h4 className="min-w-0 truncate text-sm font-medium">
             <button
@@ -160,7 +160,9 @@ export function PluginCompactCard({
           {chips}
         </p>
       </div>
-      <div className="relative z-10 flex shrink-0 items-center gap-1.5">{action}</div>
+      <div className="relative z-10 ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
+        {action}
+      </div>
     </li>
   )
 }

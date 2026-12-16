@@ -12966,15 +12966,11 @@
           "notFromCatalog": "fora de catálogo",
           "allInstalledTitle": "Todos os plugins do catálogo estão instalados",
           "showInstalled": "Mostrar plugins instalados",
-          "verified": "verificado",
-          "unverified": "não verificado",
           "catalogLoading": "Catálogo",
           "catalogFailedTitle": "Não foi possível carregar o catálogo de plugins.",
           "catalogFailedBody": "Seus plugins instalados continuam funcionando.",
-          "sourceFailedTitle": "Não foi possível carregar este catálogo.",
           "sourceFailedBody": "Seus plugins instalados continuam funcionando.",
           "sources": "Fontes…",
-          "sourceStaleTitle": "Não foi possível atualizar este catálogo.",
           "sourceStaleBody": "Mostrando a cópia de {{value0}}.",
           "shownOf": "{{value0}} de {{value1}}"
         },
@@ -23518,10 +23514,7 @@
         "PluginListRow": {
           "official": "Oficial"
         },
-        "PluginListGroup": {
-          "showAll": "Mostrar mais {{value0}}",
-          "showAllTotal": "Mostrar todos os {{value0}} plugins"
-        }
+        "PluginListGroup": {}
       },
       "native": {
         "chat": {
@@ -23914,11 +23907,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "agora mesmo",
-          "added": "Adicionado {{value0}}",
-          "featured": "Destaques",
-          "featuredDetail": "os mais instalados, um por categoria",
-          "newlyAdded": "Adicionados recentemente",
-          "newlyAddedDetail": "em todos os seus catálogos"
+          "added": "Adicionado {{value0}}"
         },
         "PluginsPage": {
           "close": "Fechar plugins"

@@ -92,9 +92,9 @@ export function PluginBrowseAll({
   const sortLabel = t('auto.components.plugins.PluginBrowseAll.sortLabel', 'Sort plugins')
   const hidden = rows.length - shown
   return (
-    // Why scroll-mt: "See all" scrolls here, and the heading must clear the page's sticky edge.
-    <div ref={ref} className="scroll-mt-4">
+    <div ref={ref}>
       <PluginListGroup
+        group="browse"
         layout="compact"
         title={title}
         detail={catalog.loading ? undefined : <span className="tabular-nums">{count}</span>}

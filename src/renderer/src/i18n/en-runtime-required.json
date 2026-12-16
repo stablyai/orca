@@ -456,20 +456,6 @@
           "showMoreAgents_other": "Show {{count}} more agents →"
         }
       },
-      "pluginCatalog": {
-        "PluginListGroup": {
-          "showAll": "Show {{value0}} more",
-          "showAllTotal": "Show all {{value0}} plugins"
-        }
-      },
-      "plugins": {
-        "PluginCatalogHighlights": {
-          "featured": "Featured",
-          "featuredDetail": "most installed, one per category",
-          "newlyAdded": "Newly added",
-          "newlyAddedDetail": "across your catalogs"
-        }
-      },
       "prCheckCounts": {
         "checksFailing_one": "{{count}} check failing",
         "checksFailing_other": "{{count}} checks failing",
@@ -793,11 +779,7 @@
           "allPermissions_other": "All {{count}} permissions"
         },
         "PluginManager": {
-          "shownOf": "{{value0}} of {{value1}}",
-          "sourceFailedTitle": "Couldn’t load this catalog.",
-          "sourceStaleTitle": "Couldn’t refresh this catalog.",
-          "unverified": "unverified",
-          "verified": "verified"
+          "shownOf": "{{value0}} of {{value1}}"
         },
         "PluginMarketplaceBrowser": {
           "addSource": "Add catalog",

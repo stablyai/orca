@@ -4,7 +4,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, type Translate } from '@/i18n/use-translate'
 import { usePluginInstallCountsStore } from '@/store/plugins/installation/plugin-install-counts'
 import type { PluginListEntry } from '../list/plugin-list-entries'
-import type { PluginListFilter } from '../list/plugin-list-filter'
+import { pluginFilterKinds, type PluginListFilter } from '../list/plugin-list-filter'
 import { pluginCategoryLabel } from '../list/plugin-category-label'
 import {
   THEME_KINDS,
@@ -81,6 +81,7 @@ export function usePluginBrowseList({
   const now = useNow(60_000)
   useEffect(() => {
     if (scrollRequest > 0 && ref.current) {
+      ref.current.querySelector<HTMLElement>('[role="combobox"]')?.focus({ preventScroll: true })
       scrollToTopOfScroller(ref.current)
     }
   }, [scrollRequest])
@@ -115,7 +116,12 @@ export function usePluginBrowseList({
     },
     seeThemes: () => {
       setSort('popular')
-      setListFilter({ ...listFilter, categories: THEME_KINDS })
+      const categories = new Set(
+        [...THEME_KINDS].filter((kind) =>
+          candidates.some((entry) => pluginFilterKinds(entry).has(kind))
+        )
+      )
+      setListFilter({ ...listFilter, categories })
       setScrollRequest((count) => count + 1)
     }
   }

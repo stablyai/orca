@@ -18,13 +18,7 @@ import {
 function SeeAll({ label, onClick }: { label: string; onClick: () => void }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Button
-      variant="ghost"
-      size="xs"
-      className="-my-1 text-muted-foreground"
-      aria-label={label}
-      onClick={onClick}
-    >
+    <Button variant="ghost-muted" size="xs" className="-my-1" aria-label={label} onClick={onClick}>
       {t('auto.components.plugins.PluginCatalogHighlights.seeAll', 'See all')}
       <ChevronRight />
     </Button>
@@ -89,6 +83,7 @@ export function PluginCatalogHighlights({
         <PluginListGroup
           layout="compact"
           compactMobileCap={6}
+          group="popular"
           title={popularTitle}
           detail={t(
             'auto.components.plugins.PluginCatalogHighlights.popularDetail',
@@ -111,6 +106,7 @@ export function PluginCatalogHighlights({
         <PluginListGroup
           layout="grid"
           oneRow
+          group="themes"
           title={themesTitle}
           detail={t(
             'auto.components.plugins.PluginCatalogHighlights.topThemesDetail',
@@ -127,6 +123,7 @@ export function PluginCatalogHighlights({
         <PluginListGroup
           layout="compact"
           compactMobileCap={3}
+          group="newest"
           title={newTitle}
           aside={<SeeAll label={seeAllLabel(newTitle)} onClick={() => onSeeAll('newest')} />}
         >

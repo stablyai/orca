@@ -19,6 +19,7 @@ const COMPACT_ONE_COLUMN_CAP = {
 
 type PluginListGroupProps = {
   title: string
+  group?: 'popular' | 'themes' | 'newest' | 'browse'
   /** Trust and origin after the title, e.g. "verified · stablyai". */
   detail?: React.ReactNode
   /** Right-aligned control, e.g. See all or a sort. */
@@ -38,6 +39,7 @@ type PluginListGroupProps = {
 /** A titled run of plugin cards: a storefront row, All plugins, or Installed. */
 export function PluginListGroup({
   title,
+  group,
   detail,
   aside,
   notice,
@@ -50,6 +52,7 @@ export function PluginListGroup({
   const headingId = useId()
   return (
     <section
+      data-plugin-group={group}
       aria-labelledby={showHeading ? headingId : undefined}
       aria-label={showHeading ? undefined : title}
     >

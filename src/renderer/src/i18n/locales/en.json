@@ -16224,16 +16224,12 @@
           "sources": "Catalog sources…"
         },
         "PluginManager": {
-          "verified": "verified",
-          "unverified": "unverified",
           "catalogLoading": "Catalog",
           "catalogFailedTitle": "Couldn’t load the plugin catalog.",
           "catalogFailedBody": "Your installed plugins keep working.",
           "retry": "Retry",
-          "sourceFailedTitle": "Couldn’t load this catalog.",
           "sourceFailedBody": "Your installed plugins keep working.",
           "sources": "Sources…",
-          "sourceStaleTitle": "Couldn’t refresh this catalog.",
           "sourceStaleBody": "Showing the copy from {{value0}}.",
           "shownOf": "{{value0}} of {{value1}}",
           "installed": "Installed",
@@ -22137,10 +22133,7 @@
           "clearSearch": "Clear search",
           "notInstalled": "Not installed"
         },
-        "PluginListGroup": {
-          "showAll": "Show {{value0}} more",
-          "showAllTotal": "Show all {{value0}} plugins"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Official"
         }
@@ -22623,10 +22616,6 @@
         "PluginCatalogHighlights": {
           "justNow": "just now",
           "added": "Added {{value0}}",
-          "featured": "Featured",
-          "featuredDetail": "most installed, one per category",
-          "newlyAdded": "Newly added",
-          "newlyAddedDetail": "across your catalogs",
           "seeAll": "See all",
           "popular": "Popular",
           "topThemes": "Top themes",
