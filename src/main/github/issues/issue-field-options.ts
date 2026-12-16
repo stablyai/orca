@@ -184,15 +184,16 @@ async function fetchBoundedRows(
   path: string,
   jq: string,
   maxPages: number,
-  deadline: number,
+  deadline: { at: number; signal: AbortSignal },
   ghOptions: Parameters<typeof ghExecFileAsync>[1]
 ): Promise<unknown[]> {
   const rows: unknown[] = []
   // No page starts after the deadline, and each call's own budget ends with it.
-  for (let page = 1; page <= maxPages && (page === 1 || Date.now() < deadline); page += 1) {
+  for (let page = 1; page <= maxPages && (page === 1 || Date.now() < deadline.at); page += 1) {
+    // The signal also ends retries, backoff and queue waits, which a per-attempt timeout doesn't.
     const { stdout } = await ghExecFileAsync(
       ['api', `${path}?per_page=100&page=${page}`, '--jq', jq],
-      { ...ghOptions, timeout: Math.max(1_000, deadline - Date.now()) }
+      { ...ghOptions, signal: deadline.signal, timeout: Math.max(1_000, deadline.at - Date.now()) }
     )
     const lines = stdout.split('\n').filter((line) => line.trim())
     rows.push(...lines.map((line) => JSON.parse(line)))
@@ -226,7 +227,7 @@ export async function readGitHubReviewerCandidates(
   await acquire()
   try {
     // Finish inside the 30 s client timeout so the operation slot is released with it.
-    const deadline = Date.now() + 25_000
+    const deadline = { at: Date.now() + 25_000, signal: AbortSignal.timeout(25_000) }
     const [people, teams] = await Promise.all([
       fetchBoundedRows(
         `${base}/assignees`,

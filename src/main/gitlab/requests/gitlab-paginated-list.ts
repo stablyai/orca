@@ -74,6 +74,8 @@ export async function consumeGitLabPages<T>(
         options?.deadline
           ? {
               ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+              // The signal also ends retries and backoff, which a per-attempt timeout doesn't.
+              signal,
               timeout: Math.max(1_000, options.deadline - Date.now())
             }
           : glabRepoExecOptions(repoPath, connectionId, localGitOptions)

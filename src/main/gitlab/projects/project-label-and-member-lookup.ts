@@ -105,8 +105,8 @@ export async function readGitLabReviewerCandidates(
       `projects/${encodedProject(project.path)}/members/all`,
       connectionId,
       localGitOptions,
-      undefined,
       // Finish inside the 30 s client timeout so the operation slot is released with it.
+      AbortSignal.timeout(CHOICES_BUDGET_MS),
       { pinHost: true, maxPages: 10, deadline: Date.now() + CHOICES_BUDGET_MS }
     )
     // A member of both the project and a parent group is listed once per membership.
