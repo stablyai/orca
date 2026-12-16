@@ -31572,6 +31572,7 @@
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachDingTalk": "Post in DingTalk as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",

@@ -96,6 +96,16 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
 /** The connectors that link an account, for lists of linked accounts across bots. */
 export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector.add === 'link')
 
+type LocalConnectorId = 'telegram' | 'lark'
+
+export function isLocalBotConnector(id: BotConnector['id']): id is LocalConnectorId {
+  return id === 'telegram' || id === 'lark'
+}
+
+export function settingsAccountConnectors(available?: (connector: BotConnector) => boolean) {
+  return ACCOUNT_CONNECTORS.filter((entry) => !isLocalBotConnector(entry.id) || available?.(entry))
+}
+
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
@@ -118,8 +128,7 @@ export function useBotConnectorAvailable(
     (connector.id === 'linear' ||
     connector.id === 'github' ||
     connector.id === 'discord' ||
-    connector.id === 'telegram' ||
-    connector.id === 'lark'
+    isLocalBotConnector(connector.id)
       ? cloudOn[connector.id]
       : true)
 }
@@ -143,8 +152,8 @@ export function connectorAdded(
 }
 
 /** A computer's line for a connector whose links live on its bots. */
-export function botsLinkSummary(bots: readonly Bot[], id: 'discord' | 'telegram' | 'lark'): string {
-  return bots.some((bot) => connectorAdded(bot, id))
+export function botsLinkSummary(bots: readonly Bot[], id: 'discord' | LocalConnectorId): string {
+  return bots.some((bot) => connectorAdded(bot, id, null))
     ? translate('settings.bots.slackConnected', 'Connected')
     : id === 'discord'
       ? translate('settings.bots.noDiscordBots', 'No bots on Discord yet')
@@ -186,8 +195,7 @@ export function useBotConnectorState(bot: Bot): {
     catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
-        (connector.id !== 'telegram' || accountAvailable(connector)) &&
-        (connector.id !== 'lark' || accountAvailable(connector))
+        (!isLocalBotConnector(connector.id) || accountAvailable(connector))
     ),
     available: (connector) =>
       connector.id === 'webhooks'
