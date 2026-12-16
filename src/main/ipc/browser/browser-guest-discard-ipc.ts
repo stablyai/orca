@@ -1,4 +1,5 @@
 import {
+  noteBrowserGuestIdleDiscard,
   setBrowserGuestSemanticVisibility,
   readBrowserGuestDiscardAdmission
 } from '../../browser/guest-lifecycle/manager/registration/browser-guest-discard-protection'
@@ -19,6 +20,8 @@ import {
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
+import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
+import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   freeBrowserClientPageGuest,
   wakeBrowserClientPage
@@ -43,9 +46,14 @@ export function registerBrowserGuestDiscardHandlers(): void {
     const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
     if (guest?.id === report.webContentsId) {
       if (
-        scheduler.report(report, event.sender.id, (request) =>
+        scheduler.report(report, event.sender.id, (request) => {
+          // A cached frame veto can refuse the request in the renderer before reservation.
+          const current = browserManager.getAuthorizedGuest(request.browserPageId, event.sender.id)
+          if (current?.id === request.webContentsId) {
+            noteBrowserGuestIdleDiscard(current)
+          }
           event.sender.send('browser:guest-idle-discard-due', request)
-        )
+        })
       ) {
         setBrowserGuestSemanticVisibility(guest, report.visible)
       }
@@ -91,11 +99,17 @@ export function registerBrowserGuestDiscardHandlers(): void {
         args.partition,
         url
       )
-      // The guest is created only once the profile's extensions have started (see the readiness).
+      // Restore deferred profile policies, proxy, and saved cookies (bounded 3 s) before starting
+      // extensions (bounded 5 s) so extensions never see an empty jar and total stays under 11 s.
+      await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
       if (args.waited !== true) {
         const { whenBrowserPartitionReadyForPage } =
           await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
-        await whenBrowserPartitionReadyForPage(args.partition)
+        // Do not start extensions if the page was already closed while session init waited.
+        if (!hasOpenBrowserPages(args.partition) || event.sender.isDestroyed()) {
+          return marker
+        }
+        await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
       }
       return marker
     }
@@ -126,13 +140,18 @@ export function registerBrowserGuestDiscardHandlers(): void {
           return false
         }
         const { browserPageId, policyToken, webContentsId } = args
+        const admitIdle = (): boolean => {
+          const protection = readBrowserGuestDiscardAdmission(guest, true)
+          noteBrowserGuestIdleDiscard(guest, protection)
+          return protection.protection === 'discardable'
+        }
         const admitted = (): boolean =>
           !event.sender.isDestroyed() &&
           browserManager.getAuthorizedGuest(browserPageId, event.sender.id) === guest &&
           (!policyToken ||
             (policyToken.rendererId === event.sender.id &&
               scheduler.admit(browserPageId, guest.id, policyToken) &&
-              readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable')) &&
+              admitIdle())) &&
           !browserManager.isGuestMemoryProtected(browserPageId)
         committed =
           admitted() &&

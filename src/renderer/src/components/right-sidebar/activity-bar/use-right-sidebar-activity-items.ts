@@ -1,5 +1,7 @@
+import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -76,6 +78,7 @@ export function useRightSidebarActivityItems({
     (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
+  const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const bot = useBotForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
@@ -102,7 +105,10 @@ export function useRightSidebarActivityItems({
       portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, activeWorktreeId))
     )
   )
-  const pluginSystemEnabled = useAppStore((s) => s.settings?.pluginSystemEnabled === true)
+  const pluginSystemEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.pluginSystemEnabled === true
+  )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
     () => (pluginSystemEnabled ? pluginPanels : []),
@@ -169,6 +175,7 @@ export function useRightSidebarActivityItems({
     () =>
       withDistinctPluginPanelNames(
         getVisibleRightSidebarActivityItems(activityItems, {
+          hasProjectOverview,
           isFolder,
           isFolderWorkspace,
           hasRemoteHost,
@@ -180,6 +187,7 @@ export function useRightSidebarActivityItems({
       ),
     [
       activityItems,
+      hasProjectOverview,
       isFolder,
       isFolderWorkspace,
       hasRemoteHost,

@@ -241,7 +241,7 @@ export function submitOrchestrationMailboxPointer(
             // A surviving pending row is revalidated against live agent state after restart.
           }
         }
-        if (flight.retireTake) {
+        if (input.flight.retireTake) {
           try {
             deps.getDb()?.retireMailboxPointerTakesForPty(input.ptyId)
           } catch {

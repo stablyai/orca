@@ -2,6 +2,7 @@ import { markdownParserAliases } from './config/build-plugins/markdown-parser-ex
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig, type UserConfig } from 'electron-vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createInheritedOrcaIdentityFirstGuardPlugin } from './config/build-plugins/inherited-orca-identity-banner'
@@ -233,8 +234,10 @@ export const electronViteConfig: UserConfig = {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
       ...DARK_BUILD_DEFINES
     },
-    // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
     resolve: {
+      // Cloud contracts can resolve Zod from a separate install; bundle only the root copy.
+      dedupe: ['zod'],
+      // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
       alias: {
         '@xterm/headless': resolve('node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
         '@xterm/addon-serialize': resolve(
@@ -252,6 +255,8 @@ export const electronViteConfig: UserConfig = {
     }
   },
   renderer: {
+    // Lowering :dir() to :lang() breaks direction set by markup in Markdown previews.
+    css: { lightningcss: { exclude: Features.DirSelector } },
     // Shared node_modules installs must not share dependency optimization state across worktrees.
     cacheDir: resolve('.cache/vite/renderer'),
     define: {

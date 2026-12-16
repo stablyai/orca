@@ -7,6 +7,7 @@ import {
   openingFence,
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+import { remarkSkipImpossibleGfm } from '../../../../../../../shared/markdown/remark-gfm-probes'
 import { doubleTildeStrikethrough } from '../../../../../../../shared/markdown/comment-markdown-remark-plugins'
 
 export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code'
@@ -43,6 +44,7 @@ const parser = unified()
   .data('micromarkExtensions', [{ disable: { null: ['setextUnderline'] } }])
   .use(remarkParse)
   .use([doubleTildeStrikethrough])
+  .use(remarkSkipImpossibleGfm)
   .use(remarkCjkFriendly)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
@@ -165,6 +167,10 @@ function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
 
 function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
   const block: Omit<MarkdownSyntax, 'code'> = { marks: [], lines: [], bullets: [], tasks: [] }
+  // Every style collected below needs a literal marker, including the brackets on numbered tasks.
+  if (!/[-+*_~`#>[\]]/.test(source)) {
+    return block
+  }
   const lineStarts = [0]
   for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) {
     lineStarts.push(index + 1)

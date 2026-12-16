@@ -139,23 +139,39 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     for (let i = 1; i <= 5; i += 1) {
       ctx.push('100001001', -10, 0, {
         messageId: i,
+        senderId: '500001',
         senderName: 'Maya Lin',
-        senderUsername: 'mayalin',
         text: `msg ${i}`,
         timestampSec: 1700000000 + i
       })
     }
-    expect(ctx.readExcluding('100001001', -10, 0, 5).map((m) => m.messageId)).toEqual([3, 4])
-    expect(ctx.formatContextBlock('100001001', -10, 0, 5)).toContain('Maya Lin (@mayalin): msg 4')
+    expect(ctx.readExcluding('100001001', -10, 0, 5)).toEqual([
+      {
+        messageId: 3,
+        senderId: '500001',
+        senderName: 'Maya Lin',
+        text: 'msg 3',
+        timestampSec: 1700000003
+      },
+      {
+        messageId: 4,
+        senderId: '500001',
+        senderName: 'Maya Lin',
+        text: 'msg 4',
+        timestampSec: 1700000004
+      }
+    ])
 
     ctx.push('100001001', -20, 0, {
       messageId: 1,
+      senderId: '600001',
       senderName: 'Daniel Cho',
       text: 'b',
       timestampSec: 2
     })
     ctx.push('100001001', -30, 0, {
       messageId: 1,
+      senderId: '700001',
       senderName: 'Priya Nair',
       text: 'c',
       timestampSec: 3

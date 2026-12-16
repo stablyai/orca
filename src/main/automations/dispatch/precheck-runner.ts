@@ -12,6 +12,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
 import {
   decodeShellOutputTail,
   decodeWindowsShellOutput
@@ -128,11 +129,29 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
   }
 }
 
-function runLocalPrecheck(
+async function runLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
+  try {
+    const runner = await resolveHookCommand(precheck.command, { failFast: false })
+    try {
+      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
+    } finally {
+      await runner.cleanup?.()
+    }
+  } catch (error) {
+    return failedPrecheckResult(precheck, startedAt, errorMessage(error))
+  }
+}
+
+function spawnLocalPrecheck(
+  precheck: AutomationPrecheck,
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  command: string,
+  startedAt: number
+): Promise<AutomationPrecheckResult> {
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
@@ -141,7 +160,7 @@ function runLocalPrecheck(
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
 
-    const child = spawn(precheck.command, {
+    const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
       env: process.env,

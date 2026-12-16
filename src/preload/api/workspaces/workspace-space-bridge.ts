@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceScanProgress
@@ -28,23 +29,19 @@ export const workspaceSpaceApi = {
   onWindowAnalysis: (callback: (analysis: WorkspaceSpaceAnalysis) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, analysis: WorkspaceSpaceAnalysis): void =>
       callback(analysis)
-    ipcRenderer.on('workspaceSpace:windowAnalysis', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:windowAnalysis', listener)
+    return subscribeToIpc('workspaceSpace:windowAnalysis', listener)
   },
   onWindowStateRequested: (callback: () => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on('workspaceSpace:windowStateRequested', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:windowStateRequested', listener)
+    return subscribeToIpc('workspaceSpace:windowStateRequested', listener)
   },
   onWindowClosed: (callback: () => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on('workspaceSpace:windowClosed', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:windowClosed', listener)
+    return subscribeToIpc('workspaceSpace:windowClosed', listener)
   },
   onWindowState: (callback: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown): void => callback(state)
-    ipcRenderer.on('workspaceSpace:windowState', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:windowState', listener)
+    return subscribeToIpc('workspaceSpace:windowState', listener)
   },
   onRevealWorktree: (
     callback: (
@@ -59,13 +56,11 @@ export const workspaceSpaceApi = {
       executionHostId?: ExecutionHostId,
       change?: WorkspaceSpaceChange
     ): void => callback(worktreeId, executionHostId, change)
-    ipcRenderer.on('workspaceSpace:revealWorktree', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:revealWorktree', listener)
+    return subscribeToIpc('workspaceSpace:revealWorktree', listener)
   },
   onWorktreeRefreshRequested: (callback: () => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on('workspaceSpace:worktreeRefreshRequested', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:worktreeRefreshRequested', listener)
+    return subscribeToIpc('workspaceSpace:worktreeRefreshRequested', listener)
   },
   onIssueRefreshRequested: (
     callback: (worktreeId: string, executionHostId?: ExecutionHostId) => void
@@ -75,15 +70,13 @@ export const workspaceSpaceApi = {
       worktreeId: string,
       executionHostId?: ExecutionHostId
     ): void => callback(worktreeId, executionHostId)
-    ipcRenderer.on('workspaceSpace:issueRefreshRequested', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:issueRefreshRequested', listener)
+    return subscribeToIpc('workspaceSpace:issueRefreshRequested', listener)
   },
   onProgress: (callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
       progress: WorkspaceSpaceScanProgress
     ): void => callback(progress)
-    ipcRenderer.on('workspaceSpace:progress', listener)
-    return () => ipcRenderer.removeListener('workspaceSpace:progress', listener)
+    return subscribeToIpc('workspaceSpace:progress', listener)
   }
 } satisfies PreloadApi['workspaceSpace']
