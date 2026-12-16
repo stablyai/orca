@@ -247,7 +247,7 @@ export function parseMarkdownImageCarousel(
     return image?[image]:null
   }
   const images: MarkdownCarouselImage[] = []
-  const tracker = createMarkdownFenceTracker()
+  const tracker = source.includes('```') || source.includes('~~~') ? createMarkdownFenceTracker() : null
   let slideStart = 0
   let valid = true
 
@@ -268,14 +268,14 @@ export function parseMarkdownImageCarousel(
       return
     }
     if (
-      !tracker.insideFence &&
+      !tracker?.insideFence &&
       SLIDE_SEPARATOR_PATTERN.test(source.slice(lineStart, lineEnd).trim())
     ) {
       pushSlide(lineStart)
       slideStart = nextLineStart
       return
     }
-    tracker.consumeRange(source, lineStart, lineEnd)
+    tracker?.consumeRange(source, lineStart, lineEnd)
   })
 
   pushSlide(source.length)
