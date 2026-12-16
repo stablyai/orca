@@ -16,6 +16,9 @@ import {
   returnBotItemHeldAnswer
 } from './bot-item-held-answers'
 import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
+import { botItemAnswerDraftRecovery } from './bot-item-answer-draft-recovery'
+import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
+import { botItemQuestionPairing } from '../../../../../shared/bots/bot-item-question-answers'
 import { botItemEventAssignee } from '../../../../../shared/bots/bot-item-schema'
 import {
   BOT_ITEM_LIMITS,
@@ -88,8 +91,16 @@ function hasDraft(scope: string): boolean {
   return draft.text !== '' || draft.images.length > 0
 }
 
-// A full journal can leave the draft live while storage commits or the box sends and clears it.
-function retireWhenSavedOrCleared(scope: string, retire: () => void): void {
+function restoreAnswer(scope: string, answer: BotItemHeldAnswer, retire: () => void): void {
+  const saved = returnBotItemHeldAnswer(scope, answer)
+  if (!hasDraft(scope)) {
+    return
+  }
+  if (saved) {
+    retire()
+    return
+  }
+  // A full journal can leave the draft live until storage commits or the box sends and clears it.
   const stopSave = subscribeToNativeChatComposerDraftSave(scope, finish)
   const stopDraft = subscribeToNativeChatComposerDraft(scope, () => {
     if (!hasDraft(scope)) {
@@ -104,16 +115,33 @@ function retireWhenSavedOrCleared(scope: string, retire: () => void): void {
 }
 
 // Local keys warrant an older read, but only the assignment history can verify a former owner.
-function unverifiedOwnerKeys(bot: BotRef, uid: string, sources: ReadonlySet<string>) {
+function unverifiedOwnerKeys(
+  bot: BotRef,
+  uid: string,
+  sources: ReadonlySet<string>,
+  events: readonly BotItemEvent[]
+) {
   const host = `${bot.hostId}\0`
-  const matches = (key: string, prefix: string, suffix: string) => {
+  const seen = new Set(events.map((event) => event.id))
+  const matches = (key: string, prefix: string, suffix: string, askId?: string) => {
     if (!key.startsWith(prefix) || !key.endsWith(suffix)) {
       return false
     }
     const id = key.slice(prefix.length, -suffix.length)
-    return id !== bot.id && !sources.has(id)
+    return id !== bot.id && (!sources.has(id) || (askId !== undefined && !seen.has(askId)))
   }
-  const draft = (scope: string) => matches(scope, `bot-item-comment:${host}`, `:${uid}`)
+  const draft = (scope: string) => {
+    if (!scope.startsWith('bot-item-')) {
+      return false
+    }
+    const askId = scope.slice(scope.lastIndexOf(':') + 1)
+    const suffix = `:${uid}:${askId}`
+    return (
+      matches(scope, `bot-item-comment:${host}`, `:${uid}`) ||
+      matches(scope, `bot-item-answers:${host}`, suffix, askId) ||
+      matches(scope, `bot-item-other:${host}`, suffix, askId)
+    )
+  }
   const pending = (key: string) => matches(key, host, `\0${uid}`)
   return {
     present: () => {
@@ -196,7 +224,8 @@ export function botItemDraftRecovery(
   if (!sources.size && !canFindOwner) {
     return null
   }
-  const unverified = canFindOwner ? unverifiedOwnerKeys(bot, uid, sources) : null
+  const unverified = canFindOwner ? unverifiedOwnerKeys(bot, uid, sources, events) : null
+  const { questions } = botItemQuestionPairing(item, sources.size ? events : [])
   const candidates = [...sources].map((id) => {
     const owner = { hostId: bot.hostId, id }
     const scope = botItemCommentDraftScope(owner, uid)
@@ -206,7 +235,8 @@ export function botItemDraftRecovery(
       hasEarlier,
       (entry) => botItemCommentDelivered(owner, uid, entry)
     )
-    return { scope, pending }
+    const answers = botItemAnswerDraftRecovery(owner, uid, scope, questions)
+    return { scope, pending, answers }
   })
   const recoverable = () => {
     if (hasDraft(destination)) {
@@ -217,11 +247,15 @@ export function botItemDraftRecovery(
         return source
       }
       const entry = source.pending.firstFailure()
-      if (entry === 'earlier' && !canPage) {
-        continue
+      if (entry && entry !== 'earlier') {
+        return source
       }
-      if (entry) {
-        return entry === 'earlier' ? entry : source
+      const draft = source.answers.first(source.pending.entries())
+      if (draft) {
+        return { ...source, draft }
+      }
+      if (entry === 'earlier' && canPage) {
+        return entry
       }
     }
     return unverified?.present() ? 'earlier' : undefined
@@ -237,8 +271,12 @@ export function botItemDraftRecovery(
       if (unverified) {
         stops.push(unverified.subscribe(listener))
       }
-      for (const { scope, pending } of candidates) {
-        stops.push(subscribeToNativeChatComposerDraft(scope, listener), pending.subscribe(listener))
+      for (const { scope, pending, answers } of candidates) {
+        stops.push(
+          subscribeToNativeChatComposerDraft(scope, listener),
+          pending.subscribe(listener),
+          answers.subscribe(listener)
+        )
       }
       return () => stops.forEach((stop) => stop())
     },
@@ -255,24 +293,25 @@ export function botItemDraftRecovery(
         writeNativeChatDraftCache(botItemReplyTargetKey(scope), '')
         return
       }
+      if ('draft' in source) {
+        moveNativeChatStagedFiles(scope, destination)
+        restoreAnswer(destination, source.draft.answer, source.draft.retire)
+        return
+      }
       pending.recover((entry, retire) => {
         // Retain staged files in the destination before releasing the failed upload's lease.
         if (entry.uploadState === 'failed') {
           moveNativeChatStagedFiles(scope, destination)
         }
-        const saved = returnBotItemHeldAnswer(destination, {
+        const answer = {
           words: botItemPendingCommentText(entry),
           images: entry.paths,
           skills: entry.skills ?? []
-        })
-        if (!hasDraft(destination)) {
-          return
         }
-        if (saved) {
+        restoreAnswer(destination, answer, () => {
+          source.answers.retirePending(entry)
           retire()
-        } else {
-          retireWhenSavedOrCleared(destination, retire)
-        }
+        })
       })
     }
   }

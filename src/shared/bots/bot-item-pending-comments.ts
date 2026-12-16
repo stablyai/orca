@@ -150,6 +150,7 @@ export function botItemPendingCommentRecovery(
       })
     },
     firstFailure,
+    entries: () => read(key),
     recover: (restore: (entry: BotItemPendingComment, retire: () => void) => void) => {
       const entry = firstFailure()
       if (entry && entry !== 'earlier') {

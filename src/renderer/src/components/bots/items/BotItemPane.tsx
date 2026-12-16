@@ -62,7 +62,7 @@ export function BotItemPane({
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
-        <BotItemWaitDraftScope key={`${bot.hostId}\0${uid}`}>
+        <BotItemWaitDraftScope value={`${bot.hostId}\0${uid}`}>
           <BotItemView
             key={`${botRefKey(bot)}\0${uid}`}
             group={group}

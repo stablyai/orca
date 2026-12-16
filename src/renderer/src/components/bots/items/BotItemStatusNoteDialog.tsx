@@ -1,5 +1,5 @@
 // Waiting asks what it waits on; every other move, Cancel too, happens at once.
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -35,29 +35,50 @@ type BotItemNoting = {
   text?: string
 }
 
-type WaitDraft = { noting: BotItemNoting; text: string; submitting?: boolean }
+type WaitDraft = Pick<BotItemNoting, 'owners'> & { text: string; submitting?: boolean }
 type WaitDialog = { noting: BotItemNoting; submitting?: boolean; error?: string }
-const WaitDraftContext = createContext<WaitDraft | null>(null)
-const SetWaitDraftContext = createContext<React.Dispatch<
-  React.SetStateAction<WaitDraft | null>
-> | null>(null)
 
-/** Scoped to one host and item, so a change of bot can close the dialog without losing its text. */
-export function BotItemWaitDraftScope({
-  children
-}: {
-  children: React.ReactNode
-}): React.JSX.Element {
-  const [draft, setDraft] = useState<WaitDraft | null>(null)
-  return (
-    <SetWaitDraftContext value={setDraft}>
-      <WaitDraftContext value={draft}>{children}</WaitDraftContext>
-    </SetWaitDraftContext>
-  )
+// Reassignment can close the group pane entirely. Only keep recent notes, keyed by host and item.
+export const BotItemWaitDraftScope = createContext<string | null>(null)
+const WAIT_DRAFT_LIMIT = 32
+const waitDrafts = new Map<string, WaitDraft>()
+const listeners = new Set<() => void>()
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
-export function useBotItemWaitDraft(): WaitDraft | null {
-  return useContext(WaitDraftContext)
+function updateWaitDraft(
+  scope: string | null,
+  update: (current: WaitDraft | undefined) => WaitDraft | undefined
+): void {
+  if (!scope) {
+    return
+  }
+  const current = waitDrafts.get(scope)
+  const next = update(current)
+  if (current === next) {
+    return
+  }
+  waitDrafts.delete(scope)
+  if (next?.text.trim()) {
+    waitDrafts.set(scope, next)
+    const oldest = waitDrafts.keys().next().value
+    if (waitDrafts.size > WAIT_DRAFT_LIMIT && oldest !== undefined) {
+      waitDrafts.delete(oldest)
+    }
+  }
+  listeners.forEach((listener) => listener())
+}
+
+export function useBotItemWaitDraft() {
+  const scope = useContext(BotItemWaitDraftScope)
+  const draft = useSyncExternalStore(subscribe, () => (scope ? waitDrafts.get(scope) : undefined))
+  return {
+    draft,
+    discard: () => updateWaitDraft(scope, (current) => (current === draft ? undefined : current))
+  }
 }
 
 /** Waiting asks for a note first. Check every item's opening owner before sending any notes. */
@@ -68,9 +89,11 @@ export function useBotItemStatusNotes(
   const t = useTranslate()
   const [dialog, setDialog] = useState<WaitDialog | null>(null)
   const noting = dialog?.noting ?? null
-  const setDraft = useContext(SetWaitDraftContext)
+  const scope = useContext(BotItemWaitDraftScope)
+  const edit = ({ owners }: BotItemNoting, text: string) =>
+    updateWaitDraft(scope, () => ({ owners, text }))
   const discard = (opening: BotItemNoting | null) =>
-    setDraft?.((draft) => (draft?.noting === opening ? null : draft))
+    updateWaitDraft(scope, (draft) => (draft?.owners === opening?.owners ? undefined : draft))
   const move = useLatestHandler(
     async (
       items: readonly BotItem[],
@@ -84,8 +107,10 @@ export function useBotItemStatusNotes(
         }
         const message = botItemWriteError(error, t)
         if (opening && retry) {
-          setDraft?.((draft) =>
-            draft?.noting === opening ? { ...draft, noting: retry, submitting: false } : draft
+          updateWaitDraft(scope, (draft) =>
+            draft?.owners === opening.owners
+              ? { ...draft, owners: retry.owners, submitting: false }
+              : draft
           )
           setDialog((current) =>
             current?.noting === opening ? { noting: retry, error: message } : current
@@ -103,8 +128,8 @@ export function useBotItemStatusNotes(
         }
         if (opening) {
           setDialog({ noting: opening, submitting: true })
-          setDraft?.((draft) =>
-            draft?.noting === opening ? { ...draft, submitting: true } : draft
+          updateWaitDraft(scope, (draft) =>
+            draft?.owners === opening.owners ? { ...draft, submitting: true } : draft
           )
         }
         const results = await Promise.allSettled(
@@ -145,7 +170,7 @@ export function useBotItemStatusNotes(
     const items = [item]
     const opening = { items, owners: botItemOwnerKeys(botItemsByBot(items, bot)), text }
     setDialog({ noting: opening })
-    setDraft?.({ noting: opening, text })
+    edit(opening, text)
   }
   return {
     move,
@@ -154,7 +179,7 @@ export function useBotItemStatusNotes(
     dialog: (
       <BotItemStatusNoteDialog
         dialog={dialog}
-        onEdit={(opening, text) => setDraft?.({ noting: opening, text })}
+        onEdit={edit}
         onDone={(opening, note) => void move(opening.items, 'waiting', note, opening)}
         onClose={() => {
           discard(noting)

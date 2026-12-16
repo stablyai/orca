@@ -369,9 +369,12 @@ it('keeps an unverifiable post pending at the history limit and recovers the nex
     ...itemAsking(uid, askEvent('e2', 'Ship it?')),
     owner: { botId: next.id, name: null }
   }
-  host.commentOnBotItem.mockRejectedValueOnce(new Error('offline'))
+  host.commentOnBotItem.mockRejectedValue(new Error('offline'))
   const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
-  await act(async () => source.result.current.send('Possibly sent', [], 'e2'))
+  await act(async () => {
+    source.result.current.send('Possibly sent', [], 'e2')
+    source.result.current.send('Later failure', [], 'e251')
+  })
   writeNativeChatDraftCache(botItemCommentDraftScope(first, uid), 'Unsent')
   const events = Array.from({ length: 248 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
   events.push(
@@ -393,8 +396,12 @@ it('keeps an unverifiable post pending at the history limit and recovers the nex
   const recovery = botItemDraftRecovery(next, uid, item, { events, hasEarlier: true })!
   expect(recovery.available()).toBe(true)
   act(() => recovery.recover())
-  expect(readNativeChatDraftCache(botItemCommentDraftScope(next, uid))).toBe('Unsent')
-  expect(source.result.current.shown).toHaveLength(1)
+  const destination = botItemCommentDraftScope(next, uid)
+  expect(readNativeChatDraftCache(destination)).toBe('Later failure')
+  expect(source.result.current.shown.map(({ event }) => event.data.text)).toEqual(['Possibly sent'])
+  writeNativeChatDraftCache(destination, '')
+  recovery.recover()
+  expect(readNativeChatDraftCache(destination)).toBe('Unsent')
 })
 
 it.each(['save', 'send', 'save after failed delete'])(

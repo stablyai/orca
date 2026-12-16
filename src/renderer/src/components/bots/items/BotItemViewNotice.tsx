@@ -30,7 +30,7 @@ export function BotItemViewNotice({
   recoverWait: ((item: BotItem, text: string) => void) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const draft = useBotItemWaitDraft()
+  const { draft, discard } = useBotItemWaitDraft()
   if (view.deleted) {
     return <BotItemDeletedNotice />
   }
@@ -42,12 +42,9 @@ export function BotItemViewNotice({
   return (
     <>
       {recovery ? <BotItemDraftRecovery recovery={recovery} view={view} /> : null}
-      {recoverWait && draft?.noting.owners.has(uid) && !draft.submitting && draft.text.trim() ? (
-        <DraftNotice onRecover={() => recoverWait(item, draft.text)}>
-          {t(
-            'bots.items.wait.previousDraft',
-            'You have an unsent Waiting note from before reassignment.'
-          )}
+      {recoverWait && draft?.owners.has(uid) && !draft.submitting ? (
+        <DraftNotice onRecover={() => recoverWait(item, draft.text)} onDiscard={discard}>
+          {t('bots.items.wait.previousDraft', 'You have an unsent Waiting note.')}
         </DraftNotice>
       ) : null}
     </>
@@ -82,15 +79,22 @@ function BotItemDraftRecovery({
 
 function DraftNotice({
   children,
-  onRecover
+  onRecover,
+  onDiscard
 }: {
   children: React.ReactNode
   onRecover: () => void
+  onDiscard?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="flex items-center gap-2 px-3.5 py-1.5 text-xs text-muted-foreground">
       <span className="min-w-0 flex-1">{children}</span>
+      {onDiscard ? (
+        <Button variant="ghost" size="xs" onClick={onDiscard}>
+          {t('bots.items.activity.discard', 'Discard')}
+        </Button>
+      ) : null}
       <Button variant="outline" size="xs" onClick={onRecover}>
         {t('bots.items.comment.recoverDraft', 'Recover draft')}
       </Button>

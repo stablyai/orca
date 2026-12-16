@@ -3,6 +3,12 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { createBotItemPendingCommentsHook } from '../../../../../shared/bots/bot-item-pending-comments'
+import {
+  botItemHeldAnswer,
+  writeBotItemHeldAnswers
+} from '../../../../../shared/bots/bot-item-held-answers'
+import { botItemHeldAnswersScope } from './bot-item-held-answers'
+import { botItemOtherDraftsScope, writeBotItemOtherDrafts } from './bot-item-other-drafts'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import {
@@ -133,4 +139,56 @@ it('offers the nearest remaining draft along a continuous reassignment history o
   writeNativeChatDraftCache(destination, '')
   reopened.recover()
   expect(readNativeChatComposerDraft(destination).text).toBe('original')
+})
+
+it('recovers unsent answers by their original questions once the owner and ask are verified', () => {
+  const next = { ...bot, id: 'next' }
+  const item = makeTestBotItem(44, { owner: { botId: next.id, name: null } })
+  const ask: BotItemEvent = {
+    id: 'e2',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: bot.id, chatId: 'chat' },
+    data: {
+      ask: { questions: ['Region?', 'Ship?', 'Review?'].map((prompt) => ({ prompt, options: [] })) }
+    },
+    at: 2
+  }
+  const changed: BotItemEvent = {
+    id: 'e3',
+    kind: 'reassigned',
+    actor: { kind: 'owner' },
+    data: { from: { kind: 'bot', botId: bot.id }, to: { kind: 'bot', botId: next.id } },
+    at: 3
+  }
+  const held = botItemHeldAnswersScope(bot, item.uid, 'e2')
+  const other = botItemOtherDraftsScope(bot, item.uid, 'e2')
+  const destination = botItemCommentDraftScope(next, item.uid)
+  const shape = {
+    body: '',
+    decisions: ['Ship?', 'Review?', 'Region?'].map((question) => ({ question, replies: [] }))
+  }
+  const partial = botItemDraftRecovery(next, item.uid, item, {
+    events: [changed],
+    hasEarlier: true
+  })!
+  expect(partial.available()).toBe(false)
+  writeNativeChatDraftCache(other, writeBotItemOtherDrafts(shape, ['', 'Revised', 'EU only']))
+  expect(partial.available()).toBeNull()
+  partial.recover()
+  expect(readNativeChatComposerDraft(destination).text).toBe('')
+  writeNativeChatDraftCache(
+    held,
+    writeBotItemHeldAnswers(shape, [botItemHeldAnswer('Yes'), botItemHeldAnswer('Old'), null])
+  )
+  const read = { events: [ask, changed], hasEarlier: false }
+  const recovery = botItemDraftRecovery(next, item.uid, item, read)!
+  expect(recovery.available()).toBe(true)
+  recovery.recover()
+  expect(readNativeChatComposerDraft(destination).text).toBe(
+    'Region? → EU only\nShip? → Yes\nReview? → Revised'
+  )
+  writeNativeChatDraftCache(destination, '')
+  expect(recovery.available()).toBe(false)
+  expect(readNativeChatComposerDraft(held).text).toBe('')
+  expect(readNativeChatComposerDraft(other).text).toBe('')
 })
