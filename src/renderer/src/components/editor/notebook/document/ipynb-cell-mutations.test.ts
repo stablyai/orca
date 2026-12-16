@@ -3,7 +3,8 @@ import {
   deleteIpynbCell,
   insertIpynbCell,
   updateIpynbCellKind,
-  updateIpynbCellSource
+  updateIpynbCellSource,
+  withIpynbCellIds
 } from './ipynb-cell-mutations'
 import { parseIpynb } from './ipynb-parse'
 import { BYTE_ORDER_MARK } from '../../../../../../shared/text/byte-order-mark'
@@ -46,6 +47,47 @@ describe('a notebook saved with a UTF-8 byte order mark', () => {
     const next = updateIpynbCellSource(content, 0, '# Edited\nText')
     expect(next.startsWith(BYTE_ORDER_MARK)).toBe(true)
     expect(cellAt(next.slice(1), 0).source).toEqual(['# Edited\n', 'Text'])
+  })
+})
+
+describe('numbers a JS number cannot reproduce', () => {
+  it('keep their text in untouched cells when another cell is edited', () => {
+    const content = `{
+ "cells": [
+  {
+   "cell_type": "code",
+   "execution_count": 3,
+   "metadata": {
+    "lr": 1e-05,
+    "scale": 2.0,
+    "execution_count": 12345678901234567890
+   },
+   "outputs": [
+    12345678901234567890
+   ],
+   "source": []
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "old"
+   ]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+`
+    expect(updateIpynbCellSource(content, 1, 'new')).toBe(content.replace('old', 'new'))
+  })
+
+  it('still counts a newer minor version written as 6.0 when cells get ids', () => {
+    const next = withIpynbCellIds(
+      '{"cells":[{"cell_type":"raw"}],"metadata":{},"nbformat":4,"nbformat_minor":6.0}'
+    )
+    expect(next).toContain('"nbformat_minor": 6.0\n')
   })
 })
 
