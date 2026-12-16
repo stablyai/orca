@@ -85,6 +85,8 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
   let inFlight: Promise<void> | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryMs = FIRST_RETRY_MS
+  // Off after `stopRetrying` until the window sends or settles again.
+  let retrying = true
 
   const clearRetry = (): void => {
     if (retryTimer !== null) {
@@ -119,7 +121,7 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
         }
         // Main did not take it: keep it under anything newer, and try again later.
         queued = mergeOverlayPatches(sending, queued)
-        if (retryTimer === null) {
+        if (retrying && retryTimer === null) {
           retryTimer = setTimeout(() => {
             retryTimer = null
             pump()
@@ -131,11 +133,29 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
 
   return {
     send: (patch: Patch): void => {
+      retrying = true
       queued = mergeOverlayPatches(queued, patch)
       pump()
     },
+    /**
+     * Sends whatever waits now, even while an earlier save is still out: the window is closing, so
+     * nothing later would send it. Main takes a window's saves in the order it sent them.
+     */
+    sendWaitingNow: (): void => {
+      if (!queued) {
+        return
+      }
+      const sending = queued
+      queued = null
+      try {
+        void Promise.resolve(save(environmentId, sending)).catch(() => {})
+      } catch {
+        // The window is closing; there is no later save to keep this for.
+      }
+    },
     /** Tries anything waiting now; true once main took every patch sent so far. */
     settled: async (): Promise<boolean> => {
+      retrying = true
       clearRetry()
       pump()
       while (inFlight) {
@@ -143,7 +163,10 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
       }
       return queued === null
     },
-    /** Stops waiting to retry; anything kept goes with the next patch sent or `settled`. */
-    stopRetrying: clearRetry
+    /** Stops retrying, also for a save still out; anything kept goes with the next `send` or `settled`. */
+    stopRetrying: (): void => {
+      retrying = false
+      clearRetry()
+    }
   }
 }

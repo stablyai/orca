@@ -141,19 +141,18 @@ function flushDraftsAndSessionForWorkspaces(
   const frameFileIds = fileIds.filter((fileId) =>
     hasEditorFrameFlush(useAppStore.getState(), fileId)
   )
-  if (frameFileIds.length > 0) {
-    lanes.push(
-      track(
-        'editor-frames',
-        Promise.all(
+  const framesFlushed =
+    frameFileIds.length > 0
+      ? Promise.all(
           frameFileIds.map((fileId) => flushEditorFrames(useAppStore.getState(), fileId))
         ).then(async (results) => {
           flushClosingEditorBuffers(useAppStore.getState(), frameFileIds)
           await flushPendingSessionWrite()
           return results.every(Boolean)
         })
-      )
-    )
+      : null
+  if (framesFlushed) {
+    lanes.push(track('editor-frames', framesFlushed))
   }
 
   lanes.push(track('chat-drafts', nativeChatComposerDraftWritesSettled()))
@@ -161,9 +160,11 @@ function flushDraftsAndSessionForWorkspaces(
   const overlayEnvIds = [...workspaceKeys].flatMap(
     (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) ?? []
   )
-  lanes.push(
-    track('desktop-overlay', settleFrozenDesktopOverlays(overlayEnvIds, useAppStore.getState()))
-  )
+  // Read the store once editor frames have delivered their drafts, so the overlay saves those too.
+  const overlaySettled = Promise.resolve(framesFlushed)
+    .catch(() => undefined)
+    .then(() => settleFrozenDesktopOverlays(overlayEnvIds, useAppStore.getState()))
+  lanes.push(track('desktop-overlay', overlaySettled))
 
   return {
     promise: Promise.allSettled(lanes).then(() => {}),

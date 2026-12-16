@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { createOverlayPatchSender, mergeOverlayPatches } from './pure-client-desktop-overlay-sender'
 
@@ -66,6 +66,44 @@ describe('createOverlayPatchSender', () => {
     sender.send({ browserPagesRemove: ['y'] })
     expect(sent).toEqual([{ browserPagesRemove: ['x'] }])
     expect(await sender.settled()).toBe(true)
+    expect(sent).toEqual([{ browserPagesRemove: ['x'] }, { browserPagesRemove: ['y'] }])
+  })
+
+  it('does not retry after it was told to stop, even for a save still out', async () => {
+    vi.useFakeTimers()
+    try {
+      const sent: PureClientDesktopOverlayPatch[] = []
+      let refuse!: () => void
+      const sender = createOverlayPatchSender('env', (_env, patch) => {
+        sent.push(patch)
+        return sent.length === 1
+          ? new Promise<boolean>((resolve) => (refuse = () => resolve(false)))
+          : Promise.resolve(true)
+      })
+      sender.send({ browserPagesRemove: ['x'] })
+      sender.stopRetrying()
+      refuse()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(sent).toHaveLength(1)
+      // The refused patch is kept for the next explicit send.
+      sender.send({ browserPagesRemove: ['y'] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sent.at(-1)).toEqual({ browserPagesRemove: ['x', 'y'] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends what waits at once when the window closes, without waiting for an earlier save', () => {
+    const sent: PureClientDesktopOverlayPatch[] = []
+    const sender = createOverlayPatchSender('env', (_env, patch) => {
+      sent.push(patch)
+      return new Promise<boolean>(() => {})
+    })
+    sender.send({ browserPagesRemove: ['x'] })
+    sender.send({ browserPagesRemove: ['y'] })
+    expect(sent).toHaveLength(1)
+    sender.sendWaitingNow()
     expect(sent).toEqual([{ browserPagesRemove: ['x'] }, { browserPagesRemove: ['y'] }])
   })
 })

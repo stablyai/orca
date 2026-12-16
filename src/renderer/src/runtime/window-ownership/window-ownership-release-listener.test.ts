@@ -6,10 +6,11 @@ import type {
   OwnershipReleaseResponse
 } from '../../../../shared/window-ownership/window-ownership-contracts'
 
+const store = vi.hoisted(() => ({ openFiles: [] as { id: string; worktreeId: string }[] }))
 vi.mock('@/store/index', () => ({
   useAppStore: {
     getState: () => ({
-      openFiles: [],
+      openFiles: store.openFiles,
       tabsByWorktree: {
         'repo::/w1': [{ id: 'tab-1', ptyId: 'pty-1' }]
       },
@@ -208,5 +209,36 @@ describe('window ownership release listener draft flush budget', () => {
 
     expect(overlay.settle).toHaveBeenCalledWith(['env-paired'], expect.anything())
     expect(replies).toEqual([{ transferId: 'tx-overlay', heldInput: {}, flushIncomplete: true }])
+  })
+
+  it('saves the overlay only after editor frames delivered their drafts', async () => {
+    const editorFlush = await import('@/components/editor/save/flush/editor-pending-flush')
+    let finishFrames!: (done: boolean) => void
+    vi.mocked(editorFlush.hasEditorFrameFlush).mockReturnValue(true)
+    vi.mocked(editorFlush.flushEditorFrames).mockReturnValueOnce(
+      new Promise<boolean>((resolve) => (finishFrames = resolve))
+    )
+    store.openFiles = [{ id: 'file-1', worktreeId: 'repo::/w1' }]
+    try {
+      dispose = installWindowOwnershipReleaseListener({
+        flushPendingSessionWrite: async () => {},
+        flushBudgetMs: 100
+      })
+      overlay.settle.mockClear()
+      onReleaseHandler?.({
+        transferId: 'tx-frames',
+        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(overlay.settle).not.toHaveBeenCalled()
+
+      finishFrames(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(overlay.settle).toHaveBeenCalledTimes(1)
+      expect(replies).toEqual([{ transferId: 'tx-frames', heldInput: {} }])
+    } finally {
+      store.openFiles = []
+      vi.mocked(editorFlush.hasEditorFrameFlush).mockReturnValue(false)
+    }
   })
 })

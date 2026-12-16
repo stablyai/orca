@@ -129,11 +129,13 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
+  // A closing window sends what waits behind an unsettled save now: close does not wait for it.
   const onBeforeUnload = (): void => {
     const state = options?.readStateForUnload?.()
     if (state) {
       flush(state)
     }
+    sender.sendWaitingNow()
   }
   const hasUnloadListener =
     Boolean(options?.readStateForUnload) &&
@@ -186,6 +188,7 @@ export function createPureClientDesktopOverlaySync(
       }
       if (flushBeforeDispose) {
         flush(flushBeforeDispose)
+        sender.sendWaitingNow()
       }
       clearTimer()
       sender.stopRetrying()
