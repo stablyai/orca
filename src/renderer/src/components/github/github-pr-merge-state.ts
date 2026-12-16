@@ -1,5 +1,6 @@
 import {
   getGitHubPRMergeChip,
+  isGitHubMergeabilityComputing,
   resolveGitHubPRMergeState,
   type GitHubPRAutoMergeActionIntent,
   type GitHubPRMergeChipKind,
@@ -240,6 +241,6 @@ export function presentGitHubPRMergeState(
     tone: TONE_CLASSES[chip.tone],
     directMergeAvailable: decision.directMergeAvailable,
     autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t),
-    checking: decision.kind === 'checking'
+    checking: isGitHubMergeabilityComputing(item)
   }
 }

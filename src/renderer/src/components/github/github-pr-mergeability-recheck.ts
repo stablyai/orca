@@ -8,8 +8,10 @@ export type GitHubPRMergeabilityFields = Pick<
   'mergeable' | 'mergeStateStatus'
 >
 
+export type GitHubPRMergeabilityRead = GitHubPRMergeabilityFields & { headSha?: string }
+
 export type GitHubPRMergeabilitySurface = {
-  read: () => Promise<GitHubPRMergeabilityFields | null>
+  read: () => Promise<GitHubPRMergeabilityRead | null>
   isVisible: () => boolean
   onResolved: () => void
 }
@@ -22,15 +24,25 @@ type Entry = {
   attempts: number
   timer: ReturnType<typeof setTimeout> | null
   reading: boolean
-  resolved: GitHubPRMergeabilityFields | null
+  resolved: GitHubPRMergeabilityRead | null
+}
+
+// A push makes an earlier answer stale; an unknown head on either side keeps it.
+function sameHead(resolved: GitHubPRMergeabilityRead, headSha: string | undefined): boolean {
+  return !headSha || !resolved.headSha || resolved.headSha === headSha
 }
 
 /** One bounded re-read per PR that some visible surface shows as GitHub-computing, shared by every surface. */
 export class GitHubPRMergeabilityRecheck {
   private readonly entries = new Map<string, Entry>()
 
-  subscribe(key: string, surface: GitHubPRMergeabilitySurface): () => void {
+  subscribe(key: string, surface: GitHubPRMergeabilitySurface, headSha?: string): () => void {
     let entry = this.entries.get(key)
+    if (entry?.resolved && !sameHead(entry.resolved, headSha)) {
+      // A new head starts a fresh bounded re-check rather than reusing the old answer.
+      entry.resolved = null
+      entry.attempts = 0
+    }
     if (!entry) {
       entry = { surfaces: new Set(), attempts: 0, timer: null, reading: false, resolved: null }
       this.entries.set(key, entry)
@@ -49,8 +61,11 @@ export class GitHubPRMergeabilityRecheck {
     }
   }
 
-  resolved(key: string): GitHubPRMergeabilityFields | null {
-    return this.entries.get(key)?.resolved ?? null
+  resolved(key: string, headSha?: string): GitHubPRMergeabilityFields | null {
+    const resolved = this.entries.get(key)?.resolved
+    return resolved && sameHead(resolved, headSha)
+      ? { mergeable: resolved.mergeable, mergeStateStatus: resolved.mergeStateStatus }
+      : null
   }
 
   /** Resumes entries that went idle while nothing showing them was visible. */
@@ -76,13 +91,20 @@ export class GitHubPRMergeabilityRecheck {
   }
 
   private async fire(key: string, entry: Entry): Promise<void> {
-    const reader = Array.from(entry.surfaces).find((surface) => surface.isVisible())
-    if (!reader) {
+    const readers = Array.from(entry.surfaces).filter((surface) => surface.isVisible())
+    if (readers.length === 0) {
       return
     }
     entry.attempts += 1
     entry.reading = true
-    const fields = await reader.read().catch(() => null)
+    let fields: GitHubPRMergeabilityRead | null = null
+    // Surfaces may reach the PR through different routes; one that cannot read hands off to the next.
+    for (const reader of readers) {
+      fields = await reader.read().catch(() => null)
+      if (fields || this.entries.get(key) !== entry) {
+        break
+      }
+    }
     entry.reading = false
     if (this.entries.get(key) !== entry) {
       return

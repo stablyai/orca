@@ -6,9 +6,11 @@ import {
 import { parseGitHubIssueOrPRLink } from '../../../../shared/github/repositories/links'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import {
   githubPRMergeabilityRecheck,
-  type GitHubPRMergeabilityFields
+  type GitHubPRMergeabilityFields,
+  type GitHubPRMergeabilityRead
 } from './github-pr-mergeability-recheck'
 
 export type GitHubPRMergeabilityReadTarget = {
@@ -52,22 +54,31 @@ function isOnScreen(element: HTMLElement | null): boolean {
 
 async function readMergeability(
   target: GitHubPRMergeabilityReadTarget
-): Promise<GitHubPRMergeabilityFields | null> {
+): Promise<GitHubPRMergeabilityRead | null> {
   const link = parseGitHubIssueOrPRLink(target.url)
   if (!link || link.type !== 'pr' || !target.repoId) {
     return null
   }
+  const { useAppStore } = await import('@/store/index')
+  const repo = useAppStore.getState().repos.find((row) => row.id === target.repoId)
   const item = await lookupGitHubWorkItemByOwnerRepoForSource({
-    repoPath: target.repoPath ?? '',
+    repoPath: target.repoPath || repo?.path || '',
     repoId: target.repoId,
-    sourceContext: target.sourceContext,
+    // A runtime-owned repo is read on its owner host even when the surface has no source context.
+    sourceContext: target.sourceContext ?? getTaskPageRepoSourceContext(repo, 'github'),
     owner: link.slug.owner,
     repo: link.slug.repo,
     ...(link.slug.host ? { host: link.slug.host } : {}),
     number: link.number,
     type: 'pr'
   })
-  return item ? { mergeable: item.mergeable, mergeStateStatus: item.mergeStateStatus } : null
+  return item
+    ? {
+        mergeable: item.mergeable,
+        mergeStateStatus: item.mergeStateStatus,
+        ...(item.headSha ? { headSha: item.headSha } : {})
+      }
+    : null
 }
 
 /**
@@ -75,7 +86,7 @@ async function readMergeability(
  * one shared bounded re-read for the PR and returns its answer to overlay on the surface's data.
  */
 export function useGitHubPRMergeabilityRecheck(
-  item: GitHubPRMergeStateInput | null,
+  item: (GitHubPRMergeStateInput & { headSha?: string | null }) | null,
   target: GitHubPRMergeabilityReadTarget | null,
   elementRef: RefObject<HTMLElement | null>
 ): GitHubPRMergeabilityFields | null {
@@ -83,6 +94,7 @@ export function useGitHubPRMergeabilityRecheck(
     item && target?.repoId && isGitHubMergeabilityComputing(item)
       ? target.url.trim().toLowerCase()
       : null
+  const headSha = item?.headSha ?? undefined
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const targetRef = useRef(target)
   useLayoutEffect(() => {
@@ -93,11 +105,33 @@ export function useGitHubPRMergeabilityRecheck(
       return
     }
     installResumeOnVisible()
-    return githubPRMergeabilityRecheck.subscribe(key, {
-      read: () => (targetRef.current ? readMergeability(targetRef.current) : Promise.resolve(null)),
-      isVisible: () => isOnScreen(elementRef.current),
-      onResolved: rerender
-    })
-  }, [key, elementRef])
-  return key ? githubPRMergeabilityRecheck.resolved(key) : null
+    const unsubscribe = githubPRMergeabilityRecheck.subscribe(
+      key,
+      {
+        read: () =>
+          targetRef.current ? readMergeability(targetRef.current) : Promise.resolve(null),
+        isVisible: () => isOnScreen(elementRef.current),
+        onResolved: rerender
+      },
+      headSha
+    )
+    // A surface scrolled or switched into view resumes a re-check that found nothing on screen.
+    const element = elementRef.current
+    const observer =
+      element && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+              githubPRMergeabilityRecheck.resume()
+            }
+          })
+        : null
+    if (element) {
+      observer?.observe(element)
+    }
+    return () => {
+      observer?.disconnect()
+      unsubscribe()
+    }
+  }, [key, headSha, elementRef])
+  return key ? githubPRMergeabilityRecheck.resolved(key, headSha) : null
 }
