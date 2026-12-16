@@ -64,7 +64,9 @@ export async function promoteDownloadedFile(
   const backup = await runKeyedSerializedOperation(manualSaveQueues, key, () =>
     finishManualSave(tempPath, destinationPath, destinationExisted)
   )
-  await cleanupLocalTransferPath(backup)
+  if (backup !== null) {
+    await cleanupLocalTransferPath(backup)
+  }
 }
 
 async function finishManualSave(
