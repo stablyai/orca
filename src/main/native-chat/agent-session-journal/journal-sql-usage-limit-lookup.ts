@@ -118,6 +118,7 @@ export function readTerminalUsageLimitStatus(
   const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
     ? 'journal_items_usage_limit_status'
     : 'journal_items_stop_turn'
+  // Seek from the refusal position, including later rows in the same commit.
   const row = scope.db
     .prepare(`WITH refusal AS (
       SELECT sequence, sequence_index, ordinal, json_extract(payload_json,'$.observedAt') AS observed_at
@@ -128,7 +129,7 @@ export function readTerminalUsageLimitStatus(
     )
     SELECT observed_at FROM refusal
     WHERE NOT EXISTS (
-      SELECT 1 FROM journal_items AS work INDEXED BY journal_items_stop_turn
+      SELECT 1 FROM journal_items AS work INDEXED BY journal_items_visible_position
       WHERE work.session_id=? AND work.epoch=? AND work.hidden=0 AND work.turn_item_id=?
         AND work.kind IN ('message','tool-call','diff')
         AND (work.sequence,work.sequence_index,work.ordinal)>(refusal.sequence,refusal.sequence_index,refusal.ordinal)
