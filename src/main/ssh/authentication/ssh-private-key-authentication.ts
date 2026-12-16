@@ -1,8 +1,10 @@
 import type { AnyAuthMethod, AuthenticationType, ConnectConfig, NextAuthHandler } from 'ssh2'
 import type { PrivateKeyFile } from './ssh-auth-resolution'
 import { observeAgentSigning } from './ssh-agent-sign-observer'
+import { isGssapiOnlyMethodList } from '../connection/reconnect/ssh-reconnect-error-classification'
 
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
+const advertisedAuthMethods = new WeakMap<ConnectConfig, readonly string[]>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 
@@ -74,18 +76,42 @@ export function configurePrivateKeyAuthentication(
   config.authHandler = (authsLeft, partialSuccess, next) => {
     if (authsLeft == null) {
       agentSigned = false
+      advertisedAuthMethods.delete(config)
       queue = buildAuthQueue(config, keys, onAgentSign)
       partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
-    } else if (partialSuccess && partialSuccessStagesLeft > 0) {
-      // A stage was accepted and the host now demands another method. Restart from a fresh queue
-      // narrowed to what it still offers: re-offering keys it has stopped accepting is what
-      // exhausts MaxAuthTries before the challenge is ever shown.
-      partialSuccessStagesLeft -= 1
+    } else {
       const offered = Array.isArray(authsLeft) ? authsLeft : []
-      queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
-        const method = authMethodName(attempt)
-        return method !== 'none' && offered.includes(method)
-      })
+      if (offered.length > 0) {
+        advertisedAuthMethods.set(config, [...offered])
+      }
+      if (partialSuccess && partialSuccessStagesLeft > 0) {
+        // A stage was accepted and the host now demands another method. Restart from a fresh queue
+        // narrowed to what it still offers: re-offering keys it has stopped accepting is what
+        // exhausts MaxAuthTries before the challenge is ever shown.
+        partialSuccessStagesLeft -= 1
+        queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
+          const method = authMethodName(attempt)
+          return method !== 'none' && offered.includes(method)
+        })
+      } else if (!partialSuccess && offered.length > 0) {
+        // Skip methods the host does not advertise, but keep password and keyboard-interactive after
+        // agent auth as its second factor: ssh2 hides agent partialSuccess and leaves the pre-agent
+        // method list in authsLeft.
+        const keepAgentSecondFactor = Boolean(config.agent) && offered.includes('publickey')
+        const advertisedAttempts = queue.filter((attempt) =>
+          offered.includes(authMethodName(attempt))
+        )
+        const agentSecondFactors = keepAgentSecondFactor
+          ? queue.filter((attempt) => {
+              const method = authMethodName(attempt)
+              return (
+                !offered.includes(method) &&
+                (method === 'password' || method === 'keyboard-interactive')
+              )
+            })
+          : []
+        queue = [...advertisedAttempts, ...agentSecondFactors]
+      }
     }
     let attempt = queue.shift()
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
@@ -123,4 +149,24 @@ export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {
   return passphraseKeyPaths.get(config)
+}
+
+export function getAdvertisedAuthMethods(config: ConnectConfig): readonly string[] | undefined {
+  return advertisedAuthMethods.get(config)
+}
+
+export function serverAdvertisesAuthMethod(
+  config: ConnectConfig,
+  method: AuthenticationType
+): boolean {
+  const advertised = advertisedAuthMethods.get(config)
+  if (advertised === undefined) {
+    return true
+  }
+  return advertised.includes(authMethodName(method))
+}
+
+export function serverAdvertisesOnlyGssapi(config: ConnectConfig): boolean {
+  const advertised = advertisedAuthMethods.get(config)
+  return advertised !== undefined && isGssapiOnlyMethodList(advertised)
 }

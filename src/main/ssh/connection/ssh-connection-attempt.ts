@@ -24,6 +24,10 @@ import {
   recoverFailedSsh2Attempt,
   type Ssh2CredentialFallbackHost
 } from '../authentication/ssh2-credential-fallback'
+import {
+  isGssapiOnlyPermissionDenied,
+  tagGssapiAuthError
+} from './reconnect/ssh-reconnect-error-classification'
 import { SshConnectionSystemTransport } from './ssh-connection-system-transport'
 
 const SSH_KEYBOARD_INTERACTIVE_MAX_PROMPTS = 8
@@ -128,6 +132,7 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
       return
     }
+    let proactiveGssapiError: Error | null = null
     // ssh2 lacks GSSAPI; config-backed Kerberos hosts try OpenSSH SSO before credential fallback.
     if (
       isOpenSshConfigBackedTarget(this.target) && resolved
@@ -141,6 +146,11 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
         if (!this.isCurrentConnectAttempt(connectGeneration)) {
           throw probeErr
         }
+        if (probeErr instanceof Error && isGssapiOnlyPermissionDenied(probeErr)) {
+          this.resetSystemTransport()
+          throw tagGssapiAuthError(probeErr)
+        }
+        proactiveGssapiError = probeErr instanceof Error ? probeErr : new Error(String(probeErr))
       }
     }
     // Clear failed system transport after synchronous spawn throws so exec/SFTP cannot keep routing through it.
@@ -169,7 +179,13 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     } catch (err) {
       await recoverFailedSsh2Attempt(
         err,
-        { config, resolved, effectiveProxy, skippedIdentityFiles },
+        {
+          config,
+          resolved,
+          effectiveProxy,
+          skippedIdentityFiles,
+          proactiveGssapiError
+        },
         this.credentialFallbackHost(connectGeneration)
       ).catch((finalErr: unknown) => {
         throw withSkippedIdentityFileDetail(finalErr, skippedIdentityFiles)

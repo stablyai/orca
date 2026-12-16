@@ -1,8 +1,15 @@
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
-import { isAuthError, isPassphraseError } from './reconnect/ssh-reconnect-error-classification'
+import {
+  isAuthError,
+  isGssapiAuthError,
+  isGssapiDisabledAuthError,
+  isPassphraseError
+} from './reconnect/ssh-reconnect-error-classification'
 
 type FailureKind =
   | 'host-key'
+  | 'gssapi-disabled'
+  | 'gssapi'
   | 'auth'
   | 'passphrase'
   | 'refused'
@@ -13,6 +20,10 @@ type FailureKind =
 const NEXT_STEPS: Record<FailureKind, string> = {
   'host-key':
     'SSH couldn’t confirm this host’s identity. Run ssh to this host in a terminal to see why and trust or update its key, then connect again.',
+  'gssapi-disabled':
+    'This host only accepts Kerberos (GSSAPI) authentication, which is not enabled for it. Set GSSAPIAuthentication yes in your SSH config (and ensure you have a valid Kerberos ticket, for example with kinit), then connect again.',
+  gssapi:
+    'Kerberos (GSSAPI) authentication failed for this host. Renew your Kerberos ticket (for example with kinit) and connect again.',
   auth: 'The host didn’t accept any sign-in Orca offered. Check the user name and the key, ssh-agent or password for this host, then connect again.',
   passphrase: 'Orca couldn’t unlock the SSH key. Check its passphrase, then connect again.',
   refused:
@@ -35,6 +46,12 @@ function classify(error: Error): FailureKind | null {
   }
   if (isPassphraseError(error)) {
     return 'passphrase'
+  }
+  if (isGssapiDisabledAuthError(error)) {
+    return 'gssapi-disabled'
+  }
+  if (isGssapiAuthError(error)) {
+    return 'gssapi'
   }
   if (isAuthError(error)) {
     return 'auth'
