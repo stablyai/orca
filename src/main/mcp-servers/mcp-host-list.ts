@@ -22,6 +22,7 @@ import {
 } from '../bots/bot-tools-file'
 import { mcpServerSettingsOf as settingsOf } from './mcp-host-list-launch'
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
+import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
 import { assertNotFromPlugin, pluginViewOf } from './mcp-plugin-server-mark'
@@ -208,9 +209,7 @@ export async function updateMcpServer(
       ? { ...resolved, credential: undefined }
       : resolved
   const { server, signIn } = reclassify
-    ? await (
-        await import('../bots/tool-oauth/bot-tool-owned-sign-in')
-      ).classifyAddedBotTool(candidate, signal)
+    ? await classifyAddedBotTool(candidate, signal)
     : { server: resolved, signIn: undefined }
   await changeHostEntries(
     folder,
