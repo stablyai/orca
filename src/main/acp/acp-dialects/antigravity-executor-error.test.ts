@@ -138,7 +138,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     })
   })
 
-  it('explains that media already in the chat blocks every later turn, its line under Details', () => {
+  it('explains media over the budget and asks for a resend, its line under Details', () => {
     // agy's line for a text-only turn after the chat's images passed its inline media budget (#69552).
     const notice =
       '\u26a0 agent executor error: generating and executing: resolving message[52] media: mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824'
@@ -146,7 +146,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(rows).toMatchObject([
       {
         tone: 'error',
-        text: "Images or videos already in this chat are over Antigravity's 24 MiB limit for one request, so every new message fails, even one without attachments. Start a new chat to continue; this chat keeps its attachments.",
+        text: "Images or videos already in this chat are over Antigravity's 24 MiB limit for one request. Send your message again to continue in a new conversation that has the earlier messages but not those attachments.",
         providerFrame: { payload: { head: notice } }
       }
     ])
@@ -156,7 +156,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
         '\u26a0 agent executor error: generating and executing: resolving message[3] media: mediaresolve: request inline media budget exceeded'
       )?.failureDetail
     ).toMatch(
-      /^Images or videos already in this chat are over Antigravity's limit for one request,/
+      /^Images or videos already in this chat are over Antigravity's limit for one request\./
     )
   })
 
@@ -269,7 +269,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
       providerFrame: { payload: { head: notice } }
     })
     expect(lost?.message).toBe(notice)
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(false)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!, true)).toBe(false)
   })
 
   it('retires the connection when the planning model is missing', () => {
@@ -278,7 +278,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     const notice = `⚠ ${detail}`
     const { lost } = translateNotice(notice)
     expect(lost?.message).toBe(notice)
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(false)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!, true)).toBe(false)
     const rpcError = new AcpAgentError(-32603, 'Internal error', { details: detail })
     expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(rpcError, 'root')).toBe(true)
   })
@@ -540,7 +540,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     ).toEqual([])
     const lost = corrupted.failures.takeSessionLoss()
     expect(lost?.message).toBe(corruptedNotice.trim())
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!, true)).toBe(true)
     expect(
       corrupted
         .promptResult('prompt-corrupt', { stopReason: 'end_turn' }, 3)
@@ -689,7 +689,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     (err) => {
       expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(err, 'root')).toBe(true)
       expect(ANTIGRAVITY_ACP_DIALECT.promptErrorDetail?.(err)).toBe(ANTIGRAVITY_LOST_MODELS_MESSAGE)
-      expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err)).toBe(false)
+      expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err, true)).toBe(false)
     }
   )
 

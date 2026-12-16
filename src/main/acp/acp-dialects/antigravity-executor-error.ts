@@ -31,8 +31,8 @@ const NETWORK_ISSUE_NOTICE =
   '\u26a0 There was a network issue connecting to the server, please try again.'
 // agy resolves the media of every message in its own history for each request and refuses it past
 // a budget: "... resolving message[52] media: mediaresolve: request inline media budget exceeded:
-// request media exceeds limit 25165824". Orca sends only the new turn, so that earlier message
-// fails every later turn, text-only ones too.
+// request media exceeds limit 25165824". That earlier message fails every later turn, /compact,
+// a reload and a fork alike (agy 1.5.31), so only a new session continues the chat.
 const MEDIA_BUDGET_EXCEEDED =
   /^\u26a0 agent executor error: [^\n]*?\bmediaresolve: request inline media budget exceeded\b/
 const MEDIA_BUDGET_LIMIT = /\bexceeds limit (\d{1,15})$/
@@ -45,8 +45,11 @@ export const ANTIGRAVITY_LOST_MODELS_MESSAGE =
 function antigravityMediaBudgetMessage(limitBytes?: number): string {
   const mib = limitBytes && limitBytes >= MIB ? Math.round((limitBytes / MIB) * 10) / 10 : undefined
   const limit = mib === undefined ? 'limit' : `${mib} MiB limit`
-  return `Images or videos already in this chat are over Antigravity's ${limit} for one request, so every new message fails, even one without attachments. Start a new chat to continue; this chat keeps its attachments.`
+  return `Images or videos already in this chat are over Antigravity's ${limit} for one request. Send your message again to continue in a new conversation that has the earlier messages but not those attachments.`
 }
+
+export const isAntigravityMediaBudgetError = (text: string | undefined): boolean =>
+  text !== undefined && text.length <= MAX_PARSED_LENGTH && MEDIA_BUDGET_EXCEEDED.test(text)
 
 export const isAntigravityPlaceholderModel = (value: string): boolean =>
   PLACEHOLDER_MODEL_ENUM.test(value.trim())
