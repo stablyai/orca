@@ -11,6 +11,7 @@ import {
 } from '../../../shared/keybindings/formatting'
 import { getKeybindingConflictIdentity } from '../../../shared/keybindings/matching-key'
 import type { PluginService } from '../plugin-service'
+import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { translateMain } from '../../i18n/main-i18n'
 
@@ -32,19 +33,25 @@ export class PluginDesktopShortcuts {
   private saved: Binding[] = []
   private readonly path: string
   private disposed = false
-  private saving = false
+  private pending?: Binding
   private readonly stopRemoval: () => void
-  private readonly ready: Promise<void>
+  private mutations: Promise<void>
 
   constructor(
     private readonly service: PluginService,
     private readonly run: (key: string, command: string) => void
   ) {
     this.path = join(service.options.userDataPath, 'plugin-desktop-shortcuts.json')
+    this.mutations = readFile(this.path, 'utf8')
+      .then((text) => {
+        this.saved = z.array(savedBinding).max(chords.length).parse(JSON.parse(text))
+        this.refresh()
+      })
+      .catch(() => {})
     this.stopRemoval = onPluginRemoved((key) => {
-      void this.ready
+      this.mutations = this.mutations
         .then(async () => {
-          if (this.disposed || !this.saved.some((binding) => binding.key === key)) {
+          if (!this.saved.some((binding) => binding.key === key)) {
             return
           }
           this.saved = this.saved.filter((binding) => binding.key !== key)
@@ -53,20 +60,10 @@ export class PluginDesktopShortcuts {
         })
         .catch(() => console.warn('[plugins] could not remove system shortcut'))
     })
-    this.ready = readFile(this.path, 'utf8')
-      .then((text) => {
-        this.saved = z.array(savedBinding).max(chords.length).parse(JSON.parse(text))
-        this.refresh()
-      })
-      .catch(() => {})
   }
 
-  private writes = Promise.resolve()
   private persist(): Promise<void> {
-    const data = JSON.stringify(this.saved)
-    const next = this.writes.then(() => writePluginFileAtomically(this.path, data, { mode: 0o600 }))
-    this.writes = next.catch(() => {})
-    return next
+    return writePluginFileAtomically(this.path, JSON.stringify(this.saved), { mode: 0o600 })
   }
 
   private conflicts(chord: string): boolean {
@@ -114,6 +111,7 @@ export class PluginDesktopShortcuts {
         globalShortcut.register(chord, () => {
           if (
             this.registered.get(chord) === binding &&
+            this.pending !== binding &&
             this.eligible(binding) &&
             !this.conflicts(chord)
           ) {
@@ -126,19 +124,34 @@ export class PluginDesktopShortcuts {
     }
   }
 
-  async menu(window: BrowserWindow, key: string, command: string): Promise<void> {
-    await this.ready
+  async menu(
+    window: BrowserWindow,
+    key: string,
+    command: string,
+    local: () => Promise<boolean>
+  ): Promise<void> {
+    await this.mutations
+    if (!(await local())) {
+      return
+    }
     const plugin = this.service.findApprovedPlugin(key)
     if (this.disposed || !plugin || window.isDestroyed() || !window.isFocused()) {
       return
     }
+    const revision = pluginApprovedRevision(plugin)
+    const authorized = async (): Promise<boolean> => {
+      if (!(await local()) || this.disposed || window.isDestroyed() || !window.isFocused()) {
+        return false
+      }
+      const live = this.service.findApprovedPlugin(key)
+      return !!live && pluginApprovedRevision(live) === revision
+    }
     const target = { key, command, root: plugin.rootDir, chord: '' }
     const current = this.saved.find((binding) => sameCommand(binding, target))
     const assign = async (chord: string): Promise<void> => {
-      if (this.saving || this.disposed || !this.eligible(target)) {
+      if (!(await authorized()) || !this.eligible(target)) {
         return
       }
-      this.saving = true
       const previous = this.saved
       try {
         this.saved = previous.filter((item) => !sameCommand(item, target))
@@ -147,10 +160,11 @@ export class PluginDesktopShortcuts {
             throw new Error('conflict')
           }
           this.saved = this.saved.filter((item) => item.chord !== chord)
-          this.saved.push({ ...target, chord })
+          this.pending = { ...target, chord }
+          this.saved.push(this.pending)
         }
         this.refresh()
-        if (chord && this.registered.get(chord) !== this.saved.at(-1)) {
+        if (chord && this.registered.get(chord) !== this.pending) {
           throw new Error('conflict')
         }
         await this.persist()
@@ -158,7 +172,7 @@ export class PluginDesktopShortcuts {
         this.saved = previous
         this.refresh()
         if (!window.isDestroyed()) {
-          await dialog.showMessageBox(window, {
+          void dialog.showMessageBox(window, {
             type: 'warning',
             message: translateMain(
               'plugins.desktop.conflict',
@@ -167,14 +181,20 @@ export class PluginDesktopShortcuts {
           })
         }
       } finally {
-        this.saving = false
+        this.pending = undefined
       }
     }
     const items: Electron.MenuItemConstructorOptions[] = [
       { label: `${plugin.manifest.name} · ${key}`, enabled: false },
       {
         label: translateMain('plugins.desktop.run', 'Run once on this Mac'),
-        click: () => this.run(key, command)
+        click: () => {
+          void authorized().then((allowed) => {
+            if (allowed) {
+              this.run(key, command)
+            }
+          })
+        }
       }
     ]
     if (this.eligible(target)) {
@@ -195,7 +215,11 @@ export class PluginDesktopShortcuts {
           label: chord
             ? formatKeybinding(chord, process.platform).join('')
             : translateMain('plugins.desktop.off', 'Off'),
-          click: () => void assign(chord)
+          click: () => {
+            this.mutations = this.mutations
+              .then(() => assign(chord))
+              .catch(() => console.warn('[plugins] could not update system shortcut'))
+          }
         })
       }
     }
