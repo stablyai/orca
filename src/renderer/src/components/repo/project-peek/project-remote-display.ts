@@ -1,6 +1,7 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/links'
 import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
+import { normalizeForgeWebHost } from '../../../../../shared/git/remotes/git-remote-host-alias'
 import { getGitRemoteProviderIdentity } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import {
   parseRemoteRepo,
@@ -53,7 +54,11 @@ function githubWebUrl(
   if (remoteUrl) {
     const parsed = parseRemoteRepo(remoteUrl, null, { webSchemeByHost: schemes })
     if (parsed && samePath(parsed.path, `${github.owner}/${github.repo}`)) {
-      return parsed.webBaseUrl
+      const destinationHost = new URL(parsed.webBaseUrl).hostname
+      const identityHost = normalizeForgeWebHost(github.host ?? 'github.com')
+      if (normalizeForgeWebHost(destinationHost) === identityHost) {
+        return parsed.webBaseUrl
+      }
     }
   }
   return buildGitHubRepoUrl(github)

@@ -31,14 +31,18 @@ export function GitHostWebSchemesField(): React.JSX.Element {
 
   const persistedText = formatGitHostWebSchemesText(schemes)
 
-  const save = (submitted: string): void => {
+  const save = (submitted: string, force = false): void => {
     if (!settingsLoaded) {
       return
     }
     const next = parseGitHostWebSchemesText(submitted)
     const seq = ++saveSeqRef.current
     // Focus and blur without edits must not write; a pending save means persistedText is stale.
-    if (pendingSavesRef.current === 0 && formatGitHostWebSchemesText(next) === persistedText) {
+    if (
+      !force &&
+      pendingSavesRef.current === 0 &&
+      formatGitHostWebSchemesText(next) === persistedText
+    ) {
       dirtyRef.current = false
       setSaveFailed(false)
       draftRef.current = persistedText
@@ -114,7 +118,7 @@ export function GitHostWebSchemesField(): React.JSX.Element {
               'Could not save the web URL schemes.'
             )}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => save(draft)}>
+          <Button variant="ghost" size="sm" onClick={() => save(draft, true)}>
             {t(
               'auto.components.settings.cli.source.control.integration.cards.git_host_web_schemes_retry',
               'Retry'
