@@ -59,7 +59,7 @@ export function resolveListedRevealTarget(
   target: ListedRevealTarget,
   rootPath: string,
   dirCache: Readonly<Record<string, DirCache>>,
-  { foldUnicode }: { foldUnicode: boolean }
+  { foldUnicode, loadingDirPaths }: { foldUnicode: boolean; loadingDirPaths?: ReadonlySet<string> }
 ): ListedRevealTarget {
   if (!foldUnicode) {
     return target
@@ -74,7 +74,8 @@ export function resolveListedRevealTarget(
     }
     const listedPath = findListedChildPath(listing, path)
     ancestorDirs[index] = listedPath ?? joinPath(parentPath, basename(path))
-    if (listedPath === null && listing.more) {
+    // A read in flight may still list it: a first read's empty placeholder is not a listing.
+    if (listedPath === null && (listing.more || loadingDirPaths?.has(parentPath))) {
       break
     }
     parentPath = ancestorDirs[index]

@@ -74,6 +74,18 @@ describe('resolveListedRevealTarget', () => {
     })
   })
 
+  it('confirms no child under a listing still being read, only under a settled empty one', () => {
+    const listedCount = (loadingDirPaths: Set<string>) =>
+      resolveListedRevealTarget(
+        requested(`/r/${NFC}/z.ts`),
+        '/r',
+        { '/r': { children: [] } },
+        { foldUnicode: true, loadingDirPaths }
+      ).listedAncestorCount
+    expect(listedCount(new Set(['/r']))).toBe(0)
+    expect(listedCount(new Set())).toBe(1)
+  })
+
   it('never picks a same-named child for the display root itself', () => {
     const rootTarget = { targetPath: `/r/${NFC}`, ancestorDirs: [], listedAncestorCount: 0 }
     const sameNamed: Record<string, DirCache> = {

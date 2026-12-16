@@ -20,6 +20,7 @@ type ListedRevealTargetInputs = {
   worktreePath: string | null
   displayRootPath: string | null
   dirCache: Record<string, DirCache>
+  loadingDirPaths: ReadonlySet<string>
 }
 
 /** The pending reveal spelled as the tree lists it; hosts that do not fold keep the requested spelling. */
@@ -28,7 +29,8 @@ export function useListedRevealTarget({
   activeWorktreeId,
   worktreePath,
   displayRootPath,
-  dirCache
+  dirCache,
+  loadingDirPaths
 }: ListedRevealTargetInputs): ListedRevealTarget | null {
   const requested = useMemo((): ListedRevealTarget | null => {
     if (
@@ -57,9 +59,10 @@ export function useListedRevealTarget({
     () =>
       requested &&
       resolveListedRevealTarget(requested, displayRootPath ?? worktreePath ?? '', listedDirCache, {
-        foldUnicode
+        foldUnicode,
+        loadingDirPaths
       }),
-    [requested, displayRootPath, worktreePath, listedDirCache, foldUnicode]
+    [requested, displayRootPath, worktreePath, listedDirCache, loadingDirPaths, foldUnicode]
   )
 }
 

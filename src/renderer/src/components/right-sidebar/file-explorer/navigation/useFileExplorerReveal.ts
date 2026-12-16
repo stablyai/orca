@@ -98,7 +98,8 @@ export function useFileExplorerReveal({
     activeWorktreeId,
     worktreePath,
     displayRootPath,
-    dirCache
+    dirCache,
+    loadingDirPaths
   })
 
   useEffect(() => {
