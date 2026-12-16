@@ -1,25 +1,21 @@
 // Per-conversation active turn slot manager (typing refresh via chained setTimeout, status message & Stop index).
 import { randomBytes } from 'node:crypto'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
+import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard } from './telegram-bridge-delivery'
 import type { TelegramStateStore } from './telegram-state-store'
-import type { TurnLiveness } from './telegram-turn-liveness'
 
 const TYPING_REFRESH_MS = 4_500
-// Two consecutive idle checks (~9s) confirm a turn is gone without racing async turn-ended reads.
-const MAX_CONSECUTIVE_IDLE_TICKS = 2
-
-export type { TurnLiveness }
 
 export const telegramDeliveryId = (botId: string, chatId: number, msgId: number): string =>
   `tg:${botId}:${chatId}:${msgId}`
 
 export type TurnSlot = {
   shortTurnId: string
-  externalId?: string
   target: TelegramConversationTarget
   replyToMessageId: number
   statusMessageId?: number
@@ -28,7 +24,6 @@ export type TurnSlot = {
   typingTimer?: ReturnType<typeof setTimeout>
   active: boolean
   admitted?: boolean
-  idleTicks?: number
 }
 
 const isPermanentDeleteError = (err: unknown): boolean =>
@@ -39,16 +34,15 @@ export class TelegramTurnSlots {
   readonly turns = new Map<string, TurnSlot[]>()
   readonly stopIndex = new Map<string, string>()
   private readonly opening = new Set<TurnSlot>()
-  private readonly cleaningStatus = new Set<string>()
   private readonly ackReactions?: ConnectorAckReactions<{ chatId: number; messageId: number }>
 
   constructor(
     private readonly stateStore: TelegramStateStore,
     private readonly now: () => number,
     getClient?: (id: string) => TelegramBotApiClient | null,
-    private readonly options?: {
-      checkTurnState?: (externalId: string, slot: TurnSlot) => TurnLiveness
-      shouldClearAckOnIdle?: () => boolean
+    private readonly liveness?: {
+      seam: () => ExternalConversationSeam | null
+      host: () => ExternalConversationHost
     }
   ) {
     if (getClient) {
@@ -82,14 +76,11 @@ export class TelegramTurnSlots {
     const now = this.now()
     const slot: TurnSlot = {
       shortTurnId: randomBytes(4).toString('hex'),
-      externalId,
       target,
       replyToMessageId: msgId,
       lastEditedAt: now,
       startedAt: now,
-      active: true,
-      admitted: false,
-      idleTicks: 0
+      active: true
     }
     this.opening.add(slot)
     const tick = (): void => {
@@ -100,25 +91,12 @@ export class TelegramTurnSlots {
         if (!slot.active) {
           return
         }
-        const state = this.options?.checkTurnState?.(externalId, slot) ?? 'running'
-        if (state === 'aborted') {
-          this.clearBot(target.telegramBotId)
-        } else if (state === 'gone') {
+        if (this.isTurnGone(externalId, slot)) {
           void this.finish(client, externalId, slot, { clearAck: true })
-        } else if (state === 'idle') {
-          slot.idleTicks = (slot.idleTicks ?? 0) + 1
-          if (slot.idleTicks >= MAX_CONSECUTIVE_IDLE_TICKS) {
-            void this.finish(client, externalId, slot, {
-              clearAck: this.options?.shouldClearAckOnIdle?.() ?? false
-            })
-          } else {
-            tick()
-          }
-        } else {
-          slot.idleTicks = 0
-          sendTyping()
-          tick()
+          return
         }
+        sendTyping()
+        tick()
       }, TYPING_REFRESH_MS)
       slot.typingTimer.unref?.()
     }
@@ -141,10 +119,11 @@ export class TelegramTurnSlots {
             externalId,
             statusMsg.message_id
           )
-          await this.stateStore.addPendingStatusMessage(target.telegramBotId, {
-            chatId: target.chatId,
-            messageId: statusMsg.message_id
-          })
+          await this.stateStore.setPendingStatusMessage(
+            target.telegramBotId,
+            { chatId: target.chatId, messageId: statusMsg.message_id },
+            true
+          )
         }
       }
     } catch (error) {
@@ -183,9 +162,7 @@ export class TelegramTurnSlots {
     this.stopIndex.delete(slot.shortTurnId)
     await this.retire(client, slot)
     if (options?.clearAck) {
-      await this.ackReactions?.clear(slot.target.telegramBotId, [
-        telegramDeliveryId(slot.target.telegramBotId, slot.target.chatId, slot.replyToMessageId)
-      ])
+      await this.clearSlotAck(slot)
     }
     return slot
   }
@@ -217,22 +194,52 @@ export class TelegramTurnSlots {
       : this.clearAckConversation(botId, externalId, true)
   }
 
-  /** Closes every open or opening slot for one conversation (e.g. when its chat is unlinked). */
-  async finishConversation(client: TelegramBotApiClient | null, externalId: string): Promise<void> {
-    this.opening.forEach((s) => s.externalId === externalId && this.stopSlot(s))
-    const queue = this.turns.get(externalId)
-    this.turns.delete(externalId)
-    for (const slot of queue ?? []) {
-      this.stopIndex.delete(slot.shortTurnId)
-      await this.retire(client, slot)
+  async updateActivity(
+    client: TelegramBotApiClient,
+    externalId: string,
+    text: string | undefined,
+    throttleMs = 3_000
+  ): Promise<void> {
+    const head = this.turns.get(externalId)?.[0]
+    const now = this.now()
+    if (!head?.statusMessageId || now - head.lastEditedAt < throttleMs) {
+      return
     }
+    head.lastEditedAt = now
+    await client
+      .editMessageText({
+        chatId: head.target.chatId,
+        messageId: head.statusMessageId,
+        text: text || 'Working on it…',
+        replyMarkup: buildStopKeyboard(head.shortTurnId)
+      })
+      .catch(() => undefined)
   }
 
-  /** Deletes persisted pre-restart status messages that no longer belong to any live slot. */
+  /** Closes admitted slots for one conversation; keeps unadmitted slots (e.g. the send that triggered unlink). */
+  async finishAdmitted(client: TelegramBotApiClient | null, externalId: string): Promise<boolean> {
+    const queue = this.turns.get(externalId) ?? []
+    const kept = queue.filter((s) => !s.admitted)
+    if (kept.length > 0) {
+      this.turns.set(externalId, kept)
+    } else {
+      this.turns.delete(externalId)
+    }
+    for (const slot of queue.filter((s) => s.admitted)) {
+      this.stopIndex.delete(slot.shortTurnId)
+      await this.retire(client, slot)
+      if (kept.length > 0) {
+        await this.clearSlotAck(slot)
+      }
+    }
+    return kept.length > 0
+  }
+
+  /** Deletes persisted pre-restart status messages not owned by any live slot. */
   async cleanupStaleStatusMessages(client: TelegramBotApiClient, botId: string): Promise<void> {
     await this.stateStore.load().catch(() => undefined)
     const pending = this.stateStore.listPendingStatusMessages(botId)
-    if (pending.length === 0) {
+    if (!pending.length) {
       return
     }
     const live = new Set(
@@ -240,17 +247,9 @@ export class TelegramTurnSlots {
         .filter((s) => s.target.telegramBotId === botId && s.statusMessageId !== undefined)
         .map((s) => `${s.target.chatId}:${s.statusMessageId}`)
     )
-    for (const { chatId, messageId } of pending) {
-      const key = `${chatId}:${messageId}`
-      const lock = `${botId}:${key}`
-      if (live.has(key) || this.cleaningStatus.has(lock)) {
-        continue
-      }
-      this.cleaningStatus.add(lock)
-      try {
-        await this.deleteTrackedStatus(client, botId, chatId, messageId)
-      } finally {
-        this.cleaningStatus.delete(lock)
+    for (const entry of pending) {
+      if (!live.has(`${entry.chatId}:${entry.messageId}`)) {
+        await this.deleteTrackedStatus(client, botId, entry)
       }
     }
   }
@@ -259,10 +258,9 @@ export class TelegramTurnSlots {
     this.ackReactions?.forget(id)
     const prefix = id ? `telegram:${id}:` : ''
     for (const s of this.opening) {
-      if (id && s.target.telegramBotId !== id) {
-        continue
+      if (!id || s.target.telegramBotId === id) {
+        this.stopSlot(s)
       }
-      this.stopSlot(s)
     }
     for (const [key, q] of this.turns.entries()) {
       if (prefix && !key.startsWith(prefix)) {
@@ -276,29 +274,40 @@ export class TelegramTurnSlots {
     }
   }
 
+  private isTurnGone(externalId: string, slot: TurnSlot): boolean {
+    const seam = slot.admitted ? this.liveness?.seam() : null
+    const chatHost = this.liveness?.host().chat
+    if (!seam?.linkedChat || !chatHost) {
+      return false
+    }
+    const linked = seam.linkedChat({ source: 'telegram', externalId })
+    const chat = linked ? chatHost.current() : null
+    return !linked || !chat || !chat.deps.store.getConversation(linked.sessionId)
+  }
+
+  private clearSlotAck({ target, replyToMessageId }: TurnSlot) {
+    const id = telegramDeliveryId(target.telegramBotId, target.chatId, replyToMessageId)
+    return this.ackReactions?.clear(target.telegramBotId, [id]) ?? Promise.resolve()
+  }
+
   private async deleteTrackedStatus(
     client: TelegramBotApiClient,
     botId: string,
-    chatId: number,
-    messageId: number
+    entry: { chatId: number; messageId: number }
   ): Promise<void> {
-    const removed = await client
-      .deleteMessage({ chatId, messageId })
-      .then(() => true, isPermanentDeleteError)
-    if (removed) {
-      await this.stateStore.removePendingStatusMessage(botId, chatId, messageId).catch(() => {})
+    if (await client.deleteMessage(entry).then(() => true, isPermanentDeleteError)) {
+      await this.stateStore.setPendingStatusMessage(botId, entry, false).catch(() => {})
     }
   }
 
   private async retire(client: TelegramBotApiClient | null, slot: TurnSlot): Promise<void> {
     this.stopSlot(slot)
     if (slot.statusMessageId !== undefined && client) {
-      await this.deleteTrackedStatus(
-        client,
-        slot.target.telegramBotId,
-        slot.target.chatId,
-        slot.statusMessageId
-      )
+      const { telegramBotId, chatId } = slot.target
+      await this.deleteTrackedStatus(client, telegramBotId, {
+        chatId,
+        messageId: slot.statusMessageId
+      })
     }
   }
 

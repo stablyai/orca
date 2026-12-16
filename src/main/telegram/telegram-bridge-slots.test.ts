@@ -148,7 +148,7 @@ describe('TelegramTurnSlots', () => {
     expect(sendChatAction).toHaveBeenCalledTimes(1)
   })
 
-  it('closes slots on unlink, stops typing on seam abort, ends lost turns via liveness, and sweeps pre-restart status messages', async () => {
+  it('closes gone turns without killing lagging status, keeps new slot across unlink, and sweeps pre-restart status messages', async () => {
     const fake = new FakeTelegramServer()
     servers.push(fake)
     const baseUrl = await fake.start()
@@ -200,47 +200,61 @@ describe('TelegramTurnSlots', () => {
     })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
 
+    const extId = `telegram:${BOT_ID}:500001:dm`
     let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
     let linkedSession: string | null = 'sess-1'
-    let working = true
-    let ownedTurn = true
-    let abort = new AbortController()
+    let conversationExists = true
+    let unlinkOnNextSend = false
+    const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow chat host double for liveness test
     const chatHost = {
       current: () => ({
         deps: {
           store: {
-            getConversation: (id: string) => (id === linkedSession ? { currentFence: 1 } : null)
+            getConversation: (id: string) =>
+              conversationExists && id === linkedSession ? { currentFence: 1 } : null
           }
         },
-        publishedWork: (id: string) =>
-          id === linkedSession ? { working, actionablePrompts: [] } : undefined
+        // Intentionally undefined to confirm lagging published work never closes a live turn.
+        publishedWork: () => undefined
       })
     } as unknown as ConversationChatHost
-    const makeSeam = () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double for liveness test
-      ({
-        signal: abort.signal,
-        receipts: { known: () => false },
-        watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
-          watchListener = cb
-          return () => {
-            watchListener = null
-          }
-        },
-        linkedChat: () =>
-          linkedSession ? { sessionId: linkedSession, worktreeId: 'ws-scout' } : null,
-        conversationTurn: () => ownedTurn,
-        send: async () => ({ outcome: 'accepted' as const }),
-        start: async (_h: unknown, key: { source: 'telegram'; externalId: string }) => ({
-          conversation: key,
-          initial: { outcome: 'accepted' as const }
-        })
-      }) as unknown as ExternalConversationSeam
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double for liveness and unlink tests
+    const seamStub = {
+      receipts: { known: () => false },
+      watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
+        watchListener = cb
+        return () => {
+          watchListener = null
+        }
+      },
+      linkedChat: () =>
+        linkedSession ? { sessionId: linkedSession, worktreeId: 'ws-scout' } : null,
+      send: async () => {
+        if (unlinkOnNextSend) {
+          unlinkOnNextSend = false
+          linkedSession = null
+          watchListener?.({
+            kind: 'unlinked',
+            conversation: { source: 'telegram', externalId: extId },
+            worktreeId: 'ws-scout',
+            paneKey: 'pane-1'
+          })
+          return { outcome: 'refused' as const, reason: 'chat_gone' as const }
+        }
+        return { outcome: 'accepted' as const }
+      },
+      start: async (_h: unknown, key: { source: 'telegram'; externalId: string }) => {
+        linkedSession = 'sess-2'
+        conversationExists = true
+        return { conversation: key, initial: { outcome: 'accepted' as const } }
+      },
+      cancel: cancelSpy
+    } as unknown as ExternalConversationSeam
 
     const makeBridge = (store: TelegramStateStore) =>
       new TelegramBridge({
-        seam: makeSeam,
+        seam: () => seamStub,
         host: () => ({ chat: chatHost }),
         stateStore: store,
         getClient: (id) => (id === BOT_ID ? client : null),
@@ -281,65 +295,85 @@ describe('TelegramTurnSlots', () => {
 
     const bridge = makeBridge(stateStore)
 
-    // 1. Lost turn (e.g. closed mid-turn without turn-ended): stays alive while working, closes after 2 idle ticks.
-    await sendDm(bridge, 1, 10, 'lost turn')
-    const typingWhileWorking = typings()
-    await vi.advanceTimersByTimeAsync(10_000)
-    await vi.waitFor(() => expect(typings()).toBeGreaterThan(typingWhileWorking))
+    // 1. Live turn with unpublished work stays open past multiple ticks; deleting the conversation closes it on next tick.
+    await sendDm(bridge, 1, 10, 'live turn')
+    const typingWhileLive = typings()
+    await vi.advanceTimersByTimeAsync(15_000)
+    await vi.waitFor(() => expect(typings()).toBeGreaterThan(typingWhileLive))
     expect(deletes()).toHaveLength(0)
 
-    working = false
-    ownedTurn = false
-    // 1st idle tick does not close prematurely (grace tick against async turn-ended reads).
-    await vi.advanceTimersByTimeAsync(4_600)
-    expect(deletes()).toHaveLength(0)
-    // 2nd consecutive idle tick closes the lost slot, deletes Working on it, clears 👀, and stops typing.
+    conversationExists = false
     await vi.advanceTimersByTimeAsync(4_600)
     await vi.waitFor(() => expect(deletes()).toHaveLength(1))
     await vi.waitFor(() => expect(clears(10)).toHaveLength(1))
-    const typingAfterIdleClose = typings()
+    const typingAfterGone = typings()
     await vi.advanceTimersByTimeAsync(15_000)
-    expect(typings()).toBe(typingAfterIdleClose)
+    expect(typings()).toBe(typingAfterGone)
 
-    // 2. Unlinked event closes open slot immediately (stops typing, deletes status, clears 👀).
-    working = true
-    ownedTurn = true
-    await sendDm(bridge, 2, 11, 'unlink mid turn')
-    watchListener!({
-      kind: 'unlinked',
-      conversation: { source: 'telegram', externalId: `telegram:${BOT_ID}:500001:dm` },
-      worktreeId: 'ws-scout',
-      paneKey: 'pane-1'
-    })
+    // 2. Unlink triggered by a new message closes only the stale admitted slot and keeps the new message's slot + Stop + 👀.
+    conversationExists = true
+    await sendDm(bridge, 2, 11, 'stale turn')
+    const staleStatusCount = fake.recordedCalls.filter(
+      (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
+    ).length
+    unlinkOnNextSend = true
+    await sendDm(bridge, 3, 12, 'triggers unlink then starts fresh')
     await vi.waitFor(() => expect(deletes()).toHaveLength(2))
     await vi.waitFor(() => expect(clears(11)).toHaveLength(1))
+    expect(clears(12)).toHaveLength(0)
+    const workingMsgs = fake.recordedCalls.filter(
+      (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
+    )
+    expect(workingMsgs).toHaveLength(staleStatusCount + 1)
+    const newMarkup = workingMsgs.at(-1)?.body.reply_markup
+    const newKb =
+      typeof newMarkup === 'object' && newMarkup !== null && 'inline_keyboard' in newMarkup
+        ? newMarkup.inline_keyboard
+        : null
+    const newBtn: unknown = Array.isArray(newKb) && Array.isArray(newKb[0]) ? newKb[0][0] : null
+    const newStopData =
+      typeof newBtn === 'object' &&
+      newBtn !== null &&
+      'callback_data' in newBtn &&
+      typeof newBtn.callback_data === 'string'
+        ? newBtn.callback_data
+        : ''
+    expect(newStopData).toMatch(/^s:/)
+    const stopNew = await router.routeUpdate(cred, {
+      update_id: 30,
+      callback_query: {
+        id: 'cb-stop-after-unlink',
+        from: { id: 500001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        data: newStopData
+      }
+    })
+    if (stopNew.kind === 'callback') {
+      await bridge.handleCallback(stopNew)
+    }
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
+    const typingAfterFreshStart = typings()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.waitFor(() => expect(typings()).toBeGreaterThan(typingAfterFreshStart))
+
+    // 3. Standalone unlinked event closes admitted slot immediately (stops typing, deletes status, clears 👀).
+    watchListener!({
+      kind: 'unlinked',
+      conversation: { source: 'telegram', externalId: extId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-2'
+    })
+    await vi.waitFor(() => expect(deletes()).toHaveLength(3))
+    await vi.waitFor(() => expect(clears(12)).toHaveLength(1))
     const typingAfterUnlink = typings()
     await vi.advanceTimersByTimeAsync(15_000)
     expect(typings()).toBe(typingAfterUnlink)
+    bridge.stopWatching()
 
-    // 3. Silently unlinked conversation (linkedChat becomes null) closes on the next tick and clears 👀.
-    await sendDm(bridge, 3, 12, 'silently unlinked')
-    linkedSession = null
-    await vi.advanceTimersByTimeAsync(4_600)
-    await vi.waitFor(() => expect(deletes()).toHaveLength(3))
-    await vi.waitFor(() => expect(clears(12)).toHaveLength(1))
-    linkedSession = 'sess-1'
-
-    // 4. Seam abort (connectors_disabled) stops typing immediately without leaking timers.
-    await sendDm(bridge, 4, 13, 'abort mid turn')
-    abort.abort('connectors_disabled')
-    const typingAfterAbort = typings()
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(typings()).toBe(typingAfterAbort)
-    expect(watchListener).toBeNull()
-
-    // 5. Restart: pre-restart Working on it message is persisted, typing stops on shutdown,
+    // 4. Restart: pre-restart Working on it message is persisted, typing stops on shutdown,
     // and the restarted bridge sweeps it cleanly (retrying after a transient 502).
-    abort = new AbortController()
     const preRestart = makeBridge(stateStore)
-    await sendDm(preRestart, 5, 14, 'cut by restart')
-    const pendingBefore = stateStore.listPendingStatusMessages(BOT_ID)
-    expect(pendingBefore.length).toBeGreaterThanOrEqual(1)
+    await sendDm(preRestart, 4, 13, 'cut by restart')
+    expect(stateStore.listPendingStatusMessages(BOT_ID).length).toBeGreaterThanOrEqual(1)
     preRestart.stopWatching()
     await stateStore.flush()
     const typingAfterStop = typings()
@@ -356,7 +390,6 @@ describe('TelegramTurnSlots', () => {
       description: 'Bad Gateway'
     })
     await restarted.drainReplies(BOT_ID)
-    // Transient 502 keeps the failed entry pending until the next drain succeeds.
     expect(restartedStore.listPendingStatusMessages(BOT_ID).length).toBeGreaterThanOrEqual(1)
     await restarted.drainReplies(BOT_ID)
     expect(deletes().length).toBeGreaterThan(deletesBeforeRestart)

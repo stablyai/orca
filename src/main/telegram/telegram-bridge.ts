@@ -31,12 +31,7 @@ import {
   TelegramAnswerProgress
 } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
-import {
-  buildTelegramStartInput,
-  checkTelegramTurnLiveness,
-  editTelegramSlotActivity,
-  watchTelegramSeam
-} from './telegram-turn-liveness'
+import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 
 export { telegramReplyAccount }
 
@@ -65,11 +60,7 @@ export class TelegramBridge {
   private unwatch: (() => void) | null = null
 
   constructor(private readonly deps: TelegramBridgeDeps) {
-    this.slots = new TelegramTurnSlots(deps.stateStore, () => this.now(), deps.getClient, {
-      checkTurnState: (externalId, slot) =>
-        checkTelegramTurnLiveness(deps.seam(), deps.host(), externalId, slot.admitted),
-      shouldClearAckOnIdle: () => !deps.replyJournal?.()
-    })
+    this.slots = new TelegramTurnSlots(deps.stateStore, () => this.now(), deps.getClient, deps)
   }
 
   private now(): number {
@@ -77,15 +68,12 @@ export class TelegramBridge {
   }
 
   startWatching(): void {
-    this.unwatch ??= watchTelegramSeam(
-      this.deps.seam(),
-      this.deps.host(),
-      (e) =>
-        void this.handleSeamEvent(e).catch((err: unknown) =>
-          console.warn('[telegram-bridge]', err)
-        ),
-      () => this.stopWatching()
-    )
+    const seam = this.unwatch ? null : this.deps.seam()
+    if (seam) {
+      this.unwatch = seam.watch(asLocalBridge(this.deps.host()), (e) => {
+        void this.handleSeamEvent(e).catch((err: unknown) => console.warn('[telegram-bridge]', err))
+      })
+    }
   }
 
   stopWatching(): void {
@@ -159,13 +147,28 @@ export class TelegramBridge {
         this.deps.host(),
         key,
         deliveryId,
-        buildTelegramStartInput(routed, text, images),
+        {
+          agent: routed.bot.agent,
+          target: { kind: 'bot', botId: routed.bot.id },
+          prompt: text,
+          asker: {
+            userId: routed.senderId,
+            name: routed.senderName,
+            role: routed.role,
+            place: {
+              kind: routed.isDm ? 'direct_message' : 'group_message',
+              id: message.chat.title ?? `@${routed.botRef.botUsername}`
+            },
+            text,
+            context: routed.context
+          },
+          reply: { account: telegramReplyAccount(target.telegramBotId) },
+          ...(images.length > 0 ? { images } : {})
+        },
         routed.isNewThread
       )
       if (result.outcome !== 'accepted') {
         await this.slots.finish(client, externalId, slot, { clearAck: true })
-      } else if (result.inTurn && (this.slots.turns.get(externalId)?.length ?? 0) > 1) {
-        await this.slots.finish(client, externalId, slot)
       } else {
         slot.admitted = true
       }
@@ -280,18 +283,13 @@ export class TelegramBridge {
       return
     }
     if (event.kind === 'unlinked') {
-      await this.slots.finishConversation(client, externalId)
-      await this.slots.clearAckConversation(target.telegramBotId, externalId)
+      if (!(await this.slots.finishAdmitted(client, externalId))) {
+        await this.slots.clearAckConversation(target.telegramBotId, externalId)
+      }
       return
     }
     if (event.kind === 'activity' && client) {
-      await editTelegramSlotActivity(
-        client,
-        this.slots.turns.get(externalId)?.[0],
-        event.text,
-        this.now(),
-        this.deps.statusThrottleMs
-      )
+      await this.slots.updateActivity(client, externalId, event.text, this.deps.statusThrottleMs)
     } else if (event.kind === 'turn-ended') {
       const fallbackDelivered = await handleTelegramTurnEndReply({
         client,

@@ -1,6 +1,7 @@
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
+const MAX_PENDING_STATUS_MESSAGES_PER_BOT = 500
 
 export type TelegramSeenPerson = {
   userId: string
@@ -166,31 +167,20 @@ function parseSeenMessages(raw: unknown): Record<string, number> {
   return out
 }
 
-export const MAX_PENDING_STATUS_MESSAGES_PER_BOT = 500
-
-export function upsertPendingStatus(
-  bot: TelegramBotRuntimeState,
-  entry: TelegramPendingStatusMessage
-): boolean {
-  const list = bot.pendingStatusMessages ?? []
-  if (list.some((s) => s.chatId === entry.chatId && s.messageId === entry.messageId)) {
-    return false
-  }
-  bot.pendingStatusMessages = [...list, entry].slice(-MAX_PENDING_STATUS_MESSAGES_PER_BOT)
-  return true
-}
-
-export function dropPendingStatus(
+export function mutatePendingStatus(
   bot: TelegramBotRuntimeState | undefined,
-  chatId: number,
-  messageId: number
+  entry: TelegramPendingStatusMessage,
+  active: boolean
 ): boolean {
-  const next = bot?.pendingStatusMessages?.filter(
-    (s) => s.chatId !== chatId || s.messageId !== messageId
-  )
-  if (!bot || !next || next.length === bot.pendingStatusMessages?.length) {
+  const list = bot?.pendingStatusMessages ?? []
+  const same = (s: TelegramPendingStatusMessage) =>
+    s.chatId === entry.chatId && s.messageId === entry.messageId
+  if (!bot || active === list.some(same)) {
     return false
   }
+  const next = active
+    ? [...list, entry].slice(-MAX_PENDING_STATUS_MESSAGES_PER_BOT)
+    : list.filter((s) => !same(s))
   bot.pendingStatusMessages = next.length > 0 ? next : undefined
   return true
 }

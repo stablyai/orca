@@ -4,13 +4,12 @@ import { randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
 import {
-  dropPendingStatus,
   emptyTelegramBotState,
   migrateBotThreads,
+  mutatePendingStatus,
   parsePersistedTelegramState,
   pruneSeenMessages,
   TELEGRAM_SEEN_MESSAGE_TTL_MS,
-  upsertPendingStatus,
   type PersistedTelegramState,
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
@@ -161,16 +160,14 @@ export class TelegramStateStore {
     return [...(this.state.bots[telegramBotId]?.knownGroupChatIds ?? [])]
   }
 
-  async addPendingStatusMessage(botId: string, entry: TelegramPendingStatusMessage) {
+  async setPendingStatusMessage(
+    botId: string,
+    entry: TelegramPendingStatusMessage,
+    active: boolean
+  ) {
     await this.load()
-    if (upsertPendingStatus(this.ensureBot(botId), entry)) {
-      this.schedulePersist()
-    }
-  }
-
-  async removePendingStatusMessage(botId: string, chatId: number, messageId: number) {
-    await this.load()
-    if (dropPendingStatus(this.state.bots[botId], chatId, messageId)) {
+    const bot = active ? this.ensureBot(botId) : this.state.bots[botId]
+    if (mutatePendingStatus(bot, entry, active)) {
       this.schedulePersist()
     }
   }
