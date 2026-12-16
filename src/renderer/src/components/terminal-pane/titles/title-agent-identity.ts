@@ -1,5 +1,6 @@
 import { isQoderTerminalTitle } from '../../../../../shared/agent-status/title/providers/qoder-terminal-title'
 import { isMCodeTerminalTitle } from '../../../../../shared/agent-status/title/providers/mcode-terminal-title'
+import { isLumoTerminalTitle } from '../../../../../shared/agent-status/title/providers/lumo-terminal-title'
 import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
 import {
   isGeminiTerminalTitle,
@@ -25,6 +26,7 @@ export function titleHasExplicitAgentIdentity(title: string): boolean {
     title.startsWith('\u2733') ||
     isQoderTerminalTitle(title) ||
     isMCodeTerminalTitle(title) ||
+    isLumoTerminalTitle(title) ||
     isGeminiTerminalTitle(title) ||
     isPiTerminalTitle(title)
   ) {

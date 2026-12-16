@@ -2811,6 +2811,7 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
+          "lumo_label": "Lumo Code",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
         },

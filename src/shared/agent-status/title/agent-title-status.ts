@@ -1,6 +1,7 @@
 import { getDeepSeekBuildTitleStatus } from './providers/dsb-terminal-title'
 import { qoderTitleStatus } from './providers/qoder-terminal-title'
 import { mcodeTitleStatus } from './providers/mcode-terminal-title'
+import { isLumoTerminalTitle, normalizeLumoTerminalTitle } from './providers/lumo-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { cursorTitleStatus } from './providers/cursor-terminal-title'
 import {
@@ -178,7 +179,11 @@ export function isNormalizedAgentTitleStamp(title: string): boolean {
 }
 
 function proposeTerminalTitle(title: string): string {
-  if (getDeepSeekBuildTitleStatus(title)) {
+  const lumoTitle = normalizeLumoTerminalTitle(title)
+  if (lumoTitle) {
+    return lumoTitle
+  }
+  if (!title || getDeepSeekBuildTitleStatus(title)) {
     return title
   }
   const qoderStatus = qoderTitleStatus(title)
@@ -187,9 +192,6 @@ function proposeTerminalTitle(title: string): string {
       ? QODER_CN_DISPLAY_LABEL
       : QODER_DISPLAY_LABEL
     return `${QODER_TITLE_GLYPHS[qoderStatus]} ${label}`
-  }
-  if (!title) {
-    return title
   }
 
   // Pi/OMP explicit markers outrank Gemini glyphs embedded in free-form session/cwd labels.
@@ -246,6 +248,9 @@ function hasPermissionTitleSegment(title: string): boolean {
 }
 
 function computeAgentStatusFromTitle(title: string): AgentStatus | null {
+  if (!title || isLumoTerminalTitle(title)) {
+    return null
+  }
   const providerStatus =
     getDeepSeekBuildTitleStatus(title) ??
     qoderTitleStatus(title) ??
@@ -255,10 +260,7 @@ function computeAgentStatusFromTitle(title: string): AgentStatus | null {
   if (providerStatus) {
     return providerStatus
   }
-  if (!title || isClaudeManagementTitle(title)) {
-    return null
-  }
-  if (title.trim().toLowerCase() === CURSOR_NATIVE_TITLE_LOWER) {
+  if (isClaudeManagementTitle(title) || title.trim().toLowerCase() === CURSOR_NATIVE_TITLE_LOWER) {
     return null
   }
 

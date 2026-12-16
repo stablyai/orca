@@ -5,7 +5,7 @@ import {
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
 import {
-  applyPlainShellDisambiguation,
+  resolveTerminalTabStripTitle,
   type PlainShellDisambiguatedLabel
 } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
@@ -22,12 +22,7 @@ export function tabItemLabel(
   terminalDisambiguation?: PlainShellDisambiguatedLabel
 ): string {
   if (item.type === 'terminal') {
-    return applyPlainShellDisambiguation(
-      item.data,
-      generatedTitlesEnabled,
-      terminalDisambiguation,
-      item.data.title
-    )
+    return resolveTerminalTabStripTitle(item.data, generatedTitlesEnabled, terminalDisambiguation)
   }
   if (item.type === 'browser') {
     return getBrowserTabLabel(item.data, t)

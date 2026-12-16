@@ -1,6 +1,7 @@
 import type { AiVaultSessionTitle } from '../../ai-vault/contracts/ai-vault-session-title'
 import type { Tab } from './tab-types'
 import type { TerminalTab } from '../terminal-tab-types'
+import { getLumoTerminalTitleName } from '../../agent-status/title/providers/lumo-terminal-title'
 import { isMeaningfulOpenCodeTerminalTitle } from '../../agent-status/title/providers/opencode-terminal-title'
 import {
   extractFolderTitle,
@@ -246,6 +247,18 @@ export function applyPlainShellDisambiguation(
     return disambiguated.label
   }
   return resolved.title
+}
+
+export function resolveTerminalTabStripTitle(
+  tab: ResolvableTerminalTab,
+  generatedTitlesEnabled: boolean,
+  disambiguated?: PlainShellDisambiguatedLabel
+): string {
+  const title = applyPlainShellDisambiguation(tab, generatedTitlesEnabled, disambiguated, tab.title)
+  if (tab.customTitle || title !== tab.title) {
+    return title
+  }
+  return getLumoTerminalTitleName(title) ?? title
 }
 
 export function resolveUnifiedTabLabel(

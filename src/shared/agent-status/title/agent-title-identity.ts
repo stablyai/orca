@@ -1,5 +1,6 @@
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
+import { isLumoTerminalTitle } from './providers/lumo-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { getPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
@@ -58,6 +59,9 @@ export const isClaudeAgent: (title: string) => boolean =
   memoizeTitleClassification(computeIsClaudeAgent)
 
 function computeAgentLabel(title: string): string | null {
+  if (isLumoTerminalTitle(title)) {
+    return 'Lumo Code'
+  }
   if (isClaudeManagementTitle(title)) {
     return null
   }
