@@ -1,5 +1,6 @@
 // Recreate the chat's provider session in place: fresh session, same agent, Orca's journal as context.
 
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionProviderSessionRecreatable,
@@ -104,7 +105,7 @@ export async function recreateStructuredAgentSessionProviderSession(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  const agent = providerDisplayName(provider)
+  const agent = tuiAgentDisplayName(provider) ?? providerDisplayName(provider)
   await session.journal.appendItem(
     { provider: 'orca', clientMessageId: `provider-recreated:fence-${updated.lease.runtimeFence}` },
     {
