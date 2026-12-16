@@ -175,7 +175,20 @@ export function registerWatcherSenderCleanup(sender: WebContents): AbortSignal {
   })
 }
 
+export function closeFloatingDocumentWatches(senderId: number): void {
+  const watches = watcherLifecycleState.floatingDocuments.get(senderId)
+  if (!watches) {
+    return
+  }
+  watcherLifecycleState.floatingDocuments.delete(senderId)
+  for (const close of watches.values()) {
+    close()
+  }
+  watches.clear()
+}
+
 function cleanupLocalWatchersForSender(senderId: number): void {
+  closeFloatingDocumentWatches(senderId)
   for (const key of Array.from(watcherLifecycleState.cancelledLocalInstallWaiters.keys())) {
     forgetCancelledInstallWaiter(watcherLifecycleState.cancelledLocalInstallWaiters, key, senderId)
   }

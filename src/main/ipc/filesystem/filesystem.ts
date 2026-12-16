@@ -9,6 +9,7 @@ import {
 } from './filesystem-handler-context'
 import { registerLazyFilesystemSecondaryHandlers } from './lazy-filesystem-secondary-handlers'
 
+const FLOATING_DOCUMENT_CHANNELS = ['fs:watchFloatingDocuments'] as const
 const FILESYSTEM_READ_CHANNELS = [
   'fs:readFileChunk',
   'fs:readDir',
@@ -123,6 +124,15 @@ export function registerFilesystemHandlers(
   registerLazyIpcHandleGroup(FILESYSTEM_READ_CHANNELS, async (ipc) => {
     const { registerFilesystemReadHandlers } = await import('./reads/filesystem-read-handlers')
     registerFilesystemReadHandlers(context, ipc)
+  })
+  clearChannels(FLOATING_DOCUMENT_CHANNELS)
+  registerLazyIpcHandleGroup(FLOATING_DOCUMENT_CHANNELS, async (ipc) => {
+    const { watchFloatingDocuments } = await import('./watchers/floating-document-watch')
+    ipc.handle('fs:watchFloatingDocuments', (event, paths: string[]) => {
+      if (!event.sender.isDestroyed() && event.senderFrame === event.sender.mainFrame) {
+        watchFloatingDocuments(event.sender, paths, store)
+      }
+    })
   })
   clearChannels(FILESYSTEM_GIT_STATUS_CHANNELS)
   registerLazyIpcHandleGroup(FILESYSTEM_GIT_STATUS_CHANNELS, async (ipc) => {

@@ -1,6 +1,9 @@
 import { disposeWatcherProcess } from '../watcher-process/parcel-watcher-process'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
-import { trackDetachedLocalUnsubscribe } from './filesystem-watcher-listener-lifecycle'
+import {
+  closeFloatingDocumentWatches,
+  trackDetachedLocalUnsubscribe
+} from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
 import { resetLocalWatchPauseState } from './filesystem-watcher-pause-state'
 
@@ -9,6 +12,9 @@ export async function closeAllWatchers(): Promise<void> {
     lifetime.dispose()
   }
   watcherLifecycleState.senderLifetimes.clear()
+  for (const id of watcherLifecycleState.floatingDocuments.keys()) {
+    closeFloatingDocumentWatches(id)
+  }
   watcherLifecycleState.unwatchableRoots.clear()
   watcherLifecycleState.suspendedLocalWatcherListeners.clear()
   watcherLifecycleState.cancelledLocalInstallWaiters.clear()

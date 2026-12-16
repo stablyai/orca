@@ -278,6 +278,12 @@ export const fsApi = {
       callback(p)
     return subscribeToIpc('agentSessionAttachment:uploadProgress', listener)
   },
+  watchFloatingDocuments: (paths) => ipcRenderer.invoke('fs:watchFloatingDocuments', paths),
+  onFloatingDocumentsChanged: (callback) =>
+    subscribeToIpc(
+      'fs:floatingDocumentsChanged',
+      (_event: Electron.IpcRendererEvent, paths: string[]) => callback(paths)
+    ),
   watchWorktree: (args) => ipcRenderer.invoke('fs:watchWorktree', args),
   unwatchWorktree: (args) => ipcRenderer.invoke('fs:unwatchWorktree', args),
   onFsChanged: (callback) => {
