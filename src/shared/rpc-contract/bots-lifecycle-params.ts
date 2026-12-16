@@ -199,6 +199,7 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        itemRules: z.boolean().optional(),
         slackMirror: z.boolean().optional(),
         telegramMirror: z.boolean().optional()
       })
