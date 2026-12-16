@@ -12,6 +12,7 @@ import {
 import {
   createHostBlockMatcher,
   parseSshConfigHostBlock,
+  type HostBlockMatch,
   type SshConfigHostBlock
 } from './ssh-config-host-block'
 import {
@@ -28,7 +29,8 @@ type HostBlockDirective = {
   block: SshConfigHostBlock | null
   /** Entries for the aliases the block names, resolved once while registering aliases. */
   named: SshConfigHost[]
-  scopeLines: readonly string[] | undefined
+  scopeLines?: readonly string[]
+  inherited?: HostBlockMatch<SshConfigHost>
 }
 
 const NO_HOSTS: readonly SshConfigHost[] = []
@@ -37,6 +39,7 @@ const NO_HOSTS: readonly SshConfigHost[] = []
 // names one, so an unknown value for the first key leaves the second unknown too.
 const LINKED_UNKNOWN_KEYS: Readonly<Record<string, readonly string[]>> = {
   proxycommand: ['proxycommand', 'proxyjump'],
+  // Even ProxyJump none can suppress a later command on some clients (Win32-OpenSSH 10.0).
   proxyjump: ['proxyjump', 'proxycommand'],
   identityfile: ['identityfile', 'none']
 }
@@ -53,10 +56,26 @@ function parseSshConfigLines(
   // Why: OpenSSH applies every matching Host block, so a repeated alias keeps filling its first entry.
   const hostsByAlias = new Map<string, SshConfigHost>()
   const directives: (SshConfigDirective | HostBlockDirective)[] = []
+  const initial: HostBlockDirective = { block: parseSshConfigHostBlock('*'), named: [] }
+  const enclosing: HostBlockDirective[] = []
+  let current = initial
   for (let i = 0; i < lines.length; i++) {
+    const scopeLines = includeScopes?.[i]
+    const depth = scopeLines?.length ?? 0
+    // Each included file ends with a synthetic header. Resume the original match without recharging the glob budget.
+    if (depth < enclosing.length) {
+      current = enclosing[depth]
+      enclosing.length = depth
+      directives.push(current)
+      continue
+    }
+    while (enclosing.length < depth) {
+      enclosing.push(current)
+    }
     const directive = parseSshConfigDirective(lines[i])
     if (directive?.key === 'match') {
-      directives.push({ block: null, named: [], scopeLines: includeScopes?.[i] })
+      current = { block: null, named: [], scopeLines }
+      directives.push(current)
       continue
     }
     if (directive?.key !== 'host') {
@@ -71,18 +90,15 @@ function parseSshConfigLines(
       hostsByAlias.set(alias, entry)
       return entry
     })
-    directives.push({ block, named, scopeLines: includeScopes?.[i] })
+    current = { block, named, scopeLines }
+    directives.push(current)
   }
 
   // Every alias is registered before any values apply, since Host * can precede the aliases it covers.
   const hosts = [...hostsByAlias.values()]
   const matcher = createHostBlockMatcher(hostsByAlias, hosts)
   // Hosts a block names take its values as their own; hosts it matches by glob take them as defaults.
-  let named: readonly SshConfigHost[] = NO_HOSTS
-  let inherited: { targets: readonly SshConfigHost[]; unknown: boolean } = {
-    targets: hosts,
-    unknown: false
-  }
+  current = initial
   // A literal key wins. Null reserves a tokenized fallback that only ssh -G can expand.
   const wildcardIdentityFiles = new Map<SshConfigHost, string | null>()
   const wildcardNoKey = new Set<SshConfigHost>()
@@ -124,13 +140,8 @@ function parseSshConfigLines(
 
   for (const directive of directives) {
     if ('block' in directive) {
-      named = directive.named
-      inherited = matcher.match(directive.block, directive.scopeLines)
+      current = directive
       keysSetInBlock.clear()
-      continue
-    }
-
-    if (named.length === 0 && inherited.targets.length === 0) {
       continue
     }
 
@@ -147,10 +158,14 @@ function parseSshConfigLines(
     }
     keysSetInBlock.add(filledKey)
 
-    applySshConfigValue(key, value, rawValue, named)
-    const { targets, unknown } = inherited
+    applySshConfigValue(key, value, rawValue, current.named)
     // Saved targets have no FD-passing flag. Only ssh -G knows the effective proxy transport.
-    if (targets.length === 0 || key === 'proxyusefdpass') {
+    if (key === 'proxyusefdpass') {
+      continue
+    }
+    current.inherited ??= matcher.match(current.block, current.scopeLines)
+    const { targets, unknown } = current.inherited
+    if (targets.length === 0) {
       continue
     }
     let seen = inheritedKeys.get(targets)
@@ -249,24 +264,28 @@ export function loadUserSshConfig(): SshConfigHost[] {
   return loadUserSshConfigWithText().hosts
 }
 
-/** The parsed hosts plus the Include-expanded text, which fingerprints the config for `ssh -G` caching. */
-export function loadUserSshConfigWithText(options?: { parseHosts?: boolean }): {
+export type UserSshConfig = {
   hosts: SshConfigHost[]
   text: string
-} {
+  includeRanges: ExpandedSshConfig['includeRanges']
+}
+
+/** Identical expanded text can have different enclosing Host blocks when Include boundaries change. */
+export function loadUserSshConfigWithText(options?: { parseHosts?: boolean }): UserSshConfig {
   const configPath = join(homedir(), '.ssh', 'config')
   if (!existsSync(configPath)) {
-    return { hosts: [], text: '' }
+    return { hosts: [], text: '', includeRanges: [] }
   }
   try {
-    const { lines, includeScopes } = expandSshConfigIncludes(configPath)
+    const { lines, includeScopes, includeRanges } = expandSshConfigIncludes(configPath)
     return {
       hosts: options?.parseHosts === false ? [] : parseSshConfigLines(lines, includeScopes),
-      text: lines.join('\n')
+      text: lines.join('\n'),
+      includeRanges
     }
   } catch {
     console.warn(`[ssh] Failed to read SSH config at ${configPath}`)
-    return { hosts: [], text: '' }
+    return { hosts: [], text: '', includeRanges: [] }
   }
 }
 
@@ -282,7 +301,8 @@ export function sshConfigHostsToTargets(
     const effectiveHost = entry.hostname || entry.host
     const label = entry.host
 
-    if (seenLabels.has(label)) {
+    // An unresolved service name must never overwrite a working saved port with the default.
+    if (seenLabels.has(label) || typeof entry.port === 'string') {
       continue
     }
     seenLabels.add(label)

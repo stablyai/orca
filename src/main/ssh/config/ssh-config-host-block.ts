@@ -67,7 +67,7 @@ function globWorkPerCharacter(globs: readonly SshHostGlob[]): number {
 const MAX_GLOB_WORK = 3_000_000
 
 type IncludeScope<T> = { candidates: readonly T[]; cost: number; unknown: boolean }
-type HostBlockMatch<T> = { targets: readonly T[]; unknown: boolean }
+export type HostBlockMatch<T> = { targets: readonly T[]; unknown: boolean }
 
 export function createHostBlockMatcher<T extends { host: string }>(
   hostsByAlias: ReadonlyMap<string, T>,

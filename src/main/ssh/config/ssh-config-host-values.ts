@@ -3,7 +3,7 @@ import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 export type SshConfigHost = {
   host: string
   hostname?: string
-  port?: number
+  port?: number | string
   user?: string
   identityFile?: string
   identityFileNone?: boolean
@@ -45,11 +45,14 @@ export function applySshConfigValue(
         host.hostname ??= expandHostNameTokens(value, host.host)
       }
       break
-    case 'port':
+    case 'port': {
+      const numeric = /^\d+$/.test(value) ? Number(value) : Number.NaN
+      const port = numeric > 0 && numeric <= 65535 ? numeric : value
       for (const host of targets) {
-        host.port ??= Number.parseInt(value, 10) || 22
+        host.port ??= port
       }
       break
+    }
     case 'user':
       for (const host of targets) {
         host.user ??= value

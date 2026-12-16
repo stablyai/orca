@@ -21,7 +21,12 @@ const MAX_INCLUDE_FILE_BYTES = 1024 * 1024
 const TARGET_DEPENDENT_INCLUDE_TOKENS = new Set(['h', 'n', 'p', 'r', 'j', 'k', 'C'])
 
 /** Include-expanded config lines; `includeScopes[i]` lists the Host/Match lines enclosing each Include on line i's path. */
-export type ExpandedSshConfig = { lines: string[]; includeScopes: (readonly string[])[] }
+export type ExpandedSshConfig = {
+  lines: string[]
+  includeScopes: (readonly string[])[]
+  /** Half-open ranges of included lines, excluding the synthetic restore row. */
+  includeRanges: [number, number][]
+}
 
 export function expandSshConfigIncludes(configPath: string): ExpandedSshConfig {
   const home = homedir()
@@ -39,7 +44,7 @@ export function expandSshConfigIncludes(configPath: string): ExpandedSshConfig {
     username: currentUser
   }
 
-  const expanded: ExpandedSshConfig = { lines: [], includeScopes: [] }
+  const expanded: ExpandedSshConfig = { lines: [], includeScopes: [], includeRanges: [] }
   expandSshConfigFile(configPath, context, [], [], expanded)
   return expanded
 }
@@ -85,6 +90,7 @@ function expandSshConfigFile(
         const lineCount = output.lines.length
         expandSshConfigFile(matchedPath, context, nextStack, nestedScope, output)
         if (output.lines.length > lineCount) {
+          output.includeRanges.push([lineCount, output.lines.length])
           output.lines.push(currentBlock)
           output.includeScopes.push(includeScope)
         }

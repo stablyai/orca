@@ -159,7 +159,8 @@ export type SshConfigImportResult = {
 export type SshConfigHostSummary = {
   alias: string
   hostname: string
-  port: number
+  /** Show service names as written until ssh -G resolves a numeric port for saving. */
+  port: number | string
   username: string
   identityFile?: string
   proxyCommand?: string

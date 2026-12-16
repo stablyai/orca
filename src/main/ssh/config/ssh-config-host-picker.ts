@@ -129,6 +129,10 @@ function configHostMatches(hosts: readonly SshConfigHost[], alias: string): bool
 }
 
 function configHostRequestsGssapi(hosts: readonly SshConfigHost[], alias: string): boolean {
+  const exact = hosts.find((entry) => entry.host === alias)
+  if (exact) {
+    return exact.gssapiAuthentication === true
+  }
   const normalized = normalizeSshConfigAlias(alias)
   return hosts.some((entry) => matchesAlias(entry, normalized) && entry.gssapiAuthentication)
 }

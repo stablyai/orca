@@ -5,8 +5,12 @@ import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-
 import { isLegacyConfigImportTarget } from '../../../shared/remote-runtime/ssh/ssh-target-source'
 import { loadUserSshConfigWithText, sshConfigHostsToTargets } from '../config/ssh-config-parser'
 
-import type { SshConfigHost } from '../config/ssh-config-parser'
-import { findSshRouteDuplicates, sshRouteSnapshotFingerprint } from './ssh-target-route-resolution'
+import type { SshConfigHost, UserSshConfig } from '../config/ssh-config-parser'
+import {
+  findSshRouteDuplicates,
+  resolveSshPortServices,
+  sshRouteSnapshotFingerprint
+} from './ssh-target-route-resolution'
 
 import type { SshRouteResolvers, SshRouteSnapshot } from './ssh-target-route-resolution'
 
@@ -200,7 +204,7 @@ export class SshConnectionStore {
     return snapshot &&
       Date.now() - snapshot.builtAt < ROUTE_SNAPSHOT_TTL_MS &&
       snapshot.fingerprint ===
-        this.routeSnapshotFingerprint(loadUserSshConfigWithText({ parseHosts: false }).text)
+        this.routeSnapshotFingerprint(loadUserSshConfigWithText({ parseHosts: false }))
       ? snapshot
       : null
   }
@@ -216,9 +220,9 @@ export class SshConnectionStore {
     return result
   }
 
-  private routeSnapshotFingerprint(configText: string): string {
+  private routeSnapshotFingerprint(config: UserSshConfig): string {
     return sshRouteSnapshotFingerprint({
-      configText,
+      config,
       targets: this.listTargets(),
       deletedAliases: this.store.getDeletedSshConfigAliases()
     })
@@ -226,7 +230,7 @@ export class SshConnectionStore {
 
   private async buildSshRouteSnapshot(): Promise<SshRouteSnapshot> {
     const config = loadUserSshConfigWithText()
-    const fingerprint = this.routeSnapshotFingerprint(config.text)
+    const fingerprint = this.routeSnapshotFingerprint(config)
     const latest = this.latestRouteSnapshot
     if (
       latest?.fingerprint === fingerprint &&
@@ -234,6 +238,7 @@ export class SshConnectionStore {
     ) {
       return latest
     }
+    await resolveSshPortServices(config.hosts)
     const plan = this.planSshConfigImport(config.hosts)
     const inserts = plan.candidates.filter(({ alias }) => !plan.syncableByAlias.has(alias))
     const duplicateOf = await findSshRouteDuplicates(
