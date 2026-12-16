@@ -3,9 +3,6 @@ import {
   browserPageAttachFailureReason,
   type BrowserPageAttachFailureReason
 } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { translate } from '@/i18n/i18n'
-import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
 import type { BrowserPageGuestRecovery } from '../recovery/browser-page-guest-recovery'
 import { webviewRegistry } from '../webview-registry'
@@ -29,33 +26,6 @@ const attachHandlersByWebview = new WeakMap<
   { failAttach: (failure: AttachFailure) => void; setRestoring: (loading: boolean) => void }
 >()
 let attachFailedSubscriptionInstalled = false
-
-export function describeBrowserPageAttachFailure(
-  reason: BrowserPageAttachFailureReason,
-  profile?: BrowserSessionProfile
-): string {
-  const message =
-    reason === 'cookies_incomplete'
-      ? translate('auto.App.12e77cf12b', 'Session restore failed')
-      : translate('browser.cookieImport.errors.readFailed', 'Could not read {{browser}} cookies.', {
-          browser: 'Orca'
-        })
-  if (reason === 'keychain_locked') {
-    const unlock = translate(
-      'hostCopy.antigravityKeychainUnanswered',
-      "The keychain didn't answer. Unlock it and try again."
-    )
-    return `${message} ${unlock}`
-  }
-  const steps = [
-    translate('settings.breadcrumb.settings', 'Settings'),
-    translate('auto.components.settings.Settings.c46215ea03', 'Browser'),
-    translate('auto.components.settings.BrowserPane.bc44903d30', 'Session & cookies'),
-    ...(profile ? [translateBrowserSessionProfileLabel(profile.label, profile.id)] : []),
-    translate('browser.profileCookieClear.action', 'Clear cookies…')
-  ]
-  return `${message} · ${steps.join(' → ')}`
-}
 
 export function markBrowserPageExplicitAttachRetry(
   pageId: string,

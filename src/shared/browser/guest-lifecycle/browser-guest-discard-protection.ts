@@ -31,6 +31,7 @@ export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection 
 
 export type BrowserPageAttachFailureReason =
   | 'keychain_locked'
+  | 'keychain_unavailable'
   | 'cookies_unread'
   | 'cookies_incomplete'
 
@@ -39,8 +40,10 @@ export function browserPageAttachFailureReason(
   error: unknown
 ): BrowserPageAttachFailureReason | undefined {
   const message = error instanceof Error ? error.message : String(error)
-  if (message.endsWith('browser_session_cookie_restore_unread:keychain_locked')) {
-    return 'keychain_locked'
+  for (const reason of ['keychain_locked', 'keychain_unavailable'] as const) {
+    if (message.endsWith(`browser_session_cookie_restore_unread:${reason}`)) {
+      return reason
+    }
   }
   if (message.endsWith('browser_session_cookie_restore_incomplete')) {
     return 'cookies_incomplete'

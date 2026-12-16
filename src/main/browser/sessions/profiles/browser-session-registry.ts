@@ -134,6 +134,9 @@ class BrowserSessionRegistry {
     return this.lazyInit.needsInitialization(partition)
   }
 
+  pendingCookieClear = (partition: string): Promise<void> | undefined =>
+    this.lazyInit.pendingCookieClear(partition)
+
   beginCookieClear(partition: string): (() => void) | null {
     return this.lazyInit.beginCookieClear(partition)
   }

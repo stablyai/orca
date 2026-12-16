@@ -3,9 +3,11 @@ import { BrowserWindow } from 'electron'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import { browserPageAttachFailureReason } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BrowserError } from '../browser-error'
 import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { installBrowserJavaScriptDialogs } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
 import { whenBrowserExtensionsStartFor } from '../extensions/profile-sessions/browser-extension-page-start'
@@ -92,37 +94,69 @@ export function assertOffscreenProfileSwitchValid(args: {
   }
 }
 
-export function assertOffscreenSessionReady(partition: string): void {
-  if (browserSessionRegistry.needsSessionInitialization?.(partition)) {
+function assertOffscreenSessionReady(partition: string): void {
+  const clearing = browserSessionRegistry.pendingCookieClear(partition)
+  if (clearing) {
+    throw new CookieClearInProgress(clearing)
+  }
+  if (browserSessionRegistry.needsSessionInitialization(partition)) {
     throw new Error('browser_session_proxy_failed')
   }
 }
 
-export async function prepareOffscreenProfile(
+export async function prepareOffscreenProfile<T>(
   profile: BrowserSessionProfile,
-  cancelled: PromiseWithResolvers<never>
-): Promise<void> {
+  cancelled: PromiseWithResolvers<never>,
+  finish: () => T
+): Promise<T> {
   const deadline = setTimeout(() => {
     cancelled.reject(new Error('Tab registration timed out'))
   }, OFFSCREEN_REGISTRATION_TIMEOUT_MS)
+  const wait = (work: Promise<unknown>): Promise<unknown> => Promise.race([work, cancelled.promise])
+  let extensionsReady = false
   try {
-    if (browserSessionRegistry.needsSessionInitialization?.(profile.partition)) {
-      // Join the full cookie restore while retaining the proxy's normal deadline.
-      const init = browserSessionRegistry.ensureSessionInitialized(profile.partition, {
-        readiness: 'navigation',
-        waitForCookieRestore: true
-      })
-      await Promise.race([init, cancelled.promise])
-      assertOffscreenSessionReady(profile.partition)
-    }
-    await Promise.race([browserSessionRegistry.attachExtensions(profile.id), cancelled.promise])
-    const starting = whenBrowserExtensionsStartFor(profile.id)
-    if (starting) {
-      await Promise.race([starting, cancelled.promise])
+    while (true) {
+      try {
+        if (browserSessionRegistry.needsSessionInitialization(profile.partition)) {
+          // Join the full cookie restore while retaining the proxy's normal deadline.
+          await wait(
+            browserSessionRegistry.ensureSessionInitialized(profile.partition, {
+              readiness: 'navigation',
+              waitForCookieRestore: true
+            })
+          )
+          assertOffscreenSessionReady(profile.partition)
+        }
+        if (!extensionsReady) {
+          await wait(browserSessionRegistry.attachExtensions(profile.id))
+          const starting = whenBrowserExtensionsStartFor(profile.id)
+          if (starting) {
+            await wait(starting)
+          }
+          extensionsReady = true
+        }
+        assertOffscreenSessionReady(profile.partition)
+        break
+      } catch (error) {
+        if (browserPageAttachFailureReason(error) === 'keychain_unavailable') {
+          throw new BrowserError(
+            'browser_session_cookie_restore_unread',
+            process.platform === 'linux'
+              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, then restart Orca with the matching --password-store setting.'
+              : 'Cannot read saved cookies. Unlock the host’s login keychain and restart orca serve from a signed-in desktop session.'
+          )
+        }
+        if (!(error instanceof CookieClearInProgress)) {
+          throw error
+        }
+        await wait(error.cleared)
+      }
     }
   } finally {
     clearTimeout(deadline)
   }
+  // Do not yield between the final clear check and creating or replacing the guest.
+  return finish()
 }
 
 export function joinPendingOffscreenCreate(
@@ -168,11 +202,12 @@ export function schedulePendingOffscreenCreate(
   }
   entry.promise = (async () => {
     try {
-      await prepareOffscreenProfile(identity.profile, cancelledDeferred)
-      if (entry.cancelled) {
-        throw new Error(`Browser page ${browserPageId} was closed before creation finished`)
-      }
-      return finish()
+      return await prepareOffscreenProfile(identity.profile, cancelledDeferred, () => {
+        if (entry.cancelled) {
+          throw new Error(`Browser page ${browserPageId} was closed before creation finished`)
+        }
+        return finish()
+      })
     } finally {
       if (pendingCreates.get(browserPageId) === entry) {
         pendingCreates.delete(browserPageId)

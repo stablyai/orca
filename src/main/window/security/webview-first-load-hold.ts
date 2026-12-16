@@ -10,7 +10,10 @@ import {
   cancelAdmittedBrowserPageAttach,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-attach'
-import { CookieRestoreTimeout } from '../../browser/sessions/profiles/browser-session-lazy-init-state'
+import {
+  CookieClearInProgress,
+  CookieRestoreTimeout
+} from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 
 const heldDeferredAttachGuests = new WeakSet<Electron.WebContents>()
@@ -114,12 +117,21 @@ function holdWebviewFirstLoadUntilReady(
     if (deferredPageAttach) {
       heldDeferredAttachGuests.add(guest)
     }
+    const cancelled = Promise.withResolvers<void>()
     let navigated = false
     const onNavigate = (): void => {
       navigated = true
+      cancelled.resolve()
     }
+    const current = (): boolean => !navigated && !guest.isDestroyed()
     if (src || deferredPageAttach) {
       guest.once('did-start-navigation', onNavigate)
+    }
+    guest.once('destroyed', cancelled.resolve)
+    const release = (): void => {
+      heldDeferredAttachGuests.delete(guest)
+      guest.off('destroyed', cancelled.resolve)
+      guest.off('did-start-navigation', onNavigate)
     }
     const attached = new Promise<void>((resolve) => {
       const onAttach = (
@@ -138,27 +150,35 @@ function holdWebviewFirstLoadUntilReady(
       embedder.on('did-attach-webview', onAttach)
       guest.once('destroyed', done)
     })
-    // A timeout leaves the same restore running. Only its success can release this held load.
     void attached
-      .then(() => ready)
-      .catch(async (error: unknown) => {
-        if (!(error instanceof CookieRestoreTimeout)) {
-          throw error
-        }
-        await error.restore
-        if (!navigated && !guest.isDestroyed()) {
-          await browserSessionRegistry.ensureSessionInitialized(options.partition)
-        }
-      })
       .then(async () => {
-        if (!navigated && !guest.isDestroyed()) {
-          await afterReady?.(guest)
+        let initial: Promise<void> | undefined = ready
+        let startExtensions = afterReady
+        while (current()) {
+          try {
+            await (initial ?? browserSessionRegistry.ensureSessionInitialized(options.partition))
+            if (current() && startExtensions) {
+              await startExtensions(guest)
+              startExtensions = undefined
+            }
+            const clearing = browserSessionRegistry.pendingCookieClear(options.partition)
+            if (!clearing) {
+              break
+            }
+            await Promise.race([clearing, cancelled.promise])
+          } catch (error) {
+            if (error instanceof CookieClearInProgress) {
+              await Promise.race([error.cleared, cancelled.promise])
+            } else if (error instanceof CookieRestoreTimeout) {
+              await Promise.race([error.restore, cancelled.promise])
+            } else {
+              throw error
+            }
+          }
+          initial = undefined
         }
-        heldDeferredAttachGuests.delete(guest)
-        if (src || deferredPageAttach) {
-          guest.off('did-start-navigation', onNavigate)
-        }
-        if (navigated || guest.isDestroyed()) {
+        release()
+        if (!current()) {
           if (deferredPageAttach) {
             discardPendingBrowserPageAttach(guest)
           }
@@ -171,16 +191,13 @@ function holdWebviewFirstLoadUntilReady(
         }
       })
       .catch((error: unknown) => {
-        heldDeferredAttachGuests.delete(guest)
+        release()
         console.warn(
           '[browser-session] Aborting held first load after deferred session init failure:',
           error
         )
-        if (src || deferredPageAttach) {
-          guest.off('did-start-navigation', onNavigate)
-        }
         const pageId = deferredPageAttach ? discardPendingBrowserPageAttach(guest) : null
-        if (pageId && !embedder.isDestroyed() && !guest.isDestroyed() && !navigated) {
+        if (pageId && !embedder.isDestroyed() && current()) {
           embedder.send('browser:attach-failed', {
             browserPageId: pageId,
             attachToken: options.attachToken,

@@ -21,14 +21,17 @@ import {
   webviewRegistry
 } from '../webview-registry'
 import { replacePersistentWebview } from '../browser-webview-disposal'
-import { browserPageExists } from '../../describe-page/browser-page-load-error'
+import {
+  browserPageExists,
+  describeBrowserPageAttachFailure
+} from '../../describe-page/browser-page-load-error'
 import { reapplyBrowserPageViewportOnLoad } from '../viewport/browser-page-viewport-load-reapply'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 import {
-  describeBrowserPageAttachFailure,
+  failedBrowserPageAttachments,
   isBrowserPageAttachWaiting,
   markBrowserPageExplicitAttachRetry
 } from './browser-page-deferred-attach'
@@ -137,7 +140,11 @@ export function createBrowserPageWebviewGuestSession({
   }
 
   const clearGuestRecoveryError = (): void => {
-    if (activeLoadFailureRef.current?.code !== BROWSER_GUEST_RECOVERY_ERROR_CODE) {
+    if (
+      activeLoadFailureRef.current?.code !== BROWSER_GUEST_RECOVERY_ERROR_CODE ||
+      failedBrowserPageAttachments.get(browserTabId)?.partition ===
+        webview.getAttribute('partition')
+    ) {
       return
     }
     activeLoadFailureRef.current = null

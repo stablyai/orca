@@ -3,7 +3,9 @@ import type { BrowserSessionProfile } from '../../../../shared/browser/workspace
 import { BrowserSessionLazyInitializer } from './browser-session-lazy-init'
 import {
   CookieClearInProgress,
-  LAZY_SESSION_INIT_BOUND_MS
+  CookieRestoreTimeout,
+  LAZY_SESSION_INIT_BOUND_MS,
+  retryPartialCookieRestore
 } from './browser-session-lazy-init-state'
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
 
@@ -216,6 +218,43 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     release?.()
     await expect(resumed).resolves.toBeUndefined()
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
+  })
+
+  it('lets a timed-out restore reprepare after a clear takes over its partial retry', async () => {
+    const restore = Promise.withResolvers<void>()
+    mockState.restoreCookies.mockReturnValueOnce(restore.promise)
+    mockState.restoreOutcome.mockReturnValue('incomplete')
+    const init = createInitializer()
+    const { partition } = PROFILE
+    const pending = retryPartialCookieRestore(
+      init,
+      partition,
+      init.ensureInitialized(partition)
+    ).catch((error: unknown) => {
+      if (!(error instanceof CookieRestoreTimeout)) {
+        throw error
+      }
+      return error
+    })
+    await vi.advanceTimersByTimeAsync(LAZY_SESSION_INIT_BOUND_MS)
+    const timeout = await pending
+    if (!timeout) {
+      throw new Error('Expected a pending cookie restore')
+    }
+    const release = init.beginCookieClear(partition)
+    const clearing = init.ensureInitialized(partition, {
+      readiness: 'cookies',
+      allowUnreadSnapshot: true
+    })
+    const resumed = timeout.restore.then(() => init.ensureInitialized(partition))
+    const result = expect(resumed).resolves.toBeUndefined()
+    restore.resolve()
+    await clearing
+    await vi.advanceTimersByTimeAsync(0)
+    init.markCookiesCleared(partition)
+    release?.()
+    await result
+    expect(init.needsInitialization(partition)).toBe(false)
   })
 
   it('shares a single readiness deadline across overlapping callers for the same pending restore', async () => {

@@ -109,9 +109,15 @@ export function retryPartialCookieRestore(
   }
   return ready.catch((error: unknown) => {
     if (error instanceof CookieRestoreTimeout) {
-      const restore = error.restore.catch((cause: unknown) =>
-        recover(cause, { readiness: 'cookies' })
-      )
+      const restore = error.restore
+        .catch((cause: unknown) => recover(cause, { readiness: 'cookies' }))
+        .catch((cause: unknown) => {
+          // The pending marker will recheck readiness on its next prepare.
+          if (cause instanceof CookieClearInProgress) {
+            return cause.cleared
+          }
+          throw cause
+        })
       // Startup callers can log the timeout without waiting for its continuation.
       void restore.catch(() => {})
       throw new CookieRestoreTimeout(restore)

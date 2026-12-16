@@ -17,7 +17,6 @@ import {
 } from './offscreen-page-idle-freeing'
 import {
   assertOffscreenProfileSwitchValid,
-  assertOffscreenSessionReady,
   cancelAllPendingOffscreenCreates,
   cancelPendingOffscreenCreate,
   createOffscreenPageWindow,
@@ -93,7 +92,6 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
       this.assertCanCreate(browserPageId)
       const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
-      assertOffscreenSessionReady(current.partition)
       return this.createTabSynchronously(browserPageId, params, current)
     })
   }
@@ -176,17 +174,26 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const cancel = (): void => closed.reject(new Error(`Browser page ${browserPageId} was closed`))
     contents.once('destroyed', cancel)
     try {
-      await prepareOffscreenProfile(targetProfile, closed)
+      await prepareOffscreenProfile(targetProfile, closed, () =>
+        this.switchTabProfile(browserPageId, win, targetProfile)
+      )
     } finally {
       contents.off('destroyed', cancel)
     }
-    assertOffscreenSessionReady(targetProfile.partition)
+  }
+
+  private async switchTabProfile(
+    browserPageId: string,
+    win: BrowserWindow,
+    targetProfile: BrowserSessionProfile
+  ): Promise<void> {
+    const contents = win.webContents
     assertOffscreenProfileSwitchValid({
       shutdownStarted: this.shutdownStarted,
       browserPageId,
       expectedWin: win,
       currentWin: this.windowsByPageId.get(browserPageId),
-      profileId,
+      profileId: targetProfile.id,
       expectedPartition: targetProfile.partition
     })
     const previousWebContentsId = contents.id
@@ -202,7 +209,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       // Synchronous handoff guarantees getWebContentsId sees the new guest even if a proxy retry failed.
       this.createTabSynchronously(
         browserPageId,
-        { browserPageId, url, worktreeId, profileId },
+        { browserPageId, url, worktreeId, profileId: targetProfile.id },
         targetProfile
       )
       const nextWebContentsId = this.getWebContentsId(browserPageId)

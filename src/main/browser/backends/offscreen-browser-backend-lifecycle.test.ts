@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExtensionPageStart from '../extensions/profile-sessions/browser-extension-page-start'
+import { BrowserSessionLazyInitializer } from '../sessions/profiles/browser-session-lazy-init'
+import { BrowserSessionProfileMap } from '../sessions/profiles/browser-session-profile-map'
 import { OffscreenPageIdleClock, probeOffscreenPageIdleFree } from './offscreen-page-idle-freeing'
 import { installBrowserGuestUnloadPolicy } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
 
@@ -91,11 +93,16 @@ vi.mock('../guest-lifecycle/manager/registration/browser-guest-discard-protectio
   refreshBrowserGuestDiscardProtection: async () => true,
   noteBrowserGuestFormData: () => {}
 }))
+vi.mock('../sessions/partition-policies/browser-session-partition-policies', () => ({}))
 vi.mock('../sessions/profiles/browser-session-registry', () => ({
   browserSessionRegistry: {
     getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' })),
     getProfile: vi.fn((id: string) => ({ id, partition: `persist:orca-browser-${id}` })),
-    attachExtensions: vi.fn()
+    attachExtensions: vi.fn(),
+    beginCookieClear: vi.fn(),
+    pendingCookieClear: vi.fn(),
+    needsSessionInitialization: vi.fn(),
+    ensureSessionInitialized: vi.fn()
   }
 }))
 vi.mock('../extensions/profile-sessions/browser-extension-page-start', async (importActual) => ({
@@ -108,6 +115,21 @@ import { browserSessionRegistry } from '../sessions/profiles/browser-session-reg
 
 describe('OffscreenBrowserBackend lifecycle', () => {
   beforeEach(() => {
+    const sessions = new BrowserSessionLazyInitializer(new BrowserSessionProfileMap())
+    sessions.markCreated('persist:orca-browser')
+    sessions.markCreated('persist:orca-browser-work')
+    vi.mocked(browserSessionRegistry.beginCookieClear).mockImplementation(
+      sessions.beginCookieClear.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.pendingCookieClear).mockImplementation(
+      sessions.pendingCookieClear.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.needsSessionInitialization).mockImplementation(
+      sessions.needsInitialization.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.ensureSessionInitialized).mockImplementation(
+      sessions.ensureInitialized.bind(sessions)
+    )
     mocks.windows.length = 0
     mocks.finishLoads = true
     mocks.failLoads = false
@@ -231,6 +253,41 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     mocks.extensionsReady = Promise.reject(new Error('extension startup failed'))
     await expect(backend.setTabProfile('setup', 'work')).rejects.toThrow('extension startup failed')
     expect(backend.getWebContentsId('setup')).toBe(original)
+    await backend.destroyAll()
+  })
+
+  it('holds creation and profile handoff across cookie clears and releases a cancelled create', async () => {
+    const browserManager = {
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {},
+      getWorktreeIdForTab: () => 'wt'
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the guest lifecycle methods are used here.
+      browserManager as never
+    )
+    const tab = { browserPageId: 'held', url: 'https://example.com/' }
+    const release = browserSessionRegistry.beginCookieClear('persist:orca-browser')
+    const create = backend.createTab(tab)
+    const cancelled = backend.createTab({ ...tab, browserPageId: 'cancelled' })
+    const closed = expect(cancelled).rejects.toThrow('was closed')
+    await backend.closeTab('cancelled')
+    await closed
+    expect(mocks.windows).toHaveLength(0)
+    release?.()
+    await create
+    expect(backend.getWebContentsId('held')).toBe(1)
+
+    const startup = Promise.withResolvers<void>()
+    mocks.extensionsReady = startup.promise
+    const switching = backend.setTabProfile('held', 'work')
+    const releaseSwitch = browserSessionRegistry.beginCookieClear('persist:orca-browser-work')
+    startup.resolve()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(backend.getWebContentsId('held')).toBe(1)
+    releaseSwitch?.()
+    await switching
+    expect(backend.getWebContentsId('held')).toBe(2)
     await backend.destroyAll()
   })
 

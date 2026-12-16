@@ -53,6 +53,10 @@ export class BrowserSessionLazyInitializer {
     this.states.set(partition, state)
   }
 
+  pendingCookieClear(partition: string): Promise<void> | undefined {
+    return this.clearing.get(partition)
+  }
+
   beginCookieClear(partition: string): (() => void) | null {
     if (this.clearing.has(partition)) {
       return null
@@ -273,9 +277,6 @@ export class BrowserSessionLazyInitializer {
     state: PartitionInitState,
     retryWait: boolean
   ): Promise<void> | null {
-    if (state.cookieRestoreSettled) {
-      return null
-    }
     const run = this.ensureCookieRestoreStarted(partition, state, false)
     return run ? awaitRetainedCookieNavWait(state, run, retryWait) : null
   }
@@ -285,6 +286,9 @@ export class BrowserSessionLazyInitializer {
     state: PartitionInitState,
     allowDuringClear: boolean
   ): Promise<void> | null {
+    if (state.cookieRestoreSettled) {
+      return null
+    }
     if (state.cookieRestore) {
       return state.cookieRestore
     }
@@ -315,9 +319,6 @@ export class BrowserSessionLazyInitializer {
     state: PartitionInitState,
     allowUnreadSnapshot: boolean
   ): Promise<void> | null {
-    if (state.cookieRestoreSettled) {
-      return null
-    }
     const run = this.ensureCookieRestoreStarted(partition, state, allowUnreadSnapshot)
     if (!run || !allowUnreadSnapshot) {
       return run

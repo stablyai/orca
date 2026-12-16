@@ -92,6 +92,7 @@ function tryUnsealBlobs(blobs: readonly string[]): UnsealBlobsResult {
 
 export type SessionCookieSnapshotUnreadReason =
   | 'keychain_locked'
+  | 'keychain_unavailable'
   | 'unsupported_format'
   | 'io_error'
   | 'invalid_rows'
@@ -143,8 +144,9 @@ export async function readSessionCookieSnapshotOutcome(
     return { ok: false, reason: 'invalid_rows' }
   }
   // Read again once the store proves it works, so a passing refusal cannot sideline a readable file.
-  if (!keychainSealsAndOpens()) {
-    return { ok: false, reason: 'keychain_locked' }
+  const reason = keychainProbeFailure()
+  if (reason) {
+    return { ok: false, reason }
   }
   const retry = tryUnsealBlobs(blobs)
   if (retry.status === 'opened') {
@@ -181,20 +183,20 @@ function unsealSnapshot(sealed: Buffer): unknown {
   }
 }
 
-/**
- * A weaker or unavailable store (a locked or unselected Linux keyring) may only lack the key for
- * now, and a mock keychain (dev and test runs) has its own key, so neither proves a key is gone.
- */
-function keychainSealsAndOpens(): boolean {
+// Only a working, non-mock OS keychain can prove we need a separate slot.
+function keychainProbeFailure(): 'keychain_unavailable' | 'keychain_locked' | null {
+  if (!hasSecretStore()) {
+    return 'keychain_unavailable'
+  }
   try {
     const store = getSecretStore()
     if (store.describeSealing?.().kind !== 'os-keychain' || store.mockKeychain?.() === true) {
-      return false
+      return 'keychain_unavailable'
     }
     const probe = 'orca-browser-session-cookies-probe'
-    return store.decryptString(store.encryptString(probe)) === probe
+    return store.decryptString(store.encryptString(probe)) === probe ? null : 'keychain_locked'
   } catch {
-    return false
+    return 'keychain_locked'
   }
 }
 

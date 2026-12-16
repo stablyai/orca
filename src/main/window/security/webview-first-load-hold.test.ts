@@ -1,0 +1,76 @@
+import { EventEmitter } from 'node:events'
+import { app } from 'electron'
+import { expect, it, vi } from 'vitest'
+import {
+  admitBrowserPageAttach,
+  associateBrowserPageAttach,
+  claimBrowserPageFirstLoad,
+  closeBrowserMemoryPage,
+  prepareBrowserPageAttach
+} from '../../browser/guest-lifecycle/browser-page-memory'
+import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import {
+  gateWebviewAttachForSessionInit,
+  isWebviewFirstLoadHeldForSessionInit
+} from './webview-first-load-hold'
+
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  return { app: new EventEmitter(), session: {} }
+})
+vi.mock('../../browser/sessions/partition-policies/browser-session-partition-policies', () => ({}))
+vi.mock('../../browser/extensions/profile-sessions/browser-extension-session-loader', () => ({}))
+
+it('keeps an admitted first load held through successive clears without losing its original URL', async () => {
+  const { id, partition } = browserSessionRegistry.getDefaultProfile()
+  const pageId = 'clearing'
+  const url = 'https://example.com/callback?code=one-use'
+  const marker = prepareBrowserPageAttach(pageId, 7, partition, url)
+  const release = browserSessionRegistry.beginCookieClear(partition)
+  const attachArgument = admitBrowserPageAttach(marker, 7, partition)
+  const loads: string[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the attach event surface is used.
+  const embedder = Object.assign(new EventEmitter(), {
+    id: 7,
+    isDestroyed: () => false,
+    send: vi.fn()
+  }) as unknown as Electron.WebContents
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: models a guest before its first navigation.
+  const guest = Object.assign(new EventEmitter(), {
+    id: 8,
+    hostWebContents: embedder,
+    isDestroyed: () => false,
+    getType: () => 'webview',
+    getURL: () => '',
+    loadURL: async (address: string) => {
+      loads.push(address)
+    }
+  }) as unknown as Electron.WebContents
+  try {
+    gateWebviewAttachForSessionInit({
+      embedder,
+      params: { src: marker },
+      partition,
+      attachArgument,
+      extensionProfileId: id,
+      isProfilePartition: true
+    })
+    associateBrowserPageAttach(guest)
+    app.emit('web-contents-created', {}, guest)
+    embedder.emit('did-attach-webview', {}, guest)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(isWebviewFirstLoadHeldForSessionInit(guest)).toBe(true)
+    release?.()
+    const releaseAgain = browserSessionRegistry.beginCookieClear(partition)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(loads).toEqual([])
+    releaseAgain?.()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const first = claimBrowserPageFirstLoad(pageId, url)
+    expect(first?.guest).toBe(guest)
+    await first?.load
+    expect(loads).toEqual([url])
+  } finally {
+    closeBrowserMemoryPage(pageId)
+  }
+})
