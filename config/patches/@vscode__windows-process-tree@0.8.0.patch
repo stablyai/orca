@@ -634,10 +634,10 @@ index 716051d..25907c0 100644
  }
 diff --git a/src/process_job.cc b/src/process_job.cc
 new file mode 100644
-index 0000000..77778b2
+index 0000000..07580e6
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,556 @@
+@@ -0,0 +1,557 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -1030,7 +1030,8 @@ index 0000000..77778b2
 +  environment_buffer.push_back(L'\0');
 +
 +  HANDLE pipes[3] = {
-+      CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_INBOUND),
++      // Bun's net.connect cannot open a write-only client end for stdin.
++      CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX),
 +      CreateChildPipe(pipe_prefix + L"-1", PIPE_ACCESS_OUTBOUND),
 +      CreateChildPipe(pipe_prefix + L"-2", PIPE_ACCESS_OUTBOUND),
 +  };

@@ -106,7 +106,7 @@ class SuspendedJobChild extends EventEmitter {
   start(pid: number, handle: unknown, pipePrefix: string): void {
     this.pid = pid
     this.process = handle
-    // Write-only: without allowHalfOpen, the read side's immediate end would refuse every write.
+    // Older addons expose a write-only client end. Keep stdin writable after its read side ends.
     const stdin = connect({ path: `${pipePrefix}-0`, allowHalfOpen: true })
     const stdout = connect({ path: `${pipePrefix}-1` })
     const stderr = connect({ path: `${pipePrefix}-2` })
