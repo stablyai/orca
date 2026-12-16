@@ -4,29 +4,87 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type Props = {
   fieldId: string
+  fieldName?: string
+  pxBeforeFr: boolean
   nextFieldId: string
   currentWidth: number
   nextWidth: number
   onResize: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
 }
 
-// Redistribute the pair’s stored width total using its measured pixel split; the first two columns use pixels, later columns use fr.
-export default function ColumnResizeHandle({
-  fieldId,
-  nextFieldId,
-  currentWidth,
-  nextWidth,
-  onResize
-}: Props): React.JSX.Element {
+type ColumnPair = { pxA: number; pxB: number; widthA: number; widthB: number }
+
+function resizePair(
+  { pxA, pxB, widthA, widthB }: ColumnPair,
+  delta: number,
+  {
+    fieldId,
+    nextFieldId,
+    pxBeforeFr,
+    onResize
+  }: Pick<Props, 'fieldId' | 'nextFieldId' | 'pxBeforeFr' | 'onResize'>
+): void {
+  const totalPx = pxA + pxB
+  if (totalPx <= MIN_COLUMN_WIDTH * 2) {
+    return
+  }
+  const newPxA = Math.max(MIN_COLUMN_WIDTH, Math.min(totalPx - MIN_COLUMN_WIDTH, pxA + delta))
+  if (pxBeforeFr) {
+    // The grid shares remaining space among the flexible tracks. Keep their weights intact.
+    onResize(fieldId, newPxA, nextFieldId, widthB)
+    return
+  }
+  const total = widthA + widthB
+  // Clamp in stored units too, before rounding either side independently can inflate the pair.
+  const proposed = newPxA === pxA ? widthA : Math.round((total * newPxA) / totalPx)
+  const newA = Math.max(MIN_COLUMN_WIDTH, Math.min(total - MIN_COLUMN_WIDTH, proposed))
+  onResize(fieldId, newA, nextFieldId, total - newA)
+}
+
+export default function ColumnResizeHandle(props: Props): React.JSX.Element {
+  const { fieldName, currentWidth, nextWidth, fieldId, nextFieldId, pxBeforeFr, onResize } = props
   const t = useTranslate()
   const [dragging, setDragging] = useState(false)
+  const [split, setSplit] = useState<number>()
   const handleRef = useRef<HTMLDivElement | null>(null)
-  const dragRef = useRef<{
-    startX: number
-    startPxA: number
-    startPxB: number
-    totalFr: number
-  } | null>(null)
+  const dragRef = useRef<(ColumnPair & { startX: number }) | null>(null)
+  const header = fieldName !== undefined
+
+  function measurePair(): ColumnPair | null {
+    const cell = handleRef.current?.parentElement
+    const next = cell?.nextElementSibling
+    if (!cell || !next) {
+      return null
+    }
+    return {
+      pxA: cell.getBoundingClientRect().width,
+      pxB: next.getBoundingClientRect().width,
+      widthA: currentWidth,
+      widthB: nextWidth
+    }
+  }
+
+  useEffect(() => {
+    if (!header) {
+      return
+    }
+    const cell = handleRef.current?.parentElement
+    const next = cell?.nextElementSibling
+    if (!cell || !next) {
+      return
+    }
+    // A viewport resize changes the pixel split even when both stored widths stay the same.
+    const observer = new ResizeObserver(() => {
+      const width = cell.getBoundingClientRect().width
+      const total = width + next.getBoundingClientRect().width
+      if (total > 0) {
+        setSplit(Math.round((100 * width) / total))
+      }
+    })
+    observer.observe(cell)
+    observer.observe(next)
+    return () => observer.disconnect()
+  }, [header, nextFieldId])
 
   useEffect(() => {
     if (!dragging) {
@@ -34,18 +92,9 @@ export default function ColumnResizeHandle({
     }
     const onMove = (e: MouseEvent): void => {
       const drag = dragRef.current
-      if (!drag) {
-        return
+      if (drag) {
+        resizePair(drag, e.clientX - drag.startX, { fieldId, nextFieldId, pxBeforeFr, onResize })
       }
-      const totalPx = drag.startPxA + drag.startPxB
-      if (totalPx <= 0) {
-        return
-      }
-      const proposedPxA = drag.startPxA + (e.clientX - drag.startX)
-      const newPxA = Math.max(MIN_COLUMN_WIDTH, Math.min(totalPx - MIN_COLUMN_WIDTH, proposedPxA))
-      const newFrA = (drag.totalFr * newPxA) / totalPx
-      const newFrB = drag.totalFr - newFrA
-      onResize(fieldId, newFrA, nextFieldId, newFrB)
     }
     const onUp = (): void => {
       dragRef.current = null
@@ -63,35 +112,44 @@ export default function ColumnResizeHandle({
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
     }
-  }, [dragging, fieldId, nextFieldId, onResize])
+  }, [dragging, fieldId, nextFieldId, pxBeforeFr, onResize])
 
   return (
     <div
       ref={handleRef}
       role="separator"
       aria-orientation="vertical"
-      aria-label={t(
-        'auto.components.github.project.ColumnResizeHandle.1304289353',
-        'Resize column'
-      )}
+      aria-hidden={header ? undefined : true}
+      aria-valuenow={header ? split : undefined}
+      aria-label={
+        fieldName
+          ? t('csv.resizeColumn', 'Resize column {{column}}', { column: fieldName })
+          : t('auto.components.github.project.ColumnResizeHandle.1304289353', 'Resize column')
+      }
+      tabIndex={header ? 0 : undefined}
+      className="focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      onKeyDown={(e) => {
+        if (!header || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) {
+          return
+        }
+        const pair = measurePair()
+        if (pair) {
+          e.preventDefault()
+          e.stopPropagation()
+          resizePair(pair, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 40 : 8), props)
+        }
+      }}
       onMouseDown={(e) => {
         if (e.button !== 0) {
           return
         }
-        const cell = handleRef.current?.parentElement
-        const nextCell = cell?.nextElementSibling as HTMLElement | null
-        if (!cell || !nextCell) {
-          return
+        const pair = measurePair()
+        if (pair) {
+          e.preventDefault()
+          e.stopPropagation()
+          dragRef.current = { ...pair, startX: e.clientX }
+          setDragging(true)
         }
-        e.preventDefault()
-        e.stopPropagation()
-        dragRef.current = {
-          startX: e.clientX,
-          startPxA: cell.offsetWidth,
-          startPxB: nextCell.offsetWidth,
-          totalFr: currentWidth + nextWidth
-        }
-        setDragging(true)
       }}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => {

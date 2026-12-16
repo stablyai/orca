@@ -300,7 +300,7 @@ function ProjectHeaderRow({
               !frozen && 'relative',
               frozen &&
                 cn(
-                  'relative z-20 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  'relative z-20 focus-within:z-30 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS
                 ),
               idx === 1 && 'border-r border-border/50'
@@ -332,6 +332,8 @@ function ProjectHeaderRow({
             </button>
             {next ? (
               <ColumnResizeHandle
+                pxBeforeFr={idx === 1}
+                fieldName={f.name}
                 fieldId={f.id}
                 nextFieldId={next.id}
                 currentWidth={resolveWidth(f, widths)}

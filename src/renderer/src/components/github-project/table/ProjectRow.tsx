@@ -107,6 +107,7 @@ export default function ProjectRow({
             </div>
             {next ? (
               <ColumnResizeHandle
+                pxBeforeFr={idx === 1}
                 fieldId={f.id}
                 nextFieldId={next.id}
                 currentWidth={resolveWidth(f, widths)}
