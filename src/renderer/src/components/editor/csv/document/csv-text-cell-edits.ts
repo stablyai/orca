@@ -81,7 +81,7 @@ export function editCsvTextCells(
   }
   parts.push(document.source.slice(previousEnd))
   const result = parts.join('')
-  if (document.delimiter === ',' || bytes >= CSV_PAGED_PREVIEW_BYTES) {
+  if (document.delimiter !== ';' || bytes >= CSV_PAGED_PREVIEW_BYTES) {
     return result
   }
 
