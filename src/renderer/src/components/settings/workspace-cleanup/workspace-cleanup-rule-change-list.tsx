@@ -79,6 +79,18 @@ function ConfirmWorkspaceRow({
         <div title={row.repoName} className="truncate text-xs text-muted-foreground">
           {row.repoName}
         </div>
+        {row.evaluation.action === 'archive' && row.evaluation.localBranch ? (
+          <div className="break-all text-xs text-muted-foreground">
+            {t(
+              'components.settings.workspaceCleanup.activity.retainedCommit',
+              'Keep {{branch}} at {{commit}}',
+              {
+                branch: row.evaluation.localBranch.ref.slice('refs/heads/'.length),
+                commit: row.evaluation.localBranch.head.slice(0, 12)
+              }
+            )}
+          </div>
+        ) : null}
       </div>
       <div className="shrink-0">
         {row.evaluation.action !== 'keep' ? (

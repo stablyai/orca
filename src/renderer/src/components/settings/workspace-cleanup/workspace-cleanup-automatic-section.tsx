@@ -246,8 +246,8 @@ export function WorkspaceCleanupAutomaticSection({
               {query.trim() === '' ? (
                 <p data-settings-row="" className="py-3 text-xs text-muted-foreground">
                   {t(
-                    'components.settings.workspaceCleanup.rules.branchNote',
-                    'Merged branches are deleted with their workspace. Unmerged branches are kept.'
+                    'components.settings.workspaceCleanup.rules.retainedBranchNote',
+                    'Ordinary deletion removes merged branches and keeps unmerged ones. Archiving a checkout keeps its local branch.'
                   )}
                 </p>
               ) : null}

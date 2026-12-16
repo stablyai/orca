@@ -47,7 +47,11 @@ export type WorkspaceCleanupKeepCause =
 export type WorkspaceCleanupWaiting = { elapsedDays: number; afterDays: number }
 
 export type WorkspaceCleanupEvaluation =
-  | { action: 'delete' | 'archive'; reason: WorkspaceCleanupRuleReason }
+  | {
+      action: 'delete' | 'archive'
+      reason: WorkspaceCleanupRuleReason
+      localBranch?: NonNullable<WorkspaceCleanupCandidate['git']['localBranch']>
+    }
   | {
       action: 'keep'
       cause: WorkspaceCleanupKeepCause
@@ -153,15 +157,23 @@ function closestWaiting(matches: RuleMatch[]): WorkspaceCleanupWaiting | undefin
 function protectionCause(
   input: WorkspaceCleanupEvaluationInput,
   policy: ResolvedWorkspaceCleanupPolicy,
-  reason: WorkspaceCleanupRuleReason
+  reason: WorkspaceCleanupRuleReason,
+  archiveBranch: boolean
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
+    if (blocker === 'unpushed-commits' && archiveBranch) {
+      continue
+    }
     if (reason === 'bot-workspace') {
       // Bot qualification already decided branch-backed commit safety and allows ignored files.
       if (blocker === 'ignored-files' || blocker === 'unpushed-commits') {
         continue
       }
-    } else if (blocker === 'ignored-files' && policy.rules.keepWhen !== 'any-local-files') {
+    } else if (
+      blocker === 'ignored-files' &&
+      !archiveBranch &&
+      policy.rules.keepWhen !== 'any-local-files'
+    ) {
       continue
     }
     if (input.blockers.includes(blocker)) {
@@ -195,9 +207,13 @@ export function evaluateWorkspaceCleanup(
   }
   const elapsedMs = now - input.lastActivityAt
   const matches = matchRules(input, policy, elapsedMs)
-  const matched = matches.find(
-    (match): match is { reason: WorkspaceCleanupRuleReason } => 'reason' in match
-  )
+  const archiveBranch =
+    !matches.some((match) => 'reason' in match && match.reason === 'bot-workspace') &&
+    policy.rules.inactive.action === 'archive-local-branch' &&
+    matches.some((match) => 'reason' in match && match.reason === 'inactive')
+  const matched = archiveBranch
+    ? { reason: 'inactive' as const }
+    : matches.find((match): match is { reason: WorkspaceCleanupRuleReason } => 'reason' in match)
   if (!matched) {
     const waiting = closestWaiting(matches)
     if (waiting) {
@@ -216,9 +232,19 @@ export function evaluateWorkspaceCleanup(
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
     return { action: 'keep', cause: 'recently-active', reason }
   }
-  const protection = protectionCause(input, policy, reason)
+  const protection = protectionCause(input, policy, reason, archiveBranch)
   if (protection) {
     return { action: 'keep', cause: protection, reason }
+  }
+  if (archiveBranch) {
+    const { localBranch, atRiskLocalFiles } = input.git
+    if (!localBranch || !atRiskLocalFiles) {
+      return { action: 'keep', cause: 'git-unknown', reason }
+    }
+    if (!atRiskLocalFiles.complete || atRiskLocalFiles.count > 0) {
+      return { action: 'keep', cause: 'ignored-files', reason }
+    }
+    return { action: 'archive', reason, localBranch }
   }
   if (reason !== 'inactive' || policy.rules.inactive.action === 'delete') {
     return { action: 'delete', reason }

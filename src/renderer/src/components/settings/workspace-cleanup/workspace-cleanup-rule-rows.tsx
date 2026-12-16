@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
-  WORKSPACE_ARCHIVE_SUPPORTED,
   WORKSPACE_CLEANUP_POLICY_MAX_DAYS,
   WORKSPACE_CLEANUP_POLICY_MIN_DAYS,
   type WorkspaceCleanupInactiveAction,
@@ -276,42 +275,45 @@ function InactiveRuleOptions({
         disabled={disabled}
         onChange={(afterDays) => setInactive({ afterDays })}
       />
-      {WORKSPACE_ARCHIVE_SUPPORTED ? (
-        <SettingsRow
-          label={t('components.settings.workspaceCleanup.rules.then', 'Then')}
-          description={
-            rules.inactive.action === 'archive'
-              ? t(
-                  'components.settings.workspaceCleanup.rules.archiveDescription',
-                  'Archive frees disk space and keeps the workspace in the sidebar.'
+      <SettingsRow
+        label={t('components.settings.workspaceCleanup.rules.then', 'Then')}
+        description={
+          rules.inactive.action === 'archive-local-branch'
+            ? t(
+                'components.settings.workspaceCleanup.rules.keepLocalBranchDescription',
+                'Releases the checkout and keeps its branch and commits on this computer. Restore it from Cleanup Activity.'
+              )
+            : t(
+                'components.settings.workspaceCleanup.rules.deleteDescription',
+                'Delete removes the workspace and its folder.'
+              )
+        }
+        control={
+          <SettingsSegmentedControl<WorkspaceCleanupInactiveAction>
+            size="sm"
+            value={
+              rules.inactive.action === 'archive-local-branch' ? 'archive-local-branch' : 'delete'
+            }
+            onChange={(action) => setInactive({ action })}
+            ariaLabel={t('components.settings.workspaceCleanup.rules.then', 'Then')}
+            options={[
+              {
+                value: 'delete',
+                disabled,
+                label: t('components.settings.workspaceCleanup.rules.delete', 'Delete')
+              },
+              {
+                value: 'archive-local-branch',
+                disabled,
+                label: t(
+                  'components.settings.workspaceCleanup.rules.keepLocalBranch',
+                  'Keep local branch'
                 )
-              : t(
-                  'components.settings.workspaceCleanup.rules.deleteDescription',
-                  'Delete removes the workspace and its folder.'
-                )
-          }
-          control={
-            <SettingsSegmentedControl<WorkspaceCleanupInactiveAction>
-              size="sm"
-              value={rules.inactive.action}
-              onChange={(action) => setInactive({ action })}
-              ariaLabel={t('components.settings.workspaceCleanup.rules.then', 'Then')}
-              options={[
-                {
-                  value: 'archive',
-                  disabled,
-                  label: t('components.settings.workspaceCleanup.rules.archive', 'Archive')
-                },
-                {
-                  value: 'delete',
-                  disabled,
-                  label: t('components.settings.workspaceCleanup.rules.delete', 'Delete')
-                }
-              ]}
-            />
-          }
-        />
-      ) : null}
+              }
+            ]}
+          />
+        }
+      />
     </div>
   )
 }

@@ -21,6 +21,7 @@ import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folde
 
 export type ArchivedCheckout = {
   branch: string
+  head?: string
   archivedAt: number
   /** isArchived before the archive, so a refused archive puts it back. */
   wasArchived?: boolean

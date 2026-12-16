@@ -31,7 +31,9 @@ export function setWorkspaceCleanupRuleEnabled(
       inactive: {
         ...rules.inactive,
         enabled,
-        ...(enabled && !WORKSPACE_ARCHIVE_SUPPORTED ? { action: 'delete' as const } : {})
+        ...(enabled && !WORKSPACE_ARCHIVE_SUPPORTED && rules.inactive.action === 'archive'
+          ? { action: 'delete' as const }
+          : {})
       }
     }
   }

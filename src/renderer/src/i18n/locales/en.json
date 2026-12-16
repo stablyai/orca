@@ -26054,7 +26054,8 @@
           "chatsDeleted_one": "Deleted 1 chat from a deleted workspace",
           "chatsDeleted_other": "Deleted {{count}} chats from deleted workspaces",
           "chatsFailed_one": "1 chat couldn't be deleted",
-          "chatsFailed_other": "{{count}} chats couldn't be deleted"
+          "chatsFailed_other": "{{count}} chats couldn't be deleted",
+          "retainedCommit": "Keep {{branch}} at {{commit}}"
         },
         "runFailed": "Couldn't run cleanup.",
         "updateFailed": "Couldn't save the cleanup rules.",

@@ -1,3 +1,4 @@
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupActivityList } from './workspace-cleanup-activity-list'
@@ -6,9 +7,11 @@ import type { WorkspaceCleanupHostReport } from './use-workspace-cleanup-host-ac
 
 /** What each run removed and kept, or why there is nothing to show. */
 export function WorkspaceCleanupActivitySection({
-  hostReport
+  hostReport,
+  owner
 }: {
   hostReport: WorkspaceCleanupHostReport
+  owner: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
   const search = getWorkspaceCleanupSettingsSearchParts()
@@ -31,7 +34,7 @@ export function WorkspaceCleanupActivitySection({
         </p>
       ) : null}
       {report && report.runs.length > 0 ? (
-        <WorkspaceCleanupActivityList runs={report.runs} />
+        <WorkspaceCleanupActivityList runs={report.runs} owner={owner} />
       ) : null}
     </SettingsGroup>
   )

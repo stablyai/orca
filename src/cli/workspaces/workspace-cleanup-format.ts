@@ -61,9 +61,14 @@ function formatKeepWhy(
 }
 
 function formatWhy(evaluation: WorkspaceCleanupEvaluation): string {
-  return evaluation.action === 'keep'
-    ? formatKeepWhy(evaluation.cause, evaluation.reason, evaluation.waiting)
-    : formatWorkspaceCleanupRuleReason(evaluation.reason)
+  if (evaluation.action === 'keep') {
+    return formatKeepWhy(evaluation.cause, evaluation.reason, evaluation.waiting)
+  }
+  const reason = formatWorkspaceCleanupRuleReason(evaluation.reason)
+  const local = evaluation.localBranch
+  return local
+    ? `${reason}; keep ${local.ref.slice('refs/heads/'.length)} at ${local.head.slice(0, 12)}`
+    : reason
 }
 
 function formatRunRowWhy(row: WorkspaceCleanupRunRow): string {
@@ -79,7 +84,9 @@ function formatRunRowWhy(row: WorkspaceCleanupRunRow): string {
     parts.push('found on re-check')
   }
   if (row.branchKept) {
-    parts.push(`branch ${row.branchKept} kept`)
+    parts.push(
+      `branch ${row.branchKept} kept${row.branchHeadKept ? ` at ${row.branchHeadKept.slice(0, 12)}` : ''}`
+    )
   }
   return parts.join('; ')
 }

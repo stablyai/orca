@@ -134,6 +134,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
       upstreamAhead: gitEvidence.upstreamAhead,
       upstreamBehind: gitEvidence.upstreamBehind,
       checkedAt: gitEvidence.checkedAt,
+      ...(worktree.branch.startsWith('refs/heads/') && worktree.head
+        ? { localBranch: { ref: worktree.branch, head: worktree.head } }
+        : {}),
       ...(gitEvidence.dirtyFileCount !== undefined
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),

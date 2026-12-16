@@ -49,6 +49,9 @@ export const WORKTREE_ARCHIVE_METHODS = [
       return queueWorkspaceRestore(runtime, params.worktree, hostId, () =>
         runtime.restoreArchivedWorktree(params.worktree, {
           ...(hostId ? { hostId } : {}),
+          ...(params.expectedArchivedHead
+            ? { expectedArchivedHead: params.expectedArchivedHead }
+            : {}),
           ...(params.setupDecision ? { setupDecision: params.setupDecision } : {})
         })
       )

@@ -143,6 +143,10 @@ export const WorktreeArchive = lazyZodSchema(() =>
 export const WorktreeRestore = lazyZodSchema(() =>
   WorktreeSelector.extend({
     hostId: OptionalExecutionHostId,
+    expectedArchivedHead: z
+      .string()
+      .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+      .optional(),
     setupDecision: z.enum(['run', 'skip', 'inherit']).optional()
   })
 )
