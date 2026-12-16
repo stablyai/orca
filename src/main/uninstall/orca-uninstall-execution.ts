@@ -79,7 +79,7 @@ export async function runConfirmedTerminalStep(
     return { status: 'committed', preview: approved }
   }
   if (!plan.terminalDaemon || plan.terminalDaemon.state === 'removed') {
-    if (await host.isTerminalDaemonLive()) {
+    if (await host.isTerminalDaemonLive().catch(() => true)) {
       return { status: 'reconfirm', preview: await previewUninstall(host, plan) }
     }
     return { status: 'committed', preview: approved }

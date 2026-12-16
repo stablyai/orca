@@ -61,17 +61,15 @@ async function runningMacJobs(userDataPath: string) {
 }
 
 export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<boolean> {
-  if ((await liveDaemonProtocols(userDataPath)).length > 0) {
+  try {
+    return (
+      (await liveDaemonProtocols(userDataPath)).length > 0 ||
+      (process.platform === 'darwin' && (await runningMacJobs(userDataPath)).length > 0)
+    )
+  } catch {
+    // An inconclusive probe must return uninstall to the preview for manual review.
     return true
   }
-  // An unreadable service must return finish to the preview for manual review.
-  return (
-    process.platform === 'darwin' &&
-    runningMacJobs(userDataPath).then(
-      (jobs) => jobs.length > 0,
-      () => true
-    )
-  )
 }
 
 export class UnverifiedTerminalDaemonError extends Error {}
