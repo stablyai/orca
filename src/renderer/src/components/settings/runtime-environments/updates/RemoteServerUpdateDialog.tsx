@@ -156,6 +156,11 @@ function ServerUpdateRow({
   )
 }
 
+function lockHeightToContent(content: HTMLElement): void {
+  content.style.height = ''
+  content.style.height = `${content.offsetHeight}px`
+}
+
 export function RemoteServerUpdateDialog(): React.JSX.Element {
   const t = useTranslate()
   const open = useAppStoreKey('remoteServerUpdateDialogOpen')
@@ -252,23 +257,26 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   }, [needsCheck, openingId, runRefresh])
   const updatesBlocked = currentCheck === null || checking || running
 
-  // Sized to its rows when it opens, then held there so a row that grows scrolls in the list and
-  // the footer stays put. A first check that brings the rows in re-measures once.
-  const contentRef = useRef<HTMLDivElement>(null)
+  // Sized to its rows when it mounts (each opening), then held there so a row that grows scrolls
+  // in the list and the footer stays put. A first check that brings the rows in re-measures once.
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const lockContentHeight = useCallback((content: HTMLDivElement | null): void => {
+    contentRef.current = content
+    if (content) {
+      lockHeightToContent(content)
+    }
+  }, [])
   const hasEntries = entries.length > 0
   useLayoutEffect(() => {
-    const content = contentRef.current
-    if (!open || !content) {
-      return
+    if (contentRef.current) {
+      lockHeightToContent(contentRef.current)
     }
-    content.style.height = ''
-    content.style.height = `${content.offsetHeight}px`
-  }, [open, openingId, hasEntries])
+  }, [hasEntries])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        ref={contentRef}
+        ref={lockContentHeight}
         className="flex max-h-[min(36rem,calc(100dvh-2rem))] flex-col sm:max-w-2xl"
         onCloseAutoFocus={restoreUpdateDialogFocus}
       >
