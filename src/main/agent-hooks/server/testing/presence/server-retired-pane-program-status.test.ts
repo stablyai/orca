@@ -124,8 +124,6 @@ it('replaces only an ended agent’s row, and keeps that agent’s late exit pro
   vi.setSystemTime(START + 60_000)
   ingestProgramStatusOsc(server, report('state=working:app=claude-code'))
   expect(server.getStatusSnapshot()[0]?.stateStartedAt).toBe(START + 60_000)
-  // The ended agent's exit no longer answers for the pane.
-  expect(await server.checkAgentPresenceSince(PANE, 0)).toBeNull()
   await postHookEvent(server, buildBody({ hook_event_name: 'Stop', session_id: 'first' }))
   expect(shown()).toEqual([{ agent: 'claude', state: 'working', ...own }])
   expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)

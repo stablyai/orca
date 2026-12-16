@@ -65,28 +65,29 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
 
   /** Whether a running program's report replaces the pane's row rather than updating it, which
    *  would keep an ended agent's presence, session, cancelled turn and children. It replaces the
-   *  row of an agent that ended, forgetting that exit, and in a retired pane another agent's
-   *  resume-only row, whose exit proof it need not wait for. */
+   *  row of an agent that ended, and in a retired pane another agent's resume-only row, whose
+   *  exit proof it need not wait for. */
   protected takesOverEndedAgentRow(paneKey: string, retired: boolean, agent?: string): boolean {
     const row = this.state.lastStatusByPaneKey.get(paneKey)
     // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
-    const mayHaveEnded = row?.agentPresence?.ended || this.agentExitedAtByPaneKey.has(paneKey)
-    // An exit whose row is already gone would hide a successor reporting in the same millisecond.
-    if (mayHaveEnded && (!row || this.paneAgentIdentity(paneKey, null)?.ended)) {
+    const exit = this.agentExitedAtByPaneKey.get(paneKey)
+    const ended =
+      row !== undefined &&
+      (row.agentPresence?.ended || exit !== undefined) &&
+      this.paneAgentIdentity(paneKey, null)?.ended === true
+    // An exit recorded this millisecond would read the successor's row as ended too.
+    if (exit && exit.at >= Date.now()) {
       this.forgetAgentExit(paneKey)
-      return row !== undefined
     }
-    if (!row) {
-      return false
-    }
-    const kept = row.payload.agentType
+    const kept = row?.payload.agentType
     return (
-      retired &&
-      row.providerSessionOnly === true &&
-      agent !== undefined &&
-      agent !== kept &&
-      // OSC 7501 names OpenCode 2 `opencode`.
-      !(kept !== undefined && sameOpenCodeStatusAgent(agent, kept))
+      ended ||
+      (retired &&
+        row?.providerSessionOnly === true &&
+        agent !== undefined &&
+        agent !== kept &&
+        // OSC 7501 names OpenCode 2 `opencode`.
+        !(kept !== undefined && sameOpenCodeStatusAgent(agent, kept)))
     )
   }
 
