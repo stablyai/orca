@@ -3,6 +3,7 @@ import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { useAppStore } from '@/store/index'
+import { capturePersonalProjectOpening } from '@/lib/personal-project-opening'
 import { activateWebRuntimeSessionWorktree } from '@/runtime/web-session-tabs-sync/actions/web-runtime-worktree-activation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
@@ -63,6 +64,8 @@ export function activateAndRevealWorktreeWithOutcome(
     state.setActiveView('terminal')
     return { opened: { primaryTabId: null } }
   }
+  const personalOpening = capturePersonalProjectOpening(state, wt.repoId, worktreeId, opts)
+  let activationAcknowledgement: Promise<boolean> = Promise.resolve(true)
   const hasActivationWork = Boolean(
     opts?.startup || opts?.setup || opts?.defaultTabs || opts?.issueCommand
   )
@@ -100,7 +103,7 @@ export function activateAndRevealWorktreeWithOutcome(
       : runtimeEnvironmentIdOrLocalUnlessTwin(postActivationState, wt.id)
   if (opts?.notifyHostRuntime !== false && isWebRuntimeSessionActive(ownerRuntimeEnvironmentId)) {
     // Why: paired web clients own only local selection, so the desktop host publishes session surfaces without treating it as a nav command.
-    void activateWebRuntimeSessionWorktree({
+    activationAcknowledgement = activateWebRuntimeSessionWorktree({
       worktreeId,
       environmentId: ownerRuntimeEnvironmentId
     })
@@ -161,14 +164,10 @@ export function activateAndRevealWorktreeWithOutcome(
   }
 
   if (opts?.revealInSidebar !== false && !inHiddenProject) {
-    if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
-      state.revealWorktreeInSidebar(worktreeId, {
-        ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
-        ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {})
-      })
-    } else {
-      state.revealWorktreeInSidebar(worktreeId)
-    }
+    state.revealWorktreeInSidebar(worktreeId, {
+      ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
+      ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
+    })
   }
 
   const startupAccepted =
@@ -184,6 +183,7 @@ export function activateAndRevealWorktreeWithOutcome(
     })
   recordShownTabFocus(useAppStore.getState(), worktreeId, isPlainAlreadyActiveTerminal)
 
+  personalOpening?.(activated, activationAcknowledgement)
   return { opened: { primaryTabId, ...(startupAccepted ? { startupAccepted } : {}) } }
 }
 

@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Pin } from 'lucide-react-native'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { MobileRepoIcon } from '../../components/icons/MobileRepoIcon'
@@ -8,6 +8,9 @@ import type { Section } from '../../worktree/workspace-list/workspace-list-types
 import type { RepoLook } from '../catalog/host-repo-looks'
 import { HostPendingCreationRow } from './host-pending-creation-row'
 import { projectGroupHeaderIndent } from '../../worktree/project-sections/project-group-indent'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import type { HostScreenController } from '../use-host-screen-controller'
 
 // Takes the header's own fields, not the section, so a poll that rebuilds sections skips unchanged headers.
 export const HostSectionHeader = memo(function HostSectionHeader(props: {
@@ -23,8 +26,14 @@ export const HostSectionHeader = memo(function HostSectionHeader(props: {
   groupByRepo: boolean
   repoLook: RepoLook | null | undefined
   onToggle: (collapseKey: string) => void
+  pinRepo?: Section['repo']
+  pinLabel: string
+  projectPinned: boolean
+  onToggleProjectPin: HostScreenController['settings']['toggleProjectPin']
 }) {
   const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const { pinRepo } = props
   const pendingCreations = props.pendingCreations?.map((creation) => (
     <HostPendingCreationRow key={creation.key} creation={creation} />
   ))
@@ -55,6 +64,22 @@ export const HostSectionHeader = memo(function HostSectionHeader(props: {
           trailing={
             props.pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
           }
+          action={
+            pinRepo ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={props.pinLabel}
+                accessibilityState={{ selected: props.projectPinned }}
+                onPress={() => void props.onToggleProjectPin(pinRepo)}
+                style={({ pressed }) => [styles.pin, pressed && pressedStyle]}
+              >
+                <Pin
+                  size={14}
+                  color={props.projectPinned ? colors.textPrimary : colors.textMuted}
+                />
+              </Pressable>
+            ) : undefined
+          }
           expanded={!props.collapsed}
           onToggle={() => props.onToggle(props.collapseKey)}
         />
@@ -63,3 +88,12 @@ export const HostSectionHeader = memo(function HostSectionHeader(props: {
     </>
   )
 })
+
+const stylesSheet = themedStyleSheet(() => ({
+  pin: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center'
+  }
+}))

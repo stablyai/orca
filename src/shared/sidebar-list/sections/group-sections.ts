@@ -133,6 +133,8 @@ export function appendOrderedGroups(
         type: 'header',
         key,
         label: group.label,
+        projectPreferenceKey: group.projectPreferenceKey,
+        projectPinned: group.projectPreference?.pinned === true,
         count: group.items.length,
         icon: { kind: 'project' },
         repo,

@@ -56,6 +56,7 @@ export function buildHostFeedView(args: {
     groupBy: view.groupBy,
     sortBy: view.sortBy,
     projectOrderBy: args.projectOrderBy,
+    personalProjectOrder: view.personalProjectOrder,
     collapsedGroups: ignoreCollapsed ? EMPTY_COLLAPSED_GROUPS : new Set(view.collapsedGroups),
     filters: view.filters,
     workspaceHostScope: ALL_EXECUTION_HOSTS_SCOPE,

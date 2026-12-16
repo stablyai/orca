@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
@@ -6,17 +8,10 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
-import {
-  DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
-  normalizeAgentActivityDisplayMode
-} from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
+import * as displayMode from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../shared/workspace-view/sleeping-workspace-visibility'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
-import {
-  DEFAULT_WORKTREE_CARD_PROPERTIES,
-  getWorktreeCardModeUpdates,
-  normalizeWorktreeCardProperties
-} from '../../../../../shared/worktree/row-display/card-properties'
+import * as cardProperties from '../../../../../shared/worktree/row-display/card-properties'
 import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay
@@ -63,9 +58,14 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     sortBy: 'recent',
     setSortBy: (s) => set({ sortBy: s }),
 
-    // Why: bare set — persists only via the debounced window.api.ui.set writer in App.tsx, not on its own.
     projectOrderBy: 'manual',
-    setProjectOrderBy: (p) => set({ projectOrderBy: p }),
+    setProjectOrderBy: (p) => {
+      void import('@/runtime/personal-project-order-client')
+        .then(({ writeProjectOrderMode }) => writeProjectOrderMode(p))
+        .catch(() =>
+          toast.error(translate('sidebar.projectOrder.saveFailed', 'Could not save project order'))
+        )
+    },
 
     showActiveOnly: false,
     setShowActiveOnly: (v) => set({ showActiveOnly: v }),
@@ -200,10 +200,10 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
     },
 
-    worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
+    worktreeCardProperties: [...cardProperties.DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
     setWorktreeCardMode: (mode) => {
-      const updates = getWorktreeCardModeUpdates(mode)
+      const updates = cardProperties.getWorktreeCardModeUpdates(mode)
       set((s) => ({
         settings: s.settings ? { ...s.settings, ...updates.settings } : s.settings,
         worktreeCardProperties: updates.ui.worktreeCardProperties,
@@ -219,7 +219,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       ]).catch(console.error)
     },
     setWorktreeCardProperties: (properties) => {
-      const normalized = normalizeWorktreeCardProperties(properties)
+      const normalized = cardProperties.normalizeWorktreeCardProperties(properties)
       set({ worktreeCardProperties: normalized, _worktreeCardModeDefaulted: false })
       window.api.ui
         .set({ worktreeCardProperties: normalized, _worktreeCardModeDefaulted: false })
@@ -230,9 +230,9 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ showAgentModels: show })
       window.api.ui.set({ showAgentModels: show }).catch(console.error)
     },
-    agentActivityDisplayMode: DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
+    agentActivityDisplayMode: displayMode.DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
     setAgentActivityDisplayMode: (mode) => {
-      const normalized = normalizeAgentActivityDisplayMode(mode)
+      const normalized = displayMode.normalizeAgentActivityDisplayMode(mode)
       window.api.ui.set({ agentActivityDisplayMode: normalized }).catch(console.error)
       set({ agentActivityDisplayMode: normalized })
     },

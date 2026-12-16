@@ -1,6 +1,9 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { getRepoExecutionHostId } from '../../execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../project/project-types'
 import type { Repo } from '../../repository/repo-types'
+import type { PersonalProjectOrder, ProjectPreference } from '../../personal-project-order'
+import { projectPreferenceKeyForSetup } from '../../project-preference-identity'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import {
   isWindowsAbsolutePathLike,
@@ -26,6 +29,7 @@ export type ProjectSectionSetup = Pick<
   Partial<Pick<ProjectHostSetup, 'kind' | 'connectionId' | 'executionHostId'>>
 
 export type ProjectGroupingModel = {
+  personalProjectOrder?: PersonalProjectOrder
   projects: readonly Project[]
   projectHostSetups: readonly ProjectHostSetup[]
   /** The viewer's own grouping choices; each viewer passes its own. */
@@ -34,12 +38,16 @@ export type ProjectGroupingModel = {
 
 /** What grouping reads of a model; a paired phone receives only this much. */
 export type ProjectSectionModel = {
+  personalProjectOrder?: PersonalProjectOrder
   projects: readonly ProjectSectionProject[]
   projectHostSetups: readonly ProjectSectionSetup[]
   groupingSettings?: ProjectGroupingSettings
 }
 
 export type ProjectGroupingIndex = {
+  personalProjectOrder?: PersonalProjectOrder
+  projectHostSetups: readonly ProjectSectionSetup[]
+  hostLocalCollisionIds: ReadonlySet<string>
   projectById: Map<string, ProjectSectionProject>
   setupByRepoId: Map<string, ProjectSectionSetup>
   setups: readonly ProjectSectionSetup[]
@@ -48,6 +56,7 @@ export type ProjectGroupingIndex = {
   groupingSettings: ProjectGroupingSettings | undefined
   /** Surfaces holding 2+ clones; only read for checkouts with no resolved mode. */
   legacySplitSurfaceKeys: Set<string>
+  setupByRepoHostId: Map<string, ProjectSectionSetup>
 }
 
 /** The repo fields section grouping, labelling and ordering read. */
@@ -63,6 +72,8 @@ export type ProjectSectionRepo = {
 /** One project section: its rows, the repo that anchors its header, and every repo it holds. */
 export type ProjectSectionEntry<Item, R extends ProjectSectionRepo = Repo> = {
   label: string
+  projectPreferenceKey?: string
+  projectPreference?: ProjectPreference
   items: Item[]
   /** Owning-project activity, when display placement files rows under another project. */
   activityItems?: readonly Item[]
@@ -110,7 +121,7 @@ export function buildProjectGroupingIndex(
   }
   const projects = model.projects ?? []
   const projectHostSetups = model.projectHostSetups ?? []
-  if (projects.length === 0 || projectHostSetups.length === 0) {
+  if ((projects.length === 0 || projectHostSetups.length === 0) && !model.personalProjectOrder) {
     projectGroupingIndexCache.set(model, null)
     return null
   }
@@ -144,12 +155,30 @@ export function buildProjectGroupingIndex(
   for (let i = 0; i < projectHostSetups.length; i += 1) {
     setupByRepoId.set(projectHostSetups[i].repoId, projectHostSetups[i])
   }
+  const setupByRepoHostId = new Map<string, ProjectSectionSetup>()
+  const firstHostKeyByProject = new Map<string, string>()
+  const hostLocalCollisionIds = new Set<string>()
+  for (const setup of projectHostSetups) {
+    setupByRepoHostId.set(JSON.stringify([setup.hostId, setup.repoId]), setup)
+    if (setup.projectId.startsWith('repo:')) {
+      const key = projectPreferenceKeyForSetup(setup)
+      const previous = firstHostKeyByProject.get(setup.projectId)
+      if (previous !== undefined && previous !== key) {
+        hostLocalCollisionIds.add(setup.projectId)
+      }
+      firstHostKeyByProject.set(setup.projectId, key)
+    }
+  }
   const index: ProjectGroupingIndex = {
     projectById,
     setupByRepoId,
     setups: projectHostSetups,
     groupingSettings,
-    legacySplitSurfaceKeys
+    legacySplitSurfaceKeys,
+    setupByRepoHostId,
+    personalProjectOrder: model.personalProjectOrder,
+    projectHostSetups,
+    hostLocalCollisionIds
   }
   projectGroupingIndexCache.set(model, index)
   return index
@@ -221,18 +250,23 @@ const projectGroupingForRepoCache = new WeakMap<
 export function getProjectGroupingForRepo<R extends Pick<ProjectSectionRepo, 'displayName'>>(
   repoId: string,
   repoMap: ReadonlyMap<string, R>,
-  projectIndex: ProjectGroupingIndex | null
+  projectIndex: ProjectGroupingIndex | null,
+  ownerRepo?: R & ProjectSectionRepo
 ): ProjectHeaderRevealTarget<R> {
-  const repo = repoMap.get(repoId)
+  const repo = ownerRepo ?? repoMap.get(repoId)
+  const ownerHost = ownerRepo ? getRepoExecutionHostId(ownerRepo) : undefined
+  const cacheKey = ownerHost ? JSON.stringify([ownerHost, repoId]) : repoId
   const indexKey: object = projectIndex ?? NULL_PROJECT_GROUPING_INDEX_KEY
   let byIndex = projectGroupingForRepoCache.get(repoMap)
   let byRepoId = byIndex?.get(indexKey)
-  const cached = byRepoId?.get(repoId)
+  const cached = byRepoId?.get(cacheKey)
   if (cached && cached.repo === repo) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cached under this exact repoMap whose values are R, and cached.repo === repo.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the cached repo is the identical value of type R, or both repos are absent.
     return cached as ProjectHeaderRevealTarget<R>
   }
-  const setup = projectIndex?.setupByRepoId.get(repoId)
+  const setup = ownerHost
+    ? projectIndex?.setupByRepoHostId.get(cacheKey)
+    : projectIndex?.setupByRepoId.get(repoId)
   const project = setup ? projectIndex?.projectById.get(setup.projectId) : undefined
   let result: ProjectHeaderRevealTarget<R>
   if (!setup || !project) {
@@ -240,6 +274,13 @@ export function getProjectGroupingForRepo<R extends Pick<ProjectSectionRepo, 'di
       key: `repo:${repoId}`,
       label: repo?.displayName ?? 'Unknown',
       repo
+    }
+  } else if (projectIndex?.hostLocalCollisionIds.has(project.id)) {
+    result = {
+      key: `project:${projectPreferenceKeyForSetup(setup)}`,
+      label: repo?.displayName ?? setup.displayName,
+      repo,
+      projectId: project.id
     }
   } else if (projectIndex && isCheckoutScopedRepo(repoId, setup, projectIndex)) {
     result = {
@@ -264,7 +305,7 @@ export function getProjectGroupingForRepo<R extends Pick<ProjectSectionRepo, 'di
     byRepoId = new Map()
     byIndex.set(indexKey, byRepoId)
   }
-  byRepoId.set(repoId, result)
+  byRepoId.set(cacheKey, result)
   return result
 }
 

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { normalizedExecutionHostIdSchema as hostIdSchema } from '../../execution-host/execution-host-id-schema'
+import { PersonalProjectOrderSchema } from '../../personal-project-order'
 import type { ProjectHostSetupMethod } from '../../project/project-types'
 import type {
   ProjectGroup,
@@ -19,7 +20,12 @@ const SETUP_METHOD_ARMS = hostUnionArms<ProjectHostSetupMethod>({
   provisioned: true
 })
 const REPO_KIND_ARMS = hostUnionArms<RepoKind>({ git: true, folder: true })
-const PROJECT_ORDER_BY_ARMS = hostUnionArms<ProjectOrderBy>({ manual: true, recent: true })
+const PROJECT_ORDER_BY_ARMS = hostUnionArms<ProjectOrderBy>({
+  manual: true,
+  recent: true,
+  name: true,
+  frequent: true
+})
 
 const repoSchema = lazyZodSchema(() =>
   z.object({
@@ -82,6 +88,7 @@ export const ProjectGroupSchema = z.object({
 
 export const ProjectSectionCatalogSchema = lazyZodSchema(() =>
   z.object({
+    personalProjectOrder: salvagedOptional('personalProjectOrder', PersonalProjectOrderSchema),
     repos: salvagingArray(repoSchema),
     projects: salvagingArray(z.object({ id: z.string(), displayName: z.string() })),
     setups: salvagingArray(setupSchema),

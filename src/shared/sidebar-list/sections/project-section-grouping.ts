@@ -1,3 +1,5 @@
+import { resolveProjectPreferenceKey } from '../../project-preference-identity'
+import { getRepoExecutionHostId } from '../../execution-host/execution-host'
 // The desktop sidebar's Project sections; the paired phone calls these same functions.
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { orderProjectSections, type ActivityItem } from './project-section-order'
@@ -35,13 +37,19 @@ export {
 export function buildProjectOwnershipIndex<Item, R extends ProjectSectionRepo>(args: {
   items: readonly Item[]
   repoIdOf: (item: Item) => string
+  repoOfItem?: (item: Item) => R | undefined
   repoMap: ReadonlyMap<string, R>
   projectIndex: ProjectGroupingIndex | null
 }): Map<string, { items: Item[]; repoIds: Set<string> }> {
   const ownership = new Map<string, { items: Item[]; repoIds: Set<string> }>()
   for (const item of args.items) {
     const repoId = args.repoIdOf(item)
-    const key = getProjectGroupingForRepo(repoId, args.repoMap, args.projectIndex).key
+    const key = getProjectGroupingForRepo(
+      repoId,
+      args.repoMap,
+      args.projectIndex,
+      args.repoOfItem?.(item)
+    ).key
     let entry = ownership.get(key)
     if (!entry) {
       entry = { items: [], repoIds: new Set<string>() }
@@ -58,9 +66,10 @@ function addItemToProjectSection<Item, R extends ProjectSectionRepo>(
   item: Item,
   repoId: string,
   repoMap: ReadonlyMap<string, R>,
-  projectIndex: ProjectGroupingIndex | null
+  projectIndex: ProjectGroupingIndex | null,
+  ownerRepo?: R
 ): void {
-  const grouping = getProjectGroupingForRepo(repoId, repoMap, projectIndex)
+  const grouping = getProjectGroupingForRepo(repoId, repoMap, projectIndex, ownerRepo)
   let section = sections.get(grouping.key)
   if (!section) {
     section = { label: grouping.label, items: [], repo: grouping.repo, repoIds: new Set() }
@@ -103,6 +112,7 @@ export function buildProjectSections<
 >(args: {
   items: readonly Item[]
   repoIdOf: (item: Item) => string
+  repoOfItem?: (item: Item) => R | undefined
   displayRepoIdOf?: (item: Item) => string
   repoMap: ReadonlyMap<string, R>
   projectIndex: ProjectGroupingIndex | null
@@ -122,7 +132,14 @@ export function buildProjectSections<
     if (displayRepoId !== repoId) {
       anyRehomed = true
     }
-    addItemToProjectSection(sections, item, displayRepoId, repoMap, projectIndex)
+    addItemToProjectSection(
+      sections,
+      item,
+      displayRepoId,
+      repoMap,
+      projectIndex,
+      displayRepoId === repoId ? args.repoOfItem?.(item) : undefined
+    )
   }
   // Repos may precede scans; ignore stale placeholder IDs instead of rendering Unknown headers.
   for (const repoId of args.placeholderRepoIds) {
@@ -148,6 +165,21 @@ export function buildProjectSections<
   } else {
     for (const section of sections.values()) {
       section.activityItems = section.items
+    }
+  }
+  for (const section of sections.values()) {
+    if (projectIndex?.personalProjectOrder) {
+      const preferenceKey = section.repo
+        ? resolveProjectPreferenceKey(
+            section.repo.id,
+            projectIndex.projectHostSetups,
+            getRepoExecutionHostId(section.repo)
+          )
+        : null
+      section.projectPreferenceKey = preferenceKey ?? undefined
+      section.projectPreference = preferenceKey
+        ? (projectIndex.personalProjectOrder.projects[preferenceKey] ?? {})
+        : {}
     }
   }
   return orderProjectSections(sections, repoMap, args.repoOrder, args.projectOrderBy)

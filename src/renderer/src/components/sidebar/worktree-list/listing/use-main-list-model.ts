@@ -55,13 +55,7 @@ import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
-import {
-  indexFoldersByKey,
-  indexWorktreesByIdentity,
-  overlayWindowSectionRows,
-  windowFolderRecordOf,
-  windowRecordOf
-} from './window-record-overlay'
+import * as recordOverlay from './window-record-overlay'
 
 // The window renders its own collapse, so planning never re-runs on a toggle.
 const PLANNED_UNCOLLAPSED: ReadonlySet<string> = new Set()
@@ -115,6 +109,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       projectOrderBy: args.projectOrderBy,
+      personalProjectOrder: args.projectGrouping.personalProjectOrder,
       collapsedGroups: PLANNED_UNCOLLAPSED,
       filters: sidebarWorkspaceRowFilters(filterState),
       workspaceHostScope: filterState.workspaceHostScope,
@@ -130,6 +125,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       args.projectOrderBy,
+      args.projectGrouping.personalProjectOrder,
       filterState,
       args.workspaceStatuses,
       args.pinnedDisplayPolicy,
@@ -212,11 +208,11 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   )
 
   const worktreeByIdentity = useMemo(
-    () => indexWorktreesByIdentity(args.allWorktrees),
+    () => recordOverlay.indexWorktreesByIdentity(args.allWorktrees),
     [args.allWorktrees]
   )
   const folderByKey = useMemo(
-    () => indexFoldersByKey(args.folderWorkspaces, args.projectGroups),
+    () => recordOverlay.indexFoldersByKey(args.folderWorkspaces, args.projectGroups),
     [args.folderWorkspaces, args.projectGroups]
   )
   const visibleWorktrees = useReusedArrayIdentity(
@@ -225,7 +221,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
         planned.visibleWorktrees.length === 0 || worktreeByIdentity.size === 0
           ? [...planned.visibleWorktrees]
           : planned.visibleWorktrees.map((worktree) =>
-              windowRecordOf(worktreeByIdentity, worktree)
+              recordOverlay.windowRecordOf(worktreeByIdentity, worktree)
             ),
       [planned.visibleWorktrees, worktreeByIdentity]
     )
@@ -236,7 +232,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
         planned.visibleFolderWorkspaces.length === 0 || folderByKey.size === 0
           ? [...planned.visibleFolderWorkspaces]
           : planned.visibleFolderWorkspaces.map((folder) =>
-              windowFolderRecordOf(folderByKey, folder)
+              recordOverlay.windowFolderRecordOf(folderByKey, folder)
             ),
       [planned.visibleFolderWorkspaces, folderByKey]
     )
@@ -268,7 +264,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [planned, view, effectiveCollapsedGroups, hostDragActive]
   )
   const sectionRows = useMemo(
-    () => overlayWindowSectionRows(rendered.sectionRows, worktreeByIdentity, folderByKey),
+    () =>
+      recordOverlay.overlayWindowSectionRows(rendered.sectionRows, worktreeByIdentity, folderByKey),
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])

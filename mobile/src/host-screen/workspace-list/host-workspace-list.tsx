@@ -1,9 +1,13 @@
+import type { HostWorkspaceListProps } from './host-workspace-list-props'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { Platform, RefreshControl, SectionList, View } from 'react-native'
+import { SectionList, Platform, RefreshControl, View } from 'react-native'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { resolveProjectPreferenceKey } from '../../../../src/shared/project-preference-identity'
+import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
-import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
+
 import { WorktreeListRow } from '../../worktree/row-presentation/WorktreeListRow'
 import { worktreeListRowStylesSheet as rowStylesSheet } from '../../worktree/row-presentation/worktree-list-row-styles'
 import { spacing } from '../../theme/mobile-theme'
@@ -33,7 +37,7 @@ import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
 import { workspaceRenameDraftKey } from '../workspace-actions/workspace-rename-sheet'
-import type { HostScreenController } from '../use-host-screen-controller'
+
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -42,15 +46,11 @@ export function HostWorkspaceList({
   controller,
   botGroupEditor,
   bottomBarHeight
-}: {
-  controller: HostScreenController
-  botGroupEditor: MobileBotGroupEditor
-  /** The bottom bar floats over the list's end; rows pad by it so the last one stays reachable. */
-  bottomBarHeight: number
-}) {
+}: HostWorkspaceListProps) {
   const styles = useThemedStyles(stylesSheet)
   const rowStyles = useThemedStyles(rowStylesSheet)
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
   const {
     actions,
@@ -128,6 +128,17 @@ export function HostWorkspaceList({
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
       const collapseKey = section.collapseKey ?? section.key
+      const projectKey =
+        section.repo && controller.projectCatalog
+          ? resolveProjectPreferenceKey(
+              section.repo.id,
+              controller.projectCatalog.setups,
+              getRepoExecutionHostId(section.repo)
+            )
+          : null
+      const pinned = projectKey
+        ? state.view.personalProjectOrder?.projects[projectKey]?.pinned === true
+        : false
       return (
         bots.header(section, collapsedGroups, pendingCollapseKeys, toggleCollapsed) ?? (
           <HostSectionHeader
@@ -143,6 +154,14 @@ export function HostWorkspaceList({
             groupByRepo={groupBy === 'repo'}
             repoLook={groupBy === 'repo' && section.repo ? repoLookById.get(section.repo.id) : null}
             onToggle={isSearching ? ignoreSearchToggle : toggleCollapsed}
+            pinRepo={projectKey && settings.supportsPersonalProjectOrder ? section.repo : undefined}
+            pinLabel={
+              pinned
+                ? t('hostScreen.project.unpin', 'Unpin project')
+                : t('hostScreen.project.pin', 'Pin project')
+            }
+            projectPinned={pinned}
+            onToggleProjectPin={settings.toggleProjectPin}
           />
         )
       )
@@ -155,6 +174,11 @@ export function HostWorkspaceList({
       groupBy,
       repoLookById,
       toggleCollapsed,
+      controller.projectCatalog,
+      state.view.personalProjectOrder,
+      settings.supportsPersonalProjectOrder,
+      settings.toggleProjectPin,
+      t,
       bots
     ]
   )

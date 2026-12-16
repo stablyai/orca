@@ -145,6 +145,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const collapsedGroups = useAppStoreKey('collapsedGroups')
   const projectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
+  const personalProjectOrder = useAppStoreKey('personalProjectOrder')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const settings = useAppStoreKey('settings')
   const cardProps = useAppStoreKey('worktreeCardProperties')
@@ -159,9 +160,10 @@ const WorktreeList = React.memo(function WorktreeList({
     () => ({
       projects: projectHostSetupProjection.projects,
       projectHostSetups: projectHostSetupProjection.setups,
-      groupingSettings
+      groupingSettings,
+      personalProjectOrder
     }),
-    [projectHostSetupProjection, groupingSettings]
+    [projectHostSetupProjection, groupingSettings, personalProjectOrder]
   )
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()

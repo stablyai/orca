@@ -54,6 +54,8 @@ export const PAIRED_DESKTOP_METHODS = [
   'stats.summary',
   'ui.get',
   'ui.recordFeatureInteraction',
+  'ui.recordProjectOpen',
+  'ui.setProjectPinned',
   'ui.set',
   'ui.setWorkspaceNotificationMuted',
   // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.

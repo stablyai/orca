@@ -89,8 +89,10 @@ export function renderWorktreeSectionHeaderRow(
     row.projectGroup && 'createdFrom' in row.projectGroup
       ? getRepoExecutionHostId(row.projectGroup)
       : undefined
-  const repoHeaderIndex = headerRepo && headerDrag.repoHeaderIndexByRepoId.get(headerRepo.id)
-  const repoHeaderBucketKey = headerRepo && headerDrag.repoHeaderBucketByRepoId.get(headerRepo.id)
+  const repoHeaderIndex =
+    projectIdForHeader !== undefined ? headerDrag.repoHeaderIndexByRowKey.get(row.key) : undefined
+  const repoHeaderBucketKey =
+    projectIdForHeader !== undefined ? headerDrag.repoHeaderBucketByRowKey.get(row.key) : undefined
   const projectGroupHeaderIndex =
     projectGroupDragIdForHeader !== undefined
       ? headerDrag.projectGroupHeaderIndexByGroupId.get(projectGroupDragIdForHeader)
