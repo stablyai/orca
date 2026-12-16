@@ -33,10 +33,9 @@ export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitF
 
   for (const entry of entries) {
     const existing = statusByPath.get(entry.path)
-    const resolved = existing
-      ? (getDominantStatus([existing, entry.status]) ?? entry.status)
-      : entry.status
-    statusByPath.set(entry.path, resolved)
+    if (!existing || STATUS_PRIORITY[entry.status] > STATUS_PRIORITY[existing]) {
+      statusByPath.set(entry.path, entry.status)
+    }
   }
 
   return statusByPath
