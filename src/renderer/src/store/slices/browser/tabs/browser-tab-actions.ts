@@ -20,6 +20,12 @@ import {
 } from './paired-browser-tab-creator'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
+import {
+  abandonBrowserTabPublication,
+  holdBrowserTabPublication,
+  settleBrowserTabPublication
+} from './browser-tab-publication'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { browserTabOpenActivates, browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
@@ -50,14 +56,14 @@ export function createBrowserTabActions(
         browserPageId,
         options?.docLocation
       )
-      if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
+      const isLocalPage = !options?.browserRuntimeEnvironmentId && !options?.docLocation
+      if (isLocalPage) {
         queueKagiPrivateInitialNavigation(page.id, url)
       }
-      if (
-        !options?.browserRuntimeEnvironmentId &&
-        !options?.docLocation &&
-        !options?.validateLinkPlacement
-      ) {
+      // A page opened for a request gets its address only once its opener kept it (browser-tab-publication).
+      const held =
+        isLocalPage && Boolean(options?.validateLinkPlacement || options?.isCurrentRequest)
+      if (isLocalPage && !held) {
         admitBrowserPageMount(page.id)
       }
       // Why: with no explicit profile, Settings decides, so the profile scope applies to every way a tab opens.
@@ -82,17 +88,24 @@ export function createBrowserTabActions(
         sessionPartition
       )
 
-      const admitLinkPageMount = (): void => {
-        if (
-          options?.validateLinkPlacement &&
-          !options.browserRuntimeEnvironmentId &&
-          !options.docLocation
-        ) {
-          admitBrowserPageMount(page.id)
-        }
-      }
-
+      // The tab's selection asks the same question as its page's address.
+      const openOptions = held
+        ? {
+            ...options,
+            isCurrentRequest: holdBrowserTabPublication(
+              get,
+              worktreeId,
+              workspaceId,
+              page,
+              options?.isCurrentRequest
+            )
+          }
+        : options
       const drawHere = (): void => {
+        // A late answer (asToday) for a request a newer one replaced draws nothing.
+        if (held && openOptions?.isCurrentRequest?.() === false) {
+          return
+        }
         set((s) => {
           options?.validateLinkPlacement?.(s)
           return {
@@ -104,7 +117,7 @@ export function createBrowserTabActions(
               ...s.browserPagesByWorkspace,
               [workspaceId]: [page]
             },
-            ...browserTabOpenView(s, worktreeId, browserTab, page, options)
+            ...browserTabOpenView(s, worktreeId, browserTab, page, openOptions)
           }
         })
 
@@ -113,7 +126,7 @@ export function createBrowserTabActions(
           (t) => t.contentType === 'browser' && t.entityId === workspaceId
         )
         if (!alreadyHasUnifiedTab) {
-          const shouldActivate = browserTabOpenActivates(options)
+          const shouldActivate = browserTabOpenActivates(openOptions)
           let created
           try {
             created = state.createUnifiedTab(worktreeId, 'browser', {
@@ -142,34 +155,40 @@ export function createBrowserTabActions(
             get().focusGroup(worktreeId, created.groupId)
           }
         }
-        admitLinkPageMount()
       }
-      // Main opens the tab under these ids and its frame draws it.
-      if (
-        openBrowserTabThroughLayoutOwner(get, {
+      try {
+        // Main opens the tab under these ids and its frame draws it.
+        const sent = openBrowserTabThroughLayoutOwner(get, {
           worktreeId,
           browserTab,
           page,
-          options,
-          showView: () => {
-            set((s) => browserTabOpenView(s, worktreeId, browserTab, page, options))
-            admitLinkPageMount()
-          },
+          options: openOptions,
+          showView: () =>
+            set((s) => browserTabOpenView(s, worktreeId, browserTab, page, openOptions)),
           drawHere
         })
-      ) {
-        return browserTab
+        if (!sent) {
+          drawHere()
+          // Why: activating by creation must reach main like a tab switch does, or main's active tab lags the UI.
+          // Main ignores a page id it never registered, so a paired-runtime page needs no owner lookup.
+          if (
+            browserTabOpenActivates(openOptions) &&
+            !page.browserRuntimeEnvironmentId &&
+            typeof window !== 'undefined' &&
+            window.api?.browser
+          ) {
+            window.api.browser.notifyActiveTabChanged({ browserPageId: page.id }).catch(() => {})
+          }
+        }
+      } catch (error) {
+        abandonBrowserTabPublication(page.id)
+        throw error
       }
-      drawHere()
-      // Why: activating by creation must reach main like a tab switch does, or main's active tab lags the UI.
-      // Main ignores a page id it never registered, so a paired-runtime page needs no owner lookup.
-      if (
-        browserTabOpenActivates(options) &&
-        !page.browserRuntimeEnvironmentId &&
-        typeof window !== 'undefined' &&
-        window.api?.browser
-      ) {
-        window.api.browser.notifyActiveTabChanged({ browserPageId: page.id }).catch(() => {})
+      // A link's opener settles its own tab; a direct open keeps it once main drew it.
+      if (held && !options?.validateLinkPlacement) {
+        afterPendingEntityTabs(worktreeId, workspaceId, () =>
+          settleBrowserTabPublication(page.id, true)
+        )
       }
       return browserTab
     },

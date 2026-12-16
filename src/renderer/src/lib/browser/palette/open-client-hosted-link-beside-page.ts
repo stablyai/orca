@@ -1,7 +1,7 @@
 import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import { createWebRuntimeSessionBrowserTabOnHost } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
-import { isCleanBrowserCreationCancel } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
+import { isQuietBrowserCreationEnd } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
 import { StagedWebRuntimeBrowserTabCancelledError } from '@/runtime/browser/creation/web-runtime-browser-tab-staging'
 import { useAppStore } from '@/store/index'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
@@ -49,7 +49,7 @@ export async function createClientHostedTabBesideBrowserPage(args: {
   const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(store, args.sourcePageId, worktreeId)
   let materializedPageId: string | null = null
   let failure: WebRuntimeBrowserCreationFailureInfo | null = null
-  const created = await createWebRuntimeSessionBrowserTabOnHost(
+  const created: unknown = await createWebRuntimeSessionBrowserTabOnHost(
     {
       worktreeId,
       url: args.url,
@@ -69,14 +69,18 @@ export async function createClientHostedTabBesideBrowserPage(args: {
       onFailure: (info) => (failure = info)
     },
     environmentId
-  )
-  if (!created || !materializedPageId) {
-    // A tab closed while it opened ends as the same cancel a close before create throws.
-    throw isCleanBrowserCreationCancel(created, failure)
-      ? new StagedWebRuntimeBrowserTabCancelledError()
-      : new Error('Could not open the browser tab on this device.')
+  ).catch((error: unknown) => error)
+  if (created === true && materializedPageId) {
+    return { browserPageId: materializedPageId, worktreeId }
   }
-  return { browserPageId: materializedPageId, worktreeId }
+  // A tab closed while it opened, or one a newer request replaced, ends as the same cancel a close
+  // before create throws.
+  if (isQuietBrowserCreationEnd(created, failure, args.isCurrentRequest)) {
+    throw new StagedWebRuntimeBrowserTabCancelledError()
+  }
+  throw created instanceof Error
+    ? created
+    : new Error('Could not open the browser tab on this device.')
 }
 
 export function openClientHostedUrlBesideBrowserPage(args: {
@@ -100,8 +104,7 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   // Why not createBrowserTab: that lands in the streamed pane, which a headless runtime cannot show.
   // Omit placementPreference so preparation uses the same auto choice as the new-tab button.
   void createClientHostedTabBesideBrowserPage(args).catch((error: unknown) => {
-    // A tab a newer Jira open stopped, or one closed while it opened, is not a failure.
-    if (args.isCurrentRequest?.() !== false && !isCleanBrowserCreationCancel(error, null)) {
+    if (!(error instanceof StagedWebRuntimeBrowserTabCancelledError)) {
       showClientCreationActionError(error)
     }
   })

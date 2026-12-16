@@ -67,17 +67,20 @@ export function prepareWebRuntimeBrowserCreationFailure(
   return { cleanupPageId, createOutcomeUnknown, ownsClientGroupCleanup, recoveryError: null }
 }
 
-/** Whether a create ended as a clean cancel, which is no failure to report: the cancel error thrown
- *  before create, or `false` with `closed_before_open` once the created page was closed. A cancel
- *  whose cleanup failed throws a different error and stays a failure. `outcome` is the thrown error,
- *  or `false` for a false result. */
-export function isCleanBrowserCreationCancel(
+/** Whether a create that did not open ended with nothing to report: the cancel error thrown before
+ *  create, `false` with `closed_before_open` once the created page was closed, or any end of a
+ *  request a newer one replaced. A failed cleanup always reports. `outcome` is the thrown error, or
+ *  `false` for a false result. */
+export function isQuietBrowserCreationEnd(
   outcome: unknown,
-  info: WebRuntimeBrowserCreationFailureInfo | null
+  info: WebRuntimeBrowserCreationFailureInfo | null,
+  isCurrentRequest?: () => boolean
 ): boolean {
   return (
-    outcome instanceof StagedWebRuntimeBrowserTabCancelledError ||
-    (outcome === false && info?.code === 'closed_before_open')
+    !info?.recoveryFailed &&
+    (outcome instanceof StagedWebRuntimeBrowserTabCancelledError ||
+      (outcome === false && info?.code === 'closed_before_open') ||
+      isCurrentRequest?.() === false)
   )
 }
 
@@ -104,7 +107,8 @@ export function finishWebRuntimeBrowserCreationFailure(
   // Why: without stage and code a failed link open left only a generic toast (P0 "Unable to open URL").
   const info: WebRuntimeBrowserCreationFailureInfo = {
     stage: context.createdPageId ? 'materialize' : context.createAttempted ? 'create' : 'prepare',
-    code: cancelled ? 'closed_before_open' : browserCreateFailureCode(error)
+    code: cancelled ? 'closed_before_open' : browserCreateFailureCode(error),
+    ...(failure.recoveryError ? { recoveryFailed: true as const } : {})
   }
   args.onFailure?.(info)
   if (cancelled) {

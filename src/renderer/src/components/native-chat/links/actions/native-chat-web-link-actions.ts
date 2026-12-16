@@ -57,11 +57,15 @@ export function openNativeChatWebLink(
 export function handleNativeChatWebLink(
   event: ChatLinkMouseEvent,
   url: string,
-  deps: NativeChatWebLinkDeps
+  deps: NativeChatWebLinkDeps,
+  opensBrowser = false
 ): boolean {
-  // Only a destination the person picked (Shift, or a link action) skips opening Jira issues in Tasks.
+  // Only a destination the person picked (Shift, a link action, or a control that opens a browser)
+  // skips opening Jira issues in Tasks.
   const open = (destination: HttpLinkDestination | undefined, explicitBrowser = true): void =>
-    openNativeChatWebLink(url, deps, destination, { explicitBrowser })
+    openNativeChatWebLink(url, deps, destination, {
+      explicitBrowser: opensBrowser || explicitBrowser
+    })
 
   if (isTerminalLinkDirectActivation(event)) {
     event.preventDefault()

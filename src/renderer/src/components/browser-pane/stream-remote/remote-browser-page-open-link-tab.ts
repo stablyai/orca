@@ -36,10 +36,7 @@ export function openRemoteBrowserLinkInNewTab({
     placementPreference: 'server',
     isCurrentRequest
   }).catch((error) => {
-    // A tab a newer Jira open stopped is not a failure.
-    if (isCurrentRequest?.() === false) {
-      return
-    }
+    // A request a newer one replaced ends without throwing unless its cleanup failed.
     setPaneNotice({
       kind: 'direct',
       text: error instanceof Error ? error.message : String(error)

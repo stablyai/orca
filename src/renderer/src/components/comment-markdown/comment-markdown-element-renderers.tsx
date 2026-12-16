@@ -62,7 +62,9 @@ const DOCUMENT_HEADING_COMPONENTS: Pick<Components, 'h1' | 'h2' | 'h3' | 'h4' | 
 
 export type CommentMarkdownLinkClickHandler = (
   event: React.MouseEvent<HTMLElement>,
-  href: string | undefined
+  href: string | undefined,
+  /** The control itself picks a browser (an image's Open in browser), whatever the click setting. */
+  opensBrowser?: boolean
 ) => void
 
 /** Rendered as a component, so it may hold state. */

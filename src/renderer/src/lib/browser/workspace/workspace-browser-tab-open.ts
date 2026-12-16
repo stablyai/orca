@@ -12,7 +12,6 @@ import {
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
-import { isCleanBrowserCreationCancel } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import { useAppStore } from '@/store/index'
 import { resolveNewBrowserTabProfile } from '@/store/slices/browser/profiles/browser-new-tab-profile'
@@ -29,6 +28,7 @@ import {
   clientCreateFailure,
   hostUnavailableFailure,
   intentPresentation,
+  isQuietOpenFailure,
   NOT_WEB_LINK,
   openFailure,
   remoteOpenFailure,
@@ -255,6 +255,7 @@ export async function openWorkspaceBrowserTab(
   }
   const targetGroupId = placement.groupId
   let failure: WebRuntimeBrowserCreationFailureInfo | null = null
+  const isCurrentRequest = request.linkContext?.isCurrentRequest ?? request.isCurrentRequest
   const outcome: unknown = await createWebRuntimeSessionBrowserTab({
     worktreeId: request.workspaceId,
     environmentId,
@@ -265,7 +266,7 @@ export async function openWorkspaceBrowserTab(
       environmentId
     ),
     ...(destination ? { profileId: destination.sessionProfileId } : {}),
-    isCurrentRequest: request.linkContext?.isCurrentRequest ?? request.isCurrentRequest,
+    isCurrentRequest,
     initialNavigationSignal: request.linkContext?.initialNavigationSignal,
     ...(destination
       ? {
@@ -285,11 +286,12 @@ export async function openWorkspaceBrowserTab(
     failureLogMode: 'operation-only',
     onFailure: (info) => (failure = info)
   }).catch((error: unknown) => error)
-  // Closing the staged tab while it opened ends the open quietly, as a newer request does.
-  if (isCleanBrowserCreationCancel(outcome, failure)) {
+  if (outcome !== true) {
+    // Closing the staged tab while it opened ends the open quietly, as a newer request does.
+    if (!isQuietOpenFailure(outcome, isCurrentRequest, failure)) {
+      throw remoteOpenFailure(presentation.error, failure, outcome === false ? null : outcome)
+    }
     request.onLinkOutcome?.({ status: 'superseded' })
-  } else if (outcome !== true) {
-    throw remoteOpenFailure(presentation.error, failure, outcome === false ? null : outcome)
   }
   return null
 }
@@ -307,7 +309,8 @@ export async function openWorkspaceBrowserTabForLink(
       }
     })
   } catch (error) {
-    if (request.linkContext.isCurrentRequest?.() === false) {
+    // The open is awaited, so a newer choice can land before even an immediate failure arrives.
+    if (isQuietOpenFailure(error, request.linkContext.isCurrentRequest)) {
       return { status: 'superseded' }
     }
     // A failure that knows its reason keeps it, so the toast can name it.

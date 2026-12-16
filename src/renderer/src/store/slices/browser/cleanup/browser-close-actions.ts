@@ -26,6 +26,7 @@ import {
   forgetBrowserAgentPage,
   forgetBrowserAgentWorktree
 } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { abandonBrowserTabPublication } from '../tabs/browser-tab-publication'
 import {
   closeBrowserTabThroughLayoutOwner,
   withDrawnBrowserPages,
@@ -275,9 +276,11 @@ export function createBrowserCloseActions(
         if (!isCleanup) {
           get().recordFeatureInteraction?.('terminal-tabs')
         }
-        return
+      } else {
+        closeHere()
       }
-      closeHere()
+      // After the close is asked for, so a page that never got its address keeps it waiting.
+      abandonBrowserTabPublication(tabId)
     },
 
     shutdownWorktreeBrowsers: (worktreeId, options) => {

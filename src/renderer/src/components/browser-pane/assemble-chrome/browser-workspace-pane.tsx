@@ -192,14 +192,17 @@ export default function BrowserPane({
                 <DeferredBrowserContent
                   key={page.id}
                   retainMounted={isWorktreeActive}
-                  mountEligible={isBrowserPagePanePaintable({
-                    isActive:
-                      (isActive && page.id === activeBrowserPageId) ||
-                      mountAdmissions[index] === '1',
-                    isAutomationVisible: automationVisiblePageIds.has(page.id),
-                    isMobileDriven: mobileDrivenPageIds.has(page.id),
-                    hasRemoteViewer: remotelyViewedPageIds.has(page.id)
-                  })}
+                  mountEligible={
+                    mountAdmissions[index] !== 'h' &&
+                    isBrowserPagePanePaintable({
+                      isActive:
+                        (isActive && page.id === activeBrowserPageId) ||
+                        mountAdmissions[index] === '1',
+                      isAutomationVisible: automationVisiblePageIds.has(page.id),
+                      isMobileDriven: mobileDrivenPageIds.has(page.id),
+                      hasRemoteViewer: remotelyViewedPageIds.has(page.id)
+                    })
+                  }
                 >
                   {page.docLocation ? (
                     <WorkspaceDocPagePane

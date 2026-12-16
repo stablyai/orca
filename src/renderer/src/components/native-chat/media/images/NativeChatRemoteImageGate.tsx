@@ -65,7 +65,7 @@ export function NativeChatRemoteImageGate({
       event.stopPropagation()
     }
     if (onLinkClick) {
-      onLinkClick(event, remote.url)
+      onLinkClick(event, remote.url, true)
     }
     openUnhandledJiraIssueAnchor(event, event.currentTarget, true)
   }

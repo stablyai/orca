@@ -7,6 +7,7 @@ import type { JiraIssueLinkOpen } from './http-link-jira-routing'
 import type { HttpLinkDestination, HttpLinkSourceOwner } from './http-link-routing'
 import { getShortcutPlatform } from '../../keyboard/shortcut-platform'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import type { AppState } from '@/store/types'
 
 // The store registers itself so link buttons need not import it.
@@ -152,30 +153,47 @@ type WebAnchorActivation = Pick<
 
 /** Opens a Jira link click that the link's handlers left to the browser here, so it keeps its
  *  place and its button or modifier before main's round trip, which other windows skip. A paired web
- *  client keeps its own new-tab open and only takes the Jira place. */
-export function openUnhandledJiraIssueAnchor(
+ *  client keeps its own new-tab open and only takes the Jira place. True when it opened the link. */
+export function openUnhandledJiraIssueLink(
   event: WebAnchorActivation,
-  anchor: HTMLAnchorElement,
+  href: string,
   opensBrowser = false
-): void {
+): boolean {
   const mac = getShortcutPlatform() === 'darwin'
   if (
     event.defaultPrevented ||
     (event.button !== 0 && event.button !== 1) ||
     event.altKey ||
     // macOS Ctrl+click opens the context menu.
-    (mac && event.button === 0 && event.ctrlKey && !event.metaKey) ||
-    anchor.hasAttribute('download')
+    (mac && event.button === 0 && event.ctrlKey && !event.metaKey)
   ) {
-    return
+    return false
   }
   if (isPairedWebClientWindow()) {
-    beginJiraIssueLinkOpen(anchor.href, false)
-    return
+    beginJiraIssueLinkOpen(href, false)
+    return false
   }
+  // Only the main window opens Tasks, so another window's click goes to a browser and leaves the
+  // other links pending there alone.
   const pickedBrowser =
-    opensBrowser || event.button === 1 || event.shiftKey || (mac ? event.metaKey : event.ctrlKey)
-  if (openWindowJiraIssueLink(anchor.href, pickedBrowser)) {
-    event.preventDefault()
+    opensBrowser ||
+    !isMainWindow() ||
+    event.button === 1 ||
+    event.shiftKey ||
+    (mac ? event.metaKey : event.ctrlKey)
+  if (!openWindowJiraIssueLink(href, pickedBrowser)) {
+    return false
+  }
+  event.preventDefault()
+  return true
+}
+
+export function openUnhandledJiraIssueAnchor(
+  event: WebAnchorActivation,
+  anchor: HTMLAnchorElement,
+  opensBrowser = false
+): void {
+  if (!anchor.hasAttribute('download')) {
+    openUnhandledJiraIssueLink(event, anchor.href, opensBrowser)
   }
 }

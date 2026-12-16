@@ -12,11 +12,7 @@ export function openLinkedUrlInWorkspaceBrowser(worktreeId: string, url: string)
     isCurrentRequest
   }).then(
     () => undefined,
-    (error: unknown) => {
-      // A tab a newer Jira open stopped is not a failure.
-      if (isCurrentRequest?.() !== false) {
-        showBrowserOpenFailure(error)
-      }
-    }
+    // A request a newer one replaced ends without throwing unless its cleanup failed.
+    (error: unknown) => showBrowserOpenFailure(error)
   )
 }

@@ -59,9 +59,10 @@ export type ContentTabClose = {
   nextActiveTabId: string | null
   /** Today's close, for a twin main may route to a paired server. */
   closeHere: () => void
-  /** Why a browser tab closes: a cleanup close stays off main's reopen list, and one of a tab hidden
-   *  when it was sent leaves the selection made meanwhile alone. */
+  /** Why a browser tab closes: a cleanup close stays off main's reopen list. */
   recordClose?: 'user' | 'cleanup'
+  /** Leaves the selection made meanwhile alone: a browser tab that never showed its page sets it. */
+  keepSelection?: true
   /** A browser tab's shown page, for main's reopen list. */
   closedPageUrl?: string
   /** The window's own cleanup once main's frame dropped the tab, before the selection moves. */
@@ -94,18 +95,13 @@ export function closeContentTabThroughLayoutOwner(
     })
     return true
   }
-  // A cleanup close of a hidden tab must not bring back, at the answer, the tab shown now.
-  const keepSelection =
-    close.recordClose === 'cleanup' &&
-    get().groupsByWorktree[tab.worktreeId]?.find((g) => g.id === tab.groupId)?.activeTabId !==
-      tab.id
   const settle = beginPendingTab(tab.id, tab.worktreeId, tab.entityId, { kind: 'close' })
   const dropped = (): void => {
     // Waiters first: a closeFile's content cleanup must not undo the selection.
     settle(tab.id)
     close.closed?.()
     if (!close.landIfEmptied?.()) {
-      selectAfterClose(get, tab, close.nextActiveTabId, keepSelection)
+      selectAfterClose(get, tab, close.nextActiveTabId, close.keepSelection === true)
     }
   }
   const closeAsToday = (): void => {

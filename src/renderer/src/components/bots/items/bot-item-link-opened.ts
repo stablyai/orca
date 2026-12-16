@@ -214,8 +214,8 @@ export function useBotItemLinkHost(
     if (!baseOnLinkClick || !hasLinkOpened) {
       return baseOnLinkClick
     }
-    return (event, href) => {
-      baseOnLinkClick(event, href)
+    return (event, href, opensBrowser) => {
+      baseOnLinkClick(event, href, opensBrowser)
       const mode = botItemDirectLinkOpen(event, href, fileLinkContext)
       if (mode === 'immediate') {
         notifyLinkOpened()

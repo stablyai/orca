@@ -46,7 +46,12 @@ export function openContentTabThroughLayoutOwner(
     },
     asToday: () => {
       release()
-      settle(open.drawHere())
+      let drawnId: string | null = null
+      try {
+        drawnId = open.drawHere()
+      } finally {
+        settle(drawnId)
+      }
     },
     refused: () => {
       release()
