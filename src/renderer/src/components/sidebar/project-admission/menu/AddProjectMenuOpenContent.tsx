@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, Globe, Plus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import type {
@@ -82,6 +83,11 @@ export function AddProjectMenuOpenContent({
     setStep: NOOP_SET_STEP,
     defaultHostId
   })
+
+  // Why: sync ~/.ssh/config when the menu opens so the host submenu stays fresh.
+  useEffect(() => {
+    void syncSshConfigTargetsPassively()
+  }, [])
 
   const handleSelectAction = useCallback(
     (action: AddProjectMenuAction) => {

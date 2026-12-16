@@ -18,8 +18,6 @@ import {
   setMacMenuBarIconVisible,
   type SystemTrayOptions
 } from '../../tray/system-tray'
-import { loadCachedRolloutConfig } from '../../updater/rollout/rollout-flags'
-import { ensureAutoUpdaterConfigured } from '../../updater/lifecycle/main-window-updater'
 import {
   focusExistingMainWindow,
   safelyRevealWindow
@@ -30,17 +28,12 @@ import { appWindows, mainWindow } from '../../window/app-window-registry'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
-import {
-  confirmQuitAndStopAllSessions,
-  explainStopAllSessionsUnavailable
-} from '../quit/quit-and-stop-all-sessions-prompt'
-import { isHoldingForNewerProtocolDaemon } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
-import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import type { DesktopActivationRequest } from '../serve-launch/serve-desktop-activation'
 import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 import { setAppWindowOpenSettingsHandler } from '../../window/app-window-chrome-ipc'
 import { setSelectWorkspaceMainWindowOpener } from '../../window/ownership/workspace-selection'
+import { loadCachedRolloutConfig } from '../../updater/rollout/rollout-flags'
 
 // Inject the opener to avoid an actions/lifecycle import cycle.
 let openWindow: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
@@ -204,26 +197,30 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
   }
   // Why before asking: without a daemon provider (starting or failed) or with a newer version's daemon held,
   // Kill all can't list every session, so it would close every tab and then refuse.
-  const ask: typeof confirmQuitAndStopAllSessions =
-    getDaemonProvider() && !isHoldingForNewerProtocolDaemon()
-      ? confirmQuitAndStopAllSessions
-      : explainStopAllSessionsUnavailable
-  void ask(showMessageBoxOnMainWindow)
-    .then(async (confirmed) => {
-      if (!confirmed) {
-        return
-      }
-      const ready = await ensureMainWindowForUserAction()
-      if (!ready) {
-        console.warn('[quit] Quit Completely confirmed, but no main window could take the request')
-        return
-      }
-      state.pendingQuitAndStopAllSessions.mark(
-        ready.window.webContents.id,
-        QUIT_AND_STOP_ALL_SESSIONS_REQUEST_TTL_MS
-      )
-      ready.window.webContents.send('ui:quitAndStopAllSessions')
-    })
+  void (async () => {
+    const [daemon, hold, prompt] = await Promise.all([
+      import('../../daemon/providers/lifecycle/daemon-provider-state'),
+      import('../../daemon/providers/routing/daemon-newer-protocol-hold'),
+      import('../quit/quit-and-stop-all-sessions-prompt')
+    ])
+    const ask =
+      daemon.getDaemonProvider() && !hold.isHoldingForNewerProtocolDaemon()
+        ? prompt.confirmQuitAndStopAllSessions
+        : prompt.explainStopAllSessionsUnavailable
+    if (!(await ask(showMessageBoxOnMainWindow))) {
+      return
+    }
+    const ready = await ensureMainWindowForUserAction()
+    if (!ready) {
+      console.warn('[quit] Quit Completely confirmed, but no main window could take the request')
+      return
+    }
+    state.pendingQuitAndStopAllSessions.mark(
+      ready.window.webContents.id,
+      QUIT_AND_STOP_ALL_SESSIONS_REQUEST_TTL_MS
+    )
+    ready.window.webContents.send('ui:quitAndStopAllSessions')
+  })()
     .catch((error) => console.error('[quit] Quit Completely failed:', error))
     .finally(() => {
       quitAndStopAllSessionsConfirming = false
@@ -260,7 +257,8 @@ export async function quitAfterRendererStoppedAllSessions(
 }
 
 export function runUserInitiatedUpdateCheck(options?: UpdateCheckOptions): void {
-  void ensureAutoUpdaterConfigured()
+  void import('../../updater/lifecycle/main-window-updater')
+    .then(({ ensureAutoUpdaterConfigured }) => ensureAutoUpdaterConfigured())
     .then(() => loadUpdaterService())
     .then((updaterService) => updaterService.checkForUpdatesFromMenu(options))
     .catch((error: unknown) => {

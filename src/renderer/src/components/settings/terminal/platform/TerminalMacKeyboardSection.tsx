@@ -41,7 +41,7 @@ export function TerminalMacKeyboardSection({
         title={t('auto.components.settings.TerminalPane.0a10420e1a', 'Option as Alt')}
         description={t(
           'auto.components.settings.TerminalPane.2561d3fc1b',
-          'Controls whether the macOS Option key sends Alt/Esc sequences or composes characters.'
+          'Use Option for Alt/Esc shortcuts or to type special characters.'
         )}
         keywords={searchKeywords(
           [
@@ -97,7 +97,7 @@ export function TerminalMacKeyboardSection({
                     ),
             t(
               'settings.terminal.optionShortcutHint',
-              'Choose Both for Option shortcuts, Off for accents and symbols, or Left/Right to use one Option key for each.'
+              'Choose Both for shortcuts, Off for symbols, or Left or Right to split the two roles.'
             )
           ])}
           control={

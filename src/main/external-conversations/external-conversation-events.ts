@@ -17,7 +17,7 @@ import type {
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { liveLinkAgent, type ChatNews } from './external-conversation-chat'
-import { ChatTurns, conversationWorking } from './external-conversation-chat-turns'
+import { ChatTurns } from './external-conversation-chat-turns'
 import {
   allLinks,
   findLinkForPane,
@@ -25,7 +25,7 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
-import { AnsweredPrompts } from './external-conversation-answered-prompts'
+import { AnsweredPrompts, type PendingPromptsRead } from './external-conversation-answered-prompts'
 import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
@@ -54,7 +54,8 @@ export type ConversationEvent =
       answeredWith?: string
     })
   // deliveryId: the delivery the turn answers, when exactly one started it.
-  | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string })
+  // adopted: of a turn its conversation didn't ask for, shown for its prompt.
+  | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string; adopted?: true })
   | (ConversationPane & {
       kind: 'turn-ended'
       /** The ended turn's turn-started `at`; null when its start predates this watch. The cloud ends
@@ -76,6 +77,8 @@ export type ConversationEvent =
       stateOnly?: true
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
+      /** Of a turn its conversation didn't ask for, shown for its prompt. */
+      adopted?: true
     } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)
   // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
   | (ConversationPane &
@@ -93,7 +96,8 @@ export type ConversationSnapshot = {
     turnId: number | null
     /** When the conversation last showed activity: its link, or its agent's latest status report. */
     activeAt: number
-    /** Why the entry reads as it does, for the snapshot's trace only; never sent. */
+    /** Why the entry reads as it does, for the snapshot's trace and for a watch that must not see a
+     *  turn heard only for its prompt (`heard: 'none'`); never sent. */
     trace?: SnapshotEntryTrace
   } & WorkersSnapshot)[]
 }
@@ -107,6 +111,8 @@ export type ConversationEventsDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
+  /** The chat's pending prompts, `pendingPrompt`'s first. */
+  pendingPrompts: PendingPromptsRead
   /** A shown prompt's standing in the chat's journal; `unknown` when the chat can't tell now. */
   promptStanding: (
     link: ExternalConversationLink,
@@ -153,12 +159,7 @@ export type ConversationEventsDeps = {
 export class ConversationEvents {
   private readonly listeners = new Set<ConversationWatchListener>()
   private readonly chats: ChatTurns
-  private readonly answered = new AnsweredPrompts({
-    working: (paneKey) =>
-      this.linkedFor(paneKey) !== null && conversationWorking(this.deps.readHookRow(paneKey)),
-    emit: (event) => this.emit(event),
-    resolvedPrompt: (sessionId, itemId) => this.deps.resolvedPrompt?.(sessionId, itemId) ?? null
-  })
+  private readonly answered: AnsweredPrompts
   // What each told turn is doing, from its status row's tool.
   private readonly activity: ConversationTurnActivity
   // Outlives a watch, so a reconnect never withdraws a prompt the chat still holds.
@@ -166,6 +167,11 @@ export class ConversationEvents {
   private release: (() => void) | null = null
 
   constructor(private readonly deps: ConversationEventsDeps) {
+    this.answered = new AnsweredPrompts({
+      ...deps,
+      news: (news) => this.chats.news(news),
+      emit: (event) => this.emit(event)
+    })
     this.activity = new ConversationTurnActivity({
       ...deps,
       emit: (event) => this.emit(event),
@@ -198,7 +204,7 @@ export class ConversationEvents {
         ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
         this.answered.settle(change.paneKey)
       })
-      const releaseChats = this.deps.onChatNews((news) => this.chats.news(news))
+      const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
       this.release = () => {
         unsubscribe()
         releaseChats()
