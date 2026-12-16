@@ -1,5 +1,14 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -257,11 +266,13 @@ it.each([
       for (let cycle = 0; cycle < 10; cycle++) {
         const parent = screen.getByRole('button', { name: 'Usage' })
         await user.click(parent)
-        expect(parent.getAttribute('aria-expanded'), `${provider} open ${cycle + 1}`).toBe('true')
-        // The roster panel is a lazy chunk; only the first open waits for it.
-        const trigger = (await screen.findAllByRole('menuitem', { name })).find((item) =>
-          item.hasAttribute('aria-haspopup')
+        // The roster panel is a lazy chunk; only the first open waits for it before opening.
+        await waitFor(() =>
+          expect(parent.getAttribute('aria-expanded'), `${provider} open ${cycle + 1}`).toBe('true')
         )
+        const trigger = screen
+          .getAllByRole('menuitem', { name })
+          .find((item) => item.hasAttribute('aria-haspopup'))
         expect(trigger).toBeDefined()
         await act(async () => {
           trigger!.focus()

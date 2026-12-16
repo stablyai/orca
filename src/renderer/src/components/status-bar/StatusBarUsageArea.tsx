@@ -1,7 +1,7 @@
-import React, { Suspense, useId } from 'react'
+import React, { Suspense, useId, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { usePreloadOnUserPresence } from '@/app-shell/startup/use-preload-on-user-presence'
-import { RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -34,10 +34,13 @@ import type { useStatusBarController } from './composition/use-status-bar-contro
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
-const StatusBarUsageMenuPanel = lazyWithPreload(() =>
-  import('./usage/StatusBarUsageMenuPanel').then((module) => ({
-    default: module.StatusBarUsageMenuPanel
-  }))
+// A failed menu chunk stays inside the menu's own boundary instead of reloading the window.
+const StatusBarUsageMenuPanel = lazyWithPreload(
+  () =>
+    import('./usage/StatusBarUsageMenuPanel').then((module) => ({
+      default: module.StatusBarUsageMenuPanel
+    })),
+  { reloadKey: 'status-bar-usage-menu', canRecover: () => false }
 )
 
 /** The status bar's usage chips, their roster popover and the refresh button. */
@@ -48,8 +51,6 @@ export function StatusBarUsageArea({
 }): React.JSX.Element {
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
-  // Warm the closed menu's roster before it can open so it never paints empty.
-  usePreloadOnUserPresence(StatusBarUsageMenuPanel.preload)
   const {
     anyFetching,
     anyVisible,
@@ -92,6 +93,23 @@ export function StatusBarUsageArea({
     .map((p) => getUsageChipDescription(p, t))
     .filter(Boolean)
     .join('. ')
+  // Open only once the roster can paint, so the menu never opens empty and a keyboard open still focuses its first item.
+  const pendingOpenRef = useRef(0)
+  const handleMenuOpenChange = (nextOpen: boolean): void => {
+    pendingOpenRef.current += 1
+    if (!nextOpen || StatusBarUsageMenuPanel.isLoaded()) {
+      handleUsageMenuOpenChange(nextOpen)
+      return
+    }
+    const request = pendingOpenRef.current
+    const openWhenCurrent = (): void => {
+      if (pendingOpenRef.current === request) {
+        handleUsageMenuOpenChange(true)
+      }
+    }
+    // On failure open anyway; the menu's boundary shows the error with a retry.
+    StatusBarUsageMenuPanel.load(() => false).then(openWhenCurrent, openWhenCurrent)
+  }
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
 
@@ -113,11 +131,7 @@ export function StatusBarUsageArea({
           ) : null
         ) : usageSurface === 'menu' ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
-            <DropdownMenu
-              open={usageMenuOpen}
-              onOpenChange={handleUsageMenuOpenChange}
-              modal={false}
-            >
+            <DropdownMenu open={usageMenuOpen} onOpenChange={handleMenuOpenChange} modal={false}>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
@@ -188,9 +202,21 @@ export function StatusBarUsageArea({
                 }}
                 onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
               >
-                <Suspense fallback={null}>
-                  <StatusBarUsageMenuPanel controller={controller} />
-                </Suspense>
+                <RecoverableRenderErrorBoundary
+                  boundaryId="status-bar.usage-menu"
+                  surface="overlay"
+                  compact
+                >
+                  <Suspense
+                    fallback={
+                      <div className="flex h-9 items-center justify-center text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" />
+                      </div>
+                    }
+                  >
+                    <StatusBarUsageMenuPanel controller={controller} />
+                  </Suspense>
+                </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>
             </DropdownMenu>
           </StatusBarUsageChangeNotices>

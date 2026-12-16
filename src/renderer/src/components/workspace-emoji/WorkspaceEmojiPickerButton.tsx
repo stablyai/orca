@@ -6,14 +6,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { insertWorkspaceEmojiAtSelection } from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import { loadWorkspaceEmojiShortcodeDataset } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import { cn } from '@/lib/class-names'
 
-// Why: keeps the picker out of the boot bundle; preloaded on hover/focus so the first open is instant.
+// Why: keeps the picker and its shortcode table out of the boot bundle; preloaded on hover/focus so the first open is instant.
 const WorkspaceEmojiPickerPanel = lazyWithPreload(
   () =>
-    import('./WorkspaceEmojiPickerPanel').then((module) => ({
-      default: module.WorkspaceEmojiPickerPanel
-    })),
+    Promise.all([import('./WorkspaceEmojiPickerPanel'), loadWorkspaceEmojiShortcodeDataset()]).then(
+      ([module]) => ({ default: module.WorkspaceEmojiPickerPanel })
+    ),
   { reloadKey: 'workspace-emoji-picker-panel' }
 )
 
