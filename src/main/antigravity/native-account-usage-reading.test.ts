@@ -243,3 +243,22 @@ it('preserves reading source and ignores untrusted pre-fix or inactive host read
     platformSpy.mockRestore()
   }
 })
+
+it('treats a failed login read after usage as inconclusive, keeping only quota-free readings', async () => {
+  const h = harness(credential('a', 1))
+  await h.service.addCurrentAccount()
+  const snapshot = await h.service.runPromptFreeUsageOp(
+    (deps) => readAntigravityUsageSnapshot(deps, target),
+    'parallel'
+  )
+  const finish = (limits: ProviderRateLimits) =>
+    h.service.runPromptFreeUsageOp(
+      (deps) => recordAntigravityUsageReading(deps, target, snapshot!.login!, limits),
+      'parallel'
+    )
+  vi.mocked(h.backend.read).mockRejectedValue(new Error('secret service timed out'))
+  expect(await finish(signedOut)).toBeNull()
+  expect(await finish({ ...signedOut, status: 'ok', error: null })).toMatchObject({
+    switched: true
+  })
+})

@@ -215,7 +215,7 @@ export async function recordAntigravityUsageReading(
     throw signal.reason ?? new Error('Aborted')
   }
   if (!after.login) {
-    // An unreadable login proves no switch: keep a quota-free reading such as a sign-in hold.
+    // An unreadable login neither proves nor rules out a switch: keep only a quota-free reading such as a sign-in hold.
     return after.unreadable && limits.status !== 'ok'
       ? null
       : {

@@ -151,15 +151,16 @@ it('compares the login at completion even when the vault is gone', async () => {
   expect(await finish({ ...antigravityOk(0), status: 'unavailable' })).toBeNull()
 })
 
-it('treats an empty WSL vault as missing without reading the guest login', async () => {
-  const { recorder, events } = await directHost()
+it('keeps the roster when the target stops resolving mid-fetch', async () => {
+  const { recorder, saved } = await directHost()
+  saved.push({ ...SAVED_ACCOUNT })
+  vaultStat.mockResolvedValueOnce(undefined)
+  const { login } = await recorder.readSnapshot(HOST)
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-  Object.defineProperty(process, 'platform', { value: 'win32' })
+  Object.defineProperty(process, 'platform', { value: 'linux' })
   try {
-    vaultStat.mockResolvedValue(undefined)
     const wsl: RateLimitRuntimeTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    expect(await recorder.readSnapshot(wsl)).toEqual({ accounts: [], login: null })
-    expect(events).toEqual(['service'])
+    expect(await recorder.finish(wsl, login!, antigravityOk(42))).toBeNull()
   } finally {
     Object.defineProperty(process, 'platform', platform)
   }
