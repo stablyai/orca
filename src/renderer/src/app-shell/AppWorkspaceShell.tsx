@@ -14,7 +14,7 @@ import { TerminalWorkbenchContainer } from '../components/terminal/workbench/Ter
 import type { VirtualizedScrollAnchor } from '../lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import {
   BotDialogMounts,
-  RightSidebarLoadingFallback,
+  RightSidebarLazyHost,
   SharedBotPendingPageHost
 } from './AppWorkspaceShellLazyHosts'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
@@ -306,11 +306,7 @@ export function AppWorkspaceShell(props: {
         </div>
         {/* Retain the shell for stable layout while heavy panels disconnect; tasks can unmount it. */}
         {shouldMountRightSidebar ? (
-          <Suspense
-            fallback={
-              layout.rightSidebarOpen ? <RightSidebarLoadingFallback layout={layout} /> : null
-            }
-          >
+          <RightSidebarLazyHost layout={layout}>
             <RecoverableRenderErrorBoundary
               boundaryId="right-sidebar"
               surface="right-sidebar"
@@ -327,7 +323,7 @@ export function AppWorkspaceShell(props: {
             >
               <RightSidebar />
             </RecoverableRenderErrorBoundary>
-          </Suspense>
+          </RightSidebarLazyHost>
         ) : null}
         {/* Why: outside the content column so the parked launcher stays above the right sidebar too; hide while Settings is shown (unless open) so it never covers Settings switches. */}
         {floatingWorkspace.showToggleButton &&

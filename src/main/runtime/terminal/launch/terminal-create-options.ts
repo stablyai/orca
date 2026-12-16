@@ -1,4 +1,5 @@
 import type { AttachedLaunchRole } from '../../../../shared/agent-launch/permissions/attached-role-agent-args'
+import type { WorktreeStartupFollowup } from '../../workspaces/startup/runtime-worktree-agent-startup'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
@@ -46,10 +47,8 @@ export type TerminalCreateOptions = {
   /** Main-internal: whether `startupPrompt` rode the launch command. Called once the plan is built. */
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
-  startupFollowup?: {
-    agent: TuiAgent
-    prompt: string
-    beforePaste?: (ptyId: string) => Promise<string | undefined>
+  startupFollowup?: WorktreeStartupFollowup & {
+    assertBeforePromptWrite?: () => void
     onSettled?: (accepted: boolean) => void
   }
   /** Override Settings arguments for this agent (null means none); plan input is not a caller-supplied command and does not take launch ownership. */

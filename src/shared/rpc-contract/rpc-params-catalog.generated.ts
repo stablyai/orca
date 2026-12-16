@@ -1343,6 +1343,10 @@ import {
   LayoutUnsubscribeParams
 } from './workspace-layout/workspace-layout-params'
 import {
+  WorkspaceSpaceAnalysisPageParams,
+  WorkspaceSpaceScanParams
+} from './workspace-space/workspace-space-params'
+import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
@@ -2841,6 +2845,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'workspacePorts.probePage': WorkspacePortProbePageParams,
   'workspacePorts.scan': WorkspacePortScanParams,
   'workspacePorts.scanHost': WorkspacePortScanHostParams,
+  'workspaceSpace.analyze': WorkspaceSpaceScanParams,
+  'workspaceSpace.analyzeStream': WorkspaceSpaceScanParams,
+  'workspaceSpace.cancel': WorkspaceSpaceScanParams,
+  'workspaceSpace.getAnalysisPage': WorkspaceSpaceAnalysisPageParams,
+  'workspaceSpace.getCachedAnalysis': null,
   'workspaceSpace.reclaimApply': SpaceReclaimApplyParams,
   'workspaceSpace.reclaimScan': SpaceReclaimScanParams,
   'worktree.activate': WorktreeActivate,

@@ -8,7 +8,6 @@ import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/
 import { nativeChatRowOffersRewind } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
-import type { NativeChatActivityJoin } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
 
 export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
@@ -30,8 +29,10 @@ export type MobileNativeChatTurnRow = {
   trailingRun: boolean
   workRun?: readonly NativeChatMessage[]
   joinsWorkRun?: boolean
-  /** The sides where this activity row touches another, which sit close. */
-  activityJoin?: NativeChatActivityJoin
+  /** The space above the row, from what the drawn row before it ends on. */
+  rowGap?: number
+  /** The space between the row's turn line and the rest of it. */
+  turnStatusGap?: number
   foldedAway?: boolean
   hasReceipt?: boolean
   openReasoning?: ReadonlySet<string>

@@ -51,6 +51,8 @@ export function useWorktreeCardFoundation({
   const drawnCardStyle = selectDrawnWorktreeCardStyle({ settings, worktreeCardsIntroChoice })
   const newCardStyle = drawnCardStyle !== 'classic' && !compactLine
   const newCardStyleV2 = drawnCardStyle === 'v2' && !compactLine
+  // A compact line keeps its own layout but takes the Minimal card's borderless active paint.
+  const v2ActivePaint = drawnCardStyle === 'v2' && compactLine
   const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
@@ -193,6 +195,7 @@ export function useWorktreeCardFoundation({
     hasProjectGroups,
     newCardStyle,
     newCardStyleV2,
+    v2ActivePaint,
     compactCards,
     cardDetails,
     handleEditIssue,

@@ -17,6 +17,8 @@ export type MobileNativeChatMessageProps = {
   turnStatusAbove?: boolean
   /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
   turnStatusLive?: boolean
+  /** The list's gap between the turn line and the rest of the row. */
+  turnStatusGap?: number
   turnExpanded?: boolean
   turnKey?: string
   /** The chat may rewind to this row, by desktop's `nativeChatRowOffersRewind`. */

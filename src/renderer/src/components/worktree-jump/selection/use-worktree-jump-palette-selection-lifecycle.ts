@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useListedDomainParserReady } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
 import {
-  clearPendingCmdJPreviousFocus,
-  peekPendingCmdJPreviousFocus
-} from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
-import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest
 } from '@/components/browser-pane/host-guest/input/browser-focus'
@@ -75,6 +71,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   showCreateAction,
   deferredQuery,
   resultsReady,
+  settingsStatus,
   prefetchCreateWorkspaceBaseForComposer,
   fallbackFocusOuterFrameRef,
   fallbackFocusInnerFrameRef,
@@ -101,20 +98,16 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
               (workspace) => workspace.id === activeBrowserTabId
             )?.activePageId ?? null)
           : null
-      const coldPreviousFocus = peekPendingCmdJPreviousFocus()
-      clearPendingCmdJPreviousFocus()
-      const activeEl =
-        coldPreviousFocus ??
-        (document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-          ? document.activeElement
-          : null)
       previousBrowserFocusTargetRef.current =
         activeTabType === 'browser' &&
-        activeEl !== null &&
-        activeEl.closest('[data-orca-browser-address-bar="true"]')
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.closest('[data-orca-browser-address-bar="true"]')
           ? 'address-bar'
           : 'webview'
-      previousFocusElementRef.current = activeEl
+      previousFocusElementRef.current =
+        document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? document.activeElement
+          : null
       skipRestoreFocusRef.current = false
       latestQueryRef.current = liveQueryRef.current
       selectionMovedByUserRef.current = false
@@ -177,14 +170,17 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     [setSelectedItemId]
   )
   const listedDomainParserStatus = useListedDomainParserReady()
-  const previousParserStatusRef = useRef(listedDomainParserStatus)
+  const settingsReady = settingsStatus === 'ready'
+  const previousSources = useRef({ listedDomainParserStatus, settingsReady })
   // Late cmdk callbacks can restore stale cursors; commit the new list head when deferred query changes,
   // and again when results arrive after the opening frame so a seeded query picks the full list's head.
   // The empty query clears instead: a re-run mount effect (StrictMode) would commit the head before recent tabs load.
   useLayoutEffect(() => {
-    const parserStatusChanged = previousParserStatusRef.current !== listedDomainParserStatus
-    previousParserStatusRef.current = listedDomainParserStatus
-    if (parserStatusChanged && selectionMovedByUserRef.current) {
+    const sourceChanged =
+      previousSources.current.listedDomainParserStatus !== listedDomainParserStatus ||
+      previousSources.current.settingsReady !== settingsReady
+    previousSources.current = { listedDomainParserStatus, settingsReady }
+    if (sourceChanged && selectionMovedByUserRef.current) {
       return
     }
     if (!deferredQuery) {
@@ -201,8 +197,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
         autoSelectCreateAction: taskSourceUrl !== null
       })
     )
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- selection resets when deferred query, result readiness, or lazy domain parser commits.
-  }, [deferredQuery, listedDomainParserStatus, resultsReady])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset only for a new query or newly available result sources.
+  }, [deferredQuery, listedDomainParserStatus, resultsReady, settingsReady])
   useEffect(() => {
     const isCreateWorkspaceHighlighted =
       commandSelectedItemId === CREATE_WORKTREE_ITEM_ID ||
