@@ -33,7 +33,7 @@ function clampLineContext(
     windowStart++
   }
 
-  let snippet = sliceAtCodeUnitLimit(text.slice(windowStart), windowEnd - windowStart)
+  let snippet = sliceAtCodeUnitLimit(text.slice(windowStart,windowEnd+1), windowEnd - windowStart)
   windowEnd = windowStart + snippet.length
   const displayStart = Math.max(windowStart, Math.min(matchStart, windowEnd))
   const displayMatchLength = Math.max(
