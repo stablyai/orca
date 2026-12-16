@@ -11,14 +11,17 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+import { createIMessageBridge } from '../imessage/imessage-bridge'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { ConnectorPromptCards } from './connector-prompt-cards'
+import { asLocalBridge } from './external-conversation-watch-audiences'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import type { ConversationKey } from './external-conversation-types'
 
 const SESSION_ID = 'async-question-chat-1'
 const PANE_KEY = chatPaneKey(SESSION_ID)
@@ -109,14 +112,36 @@ function turnRow(
   }
 }
 
-function createRig() {
+function createRig(options?: {
+  conversation?: ConversationKey
+  bot?: ExternalConversationLink['bot']
+  localBridge?: boolean
+  postCard?: boolean
+}) {
   const db = new OrchestrationDb(':memory:')
+  const conversation = options?.conversation ?? THREAD
+  const opener: AgentJournalRenderItem = {
+    ...OPENER,
+    body: {
+      kind: 'message',
+      role: 'user',
+      origin: 'connector',
+      ...(options?.bot !== undefined || !('bot' in (options ?? {}))
+        ? { connectorConversation: conversation }
+        : {}),
+      blocks: [{ type: 'text', text: 'Ask me a color' }]
+    }
+  }
   const link: ExternalConversationLink = {
-    ...THREAD,
+    ...conversation,
     sessionId: SESSION_ID,
     agent: 'codex',
     paneKey: PANE_KEY,
-    bot: { kind: 'bot', botId: 'bot-demo-1' },
+    ...('bot' in (options ?? {})
+      ? options?.bot
+        ? { bot: options.bot }
+        : {}
+      : { bot: { kind: 'bot', botId: 'bot-demo-1' } }),
     place: 'Demo DM',
     createdAt: 100
   }
@@ -134,8 +159,10 @@ function createRig() {
   let clearFloor = 0
   let skippedThrough: string | undefined
   let working = false
+  let failSend = false
   let row: AgentStatusIpcPayload | null = null
   const sentTexts: string[] = []
+  const sentBodies: Record<string, unknown>[] = []
   const paneListeners = new Set<(change: AgentPaneChange) => void>()
   const completions = new Set<(event: TurnCompletionEvent) => void>()
 
@@ -179,8 +206,8 @@ function createRig() {
     },
     publishedWork: () => ({
       working,
-      activeTurnOpener: working ? OPENER : null,
-      asyncQuestionOpener: currentOpenQuestion() ? OPENER : null,
+      activeTurnOpener: working ? opener : null,
+      asyncQuestionOpener: currentOpenQuestion() ? opener : null,
       actionablePrompts: []
     }),
     conversation: async () => ({
@@ -190,18 +217,22 @@ function createRig() {
     send: async (
       _caller: unknown,
       input: {
-        body: { blocks: { type: string; text?: string }[] }
+        body: { blocks: { type: string; text?: string }[] } & Record<string, unknown>
         beforeRun?: () => void
       }
     ) => {
+      if (failSend) {
+        throw new Error('runtime_disconnected')
+      }
       input.beforeRun?.()
       const text = input.body.blocks.map((b) => b.text ?? '').join('')
       sentTexts.push(text)
+      sentBodies.push(input.body)
       const seq = (items.at(-1)?.sequence ?? 0) + 1
       items = [
         ...items,
         seq === 1
-          ? OPENER
+          ? opener
           : {
               itemId: `user-msg-${seq}`,
               revision: 1,
@@ -270,15 +301,17 @@ function createRig() {
   const retired: { id: string; kind: string }[] = []
   let cardSeq = 0
   const ops = {
-    post: async () => ({ id: `card-${++cardSeq}` }),
+    post: async () => (options?.postCard === false ? null : { id: `card-${++cardSeq}` }),
     retire: async (list: readonly { id: string }[], why: { kind: string }) => {
       for (const c of list) {
         retired.push({ id: c.id, kind: why.kind })
       }
-    }
+    },
+    onShown: (promptId: string) => seam.promptShown(conversation, promptId)
   }
   const pendingHandlers: Promise<unknown>[] = []
-  const unwatch = seam.watch(host, (event) => {
+  const watchHost = options?.localBridge ? asLocalBridge(host) : host
+  const unwatch = seam.watch(watchHost, (event) => {
     if (event.kind !== 'snapshot') {
       events.push(event)
       pendingHandlers.push(cards.handle(event, ops))
@@ -288,17 +321,22 @@ function createRig() {
   return {
     seam,
     host,
+    conversation,
     events,
     sentTexts,
+    sentBodies,
     cards,
     retired,
+    setFailSend: (value: boolean) => {
+      failSend = value
+    },
     flush: async () => {
       await Promise.all(pendingHandlers.splice(0))
       await new Promise((r) => setTimeout(r, 0))
       await Promise.all(pendingHandlers.splice(0))
     },
     startTurn: async () => {
-      await seam.send(host, THREAD, 'delivery-1', { text: 'Ask me a color' })
+      await seam.send(host, conversation, 'delivery-1', { text: 'Ask me a color' })
       notifyPane()
     },
     ask: (
@@ -441,16 +479,35 @@ describe('non-blocking async question state rule', () => {
       outlivesTurn: true
     })
 
-    // Button press formats answer down the incoming-message path; second press is refused.
-    expect(await r.seam.answer(r.host, THREAD, 'ask-color-1', '1')).toEqual({ outcome: 'accepted' })
-    expect(r.sentTexts.at(-1)).toBe('> Pick a color?\n\nRed')
+    // Button press carries asker and reply stamp down the incoming-message path; second press is refused.
+    const asker = {
+      userId: 'U0DEMO',
+      name: 'Alex',
+      role: 'owner' as const,
+      place: { kind: 'direct_message' as const, id: 'D0DEMO' },
+      text: 'Red',
+      context: []
+    }
+    expect(
+      await r.seam.answer(r.host, THREAD, 'ask-color-1', '1', {
+        deliveryId: 'ans-del-1',
+        asker,
+        reply: { account: 'acct-demo' }
+      })
+    ).toEqual({ outcome: 'accepted' })
+    expect(r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
+    expect(r.sentBodies.at(-1)).toMatchObject({
+      origin: 'connector',
+      asker: { role: 'owner', name: 'Alex' },
+      connectorDelivery: { account: 'acct-demo', deliveryId: 'ans-del-1', conversation: THREAD }
+    })
     expect(await r.seam.answer(r.host, THREAD, 'ask-color-1', '2')).toEqual({
       outcome: 'refused',
       reason: 'prompt_not_pending'
     })
   })
 
-  it('closes the open question on typed message, /clear, and Skip, refusing later presses', async () => {
+  it('closes the open question as closed (not answered in Orca) on typed message, /clear, and Skip', async () => {
     for (const close of [
       (r: ReturnType<typeof createRig>) => r.deliverHumanMessage('Blue please'),
       (r: ReturnType<typeof createRig>) => r.clearChat(),
@@ -468,11 +525,12 @@ describe('non-blocking async question state rule', () => {
 
       expect(r.events.at(-1)).toMatchObject({
         kind: 'prompt',
-        answered: true,
+        closed: true,
         prompt: { promptId: 'ask-close-1' }
       })
+      expect(r.events.at(-1)).not.toHaveProperty('answered')
       expect(r.cards.find('card-1')).toBeUndefined()
-      expect(r.retired).toEqual([{ id: 'card-1', kind: 'answered' }])
+      expect(r.retired).toEqual([{ id: 'card-1', kind: 'closed' }])
       expect(await r.seam.answer(r.host, THREAD, 'ask-close-1', '1')).toEqual({
         outcome: 'refused',
         reason: 'prompt_not_pending'
@@ -480,6 +538,114 @@ describe('non-blocking async question state rule', () => {
       r.cleanup()
       active = null
     }
+  })
+
+  it('keeps turn-end question text when a local bridge posts no card (B1)', async () => {
+    const r = (active = createRig({
+      conversation: { source: 'telegram', externalId: 'telegram:bot-1:42:dm' },
+      localBridge: true,
+      postCard: false
+    }))
+    await r.startTurn()
+    r.ask('ask-unposted-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+    await r.endTurn()
+    await r.flush()
+
+    expect(r.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
+      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
+    })
+  })
+
+  it('keeps turn-end question text for iMessage when a question has 3+ options (B1)', async () => {
+    const key = { source: 'imessage' as const, externalId: 'imessage:gen-demo-1' }
+    const r = (active = createRig({
+      conversation: key,
+      localBridge: true,
+      postCard: false
+    }))
+    const bridge = createIMessageBridge(
+      {
+        generation: 'gen-demo-1',
+        botId: 'bot-demo-1',
+        owner: '+15550100',
+        dedicated: false,
+        address: '+15550100',
+        accountId: 'imessage-acct-1',
+        deliveryUnknown: false,
+        pause: null
+      },
+      {
+        bot: () => ({
+          id: 'bot-demo-1',
+          name: 'Scout',
+          agent: 'codex',
+          paused: false,
+          members: []
+        }),
+        host: () => r.host,
+        seam: r.seam,
+        journal: () => null,
+        call: async () => ({ outcome: 'submitted' as const }),
+        now: () => 2_000
+      }
+    )
+    try {
+      await r.startTurn()
+      r.ask('ask-imsg-3opt', [{ title: 'Pick a color?', options: ['Red', 'Blue', 'Green'] }])
+      await r.flush()
+      await r.endTurn()
+      await r.flush()
+
+      expect(r.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
+        lastAssistantMessage: 'Pick a color?\n- Red\n- Blue\n- Green'
+      })
+    } finally {
+      bridge.stop()
+    }
+  })
+
+  it('strips only the still-open question card when two questions are asked in one turn (S2)', async () => {
+    const r = (active = createRig())
+    await r.startTurn()
+    r.ask('ask-first-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+    r.ask('ask-second-2', [{ title: 'Pick a size?', options: ['Small', 'Large'] }])
+    await r.flush()
+    await r.endTurn()
+    await r.flush()
+
+    const turnEnd = r.events.find((e) => e.kind === 'turn-ended')
+    expect(turnEnd).toMatchObject({
+      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
+    })
+    expect(r.retired).toEqual([{ id: 'card-1', kind: 'closed' }])
+    expect(r.cards.find('card-2')).toEqual({ id: 'card-2' })
+  })
+
+  it('returns agent_not_reachable without closing the question when send fails (B2)', async () => {
+    const r = (active = createRig())
+    await r.startTurn()
+    r.ask('ask-err-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+    r.setFailSend(true)
+
+    expect(await r.seam.answer(r.host, THREAD, 'ask-err-1', '1')).toEqual({
+      outcome: 'refused',
+      reason: 'agent_not_reachable'
+    })
+    r.setFailSend(false)
+    expect(await r.seam.answer(r.host, THREAD, 'ask-err-1', '1')).toEqual({ outcome: 'accepted' })
+  })
+
+  it('does not show an Orca-typed turn question on a non-bot link (S1)', async () => {
+    const r = (active = createRig({ bot: undefined }))
+    r.deliverHumanMessage('Typed directly in Orca')
+    r.ask('ask-unheard-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+
+    expect(r.events.filter((e) => e.kind === 'prompt')).toEqual([])
+    expect(r.takeSnapshot().conversations[0]?.prompt).toBeNull()
   })
 
   it('keeps multi-part and free-text-only questions as plain turn-end text without cards', async () => {

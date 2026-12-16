@@ -1,11 +1,12 @@
 import { setPromptPublication } from './external-conversation-prompt-publication'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type {
-  ConnectorActsFor,
-  ConnectorPrompt
+import {
+  cloudConversation,
+  type ConnectorActsFor,
+  type ConnectorPrompt
 } from '../../shared/connectors/connector-cloud-contract'
 import { liveLinkAgent } from './external-conversation-chat'
-import { isAsyncQuestionPrompt, ShownAsyncQuestions } from './external-conversation-async-questions'
+import { isAsyncQuestionPrompt } from './external-conversation-async-questions'
 import { ChatTurns } from './external-conversation-chat-turns'
 import { allLinks, findLinkForPane, type LinkedConversation } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
@@ -35,7 +36,7 @@ export class ConversationEvents {
   private readonly activity: ConversationTurnActivity
   // Outlives a watch, so a reconnect never withdraws a prompt the chat still holds.
   private readonly shown = new ShownPrompts()
-  private readonly shownAsync = new ShownAsyncQuestions()
+  private readonly confirmedAsync = new Map<string, string>()
   private release: (() => void) | null = null
 
   constructor(private readonly deps: ConversationEventsDeps) {
@@ -64,15 +65,14 @@ export class ConversationEvents {
       },
       turnEnded: (paneKey) => {
         const sid = this.linkedFor(paneKey)?.link.sessionId
-        this.shown.forgetPane(paneKey, sid ? this.deps.openAsyncQuestionId?.(sid) : null)
+        this.shown.forgetPane(paneKey, sid ? this.deps.openAsyncQuestionId(sid) : null)
         this.activity.forget(paneKey)
       },
-      shownAsyncPromptIds: (paneKey) =>
-        this.shownAsync.shownFor(
-          paneKey,
-          this.listeners.size > 0 ? this.linkedFor(paneKey) : null,
-          (l) => this.openAsyncFor(l)
-        )
+      shownAsyncPromptIds: (paneKey) => {
+        const id = this.confirmedAsync.get(paneKey)
+        const sid = id ? this.linkedFor(paneKey)?.link.sessionId : undefined
+        return id && sid && this.deps.openAsyncQuestionId(sid) === id ? new Set([id]) : new Set()
+      }
     })
   }
 
@@ -119,10 +119,15 @@ export class ConversationEvents {
   /** A link dropped because its chat is gone. */
   unlinked({ workspace, link }: LinkedConversation): void {
     this.shown.forgetConversation(link)
-    this.shownAsync.forget(link.paneKey)
+    this.confirmedAsync.delete(link.paneKey)
     this.chats.dates.forget(link.paneKey)
     this.activity.forget(link.paneKey)
     this.emit({ kind: 'unlinked', ...conversationPane(link, workspace.worktreeId) })
+  }
+
+  /** Records that a connector posted an interactive card for `promptId` in `paneKey`. */
+  confirmAsyncShown(paneKey: string, promptId: string): void {
+    this.confirmedAsync.set(paneKey, promptId)
   }
 
   /** A delivery an already linked chat took. */
@@ -151,7 +156,7 @@ export class ConversationEvents {
     this.chats.clear()
     this.activity.clear()
     this.answered.clear()
-    this.shownAsync.clear()
+    this.confirmedAsync.clear()
     this.deps.onWatchDisposed?.()
   }
 
@@ -192,7 +197,7 @@ export class ConversationEvents {
         }
         if (prompt) {
           this.publishPrompt(entry, link, prompt.promptId, live !== null)
-          this.shownAsync.note(link.paneKey, prompt)
+          this.noteCloudAsync(link, prompt)
         }
         return entry
       })
@@ -229,34 +234,50 @@ export class ConversationEvents {
     setPromptPublication(target, this.shown.offer(link, promptId, cursor))
   }
 
-  private openAsyncFor(linked: LinkedConversation): ConnectorPrompt | null {
-    const pending = this.deps.pendingPrompt(linked.link)
-    return pending && isAsyncQuestionPrompt(pending) ? this.chats.shownPrompt(linked, false) : null
+  private syncAsync(paneKey: string, force = false): void {
+    const linked = this.linkedFor(paneKey)
+    const pending = linked ? this.deps.pendingPrompt(linked.link) : null
+    const prompt =
+      linked && pending && isAsyncQuestionPrompt(pending)
+        ? this.chats.shownPrompt(linked, false)
+        : null
+    if (
+      linked &&
+      prompt &&
+      isAsyncQuestionPrompt(prompt) &&
+      (force || !this.answered.isShownOrTold(paneKey, prompt.promptId))
+    ) {
+      this.emit({
+        kind: 'prompt',
+        ...conversationPane(linked.link, linked.workspace.worktreeId),
+        prompt
+      })
+    }
   }
 
-  private syncAsync(paneKey: string, force = false): void {
-    this.shownAsync.sync(
-      this.linkedFor(paneKey),
-      (l) => this.openAsyncFor(l),
-      (id) => this.answered.isShownOrTold(paneKey, id),
-      (e) => this.emit(e),
-      force
-    )
+  private noteCloudAsync(link: ExternalConversationLink, prompt: ConnectorPrompt): void {
+    if (
+      isAsyncQuestionPrompt(prompt) &&
+      cloudConversation(link) !== null &&
+      this.deps.cloudReceivesPrompt?.(prompt)
+    ) {
+      this.confirmedAsync.set(link.paneKey, prompt.promptId)
+    }
   }
 
   private emit(event: ConversationEvent): void {
     this.answered.saw(event)
     if (event.kind === 'turn-started') {
-      this.shownAsync.forget(event.paneKey)
+      this.confirmedAsync.delete(event.paneKey)
     }
     if (event.kind === 'prompt') {
-      if (event.answered) {
+      if (event.answered || event.closed) {
         this.shown.forgetPrompt(event.paneKey, event.prompt.promptId)
       } else {
-        this.shownAsync.note(event.paneKey, event.prompt)
         const linked = this.linkedFor(event.paneKey)
         if (linked) {
           this.publishPrompt(event, linked.link, event.prompt.promptId, true)
+          this.noteCloudAsync(linked.link, event.prompt)
         }
       }
     }

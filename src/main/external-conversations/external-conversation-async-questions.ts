@@ -1,16 +1,11 @@
 // Non-blocking agent questions bridged through the connector prompt slot with byReply + outlivesTurn.
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import type {
-  ConnectorAnswer,
-  ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { formatAskAnswer } from '../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { refusalOf } from './external-conversation-chain'
 import type { ConversationChat } from './external-conversation-chat'
-import type { ConversationEvent } from './external-conversation-events'
-import type { LinkedConversation } from './external-conversation-links'
-import { conversationPane, refused, type Delivery } from './external-conversation-types'
+import { refused, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
 
 const claimedAsync = new WeakMap<ConversationChat, Map<string, string>>()
@@ -68,11 +63,7 @@ export async function answerAsyncQuestion(
   }
   const index =
     answer.text === undefined
-      ? q.options.findIndex(
-          (_, i) =>
-            optionWireId(i) === answer.optionId ||
-            connectorWireId(optionWireId(i)) === answer.optionId
-        )
+      ? q.options.findIndex((_, i) => optionWireId(i) === answer.optionId)
       : -1
   if (answer.text === undefined && index < 0) {
     return refused('option_not_offered')
@@ -97,59 +88,4 @@ export async function answerAsyncQuestion(
     claimed.delete(link.sessionId)
   }
   return result
-}
-
-/** Tracks async question cards shown per pane in the current turn and re-emits open ones. */
-export class ShownAsyncQuestions {
-  private readonly ids = new Map<string, Set<string>>()
-
-  note(paneKey: string, prompt: ConnectorPrompt): void {
-    if (isAsyncQuestionPrompt(prompt)) {
-      const set = this.ids.get(paneKey) ?? new Set<string>()
-      this.ids.set(paneKey, set.add(prompt.promptId))
-    }
-  }
-
-  forget(paneKey: string): void {
-    this.ids.delete(paneKey)
-  }
-
-  clear(): void {
-    this.ids.clear()
-  }
-
-  shownFor(
-    paneKey: string,
-    linked: LinkedConversation | null,
-    read: (linked: LinkedConversation) => ConnectorPrompt | null
-  ): ReadonlySet<string> {
-    const out = new Set(this.ids.get(paneKey))
-    const current = linked ? read(linked) : null
-    if (current && isAsyncQuestionPrompt(current)) {
-      out.add(current.promptId)
-    }
-    return out
-  }
-
-  sync(
-    linked: LinkedConversation | null,
-    read: (linked: LinkedConversation) => ConnectorPrompt | null,
-    alreadyShown: (promptId: string) => boolean,
-    emit: (event: ConversationEvent) => void,
-    force = false
-  ): void {
-    const prompt = linked ? read(linked) : null
-    if (
-      linked &&
-      prompt &&
-      isAsyncQuestionPrompt(prompt) &&
-      (force || !alreadyShown(prompt.promptId))
-    ) {
-      emit({
-        kind: 'prompt',
-        ...conversationPane(linked.link, linked.workspace.worktreeId),
-        prompt
-      })
-    }
-  }
 }

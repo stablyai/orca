@@ -35,6 +35,7 @@ export type ConversationEvent =
       kind: 'prompt'
       prompt: ConnectorPrompt
       answered?: true
+      closed?: true
       answeredWith?: string
     })
   | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string; adopted?: true })
@@ -77,7 +78,7 @@ export type ConversationEventsDeps = {
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
   pendingPrompts: PendingPromptsRead
-  openAsyncQuestionId?: (sessionId: string) => string | null
+  openAsyncQuestionId: (sessionId: string) => string | null
   asyncQuestionOpener?: (sessionId: string) => AgentJournalRenderItem | null
   promptStanding: (
     link: ExternalConversationLink,
@@ -95,6 +96,7 @@ export type ConversationEventsDeps = {
   workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
   workerActivities: ConversationWorkersDeps['workerActivities']
   promptsAudience: () => boolean
+  cloudReceivesPrompt?: (prompt: ConnectorPrompt) => boolean
   mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   replyFill?: () => ConversationReplyFill | null

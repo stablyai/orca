@@ -222,17 +222,13 @@ export class LarkBridge {
     }
   }
 
-  answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
-    return answerLarkPrompt({
-      seam: this.deps.seam(),
-      host: this.deps.host,
-      client: this.deps.getClient(prompt.appId),
-      router: this.deps.getRouter(),
-      resolveActorName: this.deps.resolveActorName,
-      prompt,
-      optionId,
-      actorOpenId
-    })
+  answerPrompt(
+    prompt: LarkPendingPrompt,
+    optionId: string,
+    actorOpenId: string,
+    role?: 'owner' | 'member'
+  ): Promise<boolean> {
+    return answerLarkPrompt(this.deps, prompt, optionId, actorOpenId, role)
   }
 
   async cancelConversation(appId: string, externalId: string): Promise<boolean> {
@@ -275,7 +271,8 @@ export class LarkBridge {
         replyInThreadDisabled: this.replyInThreadDisabled,
         appId: parsed.appId,
         activeTarget: queue?.[0],
-        event
+        event,
+        onShown: (promptId) => this.deps.seam()?.promptShown?.(event.conversation, promptId)
       }))
     ) {
       return

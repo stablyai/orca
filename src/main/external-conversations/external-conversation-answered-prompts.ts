@@ -113,7 +113,7 @@ export class AnsweredPrompts {
           this.shown.set(paneKey, { kind: 'prompt', conversation, worktreeId, paneKey, prompt })
         }
       }
-    } else if (event.kind === 'prompt' && !event.answered) {
+    } else if (event.kind === 'prompt' && !event.answered && !event.closed) {
       this.shown.set(event.paneKey, event)
       this.told.set(event.paneKey, event.prompt.promptId)
     }
@@ -155,7 +155,7 @@ export class AnsweredPrompts {
       const linked = findLinkForPane(this.deps.store, paneKey)
       if (
         linked &&
-        this.deps.openAsyncQuestionId?.(linked.link.sessionId) === shown.prompt.promptId
+        this.deps.openAsyncQuestionId(linked.link.sessionId) === shown.prompt.promptId
       ) {
         return
       }
@@ -165,7 +165,7 @@ export class AnsweredPrompts {
       }
       const next = linked ? this.deps.pendingPrompt(linked.link) : null
       if (!(next && isAsyncQuestionPrompt(next) && next.promptId !== shown.prompt.promptId)) {
-        this.deps.emit({ ...shown, answered: true })
+        this.deps.emit({ ...shown, closed: true })
         this.next(paneKey)
       }
       return

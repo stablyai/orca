@@ -9,7 +9,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
 import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
-import { promptAudience } from './external-conversation-prompt-audience'
+import { promptAudience, promptRaisedBy } from './external-conversation-prompt-audience'
 
 export class PromptTurns {
   // Bot chats whose current turn, which their conversation didn't ask for, it was shown to see its
@@ -20,6 +20,9 @@ export class PromptTurns {
     string,
     { promptId: string; externalId: string; audience: ConnectorPromptAudience }
   >()
+
+  // Async question prompts whose turn this conversation heard, kept across turn end.
+  private readonly heardAsync = new Map<string, string>()
 
   constructor(
     private readonly deps: {
@@ -73,13 +76,23 @@ export class PromptTurns {
       return null
     }
     const asyncQuestion = isAsyncQuestionPrompt(prompt)
-    const heard = this.deps.hears(link)
-    if (!asyncQuestion && !heard && !this.showsUnheard(link)) {
-      return null
-    }
     const opener =
       this.deps.turnOpener(link.sessionId) ??
       (asyncQuestion ? (this.deps.asyncQuestionOpener?.(link.sessionId) ?? null) : null)
+    const deliveryConv =
+      opener?.body.kind === 'message' ? opener.body.connectorDelivery?.conversation : undefined
+    const heard =
+      this.deps.hears(link) ||
+      (asyncQuestion &&
+        (this.heardAsync.get(link.paneKey) === prompt.promptId ||
+          promptRaisedBy(link, opener) === 'conversation' ||
+          (deliveryConv?.source === link.source && deliveryConv.externalId === link.externalId)))
+    if (!heard && !this.showsUnheard(link)) {
+      return null
+    }
+    if (asyncQuestion && heard) {
+      this.heardAsync.set(link.paneKey, prompt.promptId)
+    }
     const audience = link.bot ? this.audienceOf(link, prompt, opener) : undefined
     if (audience?.raisedBy === 'orca' && !this.deps.promptsAudience()) {
       return null
@@ -133,5 +146,6 @@ export class PromptTurns {
   clear(): void {
     this.adopted.clear()
     this.audiences.clear()
+    this.heardAsync.clear()
   }
 }

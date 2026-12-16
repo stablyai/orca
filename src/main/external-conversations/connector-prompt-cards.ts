@@ -11,6 +11,8 @@ export type PromptCardOps<C> = {
   /** Null when shown without buttons; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
+  /** Called once `post` returned a live button card (not retired mid-post). */
+  onShown?: (promptId: string) => void
 }
 
 type Slot<C> = {
@@ -54,8 +56,10 @@ export class ConnectorPromptCards<C> {
       return false
     }
     const { promptId } = event.prompt
-    if (event.answered) {
-      const why = { kind: 'answered' as const, answeredWith: event.answeredWith }
+    if (event.answered || event.closed) {
+      const why: PromptCardRetirement = event.closed
+        ? { kind: 'closed' }
+        : { kind: 'answered', answeredWith: event.answeredWith }
       await this.retire(externalId, (slot) => slot.promptId === promptId, why, ops)
       return true
     }
@@ -86,6 +90,9 @@ export class ConnectorPromptCards<C> {
       await ops.retire([card], slot.retired)
     } else {
       slot.card = card
+      if (card) {
+        ops.onShown?.(promptId)
+      }
     }
     return true
   }

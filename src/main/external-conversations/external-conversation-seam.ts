@@ -10,11 +10,9 @@ import {
   type ConversationChatHost,
   chatTurnFacts,
   runningTurnAnswerDeliveryId,
-  sessionProviderOf,
-  watchChatNews
+  sessionProviderOf
 } from './external-conversation-chat'
-import { answerConversation } from './external-conversation-answer'
-import { chatPromptFacts } from './external-conversation-chat-prompts'
+import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import { botChatFor } from './external-conversation-bots'
 import {
   ChatDeliveries,
@@ -25,14 +23,12 @@ import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
-import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
+import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
-import { conversationWorkerActivities } from './external-conversation-workers'
-import { chatPromptReads } from './external-conversation-prompt-standing'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import {
-  HOST_CLOCK,
+  createSeamConversationEvents,
   type ExternalConversationHost,
   type ExternalConversationSeamDeps
 } from './external-conversation-host'
@@ -108,14 +104,24 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     promptId: string,
-    answer: string | ConnectorAnswer
+    answer: string | ConnectorAnswer,
+    meta?: AnswerMeta
   ): Promise<Delivery> {
     const seam = { ...this.deps, events: this.events, send: this.send.bind(this) }
     return answerConversation(host, seam, key, {
       promptId,
       ...(typeof answer === 'string' ? { optionId: answer } : answer),
+      ...meta,
       signal: this.abort.signal
     })
+  }
+
+  /** Confirms a connector posted an interactive card for `promptId` in `key`. */
+  promptShown(key: ConversationKey, promptId: string): void {
+    const linked = findLink(this.deps.store, key)
+    if (linked) {
+      this.events?.confirmAsyncShown(linked.link.paneKey, promptId)
+    }
   }
 
   /** Receipted like a send, so a retried delivery never cancels twice. */
@@ -167,27 +173,13 @@ export class ExternalConversationSeam {
     if (this.abort.signal.aborted) {
       throw new Error('connectors_disabled')
     }
-    const events = (this.events ??= new ConversationEvents({
-      store: this.deps.store,
-      readHookRow: this.deps.readHookRow,
-      onAgentPaneChange: this.deps.onAgentPaneChange,
-      agentOf: (id) => sessionProviderOf(host.chat, id),
-      ...chatPromptReads(host.chat),
-      onChatNews: (listener) => (host.chat ? watchChatNews(host.chat, listener) : () => {}),
-      onWatchDisposed: () => this.chatDeliveries.followUnwatched(host.chat),
-      chatTurnOrigin: (sessionId, turnAt) => this.chatDeliveries.origin(sessionId, turnAt),
-      ...(this.deps.actsForOf ? { actsForOf: this.deps.actsForOf } : {}),
-      chatTurnDelivered: this.turnFacts(host.chat).delivered,
-      runningTurnReported: this.turnFacts(host.chat).reported,
-      chatTurnDelivery: (sessionId, turnAt) => this.chatDeliveries.started(sessionId, turnAt),
-      chatTurnWaiting: (sessionId) => this.chatDeliveries.waiting(sessionId),
-      workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
-      workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
+    const events = (this.events ??= createSeamConversationEvents({
+      deps: this.deps,
+      host,
+      chatDeliveries: this.chatDeliveries,
       promptsAudience: this.audiences.any,
-      mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
-      replyFill: () => this.deps.replyFill?.() ?? null,
-      ...chatPromptFacts(host.chat),
-      ...HOST_CLOCK
+      cloudReceivesPrompt: this.audiences.cloudReceives,
+      turnFacts: (chats) => this.turnFacts(chats)
     }))
     this.chatDeliveries.stopFollowing()
     return this.audiences.watch(host, listener, (heard) => events.watch(heard), this.deps.watched)

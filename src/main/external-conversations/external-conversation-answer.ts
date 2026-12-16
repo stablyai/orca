@@ -9,7 +9,16 @@ import type {
   ExternalConversationSeam,
   ExternalConversationSeamDeps
 } from './external-conversation-seam'
-import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
+import {
+  refused,
+  type ConnectorMessage,
+  type ConversationKey,
+  type Delivery
+} from './external-conversation-types'
+
+export type AnswerMeta = Pick<ConnectorMessage, 'asker' | 'reply' | 'sent'> & {
+  deliveryId?: string
+}
 
 export type AnswerSeam = Pick<ExternalConversationSeamDeps, 'store'> & {
   events: ConversationEvents | null
@@ -21,7 +30,7 @@ export async function answerConversation(
   host: ExternalConversationHost,
   seam: AnswerSeam,
   key: ConversationKey,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer
+  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer & AnswerMeta
 ): Promise<Delivery> {
   if (answer.signal.aborted) {
     return refused('connectors_disabled')
@@ -34,9 +43,17 @@ export async function answerConversation(
   }
   const deliverMessage = seam.send
     ? (text: string) =>
-        seam.send!(host, key, `prompt-answer:${answer.promptId}:${randomUUID()}`, { text }).catch(
-          () => refused('prompt_not_pending')
-        )
+        seam.send!(
+          host,
+          key,
+          answer.deliveryId ?? `prompt-answer:${answer.promptId}:${randomUUID()}`,
+          {
+            text,
+            ...(answer.asker ? { asker: { ...answer.asker, text } } : {}),
+            ...(answer.reply ? { reply: answer.reply } : {}),
+            ...(answer.sent ? { sent: answer.sent } : {})
+          }
+        ).catch(() => refused('agent_not_reachable'))
     : undefined
   // The cloud knows of its own answer, so it is never told as answered in Orca. Taken before the
   // agent hears it: the agent may work on before the answer settles.

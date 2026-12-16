@@ -64,7 +64,7 @@ export function toConnectorEvent(
         conversation,
         paneKey,
         prompt: wirePrompt(event.prompt),
-        ...(event.answered
+        ...(event.answered || event.closed
           ? { answered: true, ...(event.answeredWith ? { answeredWith: event.answeredWith } : {}) }
           : {})
       })

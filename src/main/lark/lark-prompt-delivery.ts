@@ -10,6 +10,7 @@ import {
   resolveLarkDeliveryTarget,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
+import { larkReplyAccount } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -84,6 +85,8 @@ export async function postLarkPromptCard(
         kind: prompt.kind,
         title,
         openMessageId: sent.messageId,
+        chatId: target.chatId,
+        isGroup: target.isGroup,
         options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
       }
     : null
@@ -154,6 +157,7 @@ export function handleLarkPromptSeamEvent(input: {
   appId: string
   activeTarget: LarkDeliveryTarget | undefined
   event: ConversationEvent
+  onShown?: (promptId: string) => void
 }): Promise<boolean> {
   const { client, appId, event } = input
   const { externalId } = event.conversation
@@ -167,41 +171,60 @@ export function handleLarkPromptSeamEvent(input: {
       }
       return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
     },
-    retire: (cards, why) => retireLarkPrompts(client, cards, why)
+    retire: (cards, why) => retireLarkPrompts(client, cards, why),
+    onShown: input.onShown
   })
 }
 
-export async function answerLarkPrompt(input: {
-  seam: ExternalConversationSeam | null
-  host: () => ExternalConversationHost
-  client: LarkRestClient | null
-  router: LarkRouter
-  resolveActorName?: (appId: string, openId: string) => string
-  prompt: LarkPendingPrompt
-  optionId: string
-  actorOpenId: string
-}): Promise<boolean> {
-  const { seam, prompt, optionId } = input
+export async function answerLarkPrompt(
+  deps: {
+    seam: () => ExternalConversationSeam | null
+    host: () => ExternalConversationHost
+    getClient: (appId: string) => LarkRestClient | null
+    getRouter: () => LarkRouter
+    resolveActorName?: (appId: string, openId: string) => string
+  },
+  prompt: LarkPendingPrompt,
+  optionId: string,
+  actorOpenId: string,
+  role?: 'owner' | 'member'
+): Promise<boolean> {
+  const seam = deps.seam()
+  const actorName = deps.resolveActorName?.(prompt.appId, actorOpenId)
   const delivery = seam
     ? await seam.answer(
-        input.host(),
+        deps.host(),
         { source: 'lark', externalId: prompt.externalId },
         prompt.promptId,
-        optionId
+        optionId,
+        {
+          asker: {
+            userId: actorOpenId,
+            ...(actorName ? { name: actorName } : {}),
+            role: role ?? 'member',
+            text: optionId,
+            place: {
+              kind: prompt.isGroup ? 'channel' : 'direct_message',
+              id: prompt.chatId ?? prompt.externalId
+            },
+            context: []
+          },
+          reply: { account: larkReplyAccount(prompt.appId) }
+        }
       )
     : null
   if (delivery?.outcome !== 'accepted') {
     if (delivery?.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
-      input.router.promptCards.drop(prompt)
+      deps.getRouter().promptCards.drop(prompt)
     }
     return false
   }
   void patchResolvedLarkPromptCard(
-    input.client,
+    deps.getClient(prompt.appId),
     prompt,
     optionId,
-    input.actorOpenId,
-    input.resolveActorName
+    actorOpenId,
+    deps.resolveActorName
   )
   return true
 }
