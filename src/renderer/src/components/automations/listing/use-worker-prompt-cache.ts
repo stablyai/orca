@@ -72,7 +72,7 @@ export function useWorkerPromptCache(
     // Only the person's own refresh may wake a host Orca stopped idle (#46567).
     const asked = refreshKey !== askedRefreshKey.current
     askedRefreshKey.current = refreshKey
-    const options = asked ? {} : { background: true }
+    const options = asked ? { wake: true } : { background: true }
     const authorities: Authority[] = JSON.parse(authoritiesJson)
     void Promise.all(
       authorities.map(async ({ key, label, target }) => {

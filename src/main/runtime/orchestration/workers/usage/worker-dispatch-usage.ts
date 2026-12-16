@@ -8,6 +8,7 @@ import {
   summarizePromptCache,
   type PromptCacheSummary
 } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { WORKER_DISPATCH_WORKTREE_EXPR } from '../../db/worker-dispatch/worker-created-worktrees'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../../db/utc-timestamp'
@@ -28,6 +29,8 @@ export type WorkerDispatchAwaitingUsage = {
   orcaSessionId: string | null
   /** A chat or terminal took the Dispatch and got its brief; a start that failed before that ran no agent. */
   bound: boolean
+  /** It ran on this machine (or its WSL); a remote host's usage logs are not read here. */
+  local: boolean
   resumed: boolean
   /** When a later Dispatch to the same chat or terminal was created; its turns are not this
    *  Dispatch's. Null when none was. */
@@ -190,7 +193,7 @@ export function readWorkerDispatchesAwaitingUsage(
   const rows: Row[] = connection.db
     .prepare(
       `SELECT id, rowid AS row_order, follow_up_of_dispatch_id, dispatched_at, created_at,
-              completed_at, assignee_handle, assignee_orca_session_id
+              completed_at, assignee_handle, assignee_orca_session_id, host_scope
          FROM dispatch_contexts
         WHERE usage IS NULL AND status NOT IN ('pending', 'dispatched')
           AND julianday(completed_at) BETWEEN julianday(?) AND julianday(?)
@@ -219,6 +222,7 @@ export function readWorkerDispatchesAwaitingUsage(
         bound:
           (text(row.assignee_orca_session_id) !== null || text(row.assignee_handle) !== null) &&
           !failedBeforeBrief(connection, id),
+        local: ['absent', 'local'].includes(readWorkerTerminalHostScope(text(row.host_scope)).kind),
         resumed: continuesEarlierDispatch(connection, row),
         nextStartedAt: nextStartedAt(connection, row),
         startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),
