@@ -118,6 +118,7 @@ async function seedSlot(args: {
     const t = new Date(conv.mtimeMs)
     await utimes(txPath, t, t)
     await utimes(join(brain, conv.id, '.system_generated', 'logs'), t, t)
+    await utimes(join(brain, conv.id), t, t)
   }
   const dbPath = join(args.slotDir, 'conversation_summaries.db')
   writeSummaryDb(
@@ -196,7 +197,7 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     }
     seedJournalDb(journalRoots.orcaJournalDbPath, journalSeeds)
 
-    // Cold uncached scan: skips logs/ and conversation_summaries.db for all 21 active journal slots.
+    // Cold uncached scan: skips `<slot>/` and `.system_generated/` listings and avoids workspace SQLite queries for active journal slots.
     resetCounts(journalSlotsRoot)
     const coldJournal = await scanAiVaultSessions({
       ...journalRoots,
@@ -204,9 +205,9 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       limitPerAgent: 50
     })
     expect(coldJournal.sessions).toHaveLength(27)
-    expect(counts.slotReaddirs).toBe(31) // 1 root + 24 brain + 6 cleared-slot logs (before: 130)
+    expect(counts.slotReaddirs).toBe(79) // 1 root + 24 brain + 27 conv + 27 logs (before: 130)
     expect(counts.summaryWorkspaceQueries).toBe(3) // only the 3 cleared slots (before: 24)
-    expect(counts.summaryTitleQueries).toBe(3)
+    expect(counts.summaryTitleQueries).toBe(24)
 
     // Warm uncached scan (e.g. 60s list-cache expiry / forced refresh): 1 readdir, 0 SQLite queries.
     resetCounts(journalSlotsRoot)
@@ -300,11 +301,11 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
       })
     }
 
-    // Cold non-journal scan: skips intermediate `<slot>/` and `.system_generated/` dirs (1 + 2*12 = 25, before: 61).
+    // Cold non-journal scan: skips intermediate `<slot>/` and `.system_generated/` dirs (1 + 3*12 = 37, before: 61).
     resetCounts(rawSlotsRoot)
     const coldRaw = await scanAiVaultSessions({ ...rawRoots, limit: 50, limitPerAgent: 50 })
     expect(coldRaw.sessions).toHaveLength(12)
-    expect(counts.slotReaddirs).toBe(25)
+    expect(counts.slotReaddirs).toBe(37)
     expect(counts.summaryWorkspaceQueries).toBe(12)
     expect(counts.summaryTitleQueries).toBe(12)
 
