@@ -61,6 +61,12 @@ describe('Antigravity transcript usage', () => {
       outputTokens: 20,
       model: 'model-a'
     })
+    // A chat's next turn starts just after the previous one ended, mid-second: that second's step
+    // was the previous turn's.
+    expect(sumAntigravityTranscriptUsage(transcript, from, to, false)).toMatchObject({
+      steps: 1,
+      inputTokens: 1_000
+    })
   })
 })
 
