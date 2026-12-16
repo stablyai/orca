@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync/AiVaultTabTitleSyncGate'
 import { TerminalSessionNameSyncGate } from '../lib/agent-session/history/session-names/TerminalSessionNameSyncGate'
 import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/listing/SavedHostScopeWidenGate'
@@ -43,6 +44,27 @@ const AgentListVerdictPublisher = lazy(
   () => import('../components/activity/paired-clients/agent-list-verdict-publisher')
 )
 
+const renderNoFallback = (): null => null
+
+/** Isolate a headless lazy service so a spent chunk-load failure never takes down the app root. */
+function LazyBackgroundService({
+  boundaryId,
+  children
+}: {
+  boundaryId: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <RecoverableRenderErrorBoundary
+      boundaryId={boundaryId}
+      surface="app-root"
+      fallback={renderNoFallback}
+    >
+      <Suspense fallback={null}>{children}</Suspense>
+    </RecoverableRenderErrorBoundary>
+  )
+}
+
 /** Isolate high-churn subscriptions from App rendering; services outlive their consuming surfaces. */
 export function AppBackgroundServices(): React.JSX.Element {
   const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
@@ -66,15 +88,15 @@ export function AppBackgroundServices(): React.JSX.Element {
     <>
       <NativeChatVisualGuestThemePublisher />
       {workspaceSessionReady ? (
-        <Suspense fallback={null}>
+        <LazyBackgroundService boundaryId="app.background.workspace-port-scanner">
           <WorkspacePortScanner />
-        </Suspense>
+        </LazyBackgroundService>
       ) : null}
       <ActiveWorkspaceSyncGate />
       {desktop && window.api?.platform?.get().platform === 'darwin' ? (
-        <Suspense fallback={null}>
+        <LazyBackgroundService boundaryId="app.background.macos-tcc-prompt-notice">
           <MacosTccPromptNoticeHost />
-        </Suspense>
+        </LazyBackgroundService>
       ) : null}
       <RemoteHostBrowserControlNoticeHost />
       {/* Keep agent-status retention subscriptions out of the App render tree. */}
@@ -82,25 +104,25 @@ export function AppBackgroundServices(): React.JSX.Element {
       <TerminalSessionNameSyncGate />
       <SavedHostScopeWidenGate />
       {dashboardPopoutEnabled ? (
-        <Suspense fallback={null}>
+        <LazyBackgroundService boundaryId="app.background.dashboard-popout-bridge">
           <DashboardPopoutBridge />
-        </Suspense>
+        </LazyBackgroundService>
       ) : null}
       {agentHibernationEnabled ? (
-        <Suspense fallback={null}>
+        <LazyBackgroundService boundaryId="app.background.agent-hibernation-gate">
           <AgentHibernationGate />
-        </Suspense>
+        </LazyBackgroundService>
       ) : null}
       {botsEnabled ? (
-        <Suspense fallback={null}>
+        <LazyBackgroundService boundaryId="app.background.bot-slack-icons-publisher">
           <BotSlackIconsPublisher />
-        </Suspense>
+        </LazyBackgroundService>
       ) : null}
       {/* Paired phones list agents with the desktop Agents list's verdicts; web clients have no host to tell. */}
       {canPublishAgentList && hasPairedDevice ? (
-        <Suspense fallback={null}>
+        <LazyBackgroundService boundaryId="app.background.agent-list-verdict-publisher">
           <AgentListVerdictPublisher />
-        </Suspense>
+        </LazyBackgroundService>
       ) : null}
       <StructuredAgentSessionStatusBridge />
       {/* Background chats have no mounted pane but still need completion attention. */}
