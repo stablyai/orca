@@ -61,7 +61,8 @@ export type SessionSearchPassArgs = {
   readDeadline?: () => () => boolean
   /** A sweep repeated to finish deferred reads skips the retention purge its first pass ran. */
   skipPurge?: boolean
-  /** A scheduled sweep and its drains share attempted retries, leaving deferred wires eligible. */
+  /** Scheduled sweeps retry refused wires. Their drains skip those attempted in this backlog. */
+  freshSweep?: boolean
   retriedKimiWires?: Set<string>
   /** Lets discovery reuse stats of quiet indexed files. */
   statCache?: SessionDiscoveryStatCache
@@ -147,9 +148,8 @@ export async function runSessionSearchPass(
               signal,
               rows,
               recentPassCodexRoots,
-              retriedKimiWires: args.full
-                ? (args.retriedKimiWires ?? (args.skipPurge ? undefined : new Set<string>()))
-                : undefined,
+              freshSweep: args.freshSweep ?? (args.full && !args.skipPurge),
+              retriedKimiWires: args.full ? args.retriedKimiWires : undefined,
               overdue,
               onCandidateIndex: (index) => {
                 activeCandidateIndex = index

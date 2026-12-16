@@ -83,11 +83,12 @@ export async function kimiSessionRevision(
     if (bytes.length !== sizeBytes) {
       return undefined
     }
-    const state = parseJsonObject(bytes.toString('utf-8'))
+    const text = bytes.toString('utf-8')
+    const state = parseJsonObject(text)
     if (state?.version !== 2) {
       return undefined
     }
-    const hash = createHash('sha256').update(bytes)
+    const hash = createHash('sha256').update(text)
     manifestDigest = hash.copy().digest('hex')
     const wire = kimiPrimaryAgentWirePath(statePath, state)
     const stat = await wslGatedStat(wire, 'scan', signal)

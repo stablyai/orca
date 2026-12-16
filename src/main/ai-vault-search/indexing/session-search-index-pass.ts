@@ -33,6 +33,7 @@ export type SessionSearchIndexPassOptions = {
   rows: ReadonlyMap<string, SessionSearchFileRow>
   /** Set by recent passes, which list each of these Codex roots' newest files apart. */
   recentPassCodexRoots?: readonly string[]
+  freshSweep?: boolean
   retriedKimiWires?: Set<string>
   /** Stop between files once overdue, but always read one file to avoid starving large transcripts. */
   overdue?: () => boolean
@@ -96,7 +97,7 @@ export async function runSessionSearchIndexPass(
         row,
         cursor,
         cutoffMs,
-        retriedKimiWires: options.retriedKimiWires
+        retryWire: options.freshSweep || options.retriedKimiWires?.has(path) === false
       })
       if (decision === 'skip') {
         if (isCurrentSessionSearchAlias({ candidate, row, cursor, cutoffMs })) {

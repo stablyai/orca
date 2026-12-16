@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -42,10 +43,19 @@ export async function parseKimiSessionFile(
 ): Promise<AiVaultSession | null> {
   let stateRecord: Record<string, unknown> | null
   try {
-    const parsed: unknown = JSON.parse(
-      await waitForAiVaultScan(wslGatedReadFile(file.path, 'utf-8', 'scan', signal), signal)
+    const text = await waitForAiVaultScan(
+      wslGatedReadFile(file.path, 'utf-8', 'scan', signal),
+      signal
     )
-    stateRecord = asRecord(parsed)
+    // Never publish a different primary transcript under the revision observed at discovery.
+    if (
+      file.manifestDigest !== undefined &&
+      createHash('sha256').update(text).digest('hex') !== file.manifestDigest
+    ) {
+      messages?.markIncomplete?.()
+      return null
+    }
+    stateRecord = asRecord(JSON.parse(text))
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
     // Propagate WSL refusal so an unreachable state file is not cached as no session.

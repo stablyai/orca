@@ -13,6 +13,10 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { bumpIndexGeneration } from './session-search-index-generation'
 import type { SessionSearchFileRow, SessionSearchStateCounts } from './session-search-store-types'
 
+// Older readers need a current cursor for rollback. Current readers must report the refused refresh.
+export const FILE_STATE_SQL = `CASE WHEN f.state = 'current' AND f.content_revision IS NOT NULL
+  AND f.fail_count > 0 THEN 'failed' ELSE f.state END`
+
 export const MARK_FAILED_FILE_SQL = `INSERT INTO files(path, byte_offset, mtime_ms, state, fail_count, failed_mtime_ms, content_revision)
   VALUES (?, 0, ?, 'failed', 1, ?, ?)
   ON CONFLICT(path) DO UPDATE SET
@@ -233,7 +237,7 @@ export class SessionSearchFileRecords {
         // Numeric stat IDs may exceed SQLite's safe INTEGER-to-number read range.
         `SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
                 f.mtime_ms AS mtimeMs, f.size_bytes AS sizeBytes, f.content_revision,
-                f.state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
+                ${FILE_STATE_SQL} AS state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
                 f.session_row_id AS sessionRowId,
                 (s.id IS NOT NULL AND s.cwd IS NULL) AS cwdMissing
          FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id`
@@ -314,7 +318,7 @@ export class SessionSearchFileRecords {
           : Number(this.db.prepare('SELECT count(*) AS n FROM messages').get()?.n ?? 0)
     }
     for (const row of this.db
-      .prepare('SELECT state, count(*) AS n FROM files GROUP BY state')
+      .prepare(`SELECT ${FILE_STATE_SQL} AS state, count(*) AS n FROM files f GROUP BY 1`)
       .all()) {
       if (row.state === 'current' || row.state === 'due' || row.state === 'failed') {
         counts[row.state] = Number(row.n)

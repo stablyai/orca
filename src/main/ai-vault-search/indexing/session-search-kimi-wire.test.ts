@@ -59,7 +59,7 @@ test('Kimi wire changes refresh search without losing indexed turns during a rea
       await pass()
     }
     expect(hits('initialprompt')).toBe(1)
-
+    expect(store.stateCounts().failed).toBe(1)
     expect((await scanAiVaultSessions(roots)).sessions[0]?.messageCount).toBe(1)
 
     await rm(wire, { recursive: true })
@@ -67,6 +67,7 @@ test('Kimi wire changes refresh search without losing indexed turns during a rea
     await pass()
     expect(hits('restoredprompt')).toBe(1)
     expect(hits('initialprompt')).toBe(0)
+    expect(store.stateCounts().failed).toBe(0)
   } finally {
     detach()
     store.close()

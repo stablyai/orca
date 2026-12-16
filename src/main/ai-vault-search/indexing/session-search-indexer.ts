@@ -51,7 +51,7 @@ export class SessionSearchIndexer {
   private left = 0
   private lastCounts: SessionSearchStateCounts | null = null
   private cyclesSinceSweep = 0
-  private sweepNext = false
+  private sweepNext?: 'fresh' | 'retry'
   /** Deferred reads repeat full discovery with reused stats until a pass finishes its reads. */
   private drainNext = false
   private retriedKimiWires?: Set<string>
@@ -97,7 +97,7 @@ export class SessionSearchIndexer {
     }
     // Claim ownership before async initialization so another indexer cannot race the writer open.
     const onInvalidated = (): void => {
-      this.sweepNext = true
+      this.sweepNext = 'fresh'
       this.antigravityWorkspaceCache.clear()
     }
     this.store =
@@ -119,7 +119,7 @@ export class SessionSearchIndexer {
     this.started = true
     this.initialRecentPass =
       this.options.recentBeforeInitialSweep === true && (this.readCounts()?.current ?? 0) > 0
-    this.sweepNext = !this.initialRecentPass
+    this.sweepNext = this.initialRecentPass ? undefined : 'fresh'
     return this.tick()
   }
 
@@ -143,7 +143,7 @@ export class SessionSearchIndexer {
     if (options.joinInFlightFull && options.full === true && this.runningFull) {
       return this.loop.settled
     }
-    this.sweepNext ||= options.full === true
+    this.sweepNext = options.full ? 'fresh' : this.sweepNext
     return this.tick()
   }
 
@@ -209,9 +209,8 @@ export class SessionSearchIndexer {
 
   private readCounts(): SessionSearchStateCounts | null {
     try {
-      const counts = this.store.stateCounts()
-      this.lastCounts = counts
-      return counts
+      this.lastCounts = this.store.stateCounts()
+      return this.lastCounts
     } catch (error) {
       this.onError(error)
       return this.lastCounts
@@ -243,10 +242,11 @@ export class SessionSearchIndexer {
   private async pass(signal: AbortSignal): Promise<void> {
     // Refresh the cutoff each pass so purged transcripts cannot immediately be re-indexed.
     this.store.setRetentionCutoffMs(this.cutoffMs())
-    const scheduled = this.sweepNext
+    const sweep = this.sweepNext
+    const scheduled = sweep !== undefined
     const full = scheduled || this.drainNext
     // Consume the flags before awaiting so requests arriving during this pass survive.
-    this.sweepNext = false
+    this.sweepNext = undefined
     this.drainNext = false
     this.passing = true
     this.runningFull = full
@@ -261,9 +261,7 @@ export class SessionSearchIndexer {
         }
         this.roots = roots
       }
-      if (scheduled) {
-        this.retriedKimiWires ??= new Set()
-      }
+      this.retriedKimiWires ??= scheduled ? new Set() : undefined
       this.statCache.beginPass(this.clock.now() - SESSION_SEARCH_QUIET_FILE_MS, !scheduled)
       const result = await runSessionSearchPass({
         store: this.store,
@@ -271,6 +269,7 @@ export class SessionSearchIndexer {
         full,
         skipPurge: !scheduled,
         retriedKimiWires: this.retriedKimiWires,
+        freshSweep: sweep === 'fresh',
         recentPerAgent: this.recentPerAgent,
         previousRootsWithFiles: this.previousRootsWithFiles ?? undefined,
         readDeadline: () => {
@@ -301,12 +300,12 @@ export class SessionSearchIndexer {
       }
       // Drain passes count too, so a long backlog cannot postpone the full restat and purge.
       this.cyclesSinceSweep = scheduled ? 0 : this.cyclesSinceSweep + 1
-      this.sweepNext ||= this.cyclesSinceSweep >= this.fullSweepEveryCycles
+      this.sweepNext ??= this.cyclesSinceSweep >= this.fullSweepEveryCycles ? 'fresh' : undefined
       this.store.shrinkMemory?.()
       settled = true
       if (this.initialRecentPass) {
         this.initialRecentPass = false
-        this.sweepNext = true
+        this.sweepNext = 'fresh'
         queueFullSweep = true
       }
       this.resolveInitialCatchup()
@@ -332,7 +331,7 @@ export class SessionSearchIndexer {
   }
 
   private retry(scheduled: boolean, full: boolean): void {
-    this.sweepNext ||= scheduled
+    this.sweepNext ??= scheduled ? 'retry' : undefined
     this.drainNext ||= full && !scheduled
   }
 
