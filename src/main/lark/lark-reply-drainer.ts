@@ -16,6 +16,7 @@ import {
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
 import { buildNoteCard, type LarkCard2 } from './lark-cards'
+import { resolveLarkAnswerPresentation } from './lark-turn-progress'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -191,7 +192,7 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<void> {
-    const { outcome, answerDeliveryId, tookMs } = row.fill
+    const { outcome, answerDeliveryId } = row.fill
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
@@ -221,10 +222,7 @@ export class LarkReplyDrainer {
                 appId,
                 claimed.messageId,
                 card,
-                {
-                  answerDeliveryId,
-                  releaseClaim: claimed.release
-                }
+                { answerDeliveryId, releaseClaim: claimed.release }
               )
         : undefined
       const deliverOpts = {
@@ -235,13 +233,15 @@ export class LarkReplyDrainer {
       if (outcome === 'no_answer') {
         await deliverLarkCard(client, target, buildNoteCard(markdown), deliverOpts)
       } else {
-        const footerText =
-          outcome === 'answered' && tookMs !== undefined
-            ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
-            : target.botName
+        const { footerText, workSummary } = resolveLarkAnswerPresentation(
+          target.botName,
+          row.fill,
+          claimed
+        )
         const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
           ...deliverOpts,
-          statusCardMessageId: claimed?.messageId
+          statusCardMessageId: claimed?.messageId,
+          workSummary
         })
         recordLarkSentReply(sentId, markdown)
       }
