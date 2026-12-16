@@ -32,7 +32,7 @@ const MAX_RAW_TRANSCRIPT_LINES = 100_000
 const OVERSIZED_SENTINEL = '__ORCA_OVERSIZED_LINE__'
 
 export type ReadAntigravityTranscriptResult =
-  | { ok: true; turns: AntigravityTranscriptTurn[] }
+  | { ok: true; turns: AntigravityTranscriptTurn[]; tailSettled: boolean }
   | { ok: false; reason: 'malformed' | 'oversized' | 'too-large' | 'file-changed' }
 
 type ReadFailure = Extract<ReadAntigravityTranscriptResult, { ok: false }>
@@ -138,9 +138,11 @@ export async function readAntigravityTranscriptTurns(
     }
   }
   const afterStamp = await revalidateAntigravitySourceStamp(input.source, input.signal)
-  return afterStamp === input.source.stamp
-    ? { ok: true, turns: turnOverlay.materializeTranscriptTurns(overlay) }
-    : { ok: false, reason: 'file-changed' }
+  if (afterStamp !== input.source.stamp) {
+    return { ok: false, reason: 'file-changed' }
+  }
+  const turns = turnOverlay.materializeTranscriptTurns(overlay)
+  return { ok: true, turns, tailSettled: overlay.tailSettled }
 }
 
 async function readMonolithicTranscript(
@@ -241,7 +243,7 @@ async function readMonolithicTranscript(
         // Unterminated trailing line: keep the prior newline-aligned checkpoint untouched.
         turnCheckpoint.restoreTranscriptCheckpoint(filePath, checkpoint)
       }
-      return { ok: true, turns }
+      return { ok: true, turns, tailSettled: overlay.tailSettled }
     }
   } finally {
     if (restorable) {
@@ -262,11 +264,12 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
+  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
+  turnOverlay.observeTranscriptProgress(overlay, parsedRecord, decoded?.message.role)
   if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
     turnOverlay.recordTranscriptSystemMessage(overlay)
     return null
   }
-  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
   if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
     return null
   }

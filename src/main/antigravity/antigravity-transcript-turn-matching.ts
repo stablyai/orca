@@ -78,7 +78,7 @@ export type AntigravityJournalTurn = {
   unansweredSteer: boolean
 }
 
-function antigravityUserPromptsMatch(
+export function antigravityUserPromptsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
@@ -117,7 +117,7 @@ function antigravityUserPromptsMatch(
   )
 }
 
-function antigravityAssistantsMatch(
+export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {

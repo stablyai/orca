@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -10,7 +10,10 @@ import {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { openStructuredAgentSessionConversationJournal } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import { revalidateAntigravitySourceStamp } from './antigravity-transcript-source-discovery'
+import {
+  formatAntigravityFileStamp,
+  revalidateAntigravitySourceStamp
+} from './antigravity-transcript-source-discovery'
 import {
   cleanupAntigravityReconcileHarnesses,
   seedCancelledNativeTurn,
@@ -829,12 +832,15 @@ it('protects prior minted Antigravity turns after handle replacement and prefers
   ])
 
   // Adding a new chunk invalidates chunk directory membership during revalidation.
+  const selection = new Map([
+    [chunkDir, formatAntigravityFileStamp(await stat(chunkDir, { bigint: true }))]
+  ])
   const initialStamp = await revalidateAntigravitySourceStamp(
     {
       files: [chunk1],
       chunkDir,
       isFullTranscript: true,
-      isTopPriority: false,
+      selection,
       stamp: '',
       cacheKey: chunkDir
     },
@@ -847,7 +853,7 @@ it('protects prior minted Antigravity turns after handle replacement and prefers
       files: [chunk1],
       chunkDir,
       isFullTranscript: true,
-      isTopPriority: false,
+      selection,
       stamp: initialStamp!,
       cacheKey: chunkDir
     },

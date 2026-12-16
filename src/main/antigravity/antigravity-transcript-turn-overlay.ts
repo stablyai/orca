@@ -18,6 +18,8 @@ type RawTurn = {
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
 
 type TranscriptCounters = {
+  pendingSteps: Set<string | null>
+  tailSettled: boolean
   retainedBytes: number
   heapBytes: number
   rawBytes: number
@@ -41,6 +43,8 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
   const state: TranscriptReadState = base ?? {
     rawTurns: [],
     seenRecordIds: new Map(),
+    pendingSteps: new Set(),
+    tailSettled: false,
     retainedBytes: 0,
     heapBytes: 0,
     rawBytes: 0,
@@ -51,6 +55,8 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     patchedTurns: new Map(),
     appendedTurns: [],
     addedRecordIds: new Map(),
+    pendingSteps: new Set(state.pendingSteps),
+    tailSettled: state.tailSettled,
     retainedBytes: state.retainedBytes,
     heapBytes: state.heapBytes,
     rawBytes: state.rawBytes,
@@ -154,6 +160,8 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
       base.seenRecordIds.set(id, loc)
     }
   }
+  base.pendingSteps = overlay.pendingSteps
+  base.tailSettled = overlay.tailSettled
   base.retainedBytes = overlay.retainedBytes
   base.heapBytes = overlay.heapBytes
   base.rawBytes = overlay.rawBytes
@@ -191,4 +199,32 @@ export function materializeTranscriptTurns(
     turns.push({ ...turn.finalized, assistants: [...turn.finalized.assistants] })
   }
   return turns
+}
+
+export function observeTranscriptProgress(
+  overlay: TranscriptReadOverlay,
+  record: Record<string, unknown>,
+  role?: string
+): void {
+  const { step_index: index, status, tool_calls: calls } = record
+  const key = typeof index === 'number' || typeof index === 'string' ? String(index) : null
+  const pending = status !== undefined && status !== 'DONE'
+  const before = overlay.pendingSteps.size
+  if (pending) {
+    overlay.pendingSteps.add(key)
+  } else if (status === 'DONE' && key !== null) {
+    overlay.pendingSteps.delete(key)
+  }
+  overlay.heapBytes += (overlay.pendingSteps.size - before) * (160 + 2 * (key?.length ?? 0))
+  const tools = Array.isArray(calls) && calls.length > 0
+  if (
+    role ||
+    pending ||
+    tools ||
+    record.type === 'PLANNER_RESPONSE' ||
+    record.type === 'SYSTEM_MESSAGE'
+  ) {
+    overlay.tailSettled =
+      role === 'assistant' && status === 'DONE' && !tools && !overlay.pendingSteps.size
+  }
 }

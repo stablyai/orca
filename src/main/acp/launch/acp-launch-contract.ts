@@ -14,6 +14,7 @@ import type {
   StructuredAgentTranscriptImport
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
+import type { StructuredAgentSessionAdapterAccount } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-account'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
@@ -241,6 +242,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
    *  turns made outside it; absent, the replay is only dropped. */
   historyCatchUp?: AcpHistoryTurnIdentity
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
+  proveExternalHistoryAdvance?: StructuredAgentSessionAdapterAccount['proveExternalHistoryAdvance']
   reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
   forgetAtRestHistory?: (sessionId: string) => void
   modelDiscovery: discoveryPolicy.AcpModelDiscovery
