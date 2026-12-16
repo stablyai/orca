@@ -21999,6 +21999,7 @@
         "streamConnectionUnreachable": "Impossible de joindre le serveur distant.",
         "streamRestartFailed": "Échec du redémarrage du flux du navigateur distant.",
         "streamCapabilityUnsupported": "Le runtime sélectionné ne prend pas en charge le streaming du navigateur distant.",
+        "streamBrowserConnectionLost": "Connexion au navigateur distant perdue.",
         "streamBrowserUnavailable": "Le navigateur distant est indisponible. Vérifiez sa configuration sur le serveur."
       },
       "artifacts": {

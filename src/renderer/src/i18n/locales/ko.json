@@ -21215,6 +21215,7 @@
         "streamConnectionUnreachable": "원격 서버에 연결할 수 없습니다.",
         "streamRestartFailed": "원격 브라우저 스트림을 다시 시작하지 못했습니다.",
         "streamCapabilityUnsupported": "선택한 런타임은 원격 브라우저 스트리밍을 지원하지 않습니다.",
+        "streamBrowserConnectionLost": "원격 브라우저와의 연결이 끊어졌습니다.",
         "streamBrowserUnavailable": "원격 브라우저를 사용할 수 없습니다. 서버에서 설정을 확인하세요."
       },
       "native": {
