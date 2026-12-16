@@ -165,6 +165,8 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
         this.markSessionTabsInventoryPublished()
       }
       this.republishSessionTitleAuthorityChanges(titleAuthority)
+      // Cancel restores ready without a graph install; flush here so remotes refetch.
+      this.flushPendingRemoteReposRepublishAfterReload()
       return true
     }
     this.graphReloadLifecycle.begin(windowId)
