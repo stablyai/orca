@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,6 @@ import { RepoMark } from '@/components/repo/RepoMark'
 import { cn } from '@/lib/class-names'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { selectHiddenWorktrees } from './hidden-worktree-rows'
@@ -20,8 +19,8 @@ const HiddenWorktreesSectionSurface = React.memo(function HiddenWorktreesSection
   // Own language subscription: this memo boundary would otherwise keep the boot language.
   useTranslation()
   const listId = useId()
-  const worktrees = useAppStore((state) => getIndexedAllWorktrees(selectWorktreesByRepo(state)))
-  const repos = useAppStore((state) => state.repos)
+  const worktrees = useAppStoreKey('worktreesByRepo', getIndexedAllWorktrees)
+  const repos = useAppStoreKey('repos')
   const hiddenWorktrees = useMemo(() => selectHiddenWorktrees(worktrees, repos), [worktrees, repos])
   const reposById = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const [expanded, setExpanded] = useState(false)
