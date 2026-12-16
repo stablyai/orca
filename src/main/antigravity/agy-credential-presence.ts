@@ -22,7 +22,6 @@ import {
 } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
-  isAntigravityLinuxKeyringLocked,
   readAntigravityLinuxCredential
 } from './native-linux-credentials'
 import {
@@ -79,39 +78,32 @@ const exists = (path: string): Promise<boolean> =>
 export const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
 
 type KeyringLockProbe = { locked: boolean; modifiedAtMs: number | null }
-const keyringLockedInFlight = new Map<string, Promise<KeyringLockProbe>>()
+const keyringLockedInFlight = new Map<AntigravityCredentialSlot, Promise<KeyringLockProbe>>()
 
-function probeKeyringLockForSlot(
-  platform: 'darwin' | 'linux',
-  slot: AntigravityCredentialSlot
-): Promise<KeyringLockProbe> {
-  const key = platform === 'darwin' ? `darwin:${slot}` : 'linux'
-  const existing = keyringLockedInFlight.get(key)
+function probeMacOSKeychainLockForSlot(slot: AntigravityCredentialSlot): Promise<KeyringLockProbe> {
+  const existing = keyringLockedInFlight.get(slot)
   if (existing) {
     return existing
   }
-  const probe: Promise<KeyringLockProbe> = (
-    platform === 'darwin'
-      ? readAntigravityMacOSCredentialPresenceDetail(macosCredentialTargetForSlot(slot)).then(
-          ({ presence, modifiedAtMs }) => ({
-            locked: presence === 'locked' || presence === 'timeout',
-            modifiedAtMs
-          })
-        )
-      : isAntigravityLinuxKeyringLocked().then((locked) => ({ locked, modifiedAtMs: null }))
+  const probe: Promise<KeyringLockProbe> = readAntigravityMacOSCredentialPresenceDetail(
+    macosCredentialTargetForSlot(slot)
   )
+    .then(({ presence, modifiedAtMs }) => ({
+      locked: presence === 'locked' || presence === 'timeout',
+      modifiedAtMs
+    }))
     .catch((): KeyringLockProbe => ({ locked: false, modifiedAtMs: null }))
     .finally(() => {
-      if (keyringLockedInFlight.get(key) === probe) {
-        keyringLockedInFlight.delete(key)
+      if (keyringLockedInFlight.get(slot) === probe) {
+        keyringLockedInFlight.delete(slot)
       }
     })
-  keyringLockedInFlight.set(key, probe)
+  keyringLockedInFlight.set(slot, probe)
   return probe
 }
 
-/** A chat's agy records its timeout in its own app-data folder. Keep that deadline only
- *  while the copied file login can cover the locked keyring. */
+/** A chat's agy records its timeout in its own app-data folder. Keep that deadline on macOS only
+ *  while the copied file login can cover the locked keychain and the keychain item did not change. */
 export async function keepAgySessionKeyringFallback(
   input: {
     userHome: string
@@ -123,7 +115,7 @@ export async function keepAgySessionKeyringFallback(
   slotDir: string
 ): Promise<boolean> {
   const { userHome, canonicalAppDataDir, platform = process.platform, env = process.env } = input
-  if ((platform !== 'darwin' && platform !== 'linux') || !input.isGoogleLogin) {
+  if (platform !== 'darwin' || !input.isGoogleLogin) {
     return false
   }
   const marker = await lstat(join(slotDir, KEYRING_MARKER)).catch(() => null)
@@ -170,7 +162,7 @@ export async function keepAgySessionKeyringFallback(
   if (!copy?.isFile() || !source?.isFile() || source.mtimeMs > marker.mtimeMs) {
     return false
   }
-  const probe = await probeKeyringLockForSlot(platform, slot)
+  const probe = await probeMacOSKeychainLockForSlot(slot)
   return probe.locked && (probe.modifiedAtMs === null || probe.modifiedAtMs <= marker.mtimeMs)
 }
 

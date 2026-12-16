@@ -40,7 +40,7 @@ describe('antigravity keyring fallback window', () => {
     'keeps a chat timeout across restarts only while its file login can cover a locked keyring',
     async () => {
       using _clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
-      using platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      using _platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
       const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-keyring-')
       const old = new Date('2026-01-15T10:00:00Z')
       using presenceDetail = vi
@@ -140,24 +140,13 @@ describe('antigravity keyring fallback window', () => {
       await prepare()
       await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
 
-      // Linux locked keyrings follow the same keep-until-unlocked rule.
+      // A future-dated canonical marker is never copied into a slot.
       await writeFile(token, '{"account":"example"}')
       await utimes(token, old, old)
-      platform.mockReturnValue('linux')
-      using _fileStore = vi
-        .spyOn(fileCredentials, 'antigravityUsesFileStoreAsync')
-        .mockResolvedValue(false)
-      using linuxLocked = vi
-        .spyOn(linuxCredentials, 'isAntigravityLinuxKeyringLocked')
-        .mockResolvedValue(true)
-      await stamp()
-      await stripAntigravitySessionSlotDir(slotDir, userHome)
-      await prepare()
-      expect((await stat(marker)).mtime.toISOString()).toBe('2026-01-15T11:59:00.000Z')
-
-      linuxLocked.mockResolvedValue(false)
+      await stamp(shared, new Date(NOW + 2 * 60 * 60_000))
       await prepare()
       await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+      await rm(shared)
     }
   )
 

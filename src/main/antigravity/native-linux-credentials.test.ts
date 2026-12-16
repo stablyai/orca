@@ -9,10 +9,7 @@ vi.mock('../linux-secret-service/session-bus-environment', () => ({
   secretServiceProcessEnvironment: async () => ({})
 }))
 
-import {
-  isAntigravityLinuxKeyringLocked,
-  readAntigravityLinuxCredential
-} from './native-linux-credentials'
+import { readAntigravityLinuxCredential } from './native-linux-credentials'
 
 const platform = process.platform
 beforeAll(() => Object.defineProperty(process, 'platform', { value: 'linux' }))
@@ -100,28 +97,4 @@ it('fails generically when search prints no secret line', async () => {
   const error = await readAntigravityLinuxCredential().catch((reason: unknown) => reason)
   expect(error).toEqual(new Error('The Antigravity Linux keyring could not be read.'))
   expect(error).not.toHaveProperty('cause')
-})
-
-it('reports locked or indeterminate Linux keyrings without invoking secret-tool', async () => {
-  mockKeyring(exited(0, ''))
-  await expect(isAntigravityLinuxKeyringLocked()).resolves.toBe(false)
-
-  runProcess
-    .mockReset()
-    .mockImplementation(async ({ args }) =>
-      exited(
-        0,
-        args.includes('Locked')
-          ? '(<true>,)\n'
-          : "(<[objectpath '/org/freedesktop/secrets/collection/login']>,)\n"
-      )
-    )
-  await expect(isAntigravityLinuxKeyringLocked()).resolves.toBe(true)
-
-  runProcess.mockReset().mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
-  await expect(isAntigravityLinuxKeyringLocked()).resolves.toBe(true)
-
-  runProcess.mockReset().mockResolvedValue(exited(1, '', 'no bus'))
-  await expect(isAntigravityLinuxKeyringLocked()).resolves.toBe(false)
-  expect(secretToolCommands()).toEqual([])
 })

@@ -10,6 +10,7 @@ import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provi
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { KEYRING_MARKER, keepAgySessionKeyringFallback } from './agy-credential-presence'
+import { KEYRING_FALLBACK_FUTURE_SKEW_MS } from './native-credential-backend'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
@@ -101,7 +102,7 @@ async function syncCopy(
   keepTime = false
 ): Promise<void> {
   const st = await statSafe(keepTime ? fs.lstat(src) : fs.stat(src))
-  if (!st?.isFile()) {
+  if (!st?.isFile() || (keepTime && Date.now() - st.mtimeMs < -KEYRING_FALLBACK_FUTURE_SKEW_MS)) {
     return fs.rm(dst, { force: true })
   }
   const cur = await statSafe(fs.lstat(dst))
