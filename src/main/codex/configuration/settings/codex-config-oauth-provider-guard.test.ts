@@ -104,6 +104,12 @@ describe('Codex managed config mirror provider guard', () => {
     )
   })
 
+  it('removes an empty model_provider assignment in an OAuth-only home', () => {
+    expect(stripOAuthHomeModelProviderPin('model_provider = ""\nmodel = "gpt-5"\n')).toBe(
+      'model = "gpt-5"\n'
+    )
+  })
+
   it('removes only the root pin and preserves comments, CRLF and provider tables', () => {
     const config = [
       '# keep this comment',

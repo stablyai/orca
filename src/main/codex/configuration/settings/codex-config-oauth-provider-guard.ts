@@ -17,7 +17,7 @@ export function stripOAuthOnlyHomeModelProviderPin(
 
 export function stripOAuthHomeModelProviderPin(config: string): string {
   const provider = readCodexTopLevelModelProvider(config)
-  return provider && provider !== 'openai'
+  return provider !== null && provider !== 'openai'
     ? removeCodexTopLevelString(config, 'model_provider')
     : config
 }
