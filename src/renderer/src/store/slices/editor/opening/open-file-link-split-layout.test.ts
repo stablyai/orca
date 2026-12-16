@@ -24,15 +24,16 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
   const { runtimeRpcClientWithLayoutApply } =
     await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
   const wrapped = runtimeRpcClientWithLayoutApply(await importOriginal())
+  const callRuntimeRpc: typeof wrapped.callRuntimeRpc = (target, method, params, options) =>
+    wrapped.callRuntimeRpc(
+      method === 'layout.apply' ? { kind: 'local' } : target,
+      method,
+      params,
+      options
+    )
   return {
     ...wrapped,
-    callRuntimeRpc: ((target, method, params, options) =>
-      wrapped.callRuntimeRpc(
-        method === 'layout.apply' ? { kind: 'local' } : target,
-        method,
-        params,
-        options
-      )) as typeof wrapped.callRuntimeRpc
+    callRuntimeRpc
   }
 })
 
@@ -40,16 +41,16 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
   const { runtimeLayoutClientWithTestFrames } =
     await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
   const wrapped = runtimeLayoutClientWithTestFrames(await importOriginal())
+  const subscribeRuntimeLayout: typeof wrapped.subscribeRuntimeLayout = (
+    _target,
+    params,
+    onFrame,
+    onStatus,
+    onPosition
+  ) => wrapped.subscribeRuntimeLayout({ kind: 'local' }, params, onFrame, onStatus, onPosition)
   return {
     ...wrapped,
-    subscribeRuntimeLayout: ((_target, params, onFrame, onStatus, onPosition) =>
-      wrapped.subscribeRuntimeLayout(
-        { kind: 'local' },
-        params,
-        onFrame,
-        onStatus,
-        onPosition
-      )) as typeof wrapped.subscribeRuntimeLayout
+    subscribeRuntimeLayout
   }
 })
 
