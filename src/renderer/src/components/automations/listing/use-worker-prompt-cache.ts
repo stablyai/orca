@@ -97,5 +97,10 @@ export function useWorkerPromptCache(
       cancelled = true
     }
   }, [authoritiesJson, refreshKey, rechecks])
-  return hosts
+  // Until a changed host selection answers, keep only the earlier answers of hosts still selected.
+  return React.useMemo(() => {
+    const authorities: Authority[] = JSON.parse(authoritiesJson)
+    const selected = new Set(authorities.map((authority) => authority.key))
+    return hosts.filter((host) => selected.has(host.authorityKey))
+  }, [authoritiesJson, hosts])
 }
