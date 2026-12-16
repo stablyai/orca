@@ -215,7 +215,7 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(run ? { automationRun: true as const } : {}),
+      ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })
