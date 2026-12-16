@@ -177,7 +177,8 @@ async function readGitBlob(
   }
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
-  const pointer = isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
+  const useDriver = await hasDriver
+  const pointer = !useDriver && isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
   if (
     pointer &&
     !pointer.hasExtensions &&
@@ -198,7 +199,7 @@ async function readGitBlob(
       usesLfsStorage: true
     }
   }
-  if (!(await hasDriver)) {
+  if (!useDriver) {
     return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
   }
   try {

@@ -8,7 +8,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
 import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { resolveGitPathValue } from '../../../../shared/git/metadata/git-metadata-path'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
@@ -60,7 +60,7 @@ async function findCachedImage(
     ? config.values.get('lfs.storage')
     : await readUnstampedStorage(worktreePath, options)
   const storage = configured
-    ? resolveGitMetadataPath(dirs.commonDir, configured, options)
+    ? resolveGitPathValue(dirs.commonDir, configured, options)
     : join(dirs.commonDir, 'lfs')
   return storage && !options.signal?.aborted ? readObject(storage, pointer, options.signal) : null
 }
