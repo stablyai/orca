@@ -128,6 +128,7 @@ const unseenDriveFile = (api: GoogleApi, id: string) =>
   )
 
 const MAX_FOLDER_LIST_PAGES = 20
+const MAX_FOLDER_CANDIDATES = 5
 
 /** A folder by id, link, name, or "root" for My Drive; a name matching several is refused. */
 export async function resolveFolder(
@@ -159,7 +160,7 @@ export async function resolveFolder(
     'fields',
     purpose === 'search' ? 'files(id,name)' : 'nextPageToken,incompleteSearch,files(id,name)'
   )
-  url.searchParams.set('pageSize', '5')
+  url.searchParams.set('pageSize', String(MAX_FOLDER_CANDIDATES))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
   url.searchParams.set('corpora', 'allDrives')
   const readPage = parseGoogleJson(
@@ -175,6 +176,9 @@ export async function resolveFolder(
     const page = await api.get('drive', url.toString(), readPage)
     for (const folder of page.files) {
       matches.set(folder.id, folder)
+      if (matches.size === MAX_FOLDER_CANDIDATES) {
+        break
+      }
     }
     if (matches.size > 1) {
       throw new GoogleToolError(
