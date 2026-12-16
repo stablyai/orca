@@ -1,0 +1,143 @@
+// Plain-JSON state for local WeChat iLink bots: the getupdates cursor, seen message ids and
+// per-conversation context tokens (iLink issues one per inbound message; replies echo it).
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import * as z from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { connectorStateFolder } from '../bots/profile-state-root'
+
+const BotStateSchema = lazyZodSchema(() =>
+  z.object({
+    getUpdatesBuf: z.string().default(''),
+    seenMessageIds: z.array(z.string()).max(500).default([]),
+    contextTokens: z.record(z.string().min(1), z.string().min(1)).default({})
+  })
+)
+const PersistedStateSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    bots: z.record(z.string().min(1), BotStateSchema).default({})
+  })
+)
+
+export type WechatBotState = z.infer<typeof BotStateSchema>
+
+export function defaultWechatStatePath(userDataPath?: string): string {
+  return join(connectorStateFolder('wechat', userDataPath), 'state.json')
+}
+
+const EMPTY_BOT_STATE: WechatBotState = { getUpdatesBuf: '', seenMessageIds: [], contextTokens: {} }
+
+export class WechatStateStore {
+  private readonly filePath: string
+  private state: z.infer<typeof PersistedStateSchema> = { version: 1, bots: {} }
+  private loaded: Promise<void> | null = null
+  private persist: Promise<void> = Promise.resolve()
+
+  constructor(filePath: string = defaultWechatStatePath()) {
+    this.filePath = filePath
+  }
+
+  get path(): string {
+    return this.filePath
+  }
+
+  load(): Promise<void> {
+    this.loaded ??= this.loadFromDisk().catch((error: unknown) => {
+      this.loaded = null
+      throw error
+    })
+    return this.loaded
+  }
+
+  private async loadFromDisk(): Promise<void> {
+    let raw: string
+    try {
+      raw = await readFile(this.filePath, 'utf-8')
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error
+      }
+      this.state = { version: 1, bots: {} }
+      return
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      this.state = { version: 1, bots: {} }
+      return
+    }
+    const result = PersistedStateSchema.safeParse(parsed)
+    this.state = result.success ? result.data : { version: 1, bots: {} }
+  }
+
+  private botState(wechatBotId: string): WechatBotState {
+    return this.state.bots[wechatBotId] ?? { ...EMPTY_BOT_STATE }
+  }
+
+  getUpdatesBuf(wechatBotId: string): string {
+    return this.botState(wechatBotId).getUpdatesBuf
+  }
+
+  contextToken(wechatBotId: string, userId: string): string | undefined {
+    return this.botState(wechatBotId).contextTokens[userId]
+  }
+
+  isSeen(wechatBotId: string, messageId: string): boolean {
+    return this.botState(wechatBotId).seenMessageIds.includes(messageId)
+  }
+
+  setGetUpdatesBuf(wechatBotId: string, buf: string): void {
+    this.ensure(wechatBotId).getUpdatesBuf = buf
+    this.schedulePersist()
+  }
+
+  setContextToken(wechatBotId: string, userId: string, token: string): void {
+    this.ensure(wechatBotId).contextTokens[userId] = token
+    this.schedulePersist()
+  }
+
+  /** Marks a message seen, keeping only the newest `limit` ids. */
+  markSeen(wechatBotId: string, messageId: string, limit = 500): void {
+    const entry = this.ensure(wechatBotId)
+    if (!entry.seenMessageIds.includes(messageId)) {
+      entry.seenMessageIds.push(messageId)
+      if (entry.seenMessageIds.length > limit) {
+        entry.seenMessageIds = entry.seenMessageIds.slice(-limit)
+      }
+      this.schedulePersist()
+    }
+  }
+
+  purgeBot(wechatBotId: string): void {
+    if (wechatBotId in this.state.bots) {
+      delete this.state.bots[wechatBotId]
+      this.schedulePersist()
+    }
+  }
+
+  close(): void {
+    // Writes are serialized; nothing is held open between calls.
+  }
+
+  private ensure(wechatBotId: string): WechatBotState {
+    let entry = this.state.bots[wechatBotId]
+    if (!entry) {
+      entry = { ...EMPTY_BOT_STATE, seenMessageIds: [], contextTokens: {} }
+      this.state.bots[wechatBotId] = entry
+    }
+    return entry
+  }
+
+  private schedulePersist(): void {
+    const snapshot = JSON.stringify(this.state)
+    this.persist = this.persist.then(async () => {
+      const dir = dirname(this.filePath)
+      await mkdir(dir, { recursive: true })
+      const tmp = `${this.filePath}.${process.pid}.tmp`
+      await writeFile(tmp, snapshot, 'utf-8')
+      await rename(tmp, this.filePath)
+    })
+  }
+}

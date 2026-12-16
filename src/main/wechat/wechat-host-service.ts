@@ -1,0 +1,306 @@
+// Host lifecycle coordinator for WeChat iLink bots: runs on Desktop and paired orca serve / orcad.
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { WechatApiClient } from './wechat-api-client'
+import type {
+  WechatSendFileOptions,
+  WechatSendImageOptions,
+  WechatSendResult,
+  WechatSendVoiceOptions
+} from './wechat-api-client'
+import { WechatHostSender } from './wechat-host-sender'
+import {
+  defaultWechatCredentialStorePath,
+  WechatCredentialStore,
+  type WechatBotCredential
+} from './wechat-credential-store'
+import { WechatBridge } from './wechat-bridge'
+import { WechatRouter } from './wechat-router'
+import { WechatPoller, type WechatInboundMessage } from './wechat-poller'
+import { defaultWechatStatePath, WechatStateStore } from './wechat-state-store'
+import { wechatConnectorOn } from './wechat-switch'
+import type { WechatBotRuntimeState, WechatHostServiceDeps } from './wechat-host-types'
+
+export type { WechatBotRuntimeState, WechatHostServiceDeps } from './wechat-host-types'
+
+const CONNECT_RETRY_BASE_MS = 1_000
+const CONNECT_RETRY_MAX_MS = 60_000
+
+export class WechatHostService {
+  readonly credentialStore: WechatCredentialStore
+  readonly stateStore: WechatStateStore
+  readonly router: WechatRouter
+  readonly bridge: WechatBridge
+  private readonly deps: WechatHostServiceDeps
+  private readonly isEnabled: () => boolean
+  private readonly botsCache = new Map<string, WechatBotCredential>()
+  private readonly clients = new Map<string, WechatApiClient>()
+  private readonly pollers = new Map<string, WechatPoller>()
+  private readonly sender: WechatHostSender
+  private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly connectAttempts = new Map<string, number>()
+  private readonly lastErrors = new Map<string, string>()
+  private stateLoaded = false
+  private started = false
+  private closed = false
+
+  constructor(deps: WechatHostServiceDeps) {
+    this.deps = deps
+    this.isEnabled = deps.isEnabled ?? wechatConnectorOn
+    this.credentialStore =
+      deps.credentialStore ??
+      new WechatCredentialStore(defaultWechatCredentialStorePath(deps.userDataPath))
+    this.stateStore =
+      deps.stateStore ?? new WechatStateStore(defaultWechatStatePath(deps.userDataPath))
+    this.bridge = new WechatBridge({
+      seam: deps.seam,
+      host: deps.host,
+      stateStore: this.stateStore,
+      getClient: (id) => this.clients.get(id) ?? null,
+      listConnectedBotIds: () => [...this.clients.keys()],
+      getRouter: () => this.router,
+      replyJournal:
+        deps.replyJournal ??
+        (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
+      now: deps.now,
+      outboxRetryBaseMs: deps.outboxRetryBaseMs
+    })
+    this.router = new WechatRouter({
+      getBot: (botId) => deps.getBots().find((b) => b.id === botId) ?? null,
+      onAuthorizedMessage: (routed) => this.bridge.dispatchInbound(routed),
+      onUnauthorizedSender: () => {
+        // v1: no notice to strangers; the owner can add them as members later.
+      }
+    })
+    this.sender = new WechatHostSender({
+      getClient: (id) => this.clients.get(id) ?? null,
+      peerUserIdOf: (id) => this.peerUserIdOf(id),
+      contextTokenOf: (id, peer) => this.stateStore.contextToken(id, peer)
+    })
+  }
+
+  async start(): Promise<void> {
+    if (this.started) {
+      return
+    }
+    this.started = true
+    if (this.isEnabled()) {
+      await this.syncSavedBots()
+    }
+  }
+
+  stop(): void {
+    this.started = false
+    this.pauseAll()
+    if (!this.closed) {
+      this.closed = true
+      this.stateStore.close()
+    }
+  }
+
+  repliesFilled(): void {
+    if (this.isEnabled()) {
+      void this.bridge.drainReplies()
+    }
+  }
+
+  async syncSavedBots(): Promise<void> {
+    if (this.closed || !this.isEnabled()) {
+      return
+    }
+    if (!this.stateLoaded) {
+      this.stateLoaded = true
+      await this.stateStore.load()
+    }
+    const bots = await this.credentialStore.listBots()
+    const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
+    for (const bot of bots) {
+      if (validBotIds.has(bot.botId)) {
+        await this.connectBotWithRetry(bot)
+      }
+    }
+  }
+
+  async connectBotWithRetry(credential: WechatBotCredential): Promise<boolean> {
+    if (!this.isEnabled()) {
+      return false
+    }
+    try {
+      return await this.connectBot(credential)
+    } catch (error: unknown) {
+      console.warn('[wechat] failed to connect bot; scheduling retry', {
+        wechatBotId: credential.wechatBotId,
+        error
+      })
+      this.scheduleConnectRetry(credential)
+      return false
+    }
+  }
+
+  async connectBot(credential: WechatBotCredential): Promise<boolean> {
+    if (this.closed || !this.isEnabled()) {
+      return false
+    }
+    this.clearRetryTimer(credential.wechatBotId)
+    this.botsCache.set(credential.wechatBotId, credential)
+    const client = new WechatApiClient({
+      token: credential.token,
+      baseUrl: credential.baseUrl
+    })
+    this.clients.set(credential.wechatBotId, client)
+    this.bridge.startWatching()
+    const poller = new WechatPoller({
+      wechatBotId: credential.wechatBotId,
+      client,
+      stateStore: this.stateStore,
+      onInbound: (message) => this.handleInbound(message),
+      onStateChanged: (_state, error) => {
+        if (error) {
+          this.lastErrors.set(credential.wechatBotId, error)
+        }
+        this.deps.onStateChanged?.()
+      }
+    })
+    this.pollers.set(credential.wechatBotId, poller)
+    this.connectAttempts.delete(credential.wechatBotId)
+    poller.start()
+    void this.bridge.drainReplies(credential.wechatBotId)
+    return true
+  }
+
+  async disconnectBot(
+    wechatBotId: string,
+    options: { deleteCredentials?: boolean } = {}
+  ): Promise<void> {
+    this.teardownBotMemory(wechatBotId)
+    if (options.deleteCredentials) {
+      await this.credentialStore.deleteBot(wechatBotId)
+      this.stateStore.purgeBot(wechatBotId)
+    }
+    this.deps.onStateChanged?.()
+  }
+
+  async forgetBot(botId: string): Promise<string[]> {
+    const activeIds = [...this.botsCache.values()].flatMap((entry) =>
+      entry.botId === botId ? [entry.wechatBotId] : []
+    )
+    activeIds.forEach((id) => this.teardownBotMemory(id))
+    let storedIds: string[] = []
+    try {
+      storedIds = await this.credentialStore.deleteBotsForBot(botId)
+    } finally {
+      for (const id of new Set([...activeIds, ...storedIds])) {
+        this.teardownBotMemory(id)
+        this.stateStore.purgeBot(id)
+      }
+      this.deps.onStateChanged?.()
+    }
+    return [...new Set([...activeIds, ...storedIds])]
+  }
+
+  /** The bot states the settings surface shows: saved metadata plus the live poll state. */
+  async listBotStates(botId?: string): Promise<WechatBotRuntimeState[]> {
+    const stored = botId
+      ? await this.credentialStore.getBotsForBot(botId)
+      : await this.credentialStore.listBots()
+    return stored.map(({ token: _t, baseUrl: _b, updatedAt: _u, installationId: _i, ...meta }) => {
+      const poller = this.pollers.get(meta.wechatBotId)
+      return {
+        ...meta,
+        pollState: poller?.pollState ?? 'disconnected',
+        ...(this.lastErrors.get(meta.wechatBotId)
+          ? { lastError: this.lastErrors.get(meta.wechatBotId) }
+          : {})
+      }
+    })
+  }
+
+  /** Send through the connected client for this wechat bot, using the stored context token. */
+  sendTextMessage(
+    wechatBotId: string,
+    toUserId: string,
+    text: string,
+    contextToken?: string
+  ): Promise<WechatSendResult> {
+    return this.sender.sendText(wechatBotId, toUserId, text, contextToken)
+  }
+
+  sendImageMessage(
+    wechatBotId: string,
+    options: Omit<WechatSendImageOptions, 'toUserId'>
+  ): Promise<WechatSendResult> {
+    return this.sender.sendImage(wechatBotId, options)
+  }
+
+  sendVoiceMessage(
+    wechatBotId: string,
+    options: Omit<WechatSendVoiceOptions, 'toUserId'>
+  ): Promise<WechatSendResult> {
+    return this.sender.sendVoice(wechatBotId, options)
+  }
+
+  sendFileMessage(
+    wechatBotId: string,
+    options: Omit<WechatSendFileOptions, 'toUserId'>
+  ): Promise<WechatSendResult> {
+    return this.sender.sendFile(wechatBotId, options)
+  }
+
+  private peerUserIdOf(wechatBotId: string): string {
+    const stored = this.botsCache.get(wechatBotId)
+    if (!stored) {
+      throw new Error(`wechat bot unknown: ${wechatBotId}`)
+    }
+    return stored.ownerUserId
+  }
+
+  private async handleInbound(message: WechatInboundMessage): Promise<void> {
+    const credential = this.botsCache.get(message.wechatBotId)
+    if (!credential) {
+      return
+    }
+    await this.router.handleMessage(credential, message)
+  }
+
+  private clearRetryTimer(wechatBotId: string): void {
+    clearTimeout(this.connectRetryTimers.get(wechatBotId))
+    this.connectRetryTimers.delete(wechatBotId)
+  }
+
+  private teardownBotMemory(wechatBotId: string): void {
+    this.clearRetryTimer(wechatBotId)
+    this.connectAttempts.delete(wechatBotId)
+    this.lastErrors.delete(wechatBotId)
+    this.pollers.get(wechatBotId)?.stop()
+    this.pollers.delete(wechatBotId)
+    this.botsCache.delete(wechatBotId)
+    this.clients.delete(wechatBotId)
+    this.bridge.clearBot(wechatBotId)
+  }
+
+  private scheduleConnectRetry(credential: WechatBotCredential): void {
+    this.clearRetryTimer(credential.wechatBotId)
+    const attempt = this.connectAttempts.get(credential.wechatBotId) ?? 0
+    this.connectAttempts.set(credential.wechatBotId, attempt + 1)
+    const baseMs = this.deps.connectRetryBaseMs ?? CONNECT_RETRY_BASE_MS
+    const delayMs = Math.min(CONNECT_RETRY_MAX_MS, baseMs * 2 ** attempt)
+    const timer = setTimeout(() => {
+      this.connectRetryTimers.delete(credential.wechatBotId)
+      if (this.started && this.isEnabled() && this.botsCache.has(credential.wechatBotId)) {
+        void this.connectBotWithRetry(credential)
+      }
+    }, delayMs)
+    timer.unref?.()
+    this.connectRetryTimers.set(credential.wechatBotId, timer)
+  }
+
+  private pauseAll(): void {
+    this.connectRetryTimers.forEach((timer) => clearTimeout(timer))
+    this.connectRetryTimers.clear()
+    this.connectAttempts.clear()
+    this.pollers.forEach((poller) => poller.stop())
+    this.pollers.clear()
+    this.bridge.stopWatching()
+    this.botsCache.clear()
+    this.clients.clear()
+  }
+}

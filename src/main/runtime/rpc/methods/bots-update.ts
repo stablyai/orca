@@ -68,7 +68,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       u.github !== undefined ||
       u.discordServers !== undefined ||
       u.telegramBots !== undefined ||
-      u.larkApps !== undefined)
+      u.larkApps !== undefined ||
+      u.wechatBots !== undefined)
   ) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'

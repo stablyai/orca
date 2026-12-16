@@ -7,6 +7,7 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import {
   isWebhookTrigger,
+  isWechatTrigger,
   takesOwnEvents,
   type AutomationConnectorEventTrigger,
   type AutomationWebhookTrigger,
@@ -44,7 +45,10 @@ export function connectorTriggers(
   return automations.flatMap(({ id, enabled, bot, on, missedRunGraceMinutes }) =>
     bot
       ? (on ?? [])
-          .filter((trigger): trigger is CloudRule => !isGoogleTrigger(trigger))
+          .filter(
+            (trigger): trigger is CloudRule =>
+              !isGoogleTrigger(trigger) && !isWechatTrigger(trigger)
+          )
           .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
           .map((trigger) => ({
             ...withoutNames(trigger),
@@ -100,7 +104,7 @@ export function triggerRunEvent(
       ? automation.on?.find((rule) => rule.id === delivery.triggerId)
       : undefined
   // The cloud never has a Google rule, so it can't deliver one.
-  if (!trigger || !bot || isGoogleTrigger(trigger)) {
+  if (!trigger || !bot || isGoogleTrigger(trigger) || isWechatTrigger(trigger)) {
     return null
   }
   const hookId = hookIdOfRule(trigger.id)

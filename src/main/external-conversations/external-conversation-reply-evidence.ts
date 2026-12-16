@@ -15,6 +15,7 @@ import type {
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { agentTurnVerdict } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { steeredTurnIds } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -183,11 +184,18 @@ export async function readReplyEvidence(
       return cutWords.get(cutTurnId) ?? ''
     },
     isSupersededEmpty: supersededEmptyChecker(snapshot, turnRowOf, openerIdOf, openerIds),
-    // Only turns that could have answered a row still unfilled.
+    // Turns that could have answered a row still unfilled: those at or after the oldest row's send,
+    // plus each row's own turn when the provider steered its send into a turn it already ran in
+    // (a steer sits past every ended turn, so the window from `since` misses it).
     turns: () => {
       const placed = rows.map((row) => messageOf(row)?.sequence ?? 0).filter((at) => at > 0)
       const since = placed.length > 0 ? Math.min(...placed) : Number.POSITIVE_INFINITY
-      return snapshot.items.filter((i) => i.sequence >= since && readAgentJournalTurn(i.body))
+      // A send steered into a turn it already ran in sits past every ended turn, so the window from
+      // `since` misses it: add that turn too, or its row stays owed forever.
+      const steeredInto = steeredTurnIds(rows, (row) => submissionOf(row)?.answeredInTurn)
+      return snapshot.items.filter(
+        (i) => readAgentJournalTurn(i.body) && (i.sequence >= since || steeredInto.has(i.itemId))
+      )
     }
   }
 }

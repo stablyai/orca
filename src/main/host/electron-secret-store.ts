@@ -29,17 +29,55 @@ const darwinAsyncProtection: AsyncSecretProtectionAdapter = {
   }
 }
 
+/** True when the async safeStorage provider failed (canceled prompt, unavailable encryptor) but a
+ *  synchronous retry may still succeed from an already-authorized Keychain key. */
+function isSafeStorageAsyncFailure(error: unknown): boolean {
+  return error instanceof Error && /safeStorage\.(encrypt|decrypt)StringAsync/i.test(error.message)
+}
+
 export class ElectronSecretStore implements SecretStore {
   isEncryptionAvailable(): boolean {
     return guardedSafeStorage.isEncryptionAvailable()
+  }
+
+  /** Keychain probes and unseals run off the main thread; the sync probes below stay for
+   *  callers that must answer synchronously and accept a blocked main thread. */
+  async isAsyncEncryptionAvailable(): Promise<boolean> {
+    return guardedSafeStorage.isAsyncEncryptionAvailable()
   }
 
   encryptString(plainText: string): Buffer {
     return guardedSafeStorage.encryptString(plainText)
   }
 
+  async encryptStringAsync(plainText: string): Promise<Buffer> {
+    try {
+      return await guardedSafeStorage.encryptStringAsync(plainText)
+    } catch (error) {
+      // The async Keychain provider can be canceled (e.g. a dismissed prompt, #55433) even when
+      // the synchronous path still resolves from an already-authorized key. Fall back rather than
+      // fail the seal; the sync call blocks the main thread only on this retry path.
+      if (isSafeStorageAsyncFailure(error)) {
+        return guardedSafeStorage.encryptString(plainText)
+      }
+      throw error
+    }
+  }
+
   decryptString(cipher: Buffer): string {
     return guardedSafeStorage.decryptString(cipher)
+  }
+
+  async decryptStringAsync(cipher: Buffer): Promise<string> {
+    try {
+      const opened = await guardedSafeStorage.decryptStringAsync(cipher)
+      return opened.result
+    } catch (error) {
+      if (isSafeStorageAsyncFailure(error)) {
+        return guardedSafeStorage.decryptString(cipher)
+      }
+      throw error
+    }
   }
 
   describeProtectionGap(): string | null {
