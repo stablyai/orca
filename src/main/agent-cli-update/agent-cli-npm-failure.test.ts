@@ -1,7 +1,26 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Stands in for npm: a dry-run install writes `dryRunLog` where npm would, and `config get` prints npm 11's answers.
+const npm = vi.hoisted(() => ({ dryRunLog: '' }))
+vi.mock('@orca/process-host', () => ({
+  runProcess: async (spec: { args: string[]; env: Record<string, string> }) => {
+    if (spec.args[0] === 'install') {
+      const { mkdir, writeFile } = await import('node:fs/promises')
+      await mkdir(spec.env.npm_config_logs_dir, { recursive: true })
+      await writeFile(
+        `${spec.env.npm_config_logs_dir}/2026-12-16T14_10_18_813Z-debug-0.log`,
+        npm.dryRunLog
+      )
+      return { code: 1, stdout: '', stderr: '', timedOut: false }
+    }
+    const stdout = spec.args.at(-1) === 'min-release-age' ? '30\n' : 'null\n'
+    return { code: 0, stdout, stderr: '', timedOut: false }
+  }
+}))
+
 import { npmFailureReason } from './agent-cli-npm-failure'
 
 // Debug logs as npm wrote them, without their silly and http lines.
@@ -45,6 +64,23 @@ const NPM_VIEW_OK = `7 verbose title npm view opencode-ai version
 17 verbose exit 0
 18 info ok
 `
+const NPM_VIEW_FAILED = `7 verbose title npm view opencode-ai version
+12 error code ECONNRESET
+17 verbose exit 1
+`
+const NPM_11_TOO_NEW = `6 verbose title npm install @openai/codex@0.178.0
+20 error code ETARGET
+21 error notarget No matching version found for @openai/codex@0.178.0 with a date before 11/16/2026, 6:10:18 AM.
+22 error notarget In most cases you or one of your dependencies are requesting a package version that doesn't exist.
+29 verbose exit 1
+`
+const NPM_11_NO_GLOBAL_FOLDER = `6 verbose title npm install @openai/codex@0.178.0
+13 error code ENOENT
+14 error syscall lstat
+15 error path C:\\Users\\dev\\AppData\\Roaming\\npm
+17 error enoent ENOENT: no such file or directory, lstat 'C:\\Users\\dev\\AppData\\Roaming\\npm'
+28 verbose exit 254
+`
 
 let dir: string
 
@@ -71,6 +107,8 @@ const reasonFor = (output: string): Promise<string> =>
 describe('npmFailureReason', () => {
   it("recovers each failed npm command's errors from the update's logs, without a thrown error's stack", async () => {
     await writeFile(join(dir, '2026-12-16T13_30_07_100Z-debug-0.log'), NPM_LS_TREE_PROBLEMS)
+    // A command that failed and then worked did not stop the update.
+    await writeFile(join(dir, '2026-12-16T13_30_07_500Z-debug-0.log'), NPM_VIEW_FAILED)
     await writeFile(join(dir, '2026-12-16T13_30_07_900Z-debug-0.log'), NPM_VIEW_OK)
     // The updater retried the install; the last attempt is the one shown.
     await writeFile(
@@ -114,5 +152,43 @@ npm ERR! A complete log of this run can be found in:
 npm ERR!     /logs/2026-12-16T13_32_05_975Z-debug-0.log
 warning: failed to install @moonshot-ai/kimi-code@2.10.1: update install exited with code 1`
     expect(await reasonFor(printed)).toBe('')
+  })
+
+  it('asks npm for the exact release when npm ran without an error and the CLI is still behind', async () => {
+    await mkdir(join(dir, 'updater'))
+    const logs = join(dir, 'updater')
+    // As `codex update` leaves it under an age setting: npm exits 0 after installing an older release.
+    await writeFile(
+      join(logs, '2026-12-16T14_10_16_000Z-debug-0.log'),
+      '7 verbose title npm install @openai/codex\n62 verbose exit 0\n'
+    )
+    const reason = (): Promise<string> =>
+      npmFailureReason({
+        agent: 'codex',
+        npm: { dir: logs, env: {} },
+        realPath:
+          'C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js',
+        output: 'Update ran successfully! Please restart Codex.',
+        installed: '0.169.0',
+        latest: '0.178.0',
+        endedOnItsOwn: true
+      })
+
+    npm.dryRunLog = NPM_11_TOO_NEW
+    const [note, shown] = (await reason()).split('\n\n')
+    expect(note).toContain('min-release-age=30')
+    expect(shown).toBe(
+      [
+        'npm install --global --dry-run --no-audit --no-fund @openai/codex@0.178.0',
+        'npm error code ETARGET',
+        'npm error notarget No matching version found for @openai/codex@0.178.0 with a date before 11/16/2026, 6:10:18 AM.',
+        "npm error notarget In most cases you or one of your dependencies are requesting a package version that doesn't exist."
+      ].join('\n')
+    )
+
+    // The check's own trouble with a folder an install would create is not why the update failed.
+    await rm(join(logs, 'check'), { recursive: true })
+    npm.dryRunLog = NPM_11_NO_GLOBAL_FOLDER
+    expect(await reason()).toBe('')
   })
 })

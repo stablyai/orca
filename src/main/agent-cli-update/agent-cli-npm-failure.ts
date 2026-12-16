@@ -51,8 +51,8 @@ export async function watchNpmRuns(
   }
 }
 
-/** The command and error lines of a failed run in npm's debug log; null for a run that reported no error. */
-function parseNpmDebugLog(text: string): NpmFailure | null {
+/** The command of one run in npm's debug log, and its error lines when it failed. */
+function parseNpmDebugLog(text: string): NpmFailure {
   let command = 'npm'
   let exit: string | null = null
   const errors: string[] = []
@@ -76,10 +76,9 @@ function parseNpmDebugLog(text: string): NpmFailure | null {
   while (errors.at(-1) === '') {
     errors.pop()
   }
-  // `npm ls` exits non-zero over a global tree's old problems, which never stop an update.
-  return errors.length > 0 && exit !== '0' && !errors.includes('code ELSPROBLEMS')
-    ? { command, errors }
-    : null
+  // Listing what is installed can fail over a global tree's old problems, which never stop an update.
+  const failed = exit !== '0' && !/^npm (?:ls|list|ll|la)\b/.test(command)
+  return { command, errors: failed ? errors : [] }
 }
 
 async function readLog(path: string): Promise<string> {
@@ -99,17 +98,17 @@ async function readLog(path: string): Promise<string> {
   }
 }
 
-/** Whether npm ran at all during the update, and each command of it that failed, as it last failed. */
+/** Whether npm ran at all during the update, and each command of it that failed and did not later succeed. */
 async function readNpmRuns(dir: string): Promise<{ ran: boolean; failures: NpmFailure[] }> {
   // npm names each log by its start time, so name order is run order.
   const names = (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.log')).sort()
   const failures = new Map<string, NpmFailure>()
   for (const name of names) {
-    const failure = parseNpmDebugLog(await readLog(join(dir, name)).catch(() => ''))
-    if (failure) {
-      // A retried command fails the same way each time.
-      failures.delete(failure.command)
-      failures.set(failure.command, failure)
+    const run = parseNpmDebugLog(await readLog(join(dir, name)).catch(() => ''))
+    // An updater retries a command; its last run is what happened.
+    failures.delete(run.command)
+    if (run.errors.length > 0) {
+      failures.set(run.command, run)
     }
   }
   return { ran: names.length > 0, failures: [...failures.values()] }
@@ -143,7 +142,11 @@ async function dryRunFailures(
     terminationBarrier: true
   }).catch(() => undefined)
   const { failures } = await readNpmRuns(dir)
-  return failures.map(({ errors }) => ({ command: ['npm', ...args].join(' '), errors }))
+  // A dry run reads the global folder where an install would create it, so an error over a local
+  // path is the check's own; what the registry answered is the reason.
+  return failures
+    .filter(({ errors }) => !errors.some((line) => line.startsWith('path ')))
+    .map(({ errors }) => ({ command: ['npm', ...args].join(' '), errors }))
 }
 
 const blockedByAge = (failure: NpmFailure): boolean =>
@@ -155,7 +158,7 @@ const blockedByAge = (failure: NpmFailure): boolean =>
  */
 export async function npmFailureReason(update: {
   agent: AgentCliUpdateAgent
-  npm: NpmRunLogs | null
+  npm: NpmRunLogs
   realPath: string
   /** The failure view's text so far. */
   output: string
@@ -166,7 +169,7 @@ export async function npmFailureReason(update: {
   endedOnItsOwn: boolean
 }): Promise<string> {
   const { installed, latest } = update
-  const { dir, env } = update.npm ?? {}
+  const { dir, env } = update.npm
   if (!dir || !env) {
     return ''
   }

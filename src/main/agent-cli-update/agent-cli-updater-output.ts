@@ -38,7 +38,7 @@ export async function manualUpdateResult(
   latest: string | null,
   result: UpdaterRun,
   command: string,
-  npm: NpmRunLogs | null
+  npm: NpmRunLogs
 ): Promise<AgentCliUpdateRunResult> {
   // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
   const output = [result.stdout, result.stderr, result.stoppedBecause ?? '']

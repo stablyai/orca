@@ -242,7 +242,7 @@ async function updateAgentCli(
   }
   const command = planCommand(cli, plan)
   // Where a manual update's npm runs log, for its failure to read what npm reported.
-  const npm: NpmRunLogs | null = run.auto ? null : {}
+  const npm: NpmRunLogs = {}
   let result: UpdaterRun
   const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
   try {
@@ -260,7 +260,7 @@ async function updateAgentCli(
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
-      env: await watchNpmRuns(npm, agent, agentCliUpdaterEnvironment(agent, cli.env)),
+      env: await watchNpmRuns(auto ? null : npm, agent, agentCliUpdaterEnvironment(agent, cli.env)),
       ...agentCliUpdaterLimits(agent, cli.realPath)
     })
   } catch (error) {
