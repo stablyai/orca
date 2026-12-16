@@ -7,6 +7,8 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 
+export const FAILED_DRAFT_TOAST_ACTION_CLASS = 'orca-failed-draft-toast-action'
+
 export type InFlightDiffCommentSubmission = {
   entry: DraftZoneEntry
   snapshot: CarriedDiffCommentDraft
@@ -167,6 +169,10 @@ export function notifyDisplacedFailedDiffCommentSubmit(args: {
     ),
     {
       duration: 12_000,
+      classNames: {
+        actionButton: FAILED_DRAFT_TOAST_ACTION_CLASS,
+        cancelButton: FAILED_DRAFT_TOAST_ACTION_CLASS
+      },
       action: {
         label: translate('auto.components.diff.comments.restoreDraft', 'Restore'),
         onClick: () => onRestore(pending)

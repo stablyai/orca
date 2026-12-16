@@ -75,6 +75,8 @@ export function useTabCreateEntryDomainSubmit(args: {
   }, [query, worktreeId])
 
   const cancelDomainSubmit = useCallback(() => {
+    // A pending effect can still see the old intent before the state update commits.
+    consumedIntentIdRef.current = nextIntentIdRef.current
     setIntent(null)
   }, [])
 

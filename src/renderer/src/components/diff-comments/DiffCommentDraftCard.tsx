@@ -12,6 +12,7 @@ import {
   hasBoundedCommentBodyText
 } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { toast } from 'sonner'
+import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 
 export type DiffCommentDraftCardProps = {
@@ -137,6 +138,10 @@ export function DiffCommentDraftCard({
       const card = cardRef.current
       const target = event.target
       if (!card || (target instanceof Node && card.contains(target))) {
+        return
+      }
+      // Canceling an empty successor would promote the failed draft before the toast click.
+      if (target instanceof Element && target.closest(`.${FAILED_DRAFT_TOAST_ACTION_CLASS}`)) {
         return
       }
       // Keep a non-empty draft alive when the user clicks another line's add button.

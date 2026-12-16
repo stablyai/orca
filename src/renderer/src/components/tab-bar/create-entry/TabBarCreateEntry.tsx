@@ -1,4 +1,5 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
+import { recomputeOn } from '@/lib/recompute-on'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { useRuntimeFileListForWorktree } from '../../file-actions/quick-open/quick-open-file-list'
@@ -150,9 +151,10 @@ function TabBarCreateEntrySession({
 
   const disabled = !onOpenEntry
   const hasQuery = query.trim().length > 0
-  useListedDomainParserReady()
-  const domainReadiness =
+  const parserStatus = useListedDomainParserReady()
+  const domainReadiness = recomputeOn([parserStatus], () =>
     !terminalQueryMode && hasQuery ? getHostClassificationReadiness(query.trim()) : 'ready'
+  )
   const activeOptions: ActiveOption[] = [
     ...tabResults.map((option) => ({
       kind: 'tab' as const,
@@ -351,6 +353,7 @@ function TabBarCreateEntrySession({
         <Input
           ref={inputRef}
           value={query}
+          onBlur={domainSubmit.cancelDomainSubmit}
           onChange={(event) => {
             const nextQuery = event.target.value
             // Publish query changes in the typing event instead of waiting for a post-commit effect.
