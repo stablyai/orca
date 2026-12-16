@@ -38,6 +38,15 @@ function errnoOf(error: unknown): string | null {
   return null
 }
 
+function statusCodeOf(error: unknown): number | null {
+  if (!error || typeof error !== 'object' || !('statusCode' in error)) {
+    return null
+  }
+  return typeof error.statusCode === 'number' && Number.isInteger(error.statusCode)
+    ? error.statusCode
+    : null
+}
+
 /** Step plus allowlisted HTTP status or code only; never URLs, tokens or package contents. */
 export function reviewFailureLogDetail(step: BotShareFetchStep, error: unknown): string {
   if (error instanceof SkillCloudRequestError) {
@@ -48,6 +57,8 @@ export function reviewFailureLogDetail(step: BotShareFetchStep, error: unknown):
     return `step=${step} status=${error.statusCode}${code}`
   }
   const message = error instanceof Error ? error.message : ''
+  const status = statusCodeOf(error)
+  const statusPart = status !== null ? ` status=${status}` : ''
   const code =
     NET_ERROR_RE.exec(message)?.[1] ??
     errnoOf(error) ??
@@ -55,7 +66,7 @@ export function reviewFailureLogDetail(step: BotShareFetchStep, error: unknown):
     (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')
       ? error.name
       : 'unknown')
-  return `step=${step} code=${code}`
+  return `step=${step}${statusPart} code=${code}`
 }
 
 /** Classifies receive-only failures into share error codes; leaves existing codes and unknown errors alone. */
@@ -72,9 +83,14 @@ export function classifyBotShareReviewFailure(error: unknown): unknown {
   if (message === BOT_SHARE_ERRORS.newerSchema || message === BOT_SHARE_ERRORS.unavailable) {
     return error
   }
+  if (message === 'skill-download-transport-failed') {
+    const status = statusCodeOf(error)
+    return status !== null && status >= 400 && status < 500 && status !== 429
+      ? new Error(BOT_SHARE_ERRORS.packageInvalid)
+      : new Error(BOT_SHARE_ERRORS.unreachable)
+  }
   const errno = errnoOf(error)
   if (
-    message === 'skill-download-transport-failed' ||
     message === 'skill-cloud-request-timeout' ||
     error.name === 'AbortError' ||
     error.name === 'TimeoutError' ||

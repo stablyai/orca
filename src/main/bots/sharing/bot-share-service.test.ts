@@ -83,6 +83,8 @@ it('classifies receive failures by category while leaving unknown, existing, and
     new SkillCloudRequestError(503, 'skill_download_disabled', 'Downloads disabled'),
     new SkillCloudRequestError(502, SKILL_CLOUD_UNCODED_ERROR, 'The skill Cloud request failed.'),
     new Error('skill-download-transport-failed'),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 429 }),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 503 }),
     new Error('skill-cloud-request-timeout'),
     new TypeError('fetch failed'),
     new Error('net::ERR_PROXY_CONNECTION_FAILED'),
@@ -99,24 +101,28 @@ it('classifies receive failures by category while leaving unknown, existing, and
   const newer = new Error(BOT_PACKAGE_NEWER_ERROR)
   expect(classifyBotShareReviewFailure(newer)).toBe(newer)
 
-  for (const code of [
-    'skill-download-size-mismatch',
-    'skill-download-size-limit',
-    'skill-download-archive-digest-mismatch',
-    'skill-download-content-type-invalid',
-    'skill-download-origin-rejected',
-    'skill-download-url-rejected',
-    'skill-download-grant-expired',
-    'bot-package-invalid',
-    'bot-package-digest-mismatch',
-    'bot-package-identity-mismatch',
-    'bot-package-transport-invalid',
-    'bot-package-soul-invalid',
-    'bot-package-undeclared-part',
-    'skill-package-tar-truncated',
-    'skill-package-file-digest-mismatch'
+  for (const cause of [
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 403 }),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 400 }),
+    ...[
+      'skill-download-size-mismatch',
+      'skill-download-size-limit',
+      'skill-download-archive-digest-mismatch',
+      'skill-download-content-type-invalid',
+      'skill-download-origin-rejected',
+      'skill-download-url-rejected',
+      'skill-download-grant-expired',
+      'bot-package-invalid',
+      'bot-package-digest-mismatch',
+      'bot-package-identity-mismatch',
+      'bot-package-transport-invalid',
+      'bot-package-soul-invalid',
+      'bot-package-undeclared-part',
+      'skill-package-tar-truncated',
+      'skill-package-file-digest-mismatch'
+    ].map((code) => new Error(code))
   ]) {
-    const mapped = classifyBotShareReviewFailure(new Error(code))
+    const mapped = classifyBotShareReviewFailure(cause)
     expect(mapped instanceof Error ? mapped.message : '').toBe(BOT_SHARE_ERRORS.packageInvalid)
   }
 
@@ -299,6 +305,48 @@ it('logs only step and sanitized status or code on review failure without URLs, 
     expect(downloadLog).toContain('code=skill-download-content-type-invalid')
     expect(downloadLog).not.toContain('https://')
     expect(downloadLog).not.toContain(secretToken)
+
+    // 2b. download failure (storage HTTP 403 on invalid/expired signed grant -> packageInvalid, 503 -> unreachable)
+    warn.mockClear()
+    const download403 = reviewService(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/bot-shares/share_fake_403')) {
+        return Response.json({ share: { version } })
+      }
+      if (url.endsWith('/download-grants')) {
+        return Response.json({ grant, version })
+      }
+      return new Response('<Error><Code>ExpiredToken</Code></Error>', { status: 403 })
+    }, downloadRoot)
+    await expect(download403.review('share_fake_403')).rejects.toThrow(
+      BOT_SHARE_ERRORS.packageInvalid
+    )
+    expect(warn).toHaveBeenCalledTimes(1)
+    const download403Log = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(download403Log).toContain('step=download')
+    expect(download403Log).toContain('status=403')
+    expect(download403Log).toContain('code=skill-download-transport-failed')
+    expect(download403Log).not.toContain('https://')
+    expect(download403Log).not.toContain(secretToken)
+
+    warn.mockClear()
+    const download503 = reviewService(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/bot-shares/share_fake_503')) {
+        return Response.json({ share: { version } })
+      }
+      if (url.endsWith('/download-grants')) {
+        return Response.json({ grant, version })
+      }
+      return new Response('unavailable', { status: 503 })
+    }, downloadRoot)
+    await expect(download503.review('share_fake_503')).rejects.toThrow(BOT_SHARE_ERRORS.unreachable)
+    expect(warn).toHaveBeenCalledTimes(1)
+    const download503Log = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(download503Log).toContain('step=download')
+    expect(download503Log).toContain('status=503')
+    expect(download503Log).not.toContain('https://')
+    expect(download503Log).not.toContain(secretToken)
 
     // 3. unpack failure (newer schema archive)
     warn.mockClear()
