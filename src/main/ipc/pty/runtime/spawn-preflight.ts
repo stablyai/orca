@@ -21,7 +21,7 @@ import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
 import { droppedCodexResumeAgentCommand } from '../host-env/codex-resume'
 import {
   markRuntimeWindowsFallbackSpawn,
-  takeRuntimeCodexAccountRestart
+  type RuntimeCodexRestartEntry
 } from '../host-env/codex-restart-runtime'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -31,7 +31,8 @@ import {
 } from '../../../../shared/agent-launch/startup/jcode-runtime-dir'
 
 export async function prepareRuntimePtySpawn(
-  ctx: RuntimePtySpawnState
+  ctx: RuntimePtySpawnState,
+  codexAccountRestart?: RuntimeCodexRestartEntry
 ): Promise<PtySpawnResult | null> {
   const args = ctx.args
   if (!ctx.preAdoptedStablePane) {
@@ -151,10 +152,6 @@ export async function prepareRuntimePtySpawn(
       jcodeRuntimeDir: jcodeEnv?.[JCODE_RUNTIME_DIR_ENV_KEY]
     })
   }
-  const codexAccountRestart =
-    !args.connectionId && args.launchAgent === 'codex'
-      ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(args)?.paneKey)
-      : undefined
   const hostEnv = await resolvePtySpawnHostEnv({
     launchAgent: args.launchAgent,
     command: args.command,
