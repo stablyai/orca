@@ -195,13 +195,21 @@ it('hides item comments and status moves on mobile while keeping Needs you asks'
   )
 })
 
-it('drops a provider step that only repeats the live tool run drawn last', () => {
-  const repeated = disclose([ask, reply, commands], { activityText: 'Running a command' })
-  expect(repeated.liveLine).toMatchObject({ activityText: 'Running a command', hidden: true })
+it.each(['Checking pnpm test results', 'Waiting for 5s', 'Retrying in 3s'])(
+  'keeps %s below a live tool run',
+  (activityText) => {
+    const retry = activityText.startsWith('Retrying')
+      ? { kind: 'server_error' as const, retryAt: 6000 }
+      : null
+    const turns = disclose([ask, reply, commands], { activityText, retry })
+    expect(turns.liveLine).toMatchObject({ activityText, hidden: false })
+  }
+)
 
-  // Once the agent says something after the run, the step is news again.
-  const after = disclose([ask, reply, commands, answer], { activityText: 'Running a command' })
-  expect(after.liveLine).toMatchObject({ hidden: false })
+it('yields to prompts even with progress below a tool run', () => {
+  expect(
+    disclose([ask, reply, commands], { activityText: 'Checking files', lineYields: true }).liveLine
+  ).toBeNull()
 })
 
 it("gives copy and ⋯ only to a settled turn's last words", () => {

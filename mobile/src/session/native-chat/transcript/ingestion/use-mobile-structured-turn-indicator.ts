@@ -31,8 +31,8 @@ export function useMobileStructuredTurnIndicator(input: {
   const { state, turnId, hostStopping, stopPressed, queueCapable, queueFollowUps } = input
   const retryHostClock = state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const turnActivity = useMemo(
-    () => selectStructuredAgentTurnActivity(state.items, turnId, state.activity, retryHostClock),
-    [retryHostClock, state.items, turnId, state.activity]
+    () => selectStructuredAgentTurnActivity(turnId, state.activity, retryHostClock),
+    [retryHostClock, turnId, state.activity]
   )
   const activityText = turnActivity?.text ?? null
   const retry = turnActivity?.retry ?? null

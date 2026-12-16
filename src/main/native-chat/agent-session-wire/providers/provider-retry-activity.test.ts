@@ -56,7 +56,7 @@ function createRecordingSink(): {
 }
 
 describe('provider retry activity mapping and clearing', () => {
-  it('maps Codex 429, 5xx, and dropped-connection retries, parses only Reconnecting n/m, and clears on next non-retry frame', () => {
+  it('maps Codex 429, 5xx, and dropped-connection retries, parses only Reconnecting n/m, and clears on model recovery', () => {
     const read = createCodexProviderActivityReader()
 
     const rateLimit = read(
@@ -447,12 +447,7 @@ describe('provider retry activity mapping and clearing', () => {
       { type: 'event', event: snapshot },
       BASE_TIME
     )
-    const selected1 = selectStructuredAgentTurnActivity(
-      state1.items,
-      turnId,
-      state1.activity,
-      state1.hostClock
-    )
+    const selected1 = selectStructuredAgentTurnActivity(turnId, state1.activity, state1.hostClock)
     // Host clock is 60s ahead of client clock; local retryAt lands at BASE_TIME + 12_000.
     expect(selected1?.retry?.retryAt).toBe(BASE_TIME + 12_000)
 
@@ -477,12 +472,7 @@ describe('provider retry activity mapping and clearing', () => {
     )
     expect(state2).not.toBe(state1)
     expect(state2.activity?.retry?.retryAt).toBe(BASE_TIME + 77_000)
-    const selected2 = selectStructuredAgentTurnActivity(
-      state2.items,
-      turnId,
-      state2.activity,
-      state2.hostClock
-    )
+    const selected2 = selectStructuredAgentTurnActivity(turnId, state2.activity, state2.hostClock)
     expect(selected2?.retry?.retryAt).toBe(BASE_TIME + 17_000)
   })
 
