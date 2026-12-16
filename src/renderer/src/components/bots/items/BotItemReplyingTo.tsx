@@ -85,7 +85,7 @@ export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.J
   return (
     // Two sibling buttons: the mark shows the question, its × hides the mark. The dot and × sit on the
     // + and send buttons' centers, and the mark's edges on theirs.
-    <div className="mb-1 flex h-[22px] max-w-full min-w-0 items-center gap-1 self-start rounded-md bg-foreground/[0.06] pr-[7px] text-xs text-muted-foreground">
+    <div className="mb-1 flex min-h-6 max-w-full min-w-0 items-center gap-0.5 self-start rounded-md bg-foreground/[0.06] pr-1 text-xs text-muted-foreground">
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -97,15 +97,17 @@ export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.J
                 question
               }
             )}
-            className="flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-md pl-[13px] pr-1 outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-md py-1 pr-1 pl-[13px] text-left outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring/50"
             // A click leaves the caret where it was in the box.
             onMouseDown={(event) => event.preventDefault()}
             onClick={mark.reveal}
           >
             {/* The open question line's own mark. */}
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
-            <span className="min-w-0 truncate">
-              {t('bots.items.comment.replyingTo', 'Replying to:')}{' '}
+            <span className="line-clamp-2 min-w-0 text-pretty [overflow-wrap:anywhere]">
+              <span className="@max-[300px]/item-pane:hidden">
+                {t('bots.items.comment.replyingTo', 'Replying to:')}{' '}
+              </span>
               <span className="text-foreground">{question}</span>
             </span>
           </button>
@@ -117,7 +119,7 @@ export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.J
       <button
         type="button"
         aria-label={t('bots.items.comment.hideReplyingTo', 'Hide')}
-        className="flex size-[18px] shrink-0 items-center justify-center rounded-sm hover:bg-foreground/[0.08] hover:text-foreground"
+        className="flex size-6 shrink-0 items-center justify-center rounded-sm hover:bg-foreground/[0.08] hover:text-foreground"
         onMouseDown={(event) => event.preventDefault()}
         onClick={mark.hide}
       >

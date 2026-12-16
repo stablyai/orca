@@ -88,7 +88,7 @@ function LinkChips({
       <ul
         ref={list}
         aria-label={t('bots.items.view.links', 'Links')}
-        className="relative flex max-h-[52px] min-w-0 flex-1 flex-wrap gap-1 overflow-hidden [@media(max-height:620px)]:max-h-6"
+        className="relative flex max-h-[52px] min-w-0 flex-1 flex-wrap gap-1 overflow-hidden [@media(max-height:620px)]:max-h-6 [@container(max-height:480px)]:max-h-6"
       >
         {rows.map((row, index) => (
           <li

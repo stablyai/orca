@@ -64,6 +64,7 @@ export function BotItemCommentCard({
   onRetry,
   onDiscard,
   quickReplies,
+  onToggle,
   latest = false
 }: {
   bot: Bot
@@ -78,6 +79,7 @@ export function BotItemCommentCard({
   onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
+  onToggle?: () => void
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
 }): React.JSX.Element {
@@ -192,17 +194,16 @@ export function BotItemCommentCard({
           <span className="min-w-0 truncate">{replyTo.text}</span>
         </button>
       ) : null}
-      {folded ? (
+      {done ? (
         <button
           type="button"
-          aria-expanded={false}
+          aria-expanded={unfolded}
           title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
-          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="-mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           ref={summary}
           onClick={() => {
-            setUnfolded(true)
-            // The summary goes; focus stays in the pane, on the card it opened.
-            article.current?.focus({ preventScroll: true })
+            onToggle?.()
+            setUnfolded(!unfolded)
           }}
         >
           {total === 1 ? (
@@ -220,23 +221,17 @@ export function BotItemCommentCard({
               })}
             </span>
           )}
-          <ChevronRight className="size-3.5 shrink-0 opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100" />
+          <ChevronRight aria-hidden className={cn('size-3.5 shrink-0', unfolded && 'rotate-90')} />
         </button>
       ) : null}
-      <div ref={body} className={folded ? 'hidden' : undefined}>
+      <div ref={body} className={cn(folded && 'hidden', done && unfolded && 'mt-2')}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            <BotItemClampedText text={words} variant="underlined" onToggle={onToggle} />
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
-              // lists widen their own start padding.
-              className={
-                rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
-                  : undefined
-              }
+              className={rows ? 'text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9' : undefined}
             />
           )
         ) : null}

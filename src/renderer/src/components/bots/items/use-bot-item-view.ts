@@ -22,6 +22,7 @@ export type BotItemViewRead = {
   refreshed: boolean
   /** Older events wait behind Show earlier. */
   hasEarlier: boolean
+  earlier?: 'loading' | 'failed'
   failed: boolean
   /** The host has no such item any more; the last read, if any, stays up. */
   deleted: boolean
@@ -67,6 +68,8 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       (listed ? { item: listed, events: [], earlierCursor: null, eventsRead: false } : null)
   )
   const [failed, setFailed] = useState(false)
+  const [earlier, setEarlier] = useState<BotItemViewRead['earlier']>()
+  const readingEarlier = useRef(false)
   const [deleted, setDeleted] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -158,11 +161,15 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
-    if (!before) {
+    if (!before || readingEarlier.current) {
       return
     }
+    readingEarlier.current = true
+    setEarlier('loading')
     void showBotItem({ hostId, id }, uid, { newest: true, before })
-      .then((page) =>
+      .then((page) => {
+        readingEarlier.current = false
+        setEarlier(undefined)
         setLoaded((prev) =>
           prev
             ? {
@@ -172,10 +179,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
               }
             : prev
         )
-      )
+      })
       .catch((error: unknown) => {
+        readingEarlier.current = false
         console.warn('[bots] items: reading earlier activity failed', error)
-        setFailed(true)
+        setEarlier('failed')
       })
   }, [hostId, id, uid])
 
@@ -184,7 +192,8 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     events: loaded?.events ?? [],
     eventsRead: loaded?.eventsRead ?? false,
     refreshed,
-    hasEarlier: Boolean(loaded?.earlierCursor),
+    hasEarlier: !deleted && Boolean(loaded?.earlierCursor),
+    earlier: deleted ? undefined : earlier,
     failed: failed && !deleted,
     deleted,
     loadEarlier,

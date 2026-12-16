@@ -32601,7 +32601,8 @@
         "pick": "Responsável: {{name}}",
         "paused": "Pausado"
       },
-      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente."
+      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente.",
+      "readFailedEarlier": "Não foi possível carregar a atividade anterior."
     },
     "hover": {
       "asksQuestion": "Aguardando sua resposta",

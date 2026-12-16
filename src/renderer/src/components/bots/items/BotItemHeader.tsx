@@ -21,6 +21,7 @@ import {
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
+import { BotItemJumpToLatest } from './BotItemJumpToLatest'
 import { BotItemLinkChips } from './BotItemLinkChips'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
@@ -38,6 +39,7 @@ export function BotItemHeader({
   chatTitle,
   deleted,
   onStatus,
+  onJumpToLatest,
   snoozing,
   headerRef
 }: {
@@ -47,6 +49,7 @@ export function BotItemHeader({
   /** Gone from the host: its status can no longer change. */
   deleted: boolean
   onStatus: (to: BotItemStatus) => void
+  onJumpToLatest?: () => void
   snoozing: BotItemSnoozing
   /** The header's element: its scroller keeps what Tab reaches clear of it (useScrollPaddingBelow). */
   headerRef: React.RefObject<HTMLDivElement | null>
@@ -58,21 +61,21 @@ export function BotItemHeader({
     <div
       ref={headerRef}
       className={cn(
-        'sticky top-0 z-10 flex shrink-0 flex-col gap-3 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-3 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2 [@container(max-height:480px)]:gap-1.5',
         BOT_ITEM_GUTTER
       )}
     >
       <div>
         <h2
           title={item.title}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1 [@container(max-height:480px)]:line-clamp-1"
         >
           <span className="font-normal tabular-nums text-muted-foreground">
             {formatBotItemNumber(item.number)}
           </span>{' '}
           {item.title}
         </h2>
-        <div className="mt-1 flex min-w-0 items-center gap-2">
+        <div className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-x-1">
           <StatusMenu
             item={item}
             waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
@@ -80,26 +83,22 @@ export function BotItemHeader({
             onStatus={onStatus}
             snoozing={snoozing}
           />
-          {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
-              number and the Chat row already say both). */}
-          <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate @max-[360px]:hidden">
-              {t('bots.items.view.subWhere', 'Item {{number}} · {{chat}}', {
-                number: item.number,
-                chat: chatTitle
-              })}
-              {Number.isNaN(new Date(item.createdAt).getTime()) ? null : ' ·'}
-            </span>
-            <NativeChatMessageTimestamp
-              timestamp={item.createdAt}
-              className="shrink-0 text-muted-foreground"
-            />
-          </p>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground @max-[360px]:hidden">
+            {t('bots.items.view.subWhere', 'Item {{number}} · {{chat}}', {
+              number: item.number,
+              chat: chatTitle
+            })}
+          </span>
+          <NativeChatMessageTimestamp
+            timestamp={item.createdAt}
+            className="ml-auto max-w-full truncate text-2xs text-muted-foreground"
+          />
+          {onJumpToLatest ? <BotItemJumpToLatest onJump={onJumpToLatest} /> : null}
         </div>
         {snoozed && item.snoozedUntil !== null ? (
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <AlarmClock className="size-3 shrink-0" />
-            <span className="min-w-0 truncate">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <AlarmClock className="size-3 shrink-0" />
               {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
                 when: formatBotItemSnoozeTime(item.snoozedUntil, now)
               })}
@@ -139,9 +138,9 @@ function StatusMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
+        <Button variant="ghost" size="xs" className="-ml-1.5 max-w-full" disabled={disabled}>
           <BotItemStatusIcon status={item.status} />
-          {botItemStatusName(item.status, t)}
+          <span className="truncate">{botItemStatusName(item.status, t)}</span>
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>

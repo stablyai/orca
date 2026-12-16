@@ -32668,7 +32668,8 @@
         "pick": "Responsable : {{name}}",
         "paused": "En pause"
       },
-      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez."
+      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez.",
+      "readFailedEarlier": "Impossible de charger l’activité précédente."
     },
     "search": {
       "open": "Rechercher des bots",

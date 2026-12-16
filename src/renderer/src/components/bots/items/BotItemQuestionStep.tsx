@@ -1,5 +1,5 @@
-// The waiting ask of several questions, as steps: each answered or picked line folds to one muted row
-// ("✓ Label: answer", Change on a pick), and only the first open line shows, bold over its reply rows.
+// The waiting ask of several questions, as steps: each answered or picked line folds above the
+// first open question and its reply rows. Change reopens a pick.
 // The answer that fills the last open line posts them all as one comment; Send posts a partial set,
 // lines left open, or skipped (Skip; undone from their folded row), as no answer. A line answered, or
 // sent and on its way, folds the same and stays. The comment box below still types: its Enter holds
@@ -24,6 +24,7 @@ import {
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
+import { revealBotItemStep } from './bot-item-comment-reveal'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -78,7 +79,7 @@ export function BotItemAnswerLine({
 function focusInView(node: HTMLElement | null | undefined): void {
   if (node) {
     node.focus({ preventScroll: true })
-    node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    revealBotItemStep(node)
   }
 }
 
@@ -306,14 +307,14 @@ export function BotItemQuestionStep({
         )
       })}
       {shown !== undefined && shownDecision ? (
-        <div className="mt-1.5">
+        <div data-bot-item-prompt="" className="mt-1.5 scroll-mt-2">
           <div className={cn(BOT_ITEM_OPEN_QUESTION_TEXT, 'flex items-start gap-2')}>
             <BotItemMarkdown text={shownDecision.question} className="min-w-0 flex-1" />
             {steps.skip ? (
               <button
                 type="button"
                 aria-label={t('bots.items.ask.skipQuestion', 'Skip this question')}
-                className="-mr-1 shrink-0 rounded-sm px-1 text-xs font-normal leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="shrink-0 rounded-sm text-xs font-normal leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                 onClick={() => skip(shown, true)}
               >
                 {t('bots.items.ask.skip', 'Skip')}
@@ -351,7 +352,7 @@ export function BotItemQuestionStep({
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {skipped.length > 0
             ? t('bots.items.ask.answeredSkippedCount', '{{count}} answered, {{skipped}} skipped', {
                 count,

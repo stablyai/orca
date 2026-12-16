@@ -97,7 +97,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
           {...surface}
           data-item-activity-card=""
           className={cn(
-            'rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
+            'rounded-[12px] px-4 py-3.5 outline-none @max-[288px]/item-pane:p-3 focus:ring-2 focus:ring-ring/50',
             // In dark, the muted surface: a tint alone lost the card's edge on the page.
             quiet
               ? 'bg-foreground/[0.032] inset-ring inset-ring-foreground/[0.045]'

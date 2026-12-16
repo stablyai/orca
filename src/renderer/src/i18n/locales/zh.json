@@ -31988,7 +31988,8 @@
         "pick": "负责人：{{name}}",
         "paused": "已暂停"
       },
-      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。"
+      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。",
+      "readFailedEarlier": "无法加载更早的活动。"
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",
