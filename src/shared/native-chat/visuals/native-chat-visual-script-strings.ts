@@ -25,6 +25,11 @@ export function* nativeChatVisualScriptStrings(
     if (/\s/.test(quote)) {
       continue
     }
+    // A postfix update keeps the preceding operand, so a following slash is division.
+    if ((quote === '+' || quote === '-') && script[at] === quote) {
+      at += 1
+      continue
+    }
     previous = quote
     if (quote !== '"' && quote !== "'" && quote !== '`') {
       continue

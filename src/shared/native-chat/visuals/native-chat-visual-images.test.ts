@@ -8,13 +8,17 @@ it('keeps script image spans across regex literals, escapes and comments and sto
     /* 'file:///ignored.png' */
     const re = /"/
     const src = 'file:///chart.png'
-    const ratio = 10 / 2
+    let n = 10 / 2
+    n++ / 2; const up = 'file:///up.png'
+    n-- / 2; const down = 'file:///down.png'
     const markup = \`<img src='file:///legend.png'>\`
     const partial = "${'\\"'.repeat(260_000)}'file:///unfinished.png'
   </script><img src="next.png">`
   const refs = findNativeChatVisualImageRefs(html)
   expect(refs.map(({ src }) => src)).toEqual([
     'file:///chart.png',
+    'file:///up.png',
+    'file:///down.png',
     'file:///legend.png',
     'next.png'
   ])
