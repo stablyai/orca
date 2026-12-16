@@ -153,3 +153,10 @@ export const reviewCommentMarkdown: CommentMarkdownExtension = {
   sanitizeAttributes: {},
   components
 }
+
+/** Only the image rules, for renderers that draw code and diagrams themselves. */
+export const reviewCommentImageMarkdown: CommentMarkdownExtension = {
+  remarkPlugins: [],
+  sanitizeAttributes: {},
+  components: { picture: components.picture, source: components.source, img: components.img }
+}
