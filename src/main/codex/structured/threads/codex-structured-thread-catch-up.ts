@@ -180,7 +180,6 @@ export async function catchUpCodexThread(input: {
       if (input.helper?.inherited?.size) {
         view.covered = new Set([...(view.covered ?? []), ...input.helper.inherited])
       }
-      const expectedCursor = view.physicalCursor
       const missing = paginate
         ? await discoverCodexHistory(read, view, input.helper !== undefined)
         : {
@@ -199,7 +198,9 @@ export async function catchUpCodexThread(input: {
         nativePromptKeys: view.nativePromptKeys,
         subagentExecutions: input.subagentExecutions,
         outsideNotice:
-          view.hasRows && !input.helper ? continuedOutsideNotice(missing.rewound) : undefined,
+          view.hasRows && !input.helper && (!view.endedOutside || missing.rewound)
+            ? continuedOutsideNotice(missing.rewound)
+            : undefined,
         liveTurns: input.liveTurns === true,
         ...(input.helper ? { helper: input.helper } : {}),
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
@@ -257,7 +258,7 @@ export async function catchUpCodexThread(input: {
         }
         const plan = staging.finish()
         restoreHelpers = staging.restoreHelpers
-        return plan ? { ...plan, expectedCursor } : null
+        return plan ? { ...plan, expectedCursor: view.physicalCursor } : null
       } finally {
         staging.dispose()
       }
