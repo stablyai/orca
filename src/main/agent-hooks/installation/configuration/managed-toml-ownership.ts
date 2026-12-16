@@ -1,5 +1,11 @@
 // Own only complete marker-delimited blocks or provider-recognized content; orphan markers never own through EOF.
 
+import {
+  createTomlLineScanState,
+  isTomlStructuralLine,
+  updateTomlLineScanState
+} from '../../../codex/configuration/toml/config-toml-line-scan'
+
 export type ManagedTomlMarkers = {
   startMarker: string
   endMarker: string
@@ -27,6 +33,7 @@ export type ManagedTableRecognizer<T> = (
 
 type ScannedLine = {
   text: string
+  structural: boolean
   offset: number
   endOffset: number
 }
@@ -35,14 +42,19 @@ type ScannedLine = {
 function scanLines(text: string): ScannedLine[] {
   const lines: ScannedLine[] = []
   let offset = 0
+  let state = createTomlLineScanState()
   while (offset < text.length) {
     const newlineIndex = text.indexOf('\n', offset)
     const endOffset = newlineIndex === -1 ? text.length : newlineIndex + 1
+    const line = text.slice(offset, endOffset).replace(/\r?\n$/, '')
+    const next = updateTomlLineScanState(state, line)
     lines.push({
-      text: text.slice(offset, endOffset).replace(/\r?\n$/, ''),
+      text: line,
+      structural: isTomlStructuralLine(state) && isTomlStructuralLine(next),
       offset,
       endOffset
     })
+    state = next
     offset = endOffset
   }
   return lines
@@ -63,8 +75,10 @@ export function findManagedTomlBlocks(
 ): ManagedTomlBlockRegion[] {
   const lines = scanLines(text)
   // Match whole marker lines so user comments quoting a marker cannot claim surrounding text.
-  const isStart = (index: number): boolean => lines[index].text.trim() === markers.startMarker
-  const isEnd = (index: number): boolean => lines[index].text.trim() === markers.endMarker
+  const isStart = (index: number): boolean =>
+    lines[index].structural && lines[index].text.trim() === markers.startMarker
+  const isEnd = (index: number): boolean =>
+    lines[index].structural && lines[index].text.trim() === markers.endMarker
 
   const regions: ManagedTomlBlockRegion[] = []
   for (let index = 0; index < lines.length; index++) {
@@ -105,11 +119,18 @@ export function findRecognizedManagedTables<T>(
   const texts = lines.map((line) => line.text)
   const tables: RecognizedManagedTable<T>[] = []
   for (let index = 0; index < lines.length; index++) {
+    if (!lines[index].structural) {
+      continue
+    }
     const match = recognize(texts, index)
     if (!match || match.lineCount <= 0) {
       continue
     }
     const last = Math.min(index + match.lineCount, lines.length) - 1
+    // A header-like line inside a multiline value can fool a line-based recognizer into stopping early.
+    if (!lines[last].structural) {
+      continue
+    }
     tables.push({
       startOffset: startOffsetAbsorbingBlanksAbove(lines, index),
       endOffset: lines[last].endOffset,
