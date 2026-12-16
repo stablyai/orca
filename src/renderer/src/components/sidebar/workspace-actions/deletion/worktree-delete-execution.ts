@@ -17,6 +17,7 @@ import type { PreservedBranchCleanup } from '../../../../../../shared/git/branch
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
+import { showLazyPreservedBranchBatchToast } from './load-preserved-branch-batch-toast'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>): void {
@@ -291,11 +292,7 @@ export async function runWorktreeDeletesInParallel(
           Number.MAX_SAFE_INTEGER)
     )
     // Lazy: only deletions that keep branches render this toast.
-    await import('./preserved-branch-batch-toast').then(
-      (toastModule) =>
-        toastModule.showPreservedBranchBatchToast(deletedIdentities.size, preservedBranches),
-      (error: unknown) => console.error('Failed to load preserved-branch toast:', error)
-    )
+    await showLazyPreservedBranchBatchToast(deletedIdentities.size, preservedBranches)
   }
   return uniqueTargets
     .filter((target) => deletedIdentities.has(getWorktreeHostIdentity(target)))

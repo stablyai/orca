@@ -177,7 +177,8 @@ export function createRendererCssSupportedFallbacksPlugin(): Plugin {
       if (!PLAIN_CSS_ID_RE.test(id) || !SUPPORTS_MARKER_RE.test(code)) {
         return null
       }
-      return { code: unwrapSupportedCssFallbacks(code, id), map: null }
+      // Empty mappings mark rewritten CSS so sourcemaps never carry stale pre-transform line offsets.
+      return { code: unwrapSupportedCssFallbacks(code, id), map: { mappings: '' } }
     }
   }
 }

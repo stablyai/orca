@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { translate } from '@/i18n/i18n'
@@ -52,7 +53,10 @@ export function runWorktreeDeleteWithToast(
     const hasKnownChanges =
       (useAppStore.getState().gitStatusByWorktree[worktreeId]?.length ?? 0) > 0
     // Lazy: the failure toast chunk loads only when a delete actually fails.
-    return import('./delete-worktree-failure-toast')
+    return loadChunkWithRetry(() => import('./delete-worktree-failure-toast'), {
+      reloadKey: 'delete-worktree-failure-toast',
+      canRecover: () => false
+    })
       .then(({ showDeleteWorktreeFailureToast }) => {
         showDeleteWorktreeFailureToast({
           error,
@@ -85,8 +89,50 @@ export function runWorktreeDeleteWithToast(
           onNestedDeleted: () => options.onForceDeleted?.(target)
         })
       })
-      .catch(() => {
-        toast.error(error)
+      .catch((importError: unknown) => {
+        console.error('Failed to load delete-worktree failure toast:', importError)
+        const fallbackAction = state?.canWaiveArchiveHook
+          ? {
+              label: translate(
+                'auto.components.sidebar.delete.worktree.failure.archive.waiver',
+                'Delete Anyway'
+              ),
+              onClick: () =>
+                retryFromToast({ force: options.force === true, allowFailedArchiveHook: true })
+            }
+          : state?.canForceDelete
+            ? {
+                label: translate(
+                  'auto.components.sidebar.delete.worktree.flow.2b20ce87b3',
+                  'Force Delete'
+                ),
+                onClick: () =>
+                  retryFromToast({
+                    force: true,
+                    allowUnverifiedPtyStop: true,
+                    failedTitle: translate(
+                      'auto.components.sidebar.delete.worktree.flow.4f3876c0f5',
+                      'Force delete failed'
+                    ),
+                    withViewAction: true
+                  })
+              }
+            : hasKnownChanges
+              ? {
+                  label: translate(
+                    'auto.components.sidebar.delete.worktree.flow.7488ed8711',
+                    'View'
+                  ),
+                  onClick: () => viewWorktreeDiff(worktreeId, target.executionHostId)
+                }
+              : undefined
+        toast.error(
+          translate(
+            'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
+            'Failed to delete workspace'
+          ),
+          { description: error, ...(fallbackAction ? { action: fallbackAction } : {}) }
+        )
       })
   }
 
