@@ -29,6 +29,17 @@ vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-scheduler', () => ({
   cancelPendingSimulatorPaneShutdown: vi.fn()
 }))
 
+const overlay = vi.hoisted(() => ({
+  settle: vi.fn(async (_envIds: readonly string[], _state: unknown) => true)
+}))
+vi.mock('@/runtime/workspace-layout/server/pure-client-desktop-overlay-sync', () => ({
+  settleFrozenDesktopOverlays: overlay.settle
+}))
+vi.mock('@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner', () => ({
+  mirroredRuntimeEnvironmentIdForWorkspace: (_state: unknown, key: string) =>
+    key === 'repo::/w1' ? 'env-paired' : null
+}))
+
 import {
   installNativeChatDraftRecord,
   nextSavedAt
@@ -180,5 +191,22 @@ describe('window ownership release listener draft flush budget', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it('waits for the paired server’s desktop overlay and marks flushIncomplete when main did not take it', async () => {
+    overlay.settle.mockResolvedValueOnce(false)
+    dispose = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: async () => {},
+      flushBudgetMs: 100
+    })
+
+    onReleaseHandler?.({
+      transferId: 'tx-overlay',
+      workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+    })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(overlay.settle).toHaveBeenCalledWith(['env-paired'], expect.anything())
+    expect(replies).toEqual([{ transferId: 'tx-overlay', heldInput: {}, flushIncomplete: true }])
   })
 })

@@ -104,6 +104,25 @@ describe('buildLayoutFrameStorePatch', () => {
     expect(after.browserPagesByWorkspace['browser-moved']).toEqual([page])
   })
 
+  it('keeps the profile this window chose for a desktop-only browser tab when a frame redraws it', () => {
+    const clientHost = { browserHostClientId: 'host-a', desktopOnly: true, savedAt: 1 }
+    const browserTab = { id: 'mine', worktreeId: 'a', label: 'old', clientHost }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a browser record with only the fields the patch reads.
+    const state = {
+      ...storeState({ a: [] }),
+      browserTabsByWorktree: { a: [{ ...browserTab, sessionProfileId: 'personal' }] }
+    } as unknown as LayoutFrameStoreState & DroppedTabRecordsState
+    const framed = {
+      ...frame({ a: [] }),
+      browserTabsByWorktree: { a: [{ ...browserTab, label: 'new', sessionProfileId: 'work' }] }
+    } as unknown as LayoutFrameSlices
+    const after = { ...state, ...buildLayoutFrameStorePatch(state, framed, ['a']) }
+    expect(after.browserTabsByWorktree.a?.[0]).toMatchObject({
+      label: 'new',
+      sessionProfileId: 'personal'
+    })
+  })
+
   // Readers update only what a write names; a full resync would rescan every workspace per frame.
   it('names only the framed workspace and its changed rows in every slice it writes', () => {
     const others = Object.fromEntries(

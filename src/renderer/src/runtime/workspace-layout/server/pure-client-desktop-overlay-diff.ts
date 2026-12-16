@@ -129,6 +129,8 @@ export function diffBrowserOverlayEntries(
   const browserTabMetaRemove: string[] = []
   const activePageWorktreeById = new Map<string, string>()
   const heldWorkspaceIds = new Set<string>()
+  // A held tab's profile is still saved: the user may switch it before the page shows anything.
+  const metaWorktreeById = new Map<string, string>()
   const keepSaved: Record<string, string[]> = {}
   const rawChanged: Record<string, BrowserPage[]> = {}
   for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
@@ -149,12 +151,14 @@ export function diffBrowserOverlayEntries(
     const standInIds = pages.filter(isUnchangedShellFallback).map((page) => page.id)
     if (standInIds.length === pages.length && !sentPages.has(wsId)) {
       heldWorkspaceIds.add(wsId)
+      metaWorktreeById.set(wsId, worktreeId)
       continue
     }
     if (standInIds.length > 0) {
       keepSaved[wsId] = standInIds
     }
     activePageWorktreeById.set(wsId, worktreeId)
+    metaWorktreeById.set(wsId, worktreeId)
     const prev = sentPages.get(wsId)
     if (
       prev &&
@@ -193,9 +197,9 @@ export function diffBrowserOverlayEntries(
     }
   }
   const activeMetaIds = new Set<string>()
-  for (const worktreeId of new Set(activePageWorktreeById.values())) {
+  for (const worktreeId of new Set(metaWorktreeById.values())) {
     for (const tab of state.browserTabsByWorktree?.[worktreeId] ?? []) {
-      if (!activePageWorktreeById.has(tab.id)) {
+      if (!metaWorktreeById.has(tab.id)) {
         continue
       }
       if (tab.sessionProfileId === undefined && tab.sessionPartition === undefined) {

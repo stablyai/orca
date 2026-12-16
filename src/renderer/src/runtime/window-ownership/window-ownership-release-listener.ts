@@ -3,6 +3,8 @@ import {
   flushEditorFrames,
   hasEditorFrameFlush
 } from '@/components/editor/save/flush/editor-pending-flush'
+import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { settleFrozenDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-sync'
 import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled
@@ -155,6 +157,13 @@ function flushDraftsAndSessionForWorkspaces(
   }
 
   lanes.push(track('chat-drafts', nativeChatComposerDraftWritesSettled()))
+  // The receiving window draws a paired server's desktop-only tabs from the overlay this one keeps.
+  const overlayEnvIds = [...workspaceKeys].flatMap(
+    (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) ?? []
+  )
+  lanes.push(
+    track('desktop-overlay', settleFrozenDesktopOverlays(overlayEnvIds, useAppStore.getState()))
+  )
 
   return {
     promise: Promise.allSettled(lanes).then(() => {}),

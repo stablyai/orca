@@ -64,6 +64,16 @@ export function withPendingTabFacts(
   return { ...facts, tabLabels, browserTabs, browserPagesByWorkspace }
 }
 
+/** The browser record a tab this window is opening was proposed with, until main's frame draws it. */
+export function pendingBrowserTabRecord(browserTabId: string): BrowserWorkspace | undefined {
+  for (const entry of pending.values()) {
+    if (entry.browser?.record.id === browserTabId) {
+      return entry.browser.record
+    }
+  }
+  return undefined
+}
+
 export function _resetPendingTabFactsForTests(): void {
   pending.clear()
 }

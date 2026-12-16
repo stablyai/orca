@@ -69,11 +69,12 @@ export type WorkspaceSessionApi = {
     ) => () => void
     /** List environment IDs whose runtime:* partition is frozen on the pure-client path. */
     listPureClientFrozen?: () => Promise<string[]>
-    /** Save incremental desktop-only view changes (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db. */
+    /** Save incremental desktop-only view changes (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db.
+     *  Resolves once main applied it: false when main kept nothing, so the caller can retry. */
     savePureClientDesktopOverlay?: (
       environmentId: string,
       patch: PureClientDesktopOverlayPatch
-    ) => Promise<void>
+    ) => Promise<boolean>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {

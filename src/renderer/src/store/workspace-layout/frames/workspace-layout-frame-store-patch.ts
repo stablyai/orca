@@ -6,8 +6,6 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
-import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../../types'
@@ -28,6 +26,7 @@ import {
 } from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
+import { mergeFrameBrowserTab } from './frame-browser-tab-merge'
 import {
   buildLayoutFrameEditorDraftPatch,
   type FrameEditorDraftStoreState
@@ -109,18 +108,7 @@ export function buildLayoutFrameStorePatch(
     mergeById(
       state.browserTabsByWorktree[key],
       built.browserTabsByWorktree[key],
-      (existing, next) => {
-        if (!existing) {
-          return next
-        }
-        // Page state is this window's; main holds only the tab's own fields.
-        return BROWSER_TAB_LAYOUT_FIELDS.every((field) => sameJson(existing[field], next[field]))
-          ? existing
-          : {
-              ...existing,
-              ...Object.fromEntries(BROWSER_TAB_LAYOUT_FIELDS.map((f) => [f, next[f]]))
-            }
-      }
+      mergeFrameBrowserTab
     )
   )
   const heldSelections = heldTabSelectionsByWorktree(state, frameSlices, built, keys, held)

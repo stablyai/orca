@@ -20,12 +20,8 @@ afterEach(() => {
   sent.commands.length = 0
 })
 
-it('sends a desktop-only tab’s profile switch to the server only once main has saved it', async () => {
-  let finishSave: () => void = () => {}
-  const savePureClientDesktopOverlay = vi.fn(
-    () => new Promise<void>((resolve) => (finishSave = resolve))
-  )
-  vi.stubGlobal('window', { api: { session: { savePureClientDesktopOverlay } } })
+it('switches a desktop-only tab’s profile in this window at once and tells the server only as a record', () => {
+  vi.stubGlobal('window', { api: { session: {} } })
   useAppStore.setState({
     repos: [
       {
@@ -46,26 +42,33 @@ it('sends a desktop-only tab’s profile switch to the server only once main has
           sessionProfileId: 'work',
           clientHost: { browserHostClientId: 'host-a', desktopOnly: true, savedAt: 1 }
         }),
-        makeBrowserTab({ id: 'server', worktreeId: WORKTREE_ID, url: 'https://example.com/' })
+        makeBrowserTab({
+          id: 'server',
+          worktreeId: WORKTREE_ID,
+          url: 'https://example.com/',
+          sessionProfileId: 'work'
+        })
       ]
     }
   })
+  const profileOf = (id: string) =>
+    useAppStore.getState().browserTabsByWorktree[WORKTREE_ID]?.find((t) => t.id === id)
+      ?.sessionProfileId
 
   useAppStore.getState().switchBrowserTabProfile('mine', 'personal', 'persist:personal')
-  expect(savePureClientDesktopOverlay).toHaveBeenCalledWith(ENV_ID, {
-    browserTabMetaSet: {
-      mine: { sessionProfileId: 'personal', sessionPartition: 'persist:personal' }
+  // No server echo needed: a frame redraw keeps this window's choice.
+  expect(profileOf('mine')).toBe('personal')
+  expect(sent.commands).toEqual([
+    {
+      type: 'setBrowserTabProfile',
+      browserTabId: 'mine',
+      profileId: 'personal',
+      sessionPartition: 'persist:personal'
     }
-  })
-  // Main may still be loading its overlay: the server must not echo the switch before it is saved.
-  expect(sent.commands).toEqual([])
-  finishSave()
-  await vi.waitFor(() => expect(sent.commands).toHaveLength(1))
-  expect(sent.commands[0]).toMatchObject({ type: 'setBrowserTabProfile', profileId: 'personal' })
+  ])
 
-  // A tab the server runs keeps the server's say over its profile, and switches at once.
-  savePureClientDesktopOverlay.mockClear()
+  // A tab the server runs switches when the server's frame says so.
   useAppStore.getState().switchBrowserTabProfile('server', 'personal', 'persist:personal')
-  expect(savePureClientDesktopOverlay).not.toHaveBeenCalled()
+  expect(profileOf('server')).toBe('work')
   expect(sent.commands).toHaveLength(2)
 })

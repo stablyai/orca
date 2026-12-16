@@ -8,6 +8,7 @@ import type {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
+import { createOverlayPatchSender } from './pure-client-desktop-overlay-sender'
 import {
   diffBrowserOverlayEntries,
   diffDraftOverlayEntries,
@@ -20,7 +21,11 @@ export const DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS = 500
 export type PureClientDesktopOverlaySyncOptions = {
   readonly debounceMs?: number
   readonly readStateForUnload?: () => AppState | null
-  readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => void
+  /** Resolves false (or rejects) when main did not take the patch; it is then kept and retried. */
+  readonly sendPatch?: (
+    environmentId: string,
+    patch: PureClientDesktopOverlayPatch
+  ) => Promise<boolean | void> | boolean | void
 }
 
 export function createPureClientDesktopOverlaySync(
@@ -29,14 +34,18 @@ export function createPureClientDesktopOverlaySync(
 ): {
   sync: (state: AppState, force?: boolean) => void
   flush: (state: AppState) => void
+  /** Sends what `state` changed now; true once main holds everything this window sent. */
+  settle: (state: AppState) => Promise<boolean>
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
   const debounceMs = options?.debounceMs ?? DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS
-  const sendPatch =
+  const sender = createOverlayPatchSender(
+    environmentId,
     options?.sendPatch ??
-    ((envId: string, patch: PureClientDesktopOverlayPatch) => {
-      void window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)?.catch?.(() => {})
-    })
+      ((envId, patch) => window.api?.session?.savePureClientDesktopOverlay?.(envId, patch))
+  )
+  const sendPatch = (_envId: string, patch: PureClientDesktopOverlayPatch): void =>
+    sender.send(patch)
 
   let lastSeenPages: AppState['browserPagesByWorkspace'] | null = null
   let lastSeenHandles: AppState['remoteBrowserPageHandlesByPageId'] | null = null
@@ -167,6 +176,10 @@ export function createPureClientDesktopOverlaySync(
       }, debounceMs)
     },
     flush,
+    settle: (state) => {
+      flush(state)
+      return sender.settled()
+    },
     dispose: (flushBeforeDispose) => {
       if (hasUnloadListener) {
         window.removeEventListener('beforeunload', onBeforeUnload)
@@ -175,9 +188,25 @@ export function createPureClientDesktopOverlaySync(
         flush(flushBeforeDispose)
       }
       clearTimer()
+      sender.stopRetrying()
       pendingState = null
     }
   }
+}
+
+/** The overlay of each paired server this window has frozen, by environment. */
+const frozenOverlays = new Map<string, (state: AppState) => Promise<boolean>>()
+
+/** True once main holds this window's desktop-only state for every frozen environment named. */
+export async function settleFrozenDesktopOverlays(
+  environmentIds: Iterable<string>,
+  state: AppState
+): Promise<boolean> {
+  const settles = [...new Set(environmentIds)].flatMap((id) => {
+    const settle = frozenOverlays.get(id)
+    return settle ? [settle(state)] : []
+  })
+  return (await Promise.all(settles)).every(Boolean)
 }
 
 export function createPureClientFreezeController(
@@ -202,6 +231,7 @@ export function createPureClientFreezeController(
     }
     frozen = true
     setPureClientPartitionFrozen(environmentId, true)
+    frozenOverlays.set(environmentId, overlaySync.settle)
     overlaySync.sync(getState(), true)
   }
   const clearFreezeWatch = (): void => {
@@ -224,6 +254,7 @@ export function createPureClientFreezeController(
             activateLocalFreeze()
           } else if (frozen) {
             frozen = false
+            frozenOverlays.delete(environmentId)
             setPureClientPartitionFrozen(environmentId, false)
           }
         }) ?? null
@@ -250,6 +281,7 @@ export function createPureClientFreezeController(
       if (handoverReported || frozen) {
         handoverReported = false
         frozen = false
+        frozenOverlays.delete(environmentId)
         clearFreezeWatch()
         overlaySync.dispose()
         syncPureClientPartitionFreeze(environmentId, false, notifyMain)
@@ -257,6 +289,7 @@ export function createPureClientFreezeController(
     },
     close: (returnWorkspaces) => {
       closed = true
+      frozenOverlays.delete(environmentId)
       clearFreezeWatch()
       overlaySync.dispose(!returnWorkspaces && frozen ? getState() : undefined)
     }

@@ -80,8 +80,10 @@ export class RemoteServerDesktopOverlayStore {
     environmentId: string,
     windowKey: string,
     patch: PureClientDesktopOverlayPatch,
-    isWindowLive?: (key: string) => boolean
+    liveWindowKeys?: readonly string[]
   ): boolean {
+    const liveSet = liveWindowKeys?.length ? new Set(liveWindowKeys) : null
+    const isWindowLive = liveSet ? (key: string) => liveSet.has(key) : undefined
     this.file.markMutated(environmentId)
     let entry = this.entries.get(environmentId)
     if (!entry) {

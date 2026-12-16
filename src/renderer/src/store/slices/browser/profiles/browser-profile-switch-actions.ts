@@ -3,31 +3,27 @@ import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-
 import { findWorkspace } from '../pages/browser-page-records'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import { reconcileBrowserProfileGuests } from './browser-profile-guest-reconciliation'
-import type { PureClientDesktopBrowserTabMeta } from '../../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { settleFrozenDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-sync'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 
 /**
- * A paired server's frames show a desktop-only tab in the profile this desktop saved for it, never
- * one the server names. So a switch the user makes is saved first, and the layout command goes out
- * only once main has applied it (main may still be loading its overlay); the server's echo then
- * matches it. Null when the tab is not a paired server's desktop-only tab.
+ * Which profile a paired server's desktop-only tab runs in is this desktop's choice: frames never
+ * take it from the server. So the switch happens here, and the overlay saves it with the tab's
+ * pages at once, for a window that draws the tab next. The server's shell is told too, as a record.
  */
-function saveDesktopOnlyProfileChoice(
-  state: ReturnType<BrowserSliceGet>,
-  tab: { readonly worktreeId: string; readonly clientHost?: { readonly desktopOnly?: boolean } },
-  browserTabId: string,
-  meta: PureClientDesktopBrowserTabMeta
-): Promise<unknown> | null {
-  const environmentId =
-    tab.clientHost?.desktopOnly === true
-      ? mirroredRuntimeEnvironmentIdForWorkspace(state, tab.worktreeId)
-      : null
-  const saved = environmentId
-    ? window.api?.session?.savePureClientDesktopOverlay?.(environmentId, {
-        browserTabMetaSet: { [browserTabId]: meta }
-      })
-    : undefined
-  return saved ? saved.catch(() => {}) : null
+function switchDesktopOnlyTab(
+  get: BrowserSliceGet,
+  tab: { readonly worktreeId: string },
+  switchHere: () => void,
+  command: Extract<WindowLayoutCommand, { type: 'setBrowserTabProfile' }>
+): void {
+  switchHere()
+  const environmentId = mirroredRuntimeEnvironmentIdForWorkspace(get(), tab.worktreeId)
+  if (environmentId) {
+    void settleFrozenDesktopOverlays([environmentId], get())
+  }
+  sendBrowserLayoutCommand(get, tab.worktreeId, command, { here: () => {}, shown: () => {} })
 }
 
 export function createBrowserProfileSwitchActions(
@@ -59,36 +55,25 @@ export function createBrowserProfileSwitchActions(
         })
         reconcileBrowserProfileGuests(get, workspaceId)
       }
-      // Main switches the tab's profile; its frame shows the change.
+      const command = {
+        type: 'setBrowserTabProfile' as const,
+        browserTabId: workspaceId,
+        profileId,
+        sessionPartition: sessionPartition ?? null
+      }
       const tab = findWorkspace(get().browserTabsByWorktree, workspaceId)
-      const switchThroughLayout = (): boolean =>
-        !!tab &&
-        sendBrowserLayoutCommand(
-          get,
-          tab.worktreeId,
-          {
-            type: 'setBrowserTabProfile',
-            browserTabId: workspaceId,
-            profileId,
-            sessionPartition: sessionPartition ?? null
-          },
-          { here: switchHere, shown: () => reconcileBrowserProfileGuests(get, workspaceId) }
-        )
-      const saved = tab
-        ? saveDesktopOnlyProfileChoice(get(), tab, workspaceId, {
-            sessionProfileId: profileId,
-            sessionPartition: sessionPartition ?? null
-          })
-        : null
-      if (saved) {
-        void saved.then(() => {
-          if (!switchThroughLayout()) {
-            switchHere()
-          }
-        })
+      if (tab?.clientHost?.desktopOnly === true) {
+        switchDesktopOnlyTab(get, tab, switchHere, command)
         return
       }
-      if (switchThroughLayout()) {
+      // Main switches the tab's profile; its frame shows the change.
+      if (
+        tab &&
+        sendBrowserLayoutCommand(get, tab.worktreeId, command, {
+          here: switchHere,
+          shown: () => reconcileBrowserProfileGuests(get, workspaceId)
+        })
+      ) {
         return
       }
       switchHere()

@@ -73,6 +73,9 @@ function makeAnnotation(id: string, comment: string): BrowserPageAnnotation {
   }
 }
 
+/** Main takes each patch before the window sends its next one. */
+const patchTaken = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
 function makeBaseState(): AppState {
   const page: BrowserPage = {
     id: PAGE_ID,
@@ -143,7 +146,7 @@ function annotationsOf(patch: PureClientDesktopOverlayPatch): unknown {
 }
 
 describe('createPureClientDesktopOverlaySync', () => {
-  it('syncs and flushes annotation-only and handle-only browser overlay changes', () => {
+  it('syncs and flushes annotation-only and handle-only browser overlay changes', async () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
       debounceMs: 0,
@@ -163,6 +166,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       ...initial,
       browserAnnotationsByPageId: { [PAGE_ID]: [note1] }
     }
+    await patchTaken()
     overlaySync.sync(afterSyncEdit)
     expect(patches).toHaveLength(2)
     expect(annotationsOf(patches[1])).toEqual([note1])
@@ -173,6 +177,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       ...afterSyncEdit,
       browserAnnotationsByPageId: { [PAGE_ID]: [note2] }
     }
+    await patchTaken()
     overlaySync.flush(afterFlushEdit)
     expect(patches).toHaveLength(3)
     expect(annotationsOf(patches[2])).toEqual([note2])
@@ -184,12 +189,13 @@ describe('createPureClientDesktopOverlaySync', () => {
         [PAGE_ID]: { environmentId: ENV_ID, remotePageId: 'remote-1' }
       }
     }
+    await patchTaken()
     overlaySync.sync(afterHandleChange)
     expect(patches).toHaveLength(4)
     expect(patches[3].browserPagesRemove).toEqual([BROWSER_TAB_ID])
   })
 
-  it('keeps a stand-in page built from the server shell out of the overlay until it shows something', () => {
+  it('keeps a stand-in page built from the server shell out of the overlay until it shows something', async () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
       debounceMs: 0,
@@ -224,6 +230,7 @@ describe('createPureClientDesktopOverlaySync', () => {
         [BROWSER_TAB_ID]: [{ ...standIn, url: 'https://new.example/', title: 'New' }]
       }
     }
+    await patchTaken()
     overlaySync.sync(navigated)
     const saved = patches.at(-1)?.browserPagesSet?.[BROWSER_TAB_ID]?.[0]
     expect(saved?.url).toBe('https://new.example/')
@@ -269,7 +276,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     expect(patch?.browserPagesKeepSaved).toEqual({ [BROWSER_TAB_ID]: [PAGE_ID] })
   })
 
-  it('sends a tab left with only its stand-in after its saved pages close', () => {
+  it('sends a tab left with only its stand-in after its saved pages close', async () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
       debounceMs: 0,
@@ -285,9 +292,73 @@ describe('createPureClientDesktopOverlaySync', () => {
       { ...base, browserPagesByWorkspace: { [BROWSER_TAB_ID]: [standIn, added] } },
       true
     )
+    await patchTaken()
     overlaySync.sync({ ...base, browserPagesByWorkspace: { [BROWSER_TAB_ID]: [standIn] } })
     const last = patches.at(-1)
     expect(last?.browserPagesSet?.[BROWSER_TAB_ID]?.map((p) => p.id)).toEqual([PAGE_ID])
     expect(last?.browserPagesKeepSaved).toEqual({ [BROWSER_TAB_ID]: [PAGE_ID] })
+  })
+
+  it('saves the profile of a tab that still shows only its stand-in', () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => {
+        patches.push(patch)
+      }
+    })
+    const base = makeBaseState()
+    const first = base.browserPagesByWorkspace[BROWSER_TAB_ID]![0]!
+    const standIn: BrowserPage = { ...first, url: 'about:blank', shellFallbackUrl: 'about:blank' }
+    overlaySync.sync(
+      {
+        ...base,
+        browserTabsByWorktree: {
+          [WORKTREE_ID]: [
+            {
+              id: BROWSER_TAB_ID,
+              worktreeId: WORKTREE_ID,
+              url: 'about:blank',
+              title: '',
+              loading: false,
+              faviconUrl: null,
+              canGoBack: false,
+              canGoForward: false,
+              loadError: null,
+              createdAt: 1,
+              sessionProfileId: 'personal'
+            }
+          ]
+        },
+        browserPagesByWorkspace: { [BROWSER_TAB_ID]: [standIn] }
+      },
+      true
+    )
+    const patch = patches.find((p) => p.browserTabMetaSet?.[BROWSER_TAB_ID])
+    expect(patch?.browserTabMetaSet?.[BROWSER_TAB_ID]).toEqual({ sessionProfileId: 'personal' })
+    // The stand-in page itself still stays out.
+    expect(patches.some((p) => p.browserPagesSet?.[BROWSER_TAB_ID])).toBe(false)
+  })
+
+  it('settles only once main took what this window sent, resending a patch it refused', async () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    let take = false
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 60_000,
+      sendPatch: (_envId, patch) => {
+        patches.push(patch)
+        return Promise.resolve(take)
+      }
+    })
+    const base = makeBaseState()
+    // The debounced change goes out now, and main refuses it.
+    overlaySync.sync(base)
+    expect(await overlaySync.settle(base)).toBe(false)
+    expect(patches[0]?.browserPagesSet?.[BROWSER_TAB_ID]).toBeDefined()
+
+    take = true
+    expect(await overlaySync.settle(base)).toBe(true)
+    expect(patches.at(-1)?.browserPagesSet?.[BROWSER_TAB_ID]).toBeDefined()
+    overlaySync.dispose()
   })
 })

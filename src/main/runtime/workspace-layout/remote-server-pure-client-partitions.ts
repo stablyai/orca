@@ -197,6 +197,8 @@ export class RemoteServerPureClientPartitions {
 
   readDesktopOverlay = (envId: string) => this.overlay.getMerged(envId)
 
+  /** True when the overlay took the patch (whether or not it changed anything); false when this
+   *  environment keeps no desktop overlay, so the sender knows its state was not saved. */
   applyDesktopOverlayPatch(
     envId: string,
     windowKey: string,
@@ -211,10 +213,8 @@ export class RemoteServerPureClientPartitions {
     if (this.isKnownPureOrFrozen(envId)) {
       this.ensureOverlayMigrated(envId)
     }
-    const liveKeys = this.hooks.getLiveWindowKeys?.() ?? []
-    const liveSet = liveKeys.length > 0 ? new Set(liveKeys) : null
-    const isLive = liveSet ? (key: string) => liveSet.has(key) : undefined
-    return this.overlay.applyPatch(envId, windowKey, patch, isLive)
+    this.overlay.applyPatch(envId, windowKey, patch, this.hooks.getLiveWindowKeys?.())
+    return true
   }
 
   readLastSeenSession = (

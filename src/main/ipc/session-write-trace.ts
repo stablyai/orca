@@ -233,24 +233,23 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:save-pure-client-desktop-overlay',
+    // Resolves once the patch is applied: true when the overlay took it, false when it did not.
     async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
       if (
-        typeof environmentId === 'string' &&
-        environmentId &&
-        patch &&
-        typeof patch === 'object'
+        typeof environmentId !== 'string' ||
+        !environmentId ||
+        !patch ||
+        typeof patch !== 'object'
       ) {
-        const sender = resolveFullWindowSender(event)
-        if (!sender) {
-          return
-        }
-        await runtime.remoteServerLayouts?.partitions.ready()
-        runtime.remoteServerLayouts?.partitions.applyDesktopOverlayPatch(
-          environmentId,
-          sender.windowKey,
-          patch
-        )
+        return false
       }
+      const sender = resolveFullWindowSender(event)
+      const partitions = runtime.remoteServerLayouts?.partitions
+      if (!sender || !partitions) {
+        return false
+      }
+      await partitions.ready()
+      return partitions.applyDesktopOverlayPatch(environmentId, sender.windowKey, patch)
     }
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
