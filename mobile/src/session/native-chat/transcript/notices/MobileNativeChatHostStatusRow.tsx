@@ -113,6 +113,8 @@ function MobileNativeChatAntigravityUpdateCard({
   const state = useHostAgentCliUpdates(cliUpdate.hostId)
   const updated = state.updated?.antigravity === true
   const run = state.runs.antigravity
+  // A row Orca can only explain has no update to start.
+  const explained = state.updates.find((update) => update.agent === 'antigravity')?.message
   const busy = run?.phase === 'running' || run?.phase === 'queued'
   const failed = run?.phase === 'failed'
   const failureOutput = failed && run.output.trim() ? run.output : null
@@ -135,9 +137,9 @@ function MobileNativeChatAntigravityUpdateCard({
       fontScale={fontScale}
       muted={updated}
       text={text}
-      statusLine={failed ? t('host.updates.updateFailed', 'Update failed') : null}
+      statusLine={explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)}
       action={
-        updated
+        updated || explained
           ? null
           : {
               label,

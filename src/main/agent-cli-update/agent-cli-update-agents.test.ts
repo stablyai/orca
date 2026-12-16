@@ -254,11 +254,11 @@ describe('cursor and grok unified CLI release sources', () => {
 
 // An install this account can't write is explained, not offered; another tool's command still applies.
 describe('installs this account cannot write', () => {
-  const found = (realPath: string): OwnAgentCli => ({
+  const found = (realPath: string, command = 'cli'): OwnAgentCli => ({
     program: '/usr/bin/cli',
     realPath,
     env: {},
-    command: 'devin',
+    command,
     version: { prefixArgs: [], env: {} },
     unwritableDirectory: '/usr/lib/cli'
   })
@@ -271,6 +271,9 @@ describe('installs this account cannot write', () => {
     ['devin', '/usr/bin/devin', EXPLAINED],
     // Copilot runs the newest copy its updater writes to the user's cache.
     ['copilot', '/usr/bin/copilot', SELF_UPDATE],
+    // A launcher that runs a copy kept in the user's home needs no write access to its own folder.
+    ['qwen-code', '/usr/local/bin/qwen', SELF_UPDATE],
+    ['hermes', '/usr/local/bin/hermes', { runnable: false, command: 'hermes update' }],
     // A Volta-owned copy updates through Volta, wherever its shim lives.
     [
       'codex',
@@ -278,7 +281,7 @@ describe('installs this account cannot write', () => {
       { runnable: false, command: 'volta install @openai/codex@latest' }
     ]
   ] as const)('%s at %s', (agent, realPath, plan) => {
-    expect(updatePlan(agent, found(realPath), '1.0.0')).toMatchObject(plan)
+    expect(updatePlan(agent, found(realPath, agent), '1.0.0')).toMatchObject(plan)
   })
 })
 

@@ -102,7 +102,7 @@ function voltaInstallCommand(pkg: string, realPath: string): string | null {
 const opencodePackage = (installed: string): string =>
   compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
 
-function isNpmInstall(realPath: string): boolean {
+export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 

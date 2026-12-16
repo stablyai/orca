@@ -2,7 +2,11 @@
 
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import type { OwnAgentCli } from './agent-cli-own-install'
-import { agentCliUpdateDefinition, type AgentCliUpdatePlan } from './agent-cli-update-agents'
+import {
+  agentCliUpdateDefinition,
+  isNpmInstall,
+  type AgentCliUpdatePlan
+} from './agent-cli-update-agents'
 import { agentCliUnwritableInstallNote } from './agent-cli-version-read-note'
 
 export function updatePlan(
@@ -13,14 +17,18 @@ export function updatePlan(
   const definition = agentCliUpdateDefinition(agent)
   const plan = definition.plan(version, cli.realPath)
   const directory = cli.unwritableDirectory
-  if (!directory || definition.updatesPackageCache) {
+  // A launcher that runs a copy kept elsewhere doesn't need its own folder written.
+  const runsCopyElsewhere =
+    definition.updatesPackageCache ||
+    (definition.updatesOutsideLauncher && !isNpmInstall(cli.realPath))
+  if (!directory || runsCopyElsewhere) {
     return plan
   }
   // Another tool's command or page stays; npm and the CLI's own command can't write there either.
   const writesInstall =
     plan.runnable ||
     plan.command.startsWith('npm install -g ') ||
-    (plan.command.startsWith(`${cli.command} `) && !definition.updatesOutsideLauncher)
+    plan.command.startsWith(`${cli.command} `)
   if (!writesInstall) {
     return plan
   }
