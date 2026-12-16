@@ -6,6 +6,7 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import {
   JOURNAL_PREDICTION_DENIED_STATUS_SQL,
+  JOURNAL_TURN_WORK_KIND_SQL,
   JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
 } from './database/journal-submission-window-indexes'
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
@@ -118,7 +119,9 @@ export function readTerminalUsageLimitStatus(
   const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
     ? 'journal_items_usage_limit_status'
     : 'journal_items_stop_turn'
-  // Seek from the refusal position, including later rows in the same commit.
+  const workIndex = hasJournalLookupIndex(scope.db, 'journal_items_turn_work_position')
+    ? 'journal_items_turn_work_position'
+    : 'journal_items_visible_position'
   const row = scope.db
     .prepare(`WITH refusal AS (
       SELECT sequence, sequence_index, ordinal, json_extract(payload_json,'$.observedAt') AS observed_at
@@ -129,9 +132,9 @@ export function readTerminalUsageLimitStatus(
     )
     SELECT observed_at FROM refusal
     WHERE NOT EXISTS (
-      SELECT 1 FROM journal_items AS work INDEXED BY journal_items_visible_position
+      SELECT 1 FROM journal_items AS work INDEXED BY ${workIndex}
       WHERE work.session_id=? AND work.epoch=? AND work.hidden=0 AND work.turn_item_id=?
-        AND work.kind IN ('message','tool-call','diff')
+        AND ${JOURNAL_TURN_WORK_KIND_SQL}
         AND (work.sequence,work.sequence_index,work.ordinal)>(refusal.sequence,refusal.sequence_index,refusal.ordinal)
     )`)
     .get(...scope.prefix, turnItemId, ...scope.prefix, turnItemId)
