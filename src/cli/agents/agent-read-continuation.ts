@@ -46,7 +46,7 @@ export function agentReadClosingLine(
       return "Before this: /clear. Orca can't read the earlier conversation here."
     }
     // Limited with no cursor and nothing marked shortened: content this read can't page to.
-    return result.limited && !result.entries?.some((entry) => entry.shortened)
+    return result.limited && !result.entries?.some((entry) => entry.shortened || entry.unreadable)
       ? '[Some conversation content was omitted or shortened; open it in Orca to see more.]'
       : null
   }
