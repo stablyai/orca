@@ -52,11 +52,7 @@ export function refreshBrowserGuestDiscardProtection(
   signal?: AbortSignal,
   timeoutMs?: number
 ): Promise<boolean> {
-  const owner = owners.get(guest)
-  if (!owner) {
-    return Promise.resolve(false)
-  }
-  return owner.refresh(signal, timeoutMs)
+  return owners.get(guest)?.refresh(signal, timeoutMs) ?? Promise.resolve(false)
 }
 
 export function installBrowserGuestDiscardProtection(
@@ -87,10 +83,7 @@ export function installBrowserGuestDiscardProtection(
     readProtection: () => readBrowserGuestDiscardProtection(guest),
     challengeAllFrames: (): boolean => {
       const children = readChildFrames(guest)
-      if (children === null || !snapshot()) {
-        return false
-      }
-      return subframes.challengeAllForRefresh(children)
+      return children !== null && snapshot() && subframes.challengeAllForRefresh(children)
     }
   })
   const { publish } = refresher
@@ -104,14 +97,18 @@ export function installBrowserGuestDiscardProtection(
     },
     onChallenge: refresher.challenge,
     onSubframeReport: refresher.report,
-    resumeAfterChildNavigation: refresher.resumeAfterChildNavigation,
+    resumeAfterNavigation: () => !owner.navigating && refresher.resumeAfterNavigation(),
+    onMainFrameLoadFailed: () => {
+      if (owner.navigating && !guest.isLoading()) {
+        loadStopped()
+      }
+    },
     publish
   })
   const invalidate = (): void => {
     owner.generation = owner.dirty = owner.pictureInPicture = owner.pdf = null
     // Preserve per-document subframe edit/POST latches across transient unresponsiveness or cancelled navigations.
     subframes.invalidateChallenges()
-    refresher.clear()
     publish(true)
   }
   const snapshot = (): boolean => {
@@ -189,14 +186,15 @@ export function installBrowserGuestDiscardProtection(
   ): void => {
     if (details.isSameDocument) {
       refresher.abortForSameDocumentNavigation()
-    } else if (!details.isMainFrame) {
-      refresher.abortForChildNavigation()
+    } else {
+      refresher.abortForProvisionalNavigation()
     }
-    if (details.isMainFrame && !details.isSameDocument) {
+    if (!details.isMainFrame) {
+      subframes.handleChildNavigation(details.isSameDocument, details.frame)
+    } else if (!details.isSameDocument) {
       owner.navigating = true
       invalidate()
     } else if (
-      details.isMainFrame &&
       !owner.currentPost &&
       owner.pendingSameDocPostCount === null &&
       !owner.currentEdited
@@ -207,8 +205,6 @@ export function installBrowserGuestDiscardProtection(
         owner.pendingSameDocPostCount = count
         publish()
       }
-    } else if (!details.isMainFrame) {
-      subframes.handleChildNavigation(details.isSameDocument, details.frame)
     }
   }
   const committed = (): void => {
@@ -231,18 +227,20 @@ export function installBrowserGuestDiscardProtection(
   }
   const loadStopped = (): void => {
     const needsSnapshot = owner.navigating || owner.generation === null
-    const stopped = !guest.isLoading()
     owner.navigating = false
+    if (refresher.resumeAfterNavigation()) {
+      return
+    }
     if (needsSnapshot) {
       snapshot()
-      subframes.snapshotSubframes('rechallenge', stopped)
-    } else if (!refresher.resumeAfterChildNavigation()) {
+    } else {
       publish()
-      subframes.snapshotSubframes('missing', stopped)
     }
+    subframes.snapshotSubframes(needsSnapshot ? 'rechallenge' : 'missing', !guest.isLoading())
   }
   const unresponsive = (): void => {
     owner.unavailable = true
+    refresher.clear()
     invalidate()
   }
   const responsive = (): void => {

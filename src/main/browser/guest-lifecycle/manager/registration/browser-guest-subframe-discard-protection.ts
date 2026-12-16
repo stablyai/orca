@@ -27,7 +27,8 @@ export function createSubframeProtectionController(args: {
   markFallbackPost: () => void
   onChallenge: (previous: string | null | undefined, generation: string) => void
   onSubframeReport: (state: SubframeProtection) => boolean
-  resumeAfterChildNavigation: () => boolean
+  resumeAfterNavigation: () => boolean
+  onMainFrameLoadFailed: () => void
   publish: () => void
 }) {
   const { guest, isGuestBlocked, getSubframes, formData, publish } = args
@@ -114,7 +115,7 @@ export function createSubframeProtectionController(args: {
     const frame = frames.resolve(frameProcessId, frameRoutingId)
     const state = frame ? getSubframes().get(frame) : undefined
     // Preserve retry budget across generic load-stop events; only unchallenged or navigating frames snapshot here.
-    if (state?.navigating && args.resumeAfterChildNavigation()) {
+    if (state?.navigating && args.resumeAfterNavigation()) {
       return
     }
     if (frame && (!state?.challenged || state.navigating)) {
@@ -131,11 +132,12 @@ export function createSubframeProtectionController(args: {
     frameRoutingId: number
   ): void => {
     if (isMainFrame) {
+      args.onMainFrameLoadFailed()
       return
     }
     const frame = frames.resolve(frameProcessId, frameRoutingId)
     const state = frame ? getSubframes().get(frame) : undefined
-    if (frame && state?.navigating && !args.resumeAfterChildNavigation()) {
+    if (frame && state?.navigating && !args.resumeAfterNavigation()) {
       snapshotSubframe(frame)
     }
   }

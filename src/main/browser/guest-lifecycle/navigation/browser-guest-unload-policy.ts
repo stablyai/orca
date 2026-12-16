@@ -117,10 +117,7 @@ export async function attemptBrowserGuestUnload(
       attempts.set(guest, check)
     }
   }
-  const started = (
-    event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
-  ): void => (event.isMainFrame && !event.isSameDocument ? abort() : interrupt())
-  guest.on('did-start-navigation', started)
+  guest.on('did-start-navigation', interrupt)
   guest.on('did-navigate', abort)
   guest.on('did-frame-navigate', abort)
   guest.on('did-navigate-in-page', interrupt)
@@ -136,7 +133,7 @@ export async function attemptBrowserGuestUnload(
     return 'failed'
   } finally {
     checks.delete(signal)
-    guest.off('did-start-navigation', started)
+    guest.off('did-start-navigation', interrupt)
     guest.off('did-navigate', abort)
     guest.off('did-frame-navigate', abort)
     guest.off('did-navigate-in-page', interrupt)

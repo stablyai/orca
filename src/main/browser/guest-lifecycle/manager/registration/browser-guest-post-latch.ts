@@ -124,12 +124,12 @@ export function createGuestProtectionRefresher(args: {
 }) {
   let published: BrowserGuestDiscardProtection | undefined
   let hadPictureInPicture = false
-  let waitingForChild = false
+  let waitingForLoad = false
   let stopWatchingUnload: (() => void) | undefined
   let retryEpisode: ReturnType<typeof readBrowserGuestHiddenEpisode>
   let retry: ReturnType<typeof setTimeout> | undefined
   const cancelRetry = (): void => {
-    waitingForChild = false
+    waitingForLoad = false
     stopWatchingUnload?.()
     stopWatchingUnload = undefined
     retryEpisode = undefined
@@ -139,7 +139,7 @@ export function createGuestProtectionRefresher(args: {
   const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
     const next = args.readProtection()
     const clean =
-      !waitingForChild &&
+      !waitingForLoad &&
       (hadPictureInPicture || retryEpisode !== undefined) &&
       next.protection === 'discardable' &&
       !hasRecentBrowserGuestAudio(args.guest, publish)
@@ -237,7 +237,7 @@ export function createGuestProtectionRefresher(args: {
         } else if (outcome === 'admit' && signal && episode && !episode.retriedRefresh) {
           stopWatchingUnload = onBrowserGuestUnloadInterrupted(signal, () => {
             stopWatchingUnload = undefined
-            if (rememberInterruption() && !waitingForChild) {
+            if (rememberInterruption() && !waitingForLoad) {
               args.challengeAllFrames()
             }
           })
@@ -260,17 +260,17 @@ export function createGuestProtectionRefresher(args: {
     refresh,
     publish,
     clear,
-    abortForChildNavigation(): void {
+    abortForProvisionalNavigation(): void {
       finish?.('interrupted')
-      waitingForChild = Boolean(retryEpisode || stopWatchingUnload)
+      waitingForLoad = Boolean(retryEpisode || stopWatchingUnload)
       clearTimeout(retry)
       retry = undefined
     },
-    resumeAfterChildNavigation(): boolean {
-      if (!waitingForChild || args.guest.isLoading()) {
+    resumeAfterNavigation(): boolean {
+      if (!waitingForLoad || args.guest.isLoading()) {
         return false
       }
-      waitingForChild = false
+      waitingForLoad = false
       // If the native veto is still pending, its callback will start the fresh challenges.
       return (
         retryEpisode !== undefined &&

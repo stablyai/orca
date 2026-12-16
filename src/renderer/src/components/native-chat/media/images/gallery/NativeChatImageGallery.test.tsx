@@ -12,7 +12,9 @@ import {
 } from './native-chat-image-gallery-context'
 import { NativeChatImageGallery } from './NativeChatImageGallery'
 import { readLocalImagePreview } from '@/components/editor/document-images/local-image-src-reader'
+import { revokeAllPendingBlobUrls } from '@/components/editor/document-images/local-image-blob-revocation'
 import {
+  blobUrlCache,
   invalidateLocalImageCache,
   resetLocalImageCacheState
 } from '@/components/editor/document-images/local-image-src-cache'
@@ -226,13 +228,49 @@ it('hands focus to a view that covers the list while the viewer has it', async (
   expect(document.activeElement?.id).toBe('covering-view')
 })
 
-it('tries an image again once a reread brings a new payload after one would not decode', async () => {
-  vi.mocked(readLocalImagePreview).mockResolvedValue({
-    content:
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-    isBinary: true,
-    mimeType: 'image/png'
+const PNG = {
+  content:
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  isBinary: true,
+  mimeType: 'image/png'
+}
+
+it('reuses a decoded Markdown blob across refocus and releases it when hidden', async () => {
+  const reread = Promise.withResolvers<typeof PNG>()
+  vi.mocked(readLocalImagePreview).mockResolvedValueOnce(PNG).mockReturnValueOnce(reread.promise)
+  const markdown = (isVisible: boolean) => (
+    <NativeChatMarkdownImageOwnerContext
+      value={{
+        ...OWNER,
+        isVisible,
+        runtimeContext: LOCAL,
+        fileLinkContext: { worktreeId: 'w', worktreePath: '/w', runtimeEnvironmentId: null }
+      }}
+    >
+      <NativeChatMarkdownImage src="/w/shot.png" alt="shot" />
+    </NativeChatMarkdownImageOwnerContext>
+  )
+  const { rerender } = render(markdown(true))
+  const preview = await screen.findByRole('img')
+  const url = preview.getAttribute('src')!
+  fireEvent.load(preview)
+  act(() => {
+    invalidateLocalImageCache()
+    revokeAllPendingBlobUrls()
   })
+  expect(screen.getByRole('img')).toBe(preview)
+  await act(async () => reread.resolve(PNG))
+  expect([...blobUrlCache.values()]).toEqual([url])
+  expect(screen.getByRole('img')).toBe(preview)
+
+  rerender(markdown(false))
+  act(() => invalidateLocalImageCache())
+  revokeAllPendingBlobUrls()
+  expect(resolveObjectURL(url)).toBeUndefined()
+})
+
+it('tries an image again once a reread brings a new payload after one would not decode', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue(PNG)
   render(
     <Chat
       messages={[
