@@ -105,7 +105,7 @@ export function PromptCacheOverviewSummary({
             <div key={provider.agent} className="flex items-center gap-3 text-xs">
               <span className="flex w-28 shrink-0 items-center gap-2 text-foreground">
                 {isTuiAgent(provider.agent) ? <AgentIcon agent={provider.agent} size={14} /> : null}
-                <span className="truncate">{providerLabel(provider.agent)}</span>
+                <span className="truncate">{providerLabel(provider.agent, t)}</span>
               </span>
               {rate === null ? (
                 <>

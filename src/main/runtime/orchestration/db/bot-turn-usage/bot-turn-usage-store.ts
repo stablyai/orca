@@ -87,30 +87,34 @@ export function readBotTurnLastEndedAt(
   return typeof row?.ended_at === 'number' ? row.ended_at : null
 }
 
-/** Hit rates per bot over the window. */
-export function readBotTurnPromptCache(
+type Turn = { botId: string; resumed: boolean; usage: AutomationRunUsage }
+
+/** Hit rates over the window, per group the key names. */
+function readBotTurnSummaries(
   { db }: OrchestrationDbConnection,
-  { now }: { now: number }
-): { botId: string; summary: PromptCacheSummary }[] {
+  now: number,
+  keyOf: (turn: Turn) => string
+): { turn: Turn; summary: PromptCacheSummary }[] {
   const rows: Row[] = db
     .prepare('SELECT bot_id, resumed, usage FROM bot_turn_usage WHERE ended_at >= ?')
     .all(now - BOT_TURN_USAGE_WINDOW_MS)
-  const byBot = new Map<string, { resumed: boolean; usage: AutomationRunUsage }[]>()
+  const groups = new Map<string, Turn[]>()
   for (const row of rows) {
     const usage = parseUsage(row.usage)
     if (typeof row.bot_id !== 'string' || !usage) {
       continue
     }
-    const turn = { resumed: row.resumed === 1, usage }
-    const turns = byBot.get(row.bot_id)
+    const turn = { botId: row.bot_id, resumed: row.resumed === 1, usage }
+    const key = keyOf(turn)
+    const turns = groups.get(key)
     if (turns) {
       turns.push(turn)
     } else {
-      byBot.set(row.bot_id, [turn])
+      groups.set(key, [turn])
     }
   }
-  return [...byBot].map(([botId, turns]) => ({
-    botId,
+  return [...groups.values()].map((turns) => ({
+    turn: turns[0],
     summary: summarizePromptCache(
       turns.map(({ resumed, usage }) => ({
         resumed,
@@ -118,4 +122,25 @@ export function readBotTurnPromptCache(
       }))
     )
   }))
+}
+
+/** Hit rates per bot over the window. */
+export function readBotTurnPromptCache(
+  connection: OrchestrationDbConnection,
+  { now }: { now: number }
+): { botId: string; summary: PromptCacheSummary }[] {
+  return readBotTurnSummaries(connection, now, (turn) => turn.botId).map(({ turn, summary }) => ({
+    botId: turn.botId,
+    summary
+  }))
+}
+
+/** Hit rates per provider over the window, for Stats & Usage; null names no provider Orca meters. */
+export function readBotTurnPromptCacheByProvider(
+  connection: OrchestrationDbConnection,
+  { now }: { now: number }
+): { provider: string | null; summary: PromptCacheSummary }[] {
+  return readBotTurnSummaries(connection, now, (turn) => turn.usage.provider ?? '').map(
+    ({ turn, summary }) => ({ provider: turn.usage.provider, summary })
+  )
 }
