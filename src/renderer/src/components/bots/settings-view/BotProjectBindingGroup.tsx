@@ -3,16 +3,10 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../BotProjectPicker'
-import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { SettingsInsetGroup, SettingsSelectTrigger, SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -63,18 +57,18 @@ export function BotProjectBindingGroup({
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
-            <SelectTrigger size="xs" className="max-w-40">
-              <SelectValue />
-            </SelectTrigger>
+            <SettingsSelectTrigger label={t('bots.settingsView.boundProject', 'Bound project')} />
             <SelectContent>
               <SelectItem value={STANDALONE_VALUE}>
                 {t('bots.settingsView.standaloneBot', 'None (standalone)')}
               </SelectItem>
               {projects.map((project) => (
                 <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-middle">
                     <BotProjectMark project={project} />
-                    <span className="truncate">{project.displayName}</span>
+                    <span className="truncate" title={project.displayName}>
+                      {project.displayName}
+                    </span>
                   </span>
                 </SelectItem>
               ))}
@@ -88,6 +82,7 @@ export function BotProjectBindingGroup({
               key={decl.name}
               icon={<KeyRound />}
               title={decl.name}
+              wrapDetail
               detail={
                 decl.description ??
                 t(

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
-import { Info, Loader2, Plus, TriangleAlert, Undo2 } from 'lucide-react'
+import { Info, Plus, TriangleAlert, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -94,18 +95,25 @@ function AccessRequestRows({
     >
       <ul className="mb-4">
         {requests.map((request) => (
-          <li key={request.requestId} className="flex h-9 items-center gap-2 text-sm">
-            <AttentionDot />
-            <span className="min-w-0 flex-1 truncate">
-              {accessRequestPerson(request)}
-              <span className="ml-1.5 text-xs text-muted-foreground">{requestLine(request)}</span>
+          <li
+            key={request.requestId}
+            className="flex min-h-9 flex-wrap items-center gap-2 py-1 text-sm"
+          >
+            <span className="flex min-w-0 grow basis-36 items-center gap-2">
+              <AttentionDot />
+              <span className="min-w-0 wrap-anywhere">
+                {accessRequestPerson(request)}
+                <span className="block text-xs text-muted-foreground">{requestLine(request)}</span>
+              </span>
             </span>
-            <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
-              {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
-            </Button>
-            <Button size="xs" onClick={() => onReview(request)}>
-              {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
-            </Button>
+            <span className="ml-auto inline-flex items-center gap-1">
+              <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
+                {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
+              </Button>
+              <Button size="xs" onClick={() => onReview(request)}>
+                {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
+              </Button>
+            </span>
           </li>
         ))}
       </ul>
@@ -178,14 +186,6 @@ export function BotWhoCanAskList({
   const others = listed.map((member) => member.name || member.id)
   const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
   const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
-  const requestOnlyMe = (): void => {
-    if (listed.length > 1) {
-      setConfirmOnlyMe(true)
-      return
-    }
-    setConfirmOnlyMe(false)
-    keepOnlyMe()
-  }
   const addPeople = (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
@@ -203,11 +203,11 @@ export function BotWhoCanAskList({
               : undefined
           }
         >
-          {saving ? <Loader2 className="animate-spin" /> : <Plus />}
+          {saving ? <LoadingSpinner /> : <Plus />}
           {t('bots.whoCanAsk.add', 'Add')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align={compact ? 'end' : 'start'} className="w-80">
+      <PopoverContent align={compact ? 'end' : 'start'} className="w-[min(20rem,calc(100vw-1rem))]">
         {pickerOpen ? (
           <BotWhoCanAskPicker
             bot={bot}
@@ -233,7 +233,7 @@ export function BotWhoCanAskList({
         />
       ) : null}
       {compact ? (
-        <div className="flex h-5.5 items-center gap-1">
+        <div className="flex min-h-5.5 items-center gap-1">
           <h3 className="text-xs font-medium text-muted-foreground">{compactCaption}</h3>
           {service.outsiders ? (
             <Tooltip>
@@ -261,9 +261,14 @@ export function BotWhoCanAskList({
             : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
         }
         action={
-          !compact && listed.length > 0 && !showConfirmOnlyMe ? (
-            <Button size="xs" variant="ghost" disabled={saving} onClick={requestOnlyMe}>
-              {t('bots.whoCanAsk.onlyMe', 'Only me')}
+          !compact && listed.length > 1 && !showConfirmOnlyMe ? (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={saving}
+              onClick={() => setConfirmOnlyMe(true)}
+            >
+              {t('bots.whoCanAsk.removeAll', 'Remove all')}
             </Button>
           ) : undefined
         }
@@ -291,13 +296,23 @@ export function BotWhoCanAskList({
           <div
             role="alert"
             className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-xs"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                setConfirmOnlyMe(false)
+              }
+            }}
           >
             <span>
               {t('bots.whoCanAsk.removeAllPrompt', 'Remove all {{count}}?', {
                 count: listed.length
               })}
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="ml-auto inline-flex flex-wrap items-center justify-end gap-1">
+              <Button size="xs" variant="ghost" autoFocus onClick={() => setConfirmOnlyMe(false)}>
+                {t('common.cancel', 'Cancel')}
+              </Button>
               <Button
                 size="xs"
                 variant="destructive"
@@ -309,15 +324,12 @@ export function BotWhoCanAskList({
               >
                 {t('bots.whoCanAsk.removeAll', 'Remove all')}
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => setConfirmOnlyMe(false)}>
-                {t('common.cancel', 'Cancel')}
-              </Button>
             </span>
           </div>
         ) : null}
         {keptOnlyMe && listed.length === 0 && !saving ? (
           <div role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 wrap-anywhere">
               {t('bots.whoCanAsk.keptOnlyMe', 'Removed {{names}}.', {
                 names: keptOnlyMe.map((member) => member.name || member.id).join(', ')
               })}

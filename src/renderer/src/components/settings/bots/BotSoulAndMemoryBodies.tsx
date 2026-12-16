@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../../bots/use-bot-host-label'
 import { BotMemoryPanel } from './BotMemoryPanel'
 import { BotSoulEditor } from './BotSoulEditor'
+import type { SoulOwner } from './bot-soul-draft'
 import type { BotHome } from './bot-home-files'
 import { type BotHomeFile, useBotHomeFile } from './use-bot-home-file'
 
@@ -57,10 +58,12 @@ function BotHomeFileBody({
 }
 
 export function BotSoulBody({
+  owner,
   home,
   onOpenAsFile,
   footer
 }: {
+  owner: SoulOwner
   home: BotHome
   onOpenAsFile?: () => void
   /** Under the editor, such as Open as file. */
@@ -73,6 +76,7 @@ export function BotSoulBody({
       {(file) => (
         <>
           <BotSoulEditor
+            owner={owner}
             file={file}
             label={t('settings.bots.soul', 'Soul')}
             onOpenAsFile={onOpenAsFile}

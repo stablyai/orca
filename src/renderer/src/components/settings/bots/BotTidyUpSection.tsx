@@ -49,6 +49,7 @@ export function BotTidyUpSection({
   const supportsTime = useBotHostHas(bot.hostId, BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY)
   const { view, tidyNow, undo } = useBotTidyUp(bot)
   const [reviewing, setReviewing] = useState(false)
+  const [starting, setStarting] = useState(false)
   // Only the changed field, so quick edits never undo each other.
   const change = (next: Partial<BotTidyUp>): void => {
     void update({ tidyUp: next })
@@ -62,9 +63,11 @@ export function BotTidyUpSection({
       : t('settings.bots.tidyUp.everySevenDays', 'Every 7 days')
   const timeChoices = tidyUpTimeChoices(setting.at)
   const last = view?.last ?? null
+  const running = starting || view?.running === true
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 wrap-anywhere">
       <SettingsSubsectionHeader
+        className="flex-nowrap"
         title={t('settings.bots.tidyUp.title', 'Memory upkeep')}
         description={
           setting.on
@@ -110,7 +113,7 @@ export function BotTidyUpSection({
                 >
                   <SelectTrigger
                     size="sm"
-                    className="min-w-[138px] max-w-full"
+                    className="min-w-32 max-w-full grow"
                     aria-label={t('settings.bots.tidyUp.repeat', 'Repeat')}
                   >
                     <SelectValue />
@@ -123,33 +126,35 @@ export function BotTidyUpSection({
                     ))}
                   </SelectContent>
                 </Select>
-                <span className="text-muted-foreground">
-                  {t('settings.bots.tidyUp.after', 'after')}
-                </span>
-                <Select
-                  value={setting.at}
-                  disabled={!supportsTime}
-                  onValueChange={(value) => {
-                    if (TIDY_UP_TIME_PATTERN.test(value)) {
-                      change({ at: value })
-                    }
-                  }}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="min-w-[122px] max-w-full"
-                    aria-label={t('settings.bots.tidyUp.runAfter', 'Run after')}
+                <div className="flex max-w-full grow items-center gap-2">
+                  <span className="text-muted-foreground">
+                    {t('settings.bots.tidyUp.after', 'after')}
+                  </span>
+                  <Select
+                    value={setting.at}
+                    disabled={!supportsTime}
+                    onValueChange={(value) => {
+                      if (TIDY_UP_TIME_PATTERN.test(value)) {
+                        change({ at: value })
+                      }
+                    }}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent position="popper" align="end" className="max-h-[234px]">
-                    {timeChoices.map((time) => (
-                      <SelectItem key={time} value={time}>
-                        {formatTime(time)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                    <SelectTrigger
+                      size="sm"
+                      className="min-w-26 max-w-full grow"
+                      aria-label={t('settings.bots.tidyUp.runAfter', 'Run after')}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper" align="end" className="max-h-[234px]">
+                      {timeChoices.map((time) => (
+                        <SelectItem key={time} value={time}>
+                          {formatTime(time)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             }
           />
@@ -189,10 +194,13 @@ export function BotTidyUpSection({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={view?.running === true || bot.paused}
-                onClick={() => void tidyNow()}
+                disabled={running || bot.paused}
+                onClick={() => {
+                  setStarting(true)
+                  void tidyNow().finally(() => setStarting(false))
+                }}
               >
-                {view?.running
+                {running
                   ? t('settings.bots.tidyUp.tidying', 'Tidying…')
                   : t('settings.bots.tidyUp.now', 'Tidy now')}
               </Button>

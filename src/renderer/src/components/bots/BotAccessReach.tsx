@@ -82,13 +82,9 @@ export function BotAccessControlLine({
     const [before, after] = copy(t, id, { computer: computerSlot }).split(computerSlot)
     return (
       <p className={className}>
-        <span className="inline-flex max-w-full align-bottom">
-          <span className="shrink-0 whitespace-pre">{before}</span>
-          <bdi className="min-w-0 truncate" title={place.computer}>
-            {place.computer}
-          </bdi>
-          <span className="shrink-0 whitespace-pre">{after}</span>
-        </span>
+        {before}
+        <bdi className="wrap-anywhere">{place.computer}</bdi>
+        {after}
       </p>
     )
   }
@@ -186,7 +182,7 @@ export function BotAccessReachList({
             className="flex gap-2.5"
           >
             <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0">
+            <span className="min-w-0 wrap-anywhere">
               {title}
               {detail ? (
                 <span className="block text-xs leading-5 text-muted-foreground">{detail}</span>
@@ -218,9 +214,11 @@ export function BotAccessDetails({
     <div className="mt-2.5">
       <Collapsible open={reachOpen} onOpenChange={setReachOpen}>
         <CollapsibleTrigger variant="row">
-          {copy(t, 'reachHeading', { name: bot.name })}
+          <span className="min-w-0 wrap-anywhere">
+            {copy(t, 'reachHeading', { name: bot.name })}
+          </span>
           <ChevronDown
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+            className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-180"
             aria-hidden
           />
         </CollapsibleTrigger>

@@ -140,7 +140,7 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
   }
   const label = botDefaultPermissionLabel(defaultPermission.choice, t)
   return (
-    <span className="inline-flex items-center gap-1.5 align-top">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 align-top">
       <PermissionDefaultBadge label={botDefaultPermissionBadgeLabel(t)} size="sm" />
       <span className="sr-only"> </span>
       <span>{label}</span>
@@ -303,7 +303,7 @@ export function BotPermissionSettings({
               data-inset-row=""
               data-row-icon=""
               className={cn(
-                'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 text-[13px] transition-colors',
+                'flex min-h-11 w-full min-w-0 items-center gap-x-2.5 gap-y-1 py-2 pr-2.5 pl-3 text-[13px] transition-colors @max-[320px]/settings-view:flex-wrap',
                 !rowDisabled ? 'has-[>[role="radio"]:hover]:bg-accent/60' : null
               )}
             >
@@ -321,20 +321,24 @@ export function BotPermissionSettings({
                   {item.icon}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium leading-[18px]">{item.title}</span>
+                  <span className="block font-medium leading-[18px] wrap-anywhere">
+                    {item.title}
+                  </span>
                   <span className="block break-words text-xs leading-4 text-muted-foreground">
                     {item.detail}
                   </span>
                 </span>
               </button>
               {item.tooltip ? (
-                <PermissionDefaultBadge
-                  label={defaultShort}
-                  tooltip={item.tooltip}
-                  size="md"
-                  disabled={rowDisabled}
-                  onClick={openAgents}
-                />
+                <span className="inline-flex @max-[320px]/settings-view:order-last @max-[320px]/settings-view:basis-full @max-[320px]/settings-view:pl-6.5">
+                  <PermissionDefaultBadge
+                    label={defaultShort}
+                    tooltip={item.tooltip}
+                    size="md"
+                    disabled={rowDisabled}
+                    onClick={openAgents}
+                  />
+                </span>
               ) : null}
               <span className="flex w-4 shrink-0 justify-center">
                 {item.on ? <Check aria-hidden className="size-4 text-foreground" /> : null}

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/ConfirmationDialogSurface'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -12,7 +13,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { TONE } from '../bot-access-confirm'
 import { BotAvatar } from '../BotAvatar'
 import { teamSharePersonName, type TeamSharePerson } from './bot-team-share-people'
-import { TeamShareAddField } from './BotTeamShareAddField'
+import { TeamShareAction, TeamShareAddField } from './BotTeamShareAddField'
 import { TeamSharePeopleList } from './BotTeamShareRows'
 import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
 import type { BotTeamShareList } from './use-bot-team-share-list'
@@ -120,6 +121,7 @@ export function BotTeamShareDialog({
       <DialogContent
         ref={contentRef}
         size="flush"
+        busy={sharing}
         surface="security"
         className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-[520px]"
         style={
@@ -131,7 +133,7 @@ export function BotTeamShareDialog({
                 maxHeight: `calc(100dvh - ${pinnedTop}px - 1rem)`
               }
         }
-        aria-describedby={undefined}
+        {...(shown === 'form' ? { 'aria-describedby': undefined } : {})}
         // The field, not a chip's ✕, takes focus on open.
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -141,16 +143,18 @@ export function BotTeamShareDialog({
         <div
           key={shown}
           className={cn(
-            'grid min-h-0',
-            shown === 'form' && 'grid-rows-[auto_auto_minmax(0,1fr)_auto]',
+            'grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] wrap-anywhere',
+            shown === 'form'
+              ? 'grid-rows-[auto_auto_minmax(0,1fr)_auto]'
+              : 'grid-rows-[minmax(0,1fr)_auto]',
             // Only a step change fades; the box's own open animation covers the first form.
-            pinnedTop !== null && 'animate-in fade-in-0 duration-200'
+            pinnedTop !== null && 'motion-safe:animate-in motion-safe:fade-in-0 duration-200'
           )}
         >
           {list.giveAsk ? (
             <GiveAccessStep
               agent={bot.name}
-              names={list.giveAsk}
+              recipients={list.giveAsk}
               sharing={sharing}
               onBack={() => list.answerGive(false)}
               onGive={() => list.answerGive(true)}
@@ -207,13 +211,13 @@ function ShareForm({
       <div className="flex items-center gap-3 px-6 pt-6 pr-12">
         <BotAvatar bot={bot} className="size-9 rounded-[9px] text-base" />
         <DialogTitle className="min-w-0">
-          <span className="block truncate">
+          <span className="block">
             {t('bots.teamShare.title', 'Share {{name}}', { name: bot.name })}
           </span>
         </DialogTitle>
       </div>
       <div className="flex items-center gap-2 px-6 pt-4">
-        <TeamShareAddField {...list} inputRef={inputRef} focusedOnOpen />
+        <TeamShareAddField {...list} inputRef={inputRef} />
       </div>
       <div className="scrollbar-sleek min-h-0 max-h-[340px] overflow-y-auto pt-1 pb-2">
         {othersListed ? (
@@ -223,8 +227,8 @@ function ShareForm({
         ) : null}
         <TeamSharePeopleList {...list} />
       </div>
-      <div className="flex items-center gap-2 border-t border-border px-6 py-4">
-        <p className="flex min-w-0 flex-1 items-start gap-1.5 text-xs leading-4 text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4">
+        <p className="flex min-w-0 grow basis-56 items-start gap-1.5 text-xs leading-4 text-muted-foreground">
           <ShieldAlert className={cn('mt-px size-3.5 shrink-0', TONE.high.icon)} aria-hidden />
           <span>
             {t(
@@ -234,14 +238,12 @@ function ShareForm({
             )}
           </span>
         </p>
-        {list.staged.length > 0 ? (
+        {list.staged.length > 0 || list.query.trim() ? (
           <>
             <Button variant="ghost" disabled={sharing} onClick={list.onCancelStaged}>
               {t('bots.teamShare.cancel', 'Cancel')}
             </Button>
-            <Button disabled={sharing} onClick={onShare}>
-              {t('bots.teamShare.shareStaged', 'Share')}
-            </Button>
+            <TeamShareAction {...list} sharing={sharing} inputRef={inputRef} onShare={onShare} />
           </>
         ) : (
           <Button onClick={onDone}>{t('bots.teamShare.done', 'Done')}</Button>
@@ -255,7 +257,6 @@ function ShareForm({
 function StepFrame({
   tile = false,
   title,
-  subtitle,
   children,
   start,
   confirmLabel,
@@ -265,7 +266,6 @@ function StepFrame({
 }: {
   tile?: boolean
   title: string
-  subtitle?: string
   children: React.ReactNode
   start?: React.ReactNode
   confirmLabel: string
@@ -276,26 +276,32 @@ function StepFrame({
   const t = useTranslate()
   return (
     <>
-      <div className="flex items-center gap-3 px-6 pt-6 pr-12">
-        {tile ? <GiveAccessTile /> : null}
-        <div className="min-w-0">
-          <DialogTitle>{title}</DialogTitle>
-          {subtitle ? (
-            <div className="truncate text-[13px] leading-normal text-muted-foreground">
-              {subtitle}
-            </div>
-          ) : null}
+      <div className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto px-6 pt-6 pb-4 max-sm:px-4 max-sm:pt-4">
+        <div className="mb-4 flex shrink-0 items-start gap-3 pr-6">
+          {tile ? <GiveAccessTile /> : null}
+          <div className="min-w-0">
+            <DialogTitle>{title}</DialogTitle>
+          </div>
         </div>
+        {children}
       </div>
-      <div className="min-h-0 px-6 pt-4 pb-4">{children}</div>
-      <div className="flex items-center gap-2 border-t border-border px-6 py-4">
-        {start}
-        <span className="flex-1" />
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-6 py-4 max-sm:px-4 max-sm:py-3">
+        {start ? <div className="mr-auto flex items-center gap-2">{start}</div> : null}
         {/* Back first: a destructive answer is never where focus lands. */}
-        <Button variant="ghost" disabled={busy} onClick={onBack} autoFocus>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onBack} autoFocus>
           {t('bots.teamShare.back', 'Back')}
         </Button>
-        <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+        <Button
+          variant="destructive"
+          size="sm"
+          disabled={busy}
+          onClick={(event) => {
+            if (event.detail <= 1) {
+              onConfirm()
+            }
+          }}
+        >
+          {busy ? <LoadingSpinner /> : null}
           {confirmLabel}
         </Button>
       </div>
@@ -305,30 +311,29 @@ function StepFrame({
 
 function GiveAccessStep({
   agent,
-  names,
+  recipients,
   sharing,
   onBack,
   onGive
 }: {
   agent: string
-  names: readonly string[]
+  recipients: readonly TeamSharePerson[]
   sharing: boolean
   onBack: () => void
   onGive: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { title, subtitle, confirmLabel } = giveAccessWords(t, agent, names)
+  const { title, confirmLabel } = giveAccessWords(t, agent, recipients.length)
   return (
     <StepFrame
       tile
       title={title}
-      subtitle={subtitle}
       confirmLabel={confirmLabel}
       busy={sharing}
       onBack={onBack}
       onConfirm={onGive}
     >
-      <GiveAccessFacts t={t} agent={agent} />
+      <GiveAccessFacts t={t} agent={agent} recipients={recipients} />
     </StepFrame>
   )
 }

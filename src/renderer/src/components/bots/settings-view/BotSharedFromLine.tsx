@@ -11,8 +11,6 @@ import { botShareErrorMessage } from '../sharing/bot-share-error-copy'
 import { reviewBotShare } from '../sharing/bot-share-rpc'
 import { BotShareReviewDialog } from '../sharing/BotShareReviewDialog'
 
-/** "Copied from Dara · Nov 8 · View original": the original shows read-only while its link still serves it.
- *  A long name truncates; View original always stays whole. */
 export function BotSharedFromLine({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -41,14 +39,12 @@ export function BotSharedFromLine({ bot }: { bot: Bot }): React.JSX.Element | nu
     )
   }
   return (
-    // The original owner's name truncates; the date and View original never do, and move under it when it is long.
-    <span className="flex flex-wrap items-baseline gap-x-1 text-xs leading-4 text-muted-foreground">
+    <span className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs leading-4 text-muted-foreground @min-[320px]/settings-view:pl-10.5">
       <span className="max-w-full min-w-0 truncate" title={by}>
         {by}
       </span>
-      <span className="flex shrink-0 items-baseline gap-x-1">
-        {date ? <span>· {date}</span> : null}
-        <span aria-hidden>·</span>
+      <span className="flex flex-wrap items-baseline gap-x-1">
+        {date ? <span>{date} ·</span> : null}
         {original === 'gone' ? (
           <span role="status">{t('bots.share.copy.originalGone', 'No longer available')}</span>
         ) : (

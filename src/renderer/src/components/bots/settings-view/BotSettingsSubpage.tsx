@@ -9,6 +9,7 @@ import { openBotHomeFileTab } from '../../settings/bots/bot-home-file-open'
 import { BotLookAroundSection } from '../../settings/bots/BotLookAroundSection'
 import { BotSkillsSection } from '../../settings/bots/BotSkillsSection'
 import { BotMemoryBody, BotSoulBody } from '../../settings/bots/BotSoulAndMemoryBodies'
+import { soulOwner } from '../../settings/bots/bot-soul-draft'
 import { BotTidyUpSection } from '../../settings/bots/BotTidyUpSection'
 import { BotToolsSection } from '../../settings/bots/BotToolsSection'
 import { botFolderDisplay } from '../bot-presentation'
@@ -21,7 +22,15 @@ import { BotWhoCanAskPage } from './BotWhoCanAskPage'
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
 function SoulPage({ bot, home }: { bot: Bot; home: BotHome }): React.JSX.Element {
-  return <BotSoulBody home={home} onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')} />
+  const owner = soulOwner(bot, home)
+  return (
+    <BotSoulBody
+      key={owner.key}
+      owner={owner}
+      home={home}
+      onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')}
+    />
+  )
 }
 
 /** The bot's home folder isn't loaded in this window, so its files can't be read here. */

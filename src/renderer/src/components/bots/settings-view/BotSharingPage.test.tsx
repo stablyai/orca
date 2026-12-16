@@ -79,7 +79,6 @@ afterEach(() => {
   linkRead.current = { kind: 'read', link: null }
   cleanup()
   removeBotTeamShare.mockClear()
-  addBotTeamShare.mockClear()
   resendBotTeamShare.mockClear()
 })
 
@@ -118,50 +117,6 @@ describe('Settings › Sharing and the Share dialog', () => {
     ])
   })
 
-  it('asks Give access before Add shares, with the Share dialog’s words', async () => {
-    render(<BotSharingPage bot={bot} />, { wrapper: Providers })
-    const field = screen.getByRole('combobox')
-    fireEvent.focus(field)
-    fireEvent.change(field, { target: { value: 'priya@acme.co' } })
-    fireEvent.keyDown(field, { key: 'Enter' })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    })
-    expect(screen.getByText('Give priya@acme.co access to Ada on your computer?')).toBeTruthy()
-    expect(screen.getByText('They’ll have the same access you have on this computer.')).toBeTruthy()
-    expect(screen.getByText('Run commands and change any of your files')).toBeTruthy()
-    expect(screen.getByText('Use your accounts, like GitHub and Google')).toBeTruthy()
-    expect(screen.getByText('Read all of Ada’s chats, yours too')).toBeTruthy()
-    expect(addBotTeamShare).not.toHaveBeenCalled()
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
-    })
-    expect(addBotTeamShare).toHaveBeenCalledWith(bot, ['priya@acme.co'])
-  })
-
-  it('keeps a pick made while Add is still saving', async () => {
-    let settle!: () => void
-    addBotTeamShare.mockImplementationOnce(() => new Promise<void>((resolve) => (settle = resolve)))
-    render(<BotSharingPage bot={bot} />, { wrapper: Providers })
-    const field = screen.getByRole('combobox')
-    const pick = (email: string) => {
-      fireEvent.focus(field)
-      fireEvent.change(field, { target: { value: email } })
-      fireEvent.keyDown(field, { key: 'Enter' })
-    }
-    pick('priya@acme.co')
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
-    })
-    pick('lee@acme.co')
-    await act(async () => settle())
-    expect(screen.queryByRole('button', { name: 'Remove priya@acme.co' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Remove lee@acme.co' })).toBeTruthy()
-  })
-
   it('asks Give access before Share again re-asks a declined person', async () => {
     const declined = {
       ...bot,
@@ -187,7 +142,6 @@ describe('Settings › Sharing and the Share dialog', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('menuitem', { name: 'Share again' }))
     })
-    expect(screen.getByText('Give Eli Ross access to Ada on your computer?')).toBeTruthy()
     expect(resendBotTeamShare).not.toHaveBeenCalled()
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Give access' }))

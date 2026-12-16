@@ -1,12 +1,6 @@
 // Bot settings: how long an untouched item waits before the Items tab moves it to Stale.
 import { Hourglass } from 'lucide-react'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_ITEMS_STALE_CHOICES as CHOICES,
@@ -15,7 +9,7 @@ import {
 } from '../../../../../shared/bot-types'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../../shared/bots/bot-items'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { SettingsInsetGroup, SettingsSelectTrigger, SettingsInsetRow } from './BotSettingsRows'
 
 export function BotItemsSettingsGroup({
   bot,
@@ -51,6 +45,7 @@ function BotItemsStaleRow({
     <SettingsInsetRow
       icon={<Hourglass />}
       title={title}
+      wrapEnd="select"
       end={
         <Select
           value={String(value)}
@@ -61,9 +56,7 @@ function BotItemsStaleRow({
             }
           }}
         >
-          <SelectTrigger size="xs" aria-label={choiceLabel}>
-            <SelectValue />
-          </SelectTrigger>
+          <SettingsSelectTrigger label={choiceLabel} />
           <SelectContent>
             {CHOICES.map((choice) => (
               <SelectItem key={choice} value={String(choice)}>

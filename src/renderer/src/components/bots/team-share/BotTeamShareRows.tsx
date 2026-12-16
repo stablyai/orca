@@ -72,13 +72,13 @@ function RowShell({
       <div className="min-w-0 flex-1">
         <div
           className={cn(
-            'truncate text-[13px] leading-5 font-medium',
+            'text-[13px] leading-5 font-medium wrap-anywhere',
             muted && 'text-muted-foreground'
           )}
         >
           {name}
         </div>
-        <div className="truncate text-xs leading-4 text-muted-foreground">{subline}</div>
+        <div className="text-xs leading-4 wrap-anywhere text-muted-foreground">{subline}</div>
       </div>
       <div className="flex shrink-0 items-center">{trailing}</div>
     </li>
@@ -243,19 +243,17 @@ export function TeamShareSuggestionOption({
       id={id}
       role="option"
       aria-selected={active}
+      data-selected={active}
       // Keep focus in the field, so typing goes on after a pointer pick.
       onMouseDown={(event) => event.preventDefault()}
       onClick={onPick}
       onMouseMove={onHover}
-      className={cn(
-        'flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5',
-        active && 'bg-black/8 dark:bg-white/14'
-      )}
+      className="jump-palette-item flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5"
     >
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Mail className="size-3.5" />
       </span>
-      <span className="min-w-0 flex-1 truncate text-[13px] leading-5">
+      <span className="min-w-0 flex-1 text-[13px] leading-5 wrap-anywhere">
         {t('bots.teamShare.invite', 'Invite {{email}}', { email: suggestion.email })}
       </span>
     </div>
@@ -269,7 +267,7 @@ export function TeamShareNoMatch({ query }: { query: string }): React.JSX.Elemen
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Search className="size-3.5" />
       </span>
-      <span className="truncate text-[13px] leading-5 text-muted-foreground">
+      <span className="min-w-0 text-[13px] leading-5 wrap-anywhere text-muted-foreground">
         {t('bots.teamShare.noMatch', 'No match for {{query}}', { query })}
       </span>
     </div>

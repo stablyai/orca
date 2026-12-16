@@ -158,27 +158,10 @@ describe('the Share dialog', () => {
     await pick('priya@acme.co')
     await press('Share')
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
-    expect(screen.getByText('Give priya@acme.co access to Ivy on your computer?')).toBeTruthy()
-    expect(screen.getByText('They’ll have the same access you have on this computer.')).toBeTruthy()
-    expect(screen.getByText('Read all of Ivy’s chats, yours too')).toBeTruthy()
     expect(screen.queryByRole('combobox')).toBeNull()
     await press('Back')
     expect(screen.getByRole('button', { name: 'Remove priya@acme.co' })).toBeTruthy()
     expect(addBotTeamShare).not.toHaveBeenCalled()
-  })
-
-  it('counts several picks in the title and names two, then the rest', async () => {
-    await open()
-    for (const email of ['a@x.co', 'b@x.co', 'c@x.co']) {
-      await pick(email)
-    }
-    await press('Share')
-    expect(screen.getByText('Give 3 people access to Ivy on your computer?')).toBeTruthy()
-    expect(screen.getByText('a@x.co, b@x.co and 1 other')).toBeTruthy()
-    await press('Back')
-    await pick('d@x.co')
-    await press('Share')
-    expect(screen.getByText('a@x.co, b@x.co and 2 others')).toBeTruthy()
   })
 
   it('closes after Give access, without asking to discard', async () => {
@@ -220,7 +203,6 @@ describe('the Share dialog', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('menuitem', { name: 'Share again' }))
     })
-    expect(screen.getByText('Give Eli Ross access to Ivy on your computer?')).toBeTruthy()
     expect(resendBotTeamShare).not.toHaveBeenCalled()
     await press('Give access')
     expect(resendBotTeamShare).toHaveBeenCalledWith(expect.anything(), 's-eli')

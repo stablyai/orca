@@ -1,4 +1,5 @@
-import { Loader2, RefreshCw, Share2 } from 'lucide-react'
+import { RefreshCw, Share2 } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { OrcaSignInWaitNotice } from '@/components/orca-profiles/OrcaSignInProgress'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,8 +13,10 @@ import { BotShareOverview, BotShareOverviewSkeleton } from './BotShareOverview'
 import type { BotShareCandidateState } from './use-bot-share-candidate'
 import type { BotShareLink, BotShareStart, LinkRead } from './use-bot-share-link'
 
-export const BODY = 'scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6'
-export const FOOT = 'mt-5 flex items-center gap-2 border-t border-border px-6 py-4'
+export const BODY =
+  'scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6 pb-5 max-sm:gap-3 max-sm:px-4 max-sm:pt-4'
+const FOOT =
+  'flex flex-wrap items-center gap-2 border-t border-border px-6 py-4 wrap-anywhere max-sm:px-4 max-sm:py-3'
 
 export type Phase =
   | { kind: 'idle' }
@@ -35,7 +38,9 @@ export function Contents({
   const failure = state.error ? (
     <SettingsInsetGroup>
       <div className="flex min-h-11 items-center gap-2.5 py-2 pr-2.5 pl-3 text-sm">
-        <span className="min-w-0 flex-1 text-destructive">{state.error}</span>
+        <span role="alert" className="min-w-0 flex-1 wrap-anywhere text-destructive">
+          {state.error}
+        </span>
         <Button type="button" variant="outline" size="sm" onClick={state.rebuild}>
           {t('settings.bots.retry', 'Retry')}
         </Button>
@@ -100,7 +105,6 @@ export function Footer({
   const t = useTranslate()
   const busy = phase.kind === 'busy'
   const needsSignIn = read.kind === 'signIn'
-  const foot = cn(FOOT, needsSignIn && 'flex-wrap')
   const signInNotice = needsSignIn && (
     <OrcaSignInWaitNotice
       className="basis-full"
@@ -109,11 +113,11 @@ export function Footer({
   )
   if (phase.kind === 'confirmStop' || phase.kind === 'stopping') {
     return (
-      <div className={foot}>
+      <div className={FOOT}>
         {signInNotice}
         <span
           className={cn(
-            'min-w-0 flex-1 text-xs leading-4',
+            'min-w-0 grow basis-44 text-xs leading-4',
             error ? 'text-destructive' : 'text-muted-foreground'
           )}
         >
@@ -128,27 +132,29 @@ export function Footer({
             </>
           )}
         </span>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={phase.kind === 'stopping'}
-          onClick={() => (start === 'stop' ? onClose() : setPhase({ kind: 'idle' }))}
-        >
-          {t('bots.share.cancel', 'Cancel')}
-        </Button>
-        {needsSignIn ? (
-          <OrcaCloudSignInButton onSignedIn={onReload} />
-        ) : (
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
-            variant="destructive"
-            disabled={phase.kind === 'stopping' || !link}
-            onClick={onStop}
+            variant="outline"
+            disabled={phase.kind === 'stopping'}
+            onClick={() => (start === 'stop' ? onClose() : setPhase({ kind: 'idle' }))}
           >
-            {phase.kind === 'stopping' ? <Loader2 className="animate-spin" /> : null}
-            {t('bots.share.stopSharing', 'Stop sharing')}
+            {t('bots.share.cancel', 'Cancel')}
           </Button>
-        )}
+          {needsSignIn ? (
+            <OrcaCloudSignInButton onSignedIn={onReload} />
+          ) : (
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={phase.kind === 'stopping' || !link}
+              onClick={onStop}
+            >
+              {phase.kind === 'stopping' ? <LoadingSpinner /> : null}
+              {t('bots.share.stopSharing', 'Stop sharing')}
+            </Button>
+          )}
+        </div>
       </div>
     )
   }
@@ -164,11 +170,11 @@ export function Footer({
   }
   const { candidate } = state
   const message = secret ? (
-    <span className="min-w-0 flex-1 text-xs leading-4 text-destructive">
+    <span className="min-w-0 grow basis-40 text-xs leading-4 text-destructive">
       {t('bots.share.removeSecret', 'Remove the secret to publish')}
     </span>
   ) : error || state.error ? (
-    <span className="min-w-0 flex-1 text-xs leading-4 text-destructive" role="alert">
+    <span className="min-w-0 grow basis-40 text-xs leading-4 text-destructive" role="alert">
       {error?.message ?? state.error}
     </span>
   ) : (
@@ -217,7 +223,7 @@ export function Footer({
       )
       primary = (
         <Button type="button" disabled={off} onClick={onPublish}>
-          {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+          {busy ? <LoadingSpinner /> : <RefreshCw />}
           {busy ? t('bots.share.updating', 'Updating…') : t('bots.share.updateLink', 'Update link')}
         </Button>
       )
@@ -235,7 +241,7 @@ export function Footer({
       </OrcaCloudSignInButton>
     ) : (
       <Button type="button" disabled={off || read.kind !== 'read'} onClick={onPublish}>
-        {busy ? <Loader2 className="animate-spin" /> : <Share2 />}
+        {busy ? <LoadingSpinner /> : <Share2 />}
         {busy
           ? t('bots.share.publishing', 'Publishing…')
           : t('bots.share.publishLink', 'Publish link')}
@@ -243,7 +249,7 @@ export function Footer({
     )
   }
   return (
-    <div className={cn(FOOT, 'flex-wrap')}>
+    <div className={FOOT}>
       {signInNotice}
       {link && !error ? (
         <Button
@@ -257,7 +263,7 @@ export function Footer({
         </Button>
       ) : null}
       {message}
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         {second}
         {primary}
       </div>

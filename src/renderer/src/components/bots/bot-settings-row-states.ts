@@ -1,5 +1,6 @@
 // Row states for a bot's settings: the short value at a Settings row's end, and the longer lines its pages show.
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { BotTools } from '../../../../shared/bot-tools'
 import type { BotLookAround, LookAroundEvery } from '../../../../shared/bots/bot-look-around'
@@ -11,7 +12,7 @@ import {
 import { formatTidyUpTime, type BotTidyUp } from '../../../../shared/bots/bot-tidy-up'
 import { botToolsLine } from '../../../../shared/bots/bot-tool-labels'
 
-const none = (): string => translate('bots.settingsPage.none', 'None')
+const none = (t: Translate = translate): string => t('bots.settingsPage.none', 'None')
 
 /** Names as a short list: "Slack, GitHub". */
 export function nameList(names: readonly string[], intlLocale?: string): string {
@@ -47,40 +48,40 @@ export function tidyUpLine(setting: BotTidyUp, lastTidiedAt: number | undefined)
 }
 
 /** "7 files": MEMORY.md and its topic files; null before the folder is read. */
-export function memoryValue(topicFiles: number | null): string | null {
+export function memoryValue(topicFiles: number | null, t: Translate): string | null {
   return topicFiles === null
     ? null
-    : translate('bots.settingsView.memoryFiles', '{{count}} files', {
+    : t('bots.settingsView.memoryFiles', '{{count}} files', {
         count: topicFiles + 1,
         defaultValue_one: '{{count}} file'
       })
 }
 
-const LOOK_AROUND_SHORT: Record<LookAroundEvery, () => string> = {
-  'every-4h': () => translate('bots.settingsView.lookAroundShort.every4h', '4h'),
-  'every-2h': () => translate('bots.settingsView.lookAroundShort.every2h', '2h'),
-  'twice-daily': () => translate('bots.settingsView.lookAroundShort.twiceDaily', 'Twice a day'),
-  mornings: () => translate('bots.settingsView.lookAroundShort.mornings', 'Mornings')
+const LOOK_AROUND_SHORT: Record<LookAroundEvery, (t: Translate) => string> = {
+  'every-4h': (t) => t('bots.settingsView.lookAroundShort.every4h', '4h'),
+  'every-2h': (t) => t('bots.settingsView.lookAroundShort.every2h', '2h'),
+  'twice-daily': (t) => t('bots.settingsView.lookAroundShort.twiceDaily', 'Twice a day'),
+  mornings: (t) => t('bots.settingsView.lookAroundShort.mornings', 'Mornings')
 }
 
 /** "4h"; null while it is off, as its switch says. */
-export function lookAroundValue(setting: BotLookAround): string | null {
-  return setting.on ? LOOK_AROUND_SHORT[setting.every]() : null
+export function lookAroundValue(setting: BotLookAround, t: Translate): string | null {
+  return setting.on ? LOOK_AROUND_SHORT[setting.every](t) : null
 }
 
 /** "Every day" or "Every 7 days"; null while it is off, as its switch says. */
-export function tidyUpValue(setting: BotTidyUp): string | null {
+export function tidyUpValue(setting: BotTidyUp, t: Translate): string | null {
   if (!setting.on) {
     return null
   }
   return setting.every === 'night'
-    ? translate('bots.settingsView.tidyUpShort.day', 'Every day')
-    : translate('bots.settingsView.tidyUpShort.sevenDays', 'Every 7 days')
+    ? t('bots.settingsView.tidyUpShort.day', 'Every day')
+    : t('bots.settingsView.tidyUpShort.sevenDays', 'Every 7 days')
 }
 
 /** A count, or "None". */
-export function countValue(count: number): string {
-  return count > 0 ? String(count) : none()
+export function countValue(count: number, t: Translate): string {
+  return count > 0 ? String(count) : none(t)
 }
 
 /** "Sentry, Playwright · 6 more from Claude Code"; null until the tools are read. */
@@ -111,16 +112,16 @@ export function namesLine(names: readonly string[], intlLocale?: string): string
 }
 
 /** "Only you", "You and 4 others", "You and 4 others · 1 request". */
-export function whoCanAskValue(people: number, requests: number): string {
+export function whoCanAskValue(people: number, requests: number, t: Translate): string {
   const who =
     people > 0
-      ? translate('bots.settingsView.youAndOthers', 'You and {{count}} others', {
+      ? t('bots.settingsView.youAndOthers', 'You and {{count}} others', {
           count: people,
           defaultValue_one: 'You and {{count}} other'
         })
-      : translate('bots.settingsPage.onlyYou', 'Only you')
+      : t('bots.settingsPage.onlyYou', 'Only you')
   return requests > 0
-    ? `${who} · ${translate('settings.bots.connectorRequests', '{{count}} requests', {
+    ? `${who} · ${t('settings.bots.connectorRequests', '{{count}} requests', {
         count: requests,
         defaultValue_one: '{{count}} request'
       })}`
