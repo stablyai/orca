@@ -43,6 +43,8 @@ export function createWebUiNativeWindowApi() {
     onWindowCloseRequested: () => noopUnsubscribe,
     confirmWindowClose: () => {},
     cancelWindowClose: () => {},
-    notifyWindowRevealed: () => {}
+    notifyWindowRevealed: () => {},
+    replySleepingAgentWake: () => {},
+    notifySleepingMailAvailability: () => {}
   } satisfies Partial<PreloadApi['ui']>
 }

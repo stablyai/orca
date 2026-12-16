@@ -22,6 +22,7 @@ import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { BotSidebarFolders } from '../../shared/bots/bot-sidebar-folders'
+import { heldUiWriteRefusal } from './ui-held-folder-write'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import {
@@ -125,6 +126,17 @@ export function registerUIHandlers(
           ? { botSidebarFolders: store.getUI().botSidebarFolders }
           : undefined
       // A window a WSL move rewrote under is stale until main reloads it.
+      const refusal = heldUiWriteRefusal({
+        held: isWslMoveWindowWriteHeld(),
+        appRailIntroSeen: args.appRailIntroSeen === true,
+        hasFolderLayout: args.botSidebarFolders !== undefined
+      })
+      if (refusal === 'intro') {
+        throw new Error('Cannot record App rail intro while moving workspaces')
+      }
+      if (refusal === 'folders') {
+        throw new Error('Cannot save the folder layout while moving workspaces')
+      }
       if (!isWslMoveWindowWriteHeld()) {
         const senderWindow = windowOfSender(event.sender)
         if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
@@ -159,10 +171,8 @@ export function registerUIHandlers(
           })
         }
         return folderResult()
-      } else if (args.appRailIntroSeen === true) {
-        throw new Error('Cannot record App rail intro while moving workspaces')
       }
-      return folderResult()
+      return undefined
     }
   )
 

@@ -43,6 +43,28 @@ it('lets the later move of the same bot win', () => {
   })
 })
 
+it('keeps a newer move when an older snapshot deletes the folder the bot used to be in', () => {
+  const current: BotSidebarFolders = {
+    folders: [
+      { id: 'home', name: 'Home', collapsed: false },
+      { id: 'work', name: 'Work', collapsed: false }
+    ],
+    membership: { 'local/review': 'home' }
+  }
+  const base: BotSidebarFolders = {
+    folders: current.folders,
+    membership: { 'local/review': 'work' }
+  }
+  const deleted: BotSidebarFolders = {
+    folders: [{ id: 'home', name: 'Home', collapsed: false }],
+    membership: {}
+  }
+  expect(rebaseBotSidebarFolders(current, base, deleted)).toEqual({
+    folders: [{ id: 'home', name: 'Home', collapsed: false }],
+    membership: { 'local/review': 'home' }
+  })
+})
+
 it('keeps a folder created in the current layout when the other edit only renames a different folder', () => {
   const created: BotSidebarFolders = {
     folders: [

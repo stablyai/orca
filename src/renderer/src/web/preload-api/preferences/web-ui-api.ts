@@ -32,6 +32,7 @@ import {
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
+import { isFolderOnlyUiWrite, saveLocalFolderLayout } from './web-ui-folder-write'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
@@ -112,6 +113,12 @@ export function createWebUiApi(): WebUiApi {
     },
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
+      if (isFolderOnlyUiWrite(updates)) {
+        return saveLocalFolderLayout(
+          updates,
+          (state) => (writeJson(UI_STORAGE_KEY, state), (zoomLevel = state.uiZoomLevel))
+        )
+      }
       const next = persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
       const { environmentId, hostUpdates } = prepareHostUpdates(updates)
@@ -300,8 +307,6 @@ export function createWebUiApi(): WebUiApi {
     // Why: paired web is a full renderer that wakes on activation; mobile wake is desktop-host-scoped and never reaches web.
     onResumeSleepingAgents: () => noopUnsubscribe,
     onSleepingMailChanged: () => noopUnsubscribe,
-    replySleepingAgentWake: () => {},
-    notifySleepingMailAvailability: () => {},
     requestSleepingMailSnapshot: () => {},
     onTerminalZoom: () => noopUnsubscribe,
     ...createWebUiNativeWindowApi()

@@ -24,6 +24,9 @@ import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import { folderIdOfBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-folders'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 
 /** A drop on a folder row. `null` is the top level, outside every folder. */
 export function readBotSidebarFolderDropTarget(event: {
@@ -43,6 +46,14 @@ export function readBotSidebarFolderDropTarget(event: {
     return undefined
   }
   return value === 'root' ? null : value
+}
+
+export function moveBotSidebarEntryOnFolderDrop(entryId: string, folderId: string | null): boolean {
+  if (folderIdOfBotSidebarEntry(useAppStore.getState().botSidebarFolders, entryId) === folderId) {
+    return false
+  }
+  appStoreActions.moveBotSidebarEntryToFolder(entryId, folderId)
+  return true
 }
 
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */

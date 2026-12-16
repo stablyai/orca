@@ -50,13 +50,21 @@ export function rebaseBotSidebarFolders(
   for (let index = added.length - 1; index >= 0; index -= 1) {
     result = withNewBotSidebarFolder(result, added[index]!)
   }
+  const deletedFolderIds = new Set(
+    from.folders.flatMap((folder) => (nextIds.has(folder.id) ? [] : [folder.id]))
+  )
   const entryIds = new Set([...Object.keys(from.membership), ...Object.keys(edited.membership)])
   for (const entryId of entryIds) {
     const before = from.membership[entryId] ?? null
     const after = edited.membership[entryId] ?? null
-    if (before !== after) {
-      result = withBotSidebarEntryFolder(result, entryId, after)
+    if (before === after) {
+      continue
     }
+    // A deleted folder drops its old members. That is not a move to No folder.
+    if (after === null && before !== null && deletedFolderIds.has(before)) {
+      continue
+    }
+    result = withBotSidebarEntryFolder(result, entryId, after)
   }
   return result
 }
