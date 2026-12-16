@@ -112,10 +112,35 @@ export async function readAntigravityWindowUsage(
 // stamps steps to the second, so the next turn counts from its first second but after this step.
 const MAX_CONVERSATIONS = 1_024
 const lastTurnSteps = new Map<string, number>()
+// Each conversation's turn read in flight, so the next waits for its cursor.
+const turnReads = new Map<string, Promise<void>>()
 
 /** One chat turn's steps; each step counts for one turn. Without a remembered step (Orca restarted)
  *  a step in the turn's first second is left to the earlier turn. */
-export async function readAntigravityTurnUsage(
+export function readAntigravityTurnUsage(
+  chat: StructuredAgentSessionGoneRun['record'],
+  conversationId: string,
+  from: number,
+  to: number
+): Promise<AntigravityWindowUsage | null> {
+  // One read per conversation at a time: the next turn starts from this one's cursor.
+  const read = (turnReads.get(conversationId) ?? Promise.resolve()).then(() =>
+    readTurnAfterCursor(chat, conversationId, from, to)
+  )
+  const settled = read.then(
+    () => undefined,
+    () => undefined
+  )
+  turnReads.set(conversationId, settled)
+  void settled.then(() => {
+    if (turnReads.get(conversationId) === settled) {
+      turnReads.delete(conversationId)
+    }
+  })
+  return read
+}
+
+async function readTurnAfterCursor(
   chat: StructuredAgentSessionGoneRun['record'],
   conversationId: string,
   from: number,
