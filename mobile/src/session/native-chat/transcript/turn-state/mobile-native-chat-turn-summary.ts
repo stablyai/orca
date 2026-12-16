@@ -65,12 +65,20 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
 }
 
 /** A row that only reports finished-fine background work: once its turn settles, the step that started
- *  it says the same, so the row draws nothing, folded or open. */
-export function mobileNativeChatReportsFinishedWork(message: NativeChatMessage): boolean {
+ *  it says the same, so the row draws nothing, folded or open. A subagent report stays when its launch
+ *  step returned before the answer (`keepsSubagents`). */
+export function mobileNativeChatReportsFinishedWork(
+  message: NativeChatMessage,
+  keepsSubagents = false
+): boolean {
   const reports = message.blocks.filter(
     (block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)
   )
-  if (reports.length === 0 || !reports.every(finishedFine)) {
+  if (
+    reports.length === 0 ||
+    !reports.every(finishedFine) ||
+    (keepsSubagents && reports.some(isSubagentGroupBlock))
+  ) {
     return false
   }
   // The host writes each report's plain-text twin for readers without these blocks; the twins are
@@ -178,4 +186,9 @@ export function mobileNativeChatTurnSummaryWords(
         : null,
     words: summary.clauses.map(({ category, count }) => clauseWords(category, count, t)).join(' · ')
   }
+}
+
+/** Codex's spawn_agent returns at launch, so its children's answers live only in their reports. */
+export function mobileNativeChatLaunchesDetachedAgents(message: NativeChatMessage): boolean {
+  return message.blocks.some((block) => isToolCallBlock(block) && block.name === 'spawn_agent')
 }

@@ -20,7 +20,7 @@ export function MobileNativeChatToolLineSheet({
   visible,
   onClose,
   title,
-  failed,
+  status,
   duration,
   exitCode,
   command,
@@ -32,7 +32,8 @@ export function MobileNativeChatToolLineSheet({
   visible: boolean
   onClose: () => void
   title: string
-  failed: boolean
+  /** How the step stands; null when the phone can't tell. */
+  status: 'running' | 'done' | 'failed' | 'stopped' | null
   duration: string | null
   exitCode: number | undefined
   command: string | null
@@ -48,7 +49,15 @@ export function MobileNativeChatToolLineSheet({
   const clipboard = useClipboardWriter()
   // Only a failing exit code is news; a clean one is the norm.
   const subtitle = [
-    failed ? t('chat.toolSheet.failed', 'Failed') : t('chat.toolSheet.done', 'Done'),
+    status === 'failed'
+      ? t('chat.toolSheet.failed', 'Failed')
+      : status === 'running'
+        ? t('chat.eventRow.running', 'Running')
+        : status === 'stopped'
+          ? t('chat.toolSheet.stopped', 'Stopped')
+          : status === 'done'
+            ? t('chat.toolSheet.done', 'Done')
+            : null,
     exitCode !== undefined && Number.isSafeInteger(exitCode) && exitCode !== 0
       ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: exitCode })
       : null,

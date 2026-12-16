@@ -37,10 +37,10 @@ import {
 function subagentDetails(
   agent: NativeChatSubagentEntry,
   t: Translate
-): { text: string; facts: string } | null {
+): { text: string; markdown: boolean; facts: string } | null {
   const working = normalizeSubagentState(agent.state) === 'working'
-  const text =
-    (working ? subagentEntryDetail(agent) : subagentMessageText(agent.lastMessage ?? '')) ?? ''
+  // What it said keeps its Markdown, links included; what it is doing is plain.
+  const text = (working ? subagentEntryDetail(agent) : agent.lastMessage?.trim()) ?? ''
   const facts = [
     subagentRoleLabel(agent.agentType, t),
     subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
@@ -52,7 +52,7 @@ function subagentDetails(
   ]
     .filter(Boolean)
     .join(' · ')
-  return text || facts ? { text, facts } : null
+  return text || facts ? { text, markdown: !working, facts } : null
 }
 
 /** One subagent as one line: its name, its result muted beside it once it finished, and its running time
@@ -132,7 +132,9 @@ function SubagentRow({
             .filter(Boolean)
             .join(' · ')}
           text={details.text}
+          markdown={details.markdown}
           facts={details.facts}
+          fontScale={fontScale}
         />
       ) : null}
     </>

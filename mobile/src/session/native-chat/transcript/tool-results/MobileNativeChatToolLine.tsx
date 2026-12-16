@@ -35,15 +35,16 @@ import { useNativeChatProseText } from '../../preferences/native-chat-text-setti
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { useMobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
+import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
-import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
   mobileNativeChatStepDescription,
   mobileNativeChatSubagentReport,
-  mobileNativeChatTidyCommand
+  mobileNativeChatTidyCommand,
+  mobileNativeChatStepDuration
 } from './mobile-native-chat-step-words'
 
 function subagentPrompt(input: unknown): string | null {
@@ -68,33 +69,6 @@ function failureLine(output: string | undefined): string | null {
   return (
     lines.findLast((line) => ERROR_LINE.test(line)) ?? (clipped ? null : (lines.at(-1) ?? null))
   )
-}
-
-function toolDuration(durationMs: unknown, t: Translate): string | null {
-  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
-    return null
-  }
-  // Under a second is not worth a word on the row.
-  if (durationMs < 1000) {
-    return null
-  }
-  const totalSeconds = Math.floor(durationMs / 1000)
-  const seconds = totalSeconds % 60
-  const minutes = Math.floor(totalSeconds / 60)
-  if (totalSeconds < 60) {
-    return t('chat.nativeChatToolLine.durationSeconds', '{{seconds}}s', { seconds })
-  }
-  if (minutes < 60) {
-    return t('chat.nativeChatToolLine.durationMinutes', '{{minutes}}m {{seconds}}s', {
-      minutes,
-      seconds
-    })
-  }
-  return t('chat.nativeChatToolLine.durationHours', '{{hours}}h {{minutes}}m {{seconds}}s', {
-    hours: Math.floor(minutes / 60),
-    minutes: minutes % 60,
-    seconds
-  })
 }
 
 function SearchResults({
@@ -278,19 +252,30 @@ export function MobileNativeChatToolLine({
   // A subagent's words in its sheet read at the chat's own size, face and spacing.
   const sheetProse = useNativeChatProseText(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
-  const duration = call ? toolDuration(call.durationMs, t) : null
+  const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
   // A subagent's step reads as its assignment and its whole answer, without the frame Claude hands back.
   const spawnsAgent =
     call !== undefined &&
     nativeChatToolCategory(call.name, call.mcpIdentity, call.input) === 'subAgentActivity'
-  const agentOutput = useMobileNativeChatFullToolOutput(spawnsAgent ? body : undefined, sheetOpen)
+  // Read whole once the sheet opens, so Copy output copies what the step printed, not its clipped head.
+  const sheetOutput = useMobileNativeChatFullToolOutput(body, sheetOpen)
   const subagent =
     call && spawnsAgent
       ? {
           prompt: subagentPrompt(call.input),
-          answer: agentOutput ? mobileNativeChatSubagentReport(agentOutput) : null
+          answer: sheetOutput.text ? mobileNativeChatSubagentReport(sheetOutput.text) : null
         }
       : null
+  const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
+  const status = failed
+    ? 'failed'
+    : lifecycle === 'running'
+      ? 'running'
+      : lifecycle === 'interrupted'
+        ? 'stopped'
+        : body || lifecycle === 'completed'
+          ? 'done'
+          : null
   const failure = failed ? failureLine(body?.output) : null
 
   return (
@@ -359,11 +344,11 @@ export function MobileNativeChatToolLine({
           visible={sheetOpen}
           onClose={() => setSheetOpen(false)}
           title={description ?? [verb ?? name, target].filter(Boolean).join(' ')}
-          failed={failed}
+          status={status}
           duration={duration}
           exitCode={call?.exitCode}
           command={commandDetail}
-          output={subagent ? subagent.answer : (body?.output ?? null)}
+          output={subagent ? subagent.answer : sheetOutput.text}
           openFile={openFile}
           copyOutputLabel={subagent ? t('chat.toolSheet.copyAnswer', 'Copy answer') : undefined}
         >
@@ -393,6 +378,15 @@ export function MobileNativeChatToolLine({
                     tone="reply"
                     rangeSelectable
                   />
+                  {sheetOutput.partial ? (
+                    <Text style={[styles.sheetSection, type.meta]}>
+                      {t(
+                        'session.nativeChatFullContent.partialOutput',
+                        'Showing {{shown}} of {{total}}.',
+                        sheetOutput.partial
+                      )}
+                    </Text>
+                  ) : null}
                 </>
               ) : null}
             </View>

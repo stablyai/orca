@@ -11,6 +11,7 @@ import {
   MobileNativeChatRootItemSourceContext
 } from './mobile-native-chat-item-read'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
+import { mobileNativeChatRowIsBarOnly } from '../messages/mobile-native-chat-message-props'
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MOBILE_NATIVE_CHAT_GAP, mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
@@ -83,10 +84,13 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
     message.role === 'user' || message.agentStart ? message.from : undefined
   )
   // The turn's last words end on their copy and ⋯, so the turn's changes sit above those, not below.
+  // A row that draws no reply (folded, or only its turn line) keeps the diff on its own.
   const diffBeforeActions =
     turnDiff !== undefined &&
     message.role === 'assistant' &&
     props.withoutMeta !== true &&
+    !props.receipt &&
+    !mobileNativeChatRowIsBarOnly(props) &&
     deriveNativeChatRowContent(message.blocks).hasText
   const quietTurn = useMemo(
     () => ({ inAutomationTurn: inAutomationTurn === true, inActingTurn: inActingTurn === true }),

@@ -5144,6 +5144,7 @@
     "toolSheet": {
       "failed": "Failed",
       "done": "Done",
+      "stopped": "Stopped",
       "exitCode": "exit {{value0}}",
       "copyFailed": "Copy failed",
       "copyCommand": "Copy command",

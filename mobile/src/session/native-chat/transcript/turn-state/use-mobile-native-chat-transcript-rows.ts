@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import {
   mobileNativeChatOutlivesTurn,
+  mobileNativeChatLaunchesDetachedAgents,
   mobileNativeChatReportsFinishedWork,
   mobileNativeChatTurnSummaries,
   type MobileNativeChatTurnSummary
@@ -65,11 +66,16 @@ function mobileNativeChatTurnFold({
     expandedTurnKeys
   })
   // A settled turn's finished background work is told by the step that started it, open or folded.
+  const detachedTurns = new Set(
+    rows.flatMap((message, index) =>
+      mobileNativeChatLaunchesDetachedAgents(message) ? [turnKeys[index]] : []
+    )
+  )
   const reports = rows.flatMap((message, index) => {
     const turnKey = turnKeys[index]
     return turnKey !== undefined &&
       settledTurnKeys.has(turnKey) &&
-      mobileNativeChatReportsFinishedWork(message)
+      mobileNativeChatReportsFinishedWork(message, detachedTurns.has(turnKey))
       ? [index]
       : []
   })

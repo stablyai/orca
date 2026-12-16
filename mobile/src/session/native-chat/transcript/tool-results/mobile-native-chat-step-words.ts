@@ -1,5 +1,6 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
 import { nativeChatToolInputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** The agent's own short description of a shell call (Claude's Bash sends one); null when it has none
  *  or the "description" is the command itself. */
@@ -89,4 +90,32 @@ export function mobileNativeChatSubagentReport(output: string): string {
         .map((line) => line.replace(/^ {2}/, ''))
         .join('\n')
         .trim()
+}
+
+/** A step's run time for its row and sheet; null under a second, which is not worth a word. */
+export function mobileNativeChatStepDuration(durationMs: unknown, t: Translate): string | null {
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) {
+    return null
+  }
+  // Under a second is not worth a word on the row.
+  if (durationMs < 1000) {
+    return null
+  }
+  const totalSeconds = Math.floor(durationMs / 1000)
+  const seconds = totalSeconds % 60
+  const minutes = Math.floor(totalSeconds / 60)
+  if (totalSeconds < 60) {
+    return t('chat.nativeChatToolLine.durationSeconds', '{{seconds}}s', { seconds })
+  }
+  if (minutes < 60) {
+    return t('chat.nativeChatToolLine.durationMinutes', '{{minutes}}m {{seconds}}s', {
+      minutes,
+      seconds
+    })
+  }
+  return t('chat.nativeChatToolLine.durationHours', '{{hours}}h {{minutes}}m {{seconds}}s', {
+    hours: Math.floor(minutes / 60),
+    minutes: minutes % 60,
+    seconds
+  })
 }

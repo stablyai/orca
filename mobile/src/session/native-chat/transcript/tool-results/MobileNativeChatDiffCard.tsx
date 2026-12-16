@@ -48,12 +48,15 @@ function DiffRow({
   line,
   segments,
   gutterChars,
-  type
+  type,
+  clearsCopy
 }: {
   line: NativeChatEditLine
   segments: MobileDiffSegment[]
   gutterChars: number
   type: ReturnType<typeof toolType>['code']
+  /** A top row wraps short of the copy button in the card's corner. */
+  clearsCopy: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
   const t = useMobileTranslation()
@@ -97,7 +100,7 @@ function DiffRow({
       >
         {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '}
       </Text>
-      <Text style={[styles.codeText, styles.diffText, type]}>
+      <Text style={[styles.codeText, styles.diffText, type, clearsCopy && COPY_CLEARANCE]}>
         {segments.length === 1 && segments[0]!.kind === 'plain' && !segments[0]!.changed ? (
           line.text
         ) : (
@@ -110,6 +113,9 @@ function DiffRow({
     </View>
   )
 }
+
+// The copy button's 24 pt and its 4 pt inset, plus a gap: the top rows' text stops short of it.
+const COPY_CLEARANCE = { paddingRight: 24 + spacing.xs * 2 }
 
 // Rendered runs per card; past it a row draws as one plain run.
 const MAX_DIFF_RUNS = 4_000
@@ -170,6 +176,7 @@ function DiffCardRows({
             segments={rowSegments[index]!}
             gutterChars={gutterChars}
             type={type}
+            clearsCopy={index < 2}
           />
         )
       })}

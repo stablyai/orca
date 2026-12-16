@@ -3,29 +3,39 @@ import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 
-/** A subagent's sheet: its whole answer (or what it is doing), then its role, where it ran and its tokens. */
+/** A subagent's sheet: its answer as the host keeps it (or what it is doing), then its role, where it
+ *  ran and its tokens. */
 export function MobileNativeChatSubagentSheet({
   visible,
   onClose,
   title,
   subtitle,
   text,
-  facts
+  markdown,
+  facts,
+  fontScale
 }: {
   visible: boolean
   onClose: () => void
   title: string
   subtitle: string
   text: string
+  markdown: boolean
   facts: string
+  fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const prose = useNativeChatProseText(fontScale)
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
       <SheetHeader title={title} subtitle={subtitle || undefined} onClose={onClose} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        {text ? (
+        {text && markdown ? (
+          <MobileNativeChatMarkdown {...prose} content={text} tone="reply" rangeSelectable />
+        ) : text ? (
           <Text selectable style={styles.text}>
             {text}
           </Text>
