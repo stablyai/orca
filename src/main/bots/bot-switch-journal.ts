@@ -1,3 +1,4 @@
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../shared/agent-session/failures/agent-session-write-notice-copy'
 import type { StructuredAgentSessionTargetSelection as Picked } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { randomUUID } from 'node:crypto'
 import { renameDurable } from '../filesystem/durable-file-write'
@@ -76,6 +77,16 @@ export function enterBotChat(store: Store, session: string, owner?: string) {
       slot.active.delete(session)
     }
   }
+}
+
+// A room post survives restart, but its automation's withdrawal callback does not.
+// Own the seat before persisting anything and through admission, including across room unlock.
+export function enterAutomationSeat(store: Store, session: string) {
+  const leave = enterBotChat(store, session)
+  if (!leave) {
+    throw new Error(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
+  }
+  return leave
 }
 
 // Group delivery already owns a durable reservation. Leave it pending until the switch releases.

@@ -4,6 +4,7 @@ import {
   beginBotSwitch,
   openBotSwitchJournal,
   enterBotChat,
+  enterAutomationSeat,
   waitForBotSwitch
 } from '../../../../bots/bot-switch-journal'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -223,6 +224,27 @@ describe('staged target selection for non-composer wakes', () => {
     expect(events).toEqual(['restored', 'delivery'])
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
     expect((await current.send('after rollback').result).ok).toBe(true)
+  })
+
+  it('excludes automation posts during failed rollback and protects admission after recovery', async () => {
+    const current = await createIdleRig()
+    await openBotSwitchJournal(current.store, current.root, () => undefined)
+    const start = () =>
+      beginBotSwitch(current.store, 'bot', [
+        { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+      ])
+    const batch = await start()
+    const retired = join(current.root, 'bot-provider-switch.json.retired')
+    await mkdir(retired)
+    await expect(batch!.finish(false)).rejects.toThrow()
+    expect(() => enterAutomationSeat(current.store, SESSION)).toThrow()
+    await rm(retired, { recursive: true })
+    await waitForBotSwitch(current.store, SESSION)
+    const release = enterAutomationSeat(current.store, SESSION)
+    expect(await start()).toBeNull()
+    release()
+    const next = await start()
+    await next!.finish(true)
   })
 
   it('allows independent picks after cleanup fails and retries cleanup before switching again', async () => {

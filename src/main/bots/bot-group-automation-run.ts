@@ -1,5 +1,7 @@
 // An automation that runs in a group room: each run is a post served as its owner's, which the
 // automation's member answers, so the room's hand-offs, peer mail and Stop attach to it.
+import { requireStructuredHost } from './bot-structured-host'
+import { enterAutomationSeat } from './bot-switch-journal'
 import { withBotDefaults } from './bot-provider-coordination'
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
@@ -39,58 +41,66 @@ export async function sendBotGroupAutomationRun(
   text: string,
   run?: BotRunFields
 ): Promise<BotRunSend> {
-  const message = await withBotDefaults(groups.runtime.bots, [bot.id], () =>
-    runKeyedSerializedOperation(groups.queues, groupOf(groups, bot, sessionId), async () => {
-      const found = groups.store.memberOf(sessionId)
-      if (found?.member.botId !== bot.id) {
-        throw new Error(botLeftGroupRoom(bot.name))
-      }
-      if (bot.paused) {
-        throw new Error(
-          `${bot.name} is paused, so the automation didn't run. Resume it to run again.`
+  let releaseSeat: (() => void) | undefined
+  try {
+    const message = await withBotDefaults(groups.runtime.bots, [bot.id], () =>
+      runKeyedSerializedOperation(groups.queues, groupOf(groups, bot, sessionId), async () => {
+        const found = groups.store.memberOf(sessionId)
+        if (found?.member.botId !== bot.id) {
+          throw new Error(botLeftGroupRoom(bot.name))
+        }
+        if (bot.paused) {
+          throw new Error(
+            `${bot.name} is paused, so the automation didn't run. Resume it to run again.`
+          )
+        }
+        const { group: room, threadId } = found
+        assertBotRunWanted(run)
+        const { turns, contexts } = await reserveGroupTurns(
+          groups,
+          room,
+          threadId,
+          groups.runtime.bots.list(),
+          [bot.id],
+          () => run?.messageId
         )
-      }
-      const { group: room, threadId } = found
-      assertBotRunWanted(run)
-      const { turns, contexts } = await reserveGroupTurns(
-        groups,
-        room,
-        threadId,
-        groups.runtime.bots.list(),
-        [bot.id],
-        () => run?.messageId
-      )
-      assertBotRunWanted(run)
-      const stored = groups.store.append(
-        {
-          id: randomUUID(),
-          groupId: room.id,
-          ...(threadId ? { threadId } : {}),
-          author: { kind: 'owner' },
-          text,
-          createdAt: Date.now(),
-          ...(run?.automationRun ? { automationRun: run.automationRun } : {}),
-          ...(run?.memorySource ? { memorySource: run.memorySource } : {}),
-          ...(run?.memorySource && run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
-          turns
-        },
-        contexts
-      )
-      groups.store.setLatest(
-        room.id,
-        { authorName: null, text: botGroupMessageSummary(stored), at: stored.createdAt },
-        { post: stored.sequence }
-      )
-      return stored
-    })
-  )
-  groups.changed(message.groupId)
-  const [turn] = message.turns
-  const fingerprint = turn ? await deliverTurn(groups, message, turn, run) : undefined
-  if (!turn || fingerprint === undefined) {
-    throw new Error(turnError(groups, message) ?? botLeftGroupRoom(bot.name))
+        assertBotRunWanted(run)
+        const host = await requireStructuredHost(groups.runtime)
+        assertBotRunWanted(run)
+        releaseSeat = enterAutomationSeat(host.deps.store, sessionId)
+        const stored = groups.store.append(
+          {
+            id: randomUUID(),
+            groupId: room.id,
+            ...(threadId ? { threadId } : {}),
+            author: { kind: 'owner' },
+            text,
+            createdAt: Date.now(),
+            ...(run?.automationRun ? { automationRun: run.automationRun } : {}),
+            ...(run?.memorySource ? { memorySource: run.memorySource } : {}),
+            ...(run?.memorySource && run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
+            turns
+          },
+          contexts
+        )
+        groups.store.setLatest(
+          room.id,
+          { authorName: null, text: botGroupMessageSummary(stored), at: stored.createdAt },
+          { post: stored.sequence }
+        )
+        return stored
+      })
+    )
+    groups.changed(message.groupId)
+    const [turn] = message.turns
+    const fingerprint = turn ? await deliverTurn(groups, message, turn, run) : undefined
+    if (!turn || fingerprint === undefined) {
+      throw new Error(turnError(groups, message) ?? botLeftGroupRoom(bot.name))
+    }
+    return { sessionId, clientMessageId: turn.operationId, fingerprint }
+  } finally {
+    releaseSeat?.()
   }
-  return { sessionId, clientMessageId: turn.operationId, fingerprint }
 }
 
 function groupOf(groups: BotGroupRuntime, bot: Bot, sessionId: string): string {
