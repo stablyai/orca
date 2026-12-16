@@ -1,4 +1,6 @@
-import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
+import { app, Menu, Tray, nativeImage, nativeTheme, type NativeImage } from 'electron'
+import windowsClassicTrayIcon from '../../../resources/tray/orca-win-classic-16.png?asset&asarUnpack'
+import { normalizeAppIconId } from '../../shared/app-lifecycle/identity/app-icon'
 import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
@@ -65,8 +67,18 @@ function baseTooltip(): string {
   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
 }
 
-// Downscale the app image for Windows' 16px notification-area slot.
-const TRAY_ICON_SIZE = 16
+function createTrayImage(appIcon: unknown): NativeImage {
+  if (process.platform === 'win32' && app.isPackaged && normalizeAppIconId(appIcon) === 'classic') {
+    const image = nativeImage.createFromPath(windowsClassicTrayIcon)
+    if (!image.isEmpty()) {
+      return image
+    }
+    console.warn('[system-tray] Windows Classic tray icon unavailable; using the app icon')
+  }
+
+  const size = process.platform === 'linux' ? 32 : 16
+  return createAppIconImage(appIcon).resize({ width: size, height: size })
+}
 
 function applyTrayImage(): void {
   if (!tray || tray.isDestroyed() || !baseTrayImage) {
@@ -189,10 +201,7 @@ function createSystemTrayForPlatform(opts: SystemTrayOptions): SystemTray | null
       baseTrayImage = stampMacDevBadge(baseTrayImage)
     }
   } else {
-    baseTrayImage = createAppIconImage(opts.appIcon).resize({
-      width: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE,
-      height: process.platform === 'linux' ? 32 : TRAY_ICON_SIZE
-    })
+    baseTrayImage = createTrayImage(opts.appIcon)
   }
 
   // The helper owns NSStatusItem so AppKit scene deadlocks cannot freeze main.
