@@ -31,7 +31,9 @@ export function wordFilterSlots(word: string, bits: number, hashes: number): num
 
 /** Whether `word` may be in the filter: false is certain, true is right ~98% of the time. */
 export function createWordFilterLookup(filter: WordFilter): (word: string) => boolean {
-  const bytes = Uint8Array.from(atob(filter.base64), (char) => char.charCodeAt(0))
+  const decoded = atob(filter.base64)
+  const bytes = new Uint8Array(decoded.length)
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i)
   const present = (slot: number) => (bytes[slot >>> 3] & (1 << (slot & 7))) !== 0
   return (word) => visitSlots(word, filter.bits, filter.hashes, present)
 }
