@@ -1,10 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acquireOrcadInstanceLock, ORCAD_LOCK_FILE_NAME } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
-import { linuxPidNamespaceHasVisibleProcess } from './orcad-lock-ended-pid-namespace'
+import { orcadLockRecoveryPrefix } from './orcad-instance-lock-reclaim'
+import {
+  readLinuxPidNamespaceView,
+  type LinuxPidNamespaceView
+} from './orcad-lock-ended-pid-namespace'
 
 const roots: string[] = []
 
@@ -34,16 +38,16 @@ const previousInstance: OrcadLockRecord = {
   linuxStartTicks: '500'
 }
 
-function acquire(
-  root: string,
-  overrides: {
-    wslGuest?: boolean
-    visible?: boolean | null
-    machineIdentity?: string
-    dataRootIsOnLocalDisk?: boolean
-  } = {}
-) {
-  return acquireOrcadInstanceLock(root, {
+type Overrides = {
+  wslHostOrcad?: boolean
+  view?: LinuxPidNamespaceView
+  machineIdentity?: string | null
+  dataRootIsOnLocalDisk?: boolean
+}
+
+function acquire(root: string, overrides: Overrides = {}) {
+  const seen: string[][] = []
+  const lock = acquireOrcadInstanceLock(root, {
     platform: 'linux',
     identity: () => 'uid-1000',
     version: () => '1.0.0-test',
@@ -52,21 +56,26 @@ function acquire(
     // The old PID is reused here by an unrelated live process.
     processIsAlive: () => true,
     holderIdentity: () => 'unproven',
-    machineIdentity: () => overrides.machineIdentity ?? 'machine-a',
+    machineIdentity: () =>
+      overrides.machineIdentity === undefined ? 'machine-a' : overrides.machineIdentity,
     dataRootIsOnLocalDisk: () => overrides.dataRootIsOnLocalDisk ?? true,
     enforcePrivateDataRoot: false,
-    wslGuest: () => overrides.wslGuest ?? true,
-    pidNamespaceHasVisibleProcess: () =>
-      overrides.visible === undefined ? false : overrides.visible
+    wslHostOrcad: () => overrides.wslHostOrcad ?? true,
+    pidNamespaceView: (own, namespace) => {
+      seen.push([own, namespace])
+      return overrides.view ?? 'ended'
+    }
   })
+  return { lock, seen }
 }
 
 describe('orcad instance lock from an ended WSL distro instance', () => {
-  it('reclaims a same-boot lock whose PID namespace no process here is in', () => {
+  it('reclaims a same-boot lock whose PID namespace ended, judged from our own namespace', () => {
     const root = makeRoot()
     const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
     writeFileSync(lockPath, JSON.stringify(previousInstance))
-    const lock = acquire(root)
+    const { lock, seen } = acquire(root)
+    expect(seen).toEqual([['[222]', '[111]']])
     expect(readOrcadInstanceLockRecord(lockPath)).toMatchObject({
       nonce: lock.record.nonce,
       linuxPidNs: '[222]'
@@ -74,12 +83,29 @@ describe('orcad instance lock from an ended WSL distro instance', () => {
     lock.release()
   })
 
+  it('takes over from a reclaimer the ended instance left mid-recovery', () => {
+    const root = makeRoot()
+    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const contents = JSON.stringify(previousInstance)
+    writeFileSync(lockPath, contents)
+    const generation = `${orcadLockRecoveryPrefix(lockPath, contents)}0`
+    mkdirSync(generation)
+    writeFileSync(
+      join(generation, 'owner'),
+      JSON.stringify({ ...previousInstance, pid: 1300, nonce: 'previous-reclaimer' })
+    )
+    const { lock } = acquire(root)
+    expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe(lock.record.nonce)
+    lock.release()
+  })
+
   it.each([
-    ['a process here is still in that namespace', { visible: true }],
-    ['/proc cannot show namespaces', { visible: null }],
-    ['this is not a WSL guest', { wslGuest: false }],
+    ['the namespace view is live', { view: 'live' }],
+    ['the namespace view is unknown (nested judge, unreadable links)', { view: 'unknown' }],
+    ['this orcad was not started by the WSL launch guard', { wslHostOrcad: false }],
     ['the data root is not on local disk', { dataRootIsOnLocalDisk: false }],
-    ['the lock names another machine', { machineIdentity: 'machine-b' }]
+    ['the lock names another machine', { machineIdentity: 'machine-b' }],
+    ['this machine has no machine id', { machineIdentity: null }]
   ] as const)('keeps refusing when %s', (_why, overrides) => {
     const root = makeRoot()
     const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
@@ -89,32 +115,78 @@ describe('orcad instance lock from an ended WSL distro instance', () => {
     )
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('previous-instance')
   })
+
+  it('keeps refusing a lock that names no machine', () => {
+    const root = makeRoot()
+    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const { machineIdentity: _omit, ...unnamed } = previousInstance
+    writeFileSync(lockPath, JSON.stringify(unnamed))
+    expect(() => acquire(root)).toThrow(
+      expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' })
+    )
+  })
 })
 
-describe('linuxPidNamespaceHasVisibleProcess', () => {
-  function fakeProc(links: Record<string, string>): string {
+describe('readLinuxPidNamespaceView', () => {
+  type Fake = { ns: string; comm?: string; argv0?: string; nspid?: string; unreadable?: boolean }
+  const init: Fake = { ns: '[222]', comm: 'SessionLeader', argv0: '/init', nspid: '9' }
+  const uid = process.getuid?.() ?? 0
+
+  function view(processes: Record<string, Fake>, selfNspid = '700', viewUid = uid) {
     const proc = join(makeRoot(), 'proc')
-    mkdirSync(proc)
-    for (const [pid, link] of Object.entries(links)) {
+    mkdirSync(join(proc, 'self'), { recursive: true })
+    writeFileSync(join(proc, 'self/status'), `Name:\tnode\nNSpid:\t${selfNspid}\n`)
+    for (const [pid, fake] of Object.entries(processes)) {
       mkdirSync(join(proc, pid, 'ns'), { recursive: true })
-      symlinkSync(link, join(proc, pid, 'ns/pid'))
+      symlinkSync(`pid:${fake.ns}`, join(proc, pid, 'ns/pid'))
+      writeFileSync(join(proc, pid, 'comm'), `${fake.comm ?? 'node'}\n`)
+      writeFileSync(join(proc, pid, 'cmdline'), `${fake.argv0 ?? 'node'}\0x\0`)
+      writeFileSync(join(proc, pid, 'status'), `Name:\tx\nNSpid:\t${fake.nspid ?? pid}\n`)
+      if (fake.unreadable) {
+        chmodSync(join(proc, pid, 'ns'), 0o000)
+      }
     }
-    mkdirSync(join(proc, 'sys'))
-    return proc
+    try {
+      return readLinuxPidNamespaceView('[222]', '[111]', proc, viewUid)
+    } finally {
+      for (const [pid, fake] of Object.entries(processes)) {
+        if (fake.unreadable) {
+          chmodSync(join(proc, pid, 'ns'), 0o700)
+        }
+      }
+    }
   }
 
-  it('finds a process in the namespace, including one in a child namespace', () => {
-    expect(
-      linuxPidNamespaceHasVisibleProcess('[111]', fakeProc({ '1': 'pid:[222]', '9': 'pid:[111]' }))
-    ).toBe(true)
+  it('is ended from the top-level namespace when no process of ours is in the lock namespace', () => {
+    expect(view({ '9': init, '50': { ns: '[222]' } })).toBe('ended')
+    expect(view({ '9': { ...init, comm: 'Relay(51)' }, '50': { ns: '[222]' } })).toBe('ended')
   })
 
-  it('answers false when every readable process is elsewhere', () => {
-    expect(linuxPidNamespaceHasVisibleProcess('[111]', fakeProc({ '1': 'pid:[222]' }))).toBe(false)
+  it('is live when a process here (a child namespace) is in the lock namespace', () => {
+    expect(view({ '9': init, '50': { ns: '[222]' }, '60': { ns: '[111]' } })).toBe('live')
   })
 
-  it('answers null when no namespace link is readable', () => {
-    expect(linuxPidNamespaceHasVisibleProcess('[111]', fakeProc({}))).toBeNull()
-    expect(linuxPidNamespaceHasVisibleProcess('[111]', join(makeRoot(), 'missing'))).toBeNull()
+  it.each([
+    ['WSL /init is not visible (a nested launcher with its own /proc)', { '50': { ns: '[222]' } }],
+    ['the visible /init is nested', { '9': { ...init, nspid: '9\t1' }, '50': { ns: '[222]' } }],
+    [
+      'the session process is not /init',
+      { '9': { ...init, argv0: '/bin/sh' }, '50': { ns: '[222]' } }
+    ],
+    ['our own namespace is not shown', { '9': { ...init, ns: '[444]' } }],
+    [
+      'one of our namespace links is unreadable',
+      { '9': init, '50': { ns: '[222]' }, '70': { ns: '[333]', unreadable: true } }
+    ]
+  ] as const)('is unknown when %s', (_why, processes) => {
+    expect(view(processes)).toBe('unknown')
+  })
+
+  it('is unknown when this process is nested below the /proc namespace', () => {
+    expect(view({ '9': init, '50': { ns: '[222]' } }, '700\t3')).toBe('unknown')
+  })
+
+  it('ignores other users processes, so with none of ours it cannot see our namespace', () => {
+    expect(view({ '9': init, '50': { ns: '[222]' } }, '700', uid + 1)).toBe('unknown')
   })
 })

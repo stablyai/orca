@@ -842,10 +842,10 @@
 1 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
 23 src/main/orcad/instance-lock/orcad-instance-lock.ts # one-shot orcad start: lock acquisition is synchronous by design; +3 for the ended-PID-namespace reclaim (WSL distro restarted by wsl --terminate)
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
-2 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start: /proc namespace scan and WSL check, only for a same-boot lock from another PID namespace
+4 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start and the stale-lock reclaim tool: WSL checks and the /proc namespace view, only for a same-boot lock from another PID namespace
 2 src/main/orcad/instance-lock/orcad-lock-holder-locality.ts
 7 src/main/orcad/instance-lock/orcad-process-start-time.ts
-12 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
+13 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 2 src/main/orcad/launcher.ts
 10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see

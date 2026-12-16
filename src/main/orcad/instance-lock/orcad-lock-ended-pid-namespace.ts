@@ -1,59 +1,121 @@
 /**
- * `wsl --terminate` ends a distro instance but keeps the WSL VM's kernel, so its boot id. The next
- * instance runs in a new PID namespace, and a lock its predecessor left reads as "same boot, other
- * namespace", which elsewhere means "a holder this machine cannot see". On a WSL guest that holder is
- * provably gone when no process here is in its namespace: one instance's sessions share one
- * namespace, a namespace started inside this instance (a container) is a child whose processes show
- * in this /proc, and the distro's own disk serves one instance at a time.
+ * `wsl --terminate` ends a distro instance but keeps the WSL VM's kernel and boot id; the restarted
+ * instance runs in a new PID namespace, so the lock its predecessor left reads as "same boot,
+ * another namespace". Elsewhere that means a holder this machine cannot see, and it still does.
+ *
+ * This judges such a lock dead only when every one of these checked conditions holds:
+ * - this process is the WSL host orcad the launch guard started (ORCA_WSL_ORCAD_HOST=1 on a WSL
+ *   guest), not a manual `orca serve` that may run nested in a sandbox;
+ * - the lock and this process both record a machine identity, and they match;
+ * - the data root is on local disk;
+ * - this process is in the distro instance's top-level PID namespace: a WSL `/init` session process
+ *   (SessionLeader or Relay) is visible in /proc and, like this process, sits at the /proc mount's
+ *   own namespace level (one NSpid entry);
+ * - every process this uid owns in /proc has a readable namespace link, our own namespace is among
+ *   them, and none is in the lock's namespace. A namespace started below this one (a container) shows
+ *   its processes here, so a live holder in one is still seen.
+ * Anything this cannot read counts as "unknown" and keeps the lock.
  */
-import { readdirSync, readlinkSync } from 'node:fs'
+import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import process from 'node:process'
-import { isWslGuestProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  isWslGuestProcess,
+  isWslHostOrcadProcess
+} from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   isSameBootForeignLinuxPidNamespace,
   type OrcadPeerMachine
 } from './orcad-lock-holder-locality'
 
 export type OrcadEndedPidNamespaceHooks = {
-  /** Test seam; production checks the WSL interop registration and WSL session env. */
-  wslGuest?: () => boolean
-  /** True if a process visible here is in `namespace`; null when /proc cannot answer. */
-  pidNamespaceHasVisibleProcess?: (namespace: string) => boolean | null
+  /** Test seam; production requires the guard-launched WSL host orcad (ORCA_WSL_ORCAD_HOST=1). */
+  wslHostOrcad?: () => boolean
+  /** Test seam over `readLinuxPidNamespaceView`. */
+  pidNamespaceView?: (ownNamespace: string, namespace: string) => LinuxPidNamespaceView
 }
 
-/** Scans this namespace's /proc; processes another user owns are unreadable and cannot be our holder. */
-export function linuxPidNamespaceHasVisibleProcess(
+/**
+ * `ended`: the judge is in the distro's top-level namespace and no process here is in `namespace`.
+ * `live`: a process here is in it. `unknown`: anything could not be read or shown.
+ */
+export type LinuxPidNamespaceView = 'ended' | 'live' | 'unknown'
+
+const WSL_INIT_SESSION_COMM = /^(?:SessionLeader|Relay\(\d+\))$/u
+
+/** One NSpid entry: the process is in the /proc mount's own namespace, not nested below it. */
+function atProcNamespaceLevel(status: string): boolean {
+  const line = /^NSpid:[ \t]*(.*)$/mu.exec(status)?.[1]?.trim()
+  return line !== undefined && /^\d+$/u.test(line)
+}
+
+function readOrNull(read: () => string): string | null {
+  try {
+    return read()
+  } catch {
+    return null
+  }
+}
+
+export function readLinuxPidNamespaceView(
+  ownNamespace: string,
   namespace: string,
-  procRoot = '/proc'
-): boolean | null {
+  procRoot = '/proc',
+  uid: number | undefined = process.getuid?.()
+): LinuxPidNamespaceView {
+  const ownStatus = readOrNull(() => readFileSync(`${procRoot}/self/status`, 'utf8'))
+  if (uid === undefined || ownStatus === null || !atProcNamespaceLevel(ownStatus)) {
+    return 'unknown'
+  }
   let entries: string[]
   try {
     entries = readdirSync(procRoot)
   } catch {
-    return null
+    return 'unknown'
   }
-  let readAny = false
+  let sawInit = false
+  let sawOwn = false
   for (const entry of entries) {
-    if (!/^[0-9]+$/u.test(entry)) {
+    if (!/^\d+$/u.test(entry)) {
       continue
+    }
+    const dir = `${procRoot}/${entry}`
+    if (!sawInit) {
+      const comm = readOrNull(() => readFileSync(`${dir}/comm`, 'utf8'))?.trim() ?? ''
+      if (WSL_INIT_SESSION_COMM.test(comm)) {
+        const argv0 = readOrNull(() => readFileSync(`${dir}/cmdline`, 'utf8'))?.split('\0')[0]
+        const status = readOrNull(() => readFileSync(`${dir}/status`, 'utf8'))
+        sawInit = argv0 === '/init' && status !== null && atProcNamespaceLevel(status)
+      }
+    }
+    let owner: number
+    try {
+      owner = statSync(dir).uid
+    } catch {
+      continue // Exited since the listing.
+    }
+    if (owner !== uid) {
+      continue // Another user's process cannot hold this uid's lock.
     }
     let link: string
     try {
-      link = readlinkSync(`${procRoot}/${entry}/ns/pid`)
-    } catch {
-      continue
+      link = readlinkSync(`${dir}/ns/pid`)
+    } catch (error) {
+      if (hasErrorCode(error, 'ENOENT')) {
+        continue
+      }
+      return 'unknown' // One of ours we cannot read may be the holder.
     }
-    readAny = true
-    const colon = link.indexOf(':')
-    if ((colon === -1 ? link : link.slice(colon + 1)) === namespace) {
-      return true
+    const linked = link.slice(link.indexOf(':') + 1)
+    if (linked === namespace) {
+      return 'live'
     }
+    sawOwn ||= linked === ownNamespace
   }
-  // Not even our own link was readable: /proc cannot show namespaces here.
-  return readAny ? false : null
+  return sawInit && sawOwn ? 'ended' : 'unknown'
 }
 
-/** Same machine and boot, another PID namespace no process here is in, on a WSL guest's local disk. */
+/** See the file comment for every condition; any one missing keeps the lock. */
 export function orcadLockHolderPidNamespaceEnded(
   holder: OrcadPeerMachine,
   self: OrcadPeerMachine,
@@ -63,18 +125,56 @@ export function orcadLockHolderPidNamespaceEnded(
 ): boolean {
   if (
     !holder.linuxPidNs ||
-    !isSameBootForeignLinuxPidNamespace(holder, self, platform) ||
-    (!!holder.machineIdentity &&
-      !!self.machineIdentity &&
-      holder.machineIdentity !== self.machineIdentity)
+    !self.linuxPidNs ||
+    !holder.machineIdentity ||
+    holder.machineIdentity !== self.machineIdentity ||
+    !isSameBootForeignLinuxPidNamespace(holder, self, platform)
   ) {
     return false
   }
-  if (!dataRootIsOnLocalDisk() || !(hooks.wslGuest ?? (() => isWslGuestProcess()))()) {
+  if (!(hooks.wslHostOrcad ?? (() => isWslHostOrcadProcess()))() || !dataRootIsOnLocalDisk()) {
     return false
   }
-  const visible = (hooks.pidNamespaceHasVisibleProcess ?? linuxPidNamespaceHasVisibleProcess)(
-    holder.linuxPidNs
+  return (
+    (hooks.pidNamespaceView ?? readLinuxPidNamespaceView)(self.linuxPidNs, holder.linuxPidNs) ===
+    'ended'
   )
-  return visible === false
+}
+
+export type OrcadEndedNamespaceReclaimHooks = {
+  /** Test seam; production judges with this process's platform. */
+  platform?: NodeJS.Platform
+  /** Test seam; production asks whether this is a WSL guest. */
+  wslGuest?: () => boolean
+  pidNamespaceView?: OrcadEndedPidNamespaceHooks['pidNamespaceView']
+}
+
+/**
+ * The reclaim tool's verdict on a same-boot lock from another PID namespace. A lock the next
+ * guard-launched WSL host orcad would reclaim is reported as such, not as unverifiable. The tool never
+ * runs as that orcad, so it asks only whether this is a WSL guest; every other condition is the same.
+ */
+export function sameBootForeignNamespaceRefusal(
+  holder: OrcadPeerMachine,
+  self: OrcadPeerMachine,
+  dataRootIsOnLocalDisk: () => boolean,
+  hooks: OrcadEndedNamespaceReclaimHooks
+): { refusal: string } | null {
+  const platform = hooks.platform ?? process.platform
+  const ended = orcadLockHolderPidNamespaceEnded(holder, self, dataRootIsOnLocalDisk, platform, {
+    wslHostOrcad: hooks.wslGuest ?? (() => isWslGuestProcess()),
+    ...(hooks.pidNamespaceView ? { pidNamespaceView: hooks.pidNamespaceView } : {})
+  })
+  if (ended) {
+    return {
+      refusal:
+        'Its PID namespace ended on this boot (the WSL distro restarted), so the next connect to this WSL host reclaims it.'
+    }
+  }
+  return isSameBootForeignLinuxPidNamespace(holder, self, platform)
+    ? {
+        refusal:
+          'The lock belongs to another Linux PID namespace on the same boot, so its holder cannot be verified from here.'
+      }
+    : null
 }
