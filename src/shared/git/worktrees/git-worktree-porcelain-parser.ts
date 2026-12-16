@@ -82,11 +82,15 @@ export function parseWorktreeList(
   return worktrees
 }
 
-function splitLineWorktreeList(output: string): string[][] {
-  return output
-    .trim()
-    .split(/\r?\n\r?\n/)
-    .map((block) => block.trim().split(/\r?\n/))
+function* splitLineWorktreeList(output: string): Generator<string[]> {
+  const separator = /\r?\n\r?\n/g
+  const text = output.trim()
+  let start = 0
+  for (const match of text.matchAll(separator)) {
+    yield text.slice(start, match.index).trim().split(/\r?\n/)
+    start = match.index + match[0].length
+  }
+  yield text.slice(start).trim().split(/\r?\n/)
 }
 
 function* splitNulWorktreeList(output: string): Generator<string[]> {
