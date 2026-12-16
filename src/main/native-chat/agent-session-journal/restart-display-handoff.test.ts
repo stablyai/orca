@@ -261,8 +261,7 @@ it('isolates restart display from handoff bytes and a later rejected human messa
     const cause = item(9, firstFailure.itemId, {
       kind: 'status',
       tone: 'error',
-      text: 'Start failed.',
-      failure
+      ...agentSessionFailureWords(failure, { surface: 'row' })
     })
     expect(build([...normal, accepted, cause, offline]).at(-1)?.blocks).toEqual([
       failure === ownership
