@@ -9,7 +9,7 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
 import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
 import {
@@ -54,7 +54,8 @@ import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatu
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
-import { sheetPrimaryButtonStylesSheet } from '../../../../components/sheets/SheetPrimaryButton'
+import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
+import { SheetSecondaryButton } from '../../../../components/sheets/SheetSecondaryButton'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 
 function toneColor(colors: MobilePalette, tone: NativeChatNoticeTone): string {
@@ -80,7 +81,6 @@ export function MobileNativeChatNoticeRow({
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
-  const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
@@ -321,6 +321,7 @@ export function MobileNativeChatNoticeRow({
         scaledType(TEXT_SIZE, fontScale),
         look.tone && { color: toneColor(colors, muted ? 'notice' : look.tone) }
       ]
+      const SignInButton = notice.restartFailureId ? SheetSecondaryButton : SheetPrimaryButton
       const continuation = names.continuation
       const continueOffered =
         continuation !== undefined &&
@@ -340,20 +341,13 @@ export function MobileNativeChatNoticeRow({
           {continueOffered ? (
             <MobileNativeChatInterruptedContinueButton onPress={continuation.continueNow} />
           ) : signIn ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint={signIn.hint}
-              onPress={signIn.onPress}
-              style={({ pressed }) => [
-                sheetPrimaryButtonStyles.button,
-                styles.action,
-                pressed && sheetPrimaryButtonStyles.pressed
-              ]}
-            >
-              <Text style={sheetPrimaryButtonStyles.label}>
-                {t('chat.notice.signIn', 'Sign in')}
-              </Text>
-            </Pressable>
+            <View style={styles.action}>
+              <SignInButton
+                label={t('chat.notice.signIn', 'Sign in')}
+                accessibilityHint={signIn.hint}
+                onPress={signIn.onPress}
+              />
+            </View>
           ) : !muted ? (
             <MobileAntigravityVerificationAction
               notice={notice}

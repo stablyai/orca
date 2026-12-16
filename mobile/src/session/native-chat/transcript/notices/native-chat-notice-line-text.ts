@@ -1,6 +1,7 @@
 import {
   isTextBlock,
   type NativeChatBlock,
+  type NativeChatDisplayTextBlock,
   type NativeChatTextBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
@@ -34,7 +35,7 @@ export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate
 
 // The phone always reads its Orca host as remote.
 export function noticeLineText(
-  notice: NativeChatTextBlock,
+  notice: NativeChatDisplayTextBlock,
   names: MobileNativeChatNoticeView,
   t: Translate
 ): string {
@@ -77,6 +78,15 @@ export function noticeLineText(
     })
   }
   const failure = readWholeAgentSessionFailureFact(notice.failure)
+  if (notice.restartFailureId && failure?.kind === 'notSignedIn') {
+    return t(
+      'chat.restartNote.signIn',
+      "Orca couldn't continue this chat after the restart. Sign in to {{agent}}, then send a message to continue.",
+      {
+        agent: names.agentName || t('session.nativeChatRenderData.defaultAgentLabel', 'the agent')
+      }
+    )
+  }
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }

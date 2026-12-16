@@ -12,7 +12,8 @@ export function SheetSecondaryButton({
   disabled = false,
   busy = false,
   icon: Icon,
-  accessibilityLabel
+  accessibilityLabel,
+  accessibilityHint
 }: {
   label: string
   onPress: () => void
@@ -20,6 +21,7 @@ export function SheetSecondaryButton({
   busy?: boolean
   icon?: LucideIcon
   accessibilityLabel?: string
+  accessibilityHint?: string
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -35,6 +37,7 @@ export function SheetSecondaryButton({
       disabled={disabled}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
     />
   )
 }

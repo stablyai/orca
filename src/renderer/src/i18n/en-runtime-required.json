@@ -2779,6 +2779,7 @@
         "plan": "Plan",
         "restartContinueAsked": "Orca asked the agent to continue after the restart.",
         "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
+        "restartContinueSignIn": "Orca couldn't continue this chat after the restart. Sign in to {{agent}}, then send a message to continue.",
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
         "restartContinued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
         "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
