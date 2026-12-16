@@ -1,4 +1,5 @@
 import { BOT_NAME_MAX_LENGTH } from '../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { findBotGroupRoom } from '../../../shared/bots/bot-group'
 import { readBotGroups } from './bot-group-catalog-snapshot'
 import { callBotRpc } from './bot-hosts'
@@ -9,12 +10,13 @@ import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-s
 export async function renameBotGroupRoom(
   roomId: string,
   name: string | null,
-  shownName: string
+  shownName: string,
+  hostId?: ExecutionHostId | null
 ): Promise<void> {
   if (!name || name === shownName) {
     return
   }
-  const place = findBotGroupRoom(readBotGroups(), roomId)
+  const place = findBotGroupRoom(readBotGroups(), roomId, hostId)
   if (!place) {
     return
   }

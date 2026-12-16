@@ -43,7 +43,7 @@ import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
+import { BotGroupTabIcon, useBotGroupTab } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
@@ -158,13 +158,13 @@ function TabBarItemRow({
       sideChatPinRefusedByRule(item.data, pinRule) &&
       isPinRefusedSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
-  const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
+  const { roomHost, roomMembers } = useBotGroupTab(item.type === 'room' ? item.data : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStoreFields(
     ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
     (s) =>
       item.type === 'room' &&
-      botGroupRoomSessions(item.data.entityId).some((session) =>
+      botGroupRoomSessions(item.data.entityId, roomHost).some((session) =>
         terminalTabHasUnreadActivity({
           terminalTabId: session.id,
           unreadTerminalTabs: s.unreadTerminalTabs,
@@ -334,7 +334,8 @@ function TabBarItemRow({
           renameBotGroupRoom(
             effectiveItem.data.entityId,
             name,
-            effectiveItem.data.customLabel ?? effectiveItem.data.label
+            effectiveItem.data.customLabel ?? effectiveItem.data.label,
+            roomHost
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
         identityIcon={<BotGroupTabIcon members={roomMembers} />}
