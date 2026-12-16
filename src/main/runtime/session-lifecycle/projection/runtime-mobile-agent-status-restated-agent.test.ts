@@ -13,6 +13,7 @@ import {
 const PANE_KEY = 'tab-1:leaf-1'
 const NOW = 1_800_000_000_000
 const ENDED_AT = NOW - AGENT_STATUS_STALE_AFTER_MS - 60_000
+const SESSION = { key: 'session_id', id: 'session-a' } as const
 
 function stopRow(overrides: Partial<AgentStatusIpcPayload> = {}): AgentStatusIpcPayload {
   return {
@@ -35,7 +36,7 @@ function stopRow(overrides: Partial<AgentStatusIpcPayload> = {}): AgentStatusIpc
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the builder reads only these title and status fields.
-const pty = {
+const basePty = {
   ptyId: 'pty-1',
   incarnationId: null,
   worktreeId: 'wt-1',
@@ -45,10 +46,16 @@ const pty = {
   lastOscTitle: '✳ Claude Code',
   lastOscTitleAt: NOW - 500,
   lastOscTitleEpochMs: NOW - 500,
-  lastAgentStatus: 'done',
+  lastAgentStatus: 'idle',
   launchAgent: null,
   foregroundAgent: null
 } as unknown as RuntimePtyWorktreeRecord
+
+function ptyWith(overrides: Record<string, unknown>): RuntimePtyWorktreeRecord {
+  return { ...basePty, ...overrides }
+}
+
+const titled = (title: string) => ptyWith({ title, lastOscTitle: title })
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the builder reads only these tab fields.
 const tab = {
@@ -65,7 +72,7 @@ const host: RuntimeMobileAgentStatusHost = {
   getTrackedTitle: () => null
 }
 
-function build(rows: AgentStatusIpcPayload[]) {
+function build(rows: AgentStatusIpcPayload[], pty: RuntimePtyWorktreeRecord = basePty) {
   const result = buildRuntimeMobileAgentStatus(pty, tab, 'handle-1', null, () => rows, host)
   return 'agentStatus' in result ? result.agentStatus : undefined
 }
@@ -88,5 +95,39 @@ describe('a title-derived Done restating a stale hook turn end', () => {
     const status = build([untyped])
     expect(status?.turnEndedAt).toBe(ENDED_AT)
     expect(status?.agentType).toBeUndefined()
+  })
+
+  it('names no agent when a working title began after the row, so nothing is restated', () => {
+    const status = build(
+      [stopRow()],
+      ptyWith({ lastAgentStatusWorkingStartedAtEpochMs: NOW - 2_000 })
+    )
+    expect(status?.turnEndedAt).toBeUndefined()
+    expect(status?.agentType).toBeUndefined()
+  })
+
+  it('names no agent for a session-only segment, whose agent may have ended', () => {
+    const status = build([stopRow({ providerSessionOnly: true, providerSession: SESSION })])
+    expect(status?.agentType).toBeUndefined()
+  })
+
+  it("prefers the pane's owner over the restated turn's agent", () => {
+    expect(build([stopRow()], ptyWith({ launchAgent: 'codex' }))?.agentType).toBe('codex')
+    expect(build([stopRow()], ptyWith({ foregroundAgent: 'codex' }))?.agentType).toBe('codex')
+  })
+
+  it('names no agent under a shell title, which means the agent quit', () => {
+    // A session identity keeps the stale row's status published under the shell title.
+    const status = build(
+      [stopRow({ providerSession: SESSION })],
+      ptyWith({ title: 'zsh', lastOscTitle: 'zsh', lastAgentStatus: null })
+    )
+    expect(status?.turnEndedAt).toBe(ENDED_AT)
+    expect(status?.agentType).toBeUndefined()
+  })
+
+  it('names no agent when the title names a different agent', () => {
+    const status = build([stopRow()], titled('Codex'))
+    expect(status?.agentType).not.toBe('claude')
   })
 })

@@ -23,6 +23,7 @@ import type {
 } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { restatedShownDone } from './restated-shown-done'
+import { restatedSegmentAgentType } from './restated-segment-agent-type'
 import {
   classifyAgentTitle,
   getLatestAgentCandidate,
@@ -277,16 +278,8 @@ export function buildRuntimeMobileAgentStatus(
     state === 'done'
       ? restatedShownDone(shownSegment, pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null)
       : null
-  // Why: a restated end is the shown turn's, so it names that turn's agent even once its hook row
-  // ages past freshness and no longer names the pane's owner; clients read it as agent evidence.
-  // A session-only row outlives its agent, so an ended pane still names none.
   const statedAgentType =
-    agentType ??
-    (restatedDone &&
-    shownSegment &&
-    !('providerSessionOnly' in shownSegment && shownSegment.providerSessionOnly)
-      ? ('payload' in shownSegment ? shownSegment.payload : shownSegment).agentType
-      : undefined)
+    agentType ?? restatedSegmentAgentType(restatedDone ? shownSegment : null, ptyTitle)
   // Why: a title Done that no working status ended, title or hook, is an agent starting or leaving at rest; clients never announce a boundary.
   // A stale-spinner clear is no turn end either, as host push already treats it.
   const shownState =
