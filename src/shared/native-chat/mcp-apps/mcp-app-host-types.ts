@@ -31,7 +31,7 @@ export type McpAppHostOptions = {
 
 export type McpAppHost = {
   /** One message the app posted; the document link has already confirmed its sender. */
-  receive: (data: unknown) => void
+  receive: (data: unknown, trackOpen?: (opening: Promise<void>) => void) => void
   setToolCall: (call: {
     input: unknown
     result: McpAppToolResult | null

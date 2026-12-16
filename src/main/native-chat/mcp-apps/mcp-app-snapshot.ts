@@ -168,7 +168,7 @@ export async function readMcpAppSnapshot(
           ...(call as Omit<McpAppSnapshot, 'html'>),
           html,
           ...(app.previewState === 'running' ? { preview: true } : {}),
-          ...(app.previewState === 'unavailable' ? { result: unavailable } : {}),
+          ...(app.previewState === 'unavailable' ? { result: unavailable, unavailable: true } : {}),
           ...(app.cancelled
             ? {
                 result: null,
@@ -192,7 +192,9 @@ const unavailable = {
   ]
 }
 const oversize = 'The tool result exceeds the app size limit.'
-const terminalBytes = Buffer.byteLength(JSON.stringify(unavailable)) - 'null'.length
+const terminalBytes =
+  Buffer.byteLength(JSON.stringify({ result: unavailable, unavailable: true })) -
+  JSON.stringify({ result: null }).length
 
 export function encodeMcpAppCall(
   call: Omit<McpAppSnapshot, 'html'>

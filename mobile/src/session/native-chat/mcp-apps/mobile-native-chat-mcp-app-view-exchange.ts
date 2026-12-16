@@ -57,7 +57,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
   const link = attachMcpAppDocumentLink(
     frame,
     proof,
-    (data) => {
+    (data, trackOpen) => {
       if (
         typeof data === 'object' &&
         data &&
@@ -78,7 +78,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
         }
         return
       }
-      bridge.receive(data)
+      bridge.receive(data, trackOpen)
     },
     () => {
       bridge.dispose()

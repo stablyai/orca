@@ -137,7 +137,8 @@ export class McpAppPreviews {
               revision: randomUUID()
             })
       }
-      return revision ? { ...finished, revision } : finished
+      // A reader may have already consumed the fallback after cache eviction.
+      return finished
     })
     if (preview.app?.revision) {
       completions.set(preview.app.revision, completion)

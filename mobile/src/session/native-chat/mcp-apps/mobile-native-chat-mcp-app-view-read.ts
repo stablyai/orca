@@ -47,6 +47,7 @@ const snapshot = z.object({
   result: toolResult.nullable(),
   cancelled: z.string().optional(),
   preview: z.boolean().optional(),
+  unavailable: z.boolean().optional(),
   tool: record.optional(),
   csp: z
     .object({ connectDomains: domains, resourceDomains: domains, baseUriDomains: domains })

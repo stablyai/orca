@@ -16,11 +16,20 @@ type JsonRpcId = string | number
 type Params = Record<string, unknown>
 
 export type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
+
 const isRecord = (value: unknown): value is Params =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isId = (value: unknown): value is JsonRpcId =>
   typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
+
+function isHttpUrl(value: unknown): value is string {
+  try {
+    return typeof value === 'string' && /^https?:\/\//i.test(value) && !!new URL(value).hostname
+  } catch {
+    return false
+  }
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message.trim() !== '' ? error.message : 'Request failed.'
@@ -83,7 +92,12 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     )
   }
 
-  const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
+  const handleRequest = (
+    id: JsonRpcId,
+    method: string,
+    params: Params,
+    trackOpen?: (opening: Promise<void>) => void
+  ): void => {
     if (
       method === 'ui/message' &&
       (!toolCall?.result || toolCall.result.isError || toolCall.cancelled)
@@ -139,11 +153,16 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }
       case 'ui/open-link': {
         const url = params.url
-        if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+        if (!isHttpUrl(url)) {
           fail(id, -32602, 'Only http(s) links can be opened.')
           return
         }
-        answer(id, () => options.openLink(url).then(() => ({})))
+        answer(id, async () => {
+          const opening = options.openLink(url)
+          trackOpen?.(opening)
+          await opening
+          return {}
+        })
         return
       }
       default: {
@@ -186,7 +205,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const host: McpAppHost = {
-    receive: (data) => {
+    receive: (data, trackOpen) => {
       if (disposed || !isRecord(data) || data.jsonrpc !== '2.0') {
         return
       }
@@ -220,7 +239,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       const parsed: unknown = JSON.parse(json)
       const params = isRecord(parsed) && isRecord(parsed.params) ? parsed.params : {}
       if (requestId !== undefined) {
-        handleRequest(requestId, data.method, params)
+        handleRequest(requestId, data.method, params, trackOpen)
       } else {
         handleNotification(data.method, params)
       }

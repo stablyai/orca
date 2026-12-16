@@ -196,6 +196,7 @@ function GrantedCard({
       {header}
       <View style={[styles.frame, { height }]}>
         <MobileNativeChatMcpAppViewFrame
+          key={view.unavailable ? 'fallback' : 'app'}
           view={view}
           title={title}
           displayMode={fullscreen ? 'fullscreen' : 'inline'}

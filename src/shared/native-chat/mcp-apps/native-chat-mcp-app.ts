@@ -48,6 +48,7 @@ export type McpAppSnapshot = {
   result: McpAppToolResult | null
   cancelled?: string
   preview?: boolean
+  unavailable?: boolean
 }
 
 /** On the journal's tool row: the raw names the agent routes by, and where the snapshot lives. */
