@@ -64,18 +64,38 @@ async function turnStart(
 
 const WRITE_RETRY_MS = 5_000
 
-/** A write that fails (a busy database) is tried once more, so the turn is not lost. */
-function writeTurn(runtime: OrcaRuntimeService, turn: Parameters<typeof writeBotTurnUsage>[1]) {
+type ChatRecord = NonNullable<
+  ReturnType<NonNullable<ReturnType<typeof readAgentSessionRecordStore>>['getRecord']>
+>
+
+// Turns still being read or written, so a prompt cache read can say it is incomplete.
+let unfinishedTurns = 0
+
+/** Whether a bot turn's usage is still being read or waits for its write's retry. */
+export function botTurnUsageRecording(): boolean {
+  return unfinishedTurns > 0
+}
+
+/** A write that fails (a busy database) is tried once more, so the turn is not lost. Resolves once
+ *  the turn is written or given up. */
+function writeTurn(
+  runtime: OrcaRuntimeService,
+  turn: Parameters<typeof writeBotTurnUsage>[1]
+): Promise<void> {
   try {
     writeBotTurnUsage(runtime.getOrchestrationDb(), turn)
+    return Promise.resolve()
   } catch {
-    setTimeout(() => {
-      try {
-        writeBotTurnUsage(runtime.getOrchestrationDb(), turn)
-      } catch (error) {
-        console.warn('[bots] could not record a bot turn usage', error)
-      }
-    }, WRITE_RETRY_MS).unref?.()
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        try {
+          writeBotTurnUsage(runtime.getOrchestrationDb(), turn)
+        } catch (error) {
+          console.warn('[bots] could not record a bot turn usage', error)
+        }
+        resolve()
+      }, WRITE_RETRY_MS).unref?.()
+    })
   }
 }
 
@@ -108,6 +128,21 @@ export async function recordBotTurnUsage(
   if (!bot || !record) {
     return
   }
+  unfinishedTurns += 1
+  try {
+    await recordTurn(runtime, sessionId, turnId, bot, record)
+  } finally {
+    unfinishedTurns -= 1
+  }
+}
+
+async function recordTurn(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  turnId: string,
+  bot: NonNullable<ReturnType<typeof botOfSession>>,
+  record: ChatRecord
+): Promise<void> {
   const endedAt = Date.now()
   const session = record.providerHandleChain.at(-1)
   // Read before this turn's end replaces it, then set before awaiting, so the next turn starts here.
@@ -130,7 +165,7 @@ export async function recordBotTurnUsage(
   // The provider session this turn ran on was known before the turn, so its prompt may be cached;
   // a session the provider made fresh in this turn (a new chat, or a replacement) is a first turn. A
   // link keeps its id when its resume point moves, which also moves observedAt.
-  writeTurn(runtime, {
+  await writeTurn(runtime, {
     sessionId,
     turnId,
     botId: bot.id,
