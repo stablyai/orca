@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeHostDisconnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { readRuntimeDirectoryPage } from '@/runtime/files/reads/runtime-directory-page-client'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
 import {
@@ -41,7 +42,8 @@ export function useFileExplorerFolderList({
   worktreePath,
   rootPath,
   showDotfiles,
-  hideGitIgnored
+  hideGitIgnored,
+  rescanToken = 0
 }: {
   enabled: boolean
   worktreeId: string | null
@@ -49,6 +51,8 @@ export function useFileExplorerFolderList({
   rootPath: string | null
   showDotfiles: boolean
   hideGitIgnored: boolean
+  /** A new value walks again, e.g. after a manual tree refresh during an open search. */
+  rescanToken?: number
 }): FolderListing {
   const operationOwner = useFileListOperationOwner(worktreeId)
   const ownerKey = JSON.stringify(operationOwner)
@@ -56,12 +60,18 @@ export function useFileExplorerFolderList({
   const connectionStatus = useAppStoreKey('sshConnectionStates', (states) =>
     connectionId ? states.get(connectionId)?.status : undefined
   )
+  // Why: runtime owners have no connection ID, so a failed walk retries when the host reconnects.
+  const runtimeDisconnected = useRuntimeHostDisconnected(
+    operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
+  )
   const key = [
     worktreeId,
     worktreePath,
     rootPath,
     ownerKey,
     connectionStatus ?? '',
+    runtimeDisconnected,
+    rescanToken,
     showDotfiles,
     hideGitIgnored
   ].join('\n')
@@ -80,7 +90,10 @@ export function useFileExplorerFolderList({
       return
     }
     // Why: the stored result is replaced below, so an older settled key no longer matches it.
+    // Dropping the result too keeps A -> B -> A from showing A's old walk as settled while the
+    // new A walk still runs.
     settledKeyRef.current = null
+    setResult(null)
     if (!getFileExplorerOperationRoute(JSON.parse(ownerKey))) {
       settledKeyRef.current = key
       setResult({ ...EMPTY_LISTING, key })

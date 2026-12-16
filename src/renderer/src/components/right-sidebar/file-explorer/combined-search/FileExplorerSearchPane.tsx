@@ -9,6 +9,7 @@ import React, {
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
 import { useFileExplorerFolderList } from '../panel/use-file-explorer-folder-list'
+import { useFileListOperationOwner } from '../navigation/file-explorer-operation-owner'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
@@ -27,6 +28,7 @@ import {
   type NameMatchResults
 } from './name-match-results'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
+import { collectListedFolders } from './listed-folder-paths'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 
 export type FileExplorerSearchControl = {
@@ -37,26 +39,6 @@ export type FileExplorerSearchControl = {
 /** Show all can list thousands of names; only the first screenful is checked against .gitignore. */
 const IGNORE_CHECK_WINDOW = 50
 const NO_FOLDERS: readonly string[] = []
-
-function collectListedFolders(
-  dirCache: Record<string, DirCache>,
-  worktreePath: string | null
-): string[] {
-  const folders: string[] = []
-  if (!worktreePath) {
-    return folders
-  }
-  // Why: local workspaces share one owner key, so the cache can still hold another workspace's tree.
-  const prefix = worktreePath.endsWith('/') ? worktreePath : `${worktreePath}/`
-  for (const cache of Object.values(dirCache)) {
-    for (const child of cache.children) {
-      if (child.isDirectory && !child.outsideProject && child.path.startsWith(prefix)) {
-        folders.push(child.relativePath)
-      }
-    }
-  }
-  return folders
-}
 
 function mergeFolderPaths(walked: readonly string[], listed: readonly string[]): readonly string[] {
   if (walked.length === 0) {
@@ -98,6 +80,8 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   onCloseSearch,
   rowActions,
   dirCache,
+  treeIgnoredSet,
+  folderRescanToken = 0,
   tree
 }: {
   controlRef: React.Ref<FileExplorerSearchControl>
@@ -114,6 +98,10 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   rowActions: NameMatchRowActions
   /** Folders the tree has already listed, including ones the directory walk has not returned yet. */
   dirCache: Record<string, DirCache>
+  /** Ignored paths the tree already checked, used to drop ignored cached folders. */
+  treeIgnoredSet?: Set<string>
+  /** Changes on a manual tree refresh, so an open search walks the folders again. */
+  folderRescanToken?: number
   tree: React.ReactNode
 }): React.JSX.Element {
   const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
@@ -126,19 +114,37 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     worktreePath,
     rootPath: displayRootPath ?? worktreePath,
     showDotfiles,
-    hideGitIgnored: !showGitIgnoredFiles && activeRepoSupportsGit
+    hideGitIgnored: !showGitIgnoredFiles && activeRepoSupportsGit,
+    rescanToken: folderRescanToken
   })
   // Why: a complete walk already applies the ignore rules and sees deletions, so the tree cache
   // only fills in while the walk runs, fails, or stops at its cap.
   const walkComplete = !folderListing.loading && !folderListing.truncated && !folderListing.error
+  const hideIgnoredFolders = !showGitIgnoredFiles && activeRepoSupportsGit
+  const listedFolderOwner = useFileListOperationOwner(activeWorktreeId)
   const listedFolders = useMemo(() => {
     if (!hasQuery) {
       return NO_FOLDERS
     }
     return walkComplete
       ? folderListing.paths
-      : mergeFolderPaths(folderListing.paths, collectListedFolders(dirCache, worktreePath))
-  }, [dirCache, folderListing.paths, hasQuery, walkComplete, worktreePath])
+      : mergeFolderPaths(
+          folderListing.paths,
+          collectListedFolders(dirCache, worktreePath, {
+            operationOwner: listedFolderOwner,
+            ignoredSet: hideIgnoredFolders ? treeIgnoredSet : undefined
+          })
+        )
+  }, [
+    dirCache,
+    folderListing.paths,
+    hasQuery,
+    hideIgnoredFolders,
+    listedFolderOwner,
+    treeIgnoredSet,
+    walkComplete,
+    worktreePath
+  ])
   const {
     nameFilterFiles,
     nameMatches,

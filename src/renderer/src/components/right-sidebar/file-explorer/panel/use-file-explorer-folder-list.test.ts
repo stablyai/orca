@@ -1,0 +1,106 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useFileExplorerFolderList } from './use-file-explorer-folder-list'
+
+type Walk = {
+  rootPath: string
+  resolve: (value: { paths: string[]; truncated: boolean }) => void
+  reject: (error: unknown) => void
+}
+
+const state: { walks: Walk[]; runtimeDisconnected: boolean } = vi.hoisted(() => ({
+  walks: [],
+  runtimeDisconnected: false
+}))
+
+vi.mock('@/store/use-app-store-keys', () => ({ useAppStoreKey: () => undefined }))
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
+  useRuntimeHostDisconnected: () => state.runtimeDisconnected
+}))
+vi.mock('@/runtime/files/reads/runtime-directory-page-client', () => ({
+  readRuntimeDirectoryPage: vi.fn()
+}))
+vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
+  getRuntimeGitIgnoredPaths: vi.fn()
+}))
+vi.mock('../navigation/file-explorer-operation-owner', () => {
+  const owner = { kind: 'runtime', environmentId: 'env-1', executionHostId: 'host-1' }
+  const route = { target: { kind: 'environment', environmentId: 'env-1' } }
+  return {
+    useFileListOperationOwner: () => owner,
+    getFileExplorerOperationRoute: () => route,
+    captureFileExplorerOperationGuard: () => ({ route, assertCurrent: () => {} })
+  }
+})
+vi.mock('./file-explorer-folder-list', () => ({
+  readListedFolderEntries: vi.fn(),
+  listFileExplorerFolders: ({ rootPath }: { rootPath: string }) =>
+    new Promise((resolve, reject) => {
+      state.walks.push({ rootPath, resolve, reject })
+    })
+}))
+
+type Props = { rootPath: string; rescanToken?: number }
+
+function render(initial: Props) {
+  return renderHook(
+    ({ rootPath, rescanToken }: Props) =>
+      useFileExplorerFolderList({
+        enabled: true,
+        worktreeId: 'wt-1',
+        worktreePath: '/repo',
+        rootPath,
+        showDotfiles: true,
+        hideGitIgnored: false,
+        rescanToken
+      }),
+    { initialProps: initial }
+  )
+}
+
+beforeEach(() => {
+  state.walks = []
+  state.runtimeDisconnected = false
+})
+
+describe('useFileExplorerFolderList', () => {
+  it('reads as pending when A -> B -> A starts a new walk for A', async () => {
+    const hook = render({ rootPath: '/repo/a' })
+    await act(async () => state.walks[0].resolve({ paths: ['a/one'], truncated: false }))
+    expect(hook.result.current).toMatchObject({ loading: false, paths: ['a/one'] })
+
+    hook.rerender({ rootPath: '/repo/b' })
+    hook.rerender({ rootPath: '/repo/a' })
+
+    expect(state.walks.map((walk) => walk.rootPath)).toEqual(['/repo/a', '/repo/b', '/repo/a'])
+    expect(hook.result.current.loading).toBe(true)
+  })
+
+  it('walks again when a runtime host reconnects after a failed walk', async () => {
+    const hook = render({ rootPath: '/repo' })
+    state.runtimeDisconnected = true
+    hook.rerender({ rootPath: '/repo' })
+    await act(async () => state.walks.at(-1)!.reject(new Error('host offline')))
+    expect(hook.result.current.error).not.toBeNull()
+    const walksBefore = state.walks.length
+
+    state.runtimeDisconnected = false
+    hook.rerender({ rootPath: '/repo' })
+
+    expect(state.walks.length).toBe(walksBefore + 1)
+    expect(hook.result.current.loading).toBe(true)
+  })
+
+  it('walks again on a new rescan token, but not on a plain rerender', async () => {
+    const hook = render({ rootPath: '/repo', rescanToken: 0 })
+    await act(async () => state.walks[0].resolve({ paths: ['old'], truncated: false }))
+    hook.rerender({ rootPath: '/repo', rescanToken: 0 })
+    expect(state.walks).toHaveLength(1)
+
+    hook.rerender({ rootPath: '/repo', rescanToken: 1 })
+
+    expect(state.walks).toHaveLength(2)
+    expect(hook.result.current.loading).toBe(true)
+  })
+})
