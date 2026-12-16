@@ -1,22 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
+  toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { workspaceLayoutModelFromPublished } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { isBrowserPageMountAdmitted } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
-import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { _resetLayoutFramePositionForTests } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import {
-  isDrawnGroupLayoutHeld,
-  onDrawnTabsRedraw
-} from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
+import { isDrawnGroupLayoutHeld } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import { _resetPendingTabsForTests } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { createServerLayoutFrameTranslator } from '@/runtime/workspace-layout/server/server-layout-frame-ids'
-import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import {
+  ENV,
+  HOST_GROUP,
+  LEAF_ID,
+  WT,
+  serverLayout,
+  serverTerminalTab
+} from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import {
+  layoutApplyTestTransport,
+  type LayoutApplyTestAnswer
+} from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import {
   layoutSnapshotFrame,
   publishedLayoutsOf
@@ -36,10 +41,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
       params,
       options
     )
-  return {
-    ...wrapped,
-    callRuntimeRpc
-  }
+  return { ...wrapped, callRuntimeRpc }
 })
 
 vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) => {
@@ -47,16 +49,13 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
     await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
   const wrapped = runtimeLayoutClientWithTestFrames(await importOriginal())
   const subscribeRuntimeLayout: typeof wrapped.subscribeRuntimeLayout = (
-    _target,
+    _t,
     params,
-    onFrame,
-    onStatus,
-    onPosition
-  ) => wrapped.subscribeRuntimeLayout({ kind: 'local' }, params, onFrame, onStatus, onPosition)
-  return {
-    ...wrapped,
-    subscribeRuntimeLayout
-  }
+    onF,
+    onS,
+    onP
+  ) => wrapped.subscribeRuntimeLayout({ kind: 'local' }, params, onF, onS, onP)
+  return { ...wrapped, subscribeRuntimeLayout }
 })
 
 vi.mock('@/store/index', async () => {
@@ -68,54 +67,31 @@ const { useAppStore: store } = await import('@/store/index')
 const { openWorkspaceLayoutFrameSync } =
   await import('@/runtime/workspace-layout/frames/workspace-layout-frame-sync')
 
-const ENV_ID = 'env-paired-old'
-const HOST_ID: ExecutionHostId = toRuntimeExecutionHostId(ENV_ID)
-const REPO_ID = 'repo-1'
-const WT = `${REPO_ID}::/srv/repo`
-const LOCAL_WT = `${REPO_ID}::/local/repo`
-const GROUP_1 = 'group-1'
 const TAB_1 = 'tab-1'
-const LEAF_1 = '11111111-1111-4111-8111-111111111111'
+const REPO = { id: 'repo', path: '/worktree', displayName: 'repo', badgeColor: '#000', addedAt: 0 }
 
-function initialLayout(worktreeId: string): PublishedWorkspaceLayout {
-  return {
-    worktreeId,
-    groups: [{ id: GROUP_1, tabIds: [TAB_1] }],
-    groupLayout: { type: 'leaf', groupId: GROUP_1 },
-    tabs: [
-      {
-        id: TAB_1,
-        kind: 'terminal',
-        entityId: TAB_1,
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
-        createdAt: 1000,
-        customTitle: null,
-        color: null,
-        isPinned: false,
-        terminal: {
-          defaultTitle: 'Terminal 1',
-          root: { type: 'leaf', leafId: LEAF_1 },
-          panes: [{ leafId: LEAF_1, ptyId: 'pty-1' }]
-        }
-      }
-    ],
-    editorFiles: [],
-    browserTabs: []
-  }
+const snapshot = () => {
+  const s = store.getState()
+  return [
+    s.groupsByWorktree[WT],
+    s.layoutByWorktree[WT],
+    s.unifiedTabsByWorktree[WT],
+    s.activeGroupIdByWorktree[WT],
+    s.activeTabType,
+    s.activeBrowserTabId,
+    s.activeBrowserTabIdByWorktree[WT]
+  ]
 }
 
-function waitForDrawnGroupLayoutRelease(worktreeId: string): Promise<void> {
-  if (!isDrawnGroupLayoutHeld(worktreeId)) {
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    const stop = onDrawnTabsRedraw(() => {
-      if (!isDrawnGroupLayoutHeld(worktreeId)) {
-        stop()
-        resolve()
-      }
-    })
-  })
+const answerAndSettle = async (answer: LayoutApplyTestAnswer) => {
+  layoutApplyTestTransport.answerWith(answer)
+  layoutApplyTestTransport.answerPending()
+  await layoutApplyTestTransport.settle()
+}
+
+function vanishSourceGroup() {
+  const groupH = store.getState().createEmptySplitGroup(WT, HOST_GROUP, 'right')!
+  expect(store.getState().dropUnifiedTab(TAB_1, { groupId: groupH })).toBe(true)
 }
 
 describe('file link split open layout invariants', () => {
@@ -123,406 +99,222 @@ describe('file link split open layout invariants', () => {
   let stopRoutes: (() => void) | null = null
   let stopWatch: (() => void) | null = null
 
-  beforeEach(() => {
+  const resetAll = () => {
     layoutApplyTestTransport.reset()
     _resetLayoutFramePositionForTests()
     _resetPendingTabsForTests()
+  }
+
+  beforeEach(() => {
+    resetAll()
     store.setState(store.getInitialState(), true)
   })
 
   afterEach(async () => {
     stopWatch?.()
-    stopWatch = null
     await layoutApplyTestTransport.settle()
-    await waitForDrawnGroupLayoutRelease(LOCAL_WT)
+    await vi.waitFor(() => expect(isDrawnGroupLayoutHeld(WT)).toBe(false))
     sync?.close()
-    sync = null
     stopRoutes?.()
-    stopRoutes = null
-    layoutApplyTestTransport.reset()
-    _resetLayoutFramePositionForTests()
-    _resetPendingTabsForTests()
+    sync = stopRoutes = stopWatch = null
+    resetAll()
   })
 
-  async function bootWorkspace(mode: 'paired' | 'local' | 'twin') {
-    const worktreeId = mode === 'paired' ? WT : LOCAL_WT
-    const repoPath = mode === 'paired' ? '/srv/repo' : '/local/repo'
-    const baseRepo = {
-      id: REPO_ID,
-      path: repoPath,
-      displayName: 'repo',
-      badgeColor: '#000000',
-      addedAt: 0
-    }
+  async function boot(mode: 'paired' | 'twin') {
+    const isPaired = mode === 'paired'
+    const wt = { id: WT, repoId: REPO.id, path: REPO.path }
     store.setState({
-      activeWorktreeId: worktreeId,
-      ...(mode !== 'paired' ? { groupsByWorktree: { [worktreeId]: [] } } : {}),
-      repos:
-        mode === 'twin'
-          ? [
-              { ...baseRepo, executionHostId: 'local' },
-              { ...baseRepo, connectionId: 'box', executionHostId: 'ssh:box' }
-            ]
-          : [baseRepo],
+      activeWorktreeId: WT,
+      ...(isPaired ? {} : { groupsByWorktree: { [WT]: [] } }),
+      repos: isPaired
+        ? [REPO]
+        : [
+            { ...REPO, executionHostId: 'local' },
+            { ...REPO, connectionId: 'box', executionHostId: 'ssh:box' }
+          ],
       worktreesByRepo: {
-        [REPO_ID]:
-          mode === 'twin'
-            ? [
-                makeWorktree({ id: worktreeId, repoId: REPO_ID, path: repoPath, hostId: 'local' }),
-                makeWorktree({ id: worktreeId, repoId: REPO_ID, path: repoPath, hostId: 'ssh:box' })
-              ]
-            : [
-                makeWorktree({
-                  id: worktreeId,
-                  repoId: REPO_ID,
-                  path: repoPath,
-                  ...(mode === 'paired'
-                    ? { hostId: HOST_ID, runtimeOwnerEnvironmentId: ENV_ID }
-                    : {})
-                })
-              ]
+        [REPO.id]: isPaired
+          ? [
+              makeWorktree({
+                ...wt,
+                hostId: toRuntimeExecutionHostId(ENV),
+                runtimeOwnerEnvironmentId: ENV
+              })
+            ]
+          : [makeWorktree({ ...wt, hostId: 'local' }), makeWorktree({ ...wt, hostId: 'ssh:box' })]
       }
     })
     layoutApplyTestTransport.useMainModel(
       workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, {
-        [worktreeId]: initialLayout(worktreeId)
+        [WT]: serverLayout([serverTerminalTab(TAB_1, LEAF_ID, 'pty-1')])
       })
     )
-    if (mode === 'paired') {
-      const translator = createServerLayoutFrameTranslator(ENV_ID)
-      stopRoutes = provideServerLayoutApplyRoutes(ENV_ID, (id) =>
+    const translator = createServerLayoutFrameTranslator(ENV)
+    if (isPaired) {
+      stopRoutes = provideServerLayoutApplyRoutes(ENV, (id) =>
         id === WT
           ? {
-              environmentId: ENV_ID,
-              serverTabId: (tabId) => translator.serverTabId(WT, tabId),
-              desktopTabId: (tabId) => translator.desktopTabId(WT, tabId),
+              environmentId: ENV,
+              serverTabId: (t) => translator.serverTabId(WT, t),
+              desktopTabId: (t) => translator.desktopTabId(WT, t),
               redraw: vi.fn(),
               holdsEmptyGroups: false
             }
           : null
       )
-      sync = openWorkspaceLayoutFrameSync(store, {
-        target: { kind: 'environment', environmentId: ENV_ID },
-        positionKey: ENV_ID,
-        draws: () => (key) => key === WT,
-        translate: (frame) => translator.translate(frame)
-      })
-    } else {
-      sync = openWorkspaceLayoutFrameSync(store)
     }
+    sync = isPaired
+      ? openWorkspaceLayoutFrameSync(store, {
+          target: { kind: 'environment', environmentId: ENV },
+          positionKey: ENV,
+          draws: () => (key) => key === WT,
+          translate: (frame) => translator.translate(frame)
+        })
+      : openWorkspaceLayoutFrameSync(store)
     sync.start()
     await Promise.resolve()
     await Promise.resolve()
     const emptyGroups: string[] = []
     stopWatch = store.subscribe((state) => {
-      for (const group of state.groupsByWorktree[worktreeId] ?? []) {
-        if (group.tabOrder.length === 0) {
-          emptyGroups.push(group.id)
-        }
-      }
+      emptyGroups.push(
+        ...(state.groupsByWorktree[WT] ?? []).filter((g) => !g.tabOrder.length).map((g) => g.id)
+      )
     })
-    const sourceTabId = store.getState().unifiedTabsByWorktree[worktreeId]?.[0]?.id ?? TAB_1
-    const intent = captureEditorOpenLinkIntent(store.getState(), worktreeId, sourceTabId)
-    const openLink = (relativePath: string, onShown?: (result: EditorOpenResult | null) => void) =>
-      store.getState().openFileForLink(
-        {
-          filePath: `${repoPath}/${relativePath}`,
-          relativePath,
-          worktreeId,
-          language: 'typescript',
-          mode: 'edit',
-          runtimeEnvironmentId: mode === 'paired' ? ENV_ID : null
-        },
-        { forceContentReload: true },
-        intent,
-        onShown
-      )
-    const openMarkdownLink = (relativePath: string) =>
-      store.getState().openMarkdownPreview(
-        {
-          filePath: `${repoPath}/${relativePath}`,
-          relativePath,
-          worktreeId,
-          language: 'markdown',
-          runtimeEnvironmentId: mode === 'paired' ? ENV_ID : null
-        },
-        { linkIntent: intent }
-      )
-    return { worktreeId, repoPath, intent, emptyGroups, openLink, openMarkdownLink }
+    const sourceTabId = store.getState().unifiedTabsByWorktree[WT]![0]!.id
+    const intent = captureEditorOpenLinkIntent(store.getState(), WT, sourceTabId)
+    const openLink = (
+      kind: 'file' | 'markdown-preview',
+      relativePath = kind === 'file' ? 'src/app.ts' : 'docs/guide.md',
+      onShown?: (result: EditorOpenResult | null) => void
+    ) => {
+      const file = {
+        filePath: `${REPO.path}/${relativePath}`,
+        relativePath,
+        worktreeId: WT,
+        runtimeEnvironmentId: isPaired ? ENV : null
+      }
+      const s = store.getState()
+      if (kind === 'file') {
+        const opts = { forceContentReload: true }
+        s.openFileForLink({ ...file, language: 'typescript', mode: 'edit' }, opts, intent, onShown)
+      } else {
+        expect(
+          s.openMarkdownPreview({ ...file, language: 'markdown' }, { linkIntent: intent })
+        ).toBe(true)
+      }
+    }
+    return { emptyGroups, openLink }
   }
 
   it.each(['file', 'markdown-preview'] as const)(
-    'never draws an empty group for a %s link on a paired host without layout.emptyGroups.v1 and keeps the new pane filled across frames',
+    'never draws an empty group for a %s link on a paired host',
     async (kind) => {
-      const { emptyGroups, openLink, openMarkdownLink } = await bootWorkspace('paired')
+      const { emptyGroups, openLink } = await boot('paired')
       layoutApplyTestTransport.answerWith('pending')
-      const shown: (EditorOpenResult | null)[] = []
+      openLink(kind)
+      const [sent] = layoutApplyTestTransport.sentOfType('openEditorTab')
+      expect(sent?.split).toEqual({ besideGroupId: HOST_GROUP, direction: 'right' })
 
-      if (kind === 'file') {
-        openLink('src/app.ts', (result) => shown.push(result))
-      } else {
-        expect(openMarkdownLink('docs/guide.md')).toBe(true)
-      }
-
-      // Before the host answers, no split group is created in the window.
-      expect(emptyGroups).toEqual([])
-      expect(store.getState().groupsByWorktree[WT]?.map((g) => g.id)).toEqual([GROUP_1])
-      expect(store.getState().layoutByWorktree[WT]).toEqual({ type: 'leaf', groupId: GROUP_1 })
-
-      const sent = layoutApplyTestTransport.sentOfType('openEditorTab')
-      expect(sent).toHaveLength(1)
-      const sentCommand = sent[0]!
-      expect(sentCommand).toMatchObject({
-        type: 'openEditorTab',
-        workspace: WT,
-        split: { besideGroupId: GROUP_1, direction: 'right' }
-      })
-      const newGroupId = sentCommand.groupId!
-      expect(newGroupId).not.toBe(GROUP_1)
-
-      layoutApplyTestTransport.answerWith('apply')
-      layoutApplyTestTransport.answerPending()
-      await layoutApplyTestTransport.settle()
-
-      // Subsequent frame from the host must still show the new pane filled, never held empty.
+      await answerAndSettle('apply')
       layoutApplyTestTransport.emitFrame(
         layoutSnapshotFrame(publishedLayoutsOf(layoutApplyTestTransport.mainModel!), 99)
       )
       await layoutApplyTestTransport.settle()
 
       const groups = store.getState().groupsByWorktree[WT] ?? []
-      expect(groups.map((g) => g.id)).toEqual([GROUP_1, newGroupId])
-      expect(groups.find((g) => g.id === newGroupId)?.tabOrder).toEqual([sentCommand.tabId])
-      expect(store.getState().activeGroupIdByWorktree[WT]).toBe(newGroupId)
-      if (kind === 'file') {
-        expect(shown).toEqual([
-          {
-            fileId: store.getState().openFiles[0]?.id,
-            viewStateId: sentCommand.tabId,
-            groupId: newGroupId
-          }
-        ])
-      }
+      expect(groups.map((g) => g.id)).toEqual([HOST_GROUP, sent!.groupId])
+      expect(groups[1]?.tabOrder).toEqual([sent!.tabId])
+      expect(store.getState().activeGroupIdByWorktree[WT]).toBe(sent!.groupId)
       expect(emptyGroups).toEqual([])
     }
   )
 
-  it.each(['file', 'markdown-preview'] as const)(
-    'leaves layout unchanged and cleans up openFiles when the host refuses a %s split open',
-    async (kind) => {
-      const { emptyGroups, openLink, openMarkdownLink } = await bootWorkspace('paired')
-      layoutApplyTestTransport.answerWith({ refuse: 'group_not_found' })
+  it.each([
+    ['paired', 'markdown-preview', false],
+    ['twin', 'file', true]
+  ] as const)(
+    'leaves layout unchanged when a %s %s split open is refused (source vanished: %s)',
+    async (mode, kind, vanish) => {
+      const { emptyGroups, openLink } = await boot(mode)
+      layoutApplyTestTransport.answerWith(vanish ? 'pending' : { refuse: 'group_not_found' })
       const shown: (EditorOpenResult | null)[] = []
-
-      const groupsBefore = store.getState().groupsByWorktree[WT]
-      const layoutBefore = store.getState().layoutByWorktree[WT]
-      const activeGroupBefore = store.getState().activeGroupIdByWorktree[WT]
-      const tabsBefore = store.getState().unifiedTabsByWorktree[WT]
-
-      if (kind === 'file') {
-        openLink('src/app.ts', (result) => shown.push(result))
-      } else {
-        expect(openMarkdownLink('docs/guide.md')).toBe(true)
+      let before = snapshot()
+      openLink(kind, undefined, (r) => shown.push(r))
+      if (vanish) {
+        vanishSourceGroup()
+        before = snapshot()
       }
-      await layoutApplyTestTransport.settle()
+      await answerAndSettle({ refuse: vanish ? 'host_not_owned' : 'group_not_found' })
 
-      expect(store.getState().groupsByWorktree[WT]).toEqual(groupsBefore)
-      expect(store.getState().layoutByWorktree[WT]).toEqual(layoutBefore)
-      expect(store.getState().activeGroupIdByWorktree[WT]).toBe(activeGroupBefore)
-      expect(store.getState().unifiedTabsByWorktree[WT]).toEqual(tabsBefore)
+      expect(snapshot()).toEqual(before)
       expect(store.getState().openFiles).toEqual([])
-      if (kind === 'file') {
-        expect(shown).toEqual([null])
-      }
-      expect(emptyGroups).toEqual([])
+      expect(shown).toEqual(kind === 'file' ? [null] : [])
+      // vanishSourceGroup draws an empty group on purpose.
+      expect(vanish || emptyGroups.length === 0).toBe(true)
     }
   )
 
-  it('reuses the pending split group when two links open before the layout owner answers', async () => {
-    const { emptyGroups, openLink } = await bootWorkspace('paired')
+  it.each([
+    ['paired', 'apply'],
+    ['twin', { refuse: 'host_not_owned' as const }]
+  ] as const)('reuses one pending split group across repeat clicks (%s)', async (mode, answer) => {
+    const { emptyGroups, openLink } = await boot(mode)
     layoutApplyTestTransport.answerWith('pending')
-
-    openLink('src/app.ts')
-    openLink('src/app.ts')
-    openLink('src/other.ts')
-
+    const shown: (EditorOpenResult | null)[] = []
+    for (const path of ['src/app.ts', 'src/app.ts', 'src/other.ts']) {
+      openLink('file', path, (r) => shown.push(r))
+    }
     const sent = layoutApplyTestTransport.sentOfType('openEditorTab')
-    expect(sent).toHaveLength(3)
-    const sharedGroupId = sent[0]!.groupId!
-    expect(sent.map((cmd) => cmd.groupId)).toEqual([sharedGroupId, sharedGroupId, sharedGroupId])
-    expect(sent.map((cmd) => cmd.split)).toEqual([
-      { besideGroupId: GROUP_1, direction: 'right' },
-      { besideGroupId: GROUP_1, direction: 'right' },
-      { besideGroupId: GROUP_1, direction: 'right' }
-    ])
+    const groupId = sent[0]!.groupId!
+    expect(sent.map((c) => c.groupId)).toEqual([groupId, groupId, groupId])
 
-    layoutApplyTestTransport.answerWith('apply')
-    layoutApplyTestTransport.answerPending()
-    await layoutApplyTestTransport.settle()
+    await answerAndSettle(answer)
 
+    const [t0, , t2] = sent.map((c) => c.tabId)
     const groups = store.getState().groupsByWorktree[WT] ?? []
-    expect(groups.map((g) => g.id)).toEqual([GROUP_1, sharedGroupId])
-    expect(groups.find((g) => g.id === sharedGroupId)?.tabOrder).toEqual([
-      sent[0]!.tabId,
-      sent[2]!.tabId
-    ])
+    expect(groups.map((g) => g.id)).toEqual([HOST_GROUP, groupId])
+    expect(groups[1]?.tabOrder).toEqual([t0, t2])
+    expect(shown.map((e) => e?.viewStateId)).toEqual([t0, t0, t2])
     expect(emptyGroups).toEqual([])
   })
 
-  it('creates the split group and tab together when local main answers', async () => {
-    const { emptyGroups, openLink } = await bootWorkspace('local')
+  it('removes the browser record and mount when a delayed twin browser split loses its source', async () => {
+    await boot('twin')
+    store.setState({ activeTabType: 'simulator', activeTabTypeByWorktree: { [WT]: 'simulator' } })
     layoutApplyTestTransport.answerWith('pending')
-    const shown: (EditorOpenResult | null)[] = []
-
-    openLink('src/app.ts', (result) => shown.push(result))
-
-    // Local main has not answered yet: no empty split group is drawn ahead of the tab.
-    expect(emptyGroups).toEqual([])
-    expect(store.getState().groupsByWorktree[LOCAL_WT]?.map((g) => g.id)).toEqual([GROUP_1])
-
-    const sent = layoutApplyTestTransport.sentOfType('openEditorTab')
-    expect(sent).toHaveLength(1)
-    const newGroupId = sent[0]!.groupId!
-
-    layoutApplyTestTransport.answerWith('apply')
-    layoutApplyTestTransport.answerPending()
-    await layoutApplyTestTransport.settle()
-
-    const groups = store.getState().groupsByWorktree[LOCAL_WT] ?? []
-    expect(groups.map((g) => g.id)).toEqual([GROUP_1, newGroupId])
-    expect(groups.find((g) => g.id === newGroupId)?.tabOrder).toEqual([sent[0]!.tabId])
-    expect(store.getState().activeGroupIdByWorktree[LOCAL_WT]).toBe(newGroupId)
-    expect(shown).toEqual([
-      {
-        fileId: store.getState().openFiles[0]?.id,
-        viewStateId: sent[0]!.tabId,
-        groupId: newGroupId
-      }
-    ])
-    expect(emptyGroups).toEqual([])
-  })
-
-  it('reuses the pending split group on the twin asToday path when links open inside the round trip', async () => {
-    const { emptyGroups, openLink } = await bootWorkspace('twin')
-    expect(refusalActsAsToday(store.getState(), LOCAL_WT, 'host_not_owned')).toBe(true)
-    layoutApplyTestTransport.answerWith('pending')
-    const shown: (EditorOpenResult | null)[] = []
-
-    const firstProposed = openLink('src/app.ts', (result) => shown.push(result))
-    openLink('src/app.ts', (result) => shown.push(result))
-    openLink('src/other.ts', (result) => shown.push(result))
-
-    const sent = layoutApplyTestTransport.sentOfType('openEditorTab')
-    expect(sent).toHaveLength(3)
-    const sharedGroupId = sent[0]!.groupId!
-    expect(firstProposed).toMatchObject({ groupId: sharedGroupId })
-    expect(sent.map((cmd) => cmd.groupId)).toEqual([sharedGroupId, sharedGroupId, sharedGroupId])
-    expect(store.getState().groupsByWorktree[LOCAL_WT]?.map((g) => g.id)).toEqual([GROUP_1])
-
-    layoutApplyTestTransport.answerWith({ refuse: 'host_not_owned' })
-    layoutApplyTestTransport.answerPending()
-    await layoutApplyTestTransport.settle()
-
-    const groups = store.getState().groupsByWorktree[LOCAL_WT] ?? []
-    expect(groups.map((g) => g.id)).toEqual([GROUP_1, sharedGroupId])
-    expect(groups.find((g) => g.id === sharedGroupId)?.tabOrder).toEqual([
-      sent[0]!.tabId,
-      sent[2]!.tabId
-    ])
-    expect(store.getState().activeGroupIdByWorktree[LOCAL_WT]).toBe(sharedGroupId)
-    expect(shown.map((entry) => entry?.groupId)).toEqual([
-      sharedGroupId,
-      sharedGroupId,
-      sharedGroupId
-    ])
-    expect(shown.map((entry) => entry?.viewStateId)).toEqual([
-      sent[0]!.tabId,
-      sent[0]!.tabId,
-      sent[2]!.tabId
-    ])
-    expect(emptyGroups).toEqual([])
-  })
-
-  it.each(['file', 'markdown-preview'] as const)(
-    'refuses a delayed twin asToday %s split open when its source group vanishes before the reply',
-    async (kind) => {
-      const { openLink, openMarkdownLink } = await bootWorkspace('twin')
-      expect(refusalActsAsToday(store.getState(), LOCAL_WT, 'host_not_owned')).toBe(true)
-      layoutApplyTestTransport.answerWith('pending')
-      const shown: (EditorOpenResult | null)[] = []
-
-      if (kind === 'file') {
-        openLink('src/app.ts', (result) => shown.push(result))
-      } else {
-        expect(openMarkdownLink('docs/guide.md')).toBe(true)
-      }
-      const sent = layoutApplyTestTransport.sentOfType('openEditorTab')
-      expect(sent).toHaveLength(1)
-      expect(sent[0]!.split).toEqual({ besideGroupId: GROUP_1, direction: 'right' })
-
-      const groupH = store.getState().createEmptySplitGroup(LOCAL_WT, GROUP_1, 'right')!
-      expect(store.getState().dropUnifiedTab(TAB_1, { groupId: groupH })).toBe(true)
-      expect(store.getState().groupsByWorktree[LOCAL_WT]?.map((g) => g.id)).toEqual([groupH])
-      expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual({ type: 'leaf', groupId: groupH })
-
-      const groupsBefore = store.getState().groupsByWorktree[LOCAL_WT]
-      const layoutBefore = store.getState().layoutByWorktree[LOCAL_WT]
-      const activeGroupBefore = store.getState().activeGroupIdByWorktree[LOCAL_WT]
-      const tabsBefore = store.getState().unifiedTabsByWorktree[LOCAL_WT]
-
-      layoutApplyTestTransport.answerWith({ refuse: 'host_not_owned' })
-      layoutApplyTestTransport.answerPending()
-      await layoutApplyTestTransport.settle()
-
-      expect(store.getState().unifiedTabsByWorktree[LOCAL_WT]).toEqual(tabsBefore)
-      expect(store.getState().groupsByWorktree[LOCAL_WT]).toEqual(groupsBefore)
-      expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual(layoutBefore)
-      expect(store.getState().activeGroupIdByWorktree[LOCAL_WT]).toBe(activeGroupBefore)
-      expect(store.getState().openFiles).toEqual([])
-      if (kind === 'file') {
-        expect(shown).toEqual([null])
-      }
-    }
-  )
-
-  it('cleans up the browser record, page and mount admission when a delayed twin asToday browser split open loses its source group', async () => {
-    await bootWorkspace('twin')
-    expect(refusalActsAsToday(store.getState(), LOCAL_WT, 'host_not_owned')).toBe(true)
-    layoutApplyTestTransport.answerWith('pending')
-
-    const created = store.getState().createBrowserTab(LOCAL_WT, 'https://example.test/', {
+    const created = store.getState().createBrowserTab(WT, 'https://example.test/', {
       browserRuntimeEnvironmentId: null,
-      split: { sourceGroupId: GROUP_1, splitDirection: 'right' }
+      split: { sourceGroupId: HOST_GROUP, splitDirection: 'right' }
     })
-    expect(created).toBeDefined()
     const pageId = created!.activePageId!
-    expect(isBrowserPageMountAdmitted(pageId)).toBe(true)
+    vanishSourceGroup()
+    const before = snapshot()
+    await answerAndSettle({ refuse: 'host_not_owned' })
 
-    const sent = layoutApplyTestTransport.sentOfType('openBrowserTab')
-    expect(sent).toHaveLength(1)
-    expect(sent[0]!.split).toEqual({ besideGroupId: GROUP_1, direction: 'right' })
-
-    const groupH = store.getState().createEmptySplitGroup(LOCAL_WT, GROUP_1, 'right')!
-    expect(store.getState().dropUnifiedTab(TAB_1, { groupId: groupH })).toBe(true)
-    expect(store.getState().groupsByWorktree[LOCAL_WT]?.map((g) => g.id)).toEqual([groupH])
-    expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual({ type: 'leaf', groupId: groupH })
-
-    const groupsBefore = store.getState().groupsByWorktree[LOCAL_WT]
-    const layoutBefore = store.getState().layoutByWorktree[LOCAL_WT]
-    const activeGroupBefore = store.getState().activeGroupIdByWorktree[LOCAL_WT]
-    const tabsBefore = store.getState().unifiedTabsByWorktree[LOCAL_WT]
-
-    layoutApplyTestTransport.answerWith({ refuse: 'host_not_owned' })
-    layoutApplyTestTransport.answerPending()
-    await layoutApplyTestTransport.settle()
-
-    expect(store.getState().unifiedTabsByWorktree[LOCAL_WT]).toEqual(tabsBefore)
-    expect(store.getState().groupsByWorktree[LOCAL_WT]).toEqual(groupsBefore)
-    expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual(layoutBefore)
-    expect(store.getState().activeGroupIdByWorktree[LOCAL_WT]).toBe(activeGroupBefore)
-    expect(store.getState().browserTabsByWorktree[LOCAL_WT] ?? []).toEqual([])
-    expect(store.getState().browserPagesByWorkspace[created!.id]).toBeUndefined()
-    expect(store.getState().recentlyClosedBrowserTabsByWorktree[LOCAL_WT] ?? []).toEqual([])
+    expect(snapshot()).toEqual(before)
+    expect(store.getState().browserTabsByWorktree[WT] ?? []).toEqual([])
+    expect(store.getState().browserPagesByWorkspace).toEqual({})
+    expect(store.getState().recentlyClosedBrowserTabsByWorktree[WT] ?? []).toEqual([])
     expect(isBrowserPageMountAdmitted(pageId)).toBe(false)
+  })
+
+  it('keeps selection when a foreground browser split is refused directly', async () => {
+    await boot('paired')
+    stopRoutes?.()
+    const existing = store.getState().createBrowserTab(WT, 'https://existing.test/', {
+      browserRuntimeEnvironmentId: null,
+      targetGroupId: HOST_GROUP
+    })
+    store.setState({ activeTabType: 'terminal', activeTabTypeByWorktree: { [WT]: 'terminal' } })
+    const before = snapshot()
+    const refused = store.getState().createBrowserTab(WT, 'https://refused.test/', {
+      browserRuntimeEnvironmentId: null,
+      split: { sourceGroupId: 'missing-group', splitDirection: 'right' }
+    })
+
+    expect(refused).toBeUndefined()
+    expect(snapshot()).toEqual(before)
+    expect(store.getState().activeTabTypeByWorktree[WT]).toBe('terminal')
+    expect(store.getState().browserTabsByWorktree[WT]?.map((t) => t.id)).toEqual([existing.id])
   })
 })

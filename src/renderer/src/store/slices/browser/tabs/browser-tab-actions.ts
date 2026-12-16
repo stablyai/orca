@@ -100,7 +100,8 @@ export function createBrowserTabActions(
       sessionPartition
     )
 
-    const admitLinkPageMount = (): void => {
+    const showView = (): void => {
+      set((s) => browserTabOpenView(s, worktreeId, browserTab, page, options))
       if (
         options?.validateLinkPlacement &&
         !options.browserRuntimeEnvironmentId &&
@@ -111,8 +112,11 @@ export function createBrowserTabActions(
     }
 
     const cleanupFailedCreate = (): void => {
+      const { activeTabTypeByWorktree } = get()
       releaseBrowserPageMount(page.id)
       get().closeBrowserTab(workspaceId, { reason: 'cleanup' })
+      // Why: closing the last browser tab writes a fallback surface type; the refused tab was never shown.
+      set({ activeTabTypeByWorktree })
     }
 
     const drawHere = (): boolean => {
@@ -126,8 +130,7 @@ export function createBrowserTabActions(
           browserPagesByWorkspace: {
             ...s.browserPagesByWorkspace,
             [workspaceId]: [page]
-          },
-          ...browserTabOpenView(s, worktreeId, browserTab, page, options)
+          }
         }
       })
 
@@ -135,6 +138,7 @@ export function createBrowserTabActions(
       const alreadyHasUnifiedTab = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
         (t) => t.contentType === 'browser' && t.entityId === workspaceId
       )
+      let createdGroupId: string | undefined
       if (!alreadyHasUnifiedTab) {
         const shouldActivate = options?.activate ?? true
         let created
@@ -164,12 +168,14 @@ export function createBrowserTabActions(
           cleanupFailedCreate()
           return false
         }
-        // Why: unified creation already selected the tab and recorded the visit; only the group moves.
-        if (shouldActivate) {
-          get().focusGroup(worktreeId, created.groupId)
-        }
+        createdGroupId = created.groupId
       }
-      admitLinkPageMount()
+      // Why: show only after placement succeeds so a refused split never moves the selection.
+      showView()
+      // Why: unified creation already selected the tab and recorded the visit; only the group moves.
+      if (createdGroupId && (options?.activate ?? true)) {
+        get().focusGroup(worktreeId, createdGroupId)
+      }
       return true
     }
     // Main opens the tab under these ids and its frame draws it.
@@ -179,10 +185,7 @@ export function createBrowserTabActions(
         browserTab,
         page,
         options,
-        showView: () => {
-          set((s) => browserTabOpenView(s, worktreeId, browserTab, page, options))
-          admitLinkPageMount()
-        },
+        showView,
         drawHere
       })
     ) {
