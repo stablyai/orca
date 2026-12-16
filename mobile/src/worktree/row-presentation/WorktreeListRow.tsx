@@ -1,14 +1,5 @@
 import { memo } from 'react'
-import {
-  Bell,
-  ChevronDown,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  GitBranch,
-  Pin,
-  PinOff
-} from 'lucide-react-native'
+import { Bell, ChevronDown, ChevronRight, GitBranch } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-reply-schema'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -47,6 +38,7 @@ import { worktreeListRowStylesSheet } from './worktree-list-row-styles'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { WorktreeUnsavedName } from './WorktreeUnsavedName'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
+import { worktreeListRowSwipe } from './worktree-list-row-swipe'
 import {
   useWorktreeRowSession,
   workspaceCardActivation
@@ -210,38 +202,7 @@ function WorktreeListRowComponent({
   return (
     <SwipeRowActions
       enabled={!isReadOnly}
-      leading={
-        onToggleRead
-          ? {
-              label: item.unread
-                ? t('agents.swipe.read', 'Read')
-                : t('agents.swipe.unread', 'Unread'),
-              accessibilityLabel: item.unread
-                ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
-                : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
-              icon: item.unread ? Eye : EyeOff,
-              background: colors.accentBlue,
-              foreground: colors.onAccent,
-              onPress: () => onToggleRead(item)
-            }
-          : undefined
-      }
-      trailing={
-        onTogglePin
-          ? {
-              label: pinned
-                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
-              accessibilityLabel: pinned
-                ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-                : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
-              icon: pinned ? PinOff : Pin,
-              background: colors.textMuted,
-              foreground: colors.onAccent,
-              onPress: () => onTogglePin(item)
-            }
-          : undefined
-      }
+      {...worktreeListRowSwipe({ item, pinned, onToggleRead, onTogglePin, t, colors })}
     >
       {(guardPress, guardDragRelease) => (
         <Pressable

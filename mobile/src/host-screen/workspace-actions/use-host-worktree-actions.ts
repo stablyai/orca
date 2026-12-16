@@ -223,10 +223,9 @@ export function useHostWorktreeActions(args: {
       await removeHostAndCloseClient(hostId, forgetHostClient, queryClient)
       leaveHostRoute(router)
     } catch (error) {
+      // Page removal is unsupported; do not offer a confirm or retry that cannot work.
       if (isPageHostRemovalUnavailable(error)) {
-        // Page removal is unsupported; do not offer a confirm or retry that cannot work.
-        setActionError(removeHostErrorMessage(true))
-        return
+        return setActionError(removeHostErrorMessage(true))
       }
       // Reopen the confirm after removal failure; ConfirmModal closes on confirm.
       setConfirmRemoveHost(true)
