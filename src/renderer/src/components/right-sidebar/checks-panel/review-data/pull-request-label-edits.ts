@@ -21,6 +21,8 @@ export class PullRequestLabelEdits {
   private cancelIdle: (() => void) | null = null
   private flushWhenSettled = false
   private disposed = false
+  // Bumped per name on every user change, so a Retry never overrides a newer choice.
+  private generations = new Map<string, number>()
 
   constructor(
     confirmed: readonly string[],
@@ -31,13 +33,15 @@ export class PullRequestLabelEdits {
       onChange: () => void
       onSaved: (confirmed: string[]) => void
       onFailed: (retry: () => void) => void
+      /** Current access; a Retry offered earlier does nothing once editing is no longer allowed. */
+      canRetry?: () => boolean
     }
   ) {
     this.confirmed = [...confirmed]
   }
 
   /** The owner's latest reply handlers; writes in flight report to whichever is current. */
-  setHandlers(handlers: Pick<typeof this.deps, 'onSaved' | 'onFailed'>): void {
+  setHandlers(handlers: Pick<typeof this.deps, 'onSaved' | 'onFailed' | 'canRetry'>): void {
     this.deps = { ...this.deps, ...handlers }
   }
 
@@ -57,20 +61,35 @@ export class PullRequestLabelEdits {
   }
 
   toggle(name: string): void {
-    const on = !this.view().includes(name)
+    if (this.disposed) {
+      return
+    }
+    this.setIntent(name, !this.view().includes(name))
+    // A new change restarts the pause; an earlier deferred flush must not send it early.
+    this.flushWhenSettled = false
+    this.cancelIdle?.()
+    this.cancelIdle = this.deps.schedule(() => this.flush(), LABEL_SAVE_IDLE_MS)
+    this.deps.onChange()
+  }
+
+  private setIntent(name: string, on: boolean): void {
     this.draft.set(name, on)
+    this.generations.set(name, (this.generations.get(name) ?? 0) + 1)
     const scope = on && this.deps.scoped ? gitLabLabelScope(name) : null
     if (scope) {
       // Picking a different value of a scope replaces the old one in the same save.
       for (const other of this.view()) {
         if (other !== name && gitLabLabelScope(other) === scope) {
           this.draft.set(other, false)
+          this.generations.set(other, (this.generations.get(other) ?? 0) + 1)
         }
       }
     }
-    this.cancelIdle?.()
-    this.cancelIdle = this.deps.schedule(() => this.flush(), LABEL_SAVE_IDLE_MS)
-    this.deps.onChange()
+  }
+
+  /** StrictMode and remounts reuse the instance; mounting again makes it live. */
+  mount(): void {
+    this.disposed = false
   }
 
   /** Closing the picker (or leaving the page) saves at once. */
@@ -79,6 +98,9 @@ export class PullRequestLabelEdits {
   }
 
   flush(): void {
+    if (this.disposed) {
+      return
+    }
     this.cancelIdle?.()
     this.cancelIdle = null
     if (this.sending) {
@@ -96,6 +118,7 @@ export class PullRequestLabelEdits {
       ...delta.remove.map((n) => [n, false] as const)
     ])
     this.sending = sending
+    const sentGenerations = new Map([...sending.keys()].map((n) => [n, this.generations.get(n)]))
     this.deps.onChange()
     void this.deps.write(delta).then(
       () => {
@@ -112,21 +135,21 @@ export class PullRequestLabelEdits {
           return this.sendLeftover(this.confirmed)
         }
         this.sending = null
-        this.deps.onFailed(() => this.retry(sending))
+        this.deps.onFailed(() => this.retry(sending, sentGenerations))
         this.settle()
       }
     )
   }
 
   /** Re-applies only the failed changes that still differ from what is shown, then saves once. */
-  private retry(failed: Intent): void {
-    if (this.disposed) {
+  private retry(failed: Intent, sent: Map<string, number | undefined>): void {
+    if (this.disposed || this.deps.canRetry?.() === false) {
       return
     }
     const shown = new Set(this.view())
     for (const [name, on] of failed) {
-      if (shown.has(name) !== on && !this.draft.has(name)) {
-        this.draft.set(name, on)
+      if (shown.has(name) !== on && this.generations.get(name) === sent.get(name)) {
+        this.setIntent(name, on)
       }
     }
     this.flush()

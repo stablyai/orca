@@ -215,6 +215,7 @@ export function ChecksPanelActiveContent({
         fixChecksAction={secondaryFix}
         access={access.access}
         accessError={access.error}
+        accessLoading={access.loading}
         onReloadAccess={() => {
           access.reload()
           reloadDetails()

@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useState } from 'react'
+import React, { useEffect, useReducer, useRef, useState } from 'react'
 import { Plus, RotateCw, Tag } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -84,6 +84,7 @@ function useLabelChoices(
     loading: boolean
     error: string | null
   }>({ labels: [], loading: false, error: null })
+  const seq = useRef(0)
   const load = () => {
     const target =
       review.provider === 'gitlab' && review.gitlabProject
@@ -99,9 +100,12 @@ function useLabelChoices(
       return
     }
     setSt((x) => ({ ...x, loading: true, error: null }))
+    // A slower earlier open must not overwrite the answer to the latest one.
+    const mine = ++seq.current
     readHostedReviewLabelCandidates(repo, target).then(
-      (labels) => setSt({ labels, loading: false, error: null }),
+      (labels) => mine === seq.current && setSt({ labels, loading: false, error: null }),
       (error: unknown) =>
+        mine === seq.current &&
         setSt({
           labels: [],
           loading: false,
@@ -123,6 +127,8 @@ export function LabelsPropertyRow(props: {
   error: boolean
   onRetry: () => void
   onSaved: (labels: HostedReviewLabel[]) => void
+  /** A failed save may still have landed, so the owner re-reads. */
+  onSaveFailed: () => void
 }): React.JSX.Element | null {
   const { repo, review, prRepo, access } = props
   const t = useTranslate()
@@ -140,7 +146,12 @@ export function LabelsPropertyRow(props: {
     prRepo,
     t('pullRequestSidebar.labelsLoadFailed', "Couldn't load labels")
   )
-  const colors = new Map([...choices.labels, ...(applied ?? [])].map((l) => [l.name, l.color]))
+  const colors = new Map<string, string>()
+  for (const l of [...(applied ?? []), ...choices.labels]) {
+    if (l.color || !colors.has(l.name)) {
+      colors.set(l.name, l.color)
+    }
+  }
   const [edits] = useState(() =>
     repo
       ? new PullRequestLabelEdits(applied?.map((l) => l.name) ?? [], {
@@ -163,14 +174,21 @@ export function LabelsPropertyRow(props: {
     edits?.setHandlers({
       onSaved: (names) =>
         props.onSaved(names.map((name) => ({ name, color: colors.get(name) ?? '' }))),
-      onFailed: (retry) => toast.error(failedCopy, { action: { label: retryCopy, onClick: retry } })
+      onFailed: (retry) => {
+        props.onSaveFailed()
+        toast.error(failedCopy, { action: { label: retryCopy, onClick: retry } })
+      },
+      canRetry: () => canEdit
     })
   })
   const appliedKey = applied?.map((l) => l.name).join('\n') ?? ''
   useEffect(() => {
     edits?.rebase(appliedKey ? appliedKey.split('\n') : [])
   }, [edits, appliedKey])
-  useEffect(() => () => edits?.dispose(), [edits])
+  useEffect(() => {
+    edits?.mount()
+    return () => edits?.dispose()
+  }, [edits])
   const { open, setOpen, setTrigger, contentProps } = useGridAnchoredSurface()
   const names = edits ? edits.view() : (applied?.map((l) => l.name) ?? [])
   const { measureRef, fit } = useWrapFit(2, `${canEdit ? 1 : 0}:${names.join('\n')}`)
@@ -205,7 +223,8 @@ export function LabelsPropertyRow(props: {
     ) : null
   }
   // Two lines at most; the last slot left on line two holds the +N pill and the add button.
-  const keep = fit === null || fit >= names.length + (canEdit ? 1 : 0) ? names.length : fit - 1
+  const keep =
+    fit === null || fit >= names.length + (canEdit ? 1 : 0) ? names.length : fit - (canEdit ? 2 : 1)
   const visible = names.slice(0, Math.max(1, keep))
   const hidden = names.slice(visible.length)
   const chip = (name: string, measure = false) => (
@@ -221,29 +240,36 @@ export function LabelsPropertyRow(props: {
     'pullRequestSidebar.labelsReadOnly',
     "You can't edit labels on this repository"
   )
-  const chips = canEdit ? (
-    visible.map((name) => (
-      <button
-        key={name}
-        type="button"
-        className={`max-w-full rounded-full ${FOCUS_RING}`}
-        onClick={toggleOpen}
-      >
-        {chip(name)}
-      </button>
-    ))
-  ) : (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1">
-          {visible.map((name) => chip(name))}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
-        {readOnlyTip}
-      </TooltipContent>
-    </Tooltip>
-  )
+  const chips = canEdit
+    ? visible.map((name) => (
+        <button
+          key={name}
+          type="button"
+          className={`max-w-full rounded-full ${FOCUS_RING}`}
+          onClick={toggleOpen}
+        >
+          {chip(name)}
+        </button>
+      ))
+    : // Each chip carries the tooltip so the chips and +N stay in one wrapping line box.
+      (names.length ? visible : [null]).map((name) => (
+        <Tooltip key={name ?? ''}>
+          <TooltipTrigger asChild>
+            <span className="inline-flex min-w-0 max-w-full">
+              {name ? (
+                chip(name)
+              ) : (
+                <span className="text-muted-foreground">
+                  {t('auto.components.github.PRFilterSections.de26e2eb06', 'No labels')}
+                </span>
+              )}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>
+            {readOnlyTip}
+          </TooltipContent>
+        </Tooltip>
+      ))
   return (
     <PropertyRow icon={<Tag />} label={label}>
       <Popover open={open} onOpenChange={onOpenChange}>
@@ -303,10 +329,14 @@ export function LabelsPropertyRow(props: {
         </PopoverAnchor>
         {canEdit && (
           <PopoverContent {...contentProps}>
+            {/* With applied labels the list is never empty, so a failed load needs its own line. */}
+            {choices.error && names.length > 0 && (
+              <div className="px-3 pt-2 text-xs text-destructive">{choices.error}</div>
+            )}
             <MultiSelectList
-              options={[
-                ...new Map([...choices.labels, ...(applied ?? [])].map((l) => [l.name, l])).values()
-              ].map((l) => ({ key: l.name, primary: l.name }))}
+              options={[...new Set([...names, ...choices.labels.map((l) => l.name)])].map(
+                (name) => ({ key: name, primary: name })
+              )}
               selected={names}
               loading={choices.loading}
               error={choices.error}

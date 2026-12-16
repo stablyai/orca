@@ -31,6 +31,7 @@ type Props = {
   statusRow?: React.ReactNode
   access: HostedReviewAccess | null
   accessError: boolean
+  accessLoading: boolean
   onReloadAccess: () => void
   onLabelsSaved: (labels: HostedReviewLabel[]) => void
 }
@@ -144,6 +145,20 @@ function IssueRow({ model }: { model: Model }) {
   )
 }
 
+/** One label edit owner per exact review: the same number in another repository is another owner. */
+function labelsOwnerKey(model: Model, p: Props): string {
+  const review = model.activeReview
+  const prRepo = review?.githubRepository ?? model.pr?.prRepo
+  const where = review?.gitlabProject
+    ? `${review.gitlabProject.host}/${review.gitlabProject.path}`
+    : prRepo
+      ? `${prRepo.host ?? ''}/${prRepo.owner}/${prRepo.repo}`
+      : ''
+  // Writes bind to the repo and target known at mount, so editing waits for them.
+  const editable = Boolean(model.repo && where && p.access && p.access !== 'legacy')
+  return `labels:${model.repo?.id}:${review?.provider}:${where}:${review?.number}:${editable}`
+}
+
 export function PullRequestProperties(p: Props): React.JSX.Element {
   const { model, coldChecks, fixChecksAction } = p
   const showChecks =
@@ -171,16 +186,17 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
       )}
       {model.activeReview && (
         <LabelsPropertyRow
-          key={`labels:${model.activeReview.provider}:${model.activeReview.number}`}
+          key={labelsOwnerKey(model, p)}
           repo={model.repo}
           review={model.activeReview}
           prRepo={model.activeReview.githubRepository ?? model.pr?.prRepo ?? null}
           access={p.access}
           fallbackNames={p.details?.item.labels ?? null}
-          loading={p.detailsLoading || (!p.access && !p.accessError && !p.details)}
+          loading={p.detailsLoading || p.accessLoading}
           error={Boolean(p.detailsError) || p.accessError}
           onRetry={p.onReloadAccess}
           onSaved={p.onLabelsSaved}
+          onSaveFailed={p.onReloadAccess}
         />
       )}
       <IssueRow model={model} />

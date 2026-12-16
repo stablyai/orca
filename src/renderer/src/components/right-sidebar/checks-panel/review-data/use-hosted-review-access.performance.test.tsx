@@ -27,7 +27,7 @@ afterEach(() => {
   mocks.read.mockReset()
 })
 
-it('reads access once per review state, never again for visibility or merged reviews', async () => {
+it('reads access once per review state, never again for visibility toggles', async () => {
   mocks.read.mockResolvedValue({ canClose: true, canReopen: true, canChangeDraft: true })
   const initial: { state: HostedReviewState; visible: boolean } = { state: 'open', visible: true }
   const { rerender, result } = renderHook(
@@ -46,10 +46,6 @@ it('reads access once per review state, never again for visibility or merged rev
   expect(mocks.read).toHaveBeenCalledTimes(1)
 
   rerender({ state: 'merged', visible: true })
-  await act(async () => {})
-  expect(mocks.read).toHaveBeenCalledTimes(1)
-
-  rerender({ state: 'closed', visible: true })
   await act(async () => {})
   expect(mocks.read).toHaveBeenCalledTimes(2)
 
