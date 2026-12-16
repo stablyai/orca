@@ -18,6 +18,7 @@ import {
 import {
   activeSshConfigProxy,
   applySshConfigValue,
+  createLiteralSshAuth,
   SSH_CONFIG_HOST_KEYS,
   type SshConfigHost
 } from './ssh-config-host-values'
@@ -101,6 +102,7 @@ function parseSshConfigLines(
   current = initial
   // A literal key wins. Null reserves a tokenized fallback that only ssh -G can expand.
   const wildcardIdentityFiles = new Map<SshConfigHost, string | null>()
+  const literalAuth = createLiteralSshAuth()
   const wildcardNoKey = new Set<SshConfigHost>()
   // An earlier Match or skipped block may have claimed a key. Keep literal imports and omit guesses.
   const keysUnknownOnEveryHost = new Set<string>()
@@ -158,6 +160,7 @@ function parseSshConfigLines(
     }
     keysSetInBlock.add(filledKey)
 
+    literalAuth.record(key, value, rawValue, current.named)
     applySshConfigValue(key, value, rawValue, current.named)
     // Saved targets have no FD-passing flag. Only ssh -G knows the effective proxy transport.
     if (key === 'proxyusefdpass') {
@@ -215,6 +218,7 @@ function parseSshConfigLines(
     } else if (wildcardNoKey.has(host) && !unknownFor(host, 'identityfile')) {
       host.identityFileNone = true
     }
+    literalAuth.preserve(host)
   }
   const skippedGlobBlocks = matcher.skippedGlobBlocks()
   if (skippedGlobBlocks > 0) {
@@ -317,12 +321,14 @@ export function sshConfigHostsToTargets(
       username: entry.user ?? '',
       inheritedIdentityFile: entry.inheritedIdentityFile,
       inheritedIdentityAgent: entry.inheritedIdentityAgent,
+      fallbackIdentityAgent: entry.fallbackIdentityAgent,
       inheritedProxy: entry.inheritedProxy,
       identityFile: entry.identityFile,
-      identityFileNone: entry.identityFileNone,
+      identityFileNone: entry.fallbackRestrictions?.identityFileNone ?? entry.identityFileNone,
       identityAgent: entry.identityAgent,
-      identitiesOnly: entry.identitiesOnly,
-      gssapiAuthentication: entry.gssapiAuthentication,
+      identitiesOnly: entry.fallbackRestrictions?.identitiesOnly ?? entry.identitiesOnly,
+      gssapiAuthentication:
+        entry.fallbackRestrictions?.gssapiAuthentication ?? entry.gssapiAuthentication,
       proxyCommand: activeSshConfigProxy(entry.proxyCommand),
       jumpHost: activeSshConfigProxy(entry.proxyJump)
     })

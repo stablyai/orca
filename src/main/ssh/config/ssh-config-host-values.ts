@@ -14,20 +14,29 @@ export type SshConfigHost = InheritedSshConfigFields & {
   proxyCommand?: string
   proxyUseFdpass?: boolean
   proxyJump?: string
+  fallbackRestrictions?: {
+    identityFileNone?: true
+    identitiesOnly?: true
+    gssapiAuthentication?: false
+  }
 }
+
+const AUTH_KEYS = new Set([
+  'identityfile',
+  'identityagent',
+  'identitiesonly',
+  'gssapiauthentication',
+  'proxycommand',
+  'proxyjump'
+])
 
 /** The keys an imported target stores; other lines are skipped. */
 export const SSH_CONFIG_HOST_KEYS: ReadonlySet<string> = new Set([
   'hostname',
   'port',
   'user',
-  'identityfile',
-  'identityagent',
-  'identitiesonly',
-  'gssapiauthentication',
-  'proxycommand',
   'proxyusefdpass',
-  'proxyjump'
+  ...AUTH_KEYS
 ])
 
 export function applySshConfigValue(
@@ -139,4 +148,54 @@ function isSshConfigFlagOn(value: string): boolean {
 // blocks later values (first value wins).
 export function activeSshConfigProxy(value: string | undefined): string | undefined {
   return value && /^none$/i.test(value) ? undefined : value
+}
+
+/** Keep literal restrictions for unresolved connections without changing the live config projection. */
+export function createLiteralSshAuth() {
+  const named = new Map<SshConfigHost, SshConfigHost>()
+  function forHost(host: SshConfigHost): SshConfigHost {
+    const previous = named.get(host)
+    if (previous) {
+      return previous
+    }
+    const current = { host: host.host }
+    named.set(host, current)
+    return current
+  }
+  return {
+    record(key: string, value: string, rawValue: string, targets: SshConfigHost[]) {
+      if (targets.length > 0 && AUTH_KEYS.has(key)) {
+        applySshConfigValue(key, value, rawValue, targets.map(forHost))
+      }
+    },
+    preserve(host: SshConfigHost) {
+      const literal = named.get(host)
+      if (!literal) {
+        return
+      }
+      if (host.inheritedIdentityAgent && literal.identityAgent !== undefined) {
+        host.fallbackIdentityAgent = literal.identityAgent
+      }
+      const restrictions: NonNullable<SshConfigHost['fallbackRestrictions']> = {}
+      if (literal.identityFileNone && !literal.identityFile && !host.identityFileNone) {
+        restrictions.identityFileNone = true
+      }
+      if (literal.identitiesOnly && !host.identitiesOnly) {
+        restrictions.identitiesOnly = true
+      }
+      if (literal.gssapiAuthentication === false && host.gssapiAuthentication) {
+        restrictions.gssapiAuthentication = false
+      }
+      if (Object.keys(restrictions).length > 0) {
+        host.fallbackRestrictions = restrictions
+      }
+      if (
+        (activeSshConfigProxy(literal.proxyCommand) || activeSshConfigProxy(literal.proxyJump)) &&
+        !activeSshConfigProxy(host.proxyCommand) &&
+        !activeSshConfigProxy(host.proxyJump)
+      ) {
+        host.inheritedProxy = true
+      }
+    }
+  }
 }

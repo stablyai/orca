@@ -35,25 +35,23 @@ export function planSshConfigImport(
       syncableByAlias.set(alias, existing)
     }
   }
-  const reserved = (alias: string) => manualAliases.has(alias) || deletedAliases.has(alias)
-  const unresolvedAliases = configHosts
-    .filter(
-      (host) => typeof host.port === 'string' && !reserved(normalizeSshConfigAlias(host.host))
-    )
-    .map((host) => host.host)
-  const candidates: { alias: string; candidate: SshTarget }[] = []
-  // Guard duplicates independently of parser deduplication.
-  const processedAliases = new Set<string>()
-  // Let parsing deduplicate config internally; reconcile all candidates against existing targets here.
-  for (const candidate of sshConfigHostsToTargets(configHosts, new Set())) {
-    const alias = normalizeSshConfigAlias(candidate.configHost ?? candidate.label)
-    // A manual target owns its alias, and a deleted config host stays deleted until re-added or re-adopted.
-    if (reserved(alias) || processedAliases.has(alias)) {
-      continue
+  // The picker and importer must agree on the first alias, even if its port cannot resolve.
+  const claimed = new Set([...manualAliases, ...deletedAliases])
+  const importable = configHosts.filter((host) => {
+    const alias = normalizeSshConfigAlias(host.host)
+    if (claimed.has(alias)) {
+      return false
     }
-    processedAliases.add(alias)
-    candidates.push({ alias, candidate })
-  }
+    claimed.add(alias)
+    return true
+  })
+  const unresolvedAliases = importable
+    .filter((host) => typeof host.port === 'string')
+    .map((host) => host.host)
+  const candidates = sshConfigHostsToTargets(importable, new Set()).map((candidate) => ({
+    alias: normalizeSshConfigAlias(candidate.configHost ?? candidate.label),
+    candidate
+  }))
   return { candidates, syncableByAlias, unresolvedAliases }
 }
 

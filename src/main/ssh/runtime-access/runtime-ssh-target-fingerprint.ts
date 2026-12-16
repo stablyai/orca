@@ -11,6 +11,7 @@ export function fingerprintRuntimeSshTarget(target: SshTarget): string {
         configHost: target.configHost,
         inheritedIdentityFile: target.inheritedIdentityFile,
         inheritedIdentityAgent: target.inheritedIdentityAgent,
+        fallbackIdentityAgent: target.fallbackIdentityAgent,
         inheritedProxy: target.inheritedProxy,
         identityFile: target.identityFile,
         identityFileNone: target.identityFileNone,

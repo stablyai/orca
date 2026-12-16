@@ -4,6 +4,8 @@ import type { SshTarget } from './ssh-types'
 export type InheritedSshConfigFields = {
   inheritedIdentityFile?: true
   inheritedIdentityAgent?: true
+  /** A literal IdentityAgent shadowed by a shared setting still applies if ssh -G fails. */
+  fallbackIdentityAgent?: string
   inheritedProxy?: true
 }
 

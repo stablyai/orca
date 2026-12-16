@@ -138,6 +138,7 @@ export class SshConnectionStore {
     }
     if (changed('identityAgent')) {
       nextUpdates.inheritedIdentityAgent = undefined
+      nextUpdates.fallbackIdentityAgent = undefined
     }
     if (changed('proxyCommand') || changed('jumpHost')) {
       nextUpdates.inheritedProxy = undefined
@@ -202,7 +203,14 @@ export class SshConnectionStore {
   private async importSshConfigAliases(
     restored: ReadonlySet<string>
   ): Promise<SshConfigImportResult> {
-    const snapshot = await this.buildSshRouteSnapshot(true)
+    let snapshot = await this.buildSshRouteSnapshot(true)
+    // Config or target ownership can change while resolving ports and routes.
+    if (this.currentSshRouteSnapshot() !== snapshot) {
+      snapshot = await this.buildSshRouteSnapshot(true)
+      if (this.currentSshRouteSnapshot() !== snapshot) {
+        throw new Error('SSH config changed during import. Try again.')
+      }
+    }
     const routeDuplicates = new Set(snapshot.duplicateOf.keys())
     // A restored alias keeps its entitlement to bypass duplicate checks even on retry.
     for (const alias of restored) {
@@ -298,6 +306,7 @@ export class SshConnectionStore {
           username: candidate.username,
           inheritedIdentityFile: candidate.inheritedIdentityFile,
           inheritedIdentityAgent: candidate.inheritedIdentityAgent,
+          fallbackIdentityAgent: candidate.fallbackIdentityAgent,
           inheritedProxy: candidate.inheritedProxy,
           identityFile: candidate.identityFile,
           identityFileNone: candidate.identityFileNone,

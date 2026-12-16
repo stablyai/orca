@@ -33,16 +33,17 @@ export function shouldUseSystemSshTransport(
   target: SshTarget,
   resolved: TransportResolvedConfig | null
 ): boolean {
-  if (isOpenSshConfigBackedTarget(target) && (resolved || target.inheritedProxy)) {
+  if (isOpenSshConfigBackedTarget(target) && resolved) {
     return (
       process.env.ORCA_SSH_FORCE_SYSTEM_TRANSPORT === '1' ||
-      resolved?.proxyUseFdpass === true ||
-      resolved?.proxyCommand != null ||
-      resolved?.proxyJump != null
+      resolved.proxyUseFdpass === true ||
+      resolved.proxyCommand != null ||
+      resolved.proxyJump != null
     )
   }
   return (
     process.env.ORCA_SSH_FORCE_SYSTEM_TRANSPORT === '1' ||
+    target.inheritedProxy === true ||
     target.proxyCommand != null ||
     target.jumpHost != null ||
     resolved?.proxyUseFdpass === true ||

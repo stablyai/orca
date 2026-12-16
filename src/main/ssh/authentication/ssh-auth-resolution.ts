@@ -71,13 +71,20 @@ function resolveDefaultAgentSocket(): string | undefined {
 export function resolveAgentSocket(
   target: Pick<
     SshTarget,
-    'identityAgent' | 'inheritedIdentityAgent' | 'configHost' | 'source' | 'host'
+    | 'identityAgent'
+    | 'inheritedIdentityAgent'
+    | 'fallbackIdentityAgent'
+    | 'configHost'
+    | 'source'
+    | 'host'
   >,
   resolved: Pick<SshResolvedConfig, 'identityAgent'> | null
 ): string | undefined {
   // ssh -G resolves raw OpenSSH tokens such as %d in imported targets; prefer that result.
-  const disabled = !resolved && target.identityAgent?.toLowerCase() === 'none'
-  const fallback = target.inheritedIdentityAgent && !disabled ? undefined : target.identityAgent
+  let fallback = target.identityAgent
+  if (target.inheritedIdentityAgent && (resolved || fallback?.toLowerCase() !== 'none')) {
+    fallback = resolved ? undefined : target.fallbackIdentityAgent
+  }
   const configuredIdentityAgent = isOpenSshConfigBackedTarget(target)
     ? (resolved?.identityAgent ?? fallback)
     : (target.identityAgent ?? resolved?.identityAgent)
