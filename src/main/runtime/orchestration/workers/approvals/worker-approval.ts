@@ -180,7 +180,9 @@ export function workerApprovalPayload(input: {
       : null
   const wrapped = detailMask?.wrapped === true || titleMask.wrapped || reasonMask?.wrapped === true
   const actions = workerApprovalActions(item.options)
-  const allowForSession = !wrapped && workerApprovalAllowsForSession(item.options)
+  // Emit allowForSession only alongside at least one v1 action so older clients never see an empty card.
+  const allowForSession =
+    !wrapped && actions.length > 0 && workerApprovalAllowsForSession(item.options)
   const open: WorkerApprovalPayload = {
     v: 1,
     approvalId: input.approvalId,

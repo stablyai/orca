@@ -46,10 +46,8 @@ export function ownApprovalRecord(
   }
   const option = body.options.find((entry) => entry.id === resolution.selectedOptionId)
   const resolvedBy = resolution.resolvedBy ?? ''
-  // Orca answers a worker's prompt by allowing (once or for the session) or refusing this call.
-  const allows =
-    option?.intent === 'allow_once' ||
-    (option?.intent === 'allow_always' && option.sessionOnly === true)
+  // Orca answers a worker's prompt only by allowing or refusing this one call.
+  const allows = option?.intent === 'allow_once'
   const tone = allows ? 'allowed' : 'denied'
   if (allows || option?.intent === 'reject_once') {
     if (resolvedBy.startsWith(ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX)) {

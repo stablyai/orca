@@ -175,30 +175,14 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     return this.claude.hasOpenApproval(paneKey) || this.antigravity.hasOpenApproval(paneKey)
   }
 
-  async answer(input: {
+  answer(input: {
     dispatchId: string
     approvalId: string
     decision: WorkerApprovalAnswerDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
-    const decision = input.decision
-    if (decision !== 'allow' && decision !== 'deny') {
-      if (!this.isHeld(input.approvalId)) {
-        return {
-          ok: false,
-          code: 'approval_not_open',
-          message: `Approval ${input.approvalId} is no longer open; nothing was answered.`
-        }
-      }
-      return {
-        ok: false,
-        code: 'approval_option_missing',
-        message: `Approval ${input.approvalId} offers no way to allow it for this session. A person must answer it in the worker's terminal.`
-      }
-    }
-    const resolved = { ...input, decision }
     return this.antigravity.isHeld(input.approvalId)
-      ? this.antigravity.answer(resolved)
-      : this.claude.answer(resolved)
+      ? this.antigravity.answer(input)
+      : this.claude.answer(input)
   }
 }

@@ -28,8 +28,7 @@ export function workerApprovalCard(approval: WorkerApprovalPayload, t: Translate
           : decision === 'allowForSession'
             ? t('components.native-chat.approval.allowForSession', 'Allow for this session')
             : t('components.native-chat.approval.deny', 'Deny'),
-      send: decision,
-      ...(decision === 'deny' ? { declines: true as const } : {})
+      send: decision
     }))
   }
 }

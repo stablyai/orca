@@ -135,7 +135,7 @@ describe('worker approval session relay', () => {
     expect(workerApprovalOption(item.options, 'allowForSession')).toBeNull()
   })
 
-  it('gates Claude allowForSession on non-empty suggestions', () => {
+  it('gates Claude allowForSession on non-empty suggestions and suppressAlwaysAllowRule', () => {
     const basePrompt = {
       requestId: 'req-1',
       promptKey: 'bash-1',
@@ -159,6 +159,35 @@ describe('worker approval session relay', () => {
     expect(workerApprovalOption(withSuggestions.options, 'allowForSession')?.id).toBe(
       'allowForSession'
     )
+
+    const suppressed = claudeApprovalItem({
+      ...basePrompt,
+      suppressAlwaysAllowRule: true,
+      suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'localSettings' }]
+    })
+    expect(openPayload(suppressed).allowForSession).toBeUndefined()
+    expect(workerApprovalOption(suppressed.options, 'allowForSession')).toBeNull()
+  })
+
+  it('omits allowForSession when no v1 allow/deny action exists', () => {
+    const sessionOnlyItem: AgentJournalApprovalItem = {
+      kind: 'approval',
+      title: 'Run a command?',
+      detail: null,
+      options: [
+        {
+          id: 'acceptForSession',
+          label: 'Allow for this session',
+          intent: 'allow_always',
+          sessionOnly: true
+        },
+        { id: 'cancel', label: 'Stop' }
+      ],
+      resolution: { ...PENDING }
+    }
+    const payload = openPayload(sessionOnlyItem)
+    expect(payload.allowedActions).toEqual([])
+    expect(payload.allowForSession).toBeUndefined()
   })
 
   it('enforces cross-line redaction and person-only boundaries on allowForSession', async () => {
@@ -172,17 +201,15 @@ describe('worker approval session relay', () => {
     expect(payload.personOnly).toBe(true)
     expect(workerApprovalOfferedDecisions(payload)).toEqual(['deny'])
 
-    const personOnly: AgentJournalApprovalItem = {
-      ...codexApprovalItemWithPersist(['session']),
-      personOnly: true
-    }
+    // Even when a prompt is not personOnly, an agent cannot grant session-wide approval.
+    const ordinary = codexApprovalItemWithPersist(['session'])
     const result = await answerChatWorkerApproval({
       sessionId: 'session_1',
       approvalId: 'item_1',
       dispatchId: 'ctx_1',
       decision: 'allowForSession',
       byAgent: true,
-      readPrompt: async () => ({ revision: 1, body: personOnly })
+      readPrompt: async () => ({ revision: 1, body: ordinary })
     })
     expect(result).toMatchObject({ ok: false, code: 'approval_requires_person' })
   })

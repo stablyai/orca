@@ -29,20 +29,19 @@ export function describeCoordinatorAnswer(
   approval: WorkerApprovalPayload,
   { dispatchId, chatCoordinator }: { dispatchId: string; chatCoordinator?: boolean }
 ): string[] {
-  const { approvalId, personOnly, worker, fromHelper } = approval
-  const offered = workerApprovalOfferedDecisions(approval)
+  const { approvalId, allowedActions, personOnly, worker, fromHelper } = approval
   const shown = describeOfferedActions(approval)
   const where = worker.handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
     ? ` in the worker's chat`
     : ` in the worker's terminal`
-  const approveOnce = offered.includes('allow') && !personOnly
-  const approveForSession = offered.includes('allowForSession') && !personOnly
-  const approve = approveOnce || approveForSession
-  const deny = offered.includes('deny')
-  const approveBase = `orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'`
+  const approve = allowedActions.includes('allow') && !personOnly
+  const deny = allowedActions.includes('deny')
   const commands = [
-    ...(approveOnce ? [`\`${approveBase}\``] : []),
-    ...(approveForSession ? [`\`${approveBase} --for-session\` (allow for this session)`] : []),
+    ...(approve
+      ? [
+          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'\``
+        ]
+      : []),
     ...(deny
       ? [
           `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\``
@@ -72,6 +71,44 @@ const CLOSED_BY: Record<NonNullable<WorkerApprovalPayload['outcome']>['by'], str
   'terminal-only': "for Orca; a person must answer it in the worker's terminal",
   'worker-ended': 'because its worker ended',
   unknown: 'without an answer Orca can name'
+}
+
+export function describeApprovalNextStep(
+  approval: WorkerApprovalPayload,
+  {
+    dispatchId,
+    from,
+    coordinatorApprovals,
+    chatCoordinator
+  }: { dispatchId: string; from: string; coordinatorApprovals?: boolean; chatCoordinator?: boolean }
+): string[] {
+  const { summary, approvalId, allowedActions } = approval
+  const where = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ? 'chat' : 'terminal'
+  const shown = describeOfferedActions(approval)
+  const given = [
+    ...(summary.detail ? [replaceWrappedDispatchCapabilities(summary.detail).value] : []),
+    ...(summary.reason
+      ? [`Reason given: ${replaceWrappedDispatchCapabilities(summary.reason).value}`]
+      : [])
+  ]
+  if (coordinatorApprovals) {
+    return [...given, ...describeCoordinatorAnswer(approval, { dispatchId, chatCoordinator })]
+  }
+  return [
+    ...given,
+    `${
+      approval.fromHelper
+        ? describeHelperHold(chatCoordinator)
+        : chatCoordinator
+          ? `The user has been shown ${shown} in your chat in Orca.`
+          : where === 'chat'
+            ? `Your chat has no approval card for it; only the worker's own chat in Orca shows it. Tell the user that worker ${from} is waiting for permission in its chat.`
+            : `No one has been shown this prompt in Orca. Tell the user that worker ${from} is waiting for permission in its terminal.`
+    } Don't block on it: carry on with other work. You'll get a message when it's answered. Don't message this worker until then.`,
+    allowedActions.includes('deny')
+      ? `If this is holding up the task, deny it with a reason so the worker continues another way: \`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\`.`
+      : 'If this is holding up the task, stop the worker or tell the user.'
+  ]
 }
 
 export function describeApprovalClosed(approval: WorkerApprovalPayload): string {

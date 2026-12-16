@@ -108,8 +108,10 @@ export async function answerChatWorkerApproval(input: {
   const allows = decision === 'allow' || decision === 'allowForSession'
   if (
     open &&
-    allows &&
-    (chatApprovalRedactedAcrossLines(prompt.body) || (input.byAgent && prompt.body.personOnly))
+    ((decision === 'allowForSession' && input.byAgent) ||
+      (allows &&
+        (chatApprovalRedactedAcrossLines(prompt.body) ||
+          (input.byAgent && prompt.body.personOnly))))
   ) {
     return { ok: false, code: 'approval_requires_person', message: personOnlyMessage(approvalId) }
   }

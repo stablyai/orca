@@ -45,6 +45,7 @@ export type ClaudePromptPresentation = {
   matchedAskRule?: AgentJournalApprovalMatchedAskRule
   subject?: AgentJournalApprovalSubject
   personOnly?: true
+  suppressAlwaysAllowRule?: true
 }
 
 export type ClaudePendingPrompt = ClaudePromptPresentation & {

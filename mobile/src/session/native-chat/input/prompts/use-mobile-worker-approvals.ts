@@ -17,10 +17,7 @@ import {
   type OrchestrationWorkerApprovalEntry
 } from '../../../../../../src/shared/orchestration/orchestration-crew'
 import type { MobilePairedServerAsks } from './use-mobile-paired-server-asks'
-import {
-  workerApprovalOfferedDecisions,
-  type WorkerApprovalAnswerDecision
-} from '../../../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalAnswerDecision } from '../../../../../../src/shared/orchestration/approvals/worker-approval-payload'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -134,8 +131,7 @@ export function useMobileWorkerApprovals({
       } else if (frame.type === 'complete' && pending) {
         // A prompt Orca can't answer would hold the card and hide the ones behind it.
         const next = pending.filter(
-          ({ approval }) =>
-            approval.state === 'open' && workerApprovalOfferedDecisions(approval).length > 0
+          ({ approval }) => approval.state === 'open' && approval.allowedActions.length > 0
         )
         // Only its terminal can answer a terminal-only one: no line for it, as the desktop pins it.
         const closed = pending.filter(
@@ -237,7 +233,6 @@ function sameReceipts(
         approval.approvalId === next[index]?.approval.approvalId &&
         approval.outcome?.by === next[index].approval.outcome?.by &&
         approval.outcome?.decision === next[index].approval.outcome?.decision &&
-        approval.outcome?.forSession === next[index].approval.outcome?.forSession &&
         at === next[index].at
     )
   )

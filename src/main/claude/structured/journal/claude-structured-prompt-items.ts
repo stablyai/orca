@@ -18,12 +18,7 @@ import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
 
 const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
   { id: 'allow', label: 'Allow', intent: 'allow_once' },
-  {
-    id: 'allowForSession',
-    label: 'Allow for this session',
-    intent: 'allow_always',
-    sessionOnly: true
-  },
+  { id: 'allowForSession', label: 'Allow for this session', intent: 'allow_always' },
   { id: 'deny', label: 'Deny', intent: 'reject_once' }
 ]
 
@@ -68,13 +63,13 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     // Claude's deny carries a message, so the person's words reach the asking agent as its reason.
     declineFeedback: true,
     detail: detail || null,
-    options: (planSubject
-      ? PLAN_APPROVAL_OPTIONS
-      : prompt.suggestions.length > 0
-        ? APPROVAL_OPTIONS
-        : APPROVAL_OPTIONS.filter((option) => option.id !== 'allowForSession')
-    ).map((option) => ({
-      ...option
+    options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
+      ...option,
+      ...(option.id === 'allowForSession' &&
+      prompt.suggestions.length > 0 &&
+      !prompt.suppressAlwaysAllowRule
+        ? { sessionOnly: true as const }
+        : {})
     })),
     resolution: { ...PENDING }
   })

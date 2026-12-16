@@ -53,7 +53,7 @@ describe('worker approval access', () => {
     )
     expect(() =>
       answer('allowForSession', { kind: 'paired-device', deviceId: 'laptop-1', agent: true })
-    ).toThrow(/Only a person can allow apr_1/)
+    ).toThrow(/Only a person can allow apr_1 for this session/)
     // An orca CLI from before the agent flag declares nothing.
     expect(() => allow({ kind: 'paired-device', deviceId: 'laptop-1' }, [])).toThrow(
       /Only a person can allow apr_1/
@@ -65,7 +65,7 @@ describe('worker approval access', () => {
     ).toThrow(/Only a person can allow apr_1/)
   })
 
-  it('honors a paired runtime coordinator-approvals flag with a reason', () => {
+  it('honors a paired runtime coordinator-approvals flag with a reason, but keeps allowForSession person-only', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `kind` and `coordinatorApprovalsEnabled` are read.
     const peerWithFlag = {
       kind: 'peer',
@@ -80,6 +80,21 @@ describe('worker approval access', () => {
         'Matches plan.'
       )
     ).toEqual({ answeredBy: 'coordinator', reason: 'Matches plan.' })
+    // Session-wide approval always requires a person, even when coordinator approvals are enabled.
+    expect(() =>
+      answer(
+        'allowForSession',
+        { kind: 'paired-device', deviceId: 'laptop-1' },
+        PERSON_CLIENT,
+        peerWithFlag,
+        'runtime',
+        'Matches plan.'
+      )
+    ).toThrow(/Only a person can allow apr_1 for this session/)
+    expect(answer('allowForSession', { kind: 'paired-device', deviceId: 'laptop-1' })).toEqual({
+      answeredBy: 'person',
+      reason: null
+    })
     // Still requires a reason and a non-agent paired runtime transport.
     expect(() =>
       allow({ kind: 'paired-device', deviceId: 'laptop-1' }, PERSON_CLIENT, peerWithFlag)

@@ -19,7 +19,6 @@ import {
   type ChatJournalWatch
 } from '../approvals/chat-worker-approval-watch'
 import { workerApprovalPayload } from '../approvals/worker-approval'
-import { workerApprovalOfferedDecisions } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 // Defer saved-report observation until the installed host is available.
@@ -209,8 +208,7 @@ export function chatWorkerTurnStopReporter(
                   })
                 : undefined
             // A prompt Orca can't answer either way is a plain prompt: only the worker's chat can.
-            const payload =
-              candidate && workerApprovalOfferedDecisions(candidate).length ? candidate : undefined
+            const payload = candidate?.allowedActions.length ? candidate : undefined
             observeWorker(
               current,
               { kind: 'local', dispatch },
