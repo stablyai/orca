@@ -30136,6 +30136,7 @@
       "permissionInvalidStored": "Unrecognized saved permission override ({{value}}). Runs are restricted until you clear it.",
       "permissionClearOverride": "Clear override",
       "permissionClearBeforeChange": "Clear the permission override before switching to a chat, adding events, or removing the schedule.",
+      "permissionDowngraded": "Saved override ({{requested}}) is not supported by {{agent}}. Runs use {{effective}} instead.",
       "permissionNoApprovalAgentWarning": "{{agent}} asks no approvals, so restrictive overrides will block runs. Clear the override or switch agents.",
       "permissionNoApprovalAgentHint": "{{agent}} asks no approvals and runs with every tool it has.",
       "permissionHostUpdateRequired": "Saving an independent permission override requires a newer Orca server. Update the host and try again."

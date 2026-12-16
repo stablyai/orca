@@ -59,8 +59,6 @@ export function resolveBotAutomationRunTarget(
   if (!folder) {
     return { ok: false, ...automationRunFailure('botFolderMissing') }
   }
-  const runsIn = normalizeBotRunsIn(target.runsIn)
-  const setup = botAutomationSetup({ ...target, runsIn }, bot)
   const permission = resolveBotAutomationPermission(automation, bot)
   if (permission.kind === 'blocked') {
     if (permission.reason === 'no-approval-agent' && permission.requestedMode) {
@@ -80,6 +78,8 @@ export function resolveBotAutomationRunTarget(
     }
     return { ok: false, ...automationRunFailure('botPermissionModeIneligible') }
   }
+  const runsIn = normalizeBotRunsIn(target.runsIn)
+  const setup = botAutomationSetup({ ...target, runsIn }, bot)
   const baseBot = setup.own ? botOnSetup(bot, setup) : bot
   const runBot =
     permission.kind === 'override' || permission.kind === 'invalid'

@@ -32,7 +32,10 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { hasProtectedBotPermission } from '../../../../../shared/automations/bot-automation-permission'
+import {
+  hasProtectedBotPermission,
+  isNewBotRunsIn
+} from '../../../../../shared/automations/bot-automation-permission'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco/monaco-find-widget'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
@@ -218,7 +221,7 @@ export function AutomationEditorDialog({
       (!draft.eventsOnly &&
         !draft.savedBotAutomation?.on.length &&
         !draft.savedBotAutomation?.once &&
-        draft.bot.runsIn === 'new'))
+        isNewBotRunsIn(draft.bot.runsIn)))
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

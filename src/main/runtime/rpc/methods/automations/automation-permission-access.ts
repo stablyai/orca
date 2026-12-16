@@ -18,6 +18,8 @@ const INELIGIBLE_PERMISSION_REFUSAL =
   'Independent permission overrides are only supported for scheduled bot automations that run in a new conversation.'
 const CLEAR_BEFORE_TRANSITION_REFUSAL =
   'This automation has an independent permission override. Clear the permission override before switching to a chat, adding events or a wait, or removing its schedule.'
+const SWITCH_BOT_WITH_PERMISSION_REFUSAL =
+  'Switch the bot before setting an independent permission override so the previous bot’s authorization is not carried over.'
 
 /** True only for the host owner's local desktop, direct paired phone, or paired desktop app. */
 export function isOwnerAppCaller(
@@ -97,6 +99,12 @@ export function assertBotPermissionUpdateAllowed(
     throw new InvalidArgumentError(OWNER_APP_ONLY_REFUSAL)
   }
   const allowClearBotPermission = owner && incomingHasKey && updates.bot?.permissionMode === null
+  const switchingBot = Boolean(
+    current.bot && updates.bot && current.bot.botId !== updates.bot.botId
+  )
+  if (switchingBot && incomingHasKey && updates.bot?.permissionMode !== null) {
+    throw new InvalidArgumentError(SWITCH_BOT_WITH_PERMISSION_REFUSAL)
+  }
   const mergedBot =
     current.bot && updates.bot
       ? mergeBotTargetPermission(current.bot, updates.bot, { allowClear: allowClearBotPermission })
@@ -108,19 +116,9 @@ export function assertBotPermissionUpdateAllowed(
     once: updates.once !== undefined ? updates.once : current.once
   }
   if (hasProtectedBotPermission(merged.bot) && !isEligibleForBotPermissionOverride(merged)) {
-    // Allow clearing or updating non-trigger fields on an already-ineligible legacy stored record,
-    // while refusing any edit that introduces or keeps an ineligible transition.
-    const wasAlreadyIneligible = currentProtected && !isEligibleForBotPermissionOverride(current)
-    const changedTriggerOrTarget =
-      updates.bot !== undefined ||
-      updates.dtstart !== undefined ||
-      updates.on !== undefined ||
-      updates.once !== undefined
-    if (!wasAlreadyIneligible || changedTriggerOrTarget) {
-      throw new InvalidArgumentError(
-        currentProtected ? CLEAR_BEFORE_TRANSITION_REFUSAL : INELIGIBLE_PERMISSION_REFUSAL
-      )
-    }
+    throw new InvalidArgumentError(
+      currentProtected ? CLEAR_BEFORE_TRANSITION_REFUSAL : INELIGIBLE_PERMISSION_REFUSAL
+    )
   }
   return { allowClearBotPermission }
 }

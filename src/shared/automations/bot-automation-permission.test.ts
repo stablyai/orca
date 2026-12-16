@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { EVENT_ONLY_SCHEDULE } from '../automation-event-triggers'
+import { AutomationBotTarget as AutomationBotTargetSchema } from '../rpc-contract/automation-bot-params'
 import type { AutomationBotTarget } from './automation-definition'
 import { isSameBotTarget } from './bot-automation-target-edit'
 import {
   botTargetForUpdate,
+  formatBotAutomationPermissionSummary,
   formatUnknownPermissionValue,
   hasProtectedBotPermission,
   isEligibleForBotPermissionOverride,
@@ -54,6 +56,15 @@ describe('bot-automation-permission', () => {
         bot: { ...BASE_TARGET, runsIn: 'chat' }
       })
     ).toBe(false)
+    for (const unknownRunsIn of ['', 'legacy']) {
+      expect(
+        isEligibleForBotPermissionOverride({
+          dtstart: SCHEDULED_AT,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Tests explicit unknown runsIn values rejected as ineligible.
+          bot: { ...BASE_TARGET, runsIn: unknownRunsIn as unknown as 'new' }
+        })
+      ).toBe(false)
+    }
     expect(isEligibleForBotPermissionOverride({ dtstart: SCHEDULED_AT })).toBe(false)
   })
 
@@ -176,13 +187,49 @@ describe('bot-automation-permission', () => {
     )
     expect(Object.hasOwn(cleared, 'permissionMode')).toBe(false)
 
-    // Switching bots drops old authorization automatically.
+    // Switching bots always drops authorization, even if incoming still carries an override.
     const switched = mergeBotTargetPermission(
       { ...BASE_TARGET, permissionMode: 'full-access' },
-      { ...BASE_TARGET, botId: 'bot-2' },
+      { ...BASE_TARGET, botId: 'bot-2', permissionMode: 'full-access' },
       { allowClear: false }
     )
     expect(Object.hasOwn(switched, 'permissionMode')).toBe(false)
+
+    // Omitted runsIn normalizes to 'new' on clear patches and matches 'new' in edit comparison, without coercing unknown values.
+    const rawMissingSaved: unknown = {
+      botId: 'bot-1',
+      resultsTo: 'chat',
+      permissionMode: 'ask'
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates legacy persisted target with omitted runsIn.
+    const missingRunsInSaved = rawMissingSaved as AutomationBotTarget
+    const rawMissingNext: unknown = { botId: 'bot-1', resultsTo: 'chat' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates cleared target built from legacy record missing runsIn.
+    const missingRunsInNext = rawMissingNext as AutomationBotTarget
+    expect(isSameBotTarget(missingRunsInSaved, { ...BASE_TARGET, permissionMode: 'ask' })).toBe(
+      true
+    )
+    const clearedFromMissing = botTargetForUpdate(missingRunsInSaved, missingRunsInNext)
+    expect(clearedFromMissing).toEqual({ ...BASE_TARGET, permissionMode: null })
+    expect(AutomationBotTargetSchema.safeParse(clearedFromMissing).success).toBe(true)
+
+    // CLI summary shares runtime agentSetup resolution, including omitted runsIn with agentSetup: pi on an agy bot.
+    for (const runsIn of ['new', undefined] as const) {
+      expect(
+        formatBotAutomationPermissionSummary({
+          agentId: 'antigravity',
+          dtstart: SCHEDULED_AT,
+          bot: {
+            botId: 'bot-1',
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Tests both explicit 'new' and omitted runsIn.
+            runsIn: runsIn as unknown as 'new',
+            resultsTo: 'chat',
+            agentSetup: { agent: 'pi' },
+            permissionMode: 'ask'
+          }
+        })
+      ).toBe('permissions: blocked (ask — pi asks no approvals; clear in Orca app)')
+    }
 
     // Shared edit diffing recognizes permission-only edits and builds explicit null clears.
     const withFull: AutomationBotTarget = { ...BASE_TARGET, permissionMode: 'full-access' }

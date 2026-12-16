@@ -733,6 +733,7 @@
     "auto.store.slices.worktrees.e50495aae6",
     "automations.botTarget.permissionClearBeforeChange",
     "automations.botTarget.permissionClearOverride",
+    "automations.botTarget.permissionDowngraded",
     "automations.botTarget.permissionInherit",
     "automations.botTarget.permissionInvalidStored",
     "automations.botTarget.permissionNoApprovalAgentHint",

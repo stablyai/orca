@@ -13,7 +13,7 @@ import type {
   AutomationBotTarget,
   BotPermissionMode
 } from '../automation-bot-target'
-import type { Bot } from '../bot-types'
+import { isBotAgent, type Bot } from '../bot-types'
 import { botAutomationSetup } from '../bots/bot-agent-setup'
 import type { Automation } from './automation-definition'
 
@@ -30,33 +30,43 @@ export type BotAutomationPermissionResolution =
   | {
       kind: 'inherited'
       effectiveMode: BotPermissionMode | undefined
-      agent: Bot['agent']
+      agent: string
     }
   | {
       kind: 'override'
       requestedMode: BotPermissionMode
       effectiveMode: BotPermissionMode
       downgradedFrom: BotPermissionMode | null
-      agent: Bot['agent']
+      agent: string
     }
   | {
       kind: 'invalid'
       rawValue: unknown
       displayValue: string
       effectiveMode: 'ask'
-      agent: Bot['agent']
+      agent: string
     }
   | {
       kind: 'blocked'
       reason: 'ineligible' | 'no-approval-agent' | 'invalid-no-approval-agent'
-      agent: Bot['agent']
+      agent: string
       requestedMode?: BotPermissionMode
       displayValue?: string
     }
 
-/** Absent or unexpected runsIn normalizes to 'new'; only explicit 'chat' runs in an existing chat. */
+/** Legacy baseline normalization for unprotected runs; only explicit 'chat' runs in an existing chat. */
 export function normalizeBotRunsIn(runsIn: unknown): AutomationBotRunsIn {
   return runsIn === 'chat' ? 'chat' : 'new'
+}
+
+/** True only when runsIn is omitted or explicitly 'new'; explicit unknown values return false. */
+export function isNewBotRunsIn(runsIn: unknown): boolean {
+  return runsIn === undefined || runsIn === 'new'
+}
+
+/** Fills an omitted runsIn as 'new' without coercing explicit unknown non-empty values. */
+export function withDefaultBotRunsIn<T extends { runsIn?: unknown }>(target: T): T {
+  return target.runsIn === undefined ? { ...target, runsIn: 'new' } : target
 }
 
 /** True when a bot target carries any permissionMode key (including stored malformed values like null). */
@@ -68,7 +78,7 @@ export function hasProtectedBotPermission(
   )
 }
 
-/** Only scheduled bot automations with no events, no once wait, and new-conversation runs support overrides. */
+/** Only scheduled bot automations with no events, no once wait, and omitted-or-'new' runsIn support overrides. */
 export function isEligibleForBotPermissionOverride(
   automation: BotAutomationPermissionEligibilityTarget
 ): boolean {
@@ -77,7 +87,7 @@ export function isEligibleForBotPermissionOverride(
     hasAutomationSchedule(automation) &&
     !automation.on?.length &&
     !automation.once &&
-    normalizeBotRunsIn(automation.bot?.runsIn) === 'new'
+    isNewBotRunsIn(automation.bot?.runsIn)
   )
 }
 
@@ -99,17 +109,35 @@ export function formatUnknownPermissionValue(value: unknown): string {
   }
 }
 
+function resolveEffectiveBotAgent(
+  target: (Pick<AutomationBotTarget, 'agentSetup'> & { runsIn?: unknown }) | undefined,
+  bot: { agent: string; launch?: Bot['launch'] }
+): string {
+  if (!target) {
+    return bot.agent
+  }
+  // Only omitted or explicit 'new' runs in a fresh conversation eligible for agentSetup.
+  const runsIn: AutomationBotRunsIn = isNewBotRunsIn(target.runsIn) ? 'new' : 'chat'
+  if (isBotAgent(bot.agent)) {
+    return botAutomationSetup(
+      { runsIn, agentSetup: target.agentSetup },
+      { agent: bot.agent, launch: bot.launch }
+    ).agent
+  }
+  if (runsIn === 'new' && target.agentSetup && isBotAgent(target.agentSetup.agent)) {
+    return target.agentSetup.agent
+  }
+  return bot.agent
+}
+
 /** Resolves effective permission behavior across inherited, override, invalid, and blocked states. */
 export function resolveBotAutomationPermission(
   automation: Pick<Automation, 'dtstart' | 'on' | 'once'> & {
     bot?: Pick<AutomationBotTarget, 'runsIn' | 'agentSetup'> & { permissionMode?: unknown }
   },
-  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>
+  bot: Pick<Bot, 'launch' | 'permissionMode'> & { agent: string }
 ): BotAutomationPermissionResolution {
-  const runsIn = normalizeBotRunsIn(automation.bot?.runsIn)
-  const agent = automation.bot
-    ? botAutomationSetup({ runsIn, agentSetup: automation.bot.agentSetup }, bot).agent
-    : bot.agent
+  const agent = resolveEffectiveBotAgent(automation.bot, bot)
   if (!hasProtectedBotPermission(automation.bot)) {
     return { kind: 'inherited', effectiveMode: bot.permissionMode, agent }
   }
@@ -171,7 +199,7 @@ export function sameBotPermissionMode(
 
 /**
  * Merges incoming permissionMode against current stored target:
- * - Switching bots drops any prior permissionMode unless the new target explicitly sets a valid one.
+ * - Switching bots always drops any prior permissionMode so old authorization never carries over.
  * - Omitted preserves the stored key verbatim (including malformed values such as null).
  * - Explicit null clears the key only when `allowClear` is authorized; internal rewrites preserve stored values.
  */
@@ -182,14 +210,11 @@ export function mergeBotTargetPermission(
 ): AutomationBotTarget {
   const next: AutomationBotTarget = { ...incoming }
   delete next.permissionMode
-  const incomingHas =
-    Object.hasOwn(incoming, 'permissionMode') && incoming.permissionMode !== undefined
   if (current.botId !== incoming.botId) {
-    if (incomingHas && incoming.permissionMode !== null) {
-      next.permissionMode = incoming.permissionMode
-    }
     return next
   }
+  const incomingHas =
+    Object.hasOwn(incoming, 'permissionMode') && incoming.permissionMode !== undefined
   if (incomingHas) {
     if (incoming.permissionMode === null) {
       if (!options.allowClear && hasProtectedBotPermission(current)) {
@@ -208,6 +233,7 @@ export function mergeBotTargetPermission(
 
 /**
  * Builds the wire `bot` update patch from a saved target and edited target draft:
+ * - Fills omitted runsIn as 'new' without rewriting unknown non-empty values.
  * - Clearing a previously protected permission sends explicit `permissionMode: null`.
  * - Preserving an unrecognized stored value omits `permissionMode` so the host keeps it intact.
  */
@@ -215,52 +241,50 @@ export function botTargetForUpdate(
   saved: AutomationBotTarget | undefined,
   next: AutomationBotTarget
 ): AutomationBotTarget {
+  const normalized = withDefaultBotRunsIn(next)
   const savedHas = hasProtectedBotPermission(saved)
-  const nextHas = hasProtectedBotPermission(next)
-  const sameBot = saved !== undefined && saved.botId === next.botId
+  const nextHas = hasProtectedBotPermission(normalized)
+  const sameBot = saved !== undefined && saved.botId === normalized.botId
   if (!nextHas) {
-    const rest: AutomationBotTarget = { ...next }
+    const rest: AutomationBotTarget = { ...normalized }
     delete rest.permissionMode
     return sameBot && savedHas ? { ...rest, permissionMode: null } : rest
   }
-  const raw: unknown = next.permissionMode
+  const raw: unknown = normalized.permissionMode
   if (!isAgentChatPermissionMode(raw)) {
-    const rest: AutomationBotTarget = { ...next }
+    const rest: AutomationBotTarget = { ...normalized }
     delete rest.permissionMode
     return rest
   }
-  return { ...next, permissionMode: raw }
+  return { ...normalized, permissionMode: raw }
 }
 
-/** Read-only CLI summary of a bot automation's permission state without throwing on malformed stored values. */
+/** Read-only CLI summary of a bot automation's permission state sharing the runtime resolver. */
 export function formatBotAutomationPermissionSummary(
   automation: Pick<Automation, 'agentId' | 'bot' | 'dtstart' | 'on' | 'once'>
 ): string {
-  const target = automation.bot
-  if (!target || !hasProtectedBotPermission(target)) {
+  const resolved = resolveBotAutomationPermission(automation, {
+    agent: automation.agentId,
+    permissionMode: undefined
+  })
+  if (resolved.kind === 'inherited') {
     return 'permissions: inherit from bot'
   }
-  const raw: unknown = target.permissionMode
-  const valid = isAgentChatPermissionMode(raw)
-  const display = valid ? raw : terminalSafeLine(formatUnknownPermissionValue(raw))
-  const effectiveAgent =
-    target.runsIn === 'new' && target.agentSetup ? target.agentSetup.agent : automation.agentId
-  if (!isEligibleForBotPermissionOverride(automation)) {
+  if (resolved.kind === 'override') {
+    return resolved.downgradedFrom
+      ? `permissions: ${resolved.requestedMode} (override -> ${resolved.effectiveMode})`
+      : `permissions: ${resolved.requestedMode} (override)`
+  }
+  if (resolved.kind === 'invalid') {
+    const display = terminalSafeLine(resolved.displayValue)
+    return `permissions: invalid (${display} — restricted to ask; clear in Orca app)`
+  }
+  const display = resolved.requestedMode ?? terminalSafeLine(resolved.displayValue ?? '[invalid]')
+  if (resolved.reason === 'ineligible') {
     return `permissions: blocked (${display} — only scheduled new-conversation runs support overrides; clear in Orca app)`
   }
-  const support = agentChatPermissionModes(effectiveAgent)
-  if (!valid) {
-    return support
-      ? `permissions: invalid (${display} — restricted to ask; clear in Orca app)`
-      : `permissions: blocked (invalid ${display} — ${effectiveAgent} asks no approvals; clear in Orca app)`
+  if (resolved.reason === 'invalid-no-approval-agent') {
+    return `permissions: blocked (invalid ${display} — ${resolved.agent} asks no approvals; clear in Orca app)`
   }
-  if (!support) {
-    return raw === 'full-access'
-      ? `permissions: ${raw} (override)`
-      : `permissions: blocked (${raw} — ${effectiveAgent} asks no approvals; clear in Orca app)`
-  }
-  const effective = savedChatPermissionMode(support, raw)
-  return effective === raw
-    ? `permissions: ${raw} (override)`
-    : `permissions: ${raw} (override -> ${effective})`
+  return `permissions: blocked (${display} — ${resolved.agent} asks no approvals; clear in Orca app)`
 }

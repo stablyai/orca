@@ -14,13 +14,20 @@ import {
 import { AUTOMATION_BOT_PERMISSION_MODE_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
 import {
   botTargetForUpdate,
-  hasProtectedBotPermission
+  hasProtectedBotPermission,
+  isNewBotRunsIn
 } from '../../../src/shared/automations/bot-automation-permission'
 import { readHostStatusReply, sendHostStatusRead } from '../query/host-status-query'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileAutomation } from './automation-reply-schema'
+
+export {
+  mobileBotPermissionCopy,
+  resolveMobileBotPermissionView,
+  type MobileBotPermissionView
+} from './bot-automation-permission-view'
 
 export type SavedBotTrigger = { id: string; source: AutomationEventSource; event?: string }
 
@@ -49,25 +56,37 @@ export type BotAutomationDraft = {
   rrule: string
 }
 
-/** Its saved target, or null when it isn't one this build can read. Retains unknown stored permissionMode so the owner can clear it. */
+/** True when the raw stored bot target carries any permissionMode key, even if other fields fail parsing. */
+export function hasRawProtectedBotPermission(automation: MobileAutomation): boolean {
+  const raw = automation.bot
+  return typeof raw === 'object' && raw !== null && hasProtectedBotPermission(raw)
+}
+
+/** Its saved target, or null when it isn't one this build can read. Fills omitted runsIn as 'new' without coercing unknown values, and retains unknown permissionMode so the owner can clear it. */
 export function savedBotTarget(automation: MobileAutomation): BotTarget | null {
   const raw = automation.bot
   if (typeof raw !== 'object' || raw === null) {
     return null
   }
-  const direct = AutomationBotTarget.safeParse(raw)
+  const normalizedRaw =
+    Object.getOwnPropertyDescriptor(raw, 'runsIn')?.value === undefined
+      ? { ...raw, runsIn: 'new' }
+      : raw
+  const direct = AutomationBotTarget.safeParse(normalizedRaw)
   if (direct.success) {
     return direct.data
   }
-  if (!Object.hasOwn(raw, 'permissionMode')) {
+  if (!Object.hasOwn(normalizedRaw, 'permissionMode')) {
     return null
   }
-  const rest = Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'permissionMode'))
+  const rest = Object.fromEntries(
+    Object.entries(normalizedRaw).filter(([key]) => key !== 'permissionMode')
+  )
   const parsed = AutomationBotTarget.safeParse(rest)
   if (!parsed.success) {
     return null
   }
-  const stored: unknown = Object.getOwnPropertyDescriptor(raw, 'permissionMode')?.value
+  const stored: unknown = Object.getOwnPropertyDescriptor(normalizedRaw, 'permissionMode')?.value
   if (stored === undefined) {
     return parsed.data
   }
@@ -96,7 +115,11 @@ export function requiresBotPermissionModeCapability(
   saved: MobileAutomation,
   draft: BotAutomationDraft
 ): boolean {
-  return hasProtectedBotPermission(draft.target) || hasProtectedBotPermission(savedBotTarget(saved))
+  return (
+    hasProtectedBotPermission(draft.target) ||
+    hasProtectedBotPermission(savedBotTarget(saved)) ||
+    hasRawProtectedBotPermission(saved)
+  )
 }
 
 /** Reads cached connection capabilities to decide whether to show the permission override section. */
@@ -120,7 +143,10 @@ export async function checkBotPermissionBeforeSave(
   if (
     draft.target &&
     hasProtectedBotPermission(draft.target) &&
-    (draft.target.runsIn !== 'new' || draft.eventsOnly || hasEvents || saved.once !== undefined)
+    (!isNewBotRunsIn(draft.target.runsIn) ||
+      draft.eventsOnly ||
+      hasEvents ||
+      saved.once !== undefined)
   ) {
     return t(
       'automations.botTarget.permissionClearBeforeChange',

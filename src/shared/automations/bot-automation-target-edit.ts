@@ -101,7 +101,7 @@ export function isSameBotTarget(
   return (
     left !== undefined &&
     left.botId === right.botId &&
-    left.runsIn === right.runsIn &&
+    (left.runsIn ?? 'new') === (right.runsIn ?? 'new') &&
     left.chat?.sessionId === right.chat?.sessionId &&
     resultsKey(left) === resultsKey(right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&

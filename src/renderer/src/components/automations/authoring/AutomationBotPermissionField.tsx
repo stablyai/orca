@@ -27,14 +27,16 @@ import {
   agentChatPermissionModes,
   chatAsksNoApprovals
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
 import { AUTOMATION_BOT_PERMISSION_MODE_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import {
-  formatUnknownPermissionValue,
-  hasProtectedBotPermission
+  hasProtectedBotPermission,
+  isNewBotRunsIn,
+  resolveBotAutomationPermission,
+  withDefaultBotRunsIn
 } from '../../../../../shared/automations/bot-automation-permission'
-import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
-import type { Bot } from '../../../../../shared/bot-types'
+import { isBotAgent, type Bot } from '../../../../../shared/bot-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
@@ -71,29 +73,52 @@ export function AutomationBotPermissionField({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const hostSupported = useBotPermissionHostSupported(bot.hostId)
-  const eligible = !eventsOnly && !hasEvents && !isOnce && target.runsIn === 'new'
+  const eligible = !eventsOnly && !hasEvents && !isOnce && isNewBotRunsIn(target.runsIn)
   const hasOverride = hasProtectedBotPermission(target)
   if (!hasOverride && (!eligible || !hostSupported)) {
     return null
   }
-  const effectiveAgent = botAutomationSetup(target, bot).agent
+  const resolution = resolveBotAutomationPermission(
+    {
+      dtstart: eventsOnly ? EVENT_ONLY_SCHEDULE.dtstart : 1,
+      ...(hasEvents
+        ? { on: [{ id: 'event', source: 'slack' as const, event: 'message' as const }] }
+        : {}),
+      ...(isOnce ? { once: {} } : {}),
+      bot: target
+    },
+    bot
+  )
+  const effectiveAgent = resolution.agent
+  const effectiveAgentLabel = isBotAgent(effectiveAgent)
+    ? botAgentLabel(effectiveAgent)
+    : effectiveAgent
   const agentSupport = agentChatPermissionModes(effectiveAgent)
   const noApprovals = chatAsksNoApprovals(effectiveAgent)
-  const raw: unknown = target.permissionMode
-  const validMode = isAgentChatPermissionMode(raw) ? raw : null
-  const invalidStored = hasOverride && validMode === null
   const clearOverride = (): void => {
-    const rest: AutomationBotTarget = { ...target }
+    const rest: AutomationBotTarget = { ...withDefaultBotRunsIn(target) }
     delete rest.permissionMode
     onChange(rest)
   }
   const offeredModes: readonly AgentChatPermissionMode[] = agentSupport
-    ? validMode && !agentSupport.modes.includes(validMode)
-      ? [...agentSupport.modes, validMode]
-      : agentSupport.modes
-    : validMode && validMode !== 'full-access'
-      ? [validMode, 'full-access']
-      : ['full-access']
+    ? agentSupport.modes
+    : ['full-access']
+  const downgradedFrom = resolution.kind === 'override' ? resolution.downgradedFrom : null
+  const blockedRequestedMode =
+    resolution.kind === 'blocked' && resolution.reason === 'no-approval-agent'
+      ? (resolution.requestedMode ?? null)
+      : null
+  const selectedValue =
+    resolution.kind === 'inherited'
+      ? INHERIT_VALUE
+      : resolution.kind === 'override' && downgradedFrom === null
+        ? resolution.effectiveMode
+        : ''
+  const unsupportedIntentLabel = downgradedFrom
+    ? nativeChatPermissionModeLabel(downgradedFrom, t)
+    : blockedRequestedMode
+      ? nativeChatPermissionModeLabel(blockedRequestedMode, t)
+      : undefined
   const label = nativeChatPermissionPickerTitle(t)
   const inheritLabel = t('automations.botTarget.permissionInherit', 'Same as {{name}}', {
     name: bot.name
@@ -102,20 +127,28 @@ export function AutomationBotPermissionField({
     ? nativeChatPermissionModeLabel(bot.permissionMode, t)
     : null
   const blockedByNoApprovals =
-    noApprovals && (invalidStored || (validMode !== null && validMode !== 'full-access'))
+    resolution.kind === 'blocked' &&
+    (resolution.reason === 'no-approval-agent' || resolution.reason === 'invalid-no-approval-agent')
 
-  const clearReason = invalidStored
-    ? t(
-        'automations.botTarget.permissionInvalidStored',
-        'Unrecognized saved permission override ({{value}}). Runs are restricted until you clear it.',
-        { value: formatUnknownPermissionValue(raw) }
-      )
-    : !eligible
+  const invalidDisplay =
+    resolution.kind === 'invalid'
+      ? resolution.displayValue
+      : resolution.kind === 'blocked' && resolution.reason === 'invalid-no-approval-agent'
+        ? (resolution.displayValue ?? '[invalid]')
+        : null
+  const clearReason =
+    invalidDisplay !== null
       ? t(
-          'automations.botTarget.permissionClearBeforeChange',
-          'Clear the permission override before switching to a chat, adding events, or removing the schedule.'
+          'automations.botTarget.permissionInvalidStored',
+          'Unrecognized saved permission override ({{value}}). Runs are restricted until you clear it.',
+          { value: invalidDisplay }
         )
-      : null
+      : resolution.kind === 'blocked' && resolution.reason === 'ineligible'
+        ? t(
+            'automations.botTarget.permissionClearBeforeChange',
+            'Clear the permission override before switching to a chat, adding events, or removing the schedule.'
+          )
+        : null
 
   return (
     <SecuritySurface>
@@ -133,17 +166,17 @@ export function AutomationBotPermissionField({
             </div>
           ) : (
             <Select
-              value={validMode ?? INHERIT_VALUE}
+              value={selectedValue}
               onValueChange={(next) => {
                 if (next === INHERIT_VALUE) {
                   clearOverride()
                 } else if (isAgentChatPermissionMode(next)) {
-                  onChange({ ...target, permissionMode: next })
+                  onChange({ ...withDefaultBotRunsIn(target), permissionMode: next })
                 }
               }}
             >
               <SelectTrigger aria-label={label} className="w-full">
-                <SelectValue />
+                <SelectValue placeholder={unsupportedIntentLabel} />
               </SelectTrigger>
               <SecuritySurface>
                 <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
@@ -163,9 +196,25 @@ export function AutomationBotPermissionField({
               </SecuritySurface>
             </Select>
           )}
-          {validMode && eligible ? (
+          {resolution.kind === 'override' && downgradedFrom === null ? (
             <p className="text-xs text-muted-foreground">
-              {nativeChatPermissionModeDescription(validMode, effectiveAgent, t)}
+              {nativeChatPermissionModeDescription(resolution.effectiveMode, effectiveAgent, t)}
+            </p>
+          ) : null}
+          {resolution.kind === 'override' && downgradedFrom !== null ? (
+            <p className="flex items-start gap-1.5 text-xs text-destructive">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>
+                {t(
+                  'automations.botTarget.permissionDowngraded',
+                  'Saved override ({{requested}}) is not supported by {{agent}}. Runs use {{effective}} instead.',
+                  {
+                    requested: nativeChatPermissionModeLabel(downgradedFrom, t),
+                    agent: effectiveAgentLabel,
+                    effective: nativeChatPermissionModeLabel(resolution.effectiveMode, t)
+                  }
+                )}
+              </span>
             </p>
           ) : null}
           {blockedByNoApprovals ? (
@@ -175,7 +224,7 @@ export function AutomationBotPermissionField({
                 {t(
                   'automations.botTarget.permissionNoApprovalAgentWarning',
                   '{{agent}} asks no approvals, so restrictive overrides will block runs. Clear the override or switch agents.',
-                  { agent: botAgentLabel(effectiveAgent) }
+                  { agent: effectiveAgentLabel }
                 )}
               </span>
             </p>
@@ -184,7 +233,7 @@ export function AutomationBotPermissionField({
               {t(
                 'automations.botTarget.permissionNoApprovalAgentHint',
                 '{{agent}} asks no approvals and runs with every tool it has.',
-                { agent: botAgentLabel(effectiveAgent) }
+                { agent: effectiveAgentLabel }
               )}
             </p>
           ) : null}

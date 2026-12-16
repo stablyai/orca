@@ -30,7 +30,8 @@ import {
 } from '../../../../../shared/automations/bot-automation-target-edit'
 import {
   botTargetForUpdate,
-  hasProtectedBotPermission
+  hasProtectedBotPermission,
+  isNewBotRunsIn
 } from '../../../../../shared/automations/bot-automation-permission'
 import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
 import { isBotAgent } from '../../../../../shared/bot-types'
@@ -44,7 +45,7 @@ export function botTargetError(
 ): string | null {
   if (
     hasProtectedBotPermission(target) &&
-    (target.runsIn !== 'new' ||
+    (!isNewBotRunsIn(target.runsIn) ||
       scheduleContext?.eventsOnly === true ||
       scheduleContext?.hasEvents === true ||
       scheduleContext?.isOnce === true)

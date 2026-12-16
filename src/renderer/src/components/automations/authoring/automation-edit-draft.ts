@@ -1,6 +1,7 @@
 import { automationCanonicalLaunchSetup } from '../../../../../shared/automations/launch/automation-canonical-launch-setup'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
+import { withDefaultBotRunsIn } from '../../../../../shared/automations/bot-automation-permission'
 import { translate } from '@/i18n/i18n'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
 import {
@@ -28,7 +29,7 @@ export function buildAutomationEditDraft(automation: Automation): AutomationDraf
       ? { launchPreferences: setup.launchPreferences }
       : {}),
     ...(setup.agentArgs !== undefined ? { agentArgs: setup.agentArgs } : {}),
-    bot: automation.bot ?? null,
+    bot: automation.bot ? withDefaultBotRunsIn(automation.bot) : null,
     projectId: getAutomationRunRepoId(automation),
     workspaceMode: automation.workspaceMode,
     workspaceId: automation.workspaceId ?? '',

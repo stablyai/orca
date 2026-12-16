@@ -271,7 +271,25 @@ describe('automation-permission-access', () => {
       expect(res.ok).toBe(false)
     }
 
-    // Switching bot clears old permission automatically.
+    // Switching bot while still sending a non-null permissionMode is refused so old authorization never carries over.
+    const switchWithCarry = await dispatcher.dispatch(
+      {
+        id: 'u2-carry',
+        authToken: 'tok',
+        method: 'automation.update',
+        params: {
+          id: 'auto-1',
+          updates: {
+            bot: { botId: 'bot-2', runsIn: 'new', resultsTo: 'chat', permissionMode: 'full-access' }
+          }
+        }
+      },
+      owner
+    )
+    expect(switchWithCarry.ok).toBe(false)
+    expect(rows.get('auto-1')!.bot!.botId).toBe('bot-1')
+
+    // Switching bot with omitted permissionMode or explicit null succeeds and clears old permission.
     const switched = await dispatcher.dispatch(
       {
         id: 'u2',
@@ -286,6 +304,66 @@ describe('automation-permission-access', () => {
     )
     expect(switched.ok).toBe(true)
     expect(Object.hasOwn(rows.get('auto-1')!.bot!, 'permissionMode')).toBe(false)
+
+    // Already-ineligible stored protected record (chat + full-access) cannot edit prompt or enable while keeping override.
+    const legacyIneligible = makeAutomation({
+      id: 'auto-ineligible',
+      enabled: false,
+      bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'chat', permissionMode: 'full-access' }
+    })
+    rows.set(legacyIneligible.id, legacyIneligible)
+    for (const updates of [{ prompt: 'mutated prompt' }, { enabled: true }]) {
+      const refusedEdit = await dispatcher.dispatch(
+        {
+          id: 'u-ineligible',
+          authToken: 'tok',
+          method: 'automation.update',
+          params: { id: 'auto-ineligible', updates }
+        },
+        owner
+      )
+      expect(refusedEdit.ok).toBe(false)
+    }
+    // Switching bot with explicit null on a protected record clears old permission.
+    const clearIneligible = await dispatcher.dispatch(
+      {
+        id: 'u-ineligible-clear',
+        authToken: 'tok',
+        method: 'automation.update',
+        params: {
+          id: 'auto-ineligible',
+          updates: {
+            bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'chat', permissionMode: null },
+            prompt: 'cleared prompt'
+          }
+        }
+      },
+      owner
+    )
+    expect(clearIneligible.ok).toBe(true)
+    expect(Object.hasOwn(rows.get('auto-ineligible')!.bot!, 'permissionMode')).toBe(false)
+
+    // Fixing an ineligible record back to scheduled runsIn: 'new' also succeeds.
+    rows.set('auto-fix-eligible', {
+      ...legacyIneligible,
+      id: 'auto-fix-eligible'
+    })
+    const fixedToNew = await dispatcher.dispatch(
+      {
+        id: 'u-ineligible-fix',
+        authToken: 'tok',
+        method: 'automation.update',
+        params: {
+          id: 'auto-fix-eligible',
+          updates: {
+            bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' }
+          }
+        }
+      },
+      owner
+    )
+    expect(fixedToNew.ok).toBe(true)
+    expect(rows.get('auto-fix-eligible')!.bot!.permissionMode).toBe('full-access')
   })
 
   it('preserves stored null across internal ref migration and clears only on explicit owner clear', async () => {

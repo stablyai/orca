@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_BOT_PERMISSION_MODE_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
+import { AutomationBotTarget as AutomationBotTargetSchema } from '../../../src/shared/rpc-contract/automation-bot-params'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileAutomation } from './automation-reply-schema'
 import {
@@ -7,7 +8,9 @@ import {
   botAutomationChanged,
   botAutomationDraft,
   botAutomationUpdates,
+  checkBotPermissionBeforeSave,
   requiresBotPermissionModeCapability,
+  resolveMobileBotPermissionView,
   savedBotTarget
 } from './bot-automation-edit-draft'
 
@@ -123,5 +126,93 @@ describe('Mobile bot automation permission draft and capability guard', () => {
         draft
       )
     ).toBe(true)
+
+    // Omitted runsIn normalizes to 'new', produces schema-valid clear patch, and still probes host capability on prompt-only edit.
+    const omittedRunsIn = makeMobileAutomation({
+      botId: 'bot-1',
+      resultsTo: 'chat',
+      permissionMode: 'ask'
+    })
+    const omittedDraft = botAutomationDraft(omittedRunsIn)
+    expect(omittedDraft.target?.runsIn).toBe('new')
+    const omittedClearedTarget = { ...omittedDraft.target! }
+    delete omittedClearedTarget.permissionMode
+    const omittedClearUpdates = botAutomationUpdates(
+      omittedRunsIn,
+      { ...omittedDraft, target: omittedClearedTarget },
+      SCHEDULED_AT
+    )
+    expect(omittedClearUpdates.bot).toEqual({
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      permissionMode: null
+    })
+    expect(AutomationBotTargetSchema.safeParse(omittedClearUpdates.bot).success).toBe(true)
+
+    const degradedClient = makeClient([])
+    const t = (_key: string, fallback?: string) => fallback ?? _key
+    const promptOnlyOmitted = { ...omittedDraft, prompt: 'Only prompt changed' }
+    expect(
+      await checkBotPermissionBeforeSave(degradedClient, omittedRunsIn, promptOnlyOmitted, false, t)
+    ).toMatch(/newer Orca server/)
+    expect(degradedClient.sendRequest).toHaveBeenCalledWith('status.get', undefined, {
+      failWhenDisconnected: true
+    })
+
+    // Unknown non-empty runsIn is never coerced to 'new', yet raw permissionMode still triggers host capability probe.
+    const unknownRunsIn = makeMobileAutomation({
+      botId: 'bot-1',
+      runsIn: 'legacy',
+      resultsTo: 'chat',
+      permissionMode: 'ask'
+    })
+    expect(savedBotTarget(unknownRunsIn)).toBeNull()
+    const unknownDraft = { ...botAutomationDraft(unknownRunsIn), prompt: 'Prompt edit' }
+    expect(requiresBotPermissionModeCapability(unknownRunsIn, unknownDraft)).toBe(true)
+    const degradedForUnknown = makeClient([])
+    expect(
+      await checkBotPermissionBeforeSave(degradedForUnknown, unknownRunsIn, unknownDraft, false, t)
+    ).toMatch(/newer Orca server/)
+    expect(degradedForUnknown.sendRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers only modes supported by the active agent and surfaces downgraded modes accurately', () => {
+    const codexView = resolveMobileBotPermissionView({
+      target: {
+        botId: 'bot-1',
+        runsIn: 'new',
+        resultsTo: 'chat',
+        agentSetup: { agent: 'codex' },
+        permissionMode: 'accept-edits'
+      },
+      bot: { agent: 'antigravity', permissionMode: 'ask' },
+      sameAsBotId: 'same'
+    })
+    expect(codexView.downgradedFrom).toBe('accept-edits')
+    expect(codexView.resolution).toMatchObject({
+      kind: 'override',
+      requestedMode: 'accept-edits',
+      effectiveMode: 'ask',
+      downgradedFrom: 'accept-edits',
+      agent: 'codex'
+    })
+    expect(codexView.offeredPermissions).toEqual(['ask', 'auto', 'full-access'])
+    expect(codexView.offeredPermissions).not.toContain('accept-edits')
+    expect(codexView.selectedId).toBe('')
+
+    const piBlockedView = resolveMobileBotPermissionView({
+      target: {
+        botId: 'bot-1',
+        runsIn: 'new',
+        resultsTo: 'chat',
+        permissionMode: 'ask'
+      },
+      bot: { agent: 'pi' },
+      sameAsBotId: 'same'
+    })
+    expect(piBlockedView.blockedByNoApprovals).toBe(true)
+    expect(piBlockedView.offeredPermissions).toEqual(['full-access'])
+    expect(piBlockedView.selectedId).toBe('')
   })
 })

@@ -109,19 +109,72 @@ describe('bot-automation-permission-launch', () => {
     })
   })
 
-  it('refuses stored ineligible automations carrying a permissionMode key', () => {
+  it('refuses stored ineligible automations carrying a permissionMode key, including explicit unknown runsIn, while keeping unprotected baselines', () => {
     const storedBot = makeBot()
+    // Omitted runsIn is eligible and launches with override.
+    const omittedRunsIn = resolveAutomationRunTarget(
+      makeStore(storedBot),
+      makeAutomation({
+        bot: {
+          botId: 'bot-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates legacy stored target with omitted runsIn.
+          runsIn: undefined as unknown as 'new',
+          resultsTo: 'chat',
+          permissionMode: 'full-access'
+        }
+      })
+    )
+    expect(omittedRunsIn.ok).toBe(true)
+    if (omittedRunsIn.ok && 'bot' in omittedRunsIn) {
+      expect(omittedRunsIn.bot.permissionMode).toBe('full-access')
+    }
+
     for (const automation of [
       makeAutomation({ on: [{ id: 'e1', source: 'slack', event: 'message' }] }),
       makeAutomation({ once: { by: SCHEDULED_AT + 1000 } }),
       makeAutomation({
         bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'chat', permissionMode: 'full-access' }
+      }),
+      makeAutomation({
+        bot: {
+          botId: 'bot-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates corrupted empty runsIn carrying full-access.
+          runsIn: '' as unknown as 'new',
+          resultsTo: 'chat',
+          permissionMode: 'full-access'
+        }
+      }),
+      makeAutomation({
+        bot: {
+          botId: 'bot-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates unknown runsIn carrying full-access.
+          runsIn: 'legacy' as unknown as 'new',
+          resultsTo: 'chat',
+          permissionMode: 'full-access'
+        }
       })
     ]) {
       expect(resolveAutomationRunTarget(makeStore(storedBot), automation)).toMatchObject({
         ok: false,
         errorCode: 'botPermissionModeIneligible'
       })
+    }
+
+    // Unprotected automations without permissionMode keep baseline behavior even for legacy runsIn values.
+    const unprotectedLegacy = resolveAutomationRunTarget(
+      makeStore(storedBot),
+      makeAutomation({
+        bot: {
+          botId: 'bot-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates unprotected legacy runsIn record.
+          runsIn: 'legacy' as unknown as 'new',
+          resultsTo: 'chat'
+        }
+      })
+    )
+    expect(unprotectedLegacy.ok).toBe(true)
+    if (unprotectedLegacy.ok && 'bot' in unprotectedLegacy) {
+      expect(unprotectedLegacy.bot.permissionMode).toBe('ask')
     }
   })
 

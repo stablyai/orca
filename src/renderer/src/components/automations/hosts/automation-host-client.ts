@@ -1,4 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { translate } from '@/i18n/i18n'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
@@ -241,13 +242,25 @@ export async function updateAutomationForTarget(
     updates
   )
   const params = { id: automation.id, updates: toRuntimeAutomationUpdateInput(prepared) }
+  const permissionGuard =
+    target.kind === 'environment' ? botPermissionParamsForStatus(params, options) : {}
+  let expectedEnvironmentRuntimeId: string | undefined
+  if (target.kind === 'environment' && options?.requireBotPermissionMode) {
+    // Uncaptured fallback writes must probe fresh host capabilities instead of reusing cached success.
+    const freshStatus = await getRuntimeEnvironmentStatus(target.environmentId, 15_000)
+    if ('paramsForStatus' in permissionGuard) {
+      permissionGuard.paramsForStatus(freshStatus)
+    }
+    expectedEnvironmentRuntimeId = freshStatus.runtimeId
+  }
   const result = await callRuntimeRpc<{ automation: Automation }>(
     target,
     'automation.update',
     params,
     {
       timeoutMs: 15_000,
-      ...(target.kind === 'environment' ? botPermissionParamsForStatus(params, options) : {})
+      ...permissionGuard,
+      ...(expectedEnvironmentRuntimeId !== undefined ? { expectedEnvironmentRuntimeId } : {})
     }
   )
   return result.automation
