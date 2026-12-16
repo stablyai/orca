@@ -235,18 +235,24 @@ export async function withTerminalMcpServers(
   const ownConfig = !wsl
     ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null, checkout)
     : null
-  const { tools, skipped } = offered.tools.beside([
+  const direct = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
     ...(codex?.names ?? [])
   ])
+  const inherited = ownConfig?.inherited ? direct.tools.beside(ownConfig.inherited) : null
+  const tools = inherited?.tools ?? direct.tools
+  const skipped = inherited ? [...direct.skipped, ...inherited.skipped] : direct.skipped
   if (skipped.length > 0) {
     console.warn(
       `[mcp-servers] ${adapter.agent}'s own settings already have ${skipped.join(', ')}; this terminal uses those instead of Orca's`
     )
   }
   if (tools.servers.length === 0) {
-    // Every offered server is shadowed by the agent's own config, so no stale fingerprint is recorded.
-    return { command: input.command, pane: pane(null) }
+    // Keep tracking a child terminal when only the inherited layer removed its last server.
+    return {
+      command: input.command,
+      pane: pane(inherited?.skipped.length ? fingerprintOf(offered) : null)
+    }
   }
   const deliveredNames = new Set(tools.servers.map((server) => server.name))
   const wslDelivery = input.wsl

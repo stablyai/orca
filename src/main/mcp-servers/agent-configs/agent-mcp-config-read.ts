@@ -245,10 +245,11 @@ export async function readAgentMcpServerNames(
   options: {
     projectPath?: string
     skipProject?: (projectPath: string) => boolean
-    inherited?: (userConfig: Record<string, unknown>) => Promise<AgentMcpConfigName[]>
+    inherited?: (userConfig: Record<string, unknown>) => Promise<string[]>
   } = {}
 ): Promise<{
   names: AgentMcpConfigName[]
+  inherited: string[]
   bridges: AgentMcpBridgeEntry[]
   /** Names a read folder's block switches off whatever file defines them (Claude's `/mcp disable`). */
   folderDisabled: ReadonlySet<string>
@@ -262,25 +263,23 @@ export async function readAgentMcpServerNames(
         if (text !== null) {
           warnUnparsed(location)
         }
-        return { names: [], bridges: [], folderDisabled: [] }
+        return { names: [], inherited: [], bridges: [], folderDisabled: [] }
       }
       const blocks = agentMcpServerBlocks(location, parsed, options.skipProject ?? (() => false))
-      const inherited =
-        location.scope === 'user' && options.inherited ? await options.inherited(parsed) : []
       return {
-        names: blocks
-          .flatMap((block) =>
-            Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).map(([name, raw]) => ({
-              name,
-              scope: location.scope,
-              ...(block.projectPath ? { projectPath: block.projectPath } : {}),
-              // Parsed config is plain data, so its own flags are read in place.
-              disabled:
-                (block.disabledNames?.has(name) ?? false) ||
-                (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect))
-            }))
-          )
-          .concat(inherited),
+        inherited:
+          location.scope === 'user' && options.inherited ? await options.inherited(parsed) : [],
+        names: blocks.flatMap((block) =>
+          Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).map(([name, raw]) => ({
+            name,
+            scope: location.scope,
+            ...(block.projectPath ? { projectPath: block.projectPath } : {}),
+            // Parsed config is plain data, so its own flags are read in place.
+            disabled:
+              (block.disabledNames?.has(name) ?? false) ||
+              (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect))
+          }))
+        ),
         bridges: blocks.flatMap((block) =>
           Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).flatMap(
             ([name, raw]): AgentMcpBridgeEntry[] => {
@@ -308,6 +307,7 @@ export async function readAgentMcpServerNames(
   )
   return {
     names: read.flatMap((location) => location.names),
+    inherited: read.flatMap((location) => location.inherited),
     bridges: read.flatMap((location) => location.bridges),
     folderDisabled: new Set(read.flatMap((location) => location.folderDisabled))
   }

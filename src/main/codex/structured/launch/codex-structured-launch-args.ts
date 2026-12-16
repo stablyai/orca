@@ -148,7 +148,7 @@ export function codexMcpLaunchConfig(tokens: readonly string[]): {
     }
     const value = inlineValue(token, option) ?? tokens[++index] ?? ''
     const root = parseTomlKeyPath(value)?.segments[0]
-    if (root === 'project_root_markers' || root === 'projects') {
+    if (root === 'project_root_markers' || root === 'projects' || root === 'profile') {
       defaultProjectLayers = false
     }
     const set = configMcpServerNames(value)

@@ -25,6 +25,8 @@ const configAgentOf = (agent: string): McpConfigAgent | null =>
 export type AgentOwnMcpConfig = {
   /** Names the agent's files hold here, readable entries or not; a name may repeat. */
   names: string[]
+  /** Trusted Codex parent layers can supply a server in a child terminal. */
+  inherited?: string[]
   /** Host-list servers Orca's own bridge entries in its files already serve. */
   bridged: string[]
   /** Bridged host servers whose file entry is disabled. */
@@ -80,14 +82,18 @@ export async function agentOwnMcpConfig(
   // keeps for a server (Grok's, Cursor's and Droid's files) already serves it, so the session isn't
   // given it a second time.
   // Claude's user file holds a block per folder it ever opened; only this one's is read.
-  const { names, bridges, folderDisabled } = await readAgentMcpServerNames(configAgent, context, {
-    ...(cwd === null ? {} : { projectPath: cwd }),
-    skipProject: (projectPath) => !inFolder({ projectPath }),
-    inherited:
-      configAgent === 'codex' && codexCheckout && cwd
-        ? (user) => codexParentServerNames(user, codexCheckout, cwd).catch(() => [])
-        : undefined
-  })
+  const { names, inherited, bridges, folderDisabled } = await readAgentMcpServerNames(
+    configAgent,
+    context,
+    {
+      ...(cwd === null ? {} : { projectPath: cwd }),
+      skipProject: (projectPath) => !inFolder({ projectPath }),
+      inherited:
+        configAgent === 'codex' && codexCheckout && cwd
+          ? (user) => codexParentServerNames(user, codexCheckout, cwd).catch(() => [])
+          : undefined
+    }
+  )
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null
   const bridged: string[] = []
   const disabledBridged: string[] = []
@@ -113,6 +119,7 @@ export async function agentOwnMcpConfig(
   const entries = names.filter(inFolder)
   return {
     names: entries.map(({ name }) => name),
+    ...(inherited.length ? { inherited } : {}),
     bridged,
     disabledBridged,
     restrictedBridged,

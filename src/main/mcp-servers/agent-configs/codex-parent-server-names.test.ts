@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
+import { codexParentServerNames } from './codex-parent-server-names'
 
 it('reserves only trusted parent servers that supply a transport', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'codex-mcp-')))
@@ -13,14 +13,13 @@ it('reserves only trusted parent servers that supply a transport', async () => {
     await mkdir(cwd, { recursive: true })
     await mkdir(join(checkout, '.git'))
     await writeFile(join(checkout, '.git', 'HEAD'), 'ref: refs/heads/main\n')
-    await writeFile(
-      join(home, 'config.toml'),
-      `[projects.${JSON.stringify(checkout)}]
-trust_level = "trusted"
-[projects.${JSON.stringify(pkg)}]
-trust_level = "untrusted"
-`
-    )
+    const system = join(home, 'system.toml')
+    const user = {
+      projects: {
+        [checkout]: { trust_level: 'trusted' },
+        [process.platform === 'win32' ? pkg.toUpperCase() : pkg]: { trust_level: 'untrusted' }
+      }
+    }
     await mkdir(join(checkout, '.codex'))
     await writeFile(
       join(checkout, '.codex', 'config.toml'),
@@ -28,8 +27,9 @@ trust_level = "untrusted"
     )
     await mkdir(join(pkg, '.codex'))
     await writeFile(join(pkg, '.codex', 'config.toml'), '[mcp_servers.shadow]\ncommand = "other"\n')
-    const config = await agentOwnMcpConfig('codex', { CODEX_HOME: home }, cwd, checkout)
-    expect(config.names).toEqual(['local'])
+    expect(await codexParentServerNames(user, checkout, cwd, [system])).toEqual(['local'])
+    await writeFile(system, 'project_root_markers = []')
+    expect(await codexParentServerNames(user, checkout, cwd, [system])).toEqual([])
   } finally {
     await rm(home, { recursive: true, force: true })
   }
