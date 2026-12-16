@@ -4768,7 +4768,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear'ın Orca'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
         "pluginsTitle": "Eklentiler",
-        "pluginsDescription": "Deneysel Orca eklentilerini yükleyin ve yönetin.",
+        "pluginsDescription": "Orca eklentilerini yükleyin ve yönetin.",
         "tasksDescription": "Sağlayıcıları bağlayın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
         "artifactsTitle": "Artifact'ler",
         "artifactsDescription": "HTML ve Markdown dosyalarını ekibinizle paylaşın ve genel bağlantılarını yönetin.",
@@ -15124,7 +15124,6 @@
           "description": "Orca eklentilerini yükleyin ve yönetin. Eklentiler, SSH çalışma alanları için bile bu bilgisayarda çalışır.",
           "logsFailed": "Eklenti günlükleri yüklenemedi.",
           "rollbackFailed": "Bu eklenti geri alınamadı. Önceki değiştirilemez bir sürüm mevcut olmayabilir.",
-          "alpha": "Alfa",
           "fileTypeSuggestionsLabel": "Bilinmeyen dosyalar için eklenti öner",
           "restartFailed": "{{value0}} yeniden başlatılamadı."
         },
@@ -15167,7 +15166,7 @@
         "plugins": {
           "search": {
             "title": "Eklentiler",
-            "description": "Deneysel Orca eklentilerini yükleyin ve yönetin.",
+            "description": "Orca eklentilerini yükleyin ve yönetin.",
             "install": "eklenti yükle",
             "permissions": "eklenti izinleri",
             "logs": "eklenti günlükleri",
@@ -16570,9 +16569,6 @@
           "updateNeedsReview": "Güncellemenin incelenmesi gerekiyor",
           "updatedTo": "{{value0}} sürümüne güncellendi",
           "devUnverified": "Geliştirme · doğrulanmadı"
-        },
-        "PluginsAlphaNotice": {
-          "body": "Eklenti arayüzü değişebilir. Bazı pürüzler olabilir."
         },
         "PluginStatus": {
           "needsReview": "İnceleme gerekiyor",

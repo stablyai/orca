@@ -4783,7 +4783,7 @@
         "linearTitle": "Linear",
         "linearDescription": "How Linear works in Orca, setup checklist, agent skill, and example prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Install and manage Orca plugins (Alpha).",
+        "pluginsDescription": "Install and manage Orca plugins.",
         "tasksDescription": "Connect providers, install the Linear skill, and choose what appears in Tasks.",
         "artifactsTitle": "Artifacts",
         "artifactsDescription": "Share HTML and Markdown files with your team and manage their public links.",
@@ -15136,7 +15136,6 @@
           "settingsUpdateFailed": "Could not save plugin settings.",
           "install": "Install plugin",
           "title": "Plugins",
-          "alpha": "Alpha",
           "description": "Themes, languages, commands, and more.",
           "logsFailed": "Could not load plugin logs.",
           "rollbackFailed": "Couldn't roll back this plugin.",
@@ -15182,7 +15181,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Install and manage Orca plugins (Alpha).",
+            "description": "Install and manage Orca plugins.",
             "install": "install plugin",
             "permissions": "plugin permissions",
             "logs": "plugin logs",
@@ -16521,9 +16520,6 @@
           "inUse": "In use",
           "useName": "Use {{value0}}",
           "use": "Use"
-        },
-        "PluginsAlphaNotice": {
-          "body": "The plugin interface may change. Expect nuances."
         },
         "PluginStatus": {
           "needsReview": "Needs review",
@@ -28291,9 +28287,7 @@
     },
     "pause": {
       "pause": "Pause account from auto switching",
-      "resume": "Resume account for auto switching",
-      "badge": "Paused",
-      "badgeTooltip": "Paused from automatic switching"
+      "resume": "Resume account for auto switching"
     },
     "rowMenu": {
       "moreActions": "More actions",
@@ -30748,6 +30742,7 @@
       "purposeLabel": "Identity",
       "purposePlaceholder": "Who it is and what it does",
       "upload": "Upload",
+      "usePicture": "Use",
       "pasteHint": "Paste an image with {{shortcut}}",
       "changePicture": "Change picture",
       "validation": {
