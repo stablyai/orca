@@ -228,10 +228,13 @@ export class TerminalUsageLimit {
   ): Promise<TerminalLimitSwitchOutcome> {
     const { paneKey } = row
     const terminal = adapter.terminal!
-    const availabilityChanged = wake
-      ? undefined
-      : this.waiting.availabilityChangedSince(adapter.provider)
     const now = this.deps.now()
+    const attempt = wake
+      ? undefined
+      : {
+          startedAt: now,
+          availabilityChanged: this.waiting.availabilityChangedSince(adapter.provider)
+        }
     const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
     const resolved = await outcomes.findTerminalLimitPane(
       terminal,
@@ -305,8 +308,7 @@ export class TerminalUsageLimit {
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       notifySwitch: () => this.notifyAvailabilityChanged([adapter.provider], paneKey),
-      retainWaiting: (hold) =>
-        this.waiting.retain(entry, adapter, pane, row, limit, hold, availabilityChanged),
+      retainWaiting: (hold) => this.waiting.retain(entry, adapter, pane, row, limit, hold, attempt),
       clearWaiting: () => this.waiting.clear(paneKey)
     })
   }

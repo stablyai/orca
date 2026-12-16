@@ -5,6 +5,7 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../../shared/settings/host-owned-settings'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   detectClaudeTerminalUsageLimit,
@@ -406,6 +407,47 @@ it('retries once when availability changed during the switch that queued the sto
   expect(h.restarted).toEqual(['pty-0'])
   expect(h.switchAccount).toHaveBeenCalledTimes(2)
 })
+
+it.each(['reported reset', 'cooldown', 'still blocked'] as const)(
+  'retries once when a reset crosses the initial attempt boundary (%s)',
+  async (kind) => {
+    vi.useFakeTimers({ now: NOW })
+    const warm = vi.fn(async () => true)
+    const h = harness(1, warm, Date.now, 'codex')
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const resetsAt = NOW + 10
+    h.switchAccount.mockImplementationOnce(async ({ cuts: [cut] }) => {
+      started.resolve()
+      await finish.promise
+      return { reasons: [{ cut, reason: 'all-cooling-down' }] }
+    })
+    const cooldown = kind === 'cooldown'
+    if (cooldown) {
+      h.cooldowns.a = resetsAt
+    }
+    if (kind === 'still blocked') {
+      h.adapter.targetHold = () => null
+    }
+    const stop = h.stop(
+      0,
+      NOW - DEFAULT_ACCOUNT_COOLDOWN_MS - 1000,
+      true,
+      false,
+      cooldown ? undefined : resetsAt
+    )
+    await started.promise
+    await vi.advanceTimersByTimeAsync(20)
+    finish.resolve()
+    await stop
+    await vi.advanceTimersByTimeAsync(100)
+    expect(warm).toHaveBeenCalledTimes(2)
+    expect(h.restarted).toEqual(kind === 'still blocked' ? [] : ['pty-0'])
+    expect(h.switchAccount).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+    h.trigger.dispose()
+  }
+)
 
 it.each(['ready', 'denied', 'exited'] as const)(
   'retries a timed-out waiting wake when hydration is %s',

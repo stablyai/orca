@@ -113,23 +113,20 @@ export class TerminalWaitingQueue {
     row: AgentStatusIpcPayload,
     limit: AutomaticSwitchTerminalLimit,
     targetHold?: number | null,
-    availabilityChanged?: () => boolean
+    attempt?: { startedAt: number; availabilityChanged: () => boolean }
   ): void {
     if (entry.waiting && entry.waiting.ptyId !== pane.pty.ptyId) {
       this.byPtyId.delete(entry.waiting.ptyId)
     }
+    const now = this.deps.now()
+    const cooldowns = this.deps.readCooldowns(adapter.provider)
     const stop: TerminalWaitingStop = {
       provider: adapter.provider,
       row,
       limit,
       ptyId: pane.pty.ptyId,
       incarnationId: pane.pty.incarnationId,
-      nextDueAt: earliestReliableTerminalResetAt(
-        limit,
-        this.deps.readCooldowns(adapter.provider),
-        this.deps.now(),
-        targetHold
-      )
+      nextDueAt: earliestReliableTerminalResetAt(limit, cooldowns, now, targetHold)
     }
     entry.waiting = stop
     this.settledOutcomeKeys.delete(pane.paneKey)
@@ -140,7 +137,8 @@ export class TerminalWaitingQueue {
     this.unsubscribeUsage ??= subscribeTerminalLimitUsage(this.deps.usageService?.(), (providers) =>
       this.wakeProviders(providers)
     )
-    if (availabilityChanged?.()) {
+    const reset = attempt && earliestReliableTerminalResetAt(limit, cooldowns, attempt.startedAt)
+    if (attempt?.availabilityChanged() || (reset ?? Infinity) <= now) {
       void entry.promise.then(() => {
         if (!this.inFlightPanes.has(pane.paneKey)) {
           this.retry(stop)
