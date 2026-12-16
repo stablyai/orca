@@ -53,8 +53,13 @@ const DISPATCHES_SINCE_SQL = `
     FROM json_each(?1) s
     JOIN dispatch_contexts d ON d.rowid IN (
       SELECT rowid FROM dispatch_contexts
-       WHERE creator_orca_session_id = s.value
-       ORDER BY rowid DESC LIMIT ?2
+       WHERE creator_orca_session_id = s.value AND status IN ('pending', 'dispatched')
+      UNION
+      SELECT rowid FROM (
+        SELECT rowid FROM dispatch_contexts
+         WHERE creator_orca_session_id = s.value
+         ORDER BY rowid DESC LIMIT ?2
+      )
     )
    WHERE d.created_at >= ?3`
 
@@ -162,10 +167,10 @@ export type BotRunWorkerMailResult = {
   hasUnreportedOpenDispatch: boolean
 }
 
-const RUN_DISPATCHES_SQL = `SELECT id, run_id, status, assignee_handle, assignee_orca_session_id FROM (SELECT id, run_id, status, assignee_handle, assignee_orca_session_id, created_at FROM dispatch_contexts WHERE creator_orca_session_id = ?1 ORDER BY rowid DESC LIMIT ?3) WHERE created_at >= ?2`
+const RUN_DISPATCHES_SQL = `SELECT id, run_id, status, assignee_handle, assignee_orca_session_id FROM dispatch_contexts WHERE rowid IN (SELECT rowid FROM dispatch_contexts WHERE creator_orca_session_id = ?1 AND status IN ('pending', 'dispatched') UNION SELECT rowid FROM (SELECT rowid FROM dispatch_contexts WHERE creator_orca_session_id = ?1 ORDER BY rowid DESC LIMIT ?3)) AND created_at >= ?2`
 const MESSAGES_BY_ID_SQL = `SELECT id, from_handle, payload FROM messages WHERE id IN (SELECT value FROM json_each(?1))`
 const UNREAD_MAIL_SQL = `SELECT from_handle, payload FROM messages WHERE to_handle IN (SELECT value FROM json_each(?1)) AND read = 0`
-const READ_MAIL_SQL = `SELECT from_handle, payload FROM (SELECT from_handle, payload, created_at FROM messages WHERE to_handle = ?1 AND read = 1 ORDER BY sequence DESC LIMIT ?3) WHERE created_at >= ?2`
+const READ_MAIL_SQL = `SELECT from_handle, payload FROM (SELECT from_handle, payload, created_at FROM messages WHERE to_handle = ?1 AND read = 1 AND type != 'heartbeat' ORDER BY sequence DESC LIMIT ?3) WHERE created_at >= ?2`
 
 /** Format a Unix ms timestamp as SQLite datetime('now') UTC text (second precision). */
 export function sqliteUtcDateTime(ms: number): string {
@@ -223,9 +228,10 @@ export function readBotRunWorkerMail(
       openHandlesByDispatch.set(r.id, dh)
     }
   }
-  const match = (fromHandle: unknown, payload: unknown) =>
-    (typeof fromHandle === 'string' && handles.has(fromHandle)) ||
-    dispatchIds.has(payloadDispatchId(payload) ?? '')
+  const match = (fromHandle: unknown, payload: unknown) => {
+    const pd = payloadDispatchId(payload)
+    return pd ? dispatchIds.has(pd) : typeof fromHandle === 'string' && handles.has(fromHandle)
+  }
   const matchedMessageIds = args.messageIds.length
     ? connection.db
         .prepare(MESSAGES_BY_ID_SQL)
@@ -243,12 +249,11 @@ export function readBotRunWorkerMail(
     const reportedDispatch = new Set<string>()
     for (const mb of mailboxes) {
       for (const r of stmt.all(mb, args.since, ORCHESTRATION_SESSION_WORKERS_LIMIT)) {
-        if (typeof r.from_handle === 'string') {
-          reportedFrom.add(r.from_handle)
-        }
         const pd = payloadDispatchId(r.payload)
         if (pd) {
           reportedDispatch.add(pd)
+        } else if (typeof r.from_handle === 'string') {
+          reportedFrom.add(r.from_handle)
         }
       }
     }

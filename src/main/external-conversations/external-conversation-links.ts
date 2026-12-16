@@ -105,7 +105,7 @@ export function sessionRepliesInSlack(
   return findLinksForSession(store, sessionId).some(({ link }) => link.source === 'slack')
 }
 
-const settlingBotRunPlaces = new Map<string, string[]>()
+const settlingBotRunPlaces = new Map<string, { place: string }[]>()
 
 export function botRunResultPlaceText(
   runsIn: 'new' | 'chat',
@@ -130,7 +130,8 @@ export function registerSettlingBotRunPlace(sessionId: string, place: string | n
     return () => {}
   }
   const stack = settlingBotRunPlaces.get(sessionId) ?? []
-  stack.push(place)
+  const registration = { place }
+  stack.push(registration)
   settlingBotRunPlaces.set(sessionId, stack)
   let released = false
   return () => {
@@ -139,7 +140,7 @@ export function registerSettlingBotRunPlace(sessionId: string, place: string | n
     }
     released = true
     const cur = settlingBotRunPlaces.get(sessionId)
-    const idx = cur ? cur.lastIndexOf(place) : -1
+    const idx = cur ? cur.indexOf(registration) : -1
     if (cur && idx !== -1 && (cur.splice(idx, 1), cur.length === 0)) {
       settlingBotRunPlaces.delete(sessionId)
     }
@@ -164,7 +165,7 @@ export function chatMailPlace(
   if (linkedPlace?.answersThere) {
     return linkedPlace
   }
-  const place = settlingBotRunPlaces.get(sessionId)?.at(-1)
+  const place = settlingBotRunPlaces.get(sessionId)?.at(-1)?.place
   if (place && orchestrationMailNotice(from) && from.senders.some((s) => s.relation === 'worker')) {
     return { place, answersThere: true, runResult: true }
   }

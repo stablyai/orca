@@ -239,6 +239,7 @@ export function watchBotTurnEnds(
       }
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
+      let invalidations = 0
       let lastWorkSignature: string | undefined
       let waitingBackground = false
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
@@ -265,6 +266,7 @@ export function watchBotTurnEnds(
               changes += 1
               wake()
             } else if (event.type === 'snapshot' || event.type === 'reset') {
+              invalidations += 1
               lastWorkSignature = event.page ? batchWorkSignature(event.page) : undefined
               journalChanged.schedule(send.sessionId)
             } else if (event.type === 'batch') {
@@ -272,6 +274,7 @@ export function watchBotTurnEnds(
               const workChanged = signature !== undefined && signature !== lastWorkSignature
               lastWorkSignature = signature ?? lastWorkSignature
               if (batchChangesTurnEvidence(event, workChanged)) {
+                invalidations += 1
                 journalChanged.schedule(send.sessionId)
               }
             }
@@ -288,6 +291,7 @@ export function watchBotTurnEnds(
       try {
         while (!ended) {
           const before = seen()
+          const beforeInv = invalidations
           const end = await readRunTurn(
             host,
             send,
@@ -298,6 +302,9 @@ export function watchBotTurnEnds(
           waitingBackground = end !== null && 'waiting' in end
           bgWait.sync(end !== null && 'waiting' in end ? end : null)
           if (end && !('waiting' in end) && !ended) {
+            if (seen() !== before || invalidations !== beforeInv) {
+              continue
+            }
             return end
           }
           while (!ended && seen() === before) {

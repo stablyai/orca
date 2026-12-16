@@ -84,7 +84,10 @@ export class AcpAgentTurns {
     turn: string,
     at: number
   ): ProviderTimelineEvent[] {
-    const originTurn = turn === this.candidate || turn === this.open ? this.originTurn : undefined
+    const originTurn =
+      turn === this.candidate || turn === this.open || prompts.current === undefined
+        ? this.originTurn
+        : undefined
     return originTurn && turn !== prompts.current?.turn
       ? [{ type: 'turn.open', turn, at, originTurn }]
       : prompts.startOrOpen(turn, at)
