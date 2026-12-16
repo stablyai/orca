@@ -160,7 +160,7 @@ export type StructuredAgentSessionAcquireInput = Pick<
   'identity' | 'fence' | 'spawnToken'
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
-    restartAccountCurrent?: (key: string | undefined) => boolean
+    restartAccountCurrent?: RestartAccountCheck
     recordPhase?: AgentSessionCreatePhaseRecorder
     /** Persist process identity before handshake so mid-start crashes leave a recoverable owner; returned process must match. */
     onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
@@ -389,3 +389,6 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Acknowledge only after dead-child, lease and journal ownership release. */
   acknowledgeSessionRelease?(sessionId: string, acquisition?: AcquisitionReceipt): void
 }
+
+export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
+export type RestartSelection = { messageId: string; current: RestartAccountCheck }

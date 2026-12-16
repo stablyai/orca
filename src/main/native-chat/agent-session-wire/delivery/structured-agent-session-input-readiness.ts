@@ -105,7 +105,13 @@ export async function assertStructuredAgentSessionInputReady(input: {
     })
   }
   const selection = session.restartSelection
-  if (selection?.messageId === next.clientMessageId && !selection.current(binding.accountKey)) {
+  if (
+    selection?.messageId === next.clientMessageId &&
+    !selection.current(
+      binding.accountKey,
+      deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+    )
+  ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
       ...agentSessionFailureWords(

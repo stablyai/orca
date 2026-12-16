@@ -1,6 +1,10 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
-import { noteAgyDirectLoginChanged } from './agy-direct-login-revision'
+import {
+  noteAgyDirectLoginChanged,
+  observeAgyDirectLoginGrant,
+  resetAgyDirectLoginRevisionForTesting
+} from './agy-direct-login-revision'
 import {
   captureRestartAccount,
   duringAccountSelection,
@@ -23,11 +27,43 @@ it('checks only the login used by the restart and refuses a switch before vault 
     expect(foreign(undefined)).toBe(true)
     const saved = captureRestartAccount()
     noteRestartAuthChange('key')
-    expect(foreign(undefined)).toBe(false)
+    expect(foreign(undefined)).toBe(true)
+    expect(foreign(undefined, true)).toBe(false)
     expect(saved('saved')).toBe(true)
     noteRestartAuthChange('method')
     expect(saved('saved')).toBe(false)
   } finally {
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   }
+})
+
+it('checks a cold vault against the prepared login and fences a failed native write readback', async () => {
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
+  try {
+    vi.spyOn(AGY_HOST_SELECTION, 'current').mockReturnValueOnce(null)
+    const current = captureRestartAccount()
+    expect(current('a')).toBe(true)
+    expect(current('b')).toBe(false)
+    expect(current('?')).toBe(false)
+    await expect(
+      duringAccountSelection(
+        async () => {
+          throw new Error('readback')
+        },
+        () => true
+      )
+    ).rejects.toThrow('readback')
+    expect(current('a')).toBe(false)
+  } finally {
+    vi.restoreAllMocks()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
+it('accepts the first observation of a signed-out direct login', () => {
+  resetAgyDirectLoginRevisionForTesting()
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  const current = captureRestartAccount()
+  observeAgyDirectLoginGrant(null)
+  expect(current('')).toBe(true)
 })

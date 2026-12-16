@@ -56,3 +56,28 @@ it('rejects a stale restart before forced account preparation and releases the l
   expect(released).toBe(true)
   expect(prepare).not.toHaveBeenCalled()
 })
+
+it('checks the login returned by forced preparation before handing off the launch', async () => {
+  const { spawning } = launch(() => 'b', { key: 'a', target: 'a' })
+  let released = false
+  await expect(
+    currentAcpLaunchAccount(
+      {
+        ...spawning,
+        release: async () => {
+          released = true
+        }
+      },
+      () => {},
+      {
+        force: true,
+        assertRestart: (prepared) => {
+          if (prepared && 'key' in prepared && prepared.key !== 'a') {
+            throw new Error('replaced')
+          }
+        }
+      }
+    )
+  ).rejects.toThrow('replaced')
+  expect(released).toBe(true)
+})

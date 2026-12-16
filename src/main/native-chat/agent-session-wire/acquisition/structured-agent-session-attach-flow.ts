@@ -10,7 +10,7 @@ import {
   failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
-import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import type * as Provider from '../providers/structured-agent-session-adapter'
 
 import type {
   AgentSessionAttachResult,
@@ -61,7 +61,7 @@ export type AttachedOwner = 'acquired' | 'kept' | 'none'
 
 export type AttachFlowInput = {
   store: AgentSessionRecordStore
-  adapter: StructuredAgentSessionAdapter
+  adapter: Provider.StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
   stateDirectory?: string
@@ -85,7 +85,7 @@ export type AttachFlowInput = {
   startupOptions?: Readonly<Record<string, string>>
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
-  restartAccountCurrent?: (key: string | undefined) => boolean
+  restartAccountCurrent?: Provider.RestartAccountCheck
   launchPermissionMode?: (record: AgentSessionRecord) => Promise<Permission | undefined>
   /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */
   onAttached: (

@@ -11,6 +11,7 @@ import {
   KeptProviderRelayUnreachableError
 } from '../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { restartPreparationGuard } from '../session/start/acp-restart-account'
 import { acpPrivateTempConnect } from './acp-private-temp'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
@@ -35,7 +36,10 @@ type StoreLaunchBase = AcpSessionMigrationLaunch & {
 
 export function prepareAcpStructuredLaunch(
   deps: Pick<AcpStructuredSessionAdapterDeps, 'resolveLaunch'>,
-  acquire: Pick<StructuredAgentSessionAcquireInput, 'identity' | 'spawnToken' | 'permissionMode'>,
+  acquire: Pick<
+    StructuredAgentSessionAcquireInput,
+    'identity' | 'spawnToken' | 'permissionMode' | 'restartAccountCurrent'
+  >,
   closedBeforeSpawn: () => void
 ): Promise<AcpStructuredLaunch> {
   const resolveLaunch = () =>
@@ -44,7 +48,7 @@ export function prepareAcpStructuredLaunch(
       spawnToken: acquire.spawnToken,
       ...(acquire.permissionMode ? { permissionMode: acquire.permissionMode } : {})
     })
-  return prepareAcpLaunch(resolveLaunch, closedBeforeSpawn)
+  return prepareAcpLaunch(resolveLaunch, closedBeforeSpawn, restartPreparationGuard(acquire))
 }
 
 /** Prepares the backend the launch resolved to, which the chat's account home pins. */
@@ -61,12 +65,17 @@ export async function prepareAcpLaunch<
     release?: () => Promise<void>
     preparedAccount?: AcpPreparedAccount
   }
->(resolve: () => Promise<Launch>, closedBeforeSpawn: () => void): Promise<Launch> {
+>(
+  resolve: () => Promise<Launch>,
+  closedBeforeSpawn: () => void,
+  check?: (launch: Launch, prepared: boolean) => void
+): Promise<Launch> {
   const preparationFailure = preparationFailureFor(closedBeforeSpawn)
   const launch = await resolve().catch(preparationFailure)
   const { spec } = launch
   try {
     closedBeforeSpawn()
+    check?.(launch, false)
     let kept = launch.kept
     // Only a missed lookup returns the bare command; explicit Command settings resolve or fail.
     if (spec.managedRuntime && launch.command === spec.command) {
@@ -100,6 +109,7 @@ export async function prepareAcpLaunch<
         next = { ...next, preparedAccount }
       }
     }
+    check?.(next, true)
     return await applyAcpSessionStore(next, closedBeforeSpawn, preparationFailure)
   } catch (error) {
     // Nothing has spawned yet, so a failure from here on removes the launch's own files at once.
@@ -176,7 +186,7 @@ export async function currentAcpLaunchAccount<
 >(
   launch: Launch,
   closedBeforeSpawn: () => void,
-  options?: { force?: boolean; assertRestart?: () => void }
+  options?: { force?: boolean; assertRestart?: (prepared?: AcpPreparedAccount) => void }
 ): Promise<Launch> {
   const failBeforeSpawn = preparationFailureFor(closedBeforeSpawn)
   const prepared = launch.preparedAccount
@@ -227,6 +237,7 @@ export async function currentAcpLaunchAccount<
       ).catch(failBeforeSpawn)
       closedBeforeSpawn()
       if (again) {
+        options?.assertRestart?.(again)
         next = { ...next, preparedAccount: again }
       }
     }

@@ -1,4 +1,3 @@
-import { duringAccountSelection } from './agy-restart-selection'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { orderedAntigravityVault, reorderAntigravityVault } from './native-account-order'
 import { createVaultMutationLock, renameAntigravityVaultAccount } from './native-account-rename'
@@ -135,7 +134,8 @@ export class AntigravityAccountService {
   })
 
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
-  readonly readCurrentAccount = () => this.serialize(async () => this.state(await this.reconcile()))
+  readonly readCurrentAccount = (): Promise<AntigravityAccountState> =>
+    this.serialize(async () => this.state(await this.reconcile()))
 
   addCurrentAccount(options?: saved.AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
@@ -190,9 +190,8 @@ export class AntigravityAccountService {
         })
       )
     }
-    const select = () => duringAccountSelection(runCommit)
     return this.serialize(
-      () => (guard ? commit.runBriefKeychainSelection(this.logins, select) : select()),
+      () => (guard ? commit.runBriefKeychainSelection(this.logins, runCommit) : runCommit()),
       !guard || process.platform === 'darwin'
     )
   }

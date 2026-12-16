@@ -239,7 +239,6 @@ export async function spawnAcpStructuredConnection(input: {
                   clientCapabilities: connectionOptions.clientCapabilities,
                   signal: acquire.signal,
                   closedBeforeSpawn,
-                  assertRestart,
                   resolveCwd: spec.processCwd,
                   logger: deps.logger,
                   onServerSpawned: (server) =>
