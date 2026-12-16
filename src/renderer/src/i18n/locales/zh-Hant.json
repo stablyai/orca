@@ -27855,6 +27855,7 @@
     "fileDrop": {
       "copyUploadedPaths": "複製路徑",
       "copyUploadedPathsFailed": "無法複製已上傳檔案的路徑。",
+      "skippedControlPaths": "此 Windows 終端機已略過包含控制字元的路徑。",
       "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。"
     },
     "newerDaemonBanner": {

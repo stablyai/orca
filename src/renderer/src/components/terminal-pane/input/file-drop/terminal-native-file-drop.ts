@@ -260,13 +260,12 @@ async function pasteResolvedDropPaths(
   if (args.uploaded && writeResult.failureReason === 'target-stale') {
     const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.root ?? null
     reportUnpastedTerminalDropUploads(
-      args.paths.slice(writeResult.pathsWritten),
+      writeResult.remainingPaths,
       layoutContainsLeafId(layoutRoot, args.pane.leafId)
     )
-  } else {
-    showTerminalDropWriteFailure(writeResult.failureReason)
   }
-  if (writeResult.sentAnyPath) {
+  showTerminalDropWriteFailure(writeResult)
+  if (writeResult.writtenIndices.length > 0) {
     recordTerminalUserInputForLeaf(args.tabId, args.pane.leafId)
     if (
       args.previewPaths &&
@@ -276,8 +275,8 @@ async function pasteResolvedDropPaths(
         .getPanes()
         .find((candidate) => candidate.leafId === args.pane.leafId)
       if (pane) {
-        for (const path of args.previewPaths.slice(0, writeResult.pathsWritten)) {
-          recordRecentTerminalImage(pane.terminal, path)
+        for (const index of writeResult.writtenIndices) {
+          recordRecentTerminalImage(pane.terminal, args.previewPaths[index])
         }
       }
     }

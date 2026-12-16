@@ -28762,6 +28762,7 @@
     "fileDrop": {
       "copyUploadedPaths": "Копировать пути",
       "copyUploadedPathsFailed": "Не удалось скопировать пути загруженных файлов.",
+      "skippedControlPaths": "Этот терминал Windows пропустил пути с управляющими символами.",
       "uploadedWithoutPaste": "Загрузка завершена, но не удалось вставить пути в терминал."
     },
     "newerDaemonBanner": {

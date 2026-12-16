@@ -28170,6 +28170,7 @@
     "fileDrop": {
       "copyUploadedPaths": "复制路径",
       "copyUploadedPathsFailed": "无法复制已上传文件的路径",
+      "skippedControlPaths": "此 Windows 终端已跳过包含控制字符的路径。",
       "uploadedWithoutPaste": "上传完成，但无法将路径粘贴到终端"
     },
     "newerDaemonBanner": {
