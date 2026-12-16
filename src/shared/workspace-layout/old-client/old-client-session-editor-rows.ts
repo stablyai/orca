@@ -8,6 +8,7 @@ import type { ReportedEditorFile } from '../workspace-layout-reported-view'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { editorRowHost } from '../../workspace-session/session-tab-file-host'
 import { editorTabFileName } from '../editor-tabs/editor-tab-file-name'
+import { isCombinedDiffSource } from '../published-layout/session-tabs-rowless-tabs'
 import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LayoutContentTab, LayoutEditorFile, WorkspaceLayout } from '../workspace-layout-model'
@@ -45,9 +46,15 @@ function documentVersionOf(scope: EditorRowScope, entityId: string): string {
   return scope.reportedEditorFiles?.[entityId]?.draftVersion ?? `file:${entityId}`
 }
 
-function untitledOf(scope: EditorRowScope, entityId: string): { isUntitled?: true } {
-  // Main's layout record never keeps untitled; only the window's live report says it.
-  return scope.reportedEditorFiles?.[entityId]?.isUntitled ? { isUntitled: true } : {}
+function untitledOf(
+  scope: EditorRowScope,
+  file: Pick<LayoutEditorFile, 'isUntitled'> | undefined,
+  entityId: string
+): { isUntitled?: true } {
+  if (scope.reportedEditorFiles) {
+    return scope.reportedEditorFiles[entityId]?.isUntitled ? { isUntitled: true } : {}
+  }
+  return file?.isUntitled === true ? { isUntitled: true } : {}
 }
 
 /** An editor tab's row: a markdown preview from its view, else the file record it shows. */
@@ -84,7 +91,7 @@ export function editorTabRow(tab: LayoutContentTab, scope: EditorRowScope): Edit
       sourceFileId: tab.entityId,
       sourceFilePath: file.filePath,
       sourceRelativePath: file.relativePath,
-      ...untitledOf(scope, tab.entityId),
+      ...untitledOf(scope, file, tab.entityId),
       documentVersion: documentVersionOf(scope, tab.entityId)
     }
   }
@@ -123,7 +130,7 @@ function markdownPreviewRow(
     sourceFileId: sourceId,
     sourceFilePath: sourceFile.filePath,
     sourceRelativePath: sourceFile.relativePath,
-    ...untitledOf(scope, sourceId),
+    ...untitledOf(scope, source, sourceId),
     documentVersion: documentVersionOf(scope, sourceId),
     ...tabRowProps(tab, scope),
     ...editorRowHost(preview)
@@ -140,7 +147,7 @@ export function diffTabRow(
     return null
   }
   const { diffSource } = editorView.view
-  if (diffSource?.startsWith('combined-')) {
+  if (isCombinedDiffSource(diffSource)) {
     return null
   }
   const { file } = editorView

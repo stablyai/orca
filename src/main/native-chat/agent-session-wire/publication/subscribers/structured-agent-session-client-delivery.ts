@@ -121,7 +121,8 @@ export class StructuredAgentSessionClientDelivery {
           inLane
         ),
       readBackgroundTasks,
-      onJournalPublished: (sessionId, journal) => this.publishJournal(sessionId, journal),
+      onJournalPublished: (sessionId, journal, activity = true) =>
+        this.publishJournal(sessionId, journal, activity),
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
@@ -148,11 +149,10 @@ export class StructuredAgentSessionClientDelivery {
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
     Promise.resolve(this.journalProjection(id)).then(
-      (p) => p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
+      (p) => (sweep ? (p?.signedOutContinue ?? p?.usageLimitCut) : p?.usageLimitCut) ?? null
     )
-  reobserveTurnEnd = (id: string): void => {
+  reobserveTurnEnd = (id: string): void =>
     this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
-  }
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
   drainChildWork = (id?: string): Promise<void> => this.statusFeed.drainChildWork(id)
@@ -171,7 +171,9 @@ export class StructuredAgentSessionClientDelivery {
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ): void => {
-    this.statusFeed.publishChildWork(id, evidence, producer, this.observeTurnCompletion)
+    // The last background command can finish without a journal write to wake a queued switch.
+    const wakeQueue = () => this.queue.onJournalActivity(id, false)
+    this.statusFeed.publishChildWork(id, evidence, producer, this.observeTurnCompletion, wakeQueue)
     this.sessions.get(id)?.workChanged?.()
   }
 
@@ -185,7 +187,7 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 
-  childWorkOpen = (sessionId: string): boolean => this.statusFeed.childWorkOpen(sessionId)
+  childWorkOpen = (id: string, filter?: 'non-agent') => this.statusFeed.childWorkOpen(id, filter)
 
   captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
     this.statusFeed.captureChildWorkStops(id, handleIds)

@@ -1,6 +1,6 @@
 import type { IMessageProblem } from '../../shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
 import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
 import { readProblem, retryRead } from './imessage-retry'
@@ -31,7 +31,7 @@ export function digest(secret: Uint8Array, text: string): string {
 }
 
 function match(
-  state: DatabaseSync,
+  state: SyncDatabase,
   row: SelfRow,
   secret: Uint8Array,
   signature: string,
@@ -117,7 +117,7 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
   return { ...result, requests, echoes, paired }
 }
 
-export type Reply = { request: string; id: string; text: string }
+export type Reply = { request?: string; id: string; text: string }
 export type Send = (
   target: SelfChat,
   text: string
@@ -148,7 +148,11 @@ export async function attemptReply(
     if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
       return 'already-attempted'
     }
-    if (!state.prepare('SELECT 1 FROM request WHERE key=?').get(request)) {
+    const requestKey =
+      request !== undefined
+        ? state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
+        : state.prepare('SELECT key FROM request ORDER BY created DESC LIMIT 1').get()?.key
+    if (typeof requestKey !== 'string') {
       return 'unknown-request'
     }
     const usage = state
@@ -184,7 +188,7 @@ export async function attemptReply(
       }
       return readProblem(error) ?? 'database'
     }
-    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, request, hash, now)
+    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, requestKey, hash, now)
     state
       .prepare(
         'INSERT INTO send_budget VALUES (?,1) ON CONFLICT(generation) DO UPDATE SET used=used+1'

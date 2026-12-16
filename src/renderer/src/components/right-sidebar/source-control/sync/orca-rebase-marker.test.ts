@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { orcaRebaseMarkerIsRetired, orcaRebaseMarkerMatches } from './orca-rebase-marker'
+import {
+  orcaRebaseMarkerFromResult,
+  orcaRebaseMarkerIsRetired,
+  orcaRebaseMarkerMatches,
+  orcaRebaseMarkerMatchesCollisionHead
+} from './orca-rebase-marker'
 
 describe('orcaRebaseMarkerIsRetired', () => {
   const marker = { branch: 'feature', upstreamOid: 'u1', state: 'done' as const }
@@ -34,5 +39,48 @@ describe('orcaRebaseMarkerMatches', () => {
     const reset = { ...diverged, ahead: 1, behind: 7 }
     expect(orcaRebaseMarkerMatches(active, 'feature', reset)).toBe(false)
     expect(orcaRebaseMarkerIsRetired(active, 'feature', reset)).toBe(true)
+  })
+})
+
+describe('orcaRebaseMarkerMatchesCollisionHead', () => {
+  const marker = orcaRebaseMarkerFromResult('feature', {
+    integratedUpstreamOid: 'u1',
+    headOid: 'h1'
+  })
+  const matchingStatus = {
+    hasUpstream: true,
+    ahead: 2,
+    behind: 2,
+    upstreamOid: 'u1',
+    headOid: 'h1',
+    hasPatchIdCollision: true
+  }
+
+  it('matches only when branch, upstream, divergence, and resulting HEAD all match', () => {
+    expect(orcaRebaseMarkerMatchesCollisionHead(marker, 'feature', matchingStatus)).toBe(true)
+    expect(orcaRebaseMarkerMatchesCollisionHead(null, 'feature', matchingStatus)).toBe(false)
+    expect(
+      orcaRebaseMarkerMatchesCollisionHead(
+        orcaRebaseMarkerFromResult('feature', { integratedUpstreamOid: 'u1' }),
+        'feature',
+        matchingStatus
+      )
+    ).toBe(false)
+  })
+
+  it('falls back when local or remote tips move, without retiring a done marker on stale readings', () => {
+    const movedLocal = { ...matchingStatus, headOid: 'h2' }
+    const movedRemote = { ...matchingStatus, upstreamOid: 'u2' }
+    expect(orcaRebaseMarkerMatchesCollisionHead(marker, 'feature', movedLocal)).toBe(false)
+    expect(orcaRebaseMarkerMatchesCollisionHead(marker, 'feature', movedRemote)).toBe(false)
+    expect(
+      orcaRebaseMarkerMatchesCollisionHead(marker, 'feature', {
+        ...matchingStatus,
+        headOid: undefined
+      })
+    ).toBe(false)
+    // Stale pre-refresh reading before HEAD updates does not retire a newly armed done marker.
+    expect(marker).not.toBeNull()
+    expect(orcaRebaseMarkerIsRetired(marker!, 'feature', movedLocal)).toBe(false)
   })
 })

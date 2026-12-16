@@ -1,6 +1,9 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  normalizeWorkspaceSessionKeyToWorkspaceId,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { partitionHoldsWorktree } from '../../workspaces/session-hosts/twin-repo-session-host'
 
@@ -92,26 +95,33 @@ export class StructuredConversationLabelChanges {
       ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
     ])
     const hosts = writtenHost === null ? allHosts : new Set([writtenHost])
-    // On a single-partition store with a scoped write and clean routes, only the written workspaces can change.
+    // For a scoped single-partition write with clean routes, only the written workspaces can change
+    // either their route claim in `writtenHost` or their `unifiedTabs` in that partition.
     // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
-    const scopedCandidates =
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      writtenHost !== null &&
-      !routesDirty &&
-      writtenWorkspaces !== undefined &&
-      allHosts.size === 1 &&
-      allHosts.has(writtenHost)
-        ? writtenWorkspaces
-        : null
-    const entries: Iterable<[string, LabelBaseline]> = scopedCandidates
-      ? [...scopedCandidates].reduce<[string, LabelBaseline][]>((list, workspaceId) => {
-          const baseline = this.workspaces.get(workspaceId)
-          if (baseline) {
-            list.push([workspaceId, baseline])
-          }
-          return list
-        }, [])
-      : this.workspaces
+    let scopedWorkspaceIds: Set<string> | null = null
+    if (writtenHost !== null && writtenWorkspaces !== undefined && allHosts.has(writtenHost)) {
+      scopedWorkspaceIds = new Set<string>()
+      for (const rawKey of writtenWorkspaces) {
+        const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
+        scopedWorkspaceIds.add(rawKey)
+        scopedWorkspaceIds.add(normalized)
+        scopedWorkspaceIds.add(worktreeWorkspaceKey(normalized))
+      }
+    }
+    const scopedCandidates = scopedWorkspaceIds && !routesDirty ? scopedWorkspaceIds : null
+    let entries: Iterable<[string, LabelBaseline]>
+    if (scopedCandidates) {
+      const list: [string, LabelBaseline][] = []
+      for (const workspaceId of scopedCandidates) {
+        const baseline = this.workspaces.get(workspaceId)
+        if (baseline) {
+          list.push([workspaceId, baseline])
+        }
+      }
+      entries = list
+    } else {
+      entries = this.workspaces
+    }
     for (const [workspaceId, baseline] of entries) {
       let reroute = routesDirty || writtenHost === null
       if (writtenHost === null) {
@@ -121,15 +131,17 @@ export class StructuredConversationLabelChanges {
           }
         }
       }
-      for (const id of hosts) {
-        const claim = routeClaim(sessionFor(id), workspaceId)
-        if ((baseline.claims.get(id) ?? 0) !== claim) {
-          reroute = true
-        }
-        if (claim === 0) {
-          baseline.claims.delete(id)
-        } else {
-          baseline.claims.set(id, claim)
+      if (!scopedWorkspaceIds || scopedWorkspaceIds.has(workspaceId)) {
+        for (const id of hosts) {
+          const claim = routeClaim(sessionFor(id), workspaceId)
+          if ((baseline.claims.get(id) ?? 0) !== claim) {
+            reroute = true
+          }
+          if (claim === 0) {
+            baseline.claims.delete(id)
+          } else {
+            baseline.claims.set(id, claim)
+          }
         }
       }
       const prevHost = baseline.hostId
@@ -141,11 +153,7 @@ export class StructuredConversationLabelChanges {
       }
       const ownerSession = baseline.hostId ? sessionFor(baseline.hostId) : undefined
       const nextUnifiedTabs = ownerSession?.unifiedTabs?.[workspaceId]
-      if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
-        baseline.hostId === prevHost &&
-        nextUnifiedTabs === baseline.unifiedTabsRef
-      ) {
+      if (baseline.hostId === prevHost && nextUnifiedTabs === baseline.unifiedTabsRef) {
         continue
       }
       baseline.unifiedTabsRef = nextUnifiedTabs

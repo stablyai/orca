@@ -33,7 +33,7 @@ export function applyEditorBufferText(
   const uris = new Set(
     state.openFiles
       .filter((view) => viewIds.has(view.id) && view.mode === 'edit')
-      .map((view) => editorTabModelUri(state, view))
+      .map((view) => editorTabModelUri(state, view, registry.Uri))
   )
   for (const uri of uris) {
     const model = registry.editor.getModel(registry.Uri.parse(uri))

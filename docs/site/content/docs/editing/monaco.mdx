@@ -33,7 +33,15 @@ Files with the same path on different hosts keep separate editor text and Undo h
 
 - `Cmd-D` — select next occurrence.
 - `Cmd-F` / `Cmd-Shift-F` — file find / worktree find. File find seeds the search box from the current selection when text is selected.
-- `Cmd-Click` — go to definition (where supported by language extensions).
+- `Cmd-Click` — go to definition where supported. Use the editor context menu to find references, and use Back and Forward to revisit locations you jumped between. The editor also provides a file outline and hover details in supported languages, including in folder workspaces and on remote hosts.
+
+## Vim keybindings
+
+Choose **Vim** under [Settings → General → Editor keybindings](/docs/settings) or toggle **Vim mode** from a file tab’s **⋯** menu. Vim keybindings apply to files and editable diffs. Switching modes keeps your edits and undo history.
+
+## JSON schemas
+
+JSON and JSONC files can use their `$schema` or a matching SchemaStore schema for validation, completions, and hover information. Open the problems popover to inspect validation issues.
 
 ## Git blame
 

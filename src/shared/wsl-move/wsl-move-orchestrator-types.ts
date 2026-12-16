@@ -139,13 +139,49 @@ export type WslMoveOrchestratorRecord = {
    * whatever state the distro reaches since.
    */
   notice?: WslMoveOrchestratorNotice
+  /**
+   * The park the user was last told needs them, so one an older build stored is told of once on
+   * load and not again after they dismiss it.
+   */
+  toldOf?: WslMoveOrchestratorParkReason
+  /**
+   * The skipped list the user was last shown by a notice: its repo ids (sorted, at most
+   * WSL_MOVE_NOTICE_SKIPPED_MAX) and the count past them, so a list is told again only when a
+   * repo is new to it.
+   */
+  toldSkipped?: { ids: string[]; more?: number }
 }
 
 export type WslMoveOrchestratorNotice =
-  /** It moved the distro's projects. `pending`: it may have reached the host; shown once committed. */
-  | { kind: 'moved'; migrationId: string; pending?: true }
+  /**
+   * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
+   * `skipped`: repos it left on this computer because their folder is already a project on the
+   * host or another moved project's (ids and reasons only, at most WSL_MOVE_NOTICE_SKIPPED_MAX);
+   * `skippedMore` counts any past that.
+   */
+  | {
+      kind: 'moved'
+      migrationId: string
+      pending?: true
+      skipped?: WslMoveNoticeSkipped[]
+      skippedMore?: number
+    }
   /** It stopped for good and needs the user. */
   | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
+  /**
+   * It found nothing it could move: every project left is a repo whose folder is already a project
+   * on the host, or another's of this distro. Same shape as a moved notice's `skipped`.
+   */
+  | { kind: 'left-behind'; skipped: WslMoveNoticeSkipped[]; skippedMore?: number }
+
+/** The most skipped repos a moved notice keeps; the rest are only counted. */
+export const WSL_MOVE_NOTICE_SKIPPED_MAX = 20
+
+/** A repo an automatic move left on this computer, and why (see wsl-move-host-path-conflicts). */
+export type WslMoveNoticeSkipped = {
+  id: string
+  reason: 'host-path-conflict' | 'move-path-duplicate'
+}
 
 /** One moved project a replaced distro's host could not re-take. */
 export type WslMoveNewDistroProject = {

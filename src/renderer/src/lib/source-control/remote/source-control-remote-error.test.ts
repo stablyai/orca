@@ -61,6 +61,16 @@ describe('resolveRemoteOperationErrorMessage', () => {
     expect(toast).not.toContain('Error invoking')
   })
 
+  it('shows a failed pull reason without the IPC wrapper', () => {
+    const toast = resolveRemoteOperationErrorMessage(
+      new Error(
+        "Error invoking remote method 'git:pull': Error: fatal: couldn't find remote ref main"
+      )
+    )
+
+    expect(toast).toBe("fatal: couldn't find remote ref main")
+  })
+
   it("keeps the generic push toast when Git's only line is its push summary", () => {
     const summaryOnly = new Error(
       "Error invoking remote method 'git:push': Error: error: failed to push some refs to 'https://example.com/o/r.git'"

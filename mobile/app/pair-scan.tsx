@@ -13,7 +13,7 @@ import {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CameraView, useCameraPermissions } from 'expo-camera'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import {
   CameraOff,
   ChevronLeft,
@@ -81,6 +81,13 @@ export default function PairScanScreen() {
   const processingRef = useRef(false)
   const mountedRef = useRef(true)
   const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
+  const [focused, setFocused] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, [])
+  )
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -344,14 +351,14 @@ export default function PairScanScreen() {
   } else {
     body = (
       <View style={styles.camera} onLayout={handleCameraLayout}>
-        {/* Pause camera behind paste sheet to save power and prevent unnoticed scans. */}
-        {permission?.granted && !pasteVisible ? (
+        {/* Pause camera behind paste sheet or unfocused routes to save power and prevent unnoticed scans. */}
+        {permission?.granted && !pasteVisible && focused ? (
           <>
             <CameraView
               style={StyleSheet.absoluteFill}
               facing="back"
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={handleBarCodeScanned}
+              onBarcodeScanned={decoded ? undefined : handleBarCodeScanned}
             />
             <ScanReticle size={reticleSize} decoded={decoded} />
           </>

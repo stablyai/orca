@@ -1,3 +1,7 @@
+import type { Bot } from '../../../../shared/bot-types'
+import { botHomeOfSession } from '../../../../shared/bots/bot-home-of'
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { normalizeSourceControlActionRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
@@ -34,6 +38,7 @@ type StructuredChatNamingRuntime = {
 
 export function structuredChatNamingDeps(
   getStore: () => {
+    getBots?: () => readonly Bot[]
     getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
       AgentLaunchProfileSettings &
       ReturnType<StructuredChatNamingDeps['getSettings']> &
@@ -55,8 +60,12 @@ export function structuredChatNamingDeps(
     },
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
-    isBotHome: (workspaceId) =>
-      getStructuredAgentSessionHost()?.deps.isBotHome?.(workspaceId) === true,
+    isBotHomeChat: (record) => {
+      const bot = botOfHomeWorkspace(getStore().getBots?.() ?? [], record.location.workspaceId)
+      return bot
+        ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
+        : false
+    },
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
