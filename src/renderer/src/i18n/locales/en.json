@@ -28008,7 +28008,6 @@
       "switched": "Switched to {{account}}",
       "switchedDescription": "New chats use it now. Chats running a turn switch at their next message.",
       "switchFailedToast": "Antigravity account update failed.",
-      "authMethod": "Sign in with",
       "personal": "Google account",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud project",
@@ -28063,8 +28062,6 @@
       "description": "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead.",
       "descriptionWindows": "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead.",
       "signInGoogle": "Sign in with Google",
-      "addAccount": "Add account",
-      "addAccountInApp": "Sign in to another Google account. Both stay saved here to switch between.",
       "chatCancelSignIn": "Cancel sign-in",
       "chatCopied": "Copied",
       "chatCopySignInLink": "Copy the sign-in link",
@@ -28117,7 +28114,6 @@
       "terminalAccountFallbackDescription": "Couldn't use {{selected}}: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity accounts could not be loaded.",
-        "incompleteAuthConfig": "Antigravity account settings are incomplete. Choose an account type and enter a Google Cloud project and location for Gemini Enterprise.",
         "missingGcpFields": "Enter a Google Cloud project and location."
       },
       "addWsl": "Sign in with agy in your WSL terminal to add an account.",
@@ -28125,7 +28121,14 @@
       "addAdc": "This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.",
       "addInstall": "Install the agy CLI on this host to add an account.",
       "addExpired": "Sign in again to the expired account first.",
-      "addCheck": "Checking Antigravity sign-in availability…"
+      "addCheck": "Checking Antigravity sign-in availability…",
+      "replaceKeyMenu": "Replace key…",
+      "editSettingsMenu": "Edit settings…",
+      "useGoogleInstead": "Use Google account instead",
+      "chatsUseKey": "New chats use this key",
+      "chatsUseLogin": "New chats use this login",
+      "terminalUses": "agy in the terminal uses this account",
+      "chatsUseActive": "New chats use the active account"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

@@ -27703,7 +27703,6 @@
       "switched": "{{account}} に切り替えました",
       "switchedDescription": "新規チャットではすぐに使用されます。ターンを実行中のチャットは、次のメッセージから切り替わります。",
       "switchFailedToast": "Antigravity アカウントを更新できませんでした。",
-      "authMethod": "サインイン方法",
       "personal": "Google アカウント",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud プロジェクト",
@@ -27757,8 +27756,6 @@
       "description": "チャットとターミナルの agy は、agy の Google アカウントを共有します。チャットは代わりに Gemini API キーまたは gcloud でサインインすることもできます。",
       "descriptionWindows": "チャットとターミナルの agy は、agy の Google アカウントを共有します。切り替えはホストのデフォルトの agy 認証情報に適用されます。チャットは代わりに Gemini API キーまたは gcloud でサインインすることもできます。",
       "signInGoogle": "Google でサインイン",
-      "addAccount": "アカウントを追加",
-      "addAccountInApp": "別の Google アカウントにサインインします。両方ともここに保存され、切り替えられます。",
       "chatCancelSignIn": "サインインをキャンセル",
       "chatCopied": "コピーしました",
       "chatCopySignInLink": "サインインリンクをコピー",
@@ -27812,7 +27809,6 @@
       "terminalAccountFallbackDescription": "{{selected}} を使用できませんでした：{{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity アカウントを読み込めませんでした。",
-        "incompleteAuthConfig": "Antigravity アカウントの設定が不完全です。アカウントの種類を選択し、Gemini Enterprise 用の Google Cloud プロジェクトとロケーションを入力してください。",
         "missingGcpFields": "Google Cloud プロジェクトとロケーションを入力してください。"
       },
       "addAdc": "このホストでは gcloud が使用されています。Google アカウントを追加するには AGY_ADC_AUTH を解除してください。",
