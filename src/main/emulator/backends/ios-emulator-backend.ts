@@ -26,7 +26,8 @@ import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emula
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
-import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
+import { XcodeDeviceInteraction } from '../xcode-device-interaction/xcode-device-interaction'
+import { isMissingFramebufferError, toEmulatorDevice } from './ios-emulator-backend-helpers'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
 import { typeSimulatorText } from '../simulator-text-input'
 import type {
@@ -51,6 +52,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   private cachedServeSimExecutable: ServeSimExecutable | undefined
   private readonly hardwareKeyboardSync = new SimulatorHardwareKeyboardSync()
   private readonly bootOwnership = new SimulatorBootOwnership()
+  // Device Hub shadows serve-sim's HID input; Xcode's own interaction path still reaches the guest.
+  private readonly xcode = new XcodeDeviceInteraction()
   private readonly waitForEndpointReady: (endpoint: string) => Promise<boolean>
 
   constructor(
@@ -136,7 +139,9 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   async tap(deviceId: string, x: number, y: number): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    if (await this.xcode.sendIfDeviceHubActive(udid, { kind: 'tap', x, y })) {
+      return
+    }
     await this.execServeSim(['tap', x.toString(), y.toString(), '-d', udid])
   }
 
@@ -148,16 +153,20 @@ export class IosEmulatorBackend implements EmulatorBackend {
     if (points.length === 0) {
       return
     }
+    if (await this.xcode.sendIfDeviceHubActive(deviceId, { kind: 'gesture', points })) {
+      return
+    }
     if (!wsUrl) {
       throw new EmulatorError('emulator_no_active', 'No active emulator stream for gesture input')
     }
-    await assertSimulatorInputNotShadowedByDeviceHub(deviceId)
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
   async type(deviceId: string, text: string, paste = false): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    if (await this.xcode.sendIfDeviceHubActive(udid, { kind: 'type', text })) {
+      return
+    }
     await typeSimulatorText({
       udid,
       text,
@@ -178,11 +187,17 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   async button(deviceId: string, name: string): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
+    if (await this.xcode.sendIfDeviceHubActive(udid, { kind: 'button', name })) {
+      return
+    }
     await this.execServeSim(['button', name, '-d', udid])
   }
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
+    if (await this.xcode.sendIfDeviceHubActive(udid, { kind: 'rotate', orientation })) {
+      return
+    }
     await this.execServeSim(['rotate', orientation, '-d', udid])
   }
 
@@ -277,10 +292,11 @@ export class IosEmulatorBackend implements EmulatorBackend {
   ): Promise<void> {
     // The pane is detaching, so the simulator gets back the keyboard layout it had before Orca.
     const restoreKeyboardLayout = this.hardwareKeyboardSync.restore(deviceId)
+    const endXcodeSession = this.xcode.endSession(deviceId)
     await this.execServeSim(serveSimKillArgs(deviceId)).catch(() => {})
     // Stale helpers can outlive the state file that serve-sim --kill relies on.
     await killServeSimHelperProcessesForDevice(deviceId, options).catch(() => {})
-    await restoreKeyboardLayout
+    await Promise.all([restoreKeyboardLayout, endXcodeSession])
   }
 
   async shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void> {
@@ -312,29 +328,5 @@ export class IosEmulatorBackend implements EmulatorBackend {
     options?: { json?: boolean; timeoutMs?: number }
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
-  }
-}
-
-const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
-
-function isMissingFramebufferError(error: unknown): error is EmulatorError {
-  return (
-    error instanceof EmulatorError &&
-    error.code === 'emulator_error' &&
-    MISSING_FRAMEBUFFER_RE.test(error.message)
-  )
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state:
-      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
-    detail: device.runtime,
-    lastUsedAt: device.lastUsedAt,
-    availabilityError: device.availabilityError,
-    isAvailable: device.isAvailable !== false
   }
 }
