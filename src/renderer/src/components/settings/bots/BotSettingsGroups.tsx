@@ -3,7 +3,8 @@
 import React, { useSyncExternalStore } from 'react'
 import { ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
 import {
-  ACCOUNT_CONNECTORS,
+  settingsAccountConnectors,
+  isLocalBotConnector,
   type BotConnector,
   botsLinkSummary,
   useBotConnectorAvailable
@@ -141,7 +142,7 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
-  if (id === 'discord' || id === 'telegram' || id === 'lark') {
+  if (id === 'discord' || isLocalBotConnector(id)) {
     return botsLinkSummary(bots, id)
   }
   const connected =
@@ -186,9 +187,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
         <BotHostSignInNotice hostId={computer.hostId} host={computer.name} />
       )}
       <ul className={SETTINGS_GROUP_LIST_CLASS}>
-        {ACCOUNT_CONNECTORS.filter(
-          (c) => (c.id !== 'telegram' && c.id !== 'lark') || available(c)
-        ).map((connector) => (
+        {settingsAccountConnectors(available).map((connector) => (
           <li
             key={connector.id}
             aria-disabled={!available(connector)}

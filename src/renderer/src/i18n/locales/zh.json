@@ -33339,6 +33339,7 @@
       "yourComputer": "你的电脑",
       "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
       "confirmRoleWarning": "在 {{server}} 中拥有 {{roles}} 角色的任何人（包括以后添加的人）都可以向 {{name}} 提出请求并使用其工具。审批仍需由你完成。",
+      "reachDingTalk": "以 {{name}} 的身份在钉钉发消息",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
