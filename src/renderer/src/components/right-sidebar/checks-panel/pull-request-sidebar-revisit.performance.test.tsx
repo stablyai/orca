@@ -43,6 +43,7 @@ import {
   setupIpcHarness,
   type Observation
 } from './__tests__/revisit-test-harness'
+import { runRoundRobinWorkspaceSwitchContract } from './__tests__/revisit-round-robin-helper'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -830,5 +831,60 @@ describe('pull request sidebar revisit caching and scale contract', () => {
 
     expect(workItemDetailsCache.size).toBe(50)
     expect(hostedReviewPropertiesCache.size).toBe(50)
+  })
+
+  it('bounds reads, skeletons, timers, and listeners across 10 workspaces switched round-robin 100 times inside and past 15s', async () => {
+    const WORKSPACES = 10
+    const SWITCHES = 100
+    // 1s/switch -> 10s/round: odd rounds return at 10s (<15s), even at 20s (>15s); 110s total (<5 min).
+    const STALE_RETURNS = SWITCHES / 2
+    const result = await runRoundRobinWorkspaceSwitchContract({
+      workspaces: WORKSPACES,
+      switches: SWITCHES,
+      stepMs: 1_000,
+      renderProbe: (wt, obs) => renderPanelProbe(wt, obs)
+    })
+
+    expect([
+      result.coldCounts.prChecks,
+      result.coldCounts.prComments,
+      result.coldCounts.workItemDetails,
+      result.coldCounts.hostedReviewProperties
+    ]).toEqual([WORKSPACES, WORKSPACES, WORKSPACES, WORKSPACES])
+    expect(result.skeletons).toEqual({ checks: 0, comments: 0, details: 0, access: 0 })
+    expect(result.insideGrace).toEqual({ card: 0, checks: 0, comments: 0 })
+    expect(result.pastGrace).toEqual({
+      card: STALE_RETURNS,
+      checks: STALE_RETURNS,
+      comments: STALE_RETURNS
+    })
+
+    // Tight upper bounds over the full run (10 cold + 50 inside-15s + 50 past-15s, 110s < 5 min).
+    expect(
+      result.totalCounts.prForBranch + result.totalCounts.enqueuePRRefresh
+    ).toBeLessThanOrEqual(WORKSPACES + STALE_RETURNS)
+    expect(result.totalCounts.prChecks).toBeLessThanOrEqual(WORKSPACES + STALE_RETURNS)
+    expect(result.totalCounts.prComments).toBeLessThanOrEqual(WORKSPACES + STALE_RETURNS)
+    expect(result.totalCounts.workItemDetails).toBeLessThanOrEqual(WORKSPACES)
+    expect(result.totalCounts.hostedReviewProperties).toBeLessThanOrEqual(WORKSPACES)
+    expect([workItemDetailsCache.size, hostedReviewPropertiesCache.size]).toEqual([
+      WORKSPACES,
+      WORKSPACES
+    ])
+
+    // Timers and listeners stay at single-workspace baseline (0 left for the 9 off-screen PRs) and clear on unmount.
+    expect(result.baselineResources).toEqual({
+      timers: 2,
+      windowFocus: 1,
+      docVisibility: 2,
+      mutated: 1
+    })
+    expect(result.peakResources).toEqual(result.baselineResources)
+    expect(result.unmountResources).toEqual({
+      timers: 0,
+      windowFocus: 0,
+      docVisibility: 0,
+      mutated: 0
+    })
   })
 })

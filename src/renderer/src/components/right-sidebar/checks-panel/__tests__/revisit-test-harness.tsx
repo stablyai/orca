@@ -146,6 +146,7 @@ export function setupIpcHarness(options?: {
   detailsDelay?: (args: { number: number }) => Promise<GitHubWorkItemDetails | null>
   propertiesDelay?: () => Promise<HostedReviewPropertiesResult>
   prForBranchReply?: () => Promise<PRInfo | null>
+  onEnqueuePRRefresh?: (args: { candidate?: { cacheKey?: string } }) => void | Promise<void>
   checks?: PRCheckDetail[]
   comments?: PRComment[]
 }) {
@@ -159,14 +160,16 @@ export function setupIpcHarness(options?: {
   }
   const checksPayload = options?.checks ?? CHECK_SAMPLE
   const commentsPayload = options?.comments ?? COMMENT_SAMPLE
+  let activeWorkItemMutatedListeners = 0
 
   const ghApi = {
     prForBranch: vi.fn(async () => {
       counts.prForBranch += 1
       return options?.prForBranchReply ? options.prForBranchReply() : makePR(42)
     }),
-    enqueuePRRefresh: vi.fn(async () => {
+    enqueuePRRefresh: vi.fn(async (args?: { candidate?: { cacheKey?: string } }) => {
       counts.enqueuePRRefresh += 1
+      await options?.onEnqueuePRRefresh?.(args ?? {})
       return { kind: 'queued' as const }
     }),
     prChecks: vi.fn(async () => {
@@ -181,18 +184,34 @@ export function setupIpcHarness(options?: {
       counts.workItemDetails += 1
       return options?.detailsDelay ? options.detailsDelay(args) : makeDetails(makePR(args.number))
     }),
-    onWorkItemMutated: vi.fn(() => () => {}),
+    onWorkItemMutated: vi.fn(() => {
+      activeWorkItemMutatedListeners += 1
+      let active = true
+      return () => {
+        if (active) {
+          active = false
+          activeWorkItemMutatedListeners -= 1
+        }
+      }
+    }),
     updateIssueCommentBySlug: vi.fn(async () => ({ ok: true as const })),
     deleteIssueCommentBySlug: vi.fn(async () => ({ ok: true as const }))
   }
 
   const gitApi = {
-    status: vi.fn(async () => ({
-      entries: [],
-      branch: 'feature-42',
-      head: 'head-1',
-      upstreamStatus: { hasUpstream: true, ahead: 0, behind: 0 }
-    })),
+    status: vi.fn(async (args?: { worktreePath?: string }) => {
+      const worktree = args?.worktreePath
+        ? Object.values(useAppStore.getState().worktreesByRepo)
+            .flat()
+            .find((wt) => wt.path === args.worktreePath)
+        : undefined
+      return {
+        entries: [],
+        branch: worktree?.branch?.replace(/^refs\/heads\//, '') ?? 'feature-42',
+        head: worktree?.head ?? 'head-1',
+        upstreamStatus: { hasUpstream: true, ahead: 0, behind: 0 }
+      }
+    }),
     getUpstreamStatus: vi.fn(async () => ({ hasUpstream: true, ahead: 0, behind: 0 }))
   }
 
@@ -247,7 +266,12 @@ export function setupIpcHarness(options?: {
     }
   })
 
-  return { counts, ghApi, glApi }
+  return {
+    counts,
+    ghApi,
+    glApi,
+    getActiveWorkItemMutatedListeners: () => activeWorkItemMutatedListeners
+  }
 }
 
 export function seedStoreForPRs(
