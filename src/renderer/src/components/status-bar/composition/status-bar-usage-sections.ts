@@ -26,13 +26,20 @@ export type StatusBarUsageSection = {
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
-function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
+function getHeadlineSections(
+  p: ProviderRateLimits,
+  t: Translate,
+  now: number
+): StatusBarUsageSection[] {
   // Why: the tightest-only headline hid the 5h window whenever weekly was higher.
   if (p.provider === 'claude' && p.session && p.weekly) {
-    return [
-      { key: 'session', window: p.session, label: formatWindowLabel(p.session.windowMinutes) },
-      { key: 'weekly', window: p.weekly, label: formatWindowLabel(p.weekly.windowMinutes) }
-    ]
+    return dropBlockedWindows(
+      [
+        { key: 'session', window: p.session, label: formatWindowLabel(p.session.windowMinutes) },
+        { key: 'weekly', window: p.weekly, label: formatWindowLabel(p.weekly.windowMinutes) }
+      ],
+      getBlockingWindow(getStackedWindows(p), now)
+    )
   }
   // Why 'all': the status bar keeps Claude Fable in its headline, while Cursor/Copilot/Antigravity still pick their primary pool.
   const headline = getUsageHeadlineSection(p, t, 'all')
@@ -197,7 +204,7 @@ export function getStatusBarUsageSections(
     return []
   }
   if (mode === 'compact') {
-    return getHeadlineSections(p, t)
+    return getHeadlineSections(p, t, now)
   }
   if (p.buckets?.length) {
     const rendered = getRenderedStatusBarBuckets(p)
@@ -217,7 +224,7 @@ export function getStatusBarUsageSections(
     // Why: Copilot Free has no AIC bucket, so show its Chat/Completions headline, not an unlabeled bar.
     return fallback
       ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t, now) }]
-      : getHeadlineSections(p, t)
+      : getHeadlineSections(p, t, now)
   }
   const blocking = getBlockingWindow(getStackedWindows(p), now)
   const sections = [
