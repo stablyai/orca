@@ -64,12 +64,6 @@ export class CodexKeptServers {
       return { kind: 'ended' }
     }
     if (!server || server.exited) {
-      if (server?.exited) {
-        await server.afterReap()
-        if (server.workloadVerdict() !== 'exited') {
-          return { kind: 'unreachable' }
-        }
-      }
       let relay: KeptProviderRelay | null
       try {
         relay = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
