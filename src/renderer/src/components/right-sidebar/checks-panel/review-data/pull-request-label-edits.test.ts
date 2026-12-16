@@ -143,4 +143,22 @@ describe('PullRequestLabelEdits', () => {
     expect(h.writes).toHaveLength(3)
     expect(h.edits.view()).toEqual([])
   })
+
+  it('hands the error code of a refused write to the owner so refusals are told apart', async () => {
+    const failures: unknown[] = []
+    const edits = new PullRequestLabelEdits([], {
+      scoped: false,
+      write: async () => {
+        throw Object.assign(new Error('denied'), { errorCode: 'github.issuePermissionDenied' })
+      },
+      schedule: () => () => {},
+      onChange: () => {},
+      onSaved: () => {},
+      onFailed: (_retry, failure) => failures.push(failure)
+    })
+    edits.toggle('docs')
+    edits.close()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(failures).toEqual([{ message: 'denied', errorCode: 'github.issuePermissionDenied' }])
+  })
 })

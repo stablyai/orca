@@ -5,7 +5,7 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { MultiSelectList } from '@/components/github/PRFilterPickers'
-import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
+import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import {
   EmptyProjectCell,
   ProjectLabelChip
@@ -39,8 +39,24 @@ import { useWrapFit } from './use-wrap-fit'
 
 type Review = Pick<HostedReviewInfo, 'provider' | 'number' | 'gitlabProject'>
 
+/** Carries the provider's error code so the shared mapping can tell refusals from outages. */
+class LabelWriteError extends Error {
+  constructor(
+    message: string,
+    readonly errorCode?: string
+  ) {
+    super(message)
+  }
+}
+
+function failureOf(result: { error: string; errorCode?: unknown }): LabelWriteError {
+  const code = typeof result.errorCode === 'string' ? result.errorCode : undefined
+  return new LabelWriteError(codeHostErrorText(result) ?? result.error, code)
+}
+
 function writeLabels(repo: Repo, review: Review, prRepo: GitHubRepositoryIdentity | null) {
   return async ({ add, remove }: LabelDelta): Promise<void> => {
+    const updates = { addLabels: add, removeLabels: remove }
     if (review.provider === 'gitlab') {
       const result = await gitLabApiFor({
         repoPath: repo.path,
@@ -50,29 +66,26 @@ function writeLabels(repo: Repo, review: Review, prRepo: GitHubRepositoryIdentit
         repoId: repo.id,
         iid: review.number,
         projectRef: review.gitlabProject,
-        updates: { addLabels: add, removeLabels: remove }
+        updates
       })
       if (!result.ok) {
-        throw new Error(codeHostErrorText(result))
+        throw failureOf(result)
       }
       return
     }
-    await runIssueUpdate({
-      repoPath: repo.path,
-      repoId: repo.id,
-      sourceContext: {
-        kind: 'task-source',
-        provider: 'github',
-        projectId: repo.id,
-        repoId: repo.id,
-        hostId: getRepoExecutionHostId(repo)
-      },
-      projectOrigin: undefined,
-      issueRepo: prRepo,
-      type: 'pr',
-      number: review.number,
-      updates: { addLabels: add, removeLabels: remove }
-    })
+    if (!prRepo) {
+      throw new LabelWriteError('Unable to identify this pull request. Reload and try again.')
+    }
+    const result = await callSidebarGitHub(
+      repo,
+      'github.updateIssue',
+      { number: review.number, updates },
+      window.api.gh.updateIssue,
+      { ownerRepo: prRepo }
+    )
+    if (!result.ok) {
+      throw failureOf(result)
+    }
   }
 }
 
@@ -183,11 +196,11 @@ export function LabelsPropertyRow(props: {
     edits?.setHandlers({
       onSaved: (names) =>
         props.onSaved(names.map((name) => ({ name, color: colors.get(name) ?? '' }))),
-      onFailed: (retry, message) => {
+      onFailed: (retry, failure) => {
         props.onSaveFailed()
         toastHostedReviewWriteFailure(
           failedCopy,
-          classifyHostedReviewWriteFailure({ message }, failureCopy),
+          classifyHostedReviewWriteFailure(failure, failureCopy),
           retry
         )
       },

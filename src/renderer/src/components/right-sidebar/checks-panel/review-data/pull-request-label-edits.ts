@@ -33,7 +33,7 @@ export class PullRequestLabelEdits {
       /** Hands the new view over, so the owner keeps it in React state. */
       onChange: (view: string[]) => void
       onSaved: (confirmed: string[]) => void
-      onFailed: (retry: () => void, message: string | null) => void
+      onFailed: (retry: () => void, failure: { message: string | null; errorCode?: string }) => void
       /** Current access; a Retry offered earlier does nothing once editing is no longer allowed. */
       canRetry?: () => boolean
     }
@@ -136,10 +136,15 @@ export class PullRequestLabelEdits {
           return this.sendLeftover(this.confirmed)
         }
         this.sending = null
-        this.deps.onFailed(
-          () => this.retry(sending, sentGenerations),
-          error instanceof Error ? error.message : null
-        )
+        this.deps.onFailed(() => this.retry(sending, sentGenerations), {
+          message: error instanceof Error ? error.message : null,
+          errorCode:
+            error &&
+            typeof error === 'object' &&
+            typeof Reflect.get(error, 'errorCode') === 'string'
+              ? String(Reflect.get(error, 'errorCode'))
+              : undefined
+        })
         this.settle()
       }
     )
