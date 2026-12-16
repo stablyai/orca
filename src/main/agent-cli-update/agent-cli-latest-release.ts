@@ -75,27 +75,48 @@ function lookUpVersion(
   return lookup.withFreshness()
 }
 
-async function fetchJson(url: string, accept?: string): Promise<unknown> {
-  const response = await getMainHttpClient().fetch(url, {
-    ...(accept ? { headers: { Accept: accept } } : {}),
-    signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
-  })
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${url} answered ${response.status}`)
+// Retry only interrupted metadata reads, including resets while consuming the body.
+// Both attempts share the original deadline. Installer commands never run here.
+async function readRelease<T>(url: string, read: (response: Response) => Promise<T>): Promise<T> {
+  const signal = AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  const attempt = async (): Promise<T> => {
+    signal.throwIfAborted()
+    const response = await getMainHttpClient().fetch(url, { signal })
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      throw new Error(`${url} answered ${response.status}`)
+    }
+    return read(response)
   }
-  return response.json()
+  try {
+    return await attempt()
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined
+    const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
+    if (
+      signal.aborted ||
+      !(error instanceof Error) ||
+      error instanceof SyntaxError ||
+      !(
+        code === 'ECONNRESET' ||
+        code === 'UND_ERR_SOCKET' ||
+        /\b(?:ECONNRESET|ERR_CONNECTION_RESET|ERR_NETWORK_CHANGED|ERR_INCOMPLETE_CHUNKED_ENCODING)\b/.test(
+          error.message
+        )
+      )
+    ) {
+      throw error
+    }
+    return attempt()
+  }
 }
 
-async function fetchText(url: string): Promise<string> {
-  const response = await getMainHttpClient().fetch(url, {
-    signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
-  })
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${url} answered ${response.status}`)
-  }
-  return response.text()
+function fetchJson(url: string): Promise<unknown> {
+  return readRelease(url, (response) => response.json())
+}
+
+function fetchText(url: string): Promise<string> {
+  return readRelease(url, (response) => response.text())
 }
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
