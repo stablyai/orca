@@ -135,10 +135,6 @@ export function UsageOverviewPane({
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const [promptCacheRefresh, setPromptCacheRefresh] = useState(0)
-  const canRefresh =
-    overview.hasAnyEnabledProvider ||
-    failureGroups.size > 0 ||
-    Object.values(knownProviders).some((state) => !state)
 
   const handleRefresh = (): void => {
     setPromptCacheRefresh((count) => count + 1)
@@ -197,7 +193,8 @@ export function UsageOverviewPane({
                 variant="ghost"
                 size="icon-xs"
                 onClick={handleRefresh}
-                disabled={!canRefresh || isScanning}
+                // Always available: the prompt cache card reads recorded runs, whatever scans are on.
+                disabled={isScanning}
                 aria-label={t(
                   'auto.components.stats.UsageOverviewPane.e06d1baf5c',
                   'Refresh usage overview'
