@@ -1,9 +1,12 @@
 // Inbound WS message and card-action step handlers for the Feishu/Lark conformance driver.
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FakeLarkServer } from '../../../lark/__tests__/fake-lark-server'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import { larkConversationExternalId } from '../../../lark/lark-message-text'
+import { sendLocalFiles } from '../../../local-connectors/outbound-files'
 import type { ActorId, ScenarioStep } from './contract'
 import type { StubSeamController } from './stub-seam'
 
@@ -37,6 +40,7 @@ const VALID_PNG = Buffer.from([
 
 export type LarkStepContext = {
   readonly runId: number
+  readonly dir: string
   readonly server: FakeLarkServer
   readonly seamCtrl: StubSeamController
   readonly threads: Map<string, { threadId: string; rootMessageId: string }>
@@ -253,5 +257,26 @@ export async function runLarkStopAction(
       open_message_id: chosen?.messageId ?? 'om_missing',
       open_chat_id: LARK_DM_CHAT_IDS.owner
     }
+  })
+}
+
+export async function runLarkBotReplyFiles(
+  ctx: LarkStepContext,
+  step: Extract<ScenarioStep, { kind: 'agent_bot_reply_files' }>,
+  externalId: string
+): Promise<void> {
+  const prepared = step.files.map((f, i) => {
+    const filePath = join(ctx.dir, `${step.replyId}-${i}-${f.name}`)
+    writeFileSync(filePath, f.kind === 'image' ? VALID_PNG : Buffer.from(f.content, 'utf-8'))
+    return { path: filePath, name: f.name }
+  })
+  await sendLocalFiles({
+    runtime: { larkHost: ctx.getService() },
+    journal: ctx.seamCtrl.journal,
+    paneKey: `pane:lark_${ctx.runId}`,
+    replyId: step.replyId,
+    target: { key: { source: 'lark', externalId }, turnId: step.turnId },
+    text: step.text,
+    files: prepared
   })
 }

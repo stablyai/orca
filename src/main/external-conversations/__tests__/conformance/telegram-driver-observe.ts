@@ -178,6 +178,7 @@ export function buildTelegramObservation(
     seamAnswers: [...seam.answers],
     seamCancels: [...seam.cancels],
     outboundAnswers,
+    outboundFiles: [],
     longAnswerPayloads,
     notices,
     ackAddedCount,

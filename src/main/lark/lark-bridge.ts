@@ -17,6 +17,8 @@ import {
 } from './lark-bridge-delivery'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { sendLarkFiles } from './lark-outbound-files'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
@@ -117,6 +119,16 @@ export class LarkBridge {
   drainReplies(onlyAppId?: string): Promise<void> {
     return this.drainer.drain(onlyAppId)
   }
+
+  sendFiles = (externalId: string, replyId: string, files: readonly OutboundFileItem[]) =>
+    sendLarkFiles({
+      ...this.deps,
+      replyInThreadDisabled: this.replyInThreadDisabled,
+      drainReplies: (id) => this.drainReplies(id),
+      externalId,
+      replyId,
+      files
+    })
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {

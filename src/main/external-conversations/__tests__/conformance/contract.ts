@@ -82,6 +82,14 @@ export type ScenarioStep =
       turnId: number
     }
   | {
+      kind: 'agent_bot_reply_files'
+      conversation: string
+      replyId: string
+      text?: string
+      files: readonly { kind: 'image' | 'file'; name: string; content: string }[]
+      turnId: number
+    }
+  | {
       kind: 'agent_fill_answer'
       conversation: string
       deliveryId?: string
@@ -150,6 +158,7 @@ export type ScenarioExpectation =
   | { kind: 'seam_prompt_answered'; promptId: string; optionId: string; count?: number }
   | { kind: 'seam_prompt_not_answered'; promptId: string }
   | { kind: 'outbound_answer_count'; count: number; contains?: string }
+  | { kind: 'outbound_files'; count: number; kinds?: readonly ('image' | 'file')[] }
   | { kind: 'outbound_answers_in_order'; texts: readonly string[] }
   | { kind: 'outbound_long_answer_complete'; endMarker: string }
   | { kind: 'outbound_notice'; noticeKind: NoticeKind; count?: number; contains?: string }
@@ -226,6 +235,7 @@ export type AdapterObservation = {
   seamAnswers: readonly RecordedSeamAnswer[]
   seamCancels: readonly RecordedSeamCancel[]
   outboundAnswers: readonly string[]
+  outboundFiles: readonly { kind: 'image' | 'file' }[]
   /** True when the adapter delivered a long answer either via split text or attached reply file containing the full content. */
   longAnswerPayloads: readonly string[]
   notices: readonly ObservedNotice[]

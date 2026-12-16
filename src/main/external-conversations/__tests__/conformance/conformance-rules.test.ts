@@ -13,6 +13,7 @@ function emptyObservation(overrides: Partial<AdapterObservation> = {}): AdapterO
     seamAnswers: [],
     seamCancels: [],
     outboundAnswers: [],
+    outboundFiles: [],
     longAnswerPayloads: [],
     notices: [],
     ackAddedCount: 0,

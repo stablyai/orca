@@ -135,6 +135,22 @@ function assertExpectation(obs: AdapterObservation, exp: ScenarioExpectation): v
       }
       return
     }
+    case 'outbound_files': {
+      if (obs.outboundFiles.length !== exp.count) {
+        fail(
+          `Expected ${exp.count} outbound file(s), saw ${obs.outboundFiles.length}: ${JSON.stringify(obs.outboundFiles)}`
+        )
+      }
+      if (exp.kinds) {
+        const got = obs.outboundFiles.map((f) => f.kind)
+        if (JSON.stringify(got) !== JSON.stringify(exp.kinds)) {
+          fail(
+            `Expected outbound file kinds ${JSON.stringify(exp.kinds)}, saw ${JSON.stringify(got)}`
+          )
+        }
+      }
+      return
+    }
     case 'outbound_answers_in_order':
       assertAnswersInOrder(obs, exp.texts)
       return

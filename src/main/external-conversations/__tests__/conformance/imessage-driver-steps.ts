@@ -137,6 +137,7 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
       break
     }
     case 'inbound_stop_action':
+    case 'agent_bot_reply_files':
       break
     case 'agent_bot_reply':
       await queueLocalReply(ctx.seamCtrl.journal, {

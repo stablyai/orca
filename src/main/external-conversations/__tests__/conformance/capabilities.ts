@@ -51,7 +51,7 @@ export function satisfiesNeed(can: ChatCapabilities, need: CapabilityNeed): bool
     case 'fileIn':
       return can.fileIn !== null
     case 'fileOut':
-      return can.fileOut
+      return can.fileOut !== null
     case 'remoteConsumer':
       return can.remoteConsumer
   }
