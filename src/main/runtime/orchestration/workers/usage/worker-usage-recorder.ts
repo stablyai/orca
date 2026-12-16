@@ -98,9 +98,10 @@ export function recordSettledWorkerUsage(
   clients: AgentUsageClients | null,
   now = Date.now()
 ): Promise<boolean> {
-  // Before the usage stores start, a pass would record every Dispatch as unavailable for good.
+  // Before the usage stores start, a pass would record every Dispatch as unavailable for good, so
+  // nothing is written and the client is asked to come back.
   if (!clients) {
-    return Promise.resolve(false)
+    return Promise.resolve(true)
   }
   pass ??= (async () => {
     try {
