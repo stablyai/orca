@@ -19,13 +19,17 @@ const ledgers = new Map<string, Entry[]>()
 
 // The newest response time each session lost to the limits below; a window reaching back to it is short.
 const lostThrough = new Map<string, number>()
+// The newest loss whose session's own mark was itself dropped: any window reaching back to it is short.
+let forgottenLossThrough = -Infinity
 
 function noteLost(providerSessionId: string, at: number): void {
+  const previous = lostThrough.get(providerSessionId) ?? at
   lostThrough.delete(providerSessionId)
-  lostThrough.set(providerSessionId, Math.max(at, lostThrough.get(providerSessionId) ?? at))
+  lostThrough.set(providerSessionId, Math.max(at, previous))
   if (lostThrough.size > MAX_SESSIONS * 16) {
     const oldest = lostThrough.keys().next().value
     if (oldest !== undefined) {
+      forgottenLossThrough = Math.max(forgottenLossThrough, lostThrough.get(oldest) ?? -Infinity)
       lostThrough.delete(oldest)
     }
   }
@@ -52,7 +56,12 @@ export function recordChatResponseUsage(
   if (ledgers.size > MAX_SESSIONS) {
     const oldest = ledgers.keys().next().value
     if (oldest !== undefined) {
-      noteLost(oldest, ledgers.get(oldest)?.at(-1)?.at ?? Date.now())
+      // Clocks can step back, so the newest loss is the greatest stamp, not the last one.
+      const lost = ledgers.get(oldest) ?? []
+      noteLost(
+        oldest,
+        lost.reduce((newest, entry) => Math.max(newest, entry.at), -Infinity)
+      )
       ledgers.delete(oldest)
     }
   }
@@ -67,7 +76,9 @@ export function sumChatResponseUsage(
 ): ChatResponseUsage & { responses: number; complete: boolean } {
   const sum = {
     responses: 0,
-    complete: providerSessionIds.every((id) => (lostThrough.get(id) ?? -Infinity) < from),
+    complete:
+      forgottenLossThrough < from &&
+      providerSessionIds.every((id) => (lostThrough.get(id) ?? -Infinity) < from),
     inputTokens: 0,
     cacheReadInputTokens: 0,
     cacheCreationInputTokens: 0,
