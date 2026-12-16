@@ -26,6 +26,7 @@ import {
 import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
+import { nativeChatToolRunIconName } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
 import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInputRow'
 import { NativeChatBackgroundTaskRun } from '../tasks/NativeChatBackgroundTaskRun'
@@ -138,6 +139,11 @@ export function NativeChatToolRun({
     [activeTurnIsWorking, blocks, trailing]
   )
   const stepFacts = useMemo(() => (step ? nativeChatLiveStepFacts(step) : null), [step])
+  // The running step shows its own kind's icon; the whole run's icon returns once it settles.
+  const headerIcon = useMemo(
+    () => (step ? nativeChatToolRunIconName(step.calls) : settledHeaderIcon),
+    [step, settledHeaderIcon]
+  )
   const [stepLabeler] = useState(createNativeChatLiveStepLabeler)
   const stepLabel = stepFacts ? stepLabeler(stepFacts, NATIVE_CHAT_LIVE_STEP_WORDS, t) : null
   // Between calls the run reads settled; the bottom line says the turn still works.
@@ -197,10 +203,10 @@ export function NativeChatToolRun({
             title={stepFacts?.title ?? undefined}
             data-native-chat-tool-run-state={pulses ? 'live' : 'settled'}
           >
-            {settledHeaderIcon ? (
+            {headerIcon ? (
               <span className="flex h-[1lh] shrink-0 items-center self-start">
                 <NativeChatToolRunIcon
-                  iconName={settledHeaderIcon}
+                  iconName={headerIcon}
                   className="text-chat-foreground-faint"
                 />
               </span>
