@@ -1,7 +1,17 @@
 import type { AddressInfo } from 'node:net'
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { WebSocketServer, type WebSocket } from 'ws'
+import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+
+function rawDataToUtf8(data: RawData): string {
+  if (Buffer.isBuffer(data)) {
+    return data.toString('utf8')
+  }
+  if (Array.isArray(data)) {
+    return Buffer.concat(data).toString('utf8')
+  }
+  return Buffer.from(data).toString('utf8')
+}
 import { verifySonioxSpeechApiKey } from './soniox-key-verification'
 import { SonioxRealtimeSession } from './soniox-realtime-session'
 import type { SttEvent } from './stt-service'
@@ -61,7 +71,7 @@ describe('SonioxRealtimeSession', () => {
           audioBytes += Buffer.isBuffer(data) ? data.byteLength : 0
           return
         }
-        const text = data.toString()
+        const text = rawDataToUtf8(data)
         if (!seenConfig) {
           seenConfig = JSON.parse(text)
           ws.send(
@@ -212,7 +222,7 @@ describe('verifySonioxSpeechApiKey', () => {
           frames.push(Buffer.isBuffer(data) ? data.byteLength : 0)
           return
         }
-        const text = data.toString()
+        const text = rawDataToUtf8(data)
         frames.push(text === '' ? 'END' : 'CONFIG')
         if (text === '') {
           ws.send(JSON.stringify({ tokens: [], finished: true }))
