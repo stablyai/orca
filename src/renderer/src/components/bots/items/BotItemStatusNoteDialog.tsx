@@ -78,6 +78,22 @@ export function useBotItemStatusNotes(
       note?: string,
       opening?: BotItemNoting
     ) => {
+      const fail = (error: unknown, retry = opening) => {
+        if (error instanceof BotItemOwnerChanged) {
+          clearSelection?.()
+        }
+        const message = botItemWriteError(error, t)
+        if (opening && retry) {
+          setDraft?.((draft) =>
+            draft?.noting === opening ? { ...draft, noting: retry, submitting: false } : draft
+          )
+          setDialog((current) =>
+            current?.noting === opening ? { noting: retry, error: message } : current
+          )
+        } else {
+          toast.error(message)
+        }
+      }
       try {
         const groups = botItemsByBot(items, bot, opening?.owners)
         if (to === 'waiting' && note === undefined) {
@@ -91,8 +107,8 @@ export function useBotItemStatusNotes(
             draft?.noting === opening ? { ...draft, submitting: true } : draft
           )
         }
-        await Promise.all(
-          groups.map(([ref, mine]) =>
+        const results = await Promise.allSettled(
+          groups.map(async ([ref, mine]) =>
             setBotItemsStatus(
               ref,
               mine.map((item) => item.uid),
@@ -101,26 +117,27 @@ export function useBotItemStatusNotes(
             )
           )
         )
+        const failure = results.find((result) => result.status === 'rejected')
+        if (failure) {
+          if (opening && results.some((result) => result.status === 'fulfilled')) {
+            const failed = groups.filter((_, index) => results[index].status === 'rejected')
+            fail(failure.reason, {
+              items: failed.flatMap(([, mine]) => mine),
+              owners: botItemOwnerKeys(failed),
+              text: note
+            })
+          } else {
+            fail(failure.reason)
+          }
+          return
+        }
         clearSelection?.()
         if (opening) {
           discard(opening)
           setDialog((current) => (current?.noting === opening ? null : current))
         }
       } catch (error) {
-        if (error instanceof BotItemOwnerChanged) {
-          clearSelection?.()
-        }
-        const message = botItemWriteError(error, t)
-        if (opening) {
-          setDraft?.((draft) =>
-            draft?.noting === opening ? { ...draft, submitting: false } : draft
-          )
-          setDialog((current) =>
-            current?.noting === opening ? { noting: opening, error: message } : current
-          )
-        } else {
-          toast.error(message)
-        }
+        fail(error)
       }
     }
   )

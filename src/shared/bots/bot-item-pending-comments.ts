@@ -22,7 +22,8 @@ import {
 import {
   botItemPendingCommentsShownByRead,
   botItemPendingCommentText,
-  canRetryBotItemPendingComment
+  canRetryBotItemPendingComment,
+  firstFailedBotItemComment
 } from './bot-item-pending-comment-read'
 
 export {
@@ -53,6 +54,10 @@ function nextPendingId(): string {
 
 function read(key: string): readonly BotItemPendingComment[] {
   return pendingByItem.get(key) ?? NONE
+}
+
+export function botItemPendingCommentKeys(): Iterable<string> {
+  return pendingByItem.keys()
 }
 
 function write(
@@ -124,21 +129,7 @@ export function botItemPendingCommentRecovery(
   hasEarlier: boolean,
   delivered: BotItemPendingCommentDelivery['delivered']
 ) {
-  const oldest = hasEarlier ? (parseBotItemEventId(events[0]?.id ?? '') ?? Infinity) : 0
-  const firstFailure = (): BotItemPendingComment | 'earlier' | undefined => {
-    const entries = read(key)
-    if (!entries.some(canRetryBotItemPendingComment)) {
-      return undefined
-    }
-    const { done } = botItemPendingCommentsShownByRead(entries, events)
-    const failure = entries.find(
-      (entry) => canRetryBotItemPendingComment(entry) && !done.has(entry.event.id)
-    )
-    // Recovery gives the next send a new request id. Check for the original receipt back to send time.
-    return failure && failure.uploadState !== 'failed' && oldest > failure.after
-      ? 'earlier'
-      : failure
-  }
+  const firstFailure = () => firstFailedBotItemComment(read(key), events, hasEarlier)
   return {
     subscribe: (listener: () => void) => {
       const sync = () => {
@@ -154,11 +145,14 @@ export function botItemPendingCommentRecovery(
       })
     },
     firstFailure,
-    recover: (restore: (entry: BotItemPendingComment) => boolean) => {
+    recover: (restore: (entry: BotItemPendingComment, retire: () => void) => void) => {
       const entry = firstFailure()
-      if (entry && entry !== 'earlier' && restore(entry)) {
-        update(key, entry.event.id, null)
-        discardBotItemPendingUpload(entry.event.id)
+      if (entry && entry !== 'earlier') {
+        const { id } = entry.event
+        restore(entry, () => {
+          update(key, id, null)
+          discardBotItemPendingUpload(id)
+        })
       }
     }
   }

@@ -62,6 +62,10 @@ export function openNativeChatEditDraft(scopeKey: string, draft: NativeChatCompo
 
 const EMPTY_DRAFT: DraftRecord = { text: '', images: [], savedAt: 0 }
 
+export function nativeChatComposerDraftScopes(): Iterable<string> {
+  return records.keys()
+}
+
 export function subscribeToNativeChatComposerDraft(
   scopeKey: string,
   listener: () => void

@@ -10,9 +10,12 @@ import {
 } from '../../../../../shared/bots/bot-item-held-answers'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import {
+  clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { hydrateNativeChatComposerDrafts } from '../../native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftStorage } from '../../native-chat/drafts/native-chat-composer-draft-storage'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
@@ -332,6 +335,8 @@ it('checks older receipts before recovering the remaining comment as a literal q
   })
   const [first] = source.result.current.shown
   const recent = Array.from({ length: 50 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
+  const reopened = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true })
+  expect(reopened?.available()).toBeNull()
   const partial = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true }, bot)!
   const destination = botItemCommentDraftScope(next, uid)
   await act(async () => settle!.refuse('unavailable'))
@@ -352,6 +357,50 @@ it('checks older receipts before recovering the remaining comment as a literal q
   expect(readNativeChatComposerDraft(destination).text).toBe(quote)
   expect(source.result.current.shown).toEqual([])
 })
+
+it.each(['save', 'send'])(
+  'retires a recovered comment on %s when the draft journal is full',
+  async (first) => {
+    const uid = `journal-full-${first}`
+    const next = { ...bot, id: 'next' }
+    const item = {
+      ...itemAsking(uid, askEvent('e2', 'Ship it?')),
+      owner: { botId: next.id, name: null }
+    }
+    host.commentOnBotItem.mockRejectedValueOnce(new Error('offline'))
+    const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
+    await act(async () => source.result.current.send('Review this', [], 'e2'))
+    const recovery = botItemDraftRecovery(next, uid, item, { events: [], hasEarlier: false }, bot)!
+    const scope = botItemCommentDraftScope(next, uid)
+    await hydrateNativeChatComposerDrafts()
+    const write = Promise.withResolvers<void>()
+    const storage = vi
+      .spyOn(nativeChatComposerDraftStorage(), 'write')
+      .mockReturnValue(write.promise)
+    const journal = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    try {
+      act(() => recovery.recover())
+      const restored = readNativeChatComposerDraft(scope)
+      expect(restored.text).toBe('Review this')
+      expect(source.result.current.shown).toHaveLength(1)
+      if (first === 'save') {
+        await act(async () => write.resolve())
+        expect(source.result.current.shown).toEqual([])
+      }
+      act(() => {
+        clearNativeChatComposerDraftIfUnchanged(scope, restored)
+      })
+      expect(source.result.current.shown).toEqual([])
+      expect(recovery.available()).toBe(false)
+    } finally {
+      write.resolve()
+      storage.mockRestore()
+      journal.mockRestore()
+    }
+  }
+)
 
 it('stamps the shared viewer on optimistic pending comments so a teammate sees You instead of the owner name', async () => {
   const uid = 'shared-pending'

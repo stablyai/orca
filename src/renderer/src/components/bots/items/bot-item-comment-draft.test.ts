@@ -96,8 +96,30 @@ it('offers the nearest remaining draft along a continuous reassignment history o
   const first = botItemCommentDraftScope(bot, item.uid)
   const second = botItemCommentDraftScope(middle, item.uid)
   const destination = botItemCommentDraftScope(current, item.uid)
+  const activity = Array.from({ length: 250 }, (_, index): BotItemEvent => ({
+    id: `e${index + 5}`,
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Update' },
+    at: index + 5
+  }))
+  const recent = activity.slice(0, 50)
+  const partial = (events: BotItemEvent[]) =>
+    botItemDraftRecovery(current, item.uid, item, { events, hasEarlier: true })
+  writeNativeChatDraftCache(
+    botItemCommentDraftScope({ ...bot, hostId: 'runtime:away' }, item.uid),
+    'away'
+  )
+  writeNativeChatDraftCache(botItemCommentDraftScope(bot, 'other'), 'other')
+  expect(partial(recent)?.available()).toBe(false)
   writeNativeChatDraftCache(first, 'original')
-  const read = { events, hasEarlier: false }
+  const buried = partial(recent)!
+  expect(buried.available()).toBeNull()
+  buried.recover()
+  expect(readNativeChatComposerDraft(destination).text).toBe('')
+  expect(partial([events[2], ...recent])).toBeNull()
+  expect(partial(activity)).toBeNull()
+  const read = { events: [...events, ...recent], hasEarlier: false }
   expect(botItemDraftRecovery(current, item.uid, item, read, middle)?.available()).toBe(true)
   const reopened = botItemDraftRecovery(current, item.uid, item, read)!
   expect(reopened.available()).toBe(true)

@@ -1,8 +1,10 @@
 // An item's comment box draft, kept in chat's draft store so it outlives the box.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { moveNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-move'
+import { nativeChatComposerDraftWriteSettled } from '../../native-chat/drafts/native-chat-composer-draft-persistence'
 import { moveNativeChatStagedFiles } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import {
+  botItemPendingCommentKeys,
   botItemPendingCommentRecovery,
   botItemPendingCommentText,
   type BotItemPendingComment
@@ -15,11 +17,14 @@ import {
 import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
 import { botItemEventAssignee } from '../../../../../shared/bots/bot-item-schema'
 import {
+  BOT_ITEM_LIMITS,
   botItemAssignee,
   type BotItem,
   type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import {
+  isNativeChatComposerDraftUnsaved,
+  nativeChatComposerDraftScopes,
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
@@ -77,6 +82,55 @@ export function returnBotItemCommentDraft(bot: BotRef, uid: string, text: string
   }
 }
 
+function hasDraft(scope: string): boolean {
+  const draft = readNativeChatComposerDraft(scope)
+  return draft.text !== '' || draft.images.length > 0
+}
+
+// A full journal can leave the draft live while storage commits or the box sends and clears it.
+function retireWhenSavedOrCleared(scope: string, retire: () => void): void {
+  let refused = false
+  const stop = subscribeToNativeChatComposerDraft(scope, () => {
+    if (!hasDraft(scope) || (refused && !isNativeChatComposerDraftUnsaved(scope))) {
+      stop()
+      retire()
+    }
+  })
+  void nativeChatComposerDraftWriteSettled(scope).then((saved) => {
+    if (saved) {
+      stop()
+      retire()
+    } else {
+      refused = true
+    }
+  })
+}
+
+// Local keys warrant an older read, but only the assignment history can verify a former owner.
+function hasUnverifiedOwner(bot: BotRef, uid: string, sources: ReadonlySet<string>): boolean {
+  const host = `${bot.hostId}\0`
+  const draftPrefix = `bot-item-comment:${host}`
+  for (const scope of nativeChatComposerDraftScopes()) {
+    if (scope.startsWith(draftPrefix) && scope.endsWith(`:${uid}`)) {
+      const id = scope.slice(draftPrefix.length, -uid.length - 1)
+      if (id !== bot.id && !sources.has(id) && hasDraft(scope)) {
+        return true
+      }
+    }
+  }
+  for (const key of botItemPendingCommentKeys()) {
+    if (key.startsWith(host) && key.endsWith(`\0${uid}`)) {
+      const id = key.slice(host.length, -uid.length - 1)
+      if (id !== bot.id && !sources.has(id)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+const RECOVERY_EVENT_LIMIT = 5 * BOT_ITEM_LIMITS.eventsPage
+
 /** Only a fresh read of this exact item at the destination can offer the former bot's draft. */
 export function botItemDraftRecovery(
   bot: BotRef,
@@ -93,6 +147,8 @@ export function botItemDraftRecovery(
   }
   const destination = botItemCommentDraftScope(bot, uid)
   const sources = new Set<string>()
+  const canPage = hasEarlier && events.length < RECOVERY_EVENT_LIMIT
+  let canFindOwner = canPage
   let assignee = botItemAssignee(item)
   // Walk events once in reverse, even if an item returned to a former bot.
   for (let i = events.length - 1; i >= 0; i--) {
@@ -107,6 +163,7 @@ export function botItemDraftRecovery(
         ? after?.kind === 'owner'
         : after?.kind === 'bot' && after.botId === assignee.botId
     if (!matches || !before || (before.kind === 'bot' && !before.botId)) {
+      canFindOwner = false
       break
     }
     assignee = before
@@ -117,7 +174,7 @@ export function botItemDraftRecovery(
   if (previous) {
     sources.add(previous.id)
   }
-  if (!sources.size) {
+  if (!sources.size && !canFindOwner) {
     return null
   }
   const candidates = [...sources].map((id) => {
@@ -131,10 +188,6 @@ export function botItemDraftRecovery(
     )
     return { scope, pending }
   })
-  const hasDraft = (key: string) => {
-    const draft = readNativeChatComposerDraft(key)
-    return draft.text !== '' || draft.images.length > 0
-  }
   const recoverable = () => {
     if (hasDraft(destination)) {
       return undefined
@@ -148,13 +201,13 @@ export function botItemDraftRecovery(
         return entry === 'earlier' ? entry : source
       }
     }
-    return undefined
+    return canFindOwner && hasUnverifiedOwner(bot, uid, sources) ? 'earlier' : undefined
   }
   return {
-    /** Null until the item read covers the original send. */
+    /** Null while another page could verify a previous owner or the original send. */
     available: (): boolean | null => {
       const source = recoverable()
-      return source === 'earlier' ? null : Boolean(source)
+      return source === 'earlier' ? (canPage ? null : false) : Boolean(source)
     },
     subscribe: (listener: () => void) => {
       const stops = [subscribeToNativeChatComposerDraft(destination, listener)]
@@ -176,7 +229,7 @@ export function botItemDraftRecovery(
         writeNativeChatDraftCache(botItemReplyTargetKey(scope), '')
         return
       }
-      pending.recover((entry) => {
+      pending.recover((entry, retire) => {
         // Retain staged files in the destination before releasing the failed upload's lease.
         if (entry.uploadState === 'failed') {
           moveNativeChatStagedFiles(scope, destination)
@@ -186,7 +239,14 @@ export function botItemDraftRecovery(
           images: entry.paths,
           skills: entry.skills ?? []
         })
-        return saved && hasDraft(destination)
+        if (!hasDraft(destination)) {
+          return
+        }
+        if (saved) {
+          retire()
+        } else {
+          retireWhenSavedOrCleared(destination, retire)
+        }
       })
     }
   }

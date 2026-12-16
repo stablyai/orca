@@ -61,6 +61,23 @@ export function canRetryBotItemPendingComment(entry: BotItemPendingComment): boo
   return entry.failed && !entry.mayHaveArrived
 }
 
+export function firstFailedBotItemComment(
+  entries: readonly BotItemPendingComment[],
+  events: readonly BotItemEvent[],
+  hasEarlier: boolean
+): BotItemPendingComment | 'earlier' | undefined {
+  if (!entries.some(canRetryBotItemPendingComment)) {
+    return undefined
+  }
+  const { done } = botItemPendingCommentsShownByRead(entries, events)
+  const failure = entries.find(
+    (entry) => canRetryBotItemPendingComment(entry) && !done.has(entry.event.id)
+  )
+  // A recovered comment gets a new request id. Check for the original receipt back to send time.
+  const oldest = hasEarlier ? (parseBotItemEventId(events[0]?.id ?? '') ?? Infinity) : 0
+  return failure && failure.uploadState !== 'failed' && oldest > failure.after ? 'earlier' : failure
+}
+
 export function botItemPendingCommentText(entry: BotItemPendingComment): string {
   return typeof entry.event.data.text === 'string' ? entry.event.data.text : ''
 }
