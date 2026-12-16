@@ -10,7 +10,10 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts/codex/codex-config-sync-types'
+import type {
+  CodexConfigSyncStallReason,
+  CodexConfigSyncStatus
+} from '../../../../../shared/agent-accounts/codex/codex-config-sync-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { ProviderAccountRuntimeView } from '../../provider-accounts/provider-account-visibility'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -161,12 +164,7 @@ export type AccountsPaneSectionModel = {
   activeCodexAuthWarning: 'missing-sign-in' | 'stale-sign-in' | null
   activeCodexAccountId: string | null
   codexConfigSync: CodexConfigSyncStatus | null
-  codexConfigSyncWarning:
-    | 'managed-home-unavailable'
-    | 'missing-source'
-    | 'blank-source'
-    | 'unreadable-source'
-    | null
+  codexConfigSyncWarning: CodexConfigSyncStallReason | null
   geminiUsage?: ProviderRateLimits | null
   openCodeUsage?: ProviderRateLimits | null
   openCodeConfigured?: boolean

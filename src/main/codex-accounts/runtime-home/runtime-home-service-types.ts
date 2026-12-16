@@ -1,6 +1,7 @@
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { CodexSettingsPromotionHomes } from '../../codex/configuration/settings/config-settings-promotion'
 import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ManagedCodexHomeUnavailabilityReason } from '../managed-homes/host-codex-managed-home-ownership'
 
 export type CodexHomeLaunchOptions = {
   unavailableManagedHomePath?: string
@@ -57,12 +58,12 @@ export type CodexReadBackMatch =
 export type CodexSelfContainedManagedHomeResolution =
   | { kind: 'owned'; homePath: string }
   | { kind: 'untrusted' }
-  | { kind: 'indeterminate' }
+  | { kind: 'indeterminate'; reason: ManagedCodexHomeUnavailabilityReason; error?: unknown }
 
 /** A ready null home means no mirror; unavailable means its state could not be read. */
 export type CodexMirroredHomeStatus =
   | { kind: 'ready'; homePath: string | null }
-  | { kind: 'unavailable' }
+  | { kind: 'unavailable'; reason?: ManagedCodexHomeUnavailabilityReason }
 
 /** Result used by quota polling, where `skip` means no process should be spawned. */
 export type CodexRateLimitHomeResolution =

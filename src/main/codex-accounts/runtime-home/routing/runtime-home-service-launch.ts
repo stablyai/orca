@@ -17,7 +17,7 @@ import {
   markCodexSessionBackfillMarkerPending
 } from '../../../codex/history/backfill/codex-session-backfill-marker'
 import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
-import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
+import { createManagedCodexHomeUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
@@ -102,7 +102,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       }
       if (resolved.kind === 'indeterminate') {
         // Keep reads under the selected account; an unreadable home cannot imply system default.
-        throw new ManagedCodexHomeTemporarilyUnavailableError()
+        throw createManagedCodexHomeUnavailableError(resolved.reason, { cause: resolved.error })
       }
       // Predict launch's route after deselection while leaving the selection untouched.
       return !hasCustomCodexHomeOverrideForLaunch(launchEnv)

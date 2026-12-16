@@ -13,6 +13,11 @@ import {
   getOrcaManagedCodexHomePath,
   getOrcaUserDataPath
 } from '../../codex/configuration/homes/codex-home-paths'
+import {
+  isWindowsEpermError,
+  retryOnWindowsEperm,
+  type WindowsPermissionRetryOptions
+} from '../managed-homes/host-codex-managed-home-ownership'
 import type { CodexMirroredHomeStatus } from './runtime-home-service-types'
 import { CodexRuntimeHomeState } from './runtime-home-service-state'
 
@@ -22,21 +27,44 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
   }
 
   /** Resolve config-mirror status without side effects; a ready null path means no mirror runs. */
-  async getMirroredHostHomePathForStatus(): Promise<CodexMirroredHomeStatus> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+  async getMirroredHostHomePathForStatus(
+    permissionRetry?: WindowsPermissionRetryOptions
+  ): Promise<CodexMirroredHomeStatus> {
+    const matchesSelection = (expectedId: string, expectedPath: string): boolean => {
+      const current = this.getSelfContainedManagedHostAccount()
+      return current?.id === expectedId && current.managedHomePath === expectedPath
+    }
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       const selfContainedAccount = this.getSelfContainedManagedHostAccount()
       if (selfContainedAccount) {
-        const resolved = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
-        const current = this.getSelfContainedManagedHostAccount()
-        if (
-          current?.id !== selfContainedAccount.id ||
-          current.managedHomePath !== selfContainedAccount.managedHomePath
-        ) {
+        let resolved = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
+        if (!matchesSelection(selfContainedAccount.id, selfContainedAccount.managedHomePath)) {
           continue
+        }
+        if (
+          resolved.kind === 'indeterminate' &&
+          resolved.reason === 'temporarily-locked' &&
+          isWindowsEpermError(resolved.error, permissionRetry?.platform)
+        ) {
+          const retried = await retryOnWindowsEperm(async () => {
+            const next = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
+            if (next.kind === 'indeterminate' && next.error !== undefined) {
+              throw next.error
+            }
+            return next
+          }, permissionRetry).catch(() => null)
+          if (!matchesSelection(selfContainedAccount.id, selfContainedAccount.managedHomePath)) {
+            continue
+          }
+          if (retried?.kind === 'ok') {
+            resolved = retried.value
+          } else if (retried?.kind === 'permission-denied') {
+            return { kind: 'unavailable', reason: 'unreadable-for-user' }
+          }
         }
         if (resolved.kind === 'indeterminate') {
           // An unreadable home cannot claim the healthy no-mirror status.
-          return { kind: 'unavailable' }
+          return { kind: 'unavailable', reason: resolved.reason }
         }
         return { kind: 'ready', homePath: resolved.kind === 'owned' ? resolved.homePath : null }
       }
@@ -48,7 +76,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
         homePath: join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
       }
     }
-    return { kind: 'unavailable' }
+    return { kind: 'unavailable', reason: 'temporarily-locked' }
   }
 
   protected getRuntimeAuthPath(): string {

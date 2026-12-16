@@ -11,6 +11,18 @@ import {
   assertOwnedHostCodexManagedHomePath,
   readOwnedHostCodexManagedHome
 } from './host-codex-managed-home-ownership'
+import {
+  cleanupCreatedHostReauthHome,
+  createReplacementHostManagedHome,
+  retryOnWindowsEperm,
+  type CreatedHostReauthHome,
+  type WindowsPermissionRetryOptions
+} from './host-codex-managed-home-unreadable'
+
+export type CodexReauthHomeTarget = {
+  managedHomePath: string
+  createdHome?: CreatedHostReauthHome
+}
 
 const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
 
@@ -35,10 +47,17 @@ const validateWslPathInDistro: ValidateWslPath = async (distro, script) => {
 }
 
 export class CodexManagedHomePath {
-  constructor(private readonly validateWslPath: ValidateWslPath = validateWslPathInDistro) {}
+  constructor(
+    private readonly validateWslPath: ValidateWslPath = validateWslPathInDistro,
+    private readonly permissionRetry?: WindowsPermissionRetryOptions
+  ) {}
+
+  getRootPath(): string {
+    return join(getAppEnvironment().getPath('userData'), 'codex-accounts')
+  }
 
   getRoot(): string {
-    const root = join(getAppEnvironment().getPath('userData'), 'codex-accounts')
+    const root = this.getRootPath()
     mkdirSync(root, { recursive: true })
     return root
   }
@@ -46,7 +65,7 @@ export class CodexManagedHomePath {
   assertHostOwnership(candidatePath: string, expectedAccountId: string): string {
     return assertOwnedHostCodexManagedHomePath({
       candidatePath,
-      managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
+      managedAccountsRoot: this.getRootPath(),
       systemCodexHomePath: getSystemCodexHomePath(),
       expectedAccountId
     })
@@ -55,27 +74,51 @@ export class CodexManagedHomePath {
   readHostOwnership(candidatePath: string, expectedAccountId: string): Promise<string | null> {
     return readOwnedHostCodexManagedHome({
       candidatePath,
-      managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
+      managedAccountsRoot: this.getRootPath(),
       systemCodexHomePath: getSystemCodexHomePath(),
       expectedAccountId
     })
   }
 
-  async ensureForReauthentication(account: CodexManagedAccount): Promise<string> {
+  async ensureForReauthentication(account: CodexManagedAccount): Promise<CodexReauthHomeTarget> {
     const wslInfo = parseWslUncPath(account.managedHomePath)
     if (wslInfo && process.platform === 'win32') {
       await this.ensureExpectedWslHome(account, wslInfo)
-      return this.assert(account.managedHomePath, account.id)
+      return { managedHomePath: await this.assert(account.managedHomePath, account.id) }
+    }
+    if (wslInfo || account.managedHomeRuntime === 'wsl') {
+      return { managedHomePath: await this.assert(account.managedHomePath, account.id) }
     }
 
+    let check: Awaited<ReturnType<typeof retryOnWindowsEperm<string>>>
     try {
-      return await this.assert(account.managedHomePath, account.id)
+      check = await retryOnWindowsEperm(
+        () => this.assert(account.managedHomePath, account.id),
+        this.permissionRetry
+      )
     } catch (error) {
       if (!this.isMissingHomeError(error)) {
         throw error
       }
-      return this.recreateExpectedHostHome(account, error)
+      return { managedHomePath: await this.recreateExpectedHostHome(account, error) }
     }
+    if (check.kind === 'ok') {
+      return { managedHomePath: check.value }
+    }
+    return createReplacementHostManagedHome({
+      accountId: account.id,
+      persistedHomePath: account.managedHomePath,
+      managedAccountsRoot: this.getRootPath(),
+      systemCodexHomePath: getSystemCodexHomePath(),
+      originalError: check.error,
+      permissionRetry: this.permissionRetry,
+      assertOwnedHome: (candidatePath, expectedAccountId) =>
+        this.assert(candidatePath, expectedAccountId)
+    })
+  }
+
+  cleanupCreatedHostHome(created: CreatedHostReauthHome): Promise<void> {
+    return cleanupCreatedHostReauthHome(created)
   }
 
   /** Host and mounted homes are checked synchronously; a Windows WSL home's check runs in its distro. */
@@ -84,7 +127,7 @@ export class CodexManagedHomePath {
     if (!wslInfo) {
       return assertOwnedHostCodexManagedHomePath({
         candidatePath,
-        managedAccountsRoot: this.getRoot(),
+        managedAccountsRoot: this.getRootPath(),
         systemCodexHomePath: getSystemCodexHomePath(),
         expectedAccountId
       })

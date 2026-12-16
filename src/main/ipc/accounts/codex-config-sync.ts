@@ -25,7 +25,10 @@ export function registerCodexConfigSyncHandlers(
       // Return a stall: Settings catches thrown status errors and otherwise displays nothing.
       return {
         state: 'stalled',
-        reason: 'managed-home-unavailable',
+        reason:
+          mirrored.reason === 'unreadable-for-user'
+            ? 'managed-home-unreadable'
+            : 'managed-home-unavailable',
         systemConfigPath: join(systemHomePath, 'config.toml')
       }
     }

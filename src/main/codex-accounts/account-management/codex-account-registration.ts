@@ -33,17 +33,30 @@ import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 
 type CodexAccountRegistrationDependencies = {
-  store: Store
-  rateLimits: RateLimitService
-  runtimeHome: CodexRuntimeHomeService
+  store: Pick<Store, 'getSettings'>
+  rateLimits: {
+    refreshForCodexAccountChange: (
+      ...args: Parameters<RateLimitService['refreshForCodexAccountChange']>
+    ) => Promise<unknown>
+  }
+  runtimeHome: Pick<CodexRuntimeHomeService, 'clearLastWrittenAuthJson' | 'syncForCurrentSelection'>
   readIdentityFromHome: (
     managedHomePath: string,
     expectedAccountId: string
   ) => Promise<ResolvedCodexIdentity>
-  selection: CodexAccountSelection
-  configMirror: CodexConfigMirror
+  selection: Pick<CodexAccountSelection, 'requireAccount' | 'saveSettings' | 'snapshot'>
+  configMirror: Pick<
+    CodexConfigMirror,
+    | 'readForManagedHome'
+    | 'assertOAuthAccountAddAllowed'
+    | 'safeSyncIntoManagedHome'
+    | 'safeSyncToManagedHomes'
+  >
   managedHomePaths: CodexManagedHomePath
-  managedHomes: CodexManagedHomeLifecycle
+  managedHomes: Pick<
+    CodexManagedHomeLifecycle,
+    'create' | 'importAuthFromHome' | 'removeUnlessUnproven'
+  >
   login: (managedHomePath: string) => Promise<void>
 }
 
@@ -105,7 +118,7 @@ export class CodexAccountRegistration {
     login: (managedHomePath: string) => Promise<void> = this.dependencies.login
   ): Promise<CodexRateLimitAccountsState> {
     const account = this.dependencies.selection.requireAccount(accountId)
-    const managedHomePath =
+    const { managedHomePath, createdHome } =
       await this.dependencies.managedHomePaths.ensureForReauthentication(account)
     const accountTarget = getCodexSelectionTargetForAccount(account)
     const selectedAccountId = getSelectedCodexAccountIdForTarget(
@@ -116,15 +129,23 @@ export class CodexAccountRegistration {
     const activateAfterLogin =
       options?.activateIfSelectionWasEmpty === true && selectedAccountId === null
 
-    await this.dependencies.configMirror.safeSyncIntoManagedHome(
-      managedHomePath,
-      undefined,
-      account.id
-    )
-    await this.loginThroughStagingHome(managedHomePath, account.id, login)
-    const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
-    if (!identity.email) {
-      throw new Error('Codex login completed, but Orca could not resolve the account email.')
+    let identity: ResolvedCodexIdentity
+    try {
+      await this.dependencies.configMirror.safeSyncIntoManagedHome(
+        managedHomePath,
+        undefined,
+        account.id
+      )
+      await this.loginThroughStagingHome(managedHomePath, account.id, login)
+      identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
+      if (!identity.email) {
+        throw new Error('Codex login completed, but Orca could not resolve the account email.')
+      }
+    } catch (error) {
+      if (createdHome) {
+        await this.dependencies.managedHomePaths.cleanupCreatedHostHome(createdHome)
+      }
+      throw error
     }
 
     const settings = this.dependencies.store.getSettings()
@@ -133,6 +154,7 @@ export class CodexAccountRegistration {
       entry.id === accountId
         ? {
             ...entry,
+            managedHomePath,
             email: identity.email!,
             providerAccountId: identity.providerAccountId,
             workspaceLabel: identity.workspaceLabel,

@@ -26,7 +26,7 @@ import {
   hasRecordedLegacySharedCodexPane,
   getCodexPaneAccount
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
+import { createManagedCodexHomeUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import { syncLegacySharedCodexConfigForRetainedPanes } from '../legacy-host/legacy-shared-config-compatibility'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
@@ -62,7 +62,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     }
     const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
     if (resolved.kind === 'indeterminate') {
-      throw new ManagedCodexHomeTemporarilyUnavailableError()
+      throw createManagedCodexHomeUnavailableError(resolved.reason, { cause: resolved.error })
     }
     if (resolved.kind === 'untrusted') {
       this.clearSelfContainedManagedSelection(selfContainedAccount)

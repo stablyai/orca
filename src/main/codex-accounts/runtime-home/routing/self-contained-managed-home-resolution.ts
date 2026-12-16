@@ -32,10 +32,12 @@ export function toSelfContainedManagedHomeResolution(
     return { kind: 'untrusted' }
   }
   console.warn(
-    '[codex-runtime-home] Managed account home is temporarily unreadable; keeping selection:',
+    verdict.reason === 'unreadable-for-user'
+      ? '[codex-runtime-home] Managed account home cannot be read for this user; keeping selection:'
+      : '[codex-runtime-home] Managed account home is temporarily unreadable; keeping selection:',
     verdict.error
   )
-  return { kind: 'indeterminate' }
+  return { kind: 'indeterminate', reason: verdict.reason, error: verdict.error }
 }
 
 export async function resolveSelfContainedManagedHomeAsync(
