@@ -15,6 +15,8 @@ const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 const BARE_FILENAME_PATTERN = /^\.?[A-Za-z0-9_][A-Za-z0-9._+-]*$/
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
+// pytest names a test by node id (`test_x.py::TestA::test_b`); the part before `::` is its file.
+const BARE_TEST_NODE_ID_FILE = /^([^:]+)::[A-Za-z_]/
 const LS_MARK_AFTER_FILENAME = /[A-Za-z0-9][*@]$/
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
@@ -60,7 +62,8 @@ function readBareLocationPrefix(
   const token = range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
   const location =
     BARE_LOCATION_BEFORE_CONTENT.exec(token)?.[1] ??
-    readBareFortranLinePrefix(token, lineText, range.startIndex)
+    readBareFortranLinePrefix(token, lineText, range.startIndex) ??
+    BARE_TEST_NODE_ID_FILE.exec(token)?.[1]
   return location
     ? { text: location, startIndex: range.startIndex, endIndex: range.startIndex + location.length }
     : null
@@ -111,7 +114,8 @@ export function detectBareFilenameLinks(
       continue
     }
     const link = readBareFilenameLink(prefix)
-    if (link && link.line !== null) {
+    // A grep or gfortran prefix counts only with a line; a node id's file prefix has no location.
+    if (link && (link.line !== null || link.displayText === link.pathText)) {
       links.push(link)
     }
   }

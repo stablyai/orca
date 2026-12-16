@@ -11,4 +11,17 @@ describe('bare filename links', () => {
     expect(pathTexts(' M .env.local')).toEqual(['.env.local'])
     expect(pathTexts('. ..')).toEqual([])
   })
+
+  it('links only the file of a root-level pytest node id, not a C++ or Rust path', () => {
+    const spans = (lineText: string) =>
+      extractTerminalFileLinks(lineText).map(({ displayText, startIndex, line }) => ({
+        displayText,
+        startIndex,
+        line
+      }))
+    expect(spans('FAILED test_class.py::TestClass::test_two[1] - assert False')).toEqual([
+      { displayText: 'test_class.py', startIndex: 7, line: null }
+    ])
+    expect(spans('std::vector<int> v; Foo::Bar::baz(); use crate::module;')).toEqual([])
+  })
 })
