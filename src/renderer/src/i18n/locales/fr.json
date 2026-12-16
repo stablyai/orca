@@ -2126,6 +2126,15 @@
     "keepAwake": {
       "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
     },
+    "keepScreenOn": {
+      "title": "Garder l’écran allumé",
+      "description": "L’écran reste allumé pendant qu’Orca empêche la mise en veille de cet ordinateur. Si cette option est désactivée, l’écran peut s’éteindre et se verrouiller.",
+      "descriptionRequired": "Cet ordinateur peut se mettre en veille quand son écran s’éteint. Orca garde donc l’écran allumé tant qu’il empêche la mise en veille.",
+      "menuDescription": "Ne pas laisser l’écran s’éteindre",
+      "menuRequired": "Nécessaire pour que cet ordinateur reste éveillé",
+      "keywordScreen": "écran",
+      "keywordLock": "verrouillage"
+    },
     "artifacts": {
       "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe.",
       "hostReadFailed": "Impossible de charger les paramètres de publication d’artefacts depuis {{host}}.",

@@ -30,6 +30,7 @@ export function registerSettingsHandlers(
     'agentAwake:getStatus',
     () => agentAwakeService?.getStatus() ?? { mode: 'off', active: false }
   )
+  ipcMain.handle('agentAwake:needsScreenOn', () => agentAwakeService?.needsScreenOn() ?? false)
   agentAwakeService?.subscribe?.((status) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {

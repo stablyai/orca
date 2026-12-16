@@ -5,9 +5,10 @@ const SYSTEM = 1
 const DISPLAY = 2
 const EXECUTION = 4
 
-function requestedTypes(modernStandby: boolean | null): number {
+function requestedTypes(modernStandby: boolean | null, keepScreenOn = false): number {
   let requested = 0
   const release = holdWindowsAwake('test', {
+    keepScreenOn,
     loadAddon: () => ({
       POWER_REQUEST_SYSTEM: SYSTEM,
       POWER_REQUEST_DISPLAY: DISPLAY,
@@ -30,5 +31,6 @@ describe('holdWindowsAwake', () => {
     expect(requestedTypes(false)).toBe(SYSTEM | EXECUTION)
     expect(requestedTypes(true)).toBe(SYSTEM | EXECUTION | DISPLAY)
     expect(requestedTypes(null)).toBe(SYSTEM | EXECUTION | DISPLAY)
+    expect(requestedTypes(false, true)).toBe(SYSTEM | EXECUTION | DISPLAY)
   })
 })

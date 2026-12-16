@@ -3750,6 +3750,15 @@
     "keepAwake": {
       "teamDisabled": "“Manter o computador ativo” foi desativado pela sua equipe."
     },
+    "keepScreenOn": {
+      "title": "Manter a tela ligada",
+      "description": "A tela fica ligada enquanto o Orca mantém este computador ativo. Com esta opção desativada, a tela pode desligar e bloquear.",
+      "descriptionRequired": "Este computador pode ser suspenso quando a tela desliga, então o Orca a deixa ligada sempre que mantém o computador ativo.",
+      "menuDescription": "Não deixar a tela desligar",
+      "menuRequired": "Este computador precisa dela ligada para ficar ativo",
+      "keywordScreen": "tela",
+      "keywordLock": "bloqueio"
+    },
     "artifacts": {
       "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe.",
       "hostReadFailed": "Não foi possível carregar as configurações de publicação de artefatos de {{host}}.",

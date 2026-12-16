@@ -71,6 +71,9 @@ export async function applySettingsUpdateSideEffects(args: {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
     }
   }
+  if ('keepScreenOn' in sanitizedArgs) {
+    agentAwakeService?.setKeepScreenOn(result.keepScreenOn === true)
+  }
   if ('computerAwakeMode' in sanitizedArgs || 'keepComputerAwakeWhileAgentsRun' in sanitizedArgs) {
     agentAwakeService?.setMode(
       normalizeComputerAwakeMode(result.computerAwakeMode, result.keepComputerAwakeWhileAgentsRun)

@@ -11,6 +11,7 @@ type Logger = Pick<Console, 'warn'>
 
 type WindowsAwakeHoldOptions = {
   logger?: Logger
+  keepScreenOn?: boolean
   loadAddon?: () => WindowsPowerAddon
 }
 
@@ -26,27 +27,16 @@ export function holdWindowsAwake(
   reason: string,
   options: WindowsAwakeHoldOptions = {}
 ): (() => void) | null {
-  if (addonUnavailable) {
-    return null
-  }
   const logger = options.logger ?? console
-  let native: WindowsPowerAddon
-  let modernStandby: boolean | null
-  try {
-    native = (options.loadAddon ?? loadWindowsPowerAddon)()
-    // First native call: it loads the binary, so a throw here means the addon is missing.
-    modernStandby = native.isModernStandbyCapable()
-    traditionalSleep = modernStandby === false
-  } catch (error) {
-    addonUnavailable = true
-    logger.warn('[agent-awake] Windows power requests are unavailable', { error })
+  const native = probeWindowsPower(logger, options.loadAddon)
+  if (!native) {
     return null
   }
   try {
     // System survives a dark, locked or disconnected screen; execution keeps Orca running in standby.
     let types = native.POWER_REQUEST_SYSTEM | native.POWER_REQUEST_EXECUTION
     // Modern Standby starts at display-off and on battery ends the other requests 5 min past the sleep timeout; unknown hardware counts as Modern Standby.
-    if (modernStandby !== false) {
+    if (options.keepScreenOn || !traditionalSleep) {
       types |= native.POWER_REQUEST_DISPLAY
     }
     const request = native.acquirePowerRequest(reason, types)
@@ -62,6 +52,32 @@ export function holdWindowsAwake(
   }
 }
 
+/** Loads the addon and reads the machine's sleep model; null when the addon is missing. */
+function probeWindowsPower(
+  logger: Logger,
+  loadAddon: () => WindowsPowerAddon = loadWindowsPowerAddon
+): WindowsPowerAddon | null {
+  if (addonUnavailable) {
+    return null
+  }
+  try {
+    const native = loadAddon()
+    // First native call: it loads the binary, so a throw here means the addon is missing.
+    traditionalSleep = native.isModernStandbyCapable() === false
+    return native
+  } catch (error) {
+    addonUnavailable = true
+    logger.warn('[agent-awake] Windows power requests are unavailable', { error })
+    return null
+  }
+}
+
+/** Whether staying awake holds the screen on here anyway: Modern Standby, or hardware Orca can't read. */
+export function windowsNeedsScreenOn(): boolean {
+  probeWindowsPower(console)
+  return !traditionalSleep
+}
+
 function loadWindowsPowerAddon(): WindowsPowerAddon {
   return requireFromMain('@orca/windows-power')
 }
@@ -74,7 +90,7 @@ export function windowsFallbackBlockerType(): 'prevent-app-suspension' | 'preven
 /** holdWindowsAwake, taken again whenever Windows may have ended it: on sleep entry, and on battery after the sleep timeout. */
 export function holdWindowsAwakeRenewed(
   reason: string,
-  options: { logger?: Logger; onLost?: () => void } = {}
+  options: { logger?: Logger; keepScreenOn?: boolean; onLost?: () => void } = {}
 ): (() => void) | null {
   let release = holdWindowsAwake(reason, options)
   if (!release) {
@@ -162,12 +178,17 @@ export class WindowsPowerRequestAssertion {
   private release: (() => void) | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private refusals = 0
+  private keepScreenOn = false
 
   constructor(private readonly options: WindowsPowerRequestAssertionOptions = {}) {}
 
-  start(_reason: string): boolean {
+  start(reason: string, keepScreenOn = false): boolean {
     if (process.platform !== 'win32') {
       return false
+    }
+    if (this.keepScreenOn !== keepScreenOn) {
+      this.stop(reason)
+      this.keepScreenOn = keepScreenOn
     }
     // A pending retry means Windows just refused; agent status changes must not hammer it.
     if (this.release || this.retryTimer) {
@@ -175,6 +196,7 @@ export class WindowsPowerRequestAssertion {
     }
     this.release = holdWindowsAwakeRenewed('Orca is keeping this computer awake', {
       logger: this.options.logger,
+      keepScreenOn,
       onLost: () => {
         this.release = null
         this.scheduleRetry()
