@@ -383,4 +383,5 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
 }
 
 export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
-export type RestartSelection = { messageId: string; current: RestartAccountCheck }
+/** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
+export type RestartSelection = { messageId: string; cardId?: string; current: RestartAccountCheck }

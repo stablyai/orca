@@ -2,7 +2,6 @@
 // picks its home, so a chat start, its model list and Install never disagree and never wait on a
 // check of agy. agy's sign-in is checked only to say so.
 
-import { noteRestartAuthChange } from './agy-restart-selection'
 import { isAbsolute } from 'node:path'
 import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
 import {
@@ -262,7 +261,6 @@ export function noteAntigravityAgySignedIn(
   }
 }
 export function notifyAntigravityChatAuthChanged(): void {
-  noteRestartAuthChange('method')
   resetSignInProof()
   emitAntigravityChatAuthChanged()
 }

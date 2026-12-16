@@ -53,3 +53,39 @@ export function restartPreparationGuard({
     }
   }
 }
+
+/** A restart's account check needs the login a reattached agent launched on. */
+export const restartKeptAccount = (
+  { restartAccountCurrent }: Pick<StructuredAgentSessionAcquireInput, 'restartAccountCurrent'>,
+  relayed: { keptAccountKey?: string } | null
+): { accountKey?: string } =>
+  restartAccountCurrent && relayed?.keptAccountKey !== undefined
+    ? { accountKey: relayed.keptAccountKey }
+    : {}
+
+const ACCOUNT_NOTE = ' account='
+
+/** The kept agent's launch note also names the login it launched on. */
+export const withAccountNote = (note: string, key: string | undefined): string =>
+  `${note}${ACCOUNT_NOTE}${JSON.stringify(key ?? null)}`
+
+/** `?`: a note from a build that didn't say, so its login is unknown. */
+export function splitAccountNote(note: string | undefined): {
+  note: string | undefined
+  key: string | undefined
+} {
+  const at = note?.lastIndexOf(ACCOUNT_NOTE) ?? -1
+  if (note === undefined || at === -1) {
+    return { note, key: '?' }
+  }
+  let key: unknown
+  try {
+    key = JSON.parse(note.slice(at + ACCOUNT_NOTE.length))
+  } catch {
+    key = '?'
+  }
+  return {
+    note: note.slice(0, at),
+    key: key === null ? undefined : typeof key === 'string' ? key : '?'
+  }
+}

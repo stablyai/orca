@@ -1,4 +1,5 @@
 import { sharedLaunchAccountKey, restartSpawnGuard } from './acp-restart-account'
+export { restartKeptAccount } from './acp-restart-account'
 import { directProviderSpawnAdmission } from '../../../provider-relay/provider-relay-route'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpLoadHistory } from '../../history/acp-history-replay'
@@ -113,7 +114,11 @@ export async function spawnAcpStructuredConnection(input: {
       }
       const shared = acpSharedToolLaunch(toolLaunch, { sessionId })
       const relayed = await shared.relay((kept) =>
-        launchRelayedAcpAgent({ ...input, assertRestart }, kept, processLaunch)
+        launchRelayedAcpAgent(
+          { ...input, assertRestart, launchAccountKey: sharedLaunchAccountKey(launch) },
+          kept,
+          processLaunch
+        )
       )
       if (relayed?.reattached) {
         releaseWindow()

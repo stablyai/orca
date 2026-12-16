@@ -5,11 +5,11 @@ import {
   observeAgyDirectLoginGrant,
   resetAgyDirectLoginRevisionForTesting
 } from './agy-direct-login-revision'
+import { captureRestartAccount, duringAccountSelection } from './agy-restart-selection'
 import {
-  captureRestartAccount,
-  duringAccountSelection,
-  noteRestartAuthChange
-} from './agy-restart-selection'
+  emitAntigravityChatAuthChanged,
+  onAntigravityChatApiKeyChanged
+} from './antigravity-chat-auth-method'
 
 it('checks only the login used by the restart and refuses a switch before vault publication', async () => {
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
@@ -26,11 +26,11 @@ it('checks only the login used by the restart and refuses a switch before vault 
   try {
     expect(foreign(undefined)).toBe(true)
     const saved = captureRestartAccount()
-    noteRestartAuthChange('key')
+    onAntigravityChatApiKeyChanged()
     expect(foreign(undefined)).toBe(true)
     expect(foreign(undefined, true)).toBe(false)
     expect(saved('saved')).toBe(true)
-    noteRestartAuthChange('method')
+    emitAntigravityChatAuthChanged()
     expect(saved('saved')).toBe(false)
   } finally {
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })

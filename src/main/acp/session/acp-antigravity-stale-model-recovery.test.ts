@@ -18,6 +18,8 @@ import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fi
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
+import { splitAccountNote, withAccountNote } from './start/acp-restart-account'
+import { acpLaunchNote } from '../process/acp-kept-launch-permission'
 
 const SESSION = 'native-antigravity-session'
 const PROMPT = 'session/prompt'
@@ -794,3 +796,51 @@ it.each([2, 20])(
     }
   }
 )
+
+it('carries the login a kept agent launched on in its launch note', () => {
+  const note = acpLaunchNote(false, 'tools')
+  expect(splitAccountNote(withAccountNote(note, 'a'))).toEqual({ note, key: 'a' })
+  expect(splitAccountNote(withAccountNote(note, undefined))).toEqual({ note, key: undefined })
+  expect(splitAccountNote(note).key).toBe('?')
+})
+
+it('never hands a restart continuation to a kept agent running on another account', async () => {
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
+  try {
+    const { rig, agents, request } = await openAntigravityChat(answerWithNeon, async () => ({
+      key: AGY_HOST_SELECTION.current() ?? '',
+      target: AGY_HOST_SELECTION.current() ?? ''
+    }))
+    await rig.host.close(HOST_TEST_SESSION, 'evict')
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
+    // The first start reattaches the agent that launched on `a` and kept running.
+    const acquire = AcpStructuredSessionAdapter.prototype.acquire
+    vi.spyOn(AcpStructuredSessionAdapter.prototype, 'acquire').mockImplementationOnce(
+      async function (this: AcpStructuredSessionAdapter, input) {
+        const acquired = await acquire.call(this, input)
+        return { ...acquired, launchAccount: { kind: 'kept' as const }, accountKey: 'a' }
+      }
+    )
+    const params = hostTestSendParams('Continue after restart')
+    params.envelope.expectedRuntimeFence =
+      rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    expect(
+      await rig.host.send(
+        { callerKey: 'trusted-local:restart-continuation' },
+        { ...params, continuation: true }
+      )
+    ).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(agents).toHaveLength(3))
+    const prompt = await request(agents[2]!, PROMPT)
+    agents[2]!.reply(prompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await rig.submission(params.envelope.clientOperationId)).toMatchObject({
+        dispatchState: 'accepted'
+      })
+    })
+    expect(agents[1]!.frames.filter(({ method }) => method === PROMPT)).toHaveLength(0)
+  } finally {
+    vi.restoreAllMocks()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})

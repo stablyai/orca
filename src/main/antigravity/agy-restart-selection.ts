@@ -1,21 +1,16 @@
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
+  antigravityAgyOrcaHomeRevision,
+  onAntigravityChatAuthChanged
+} from './antigravity-chat-auth-method'
+import {
   agyDirectSharedServerRevision,
   agyVerifiedDirectLoginGrantId,
   agyDirectLoginRevision
 } from './agy-direct-login-revision'
 
 let authRevision = 0
-let keyRevision = 0
-export const antigravityAgyOrcaHomeRevision = () => keyRevision
-
-export function noteRestartAuthChange(kind: 'method' | 'key') {
-  if (kind === 'method') {
-    authRevision++
-  } else {
-    keyRevision++
-  }
-}
+onAntigravityChatAuthChanged(() => authRevision++)
 
 let switching = 0
 let uncertainWrites = 0
@@ -40,7 +35,7 @@ export async function duringAccountSelection<T>(
 
 export function captureRestartAccount() {
   const auth = authRevision
-  const key = keyRevision
+  const key = antigravityAgyOrcaHomeRevision()
   const selected = AGY_HOST_SELECTION.current()
   const choice = AGY_HOST_SELECTION.choiceRevision
   const writes = uncertainWrites
@@ -53,7 +48,7 @@ export function captureRestartAccount() {
     }
     // A launch without a host login uses another credential authority.
     if (account === undefined) {
-      return !apiKey || key === keyRevision
+      return !apiKey || key === antigravityAgyOrcaHomeRevision()
     }
     return (
       switching === 0 &&

@@ -10,7 +10,7 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
-import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
+import { restartKeptAccount, spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
 import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -305,8 +305,9 @@ export async function acquireAcpStructuredSession(input: {
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
   const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
+  const acquisition = { process, acquisitionGeneration: generation, launchAccount }
   return {
-    acquisition: { process, acquisitionGeneration: generation, launchAccount },
+    acquisition: { ...acquisition, ...restartKeptAccount(acquire, relayed) },
     session: child
   }
 }

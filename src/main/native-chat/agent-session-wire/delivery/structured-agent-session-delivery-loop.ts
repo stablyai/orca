@@ -186,7 +186,12 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     // Automatic queue delivery assigns the card a fresh submission ID.
     const selection = session.restartSelection
-    if (selection && oldest.origin === 'host' && oldest.queuedMessageId === selection.messageId) {
+    if (
+      selection &&
+      oldest.origin === 'host' &&
+      oldest.queuedMessageId === (selection.cardId ?? selection.messageId)
+    ) {
+      selection.cardId = oldest.queuedMessageId
       selection.messageId = oldest.clientMessageId
     }
     if (this.deps.startFlights?.get(sessionId)) {

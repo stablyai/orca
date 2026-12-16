@@ -1,5 +1,4 @@
 import { AntigravityChatAuthConfigSchema } from '../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { noteRestartAuthChange } from './agy-restart-selection'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { assertAntigravityChatAuthPublished } from './antigravity-chat-auth-publication'
 
@@ -41,6 +40,7 @@ export function savedChatAuthOverridesAgyHost(
 }
 
 let lastRunsInOrcaHome = false
+let agyOrcaHomeRevision = 0
 const agyOrcaHomeListeners = new Set<() => void>()
 
 export const lastAntigravityChatRunsInOrcaHome = (): boolean => lastRunsInOrcaHome
@@ -52,7 +52,7 @@ export function antigravityChatRunsOnAgyHome(savedAuth: unknown): boolean {
   return personal
 }
 
-export { antigravityAgyOrcaHomeRevision } from './agy-restart-selection'
+export const antigravityAgyOrcaHomeRevision = (): number => agyOrcaHomeRevision
 
 export function onAntigravityAgyOrcaHomeChanged(listener: () => void): () => void {
   agyOrcaHomeListeners.add(listener)
@@ -60,7 +60,7 @@ export function onAntigravityAgyOrcaHomeChanged(listener: () => void): () => voi
 }
 
 export function onAntigravityChatApiKeyChanged(): void {
-  noteRestartAuthChange('key')
+  agyOrcaHomeRevision += 1
   agyOrcaHomeListeners.forEach((listener) => listener())
 }
 

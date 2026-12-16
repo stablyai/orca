@@ -74,7 +74,11 @@ export async function settleStructuredAgentSessionLateDispatch(
         // Earlier provider facts take their writer position before this receipt.
         context.sealEventSink(input.sessionId)
         const handover = await session.journal.settleLateDispatch(settlement)
-        if (settlement.state !== 'unknown') {
+        // An unrun card goes back to its queue and keeps its check for the next delivery.
+        if (
+          settlement.state === 'accepted' ||
+          (settlement.state === 'rejected' && !settlement.unrun)
+        ) {
           settleRestartSelection(session, input.clientMessageId)
         }
         const record = context.deps.store.getRecord(input.sessionId)
