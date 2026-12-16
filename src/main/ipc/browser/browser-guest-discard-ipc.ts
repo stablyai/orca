@@ -19,13 +19,28 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
+import {
+  getWorkspaceDocPageGuest,
+  isWorkspaceDocPageId
+} from '../../browser/document-preview/doc-preview-guest-policy'
 import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
+import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
+import { isLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
+import { isBrowserRoutePartitionRetiring } from '../../browser/routing/partitions/browser-route-partition-retirement-gate'
+import {
+  deferBrowserPageAttach,
+  waitForBrowserPageRestore
+} from '../../browser/guest-lifecycle/browser-page-attach'
+import {
+  CookieClearInProgress,
+  CookieRestoreTimeout
+} from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   freeBrowserClientPageGuest,
   wakeBrowserClientPage
 } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import { setGuestHtmlFullscreenVisibility } from '../../window/presentation/webview-html-fullscreen-escape'
 
 const completedDiscards = new WeakMap<Electron.WebContents, Map<number, string>>()
 
@@ -36,11 +51,17 @@ export function registerBrowserGuestDiscardHandlers(): void {
     if (
       !isTrustedBrowserRenderer(event.sender) ||
       typeof report?.browserPageId !== 'string' ||
-      isWorkspaceDocPageId(report.browserPageId) ||
       typeof report.webContentsId !== 'number' ||
       !Number.isSafeInteger(report.generation) ||
       (report.visible !== null && typeof report.visible !== 'boolean')
     ) {
+      return
+    }
+    if (isWorkspaceDocPageId(report.browserPageId)) {
+      const docGuest = getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
+      if (docGuest?.id === report.webContentsId) {
+        setGuestHtmlFullscreenVisibility(docGuest, report.visible)
+      }
       return
     }
     const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
@@ -56,6 +77,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
         })
       ) {
         setBrowserGuestSemanticVisibility(guest, report.visible)
+        setGuestHtmlFullscreenVisibility(guest, report.visible)
       }
     }
   })
@@ -79,6 +101,8 @@ export function registerBrowserGuestDiscardHandlers(): void {
         partition?: unknown
         url?: unknown
         waited?: unknown
+        retry?: unknown
+        requested?: unknown
       }
     ) => {
       if (
@@ -93,26 +117,59 @@ export function registerBrowserGuestDiscardHandlers(): void {
       if (!url) {
         throw new Error('Invalid browser page URL')
       }
+      const isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+      if (
+        isRoute &&
+        (isBrowserRoutePartitionRetiring(args.partition) ||
+          (!browserRouteSessionRegistry.isAllowedPartition(args.partition) &&
+            !isLocalSshBrowserPartition(args.partition)))
+      ) {
+        throw new Error('browser_page_partition_unavailable')
+      }
       const marker = prepareBrowserPageAttach(
         args.browserPageId,
         event.sender.id,
         args.partition,
-        url
+        url,
+        args.requested === true
       )
-      // Restore deferred profile policies, proxy, and saved cookies (bounded 3 s) before starting
-      // extensions (bounded 5 s) so extensions never see an empty jar and total stays under 11 s.
-      await browserSessionRegistry.ensureSessionInitialized?.(args.partition)
-      if (args.waited !== true) {
-        const { whenBrowserPartitionReadyForPage } =
-          await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
-        // Do not start extensions if the page was already closed while session init waited.
-        if (!hasOpenBrowserPages(args.partition) || event.sender.isDestroyed()) {
-          return marker
+      try {
+        if (args.waited !== true) {
+          if (!isRoute) {
+            await browserSessionRegistry.ensureSessionInitialized(args.partition, {
+              retryWait: args.retry === true
+            })
+          }
+          const { whenBrowserPartitionReadyForPage } =
+            await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
+          // Do not start extensions if the page was already closed while session init waited.
+          if (!hasOpenBrowserPages(args.partition) || event.sender.isDestroyed()) {
+            return marker
+          }
+          await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
         }
-        await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
+        // A cookie clear can start while extensions are loading or between prepares.
+        if (!isRoute && browserSessionRegistry.needsSessionInitialization(args.partition)) {
+          await browserSessionRegistry.ensureSessionInitialized(args.partition)
+        }
+        return marker
+      } catch (error) {
+        if (error instanceof CookieClearInProgress) {
+          deferBrowserPageAttach(marker, error.cleared)
+        } else if (error instanceof CookieRestoreTimeout) {
+          deferBrowserPageAttach(marker, error.restore)
+        } else {
+          throw error
+        }
+        return { pendingRestore: marker }
       }
-      return marker
     }
+  )
+  ipcMain.removeHandler('browser:waitForPageRestore')
+  ipcMain.handle('browser:waitForPageRestore', (event, marker: unknown) =>
+    isTrustedBrowserRenderer(event.sender) && typeof marker === 'string'
+      ? waitForBrowserPageRestore(marker, event.sender.id)
+      : false
   )
   ipcMain.removeAllListeners('browser:reserveGuestDiscard')
   ipcMain.removeHandler('browser:reserveGuestDiscard')

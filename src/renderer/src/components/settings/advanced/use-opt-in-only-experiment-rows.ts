@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   getOptInOnlyExperimentVisibility,
   type OptInOnlyExperimentVisibility
@@ -13,7 +13,12 @@ export function useOptInOnlyExperimentRows(
   hiddenExperimentalUnlocked: boolean
 ): OptInOnlyExperimentVisibility {
   const live = getOptInOnlyExperimentVisibility(settings)
-  const [seenOn, setSeenOn] = useState(live)
+  // Why preload flag instead of getStatus IPC: activeInSession is fixed at boot, so checking it avoids disk probes and broadcasts on every Settings open.
+  const bunAotActiveInSession = window.api?.app?.bunAotRuntime?.activeInSession === true
+  const [seenOn, setSeenOn] = useState(() => ({
+    agentDashboard: live.agentDashboard,
+    bunAotRuntime: live.bunAotRuntime || bunAotActiveInSession
+  }))
   // Why during render: settings can load after Settings mounts, and a later switch-on must latch too.
   if (
     (live.agentDashboard && !seenOn.agentDashboard) ||
@@ -24,23 +29,8 @@ export function useOptInOnlyExperimentRows(
       bunAotRuntime: seenOn.bunAotRuntime || live.bunAotRuntime
     })
   }
-  // Why: switching the runtime off applies on restart, so its row stays while this session runs on it.
-  useEffect(() => {
-    let mounted = true
-    void window.api?.app?.bunAotRuntime
-      ?.getStatus()
-      .then((status) => {
-        if (mounted && status.activeInSession) {
-          setSeenOn((prev) => ({ ...prev, bunAotRuntime: true }))
-        }
-      })
-      .catch(() => {})
-    return () => {
-      mounted = false
-    }
-  }, [])
   const agentDashboard = hiddenExperimentalUnlocked || seenOn.agentDashboard || live.agentDashboard
   // Why no unlock: the runtime is paused for new opt-ins, so Option-click must not offer it.
-  const bunAotRuntime = seenOn.bunAotRuntime || live.bunAotRuntime
+  const bunAotRuntime = seenOn.bunAotRuntime || live.bunAotRuntime || bunAotActiveInSession
   return useMemo(() => ({ agentDashboard, bunAotRuntime }), [agentDashboard, bunAotRuntime])
 }
