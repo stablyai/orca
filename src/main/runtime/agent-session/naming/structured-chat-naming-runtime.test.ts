@@ -19,13 +19,15 @@ import {
 } from '../records/agent-session-record-store-test-harness'
 import { seedTestAgentSessionRecordStore } from '../records/agent-session-record-store-persistence.test-fixture'
 import { structuredChatNamingDeps } from './structured-chat-naming-runtime'
+import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
+import { getDefaultSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: vi.fn()
 }))
 
 function namingDeps(
-  settings: { antigravityChatNaming?: boolean } = {},
+  settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {},
   options: { bots?: readonly Bot[]; isWorkerChat?: (record: AgentSessionRecord) => boolean } = {}
 ) {
   return structuredChatNamingDeps(
@@ -175,4 +177,168 @@ describe("a provider's title for a bot's chats", () => {
     expect(await naming.setProviderName(sessionId, 'Release checklist')).toBe(false)
     expect(store.getRecord(sessionId)?.conversationName).toBe(before)
   })
+})
+
+describe('provider titles vs automatic chat naming', () => {
+  const SESSION = '00000000-0000-4000-8000-0000000000f1'
+  let stateDirectory: string
+
+  beforeEach(async () => {
+    stateDirectory = await mkdtemp(join(tmpdir(), 'chat-naming-precedence-'))
+  })
+
+  afterEach(async () => {
+    await closeTestAgentSessionRecordStores()
+    await rm(stateDirectory, { recursive: true, force: true })
+  })
+
+  function customTemplateSettings(agentId: 'cursor' | null) {
+    const sourceControlAi = getDefaultSourceControlAiSettings()
+    sourceControlAi.actions = {
+      ...sourceControlAi.actions,
+      conversationName: {
+        agentId,
+        commandInputTemplate: '{basePrompt}\n请使用简短中文标题。'
+      }
+    }
+    return sourceControlAi
+  }
+
+  async function seedChat(
+    recordFields: Partial<Omit<AgentSessionRecord, 'location'>> & {
+      location?: Partial<AgentSessionRecord['location']>
+    },
+    settings: ReturnType<StructuredChatNamingDeps['getSettings']>,
+    generateText?: (input: { prompt: string }) => Promise<string | null>
+  ) {
+    const base = agentSessionRecordFixture(
+      agentSessionLeaseFixture({ sessionId: SESSION, provenHandleLinkId: null })
+    )
+    const { location, ...rest } = recordFields
+    await seedTestAgentSessionRecordStore(stateDirectory, {
+      records: [
+        { ...base, providerHandleChain: [], ...rest, location: { ...base.location, ...location } }
+      ]
+    })
+    const store = await openTestAgentSessionRecordStore(stateDirectory)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads store, namingPrompt, and adapter.generateText
+    vi.mocked(getStructuredAgentSessionHost).mockReturnValue({
+      deps: { store, adapter: { generateText } },
+      namingPrompt: async () => 'Plan the release'
+    } as never)
+    const deps = namingDeps(settings)
+    return { store, deps, naming: createStructuredChatNamingHandler(deps) }
+  }
+
+  it.each(['cursor', 'antigravity'] as const)(
+    'keeps a custom-agent title on %s chats when provider titles arrive before and after generation',
+    async (provider) => {
+      const { store, deps } = await seedChat(
+        { provider },
+        { sourceControlAi: customTemplateSettings('cursor') }
+      )
+      const naming = createStructuredChatNamingHandler({
+        ...deps,
+        generate: async () => ({ name: '发布计划' })
+      })
+
+      expect(await naming.setProviderName(SESSION, 'Release checklist')).toBe(false)
+      naming(
+        {
+          sessionId: SESSION,
+          workspaceId: 'workspace-1',
+          agent: provider,
+          status: 'working',
+          latestPrompt: 'Plan the release',
+          updatedAt: 1
+        },
+        { replay: false, firstInputSubmissionKey: 'first-submission' }
+      )
+      await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+      expect(await naming.setProviderName(SESSION, 'Release plan')).toBe(false)
+      expect(store.getRecord(SESSION)?.conversationName).toBe('发布计划')
+
+      expect(await naming.setUserName(SESSION, 'Manual title', 'rename')).toMatchObject({
+        name: 'Manual title',
+        applied: true
+      })
+      expect(store.getRecord(SESSION)?.conversationName).toBe('Manual title')
+    }
+  )
+
+  it('keeps opt-in Antigravity naming over provider titles through the real generate path', async () => {
+    const midGeneration = Promise.withResolvers<string>()
+    const started = Promise.withResolvers<void>()
+    const generateText = vi.fn(async () => {
+      started.resolve()
+      return midGeneration.promise
+    })
+    const { store, naming } = await seedChat(
+      { provider: 'antigravity' },
+      { antigravityChatNaming: true },
+      generateText
+    )
+
+    expect(await naming.setProviderName(SESSION, 'Release checklist')).toBe(false)
+    naming(
+      {
+        sessionId: SESSION,
+        workspaceId: 'workspace-1',
+        agent: 'antigravity',
+        status: 'working',
+        latestPrompt: 'Plan the release',
+        updatedAt: 1
+      },
+      { replay: false, firstInputSubmissionKey: 'first-submission' }
+    )
+    await started.promise
+    expect(await naming.setProviderName(SESSION, 'Mid-flight title')).toBe(false)
+    midGeneration.resolve('发布计划')
+    await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+    expect(await naming.setProviderName(SESSION, 'Release plan')).toBe(false)
+    expect(store.getRecord(SESSION)?.conversationName).toBe('发布计划')
+  })
+
+  it.each([
+    {
+      label: 'a template-only recipe on Cursor',
+      record: { provider: 'cursor' as const },
+      settings: { sourceControlAi: customTemplateSettings(null) }
+    },
+    {
+      label: 'a template-only recipe on unopted Antigravity',
+      record: { provider: 'antigravity' as const },
+      settings: { sourceControlAi: customTemplateSettings(null) }
+    },
+    {
+      label: 'a custom naming agent on a WSL chat',
+      record: { provider: 'cursor' as const, location: { wslDistro: 'Ubuntu' } },
+      settings: { sourceControlAi: customTemplateSettings('cursor') }
+    }
+  ])(
+    'adopts provider titles when the real runtime skips generation for $label',
+    async ({ record, settings }) => {
+      const { store, deps, naming } = await seedChat(record, settings)
+      expect(await deps.generate(store.getRecord(SESSION)!, 'Plan the release')).toBeNull()
+
+      naming(
+        {
+          sessionId: SESSION,
+          workspaceId: 'workspace-1',
+          agent: record.provider,
+          status: 'working',
+          latestPrompt: 'Plan the release',
+          updatedAt: 1
+        },
+        { replay: false, firstInputSubmissionKey: 'first-submission' }
+      )
+      await vi.waitFor(() =>
+        expect(store.getRecord(SESSION)?.conversationName).toBe('Plan the release')
+      )
+      await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+
+      expect(await naming.setProviderName(SESSION, 'Release checklist')).toBe(true)
+      expect(store.getRecord(SESSION)?.conversationName).toBe('Release checklist')
+    }
+  )
 })

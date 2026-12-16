@@ -17,6 +17,7 @@ export type UsageLimitAccountUsage = {
 
 export type UsageLimitAccountScope = {
   scope: string
+  nonSubscription?: boolean
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
 }

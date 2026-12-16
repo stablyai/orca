@@ -236,13 +236,6 @@ export function withBotGroupTurnAnswer(
   turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply'>,
   journalMessages: readonly NativeChatMessage[] = messages
 ): NativeChatMessage[] {
-  const words = messages
-    .flatMap((message) =>
-      message.role === 'assistant'
-        ? message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
-    .join('\n')
   const reply =
     turn.reply &&
     !journalMessages.some(
@@ -251,6 +244,20 @@ export function withBotGroupTurnAnswer(
       ? turn.reply
       : undefined
   const parts = botGroupTurnReplyParts(reply, turn.answer)
+  if (parts.length === 0) {
+    return messages
+  }
+  const prose: string[] = []
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      for (const block of message.blocks) {
+        if (block.type === 'text') {
+          prose.push(block.text)
+        }
+      }
+    }
+  }
+  const words = prose.join('\n')
   const added = parts
     .filter((text) => text.trim() && !holdsAnswer(words, text))
     .map((text, index, rows): NativeChatMessage => ({
