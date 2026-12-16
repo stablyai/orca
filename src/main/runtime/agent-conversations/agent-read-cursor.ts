@@ -48,6 +48,7 @@ type TerminalCursorPayload = CursorOwner & {
   k: 'terminal'
   p: number
   r?: 1
+  e?: number
   f: string
   c: string
   s: number
@@ -79,6 +80,7 @@ export function encodeTerminalAgentReadCursor(
     k: 'terminal',
     p: position.offset,
     ...(position.insideRecord ? { r: 1 as const } : {}),
+    ...(position.recordEnd !== undefined ? { e: position.recordEnd } : {}),
     f: position.sourceFingerprint,
     c: position.boundaryCheckpoint,
     s: position.sourceSize,
@@ -102,13 +104,16 @@ export function decodeTerminalAgentReadCursor(
     !isBoundedString(payload.c) ||
     !isCount(payload.s) ||
     payload.s < payload.p ||
-    !isCount(payload.m)
+    !isCount(payload.m) ||
+    (payload.e !== undefined &&
+      (payload.r !== 1 || !isCount(payload.e) || payload.e <= payload.p || payload.e >= payload.s))
   ) {
     throw invalidAgentReadCursor(orcaSessionId)
   }
   return {
     offset: payload.p,
     ...(payload.r === 1 ? { insideRecord: true } : {}),
+    ...(payload.e !== undefined ? { recordEnd: payload.e } : {}),
     sourceFingerprint: payload.f,
     boundaryCheckpoint: payload.c,
     sourceSize: payload.s,

@@ -9,7 +9,11 @@ import {
   localWorkerTranscriptSourceIdentity,
   transcriptVersionStamp
 } from './worker-transcript-source-identity'
-import { recordWarnings, sourceChanged } from './worker-transcript-local-read'
+import {
+  MAX_TRANSCRIPT_SCAN_BYTES,
+  recordWarnings,
+  sourceChanged
+} from './worker-transcript-local-read'
 import type {
   CompressedTranscriptOlderBoundary,
   LocalTranscriptReadResult,
@@ -59,7 +63,8 @@ async function readCompressedPage(
   const observe = args.turnObserver?.observe
   const page = await readZstdNativeChatTranscriptTailFile(filePath, args.limit, args.decode, {
     ...(endingAt ? { endOffset: endingAt.offset } : {}),
-    ...(observe ? { onDecodedLine: observe } : { sourceOrder: true })
+    ...(observe ? { onDecodedLine: observe } : { sourceOrder: true }),
+    maxRecordBytes: MAX_TRANSCRIPT_SCAN_BYTES
   })
   const offsets = page.messageOffsets ?? page.messages.map((message) => message.transcriptOrder!)
   // An offset left on a message would count toward the response bound and could move the page end.
