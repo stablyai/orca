@@ -21,14 +21,20 @@ export function runSessionOptionSurfaceCall<T>(
   pending: T,
   setPending: (pending: T | null) => void,
   call: () => Promise<unknown>
-): void {
+): Promise<boolean> {
   setPending(pending)
-  void call()
+  return call()
+    .then((result) =>
+      typeof result === 'object' && result !== null && 'accepted' in result
+        ? result.accepted !== false
+        : true
+    )
     .catch((error) => {
       toast.error(
         translate('components.native-chat.composer.optionUpdateFailed', 'Could not update option'),
         { description: optionUpdateFailureDescription(error) }
       )
+      return false
     })
     .finally(() => setPending(null))
 }

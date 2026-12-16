@@ -150,7 +150,13 @@ const STATIC_TITLE_COPY = {
   'terminal.expandPane': () =>
     translate('keybindings.title.terminalExpandPane', 'Expand / collapse pane'),
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
+  'chat.previousModel': () => translate('keybindings.title.chatPreviousModel', 'Previous model'),
+  'chat.nextModel': () => translate('keybindings.title.chatNextModel', 'Next model'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
+  'chat.increaseReasoningEffort': () =>
+    translate('keybindings.title.chatIncreaseReasoningEffort', 'Increase reasoning effort'),
+  'chat.decreaseReasoningEffort': () =>
+    translate('keybindings.title.chatDecreaseReasoningEffort', 'Decrease reasoning effort'),
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),

@@ -29,7 +29,8 @@ type WriteContext = {
   hold?: (
     id: string,
     encoded: string,
-    view: StructuredAgentSessionOptionState
+    view: StructuredAgentSessionOptionState,
+    sessionOnly?: boolean
   ) => Promise<SelectionOutcome> | null
   /** `queued` is true when it sends picks taken before the chat attached. */
   flush: (isCurrent: () => boolean, queued?: boolean) => void
@@ -101,6 +102,7 @@ export function structuredAgentSessionOptionAvailability(
 }
 
 export type StructuredAgentSessionOptionWriteOptions = {
+  sessionOnly?: boolean
   requireConfirmed?: boolean
   onUnconfirmed?: () => void
 }
@@ -154,6 +156,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       const { controller, view } = context
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
       if (
+        (options?.sessionOnly && controller.pending().length > 0) ||
         !admitsStructuredAgentSessionOption(context, id, value) ||
         encoded === null ||
         (options?.requireConfirmed && context.queues)
@@ -184,7 +187,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         }
       }
       if (context.hold) {
-        const held = context.hold(id, encoded, view)
+        const held = context.hold(id, encoded, view, options?.sessionOnly)
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
         return held !== null
@@ -208,7 +211,8 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
             providerStarting: context.providerStarting
           }
         },
-        pick?.adoptModelAsLaunchDefault === false ? false : undefined
+        pick?.adoptModelAsLaunchDefault === false ? false : undefined,
+        options?.sessionOnly
       )
       context.flush(isCurrent)
       if (context.queues) {

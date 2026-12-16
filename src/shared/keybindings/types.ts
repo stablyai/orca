@@ -87,6 +87,10 @@ export type KeybindingActionId =
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'
   | 'chat.find'
+  | 'chat.increaseReasoningEffort'
+  | 'chat.decreaseReasoningEffort'
+  | 'chat.previousModel'
+  | 'chat.nextModel'
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'
@@ -226,6 +230,7 @@ export type ParsedKeybinding = {
 }
 
 export type NormalizeKeybindingOptions = {
+  requirePrimaryKey?: boolean
   allowBareKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
 }
