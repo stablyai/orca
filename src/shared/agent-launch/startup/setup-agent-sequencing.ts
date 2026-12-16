@@ -23,23 +23,22 @@ export const SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV = 'ORCA_SEQUENCED_STARTUP_S
 export const SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV = 'ORCA_SEQUENCED_SETUP_SCRIPT'
 // Numbered env pairs keep paths as data, including spaces, quotes and newlines.
 export const SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV = 'ORCA_SEQUENCED_CODEX_PROFILE_FILE'
-const changedProfile = 'Codex profile missing or stale after setup. Orca stopped the launch:'
+const changedProfile = `${SETUP_FAILED_MESSAGE_PREFIX}1). Codex profile missing, unreadable or stale after setup. Orca stopped the launch:`
 const posixProfileRecheck = [
-  'for ((i=0; ; i++)); do',
-  `key=${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_$i; sourceKey=${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_$i;`,
+  `for ((i=0; ; i++)); do key=${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_$i; sourceKey=${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_$i;`,
   'file="${!key-}"; original="${!sourceKey-}"; [ -n "$file" ] || break;',
-  'if [ ! -f "$file" ] || { [ -n "$original" ] && { [ ! -f "$original" ] || ! cmp -s "$file" "$original"; }; }; then',
+  'if [ ! -f "$file" ] || [ ! -r "$file" ] || { [ -n "$original" ] && { [ ! -f "$original" ] || ! cmp -s "$file" "$original"; }; }; then',
   `echo '${changedProfile}' "$file" >&2; exit 1; fi; done;`
 ].join(' ')
 // Keep this in the env script so the encoded gate stays under the pane's command-line budget.
 const POWERSHELL_CODEX_PROFILE_RECHECK = `for ($i = 0; ; $i++) {
   $file = [Environment]::GetEnvironmentVariable("${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_$i")
-  if (!$file) { break }
-  $original = [Environment]::GetEnvironmentVariable("${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_$i")
-  if (!(Test-Path -LiteralPath $file -PathType Leaf) -or
-      ($original -and ((Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash -ne (Get-FileHash -LiteralPath $original -ErrorAction Stop).Hash))) {
-    [Console]::Error.WriteLine('${changedProfile} ' + $file); exit 1
-  }
+  if (!$file) { break }; $original = [Environment]::GetEnvironmentVariable("${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_$i")
+  try { if (Test-Path -LiteralPath $file -PathType Leaf -ErrorAction Stop) {
+      if (!$original -or ((Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash -eq (Get-FileHash -LiteralPath $original -ErrorAction Stop).Hash)) { continue }
+    }
+  } catch { [Console]::Error.WriteLine($_.Exception.Message) }
+  [Console]::Error.WriteLine('${changedProfile} ' + $file); exit 1
 }
 `
 
