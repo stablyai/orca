@@ -33,7 +33,7 @@ export class CodexKeptServers {
 
   private readonly partials = new Map<
     string,
-    { sessionId: string; run: CodexPooledRun; roots: string[]; authorized: boolean }
+    { run: CodexPooledRun; roots: string[]; authorized: boolean }
   >()
   private readonly ends = new Map<string, { run: CodexPooledRun; pending?: Promise<void> }>()
 
@@ -44,8 +44,8 @@ export class CodexKeptServers {
   }
 
   partial(sessionId: string, run: CodexPooledRun) {
-    const entry = this.partials.get(`${run.relayId}\0${run.workload}`)
-    return entry?.sessionId === sessionId && sameCodexRun(entry.run, run) ? entry : undefined
+    const entry = this.partials.get(sessionId)
+    return entry && sameCodexRun(entry.run, run) ? entry : undefined
   }
 
   private writeEnd(
@@ -57,41 +57,55 @@ export class CodexKeptServers {
       .catch(() => {})
       .finally(() => {
         delete end.pending
-        const key = `${sessionId}\0${end.run.workload}`
-        if (this.ends.get(key) === end && !sameCodexRun(end.run, codexPooledRunOf(sessionId))) {
-          this.ends.delete(key)
-        }
+        this.prune(sessionId)
       })
     end.pending = pending
     return pending
   }
 
   discard(sessionId: string, run: CodexPooledRun): void {
-    this.partials.delete(`${run.relayId}\0${run.workload}`)
-    this.ends.delete(`${sessionId}\0${run.workload}`)
+    if (this.partial(sessionId, run)) {
+      this.partials.delete(sessionId)
+    }
+    const end = this.ends.get(sessionId)
+    if (end && sameCodexRun(end.run, run)) {
+      this.ends.delete(sessionId)
+    }
+  }
+
+  prune(sessionId: string, run?: CodexPooledRun | null): void {
+    const partial = this.partials.get(sessionId)
+    const end = this.ends.get(sessionId)
+    if (!partial && !end) {
+      return
+    }
+    const current = run === undefined ? codexPooledRunOf(sessionId) : run
+    if (partial && !sameCodexRun(partial.run, current)) {
+      this.partials.delete(sessionId)
+    }
+    if (end && !sameCodexRun(end.run, current)) {
+      this.ends.delete(sessionId)
+    }
   }
 
   async barrier(sessionId: string, passive: boolean): Promise<CodexPooledRun | null> {
     const run = codexPooledRunOf(sessionId)
-    if (!run) {
-      return null
-    }
-    const key = `${sessionId}\0${run.workload}`
-    const end = this.ends.get(key)
-    if (!end || !sameCodexRun(end.run, run)) {
+    this.prune(sessionId, run)
+    const end = this.ends.get(sessionId)
+    if (!run || !end) {
       return run
     }
     if (end.pending) {
       await end.pending
     }
-    if (this.ends.get(key) === end) {
+    if (this.ends.get(sessionId) === end) {
       await (end.pending ?? this.writeEnd(sessionId, end))
     }
     const after = codexPooledRunOf(sessionId)
     if (passive && !after) {
       throw new KeptProviderRelayEndedError(sessionId)
     }
-    if (this.ends.get(key) === end) {
+    if (this.ends.get(sessionId) === end) {
       throw new KeptProviderRelayUnreachableError(sessionId, 'held-by-other')
     }
     return after
@@ -105,6 +119,7 @@ export class CodexKeptServers {
   noteAttached(server: CodexSharedServer): void {
     const ownedRun = (sessionId: string, workload: string) => {
       const run = codexPooledRunOf(sessionId)
+      this.prune(sessionId, run)
       const placement = this.placements.get(server)
       return run && placement && sameCodexRun(run, { ...placement, workload }) ? run : null
     }
@@ -114,8 +129,7 @@ export class CodexKeptServers {
         return
       }
       const captured = this.partial(sessionId, run)
-      this.partials.set(`${run.relayId}\0${run.workload}`, {
-        sessionId,
+      this.partials.set(sessionId, {
         run,
         roots: [...new Set([...(captured?.roots ?? []), ...roots])],
         authorized: authorized || captured?.authorized === true
@@ -126,11 +140,10 @@ export class CodexKeptServers {
       if (!run) {
         return this.placements.has(server) && codexPooledRunOf(sessionId) ? 'stale' : false
       }
-      this.partials.delete(`${run.relayId}\0${run.workload}`)
-      const key = `${sessionId}\0${run.workload}`
-      if (!this.ends.has(key)) {
+      this.partials.delete(sessionId)
+      if (!this.ends.has(sessionId)) {
         const end = { run }
-        this.ends.set(key, end)
+        this.ends.set(sessionId, end)
         void this.writeEnd(sessionId, end)
       }
       return true
@@ -266,9 +279,7 @@ export class CodexKeptServers {
       }
     }
     const previous = codexPooledRunOf(sessionId)
-    if (previous && previous.workload !== lease.id) {
-      this.discard(sessionId, previous)
-    }
+    this.prune(sessionId, previous?.workload === lease.id ? previous : null)
     if (placement && server.relay && lease.keepable) {
       const startedAt = server.keep.serverStartTimeMs
       setProviderRelayRunPlacement(sessionId, {

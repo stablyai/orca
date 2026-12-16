@@ -24,7 +24,12 @@ import {
   providerRelayRouteInstalled
 } from '../../../provider-relay/app-provider-relays'
 import { codexSharedRelayChatKey, onCodexSharedRelayChats } from './codex-shared-server-relay'
-import { codexAccountMatches, type CodexPooledRun } from './codex-shared-server-kept-runs'
+import {
+  codexAccountMatches,
+  codexPooledRunOf,
+  sameCodexRun,
+  type CodexPooledRun
+} from './codex-shared-server-kept-runs'
 import { CodexKeptServers } from './codex-shared-server-kept-servers'
 import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
@@ -108,16 +113,26 @@ export class CodexSharedServerPool {
     run: CodexPooledRun
     rootThreadIds: readonly string[]
   }): Promise<boolean> {
-    const resolved = await this.kept.serverForDelete(input.sessionId, input.run)
+    const { sessionId, run, rootThreadIds } = input
+    const resolved = await this.kept.serverForDelete(sessionId, run)
     if (resolved.kind !== 'server') {
+      if (resolved.kind === 'ended') {
+        this.kept.discard(sessionId, run)
+      }
       return resolved.kind === 'ended'
     }
-    this.cancelIdleStop(resolved.server)
-    return stopUnopenedKeptCodexChat(resolved.server, {
-      sessionId: input.sessionId,
-      workload: input.run.workload,
-      rootThreadIds: input.rootThreadIds
-    })
+    const { server } = resolved
+    this.cancelIdleStop(server)
+    try {
+      return await stopUnopenedKeptCodexChat(server, {
+        sessionId,
+        workload: run.workload,
+        rootThreadIds,
+        current: () => sameCodexRun(run, codexPooledRunOf(sessionId))
+      })
+    } finally {
+      this.freeUnleased(server)
+    }
   }
 
   private freeUnleased(server: CodexSharedServer | null): void {
@@ -286,3 +301,9 @@ export function sharedCodexServerPool(): CodexSharedServerPool {
 onCodexSharedRelayChats({
   holds: (chatKey, relayId) => pool?.kept.holds(chatKey, relayId) ?? true
 })
+
+export function pruneSharedCodexProofs(sessionIds: readonly string[]): void {
+  for (const id of sessionIds) {
+    pool?.kept.prune(id)
+  }
+}

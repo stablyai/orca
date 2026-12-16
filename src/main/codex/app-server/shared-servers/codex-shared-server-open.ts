@@ -1,4 +1,3 @@
-import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import {
   KeptProviderRelayEndedError,
@@ -48,7 +47,8 @@ export async function openCodexSharedServer(
   options: CodexSharedServerOpenOptions
 ): Promise<CodexAppServerConnection> {
   const keepable = options.keepable !== false
-  const passive = options.start?.passive ?? providerRelayRebinding(options.sessionId)
+  const { sessionId, start } = options
+  const passive = start?.passive === true
   const launchSpec = await codexSharedServerSpec(
     launch,
     options.skillRoots,
@@ -56,8 +56,8 @@ export async function openCodexSharedServer(
     options.launchAccount
   )
   if (
-    options.start?.current() === false ||
-    (!passive && !codexAccountMatches(launchSpec, launchSpec))
+    start?.current() === false ||
+    (start && !passive && !codexAccountMatches(launchSpec, launchSpec))
   ) {
     throw new KeptProviderRelayUnreachableError(options.sessionId, 'held-by-other')
   }
@@ -67,7 +67,6 @@ export async function openCodexSharedServer(
   host.sample()
   // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
   // end with the app (its thread is open there); only a new server is chosen by keepability.
-  const { sessionId, start } = options
   const placedRun = () => (host.relaying() ? codexPooledRunOf(sessionId) : null)
   const check = (run: CodexPooledRun | null) => {
     if (start?.current() === false || !sameCodexRun(run, placedRun())) {
@@ -83,7 +82,7 @@ export async function openCodexSharedServer(
       return { server: null, run }
     }
     const server = await host.kept.serverFor(sessionId, run, launchSpec).catch((error: unknown) => {
-      if (error instanceof KeptProviderRelayEndedError && !passive) {
+      if (start && error instanceof KeptProviderRelayEndedError && !passive) {
         return null
       }
       throw error
@@ -91,10 +90,10 @@ export async function openCodexSharedServer(
     try {
       check(run)
       if (server) {
-        guardKept(host.kept, sessionId, run, server, launchSpec, passive)
+        guardKept(host.kept, sessionId, run, server, launchSpec, start)
         return { server, run }
       }
-      const after = await host.kept.barrier(sessionId, passive)
+      const after = start ? await host.kept.barrier(sessionId, passive) : placedRun()
       if (passive) {
         throw new KeptProviderRelayEndedError(sessionId)
       }
@@ -108,9 +107,9 @@ export async function openCodexSharedServer(
       throw error
     }
   }
-  let { server: kept, run } = await lookup(
-    host.relaying() ? await host.kept.barrier(sessionId, passive) : null
-  )
+  const resolveRun = () =>
+    start && host.relaying() ? host.kept.barrier(sessionId, passive) : placedRun()
+  let { server: kept, run } = await lookup(await resolveRun())
   if (!kept && !host.liveServer(spec) && options.freshStart) {
     const refusal = await options.freshStart(launch, spec.launch).catch((error: unknown) => {
       throw tagCodexSharedServerJoinError(error, 'fresh_start')
@@ -118,7 +117,7 @@ export async function openCodexSharedServer(
     const placed = placedRun()
     if (!sameCodexRun(placed, run)) {
       // A run placed meanwhile takes its own gate; the observation predates it.
-      ;({ server: kept, run } = await lookup(await host.kept.barrier(sessionId, passive)))
+      ;({ server: kept, run } = await lookup(await resolveRun()))
     } else if (!host.liveServer(spec)) {
       const refused = refusal?.()
       if (refused) {
@@ -152,7 +151,7 @@ export async function openCodexSharedServer(
     }
     check(run)
     if (kept && run) {
-      guardKept(host.kept, sessionId, run, kept, launchSpec, passive, lease)
+      guardKept(host.kept, sessionId, run, kept, launchSpec, start, lease)
       forgetListedProviderRelayChat(sessionId)
       noteProviderRelayReattachedFromLastRun(sessionId)
     }
@@ -186,18 +185,20 @@ function guardKept(
   run: CodexPooledRun,
   server: CodexSharedServer,
   target: CodexAccountTarget,
-  passive: boolean,
+  start: CodexSharedServerOpenOptions['start'],
   joining?: CodexSharedServerLease
 ): void {
-  if (server.keep.endedChats.has(sessionId) && passive) {
+  if (server.keep.endedChats.has(sessionId) && start?.passive) {
     throw new KeptProviderRelayEndedError(sessionId)
   }
-  kept.refusePartial(sessionId, run)
+  if (start) {
+    kept.refusePartial(sessionId, run)
+  }
   if (
     !kept.matches(server, run) ||
     server.keep.endedChats.has(sessionId) ||
     [...server.leases].some((lease) => lease !== joining && lease.sessionId === sessionId) ||
-    (!passive && !keptAccountMatches(sessionId, run, server, target))
+    (start && !start.passive && !keptAccountMatches(sessionId, run, server, target))
   ) {
     throw new KeptProviderRelayUnreachableError(sessionId, 'held-by-other')
   }

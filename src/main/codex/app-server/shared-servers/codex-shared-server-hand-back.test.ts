@@ -1,5 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
+import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
+import {
+  installProviderRelayRoute,
+  setProviderRelayRunPlacement
+} from '../../../provider-relay/app-provider-relays'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { HOST_TEST_SESSION as SESSION } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -8,6 +12,7 @@ import { chat as chatHandlers, launch } from './codex-shared-server-pool-fixture
 import {
   failNextScriptedOpen,
   leavingChat,
+  leaseOf,
   relayedPool,
   resetScriptedRelays,
   settleTurns,
@@ -196,5 +201,72 @@ it.skipIf(process.platform === 'win32')(
     await chat.finishRelease()
     expectExits(chat, [false])
     expect(chat.placement()?.kind).toBe('direct')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'evicts partial and failed retirement evidence when pooled placements change',
+  async () => {
+    const pool = relayedPool(async () => true)
+    const lease = leaseOf(
+      await pool.open(launch(), chatHandlers().handlers, { sessionId: SESSION, skillRoots: [] })
+    )
+    const server = lease.host
+    if (!(server instanceof CodexSharedServer) || !server.relayed) {
+      throw new Error('expected a relayed shared server')
+    }
+    const run = {
+      relayId: 'pool-relay',
+      daemon: { instance: 'daemon-start', pid: 7, startedAtMs: 1 },
+      workload: lease.id
+    }
+    setProviderRelayRunPlacement(server.relayed.chatKey, { ...run, kind: 'relayed' })
+    pool.kept.placeRun(SESSION, server, lease)
+    const records = new Map<string, ReturnType<typeof agentSessionRecordFixture>>()
+    installProviderRelayRecords({
+      get: (id) => records.get(id) ?? null,
+      list: () => [...records.values()],
+      endPooledRunPart: async () => {
+        throw new Error('failed retirement write')
+      }
+    })
+    for (let i = 0; i < 10; i++) {
+      const sessionId = `abandoned-${i}`
+      const workload = `workload-${i}`
+      const record = agentSessionRecordFixture({
+        sessionId,
+        lastRunPlacement: {
+          ...run,
+          workload,
+          kind: 'relayed',
+          fence: 1,
+          agent: {
+            hostId: 'local',
+            pid: process.pid,
+            spawnToken: 'spawn-token',
+            processStartTimeMs: 1
+          }
+        }
+      })
+      records.set(sessionId, record)
+      server.keep.recordPartial?.(sessionId, workload, ['old-thread'], true)
+      expect(pool.kept['partials'].size).toBe(1)
+      const replaced = { ...record, lastRunPlacement: { kind: 'direct' as const, fence: 2 } }
+      records.set(sessionId, replaced)
+      await pool.kept.barrier(sessionId, false)
+      expect(pool.kept['partials'].size).toBe(0)
+      records.set(sessionId, record)
+      expect(server.keep.recordEnd?.(sessionId, workload)).toBe(true)
+      await expect(pool.kept.barrier(sessionId, false)).rejects.toThrow()
+      expect(pool.kept['ends'].size).toBe(1)
+      if (i % 2) {
+        records.set(sessionId, { ...record, lastRunPlacement: { kind: 'direct', fence: 2 } })
+      } else {
+        records.delete(sessionId)
+      }
+      pool.kept.prune(sessionId)
+      expect(pool.kept['partials'].size + pool.kept['ends'].size).toBe(0)
+    }
+    await lease.close()
   }
 )
