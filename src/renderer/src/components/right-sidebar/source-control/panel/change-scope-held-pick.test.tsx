@@ -234,11 +234,16 @@ describe('a commit picked from retained shallow history', () => {
     }
     try {
       const setHistory = renderPanel({ status: 'ready', result: page(SHALLOW) })
-      // Pick A while shallow; its root comparison stays held. Then return to All changes.
+      // Pick A while shallow; its root comparison stays held. Then return to All commits.
       await pickBoundaryCommit()
       expect(reads).toHaveLength(1)
-      fireEvent.click(screen.getByRole('button', { name: 'Show all changes' }))
-      expect(latest?.changeScope).toEqual(ALL_CHANGES_SCOPE)
+      fireEvent.pointerDown(screen.getByTestId('source-control-change-scope-trigger'), {
+        button: 0,
+        ctrlKey: false,
+        pointerType: 'mouse'
+      })
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: /All commits/ }))
+      await waitFor(() => expect(latest?.changeScope).toEqual(ALL_CHANGES_SCOPE))
 
       // The checkout is deepened; the menu refreshes but still shows the retained shallow page.
       await act(async () => setHistory({ status: 'refreshing', result: page(SHALLOW) }))

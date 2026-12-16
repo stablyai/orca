@@ -37,6 +37,7 @@ type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   onRefreshBranchCompare: () => void
   branchSummary: GitBranchCompareSummary | null
   compareBaseRef: string | null
+  defaultBaseRef?: string | null
   headControl?: React.ReactNode
   headDisplay?: WorktreeGitIdentityDisplay | null
   branchLineTotal?: GitBranchLineTotal | null
@@ -62,6 +63,7 @@ export function SourceControlHeaderToolbar({
   onRefreshBranchCompare,
   branchSummary,
   compareBaseRef,
+  defaultBaseRef = null,
   headDisplay = null,
   headControl,
   branchLineTotal,
@@ -97,6 +99,8 @@ export function SourceControlHeaderToolbar({
       branchLineTotal={branchLineTotal}
       reviewControl={reviewControl}
       operationRow={operationRow}
+      defaultBaseRef={defaultBaseRef}
+      onChangeBaseRef={panelActions.onChangeBaseRef}
       onRetry={onRefreshBranchCompare}
     />
   )

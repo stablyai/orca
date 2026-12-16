@@ -74,7 +74,6 @@ const EMPTY_LIST_ROWS_BY_SECTION: Readonly<
 const EMPTY_BRANCH_TREE_NODES: readonly SourceControlTreeNode<GitBranchChangeEntry, 'branch'>[] =
   Object.freeze([])
 const EMPTY_BRANCH_ENTRIES: GitBranchChangeEntry[] = []
-const EMPTY_DISPLAY_SECTIONS: SourceControlDisplaySection[] = []
 
 export function useSourceControlFileProjection({
   entries,
@@ -115,11 +114,7 @@ export function useSourceControlFileProjection({
   const normalizedFilter = fileFilterState.normalizedFilter
   const isGitHistoryVisible = Boolean(activeWorktreeId && worktreePath && !isFolder)
   const scopedBranchEntries =
-    changeScopeKind === 'all'
-      ? branchEntries
-      : changeScopeKind === 'commit'
-        ? (commitScopeEntries ?? EMPTY_BRANCH_ENTRIES)
-        : EMPTY_BRANCH_ENTRIES
+    changeScopeKind === 'commit' ? (commitScopeEntries ?? EMPTY_BRANCH_ENTRIES) : branchEntries
 
   const unfilteredDisplaySections = useMemo(
     () => buildSourceControlDisplaySections(grouped, sourceControlGroupOrder),
@@ -127,15 +122,13 @@ export function useSourceControlFileProjection({
   )
   const displaySections = useMemo(
     () =>
-      changeScopeKind === 'commit'
-        ? EMPTY_DISPLAY_SECTIONS
-        : unfilteredDisplaySections
-            .map((section) => ({
-              ...section,
-              items: filterSourceControlPathEntries(section.items, fileFilterState)
-            }))
-            .filter((section) => section.items.length > 0),
-    [changeScopeKind, fileFilterState, unfilteredDisplaySections]
+      unfilteredDisplaySections
+        .map((section) => ({
+          ...section,
+          items: filterSourceControlPathEntries(section.items, fileFilterState)
+        }))
+        .filter((section) => section.items.length > 0),
+    [fileFilterState, unfilteredDisplaySections]
   )
   const unfilteredDisplaySectionsById = useMemo(
     () => new Map(unfilteredDisplaySections.map((section) => [section.id, section])),

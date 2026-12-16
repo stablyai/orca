@@ -31,6 +31,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     bulkUnstagePaths,
     clearSelection,
     compareBaseRef,
+    defaultBaseRef,
     deleteDiffComment,
     diffCommentCount,
     diffCommentsCopied,
@@ -156,6 +157,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           branchSummary={branchSummary}
           branchLineTotal={branchLineTotal}
           compareBaseRef={compareBaseRef}
+          defaultBaseRef={defaultBaseRef}
           headDisplay={gitIdentityDisplay}
           operationRow={
             model.conflictOperation === 'unknown' ? null : (

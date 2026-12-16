@@ -111,11 +111,11 @@ function renderContent(
 }
 
 describe('SourceControlPanelContent commit scope', () => {
-  it('shows the commit Files section in place of the branch list and commit surface', () => {
+  it('shows the picked commit Files in place of Committed and keeps the commit surface', () => {
     renderContent(COMMIT_SCOPE, { commitId: 'c1', status: 'loading' })
     expect(screen.getByTestId('section-commit')).toBeTruthy()
     expect(screen.queryByTestId('section-branch')).toBeNull()
-    expect(screen.queryByTestId('commit-surface')).toBeNull()
+    expect(screen.getByTestId('commit-surface')).toBeTruthy()
     // Files still loading must not read as "No matching files".
     expect(mocks.statusProps.at(-1)?.hasFilteredBranchEntries).toBe(true)
   })

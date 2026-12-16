@@ -94,16 +94,10 @@ export const filterActive = defineFixture({
   render: () => <Panel filterQuery="settings" behind={45} />
 })
 
-const uncommitted = variants({ scope: { kind: 'uncommitted' }, behind: 45 })
-export const uncommittedMinimum = uncommitted.minimum
-export const uncommittedNarrow = uncommitted.narrow
-export const uncommittedStandard = uncommitted.standard
-export const uncommittedWide = uncommitted.wide
-
 const folderCard = variants({ layout: 'folderCard', filterExpanded: true, filterQuery: 'settings' })
 export const treeView = defineFixture({
   width: panelWidth(264),
-  render: () => <Panel scope={{ kind: 'uncommitted' }} behind={45} viewMode="tree" />
+  render: () => <Panel behind={45} viewMode="tree" />
 })
 
 export const folderCardMinimum = folderCard.minimum

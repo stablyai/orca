@@ -50,8 +50,8 @@ function resolveHeadFlowLabel(
 
 /**
  * Two rows: HEAD with the review action, then a quiet status line (commits vs base, line totals).
- * The base ref name is not shown; Change Base Ref lives in the overflow and scope menus, and the
- * group's accessible name still says which base the counts measure.
+ * The base ref name shows only when it is not the repo default; Change Base Ref lives in the
+ * overflow menu, and the group's accessible name still says which base the counts measure.
  */
 export function SourceControlBranchContextRow({
   summary,
@@ -61,6 +61,8 @@ export function SourceControlBranchContextRow({
   branchLineTotal,
   reviewControl,
   operationRow = null,
+  defaultBaseRef = null,
+  onChangeBaseRef,
   onRetry
 }: {
   summary: GitBranchCompareSummary | null
@@ -71,6 +73,9 @@ export function SourceControlBranchContextRow({
   reviewControl?: React.ReactNode
   /** A paused rebase, merge, cherry-pick or revert; it replaces the HEAD row and status line. */
   operationRow?: React.ReactNode
+  /** The repo's default base; a different compare base is named on the status line. */
+  defaultBaseRef?: string | null
+  onChangeBaseRef?: () => void
   onRetry: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -116,6 +121,13 @@ export function SourceControlBranchContextRow({
     <ReadyStatusLine
       stats={buildSourceControlCompareBaseStats(summary, displayedBaseRef ?? '', t)}
       branchLineTotal={branchLineTotal}
+      baseControl={
+        onChangeBaseRef &&
+        defaultBaseRef &&
+        baseLabel !== formatSourceControlRefLabel(defaultBaseRef) ? (
+          <CompareBaseButton label={baseLabel} onClick={onChangeBaseRef} />
+        ) : null
+      }
     />
   ) : null
 
@@ -156,16 +168,48 @@ export function SourceControlBranchContextRow({
   )
 }
 
+function CompareBaseButton({
+  label,
+  onClick
+}: {
+  label: string
+  onClick: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const title = t('auto.components.right.sidebar.SourceControl.compareBaseTooltip', 'Compare base')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="min-w-0 shrink truncate rounded-sm outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={onClick}
+          data-testid="source-control-compare-base"
+        >
+          {t('auto.components.right.sidebar.SourceControl.compareBaseLabel', 'vs {{ref}}', {
+            ref: label
+          })}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {title}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function ReadyStatusLine({
   stats,
-  branchLineTotal
+  branchLineTotal,
+  baseControl
 }: {
   stats: SourceControlBranchContextStat[]
   branchLineTotal: GitBranchLineTotal | null | undefined
+  baseControl: React.ReactNode
 }): React.JSX.Element | null {
   const hasLineTotal = (branchLineTotal?.added ?? 0) > 0 || (branchLineTotal?.removed ?? 0) > 0
   // Up to date with nothing changed: hide the line rather than say so.
-  if (stats.length === 0 && !hasLineTotal) {
+  if (stats.length === 0 && !hasLineTotal && !baseControl) {
     return null
   }
   return (
@@ -173,6 +217,7 @@ function ReadyStatusLine({
       className="flex h-5 min-w-0 items-center gap-1.5"
       data-testid="source-control-branch-status-line"
     >
+      {baseControl}
       {stats.map((stat) => (
         <ContextStat key={stat.key} stat={stat} />
       ))}

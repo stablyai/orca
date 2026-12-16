@@ -3,6 +3,10 @@ import {
   FOLDER_WORKTREE_CARD_CLASS,
   FolderWorktreeSectionHeader
 } from '../../folder-workspaces/folder-worktree-section-header'
+import type {
+  GitHistoryItem,
+  GitHistoryResult
+} from '../../../../../../shared/git/history/git-history-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
@@ -13,6 +17,7 @@ import {
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { CommitArea } from '../commit/commit-area'
 import { getSourceControlDirectoryActionPaths } from '../listing/directory-action-paths'
+import { SectionHeader } from '../listing/section-header'
 import { SourceControlTreeDirectoryRow } from '../listing/tree-directory-rows'
 import { UncommittedEntryRow } from '../listing/uncommitted-entry-row'
 import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
@@ -260,4 +265,118 @@ export function hostedReviewFor(review: string | null | undefined): HostedReview
     return null
   }
   return FIXTURE_HOSTED_REVIEWS_BY_KEY.get(review) ?? null
+}
+
+const SUBJECTS = [
+  'Show the bots introduction card',
+  'Cover the empty state in a fixture',
+  'Test the empty state copy',
+  'Add the bots entry point',
+  'Shorten the card title',
+  'Drop the old pitch text',
+  'Use the shared card shell',
+  'Name the onboarding steps',
+  'Split the bots store',
+  'Cache the bot list',
+  'Trim the card shadow',
+  'Wire the pitch analytics',
+  'Guard the onboarding flag',
+  'Fix the dismiss focus',
+  'Tidy the fixture data',
+  'Share the bot avatar',
+  'Load the card copy once',
+  'Move the bots section up',
+  'Lazy load bot icons',
+  'Fix the narrow card',
+  'Test the dismiss flow',
+  'Keep the card on reload',
+  'Respect the bots setting',
+  'Start the bots onboarding'
+]
+const MINUTE = 60_000
+
+export function fixtureHistoryItems(count: number): GitHistoryItem[] {
+  const ages = [1, 12, 60]
+  return Array.from({ length: count }, (_, index) => {
+    const id = (0x3a91c00 + index * 7919).toString(16).padEnd(40, '0')
+    const subject = SUBJECTS[index % SUBJECTS.length]
+    return {
+      id,
+      displayId: id.slice(0, 7),
+      parentIds: [],
+      subject,
+      message: subject,
+      author: 'Sam Rivera',
+      timestamp: Date.now() - (ages[index] ?? (index - 1) * 60) * MINUTE
+    }
+  })
+}
+
+export const FIXTURE_COMMITTED_FILES: GitStatusEntry[] = [
+  { path: 'src/bots/sidebar-bots-card-pitch.ts', status: 'modified', area: 'unstaged' },
+  { path: 'src/bots/SidebarBotsEmptyState.fixture.tsx', status: 'added', area: 'unstaged' },
+  { path: 'src/bots/SidebarBotsEmptyState.test.tsx', status: 'modified', area: 'unstaged' },
+  { path: 'src/bots/SidebarBotsEmptyState.tsx', status: 'modified', area: 'unstaged' }
+]
+
+export function fixtureHistoryPage(
+  scenario: { noBase?: boolean; detached?: boolean; behind?: number },
+  items: GitHistoryItem[]
+): GitHistoryResult {
+  return {
+    items,
+    currentRef: { id: 'refs/heads/feature', name: 'feature', revision: 'h1' },
+    branch:
+      scenario.noBase || scenario.detached
+        ? undefined
+        : {
+            baseRef: { id: 'refs/remotes/origin/main', name: 'origin/main', revision: 'b1' },
+            ahead: items.length,
+            behind: scenario.behind ?? 0,
+            unpushed: items.length
+          },
+    hasIncomingChanges: false,
+    hasOutgoingChanges: false,
+    hasMore: items.length >= 50,
+    limit: 50
+  }
+}
+
+export function FixtureSections({
+  changes,
+  committed,
+  committedLabel,
+  viewMode
+}: {
+  changes: GitStatusEntry[]
+  committed: GitStatusEntry[] | null
+  committedLabel: string
+  viewMode: SourceControlViewMode
+}) {
+  return (
+    <>
+      {changes.length > 0 ? (
+        <>
+          <SectionHeader
+            label="Changes"
+            count={changes.length}
+            isCollapsed={false}
+            onToggle={() => {}}
+          />
+          <FixtureFileRows files={changes} viewMode={viewMode} />
+        </>
+      ) : null}
+      {committed && committed.length > 0 ? (
+        <>
+          <SectionHeader
+            label={committedLabel}
+            count={committed.length}
+            isCollapsed={false}
+            onToggle={() => {}}
+          />
+          <FixtureFileRows files={committed} viewMode={viewMode} />
+        </>
+      ) : null}
+    </>
+  )
 }

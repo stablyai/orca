@@ -17,9 +17,13 @@ import { OperationRow } from './operation-row'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import {
+  FIXTURE_COMMITTED_FILES,
   FixtureCommitComposer,
   FixtureFileRows,
   FixtureFolderCard,
+  FixtureSections,
+  fixtureHistoryItems,
+  fixtureHistoryPage,
   hostedReviewFor,
   type HostedReviewFixtureKey
 } from './source-control-header-fixture-layout'
@@ -42,6 +46,16 @@ export type Scenario = {
   headerOnly?: boolean
   /** A paused rebase on this branch, which replaces the HEAD row. */
   rebasing?: string
+  /** Commits the history page lists; 50 is a full page with more behind it. */
+  commits?: number
+  /** No compare base: no status line or Committed section, and the menu lists recent commits. */
+  noBase?: boolean
+  /** A compare base other than the repo default. */
+  customBase?: boolean
+  /** Index into the commit list of the picked commit. */
+  picked?: number
+  /** Draw the Changes and Committed sections under the file-list header. */
+  sections?: boolean
 }
 
 const FILES: GitStatusEntry[] = [
@@ -71,7 +85,7 @@ function createPrAction(disabled: boolean): PrimaryAction {
 
 function summaryFor(scenario: Scenario): GitBranchCompareSummary {
   const base = {
-    baseRef: 'origin/main',
+    baseRef: scenario.customBase ? 'origin/develop' : 'origin/main',
     baseOid: 'b1',
     compareRef: scenario.branch ?? 'feature/settings-panel',
     headOid: 'h1',
@@ -92,7 +106,14 @@ function summaryFor(scenario: Scenario): GitBranchCompareSummary {
 export function Panel(scenario: Scenario) {
   const [filterQuery, setFilterQuery] = useState(scenario.filterQuery ?? '')
   const [filterExpanded, setFilterExpanded] = useState(scenario.filterExpanded ?? false)
-  const [changeScope, setChangeScope] = useState(scenario.scope ?? ALL_CHANGES_SCOPE)
+  const [items] = useState(() => fixtureHistoryItems(scenario.commits ?? 3))
+  const page = fixtureHistoryPage(scenario, items)
+  const [changeScope, setChangeScope] = useState<SourceControlChangeScope>(() => {
+    const pick = scenario.picked === undefined ? undefined : items[scenario.picked]
+    return pick
+      ? { kind: 'commit', commit: pick, pickedBaseOid: 'b1', pickedFromBranchPage: !!page.branch }
+      : (scenario.scope ?? ALL_CHANGES_SCOPE)
+  })
   const [menuOpen, setMenuOpen] = useState(false)
   const [viewMode, setViewMode] = useState(scenario.viewMode ?? 'list')
   const isFolderCard = scenario.layout === 'folderCard'
@@ -104,7 +125,9 @@ export function Panel(scenario: Scenario) {
         scenario.detached ? { head: '3f9c2a1d8e7b6c5a4f3e2d1c0b9a8f7e6d5c4b3a' } : { branch }
       )
     : null
-  const summary = hasGit ? summaryFor(scenario) : null
+  const summary = hasGit && !scenario.noBase ? summaryFor(scenario) : null
+  const compareBaseRef =
+    !hasGit || scenario.noBase ? null : scenario.customBase ? 'origin/develop' : 'origin/main'
   const lines = scenario.lines === undefined ? { added: 1530, removed: 145 } : scenario.lines
   const branchLineTotal: GitBranchLineTotal | null =
     hasGit && lines ? { ...lines, mergeBase: 'm1' } : null
@@ -138,10 +161,11 @@ export function Panel(scenario: Scenario) {
       changeScope.kind === 'commit'
         ? { commitId: changeScope.commit.id, status: 'ready', entries: files }
         : null,
-    compareBaseRef: 'origin/main',
+    branchName: scenario.detached ? '' : branch,
+    compareBaseRef,
     entries: files.map((entry) => ({ ...entry, added: 12, removed: 3 })),
     gitHistoryContextKey: 'fixture-history',
-    gitHistoryState: { status: 'ready', result: null },
+    gitHistoryState: { status: 'ready', result: page },
     openAllDiffs: () => {},
     openHistoryCommitDiff: async () => {},
     refreshGitHistory: async () => {},
@@ -192,7 +216,8 @@ export function Panel(scenario: Scenario) {
         panelActions={panelActions}
         onRefreshBranchCompare={() => {}}
         branchSummary={summary}
-        compareBaseRef={hasGit ? 'origin/main' : null}
+        compareBaseRef={compareBaseRef}
+        defaultBaseRef={hasGit ? 'origin/main' : null}
         branchLineTotal={branchLineTotal}
         operationRow={
           scenario.rebasing ? (
@@ -237,7 +262,22 @@ export function Panel(scenario: Scenario) {
               }
             />
           </div>
-          <FixtureFileRows files={files} viewMode={viewMode} />
+          {scenario.sections ? (
+            <FixtureSections
+              changes={files.slice(0, 1)}
+              committed={
+                changeScope.kind === 'commit'
+                  ? FIXTURE_COMMITTED_FILES.slice(0, 2)
+                  : scenario.noBase || (scenario.commits ?? 3) === 0
+                    ? null
+                    : FIXTURE_COMMITTED_FILES
+              }
+              committedLabel={changeScope.kind === 'commit' ? 'Files' : 'Committed'}
+              viewMode={viewMode}
+            />
+          ) : (
+            <FixtureFileRows files={files} viewMode={viewMode} />
+          )}
         </div>
       ) : null}
     </div>
