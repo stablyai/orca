@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { MAIL_EXAMPLE_NOTE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RpcRequest } from '../../core'
 import type {
   MessageType,
@@ -175,7 +176,7 @@ export function supportedLegacyHints(
     return []
   }
   return [
-    `${cliCommand} orchestration reply --id ${message.id} --from ${principal.terminal_handle} --body '...'`
+    `\`${cliCommand} orchestration reply --id ${message.id} --from ${principal.terminal_handle} --body '...'\` ${MAIL_EXAMPLE_NOTE}`
   ]
 }
 
