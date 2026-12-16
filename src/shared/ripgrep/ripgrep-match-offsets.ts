@@ -6,10 +6,10 @@ export function createRipgrepOffsetReader(text: string): (byteOffset: number) =>
     if (!Number.isSafeInteger(byteOffset) || byteOffset < bytePosition) {
       return null
     }
-    const span=Math.min(byteOffset-bytePosition,text.length-column)
-    if(span>=128 && !/[\u0080-\uffff]/.test(text.slice(column,column+span))){
-      column+=span
-      bytePosition+=span
+    const span = Math.min(byteOffset - bytePosition, text.length - column)
+    if (span >= 128 && !/[\u0080-\uffff]/.test(text.slice(column, column + span))) {
+      column += span
+      bytePosition += span
     }
     while (bytePosition < byteOffset && column < text.length) {
       const point = text.codePointAt(column)!

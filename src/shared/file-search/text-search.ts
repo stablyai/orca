@@ -112,7 +112,7 @@ export function ingestRgJsonLine(
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
   const lineNumber = data.line_number ?? 0
-  let fileResult=acc.fileMap.get(absPath)
+  let fileResult = acc.fileMap.get(absPath)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true
   })) {
@@ -221,21 +221,27 @@ export function ingestGitGrepLine(
   if (nullIdx === -1) {
     return 'continue'
   }
-  const numberStart=nullIdx+1
-  let separator=line.indexOf('\0',numberStart)
-  if(separator<0) separator=line.indexOf(':',numberStart)
-  if(separator<0) return 'continue'
-  const numberText=line.slice(numberStart,separator)
-  if(!/^\d+$/.test(numberText)) return 'continue'
-  const lineNum=Number(numberText)
-  const relPath=normalizeRelativePath(line.slice(0,nullIdx),rootPath)
-  const lineContent=line.slice(separator+1,line.endsWith('\n') ? -1 : undefined)
+  const numberStart = nullIdx + 1
+  let separator = line.indexOf('\0', numberStart)
+  if (separator < 0) {
+    separator = line.indexOf(':', numberStart)
+  }
+  if (separator < 0) {
+    return 'continue'
+  }
+  const numberText = line.slice(numberStart, separator)
+  if (!/^\d+$/.test(numberText)) {
+    return 'continue'
+  }
+  const lineNum = Number(numberText)
+  const relPath = normalizeRelativePath(line.slice(0, nullIdx), rootPath)
+  const lineContent = line.slice(separator + 1, line.endsWith('\n') ? -1 : undefined)
   const absPath = joinSearchRoot(rootPath, relPath)
   // A valid git grep line always produces at least the fallback hit.
-  let fileResult=acc.fileMap.get(absPath)
-  if(!fileResult){
-    fileResult={filePath:absPath,relativePath:relPath,matches:[],matchCount:0}
-    acc.fileMap.set(absPath,fileResult)
+  let fileResult = acc.fileMap.get(absPath)
+  if (!fileResult) {
+    fileResult = { filePath: absPath, relativePath: relPath, matches: [], matchCount: 0 }
+    acc.fileMap.set(absPath, fileResult)
   }
 
   // Git-valid patterns can be invalid JS regexes; keep their hits with whole-line highlighting.
