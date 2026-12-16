@@ -41,7 +41,6 @@ import {
   ACTIVE_ROWS_SHOWN,
   MobileHomeActiveAgents
 } from '../MobileHomeActiveAgents'
-import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -120,6 +119,21 @@ export function MobileHomeFeedTab(props: {
     const rows = last ? Math.max(1, Math.min(last.count, ACTIVE_ROWS_SHOWN)) : ACTIVE_ROWS_SHOWN
     return heights ?? Array.from({ length: rows }, () => ACTIVE_ROW_HEIGHT)
   }, [preview.active, width, fontScale])
+  const botsShown = Math.min(botsTotal, BOT_ROWS_SHOWN)
+  const botsMissing = botsDone ? 0 : Math.max(0, botSlots - botsShown)
+  const botsPlaceholder = useMemo(
+    () =>
+      botsMissing === 0 ? null : (
+        <FeedSkeletonRows
+          kind="bots"
+          heights={Array.from({ length: botsMissing }, () => BOT_ROW_HEIGHT)}
+          card={botsShown === 0}
+          revealed={revealed}
+          pulse={pulse}
+        />
+      ),
+    [botsMissing, botsShown, revealed, pulse]
+  )
   const activeShown = Math.min(data.activeAgents.length, ACTIVE_ROWS_SHOWN)
   const activePlaceholder = useMemo(
     () =>
@@ -157,8 +171,7 @@ export function MobileHomeFeedTab(props: {
     setRefreshing(true)
     void data.refreshAgents().finally(() => setRefreshing(false))
   }
-  const botsSkeleton = !botsDone && botsTotal === 0 && botSlots > 0
-  const hasBots = botsTotal > 0 || botsSkeleton
+  const hasBots = botsTotal > 0 || (!botsDone && botSlots > 0)
   return (
     <>
       {header}
@@ -183,29 +196,14 @@ export function MobileHomeFeedTab(props: {
           </FeedSection>
           {/* Stays mounted when empty, so a placeholder that settles to no bots eases shut. */}
           <FeedSection hold={!botsDone}>
-            {botsTotal > 0 ? (
-              <MobileHomeBots
-                rows={data.bots.rows}
-                onOpen={props.onOpenBot}
-                onSeeAll={props.onSeeAllBots}
-              />
-            ) : botsSkeleton ? (
-              <>
-                <MobileHomeSectionHeading
-                  flush
-                  title={t('bots.section.title', 'Bots')}
-                  count={preview.botsTotal}
-                  first
-                />
-                <FeedSkeletonRows
-                  kind="bots"
-                  heights={Array.from({ length: botSlots }, () => BOT_ROW_HEIGHT)}
-                  card
-                  revealed={revealed}
-                  pulse={pulse}
-                />
-              </>
-            ) : null}
+            <MobileHomeBots
+              rows={data.bots.rows}
+              pending={!botsDone}
+              lastTotal={preview.botsTotal}
+              placeholder={botsPlaceholder}
+              onOpen={props.onOpenBot}
+              onSeeAll={props.onSeeAllBots}
+            />
           </FeedSection>
           <FeedSection hold={!activeDone}>
             <MobileHomeActiveAgents
@@ -220,6 +218,7 @@ export function MobileHomeFeedTab(props: {
           </FeedSection>
           <FeedSection>
             <MobileHomeHostList
+              placeholderHidden={!revealed}
               placeholder={
                 catalogIn ? null : (
                   <FeedSkeletonRows
@@ -363,7 +362,7 @@ function FeedSkeletonRows(props: {
             <View style={listStyles.separator} />
           ) : null}
           <View style={[kind === 'bots' ? styles.botRow : styles.row, { height }]}>
-            {kind === 'bots' && at > 0 ? <View style={styles.botDivider} /> : null}
+            {kind === 'bots' && (at > 0 || !props.card) ? <View style={styles.botDivider} /> : null}
             {kind === 'bots' ? (
               <View style={styles.tile} />
             ) : (

@@ -72,6 +72,8 @@ let layout: FeedPreviewLayout = {}
 const written = new Set<Field>()
 // What this launch last read or wrote on disk; undefined until either happens.
 let persisted: string | null | undefined
+// A failed boot read looks like an empty one, so the first unpair this launch always removes the key.
+let removedOnce = false
 let writeChain: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
 
@@ -168,6 +170,10 @@ export function clearFeedPreviewLayout(): void {
     written.add(field)
   }
   layout = {}
+  if (!removedOnce) {
+    removedOnce = true
+    persisted = undefined
+  }
   persist()
 }
 

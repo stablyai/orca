@@ -1,7 +1,14 @@
-import { memo, useEffect, useState, type ReactNode } from 'react'
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
+import { Text, useWindowDimensions, View } from 'react-native'
 import type { AgentListRow } from '../agents/agent-list-rows'
-import { agentWorkersDisclosureKey } from '../agents/agent-list-window'
 import { MobileAgentListRows, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { ArrivalFade } from '../components/motion/ArrivalFade'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -9,7 +16,6 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { isDisclosureOpen } from '../worktree/agent-lineage/agent-child-disclosure'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import { recordFeedPreviewLayout } from './feed-preview-layout'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from './home-list-styles'
@@ -49,38 +55,29 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(
   const shown = props.rows.slice(0, ACTIVE_ROWS_SHOWN)
   // Rows that land in a placeholder's room fade in; rows Home already had at launch just draw.
   const [arriving] = useState(props.rows.length === 0 && props.pending)
-  const [rowsHeight, setRowsHeight] = useState(0)
   const count = props.rows.length
-  const shownCount = shown.length
-  // Open workers aren't drawn on the next launch, so their height isn't one to predict.
-  const workersOpen = shown.some(
-    (row) => row.workers.length > 0 && isDisclosureOpen(agentWorkersDisclosureKey(row.key))
-  )
+  const shownKeys = JSON.stringify(shown.map((row) => row.key))
+  const { keys, heights, onRowLayout } = useShownRowHeights(shownKeys)
   useEffect(() => {
-    if (props.pending || workersOpen || (shownCount > 0 && rowsHeight === 0)) {
+    if (props.pending || keys !== shownKeys) {
       return
     }
-    // The rows' own height, less the hairlines between them, split evenly: the card's total is what holds.
-    const each = (rowsHeight - (shownCount - 1) * StyleSheet.hairlineWidth) / shownCount
-    recordFeedPreviewLayout({
-      active: { count, heights: Array.from({ length: shownCount }, () => each), width, fontScale }
-    })
-  }, [props.pending, workersOpen, rowsHeight, count, shownCount, width, fontScale])
+    recordFeedPreviewLayout({ active: { count, heights, width, fontScale } })
+  }, [props.pending, keys, heights, shownKeys, count, width, fontScale])
   const settled = !props.pending && count > 0
   const rows =
     shown.length > 0 ? (
-      <View onLayout={(event) => setRowsHeight(event.nativeEvent.layout.height)}>
-        <ArrivalFade animate={arriving && !reduceMotion}>
-          <MobileAgentListRows
-            rows={shown}
-            footer="workspace"
-            nameDesktop={props.hosts.length > 1}
-            hosts={props.hosts}
-            handlers={props.handlers}
-            staleStateEmpty
-          />
-        </ArrivalFade>
-      </View>
+      <ArrivalFade animate={arriving && !reduceMotion}>
+        <MobileAgentListRows
+          rows={shown}
+          footer="workspace"
+          nameDesktop={props.hosts.length > 1}
+          hosts={props.hosts}
+          handlers={props.handlers}
+          staleStateEmpty
+          onRowLayout={onRowLayout}
+        />
+      </ArrivalFade>
     ) : null
   return (
     <>
@@ -109,6 +106,52 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(
     </>
   )
 }, areActivePropsEqual)
+
+type ShownHeights = { keys: string; heights: readonly number[] }
+
+/** The shown rows' drawn heights in order, committed only once every current row has one. */
+function useShownRowHeights(shownKeys: string) {
+  const order = useRef<readonly string[]>([])
+  const heights = useRef(new Map<string, number>())
+  const [measured, setMeasured] = useState<ShownHeights>({ keys: '', heights: [] })
+  const commit = useCallback(() => {
+    const all: number[] = []
+    for (const key of order.current) {
+      const height = heights.current.get(key)
+      if (height === undefined) {
+        return
+      }
+      all.push(height)
+    }
+    const keys = JSON.stringify(order.current)
+    setMeasured((previous) =>
+      previous.keys === keys && areStructurallyEqual(previous.heights, all)
+        ? previous
+        : { keys, heights: all }
+    )
+  }, [])
+  useLayoutEffect(() => {
+    const keys: string[] = JSON.parse(shownKeys)
+    order.current = keys
+    for (const key of heights.current.keys()) {
+      if (!keys.includes(key)) {
+        heights.current.delete(key)
+      }
+    }
+    commit()
+  }, [shownKeys, commit])
+  // A hidden tab lays out at zero; that is not a height to keep.
+  const onRowLayout = useCallback(
+    (key: string, height: number) => {
+      if (height > 0 && heights.current.get(key) !== height) {
+        heights.current.set(key, height)
+        commit()
+      }
+    },
+    [commit]
+  )
+  return { ...measured, onRowLayout }
+}
 
 // The placeholder is drawn by Feed per render; it is memoized there, so compare it by identity.
 function areActivePropsEqual(previous: ActiveAgentsProps, next: ActiveAgentsProps): boolean {

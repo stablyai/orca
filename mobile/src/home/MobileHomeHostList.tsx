@@ -32,6 +32,8 @@ type MobileHomeHostListProps = {
   onPairDesktop: () => void
   /** Stands in for the computers' rows until the paired list is read; "Pair a computer" stays real. */
   placeholder?: ReactNode
+  /** Keeps the placeholder's room outside the card, so no empty card shows before it reveals. */
+  placeholderHidden?: boolean
 }
 
 /** Home's Computers section: one row per paired computer, then "Pair a computer". */
@@ -46,6 +48,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         title={t('home.listHeader.computersHeading', 'Computers')}
         first={props.first}
       />
+      {props.placeholderHidden ? props.placeholder : null}
       <View style={homeListStyles.group}>
         {props.hosts.map((host) => (
           <Fragment key={host.id}>
@@ -64,7 +67,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
             <View style={homeListStyles.separator} />
           </Fragment>
         ))}
-        {props.placeholder}
+        {props.placeholderHidden ? null : props.placeholder}
         <ListRow
           title={t('home.computers.pairComputer', 'Pair a computer')}
           accent

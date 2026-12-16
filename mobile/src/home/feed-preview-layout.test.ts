@@ -107,4 +107,15 @@ describe('feed preview layout', () => {
     expect(unpaired.getFeedPreviewLayout()).toEqual({})
     expect(await storage.getItem(KEY)).toBeNull()
   })
+
+  it('removes the stored value on unpair even when the boot read failed', async () => {
+    await storage.setItem(KEY, JSON.stringify({ computerCount: 1 }))
+    const layout = await load()
+    // The boot batch turns a failed read into null.
+    layout.seedFeedPreviewLayout(Promise.resolve(null))
+    await settle()
+    layout.clearFeedPreviewLayout()
+    await settle()
+    expect(await storage.getItem(KEY)).toBeNull()
+  })
 })
