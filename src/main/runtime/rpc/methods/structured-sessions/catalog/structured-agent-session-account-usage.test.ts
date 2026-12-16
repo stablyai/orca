@@ -1,3 +1,4 @@
+import type * as FsPromises from 'node:fs/promises'
 import type * as HostProgram from '../../../../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -18,11 +19,24 @@ const route = vi.hoisted(() => ({
   inherited: ''
 }))
 const login = vi.hoisted((): { email: string | null } => ({ email: 'old@example.test' }))
+const vaultStat = vi.hoisted(() =>
+  vi.fn(async (): Promise<void> => {
+    throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+  })
+)
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    stat: (...args: Parameters<typeof fs.stat>) =>
+      args[0] === '/test/vault' ? vaultStat() : fs.stat(...args)
+  }
+})
+
 vi.mock('../../../../../antigravity/antigravity-host-acp', () => ({
   agySignsInWithPersonalGoogle: async () => true
 }))
 const discovery = vi.hoisted(() => ({
-  exists: vi.fn(async () => false),
   shell: vi.fn(async () => ({ PATH: '/shell-only' })),
   resolve: vi.fn(async (_command: string, { env }: { env: NodeJS.ProcessEnv }) =>
     env.PATH === '/shell-only' ? '/shell-only/agy' : null
@@ -32,9 +46,6 @@ const discovery = vi.hoisted(() => ({
     accounts: [{ id: 'next', email: 'next@example.test' }],
     currentAccount: login
   }))
-}))
-vi.mock('../../../../../credentials/credential-file-io', () => ({
-  credentialFileExists: discovery.exists
 }))
 vi.mock('../../../../../wsl/filesystem/wsl-guest-windows-drive-path', () => ({
   isWslHostOrcadProcessAsync: async () => route.guest
@@ -47,7 +58,7 @@ vi.mock(
   })
 )
 vi.mock('../../../../../antigravity/native-account-host', () => ({
-  getAntigravityAccountVaultPath: () => '/vault',
+  getAntigravityAccountVaultPath: () => '/test/vault',
   getAntigravityAccountService: async () => ({ listAccounts: discovery.list })
 }))
 vi.mock('../creation/structured-agent-session-gate', () => ({}))
@@ -191,6 +202,21 @@ it('names the selected Claude account even without OAuth usage', async () => {
     rateLimits: { status: 'unavailable', provider: 'claude' }
   })
 })
+it('skips login discovery on EACCES while keeping enterprise billing', async () => {
+  const denied = Object.assign(new Error('denied'), { code: 'EACCES' })
+  vaultStat.mockRejectedValueOnce(denied).mockRejectedValueOnce(denied)
+  expect(await read('antigravity', null, login.email)).toMatchObject({
+    account: { kind: 'unknown', reason: 'unreadable' },
+    rateLimits: { status: 'unavailable' }
+  })
+  expect(await read('antigravity', null, login.email, { business: true })).toMatchObject({
+    account: { kind: 'billing', method: 'oauth-business' },
+    rateLimits: { status: 'unavailable' }
+  })
+  expect(discovery.shell).not.toHaveBeenCalled()
+  expect(discovery.list).not.toHaveBeenCalled()
+})
+
 it('ignores stale quota without agy and preserves enterprise billing on discovery errors', async () => {
   discovery.resolve.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('unreadable'))
   expect(await read('antigravity', null, login.email)).toMatchObject({
@@ -226,7 +252,7 @@ it('uses the login shell for guest identity and keeps host quota out of the gues
 })
 
 it('never shows another login’s quota beside the selected Antigravity account', async () => {
-  discovery.exists.mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+  vaultStat.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined)
   vi.spyOn(AGY_HOST_SELECTION, 'target').mockReturnValue('next')
   expect(await read('antigravity')).toMatchObject({
     status: 'ok',

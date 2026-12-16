@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { probeAntigravityUsageVault } from '../../../antigravity/native-account-vault-probe'
 import { credentialFileExists } from '../../../credentials/credential-file-io'
 import {
   getAntigravityAccountService,
@@ -140,11 +141,17 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
       if (signal?.aborted || !resolved) {
         return { accounts: [], login: null }
       }
-      const exists = await credentialFileExists(resolved.vaultPath)
-      if (signal?.aborted || (!exists && resolved.serviceTarget.runtime === 'wsl')) {
+      const vault = await probeAntigravityUsageVault(resolved.vaultPath)
+      if (signal?.aborted) {
         return { accounts: [], login: null }
       }
-      if (!exists) {
+      if (vault.status === 'error') {
+        throw vault.error
+      }
+      if (vault.status === 'missing') {
+        if (resolved.serviceTarget.runtime === 'wsl') {
+          return { accounts: [], login: null }
+        }
         return {
           accounts: [],
           login: null,
@@ -179,11 +186,11 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
       if (signal?.aborted) {
         return null
       }
-      const exists = resolved && (await credentialFileExists(resolved.vaultPath))
-      if (signal?.aborted) {
+      const vault = resolved && (await probeAntigravityUsageVault(resolved.vaultPath))
+      if (signal?.aborted || vault?.status === 'error') {
         return null
       }
-      if (!resolved || !exists) {
+      if (!resolved || vault?.status !== 'present') {
         return { switched: false, account: null, accounts: [] }
       }
       const service = await getAntigravityAccountService(resolved.serviceTarget)

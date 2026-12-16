@@ -1,6 +1,7 @@
+import type * as FsPromises from 'node:fs/promises'
 import type * as UsageFetcher from '../providers/antigravity/antigravity-usage-fetcher'
 import type { runProcess } from '@orca/process-host'
-import * as credentialFiles from '../../credentials/credential-file-io'
+import { installDirectLogin } from './service-antigravity-accounts.test-fixture'
 import { okUsageEnvelope } from '../providers/antigravity/antigravity-usage-fetcher.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
@@ -17,13 +18,26 @@ import type {
 } from '../../antigravity/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
-import * as accountHost from '../../antigravity/native-account-host'
 import {
   createAntigravityAccountUsageRecorder,
   createAntigravityAccountUsageRecorderForService
 } from '../providers/antigravity/antigravity-account-usage'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { RateLimitService } from './rate-limit-service'
+
+const vaultStat = vi.hoisted(() =>
+  vi.fn(async (): Promise<void> => {
+    throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+  })
+)
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    stat: (...args: Parameters<typeof fs.stat>) =>
+      args[0] === '/test/vault' ? vaultStat() : fs.stat(...args)
+  }
+})
 
 vi.mock('../providers/antigravity/antigravity-inactive-account-usage', () => ({
   sweepStaleInactiveAntigravityHomes: async () => {}
@@ -95,6 +109,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vaultStat.mockReset()
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -133,35 +148,7 @@ async function directHost(platform: NodeJS.Platform = 'darwin') {
     events.push(event)
     controls.onEvent(event)
   }
-  const write = vi.fn(async () => {})
-  const service = new AntigravityAccountService(
-    { read: async () => ({ selectedAccountId: null, accounts: [] }), write },
-    {
-      read: async () => {
-        record('prompt')
-        return null
-      },
-      readWithoutPrompt: async () => {
-        record(controls.email)
-        return {
-          credential: parseAntigravityNativeCredential(
-            JSON.stringify({
-              auth_method: 'oauth-personal',
-              id_token_email: controls.email,
-              token: { access_token: 'synthetic' }
-            })
-          )
-        }
-      },
-      write
-    }
-  )
-  const exists = vi.spyOn(credentialFiles, 'credentialFileExists').mockResolvedValue(false)
-  vi.spyOn(accountHost, 'getAntigravityAccountVaultPath').mockReturnValue('/missing/vault')
-  vi.spyOn(accountHost, 'getAntigravityAccountService').mockImplementation(async () => {
-    record('service')
-    return service
-  })
+  const { selection, write } = installDirectLogin(controls, record)
   const runCommand: typeof runProcess = async (spec) => {
     const version = spec.args?.[0] === '--version'
     record(version ? 'version' : 'usage')
@@ -204,7 +191,7 @@ async function directHost(platform: NodeJS.Platform = 'darwin') {
   const recorder = createAntigravityAccountUsageRecorder()
   rate.setAntigravityAccountUsageRecorder(recorder)
   await rate.syncAntigravityAccountsSnapshot()
-  return { rate, recorder, controls, events, exists, write, real }
+  return { rate, recorder, controls, events, selection, write, real }
 }
 
 it.each(['darwin', 'linux', 'win32'] as const)(
@@ -220,22 +207,38 @@ it.each(['darwin', 'linux', 'win32'] as const)(
   }
 )
 
-it('keeps a removed vault and cancelled vault checks out of native completion', async () => {
-  const { recorder, exists, events } = await directHost()
-  exists.mockResolvedValueOnce(true)
+it('preserves the saved selection and skips native login reads on EACCES', async () => {
+  const { rate, recorder, selection, events } = await directHost()
+  selection.note({ selectedAccountId: 'saved', accounts: [{ id: 'saved', email: alice }] })
+  const denied = Object.assign(new Error('denied'), { code: 'EACCES' })
+  vaultStat.mockRejectedValueOnce(denied).mockRejectedValueOnce(denied)
+  await rate.refreshAntigravity()
+  expect(selection.target()).toBe('saved')
+  expect(events).toEqual(['resolve', 'presence', 'version', 'usage'])
+  await expect(recorder.readSnapshot(HOST)).rejects.toBe(denied)
+})
+
+it('distinguishes EACCES and cancellation from a removed vault at completion', async () => {
+  const { recorder, events } = await directHost()
+  vaultStat.mockResolvedValueOnce(undefined)
   const { login } = await recorder.readSnapshot(HOST)
   expect(login).toBeTruthy()
   events.length = 0
   const finish = (signal?: AbortSignal) => recorder.finish(HOST, login!, antigravityOk(42), signal)
-  expect(await finish()).toEqual({ switched: false, account: null, accounts: [] })
+  vaultStat.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+  expect(await finish()).toBeNull()
+  const empty = { switched: false, account: null, accounts: [] }
+  expect(await finish()).toEqual(empty)
+  vaultStat.mockRejectedValueOnce(Object.assign(new Error('not a directory'), { code: 'ENOTDIR' }))
+  expect(await finish()).toEqual(empty)
   const resolving = new AbortController()
   const pending = finish(resolving.signal)
   resolving.abort()
   expect(await pending).toBeNull()
   const checking = new AbortController()
-  exists.mockImplementationOnce(async () => {
+  vaultStat.mockImplementationOnce(async () => {
     checking.abort()
-    return false
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   })
   expect(await finish(checking.signal)).toBeNull()
   expect(events).toEqual([])
