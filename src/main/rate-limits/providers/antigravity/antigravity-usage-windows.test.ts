@@ -1,5 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { ChildProcess } from 'node:child_process'
+import { PassThrough } from 'node:stream'
+import { afterEach, expect, it, vi } from 'vitest'
 import * as windowsJobs from '../../../windows/windows-job-object'
+import * as suspended from '../../../windows/windows-job-suspended-child'
 import { runWindowsAntigravityProbe } from './antigravity-usage-windows'
 
 const exitingProbe = { program: process.execPath, args: ['-e', 'process.exit(0)'] }
@@ -13,27 +16,59 @@ const jobApi: windowsJobs.WindowsJobObjectApi = {
   terminateSpawned: () => true
 }
 
-it('does not retry a quota probe outside its job when Windows refuses assignment', async () => {
-  const api = vi.spyOn(windowsJobs, 'windowsJobObjectApi').mockReturnValue({
-    ...jobApi,
-    spawnSuspendedWithJobList: () => ({ ok: false, step: 'job-list', code: 5 })
-  })
-  try {
-    // A fallback to ordinary spawn would run this command successfully.
-    await expect(runWindowsAntigravityProbe(exitingProbe)).rejects.toThrow(/job-list/)
-  } finally {
-    api.mockRestore()
-  }
+const nestedJobApi: windowsJobs.WindowsJobObjectApi = {
+  ...jobApi,
+  spawnSuspendedWithJobList: () => ({ ok: false, step: 'job-list', code: 5 })
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
+
+it.each([
+  ['creation', () => null, /create.*job/i],
+  ['assignment', jobApi.createKillOnCloseJob, /job-list/]
+] as const)(
+  'never runs a quota probe outside its job when Windows refuses %s',
+  async (_step, createKillOnCloseJob, error) => {
+    vi.spyOn(windowsJobs, 'windowsJobObjectApi').mockReturnValue({
+      ...nestedJobApi,
+      createKillOnCloseJob
+    })
+    // A fallback to ordinary spawn would run this command successfully.
+    await expect(runWindowsAntigravityProbe(exitingProbe)).rejects.toThrow(error)
+  }
+)
 
 it.each([
   ['no job API', null],
   ['an addon without the nested launcher', jobApi]
 ])('keeps the ordinary quota probe with %s', async (_name, fakeApi) => {
-  const api = vi.spyOn(windowsJobs, 'windowsJobObjectApi').mockReturnValue(fakeApi)
-  try {
-    await expect(runWindowsAntigravityProbe(exitingProbe)).resolves.toMatchObject({ code: 0 })
-  } finally {
-    api.mockRestore()
-  }
+  vi.spyOn(windowsJobs, 'windowsJobObjectApi').mockReturnValue(fakeApi)
+  await expect(runWindowsAntigravityProbe(exitingProbe)).resolves.toMatchObject({ code: 0 })
 })
+
+it.runIf(process.platform === 'win32')(
+  'keeps evidence of a billed turn delivered after cancellation',
+  async () => {
+    class ProbeChild extends ChildProcess {
+      override pid = 1234
+      override stdin = null
+      override stdout = new PassThrough()
+      override stderr = null
+    }
+    const child = new ProbeChild()
+    vi.spyOn(suspended, 'spawnSuspendedChildInJob').mockReturnValue({
+      child,
+      assigned: true,
+      handleReleasedAtMs: () => null
+    })
+    vi.spyOn(windowsJobs, 'windowsJobObjectApi').mockReturnValue(nestedJobApi)
+    const controller = new AbortController()
+    const pending = runWindowsAntigravityProbe({ ...exitingProbe, signal: controller.signal })
+    controller.abort()
+    child.emit('exit', 1, null)
+    setImmediate(() => child.stdout.end('{"conversation_id":"charged"}'))
+    await expect(pending).resolves.toMatchObject({ stdout: '{"conversation_id":"charged"}' })
+  }
+)

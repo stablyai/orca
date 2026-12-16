@@ -1,24 +1,42 @@
 import type { ChildProcess } from 'node:child_process'
+import { finished } from 'node:stream/promises'
 import { runProcess } from '@orca/process-host'
 import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
 import { windowsJobObjectApi } from '../../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../../windows/windows-kill-on-close-job'
 import { ANTIGRAVITY_VERSION_ARGS } from './antigravity-usage-command'
 
+const STDOUT_DRAIN_TIMEOUT_MS = 1_000
+
 // Both agy usage and -p /usage can start stdio MCP servers and leave them running (#70903).
 export const runWindowsAntigravityProbe: typeof runProcess = async (spec, outputCapture) => {
-  if (spec.args === ANTIGRAVITY_VERSION_ARGS) {
+  if (spec.signal?.aborted || spec.args === ANTIGRAVITY_VERSION_ARGS) {
     return runProcess(spec, outputCapture)
   }
   const api = windowsJobObjectApi()
-  // Addons built before the nested launcher keep main's unjobbed probe; only a refusal fails closed.
-  const job = api?.spawnSuspendedWithJobList ? WindowsKillOnCloseJob.create(api) : null
-  if (!job) {
+  // Keep the ordinary launch only for addons that predate nested jobs.
+  if (!api?.spawnSuspendedWithJobList) {
     return runProcess(spec, outputCapture)
   }
+  const job = WindowsKillOnCloseJob.create(api)
+  if (!job) {
+    throw new Error('Could not create a Windows job for the Antigravity usage probe')
+  }
 
-  const stop = (child: ChildProcess) =>
-    job.terminate() ? Promise.resolve(true) : forceTerminateProcessTree(child)
+  const stop = async (child: ChildProcess): Promise<boolean> => {
+    if (!job.terminate()) {
+      return forceTerminateProcessTree(child)
+    }
+    // Process Host snapshots stdout when this resolves. A billed turn can still be in the pipe.
+    if (child.stdout) {
+      await finished(child.stdout, {
+        writable: false,
+        cleanup: true,
+        signal: AbortSignal.timeout(STDOUT_DRAIN_TIMEOUT_MS)
+      }).catch(() => {})
+    }
+    return true
+  }
   try {
     return await runProcess(
       {
