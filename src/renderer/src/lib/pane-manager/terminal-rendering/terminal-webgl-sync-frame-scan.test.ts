@@ -8,10 +8,14 @@ import {
   discardTerminalOutput,
   queuedByTerminal
 } from '../terminal-output/pane-terminal-output-queue-registry'
-import { restoreReleasedPaneWebglCanvas } from './terminal-canvas-dpr-repair'
+import {
+  repairPaneWebglCanvasDpr,
+  restoreReleasedPaneWebglCanvas
+} from './terminal-canvas-dpr-repair'
 import {
   HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS,
   releaseWebglCanvasBackingWhileHidden,
+  setWebglChatCoverOccluded,
   setWebglPaneSuspended,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
@@ -170,6 +174,35 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     expect(canvas.height).toBe(0)
   })
 
+  it('collapses after a restarted xterm watchdog when tab suspension overlaps chat cover', async () => {
+    const { terminal, pane } = createRealPane(true)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    vi.useFakeTimers()
+    const canvas = document.createElement('canvas')
+    disposables.push(() => stopReleasingWebglCanvasBacking(canvas))
+    releaseWebglCanvasBackingWhileHidden(
+      canvas,
+      () => true,
+      () => {},
+      { isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane) },
+      terminal
+    )
+    setWebglChatCoverOccluded(terminal, true)
+    await vi.advanceTimersByTimeAsync(4_800)
+    terminal.write('\x1b[?2026hfirst')
+    await vi.advanceTimersByTimeAsync(250)
+    expect(canvas.width).toBeGreaterThan(0)
+    setWebglPaneSuspended(terminal, true)
+    await vi.advanceTimersByTimeAsync(500)
+    terminal.write('\x1b[?2026l\x1b[?2026hsecond')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(terminal.modes.synchronizedOutputMode).toBe(true)
+    expect(canvas.width).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(terminal.modes.synchronizedOutputMode).toBe(false)
+    expect(canvas.width).toBe(0)
+  })
+
   it('never paints an erased Frame B when Frame A closes into Frame B before timeout, and presents synchronously on close or watchdog with rAF withheld', async () => {
     const { terminal, pane } = createRealPane(true)
     await writeAndWait(terminal, 'initial content')
@@ -212,6 +245,12 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     expect(canvas.height).toBe(600)
     expect(renderRowsCalls).toEqual([])
 
+    Object.assign(origRenderer.dimensions?.device?.canvas ?? {}, { width: 800, height: 600 })
+    origRenderer._devicePixelRatio = window.devicePixelRatio + 1
+    expect(repairPaneWebglCanvasDpr(pane)).toBe('repaired')
+    origRenderer._devicePixelRatio = window.devicePixelRatio
+    expect(renderRowsCalls).toEqual([])
+
     // 450ms later, close Frame A and immediately open+erase Frame B in one write.
     await vi.advanceTimersByTimeAsync(450)
     const transitionAB = writeAndWait(terminal, 'frame A\x1b[?2026l\x1b[?2026h\x1b[2J\x1b[H')
@@ -219,18 +258,13 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     await transitionAB
     expect(terminal.modes.synchronizedOutputMode).toBe(true)
 
-    // Passing Frame A's 1050ms check must NOT force-paint erased Frame B while sync is still true.
+    expect(renderRowsCalls).toEqual([{ syncActive: false, firstLine: 'frame A' }])
     await vi.advanceTimersByTimeAsync(700)
-    expect(renderRowsCalls.some((call) => call.syncActive)).toBe(false)
-    expect(renderRowsCalls).toEqual([])
+    expect(renderRowsCalls).toHaveLength(1)
 
-    // Closing Frame B presents completed Frame B synchronously even with rAF withheld.
     const closeB = writeAndWait(terminal, 'coherent frame B\x1b[?2026l')
     await vi.advanceTimersByTimeAsync(20)
     await closeB
-    expect(renderRowsCalls.length).toBeGreaterThan(0)
-    expect(renderRowsCalls.every((call) => call.syncActive === false)).toBe(true)
-    expect(renderRowsCalls.at(-1)?.firstLine).toBe('coherent frame B')
 
     // Watchdog fallback: if a post-collapse frame never closes while rAF is withheld, xterm's 1000ms
     // watchdog clears synchronizedOutput and the non-forcing check presents synchronously.

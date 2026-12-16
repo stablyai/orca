@@ -47,10 +47,9 @@ export function useTerminalWindowWakeRecovery({
     }
     let effectDisposed = false
     let pendingWake: { frameId: number; reportCancelled: () => void } | null = null
-    let lastHandledResumeGeneration = 0
+    let lastHandledResumeGeneration = -1
     let dprRecoveryFrameId: number | null = null
     let dprRecoveryFramesRemaining = 0
-    let settledClearGlyphAtlases = false
     let observedDevicePixelRatio = window.devicePixelRatio
     let fittedDevicePixelRatio = observedDevicePixelRatio
     const isEffectivelyWindowVisible = (): boolean =>
@@ -84,69 +83,60 @@ export function useTerminalWindowWakeRecovery({
       }
     }
     const recoverVisibleWake = (
-      clearGlyphAtlases: boolean,
-      source: 'focus' | 'visibilitychange' | 'system-resumed'
+      source: 'focus' | 'visibilitychange' | 'system-resumed',
+      resumeGeneration?: number
     ): void => {
-      // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
-      if (pendingWake !== null) {
-        // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
-        settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
-        return
-      }
       const manager = managerRef.current
-      if (!manager) {
+      if (!manager || (pendingWake && resumeGeneration === undefined)) {
         return
       }
+      // A verified wake supersedes a light pass even when Chromium withholds the settled frame.
+      cancelScheduledWakeRecovery()
       const kind = `wake-recovery:${source}`
       let immediateMs = 0
-      const reportWake = (settledMs: number | null, clearedGlyphAtlases: boolean): void => {
+      const reportWake = (settledMs: number | null): void => {
         recordTerminalFreezeBreadcrumb(kind, {
           source,
           immediateMs,
           settledMs,
-          clearGlyphAtlases: clearedGlyphAtlases
+          clearGlyphAtlases: resumeGeneration !== undefined
         })
       }
       measureWakeRecovery(
         () => {
-          recoverVisibleTerminalWindowWake({
-            manager,
-            clearGlyphAtlases
-          })
+          recoverVisibleTerminalWindowWake({ manager, resumeGeneration, phase: 'immediate' })
+          if (resumeGeneration !== undefined) {
+            lastHandledResumeGeneration = resumeGeneration
+          }
           if (typeof requestAnimationFrame !== 'function') {
             reassertPanePtySizes()
             return
           }
-          settledClearGlyphAtlases = clearGlyphAtlases
           const frameId = requestAnimationFrame(() => {
             if (pendingWake?.frameId !== frameId) {
               return
             }
             pendingWake = null
-            const clearGlyphAtlasesOnSettle = settledClearGlyphAtlases
-            settledClearGlyphAtlases = false
             const settledManager = managerRef.current
             if (!settledManager || !isVisibleRef.current || !isEffectivelyWindowVisible()) {
-              reportWake(null, clearGlyphAtlasesOnSettle)
+              reportWake(null)
               return
             }
-            measureWakeRecovery(
-              () => {
-                recoverVisibleTerminalWindowWake({
-                  manager: settledManager,
-                  clearGlyphAtlases: clearGlyphAtlasesOnSettle
-                })
-                reassertPanePtySizes()
-              },
-              (settledMs) => reportWake(settledMs, clearGlyphAtlasesOnSettle)
-            )
+            measureWakeRecovery(() => {
+              recoverVisibleTerminalWindowWake({
+                manager: settledManager,
+                resumeGeneration,
+                phase: 'settled'
+              })
+              reassertPanePtySizes()
+            }, reportWake)
           })
-          pendingWake = { frameId, reportCancelled: () => reportWake(null, clearGlyphAtlases) }
+          pendingWake = { frameId, reportCancelled: () => reportWake(null) }
         },
         (durationMs) => {
           immediateMs = durationMs
           if (pendingWake === null) {
-            reportWake(null, clearGlyphAtlases)
+            reportWake(null)
           }
         }
       )
@@ -154,7 +144,7 @@ export function useTerminalWindowWakeRecovery({
     // Frequent refocus atlas clears race xterm page merging; retry WebGL/refit with pane-scoped repaint instead.
     const onFocus = (): void => {
       if (isEffectivelyWindowVisible()) {
-        recoverVisibleWake(false, 'focus')
+        recoverVisibleWake('focus')
       }
     }
     const onVisibilityChange = (): void => {
@@ -163,7 +153,7 @@ export function useTerminalWindowWakeRecovery({
         return
       }
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        recoverVisibleWake(false, 'visibilitychange')
+        recoverVisibleWake('visibilitychange')
       }
     }
     // Single shared wake/native-shown/stale-visibility stream deduplicates OS resume (visible or stale hidden) by generation.
@@ -179,19 +169,16 @@ export function useTerminalWindowWakeRecovery({
         return
       }
       if (event?.reason === 'native-window-wake') {
-        const resumeGen = event.resumeGeneration
-        if (resumeGen !== undefined && resumeGen <= lastHandledResumeGeneration) {
+        const resumeGen = event.resumeGeneration ?? 0
+        if (resumeGen <= lastHandledResumeGeneration) {
           if (event.transitionedVisible) {
-            recoverVisibleWake(false, 'visibilitychange')
+            recoverVisibleWake('visibilitychange')
           }
           return
         }
-        if (resumeGen !== undefined) {
-          lastHandledResumeGeneration = resumeGen
-        }
-        recoverVisibleWake(true, 'system-resumed')
+        recoverVisibleWake('system-resumed', resumeGen)
       } else if (event?.reason === 'user-input' || event?.reason === 'native-window-shown') {
-        recoverVisibleWake(false, 'visibilitychange')
+        recoverVisibleWake('visibilitychange')
       }
     })
     const repairVisiblePanesForDpr = (devicePixelRatio: number): boolean => {

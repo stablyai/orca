@@ -54,7 +54,6 @@ it('shares verified native wake visibility with stale-visibility subscribers, PT
   const ptyRecoveryEvents: boolean[] = []
   let visibilityState: DocumentVisibilityState = 'hidden'
   let nativeShown = true
-  let deferredQuery: ((shown: boolean) => void) | null = null
 
   Object.defineProperty(document, 'visibilityState', {
     configurable: true,
@@ -63,12 +62,7 @@ it('shares verified native wake visibility with stale-visibility subscribers, PT
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only wake and native shown IPC hooks are read by wake recovery.
   window.api = {
     ui: {
-      isWindowShown: () =>
-        deferredQuery
-          ? new Promise<boolean>((resolve) => {
-              deferredQuery = resolve
-            })
-          : Promise.resolve(nativeShown),
+      isWindowShown: () => Promise.resolve(nativeShown),
       onWindowShownChanged: (cb: (shown: boolean) => void) => {
         shownListeners.add(cb)
         return () => shownListeners.delete(cb)
@@ -124,18 +118,32 @@ it('shares verified native wake visibility with stale-visibility subscribers, PT
     shownListeners.forEach((cb) => cb(true))
     expect(shouldWritePtyOutputForeground(true)).toBe(true)
 
-    // Finding #4: Stale shown=true reply resolving after visible->hidden visibilitychange must NOT re-latch stale proof.
     visibilityState = 'hidden'
-    let resolveStaleQuery: ((shown: boolean) => void) | null = null
-    deferredQuery = (shown) => {
-      resolveStaleQuery?.(shown)
-    }
-    // Start a wake query while hidden, then fire a genuine visibilitychange before it resolves.
+    document.dispatchEvent(new Event('visibilitychange'))
+    ptyRecoveryEvents.length = 0
+    window.api.ui.isWindowShown = () => Promise.reject(new Error('unavailable'))
+    systemResumedListeners.forEach((cb) => cb())
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    await Promise.resolve()
+    shownListeners.forEach((cb) => cb(true))
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    expect(ptyRecoveryEvents).toEqual([])
+
     const pendingResolvers: ((shown: boolean) => void)[] = []
     window.api.ui.isWindowShown = () =>
       new Promise<boolean>((resolve) => {
         pendingResolvers.push(resolve)
       })
+    systemResumedListeners.forEach((cb) => cb())
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    document.dispatchEvent(new Event('keydown'))
+    expect(ptyRecoveryEvents).toEqual([true])
+    pendingResolvers.shift()?.(true)
+    await Promise.resolve()
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+
+    // A genuine visibility transition invalidates a stale native reply.
+    document.dispatchEvent(new Event('visibilitychange'))
     systemResumedListeners.forEach((cb) => cb())
     document.dispatchEvent(new Event('visibilitychange'))
     pendingResolvers.forEach((resolve) => resolve(true))
@@ -143,7 +151,6 @@ it('shares verified native wake visibility with stale-visibility subscribers, PT
     await Promise.resolve()
     expect(isDocumentVisibilityProvenStale()).toBe(false)
     expect(shouldWritePtyOutputForeground(true)).toBe(false)
-    resolveStaleQuery = null
 
     unmount()
     expect(
@@ -210,7 +217,12 @@ it('remembers user-proven staleness across native hide/unfocused show and focus-
   )
   try {
     // Finding #4: keydown proves staleness while Chromium stays hidden; native hide gates it; unfocused native show reinstates WITHOUT atlas reset.
-    const clearAtlasesSpy = vi.spyOn(manager, 'clearWebglTextureAtlases')
+    const before = getTerminalFreezeBreadcrumbs().length
+    const atlasSweeps = () =>
+      getTerminalFreezeBreadcrumbs()
+        .slice(before)
+        .filter((event) => event.kind === 'webgl-atlas-reset')
+        .reduce((sum, event) => sum + (event.repeats ?? 1), 0)
     document.dispatchEvent(new Event('keydown'))
     expect(isDocumentVisibilityProvenStale()).toBe(true)
     expect(shouldWritePtyOutputForeground(true)).toBe(true)
@@ -224,14 +236,13 @@ it('remembers user-proven staleness across native hide/unfocused show and focus-
     expect(getWindowParkVisible()).toBe(false)
 
     reassertPty.mockClear()
-    clearAtlasesSpy.mockClear()
     shownListeners.forEach((cb) => cb(true))
     vi.advanceTimersToNextFrame()
     expect(isDocumentVisibilityProvenStale()).toBe(true)
     expect(shouldWritePtyOutputForeground(true)).toBe(true)
     expect(getWindowParkVisible()).toBe(true)
     expect(reassertPty).toHaveBeenCalledTimes(1)
-    expect(clearAtlasesSpy).not.toHaveBeenCalled()
+    expect(atlasSweeps()).toBe(0)
     expect(getTerminalFreezeBreadcrumbs().at(-1)).toMatchObject({
       kind: 'wake-recovery:visibilitychange',
       detail: { clearGlyphAtlases: false }
@@ -251,31 +262,45 @@ it('remembers user-proven staleness across native hide/unfocused show and focus-
     expect(shouldWritePtyOutputForeground(true)).toBe(true)
     vi.advanceTimersToNextFrame()
     expect(reassertPty).toHaveBeenCalledTimes(1)
-    expect(clearAtlasesSpy).not.toHaveBeenCalled()
+    expect(atlasSweeps()).toBe(0)
 
-    // Finding #7: visible system resume + delayed isWindowShown(true) after settle produces ONE recovery & ONE PTY reassertion.
+    // Two groups share both global sweeps even when focus queued a light pass first.
     visibilityState = 'visible'
     document.dispatchEvent(new Event('visibilitychange'))
     vi.advanceTimersToNextFrame()
     reassertPty.mockClear()
-    clearAtlasesSpy.mockClear()
-    systemResumedListeners.forEach((cb) => cb())
-    vi.advanceTimersToNextFrame()
+    const sibling = new PaneManager(document.createElement('div'), { linkOpenHint: () => '' })
+    const second = renderHook(() =>
+      useTerminalWindowWakeRecovery({
+        isVisible: true,
+        managerRef: { current: sibling },
+        isVisibleRef: { current: true }
+      })
+    )
+    try {
+      window.dispatchEvent(new Event('focus'))
+      systemResumedListeners.forEach((cb) => cb())
+      expect(atlasSweeps()).toBe(1)
+      vi.advanceTimersToNextFrame()
+      expect(atlasSweeps()).toBe(2)
+    } finally {
+      second.unmount()
+      sibling.destroy()
+    }
     pendingQueries.splice(0).forEach((resolve) => resolve(true))
     await Promise.resolve()
     await Promise.resolve()
     vi.advanceTimersToNextFrame()
-    expect(clearAtlasesSpy).toHaveBeenCalledTimes(2)
+    expect(atlasSweeps()).toBe(2)
     expect(reassertPty).toHaveBeenCalledTimes(1)
 
     // Finding #7: hiding natively BEFORE settle cancels the settled pass & PTY reassertion.
     reassertPty.mockClear()
-    clearAtlasesSpy.mockClear()
     systemResumedListeners.forEach((cb) => cb())
-    expect(clearAtlasesSpy).toHaveBeenCalledTimes(1)
+    expect(atlasSweeps()).toBe(3)
     shownListeners.forEach((cb) => cb(false))
     vi.advanceTimersToNextFrame()
-    expect(clearAtlasesSpy).toHaveBeenCalledTimes(1)
+    expect(atlasSweeps()).toBe(3)
     expect(reassertPty).not.toHaveBeenCalled()
   } finally {
     unmount()

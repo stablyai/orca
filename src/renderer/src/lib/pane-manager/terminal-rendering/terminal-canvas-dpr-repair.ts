@@ -72,7 +72,6 @@ export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprR
     // Refresh cached DPR/dimensions before resize rebuilds backing and layer sizes.
     renderer.handleDevicePixelRatioChange?.()
     renderer.handleResize?.(pane.terminal.cols, pane.terminal.rows)
-    // Resizing the backing wiped it, so DEC 2026 must not leave it blank.
     if (!presentEmptiedCanvas(pane.terminal)) {
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }

@@ -19,6 +19,7 @@ import { auditPaneWeightParity } from '../../render-health/terminal-render-desyn
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import { repairPaneWebglCanvasDprMismatch } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
+import { getWindowVisibilityState } from './stale-document-visibility-state'
 
 const VISIBLE_RESUME_FLUSH_CHARS = 256 * 1024
 const WINDOW_WAKE_FLUSH_CHARS = 64 * 1024
@@ -51,7 +52,8 @@ type HideTerminalVisibilityResult = {
 
 type RecoverVisibleTerminalWindowWakeArgs = {
   manager: PaneManager
-  clearGlyphAtlases: boolean
+  resumeGeneration?: number
+  phase: 'immediate' | 'settled'
 }
 
 export function resumeTerminalVisibility({
@@ -161,7 +163,8 @@ export function hideTerminalVisibility({
 
 export function recoverVisibleTerminalWindowWake({
   manager,
-  clearGlyphAtlases
+  resumeGeneration,
+  phase
 }: RecoverVisibleTerminalWindowWakeArgs): void {
   // Display wake can leave visible xterm rendering stale without triggering hidden-state resume.
   syncTerminalViewportIntents(manager)
@@ -181,14 +184,15 @@ export function recoverVisibleTerminalWindowWake({
   // Why: wake re-attaches WebGL — same transient cell-metric wobble guard as the heavy resume.
   manager.fitAllRevealedPanes()
   enforceTerminalViewportIntents(manager)
-  if (clearGlyphAtlases) {
-    // Only real wake may clear the shared atlas: concurrent rasterization can lose xterm’s single-consumer clear-model flag and garble siblings (#4480).
-    resetAndRefreshAllTerminalWebglAtlases('system-resume')
-    manager.scheduleRevealRepaint()
-  } else {
-    // Plain refocus must present without shared-atlas reset or it reopens the streaming garble race.
-    manager.scheduleRevealPresent()
+  if (resumeGeneration !== undefined) {
+    // Every visible group fits its own panes, but the shared atlas sweep already covers all groups.
+    const swept = getWindowVisibilityState().atlasSweepGeneration
+    if (swept[phase] < resumeGeneration) {
+      resetAndRefreshAllTerminalWebglAtlases('system-resume')
+      swept[phase] = resumeGeneration
+    }
   }
+  manager.scheduleRevealPresent()
 }
 
 function requestLightTabBacklogRecovery(manager: PaneManager): void {

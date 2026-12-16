@@ -21,6 +21,7 @@ type TerminalWithRenderService = {
   rows?: number
   _core?: {
     _renderService?: MaybePausableRenderService
+    _inputHandler?: { onRequestRefreshRows?: (listener: () => void) => { dispose: () => void } }
     coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
     _coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
   }
@@ -72,7 +73,6 @@ type RenderObservableTerminal = {
 }
 
 const SYNC_RESTORE_WATCHDOG_CHECK_MS = 1_050
-const MAX_SYNC_RESTORE_WATCHDOG_CHECKS = 6
 const pendingRestoredSyncCloses = new WeakMap<object, () => void>()
 
 export function cancelPendingRestoredCanvasSyncClose(terminal: unknown): void {
@@ -87,11 +87,7 @@ export function cancelPendingRestoredCanvasSyncClose(terminal: unknown): void {
   cleanup()
 }
 
-/**
- * Hands a restored hidden canvas to xterm's DEC-2026 handler without mid-frame painting, then
- * presents synchronously as soon as sync closes (via onWriteParsed) or xterm's own watchdog clears
- * synchronizedOutput while rAF is withheld — never force-painting an unfinished subsequent frame.
- */
+/** Keep a restored canvas in sync until xterm completes a frame or its own watchdog releases the hold. */
 export function holdRestoredCanvasUntilSyncCloses(
   terminal: unknown,
   view: Window & typeof globalThis,
@@ -102,10 +98,9 @@ export function holdRestoredCanvasUntilSyncCloses(
   if (typeof terminal !== 'object' || terminal === null || !isSynchronizedOutputHeld(terminal)) {
     return
   }
-  const observable: RenderObservableTerminal = terminal
+  const observable: RenderObservableTerminal & TerminalWithRenderService = terminal
   let disposed = false
   let timer: number | null = null
-  let checksRemaining = MAX_SYNC_RESTORE_WATCHDOG_CHECKS
   const disposables: { dispose: () => void }[] = []
 
   const cleanup = (): void => {
@@ -137,27 +132,29 @@ export function holdRestoredCanvasUntilSyncCloses(
     return true
   }
 
-  const armCheck = (): void => {
-    timer = view.setTimeout(() => {
-      timer = null
-      if (finishIfSettled() || disposed) {
-        return
-      }
-      checksRemaining -= 1
-      if (checksRemaining > 0) {
-        armCheck()
-      }
-    }, SYNC_RESTORE_WATCHDOG_CHECK_MS)
+  const checkAfterParse = (): void => {
+    if (disposed || finishIfSettled()) {
+      return
+    }
+    if (timer !== null) {
+      view.clearTimeout(timer)
+    }
+    timer = view.setTimeout(checkAfterParse, SYNC_RESTORE_WATCHDOG_CHECK_MS)
   }
 
+  // DEC reset requests a refresh before the parser can open and erase the next frame in the same write.
+  const input = observable._core?._inputHandler
+  if (typeof input?.onRequestRefreshRows === 'function') {
+    disposables.push(input.onRequestRefreshRows(finishIfSettled))
+  }
   if (typeof observable.onWriteParsed === 'function') {
-    disposables.push(observable.onWriteParsed(() => void finishIfSettled()))
+    disposables.push(observable.onWriteParsed(checkAfterParse))
   }
   if (typeof observable.onRender === 'function') {
     disposables.push(observable.onRender(() => cleanup()))
   }
   pendingRestoredSyncCloses.set(terminal, cleanup)
-  armCheck()
+  checkAfterParse()
 }
 
 // Terminals whose WebGL canvas was emptied while paused, mapped to the render listener that clears the mark.
@@ -301,6 +298,10 @@ export function presentRestoredReleasedCanvas(terminal: unknown): boolean {
 
 /** A new or resized WebGL canvas holds no frame to keep, so DEC 2026 must not leave it blank until the frame closes. A paused one paints on its reveal present instead. */
 export function presentEmptiedCanvas(terminal: unknown): boolean {
+  // A fit or DPR repair can empty the backing again before the first complete restored frame.
+  if (typeof terminal === 'object' && terminal && pendingRestoredSyncCloses.has(terminal)) {
+    return presentRestoredReleasedCanvas(terminal)
+  }
   const service = getRenderService(terminal)
   if (!service) {
     return false

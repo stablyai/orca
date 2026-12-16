@@ -27,11 +27,13 @@ import {
   reattachWebglIfNeeded
 } from './pane-webgl-reattach'
 import {
-  createSyncFramePredicate,
+  expireHiddenWebglPrewarm,
   maxRetainedHiddenWebglContexts,
+  reserveHiddenWebglPrewarm,
   releaseHiddenWebglRetention,
   tryRetainHiddenPanesWebgl,
-  type HiddenWebglRetentionOwner
+  type HiddenWebglRetentionOwner,
+  type PrewarmManager
 } from './terminal-webgl-hidden-retention'
 import {
   isHiddenDomRendererDetached,
@@ -90,16 +92,16 @@ export function suspendPaneManagerRendering(
   retainHiddenWebglOnSurfaceHide: boolean | undefined,
   options?: SuspendRenderingOptions
 ): boolean {
-  const mode = typeof options === 'string' ? options : (options?.mode ?? 'full')
-  const preserveOrderIfRetained =
-    typeof options === 'object' ? options.preserveOrderIfRetained : undefined
-  const retainOption = typeof options === 'object' ? options.retain : undefined
-  const preferredPaneId = typeof options === 'object' ? options.preferredPaneId : undefined
-  const spareOnly = retainOption === 'spare-only'
+  const {
+    mode = 'full',
+    preserveOrderIfRetained,
+    retain,
+    preferredPaneId
+  } = typeof options === 'string' ? { mode: options } : (options ?? {})
+  const spareOnly = retain === 'spare-only'
   // Floating panel disables surface-minimize retention to rebuild atlases on reopen, but keeps fast tab switching while open.
-  // Expired speculative prewarm passes retain=false; still-leased neighbors pass 'spare-only' to keep warm in spare slots without evicting active tabs.
   const allowRetention =
-    retainOption !== false && (mode === 'tab' || retainHiddenWebglOnSurfaceHide !== false)
+    retain !== false && (mode === 'tab' || retainHiddenWebglOnSurfaceHide !== false)
   if (!allowRetention) {
     // Drop any prior retention entry for this owner without evicting or re-capping siblings.
     releaseHiddenWebglRetention(owner)
@@ -111,6 +113,38 @@ export function suspendPaneManagerRendering(
       : undefined,
     mode
   )
+}
+
+export function prewarmHiddenPaneRendering(manager: PrewarmManager): void {
+  const candidates: ManagedPaneInternal[] = []
+  manager.forEachInternalPane((pane) => {
+    if (pane.webglAddon) {
+      setWebglPaneSuspended(pane.terminal, false)
+    } else if (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane)) {
+      if (pane.webglAttachmentDeferred) {
+        candidates.push(pane)
+      }
+    } else {
+      restoreDomRendererIfMissing(pane.terminal)
+    }
+  })
+  for (const pane of reserveHiddenWebglPrewarm(manager, candidates)) {
+    setWebglPaneSuspended(pane.terminal, false)
+    reattachWebglIfNeeded(pane)
+  }
+}
+
+export function finishHiddenPanePrewarm(manager: PrewarmManager, keepLeased: boolean): void {
+  manager.forEachInternalPane((pane) => {
+    pane.webglAttachmentDeferred = true
+    setWebglPaneSuspended(pane.terminal, true)
+    if (!pane.webglAddon && (!pane.gpuRenderingEnabled || !shouldUseTerminalWebgl(pane))) {
+      disposeWebgl(pane, { detachDomRenderer: true })
+    }
+  })
+  if (!keepLeased) {
+    expireHiddenWebglPrewarm(manager)
+  }
 }
 
 export function resumePaneManagerRendering(
@@ -162,7 +196,6 @@ export function suspendPaneRendering(
     return false
   }
   // Retain recent hidden WebGL for immediate switch-back; oversized split layouts keep panes up to cap and dispose only overflow.
-  const isSync = createSyncFramePredicate()
   const detachDomRenderer = mode === 'full'
   if (
     retention &&
@@ -171,8 +204,7 @@ export function suspendPaneRendering(
       preserveOrderIfRetained: retention.preserveOrderIfRetained,
       detachDomOnEvict: detachDomRenderer,
       preferredPaneId: retention.preferredPaneId,
-      spareOnly: retention.spareOnly,
-      isSync
+      spareOnly: retention.spareOnly
     })
   ) {
     return false

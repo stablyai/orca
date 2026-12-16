@@ -24,107 +24,96 @@ export const isWindowNativelyHidden = (): boolean =>
 
 export const isNativeWakeWindowShown = (): boolean => {
   const state = getWindowVisibilityState()
-  return state.wakeRecoveryEligible && state.nativeWindowShown === true
+  return state.wakeProvenStale && state.nativeWindowShown === true
 }
 
 export const isDocumentVisibilityProvenStale = (): boolean =>
   isStaleOverrideActive(getWindowVisibilityState())
 
-function applyNativeShown(
-  state: WindowVisibilityState,
-  shown: boolean,
-  fromWakeQuery: boolean,
-  wakeResumeGen: number | null
-): void {
+function applyNativeShown(state: WindowVisibilityState, shown: boolean): void {
   const prevVisible = isWindowEffectivelyVisible(state)
   const prevStale = isStaleOverrideActive(state)
-  const prevWakeShown = state.wakeRecoveryEligible && state.nativeWindowShown === true
+  const prevWakeShown = state.wakeProvenStale && state.nativeWindowShown === true
+  const wakeGeneration = state.pendingWakeGeneration
   state.nativeWindowShown = shown
+  if (shown && wakeGeneration !== null) {
+    state.pendingWakeGeneration = null
+    state.wakeProvenStale = isDocumentHidden() || typeof document === 'undefined'
+  }
   const nextStale = isStaleOverrideActive(state)
   const nextVisible = isWindowEffectivelyVisible(state)
-  const nextWakeShown = state.wakeRecoveryEligible && state.nativeWindowShown === true
-  const transitionedVisible = !prevVisible && nextVisible
-
-  let reason: StaleVisibilityRecoveryReason = shown ? 'native-window-shown' : 'native-window-hidden'
-  if (
-    shown &&
-    state.wakeRecoveryEligible &&
-    (isDocumentHidden() || typeof document === 'undefined')
-  ) {
-    reason = 'native-window-wake'
-    if (!prevStale && nextStale) {
-      recordTerminalFreezeBreadcrumb('stale-visibility-latch', {
-        reason,
-        recoveryListenerCount: state.listeners.size
-      })
-    }
-  } else if (fromWakeQuery && shown && (transitionedVisible || isDocumentHidden())) {
-    reason = 'native-window-wake'
+  const nextWakeShown = state.wakeProvenStale && shown
+  const wake = shown && (wakeGeneration !== null || nextWakeShown)
+  const reason = wake
+    ? 'native-window-wake'
+    : shown
+      ? 'native-window-shown'
+      : 'native-window-hidden'
+  if (wake && !prevStale && nextStale) {
+    recordTerminalFreezeBreadcrumb('stale-visibility-latch', {
+      reason,
+      recoveryListenerCount: state.listeners.size
+    })
   }
-
-  const shouldNotifyWake =
-    fromWakeQuery && shown && nextVisible && (isDocumentHidden() || transitionedVisible)
   if (
     nextVisible !== prevVisible ||
     nextStale !== prevStale ||
     nextWakeShown !== prevWakeShown ||
-    shouldNotifyWake
+    (shown && wakeGeneration !== null)
   ) {
     notifyRecoveryListeners(state, {
       stale: nextStale,
       visible: nextVisible,
       reason,
-      ...(reason === 'native-window-wake'
-        ? { resumeGeneration: wakeResumeGen ?? state.resumeGeneration }
-        : {}),
-      transitionedVisible
+      ...(wake ? { resumeGeneration: wakeGeneration ?? state.resumeGeneration } : {}),
+      transitionedVisible: !prevVisible && nextVisible
     })
   }
 }
 
-/** Queries main's authoritative window shown state using a single shared generation invalidated on visibility transitions. */
+/** A pending wake survives a canvas rebuild, but only a fresh native reply or show event can prove it. */
 export function queryNativeWindowShown(fromWake = false, wakeResumeGen?: number): void {
   const state = getWindowVisibilityState()
-  if (fromWake && (typeof document === 'undefined' || isDocumentHidden())) {
-    state.wakeRecoveryEligible = true
-  }
   const isWindowShown = typeof window !== 'undefined' ? window.api?.ui?.isWindowShown : undefined
   if (typeof isWindowShown !== 'function') {
     return
   }
-  // Deduplicate identical in-flight queries, but let a wake query supersede any pre-wake ordinary query.
+  const wakeGeneration = fromWake
+    ? (wakeResumeGen ?? state.resumeGeneration)
+    : state.pendingWakeGeneration
   if (
     state.inFlightQueryGen === state.queryGeneration &&
-    (!fromWake || state.inFlightWakeRequested)
+    state.pendingWakeGeneration === wakeGeneration
   ) {
-    if (fromWake && wakeResumeGen !== undefined) {
-      state.inFlightWakeResumeGen = wakeResumeGen
-    }
     return
   }
   const gen = ++state.queryGeneration
   state.inFlightQueryGen = gen
-  state.inFlightWakeRequested = fromWake
-  state.inFlightWakeResumeGen = fromWake ? (wakeResumeGen ?? state.resumeGeneration) : null
-  void isWindowShown()
-    .then((shown) => {
-      if (gen !== state.queryGeneration) {
-        return
-      }
-      const wakeRequested = state.inFlightWakeRequested
-      const resumeGen = state.inFlightWakeResumeGen
-      state.inFlightQueryGen = null
-      state.inFlightWakeRequested = false
-      state.inFlightWakeResumeGen = null
-      applyNativeShown(state, shown, wakeRequested, resumeGen)
-    })
-    .catch(() => {
+  state.pendingWakeGeneration = wakeGeneration
+  const query = async (): Promise<void> => {
+    let shown: boolean
+    try {
+      shown = await isWindowShown()
+    } catch {
       if (gen === state.queryGeneration) {
         state.inFlightQueryGen = null
-        state.inFlightWakeRequested = false
-        state.inFlightWakeResumeGen = null
+        state.pendingWakeGeneration = null
       }
-    })
+      return
+    }
+    if (gen === state.queryGeneration) {
+      state.inFlightQueryGen = null
+      applyNativeShown(state, shown)
+    }
+  }
+  void query()
+}
+
+function clearVisibilityProof(state: WindowVisibilityState): void {
+  invalidateInFlightQueries(state)
+  state.pendingWakeGeneration = null
+  state.wakeProvenStale = false
+  state.userProvenStale = false
 }
 
 /** Shares native wake or input proof that Chromium's hidden state is stale, notifying PTY delivery, snapshot restore, and wake recovery subscribers. */
@@ -139,13 +128,11 @@ export function markDocumentVisibilityProvenStale(
   if (reason === 'user-input') {
     state.userProvenStale = true
   } else {
-    state.wakeRecoveryEligible = true
+    state.wakeProvenStale = true
   }
   if (!state.listenersInstalled) {
     armIdleVisibilityClear(state, () => {
-      invalidateInFlightQueries(state)
-      state.wakeRecoveryEligible = false
-      state.userProvenStale = false
+      clearVisibilityProof(state)
     })
   }
   if (state.nativeWindowShown === false) {
@@ -173,12 +160,11 @@ export function markDocumentVisibilityProvenStale(
 /** Clears stale-visibility proof (used by explicit reset/test teardown). */
 export function clearDocumentVisibilityProvenStale(): boolean {
   const state = getWindowVisibilityState()
-  if (!state.userProvenStale && !state.wakeRecoveryEligible) {
+  if (!state.userProvenStale && !state.wakeProvenStale && state.pendingWakeGeneration === null) {
     return false
   }
   const wasActive = isStaleOverrideActive(state)
-  state.userProvenStale = false
-  state.wakeRecoveryEligible = false
+  clearVisibilityProof(state)
   if (!state.listenersInstalled) {
     state.nativeWindowShown = null
   }
@@ -204,11 +190,9 @@ function installGlobalListeners(state: WindowVisibilityState): void {
     markDocumentVisibilityProvenStale('user-input')
   }
   const onDocumentVisibilityChange = (): void => {
-    invalidateInFlightQueries(state)
-    const hadProof = state.wakeRecoveryEligible || state.userProvenStale
+    const hadProof = state.wakeProvenStale || state.userProvenStale
     const wasActive = isStaleOverrideActive(state)
-    state.wakeRecoveryEligible = false
-    state.userProvenStale = false
+    clearVisibilityProof(state)
     recordTerminalFreezeBreadcrumb('visibilitychange', {
       state: typeof document !== 'undefined' ? document.visibilityState : 'visible',
       clearedStaleOverride: wasActive
@@ -224,7 +208,7 @@ function installGlobalListeners(state: WindowVisibilityState): void {
   }
   const onNativeShownChanged = (shown: boolean): void => {
     invalidateInFlightQueries(state)
-    applyNativeShown(state, shown, false, null)
+    applyNativeShown(state, shown)
   }
   const onSystemResumed = (): void => {
     const resumeGen = ++state.resumeGeneration
@@ -290,10 +274,9 @@ function removeGlobalListeners(state: WindowVisibilityState): void {
   state.cleanupListeners?.()
   state.cleanupListeners = null
   clearIdleVisibilityCleanup(state)
-  if (state.wakeRecoveryEligible || state.userProvenStale) {
+  if (state.wakeProvenStale || state.userProvenStale || state.pendingWakeGeneration !== null) {
     armIdleVisibilityClear(state, () => {
-      state.wakeRecoveryEligible = false
-      state.userProvenStale = false
+      clearVisibilityProof(state)
       state.nativeWindowShown = null
     })
   } else {

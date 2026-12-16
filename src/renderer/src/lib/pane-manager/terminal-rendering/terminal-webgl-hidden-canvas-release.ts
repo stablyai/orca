@@ -12,6 +12,7 @@ import {
   observeWebglCanvasGeometry,
   subscribeTerminalSyncSettle,
   toggleWeakFlag,
+  type CanvasReleaseHooks,
   type CanvasReleaseRecord
 } from './terminal-webgl-canvas-observers'
 import { cancelPendingRestoredCanvasSyncClose } from './terminal-render-pause-release'
@@ -26,22 +27,11 @@ export {
 export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
 export const CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS = 5_000
 const SYNC_FRAME_COLLAPSE_RETRY_MS = 250
-const SYNC_FRAME_WATCHDOG_CHECK_MS = 1_100
 
 const releasesByCanvas = new WeakMap<HTMLCanvasElement, CanvasReleaseRecord>()
 const canvasByTerminal = new WeakMap<object, HTMLCanvasElement>()
 const occludedTerminals = new WeakSet<object>()
 const suspendedTerminals = new WeakSet<object>()
-
-type CanvasReleaseHooks =
-  | (() => void)
-  | {
-      onRelease?: () => void
-      onBeforeRestore?: () => void
-      isSynchronizedFrameActive?: () => boolean
-      /** False for laid-out hidden prewarms (e.g. opacity:0 worktrees) so unminimize defers them after visible paint. */
-      isVisible?: () => boolean
-    }
 
 /**
  * Chromium keeps a display:none WebGL canvas's drawing buffers (on macOS a back buffer plus up to
@@ -79,7 +69,6 @@ export function releaseWebglCanvasBackingWhileHidden(
   const clearSyncSettleSubscription = (): void => {
     release.unsubscribeSyncSettle?.()
     release.unsubscribeSyncSettle = null
-    release.syncWatchdogChecked = false
   }
   const isSyncActive = (): boolean =>
     isSynchronizedFrameActive?.() ?? isTerminalSynchronizedOutputActive(release.terminalKey)
@@ -93,8 +82,11 @@ export function releaseWebglCanvasBackingWhileHidden(
   const restoreNow = (): void => {
     clearSyncSettleSubscription()
     cancelStaggeredRestore(release)
-    release.released = false
-    invokeBestEffort(onBeforeRestore)
+    if (release.released) {
+      release.released = false
+      invokeBestEffort(onBeforeRestore)
+    }
+    release.atlasShrunk = false
     restore(release.lastDevicePixelSize)
   }
   const armReleasableWatch = (nowMs: number): void => {
@@ -126,18 +118,22 @@ export function releaseWebglCanvasBackingWhileHidden(
     }
     cancelStaggeredRestore(release)
     if (!release.released && isSyncActive()) {
-      // Never collapse while DEC-2026 sync or buffered output is active; preserve real WebGL pixels until settled.
-      release.unsubscribeSyncSettle ??= subscribeTerminalSyncSettle(release.terminalKey, () => {
-        if (!isSyncActive()) {
+      // An observer-paused DEC frame can outlive xterm's watchdog. Keep the pixels but free glyph uploads.
+      if (!release.atlasShrunk && hookObj?.onSyncHold) {
+        release.atlasShrunk = true
+        invokeBestEffort(hookObj.onSyncHold)
+      }
+      release.unsubscribeSyncSettle ??= subscribeTerminalSyncSettle(
+        release.terminalKey,
+        view,
+        isSyncActive,
+        () => {
           clearSyncSettleSubscription()
           syncHiddenState()
         }
-      })
+      )
       if (!release.unsubscribeSyncSettle) {
         armTimer(nowMs + SYNC_FRAME_COLLAPSE_RETRY_MS)
-      } else if (!release.syncWatchdogChecked) {
-        release.syncWatchdogChecked = true
-        armTimer(nowMs + SYNC_FRAME_WATCHDOG_CHECK_MS)
       }
       return
     }
@@ -182,11 +178,9 @@ export function releaseWebglCanvasBackingWhileHidden(
     if (deadline === null) {
       clearSyncSettleSubscription()
       cancelTimer()
-      if (!release.released) {
-        cancelStaggeredRestore(release)
-      } else if (isSurfaceVisible()) {
+      if ((release.released || release.atlasShrunk) && isSurfaceVisible()) {
         restoreNow()
-      } else if (!canRelease()) {
+      } else if (release.released && !canRelease()) {
         enqueueStaggeredRestore(release)
       } else {
         cancelStaggeredRestore(release)
@@ -228,7 +222,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     boxHiddenDeadline: now + HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS,
     occludedDeadline: initiallyOccluded ? now + CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS : null,
     suspendedDeadline: initiallySuspended ? now + HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS : null,
-    syncWatchdogChecked: false,
+    atlasShrunk: false,
     released: false,
     tracked: true,
     lastDevicePixelSize: null,
@@ -280,7 +274,7 @@ export function setWebglPaneSuspended(terminal: object, suspended: boolean): voi
     return
   }
   if (release.suspended === suspended) {
-    if (!suspended && release.released) {
+    if (!suspended && (release.released || release.atlasShrunk)) {
       release.syncHiddenState()
     }
     return

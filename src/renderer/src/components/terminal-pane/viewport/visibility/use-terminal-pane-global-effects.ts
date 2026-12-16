@@ -25,6 +25,8 @@ import {
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 import {
   canLightResumePaneRendering,
+  finishHiddenPanePrewarm,
+  prewarmHiddenPaneRendering,
   preparePanesForVisibleLayout
 } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
 import {
@@ -202,46 +204,40 @@ export function useTerminalPaneGlobalEffects({
     }
     if (warmRendererWhileHidden && isWorktreeActive === false) {
       clearSpeculativeRetentionWatch()
-      if (wasVisible) {
-        captureViewportPositions(false)
+      if (wasVisible || wasWorktreeActive) {
+        hideTerminalVisibility({
+          manager,
+          wasVisible,
+          wasWorktreeActive,
+          isWorktreeActive,
+          hasCompletedVisibleResume: hasCompletedVisibleResumeRef.current,
+          captureViewportPositions
+        })
       }
-      manager.resumeRendering()
+      prewarmHiddenPaneRendering(manager)
       warmedWhileHiddenRef.current = true
-      renderingSuspendedByVisibilityRef.current = false
+      renderingSuspendedByVisibilityRef.current = true
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false
       wasWorktreeActiveRef.current = isWorktreeActive
       return
     }
     if (warmedWhileHiddenRef.current) {
-      // Distinguish measurement completion on a still-leased keyboard neighbor (keep in spare capacity without evicting active tabs)
-      // from actual lease expiry (dispose immediately without shrinking the active workspace's warm-tab budget).
       clearSpeculativeRetentionWatch()
       warmedWhileHiddenRef.current = false
-      const isStillLeasedNeighbor = Boolean(
-        worktreeId && getHeldTerminalPrewarmWorktrees().has(worktreeId)
-      )
-      const disposed = manager.suspendRendering({
-        mode: 'full',
-        retain: isStillLeasedNeighbor ? 'spare-only' : false
-      })
-      if (isStillLeasedNeighbor && !disposed && worktreeId) {
-        const watchedWorktreeId = worktreeId
-        const watchedManager = manager
+      const keepLeased = Boolean(worktreeId && getHeldTerminalPrewarmWorktrees().has(worktreeId))
+      finishHiddenPanePrewarm(manager, keepLeased)
+      if (keepLeased && worktreeId) {
         speculativeRetentionUnsubRef.current = subscribeHeldTerminalPrewarmWorktrees(() => {
-          if (getHeldTerminalPrewarmWorktrees().has(watchedWorktreeId)) {
+          if (getHeldTerminalPrewarmWorktrees().has(worktreeId)) {
             return
           }
           clearSpeculativeRetentionWatch()
-          if (!isVisibleRef.current && managerRef.current === watchedManager) {
-            renderingSuspendedByVisibilityRef.current = watchedManager.suspendRendering({
-              mode: 'full',
-              retain: false
-            })
+          if (!isVisibleRef.current && managerRef.current === manager) {
+            finishHiddenPanePrewarm(manager, false)
           }
         })
       }
-      renderingSuspendedByVisibilityRef.current = disposed
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false
       wasWorktreeActiveRef.current = isWorktreeActive

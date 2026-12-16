@@ -1,3 +1,14 @@
+export type CanvasReleaseHooks =
+  | (() => void)
+  | {
+      onSyncHold?: () => void
+      onRelease?: () => void
+      onBeforeRestore?: () => void
+      isSynchronizedFrameActive?: () => boolean
+      /** False for laid-out hidden prewarms (e.g. opacity:0 worktrees) so unminimize defers them after visible paint. */
+      isVisible?: () => boolean
+    }
+
 export type CanvasGeometryTarget = {
   hasBox: boolean
   boxHiddenDeadline: number | null
@@ -18,7 +29,7 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
   suspended: boolean
   occludedDeadline: number | null
   suspendedDeadline: number | null
-  syncWatchdogChecked: boolean
+  atlasShrunk: boolean
   released: boolean
   tracked: boolean
   canRelease: () => boolean
@@ -27,9 +38,13 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
   restoreFromStaggeredQueue: () => void
 }
 
+const SYNC_FRAME_WATCHDOG_CHECK_MS = 1_100
+
 export function subscribeTerminalSyncSettle(
   terminalKey: object | undefined,
-  onActivity: () => void
+  view: Window & typeof globalThis,
+  isSyncActive: () => boolean,
+  onSettled: () => void
 ): (() => void) | null {
   if (!terminalKey) {
     return null
@@ -38,17 +53,37 @@ export function subscribeTerminalSyncSettle(
     onWriteParsed?: (listener: () => void) => { dispose: () => void }
     onRender?: (listener: () => void) => { dispose: () => void }
   } = terminalKey
+  // The parser can restart xterm's watchdog, independently of overlapping hide deadlines.
+  let watchdog: number | undefined
+  const check = (): void => {
+    if (!isSyncActive()) {
+      onSettled()
+    }
+  }
+  const armWatchdog = (): void => {
+    view.clearTimeout(watchdog)
+    watchdog = view.setTimeout(check, SYNC_FRAME_WATCHDOG_CHECK_MS)
+  }
+  const onParse = (): void => {
+    if (isSyncActive()) {
+      armWatchdog()
+    } else {
+      onSettled()
+    }
+  }
   const disposables: { dispose: () => void }[] = []
   if (typeof observable.onWriteParsed === 'function') {
-    disposables.push(observable.onWriteParsed(onActivity))
+    disposables.push(observable.onWriteParsed(onParse))
   }
   if (typeof observable.onRender === 'function') {
-    disposables.push(observable.onRender(onActivity))
+    disposables.push(observable.onRender(check))
   }
   if (disposables.length === 0) {
     return null
   }
+  armWatchdog()
   return () => {
+    view.clearTimeout(watchdog)
     for (const disposable of disposables) {
       try {
         disposable.dispose()

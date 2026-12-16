@@ -1,6 +1,6 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { disposeWebgl } from './pane-webgl-renderer'
-import type { SyncFramePredicate } from './terminal-webgl-sync-frame-scan'
+import { frameEvictionOrder, type GetFrameState } from './terminal-webgl-sync-frame-scan'
 
 /** Identity of the surface whose hidden panes are retained; compared by reference only. */
 export type HiddenWebglRetentionOwner = WeakKey
@@ -13,25 +13,27 @@ export type RetainedHiddenEntry = {
   // Focused pane in split layouts is kept longest when trimming overflow or enforcing caps.
   preferredPaneId?: number | null
   // Held keyboard prewarm neighbors kept in spare capacity yield first whenever a real tab needs a slot.
-  speculative?: boolean
+  speculative: boolean
+}
+
+// A prewarm may still be awaiting the lazy WebGL addon when another manager asks for a slot.
+function occupiesSlot(entry: RetainedHiddenEntry, pane: ManagedPaneInternal): boolean {
+  return Boolean(pane.webglAddon) || (entry.speculative && !pane.webglAttachmentDeferred)
 }
 
 export function liveContextCount(entry: RetainedHiddenEntry): number {
   let count = 0
   for (const pane of entry.livePanes()) {
-    if (pane.webglAddon) {
+    if (occupiesSlot(entry, pane)) {
       count += 1
     }
   }
   return count
 }
 
-export function hasAnyProtectedSyncPane(
-  entry: RetainedHiddenEntry,
-  isSync: SyncFramePredicate
-): boolean {
+function hasBufferedFrame(entry: RetainedHiddenEntry, frameState: GetFrameState): boolean {
   for (const pane of entry.livePanes()) {
-    if (isSync(pane)) {
+    if (pane.webglAddon && frameState(pane) !== 'idle') {
       return true
     }
   }
@@ -66,7 +68,7 @@ function stripMatchingPanesFromEntry(
   const regular: ManagedPaneInternal[] = []
   let preferred: ManagedPaneInternal | null = null
   for (const pane of entry.livePanes()) {
-    if (!pane.webglAddon || !matches(pane)) {
+    if (!occupiesSlot(entry, pane) || !matches(pane)) {
       continue
     }
     if (entry.preferredPaneId != null && pane.id === entry.preferredPaneId && preferred === null) {
@@ -90,107 +92,67 @@ function stripMatchingPanesFromEntry(
   return freed
 }
 
-export function stripOrdinaryPanesFromEntry(
-  entry: RetainedHiddenEntry,
-  needed: number,
-  isSync: SyncFramePredicate
-): number {
-  return stripMatchingPanesFromEntry(entry, needed, (pane) => !isSync(pane))
-}
-
-export function stripAnyPanesFromEntry(entry: RetainedHiddenEntry, needed: number): number {
-  return stripMatchingPanesFromEntry(entry, needed, () => true)
-}
-
 export function trimIncomingEntryToLimit(
   entry: RetainedHiddenEntry,
   ownCount: number,
   limit: number,
-  isSync: SyncFramePredicate
-): number {
-  if (ownCount <= limit) {
-    return ownCount
+  frameState: GetFrameState
+): void {
+  for (const state of frameEvictionOrder) {
+    if (ownCount <= limit) {
+      return
+    }
+    ownCount -= stripMatchingPanesFromEntry(
+      entry,
+      ownCount - limit,
+      (pane) => frameState(pane) === state
+    )
   }
-  const excess = ownCount - limit
-  const remaining = excess - stripOrdinaryPanesFromEntry(entry, excess, isSync)
-  if (remaining > 0) {
-    stripAnyPanesFromEntry(entry, remaining)
-  }
-  return liveContextCount(entry)
 }
 
 export function reclaimRetentionTier(
   retainedEntries: RetainedHiddenEntry[],
-  targetTotal: number,
-  currentTotal: number,
-  isSync: SyncFramePredicate,
-  options: {
-    speculativeOnly: boolean
-    skipOwner?: HiddenWebglRetentionOwner
-    incomingEntry?: RetainedHiddenEntry
-  }
-): { total: number; evictedSelf: boolean } {
-  const matchesTier = (candidate: RetainedHiddenEntry): boolean =>
-    Boolean(candidate.speculative) === options.speculativeOnly
-  let total = currentTotal
-  let evictedSelf = false
-
-  // 1. Evict oldest purely ordinary owners in this tier first.
-  while (total > targetTotal) {
-    const idx = retainedEntries.findIndex(
-      (candidate) =>
-        matchesTier(candidate) &&
-        candidate.owner !== options.skipOwner &&
-        !hasAnyProtectedSyncPane(candidate, isSync)
+  excess: number,
+  frameState: GetFrameState,
+  options: { speculative: boolean; incoming?: RetainedHiddenEntry; preservePosition?: boolean }
+): number {
+  const { speculative, incoming, preservePosition } = options
+  // Keep spare slots warm for the focused split. Whole-owner eviction applies to ordinary real tabs.
+  while (!speculative && excess > 0) {
+    const index = retainedEntries.findIndex(
+      (entry) =>
+        !entry.speculative &&
+        (entry !== incoming || preservePosition === true) &&
+        !hasBufferedFrame(entry, frameState)
     )
-    if (idx === -1) {
+    if (index === -1) {
       break
     }
-    const [evicted] = retainedEntries.splice(idx, 1)
-    total -= liveContextCount(evicted)
-    if (evicted === options.incomingEntry) {
-      evictedSelf = true
-    } else {
+    const [evicted] = retainedEntries.splice(index, 1)
+    excess -= liveContextCount(evicted)
+    if (evicted !== incoming) {
       disposeEntryContexts(evicted)
     }
   }
 
-  // 2. Strip ordinary panes from mixed owners in LRU order (incoming last when genuinely new) before sacrificing sync frames in this tier.
-  for (let i = 0; i < retainedEntries.length && total > targetTotal; i++) {
-    const candidate = retainedEntries[i]
-    if (matchesTier(candidate) && candidate.owner !== options.skipOwner) {
-      total -= stripOrdinaryPanesFromEntry(candidate, total - targetTotal, isSync)
-    }
-  }
-  if (
-    !evictedSelf &&
-    options.incomingEntry &&
-    options.skipOwner === options.incomingEntry.owner &&
-    matchesTier(options.incomingEntry) &&
-    total > targetTotal
-  ) {
-    total -= stripOrdinaryPanesFromEntry(options.incomingEntry, total - targetTotal, isSync)
-  }
-
-  // 3. Only if synchronized frames within this tier still exceed the budget, strip oldest individual contexts in true LRU order.
-  for (let i = 0; i < retainedEntries.length && total > targetTotal;) {
-    const candidate = retainedEntries[i]
-    if (!matchesTier(candidate) || candidate.owner === options.skipOwner) {
-      i += 1
-      continue
-    }
-    total -= stripAnyPanesFromEntry(candidate, total - targetTotal)
-    if (liveContextCount(candidate) === 0) {
-      retainedEntries.splice(i, 1)
-      if (candidate === options.incomingEntry) {
-        evictedSelf = true
-      } else if (candidate.detachDomOnEvict) {
-        disposeEntryContexts(candidate)
+  // The incoming owner is already in LRU order and must yield pending writes to real DEC holds too.
+  for (const state of frameEvictionOrder) {
+    for (let i = 0; i < retainedEntries.length && excess > 0;) {
+      const entry = retainedEntries[i]
+      if (entry.speculative !== speculative) {
+        i += 1
+        continue
       }
-    } else {
-      i += 1
+      excess -= stripMatchingPanesFromEntry(entry, excess, (pane) => frameState(pane) === state)
+      if (liveContextCount(entry) === 0) {
+        retainedEntries.splice(i, 1)
+        if (entry !== incoming && entry.detachDomOnEvict) {
+          disposeEntryContexts(entry)
+        }
+      } else {
+        i += 1
+      }
     }
   }
-
-  return { total, evictedSelf }
+  return excess
 }

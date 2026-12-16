@@ -18,13 +18,13 @@ export type StaleVisibilityRecoveryListener = (event?: StaleVisibilityRecoveryEv
 export type WindowVisibilityState = {
   listeners: Set<StaleVisibilityRecoveryListener>
   nativeWindowShown: boolean | null
-  wakeRecoveryEligible: boolean
+  wakeProvenStale: boolean
   userProvenStale: boolean
   resumeGeneration: number
   queryGeneration: number
   inFlightQueryGen: number | null
-  inFlightWakeRequested: boolean
-  inFlightWakeResumeGen: number | null
+  pendingWakeGeneration: number | null
+  atlasSweepGeneration: { immediate: number; settled: number }
   listenersInstalled: boolean
   cleanupListeners: (() => void) | null
   idleVisibilityCleanup: (() => void) | null
@@ -42,13 +42,13 @@ export function getWindowVisibilityState(): WindowVisibilityState {
   const state: WindowVisibilityState = {
     listeners: new Set(),
     nativeWindowShown: null,
-    wakeRecoveryEligible: false,
+    wakeProvenStale: false,
     userProvenStale: false,
     resumeGeneration: 0,
     queryGeneration: 0,
     inFlightQueryGen: null,
-    inFlightWakeRequested: false,
-    inFlightWakeResumeGen: null,
+    pendingWakeGeneration: null,
+    atlasSweepGeneration: { immediate: -1, settled: -1 },
     listenersInstalled: false,
     cleanupListeners: null,
     idleVisibilityCleanup: null
@@ -63,7 +63,7 @@ export const isDocumentHidden = (): boolean =>
 export const isStaleOverrideActive = (state: WindowVisibilityState): boolean =>
   state.nativeWindowShown !== false &&
   isDocumentHidden() &&
-  (state.userProvenStale || (state.wakeRecoveryEligible && state.nativeWindowShown === true))
+  (state.userProvenStale || (state.wakeProvenStale && state.nativeWindowShown === true))
 
 export const isWindowEffectivelyVisible = (state: WindowVisibilityState): boolean =>
   state.nativeWindowShown !== false &&
@@ -108,6 +108,4 @@ export function armIdleVisibilityClear(state: WindowVisibilityState, onFire: () 
 export function invalidateInFlightQueries(state: WindowVisibilityState): void {
   state.queryGeneration += 1
   state.inFlightQueryGen = null
-  state.inFlightWakeRequested = false
-  state.inFlightWakeResumeGen = null
 }

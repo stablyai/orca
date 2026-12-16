@@ -241,10 +241,10 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       leases.set(worktreeId, next)
       if (needsTabPlan) {
         startMeasuring(worktreeId, next, 'mount')
-      } else if (hovered || !hasRetainedWorkspaceTerminalFrames(worktreeId)) {
+      } else if (!hasRetainedWorkspaceTerminalFrames(worktreeId)) {
         startMeasuring(worktreeId, next, 'layout')
       }
-      // A neighbor already holding revealable frames only needs the parking exemption.
+      // A retained frame only needs the parking exemption, even on hover.
     }
 
     const confirmSessionsThenLease = (worktreeId: string, tabs: readonly TerminalTab[]): void => {
@@ -297,7 +297,9 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
         } else if (hovered !== existing.hovered) {
           existing.hovered = hovered
           if (hovered) {
-            startMeasuring(worktreeId, existing, 'layout')
+            if (!hasRetainedWorkspaceTerminalFrames(worktreeId)) {
+              startMeasuring(worktreeId, existing, 'layout')
+            }
           } else if (existing.cancelNextStage === null) {
             stopMeasuring(worktreeId)
           }

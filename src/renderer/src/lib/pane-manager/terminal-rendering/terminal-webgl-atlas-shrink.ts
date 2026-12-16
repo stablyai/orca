@@ -135,10 +135,12 @@ export function releaseXtermWebglContext(
 }
 
 export function createHiddenWebglReleaseHooks(webglAddon: unknown): {
+  onSyncHold: () => void
   onRelease: () => void
   onBeforeRestore: () => void
 } {
   return {
+    onSyncHold: () => shrinkHiddenWebglAtlasTextures(webglAddon),
     onRelease: () => releaseHiddenWebglResources(webglAddon),
     onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon)
   }

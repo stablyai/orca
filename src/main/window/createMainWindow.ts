@@ -207,13 +207,12 @@ export function createMainWindow(
     installMainWindowSwipeNavigation(mainWindow)
   }
 
-  // Resume may preserve focus and emit no visibility events; explicitly relay terminal wake and repaint stale surfaces.
+  // The global resume broadcast notifies renderers. This listener repairs the native window.
   const onSystemResume = (): void => {
     if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed?.() === true) {
       return
     }
     forceRepaint(mainWindow)
-    mainWindow.webContents.send('system:resumed')
     // Give a suspended recovery load its full budget on wake.
     focus.notifySystemResume()
   }
