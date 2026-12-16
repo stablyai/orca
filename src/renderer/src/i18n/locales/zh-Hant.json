@@ -23299,6 +23299,7 @@
       },
       "composer": {
         "planMode": "計畫",
+        "modePending": "正在切換聊天模式…",
         "send": "傳送",
         "alternateSteerHint": "{{shortcut}} 引導",
         "alternateInterruptHint": "{{shortcut}} 中斷並傳送",
@@ -23378,6 +23379,7 @@
         "sentNotConfirmed": "已傳送給代理程式 — 尚未確認",
         "setWhenSessionStarts": "將於工作階段開始時設定。",
         "availableAfterSessionStarts": "工作階段開始後可用。",
+        "optionUpdateDelayed": "更新選項所需的時間比預期更長",
         "optionUpdateFailed": "無法更新選項",
         "optionValue": {
           "none": "無",
@@ -23434,6 +23436,7 @@
         "agents": "代理程式",
         "recent": "最近",
         "moreControls": "更多聊天控制項",
+        "enterPlanMode": "切換至計畫模式",
         "exitPlanMode": "結束計畫模式",
         "permissionAppliesNextMessage": "{{saved}} 將從下一則訊息生效；目前使用 {{active}}",
         "modelAndEffort": "模型與推理強度",

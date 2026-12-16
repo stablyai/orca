@@ -258,7 +258,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       optimisticSendOutcome,
       terminalTabId
     })
-    const { goalMode, ...submission } = useNativeChatComposerSubmit({
+    const { goalMode, planMode, ...submission } = useNativeChatComposerSubmit({
       agent,
       textareaRef,
       structuredTransport,
@@ -282,6 +282,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       messageDelivery: submission.messageDelivery,
       imageAttachments,
       pastedTextSaving: attachments.pastedTextSaving,
+      modePending: submission.modePending && !editSession,
       disabled,
       structuredTransport,
       editSession,
@@ -409,6 +410,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
+            planMode={editSession ? null : planMode}
             contextUsage={contextUsage}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}

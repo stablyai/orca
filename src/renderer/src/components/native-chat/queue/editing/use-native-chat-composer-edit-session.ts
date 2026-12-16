@@ -60,6 +60,7 @@ export function useNativeChatComposerEditSession({
   submission: {
     send: (intent?: NativeChatComposerSendIntent) => void
     messageDelivery: boolean
+    holdSendForMode?: () => boolean
     /** A goal is being set: it takes no images, so no notes either. */
     goalActive?: boolean
   }
@@ -126,18 +127,21 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
+  const { holdSendForMode } = submission
   const sendOrQueue = useSendAfterDictation(root, submission.send)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {
-        sendOrQueue(intent)
+        if (!holdSendForMode?.()) {
+          sendOrQueue(intent)
+        }
         return
       }
       if (!disabled && !sendHeld && editSession.canSave) {
         editSession.save()
       }
     },
-    [disabled, editSession, sendHeld, sendOrQueue]
+    [disabled, editSession, holdSendForMode, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.

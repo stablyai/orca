@@ -22151,6 +22151,7 @@
       },
       "composer": {
         "planMode": "計画",
+        "modePending": "チャットモードを切り替え中…",
         "send": "送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
         "alternateInterruptHint": "{{shortcut}} で中断して送信",
@@ -22210,6 +22211,7 @@
         "sentNotConfirmed": "Agent に送信済み — 未確認",
         "setWhenSessionStarts": "セッション開始時に設定してください。",
         "availableAfterSessionStarts": "セッション開始後に利用できます。",
+        "optionUpdateDelayed": "オプションの更新に予想以上に時間がかかっています",
         "optionUpdateFailed": "オプションを更新できませんでした",
         "optionValue": {
           "none": "なし",
@@ -22286,6 +22288,7 @@
         "sessionAttachmentsStarting": "{{agent}} のチャットを起動中です。開くまで待ってから、ファイルを再度添付してください。",
         "sessionAttachmentsFailed": "{{agent}} チャットを開けませんでした。チャットで [再試行] を使用して、ファイルを再度添付してください。",
         "moreControls": "その他のチャット操作",
+        "enterPlanMode": "プランモードに切り替え",
         "exitPlanMode": "プランモードを終了",
         "permissionAppliesNextMessage": "{{saved}} は次のメッセージから適用されます。現在は {{active}} を使用しています",
         "modelAndEffort": "モデルと推論レベル",

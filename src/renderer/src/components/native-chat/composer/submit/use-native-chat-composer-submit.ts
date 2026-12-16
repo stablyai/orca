@@ -26,7 +26,10 @@ import {
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { promptHasInteractionModeSkill } from '../editor/native-chat-prompt-document'
 import type { NativeChatResumeCommand } from '../pickers/use-native-chat-resume-command'
-import { runSessionOptionSurfaceCall } from '../../session/options/controls/native-chat-session-option-surface-call'
+import {
+  useNativeChatPlanMode,
+  type NativeChatPlanModeControl
+} from '../controls/NativeChatComposerPlanChip'
 import {
   writeNativeChatComposerText,
   type NativeChatComposerInput
@@ -72,6 +75,9 @@ export function useNativeChatComposerSubmit(args: {
 }): {
   send: (intent?: NativeChatComposerSendIntent) => void
   goalMode: NativeChatComposerGoalMode
+  planMode: NativeChatPlanModeControl
+  modePending: boolean
+  holdSendForMode: () => boolean
   messageDelivery: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
@@ -87,6 +93,12 @@ export function useNativeChatComposerSubmit(args: {
     }
   }, [held, structuredTransport])
   const threadGoal = structuredTransport?.threadGoal
+  const {
+    control: planMode,
+    pending: modePending,
+    setMode,
+    holdSendForMode
+  } = useNativeChatPlanMode(structuredTransport)
   // Goal entry is part of the draft: it survives the chat view being released.
   const [entered, setEntered] = useNativeChatViewState(`goal-entry:${draftScopeKey}`, false)
   const active = entered && structuredTransport !== undefined
@@ -117,16 +129,9 @@ export function useNativeChatComposerSubmit(args: {
         if (!next) {
           return
         }
-        if (modePick && mode !== null) {
-          if (!structuredTransport.optionsSurface.admits?.('interactionMode', mode)) {
-            input?.focus()
-            return
-          }
-          runSessionOptionSurfaceCall(
-            mode,
-            () => undefined,
-            () => structuredTransport.optionsSurface.setOption('interactionMode', mode)
-          )
+        if (modePick && mode !== null && (holdSendForMode() || !setMode(mode))) {
+          input?.focus()
+          return
         }
         setDraft(next.draft)
         if (input) {
@@ -141,9 +146,11 @@ export function useNativeChatComposerSubmit(args: {
       agent,
       caret,
       draft,
+      holdSendForMode,
       setCaret,
       setDraft,
       setEntered,
+      setMode,
       structuredTransport,
       textareaRef,
       threadGoal
@@ -220,6 +227,9 @@ export function useNativeChatComposerSubmit(args: {
 
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
+      if (holdSendForMode()) {
+        return
+      }
       // Before goal mode too: a navigation command must never become an objective.
       if (orcaCommands?.consume(draft)) {
         return
@@ -265,6 +275,7 @@ export function useNativeChatComposerSubmit(args: {
       active,
       submitEmpty,
       orcaCommands,
+      holdSendForMode,
       disabled,
       draft,
       draftScopeKey,
@@ -305,5 +316,5 @@ export function useNativeChatComposerSubmit(args: {
         structuredTransport.mcpPanel !== undefined
       )
     )
-  return { send, goalMode, messageDelivery }
+  return { send, goalMode, planMode, modePending, holdSendForMode, messageDelivery }
 }

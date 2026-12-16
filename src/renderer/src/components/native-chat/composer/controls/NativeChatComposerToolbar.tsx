@@ -3,14 +3,17 @@ import { Ellipsis } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
-import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
+import {
+  composerEditorHasFocus,
+  useNativeChatPickerFocusReturn
+} from '../focus/native-chat-picker-focus-return'
 
 export type NativeChatComposerControl = {
   id: string
   content: ReactNode
   /** Lower priorities give way first; absent pins a control beside Send. */
   priority?: number
-  overflow?: (close: () => void) => ReactNode
+  overflow?: (close: (returnToComposer?: boolean) => void) => ReactNode
 }
 
 type Layout = { compact: boolean; hidden: string[]; terminal: boolean }
@@ -33,6 +36,8 @@ export function NativeChatComposerToolbar({
   const [layout, setLayout] = useState<Layout>({ compact: false, hidden: [], terminal: false })
   const [open, setOpen] = useState(false)
   const menuControls = useRef<string[]>([])
+  const overflowingFocus = useRef<HTMLElement | null>(null)
+  const openedFromEditor = useRef(false)
   const focusReturn = useNativeChatPickerFocusReturn(focusComposer, true)
   const controls = [...left, ...right]
   const measure = useEffectEvent(() => {
@@ -112,6 +117,12 @@ export function NativeChatComposerToolbar({
       menuControls.current = next.hidden
     }
     bar.dataset.compact = String(next.compact)
+    overflowingFocus.current =
+      nodes.find(
+        (node) =>
+          next.hidden.includes(node.dataset.composerControl!) &&
+          node.contains(document.activeElement)
+      ) ?? null
     setLayout((previous) =>
       previous.compact === next.compact &&
       previous.hidden.join() === next.hidden.join() &&
@@ -120,6 +131,16 @@ export function NativeChatComposerToolbar({
         : next
     )
   })
+  useLayoutEffect(() => {
+    const control = overflowingFocus.current
+    overflowingFocus.current = null
+    if (
+      control?.inert &&
+      (control.contains(document.activeElement) || document.activeElement === document.body)
+    ) {
+      focusReturn.triggerRef.current?.focus({ preventScroll: true })
+    }
+  }, [layout, focusReturn.triggerRef])
   useLayoutEffect(() => measure(), [open])
   useLayoutEffect(() => {
     const bar = root.current
@@ -205,6 +226,14 @@ export function NativeChatComposerToolbar({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                onPointerDown={(event) => {
+                  openedFromEditor.current = composerEditorHasFocus(event.currentTarget)
+                }}
+                onClick={(event) => {
+                  if (event.detail === 0) {
+                    openedFromEditor.current = false
+                  }
+                }}
                 aria-label={t('components.native-chat.composer.moreControls', 'More chat controls')}
               >
                 <Ellipsis className="size-4" />
@@ -223,8 +252,10 @@ export function NativeChatComposerToolbar({
                 .filter((item) => layout.hidden.includes(item.id))
                 .map((item) => (
                   <div key={item.id} className="flex items-center">
-                    {item.overflow?.(() => {
-                      focusReturn.notePick()
+                    {item.overflow?.((returnToComposer) => {
+                      if (returnToComposer ?? openedFromEditor.current) {
+                        focusReturn.notePick()
+                      }
                       menuControls.current = []
                       setOpen(false)
                     }) ?? item.content}

@@ -23297,6 +23297,7 @@
       "composer": {
         "send": "Senden",
         "planMode": "Planen",
+        "modePending": "Chatmodus wird gewechselt…",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
         "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
@@ -23377,6 +23378,7 @@
         "sentNotConfirmed": "An den Agenten gesendet — nicht bestätigt",
         "setWhenSessionStarts": "Wird beim Sitzungsstart festgelegt.",
         "availableAfterSessionStarts": "Nach dem Sitzungsstart verfügbar.",
+        "optionUpdateDelayed": "Die Aktualisierung der Option dauert länger als erwartet",
         "optionUpdateFailed": "Option konnte nicht aktualisiert werden",
         "optionValue": {
           "none": "Keine",
@@ -23433,6 +23435,7 @@
         "agents": "Agenten",
         "recent": "Zuletzt verwendet",
         "moreControls": "Weitere Chat-Steuerelemente",
+        "enterPlanMode": "In den Planungsmodus wechseln",
         "exitPlanMode": "Planungsmodus verlassen",
         "permissionAppliesNextMessage": "{{saved}} gilt für deine nächste Nachricht; derzeit wird {{active}} verwendet",
         "modelAndEffort": "Modell und Denkaufwand",

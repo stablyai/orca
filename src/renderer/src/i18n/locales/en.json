@@ -23326,7 +23326,9 @@
       "composer": {
         "send": "Send",
         "planMode": "Plan",
+        "modePending": "Switching chat mode…",
         "moreControls": "More chat controls",
+        "enterPlanMode": "Switch to plan mode",
         "exitPlanMode": "Exit plan mode",
         "alternateSteerHint": "{{shortcut}} to steer",
         "alternateInterruptHint": "{{shortcut}} to interrupt & send",
@@ -23411,6 +23413,7 @@
         "sentNotConfirmed": "Sent to the agent — not confirmed",
         "setWhenSessionStarts": "Set when the session starts.",
         "availableAfterSessionStarts": "Available after the session starts.",
+        "optionUpdateDelayed": "Updating the option is taking longer than expected",
         "optionUpdateFailed": "Could not update option",
         "optionValue": {
           "none": "None",

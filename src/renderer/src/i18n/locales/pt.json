@@ -24296,6 +24296,7 @@
       },
       "composer": {
         "planMode": "Planejar",
+        "modePending": "Alterando o modo de chat…",
         "send": "Enviar",
         "alternateSteerHint": "{{shortcut}} para orientar",
         "alternateInterruptHint": "{{shortcut}} para interromper e enviar",
@@ -24349,6 +24350,7 @@
         "sentNotConfirmed": "Enviado ao agente — não confirmado",
         "setWhenSessionStarts": "Definido quando a sessão começa.",
         "availableAfterSessionStarts": "Disponível após a sessão começar.",
+        "optionUpdateDelayed": "A atualização da opção está demorando mais do que o esperado",
         "optionUpdateFailed": "Não foi possível atualizar a opção",
         "optionValue": {
           "none": "Nenhum",
@@ -24434,6 +24436,7 @@
         "imageUnavailable": "Prévia indisponível",
         "agents": "Agentes",
         "recent": "Recentes",
+        "enterPlanMode": "Mudar para o modo de planejamento",
         "exitPlanMode": "Sair do modo de planejamento",
         "moreControls": "Mais controles do chat",
         "permissionAppliesNextMessage": "{{saved}} vale para a próxima mensagem; usando {{active}} no momento",
