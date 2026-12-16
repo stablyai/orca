@@ -38,10 +38,11 @@ import { clearHostedReviewConflictingPrCache } from './hosted-review-pr-cache'
 import {
   canJoinHostedReviewFlight,
   hostedReviewRequestKey,
-  hostedReviewRequestGenerations as requestGenerations,
+  hostedReviewRequestGenerations,
   inflightHostedReviewRequests,
   queueHostedReviewRevalidation,
-  registerInflightHostedReviewRequest
+  registerInflightHostedReviewRequest,
+  guardedHostedReviewRequestGenerations
 } from './hosted-review-request-state'
 
 export type HostedReviewSlice = {
@@ -137,7 +138,10 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       )
     const cached = get().hostedReviewCache[cacheKey]
     const hintKey = linkedReviewHintKey(options)
-    const requestKey = hostedReviewRequestKey(cacheKey, hintKey)
+    const requestKey = hostedReviewRequestKey(cacheKey, hintKey, options?.expectedReview)
+    const requestGenerations = options?.expectedReview
+      ? guardedHostedReviewRequestGenerations
+      : hostedReviewRequestGenerations
     const linkedRefetch = shouldRefetchForLinkedHint(cached, hintKey)
     const scopedResultRefetch = shouldRefetchGitHubScopedResultForNoHint(cached, hintKey)
     const staleMergedHeadRefetch = isStaleMergedGitHubReviewForHead(cached, options?.currentHeadOid)

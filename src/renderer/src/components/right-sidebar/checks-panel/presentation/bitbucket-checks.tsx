@@ -41,11 +41,15 @@ export function BitbucketChecks({
   )
   const currentRefresh = refresh?.identity === identity ? refresh : null
   const refreshing = currentRefresh?.state === 'loading'
+  const builds = review.bitbucketBuilds
+  const unavailableBuilds = builds?.readState === 'unavailable'
   const feedback =
-    currentRefresh && !refreshing && (providerReadGeneration ?? 0) <= currentRefresh.generation
+    !unavailableBuilds &&
+    currentRefresh &&
+    !refreshing &&
+    (providerReadGeneration ?? 0) <= currentRefresh.generation
       ? currentRefresh.state
       : null
-  const builds = review.bitbucketBuilds
   const reviewLabel = t('bitbucketChecks.review', 'Bitbucket PR #{{number}}', {
     number: review.number
   })
@@ -100,6 +104,19 @@ export function BitbucketChecks({
         </div>
         <div className="text-sm font-medium">{review.title}</div>
       </div>
+      {unavailableBuilds && (
+        <div role="status" className="px-3 py-2 text-xs text-destructive">
+          {builds.values.length > 0
+            ? t(
+                'bitbucketChecks.buildReadRetained',
+                'Could not load builds. Showing the last reported builds for this commit.'
+              )
+            : t(
+                'bitbucketChecks.buildReadUnavailable',
+                'Builds could not be loaded for this commit.'
+              )}
+        </div>
+      )}
       {feedback && (
         <div
           role="status"
@@ -120,7 +137,7 @@ export function BitbucketChecks({
               )}
         </div>
       )}
-      {!builds || !builds.complete ? (
+      {unavailableBuilds ? null : !builds || !builds.complete ? (
         <div
           role="status"
           className="border-b border-border px-3 py-2 text-xs text-muted-foreground"

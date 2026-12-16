@@ -1,4 +1,8 @@
 import {
+  retainUnavailableBitbucketBuilds,
+  isRetainedBitbucketReadinessUpdate
+} from './bitbucket-build-retention'
+import {
   withHostedReviewRefreshGuard,
   type HostedReviewRefreshGuard,
   type HostedReviewRefreshIdentity
@@ -205,7 +209,9 @@ export function hasNewerHostedReviewCacheEntry(
   return (
     entry !== undefined &&
     (entry.fetchedAt > requestStartedAt ||
-      (entry.fetchedAt === requestStartedAt && entry !== requestStartedEntry))
+      (entry.fetchedAt === requestStartedAt &&
+        entry !== requestStartedEntry &&
+        !isRetainedBitbucketReadinessUpdate(entry, requestStartedEntry)))
   )
 }
 
@@ -214,7 +220,7 @@ export function withHostedReviewCacheEntry(
   cacheKey: string,
   entry: HostedReviewCacheEntry<HostedReviewInfo>
 ): HostedReviewCache {
-  const next = { ...cache, [cacheKey]: entry }
+  const next = { ...cache, [cacheKey]: retainUnavailableBitbucketBuilds(entry, cache[cacheKey]) }
   const keys = Object.keys(next)
   if (keys.length <= HOSTED_REVIEW_CACHE_MAX) {
     return next

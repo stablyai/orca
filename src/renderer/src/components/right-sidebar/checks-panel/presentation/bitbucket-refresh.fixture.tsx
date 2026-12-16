@@ -25,6 +25,7 @@ export const refreshReview: HostedReviewInfo = {
   state: 'open',
   url: 'https://bitbucket.org/example/checks/pull-requests/42',
   status: 'failure',
+  headSha: 'seeded-head',
   updatedAt: '',
   mergeable: 'UNKNOWN',
   bitbucketBuilds: {
@@ -45,7 +46,16 @@ export const refreshKey = getHostedReviewCacheKey(
 )
 const reportError = console.error
 
-type Outcome = 'different' | 'null' | 'throw' | 'cached' | 'provider'
+type Outcome =
+  | 'different'
+  | 'null'
+  | 'throw'
+  | 'cached'
+  | 'provider'
+  | 'build-unavailable'
+  | 'changed-head'
+  | 'partial'
+  | 'empty'
 
 function Panel() {
   const entry = useAppStoreEntry('hostedReviewCache', refreshKey)
@@ -99,7 +109,7 @@ function scenario(initial: Outcome, recovery?: 'cached' | 'provider') {
         if (outcome === 'throw') {
           throw new Error('Seeded provider failure')
         }
-        const review =
+        let review: HostedReviewInfo | null =
           outcome === 'null'
             ? null
             : outcome === 'different'
@@ -124,6 +134,30 @@ function scenario(initial: Outcome, recovery?: 'cached' | 'provider') {
                     ]
                   }
                 }
+        if (review && (outcome === 'build-unavailable' || outcome === 'changed-head')) {
+          review = {
+            ...review,
+            title: 'Metadata refreshed',
+            headSha: outcome === 'changed-head' ? 'new-head' : refreshReview.headSha,
+            status: 'neutral',
+            bitbucketBuilds: { values: [], complete: false, readState: 'unavailable' }
+          }
+        }
+        if (review && outcome === 'partial') {
+          review = {
+            ...review,
+            status: 'pending',
+            bitbucketBuilds: {
+              complete: false,
+              values: [
+                { id: 'integration', name: 'Integration tests', state: 'INPROGRESS', url: null }
+              ]
+            }
+          }
+        }
+        if (review && outcome === 'empty') {
+          review = { ...review, status: 'neutral', bitbucketBuilds: { complete: true, values: [] } }
+        }
         return args.reportReadOutcome
           ? { review, readOutcome: outcome === 'cached' ? 'cached' : 'provider' }
           : review
@@ -150,3 +184,10 @@ export const unavailable = scenario('null')
 export const failed = scenario('throw')
 export const cachedAfterFailure = scenario('throw', 'cached')
 export const providerRecovery = scenario('throw', 'provider')
+
+export const firstPageFailure = scenario('build-unavailable')
+export const firstPageCached = scenario('build-unavailable', 'cached')
+export const firstPageRecovery = scenario('build-unavailable', 'provider')
+export const changedHead = scenario('changed-head')
+export const partialBuilds = scenario('partial')
+export const emptyBuilds = scenario('empty')

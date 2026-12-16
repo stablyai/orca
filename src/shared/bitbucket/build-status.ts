@@ -5,7 +5,11 @@ export type BitbucketBuild = {
   url: string | null
 }
 
-export type BitbucketBuilds = { values: BitbucketBuild[]; complete: boolean }
+export type BitbucketBuilds = {
+  values: BitbucketBuild[]
+  complete: boolean
+  readState?: 'unavailable'
+}
 
 export function bitbucketBuildWebUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 2048) {

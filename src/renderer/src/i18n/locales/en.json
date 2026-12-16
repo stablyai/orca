@@ -424,7 +424,9 @@
     "running": "Running",
     "pending": "Pending",
     "unknown": "Unknown",
-    "refreshUnavailable": "Fresh build results are unavailable. Showing the last reported results."
+    "refreshUnavailable": "Fresh build results are unavailable. Showing the last reported results.",
+    "buildReadRetained": "Could not load builds. Showing the last reported builds for this commit.",
+    "buildReadUnavailable": "Builds could not be loaded for this commit."
   },
   "browser": {
     "googleCookieClear": {

@@ -6,6 +6,7 @@ vi.mock('./repository-ref', () => ({
 }))
 
 import { getBitbucketPullRequest } from './client'
+import { readBitbucketBuildStatus } from './build-status-read'
 
 afterEach(() => {
   setMainHttpClient(null)
@@ -114,4 +115,43 @@ it('bounds an oversized status page and marks its omitted builds incomplete', as
   expect(pr?.status).toBe('neutral')
   expect(pr?.bitbucketBuilds?.complete).toBe(false)
   expect(pr?.bitbucketBuilds?.values).toHaveLength(100)
+})
+
+it('distinguishes an unread first page from confirmed empty and partial build evidence', async () => {
+  for (const page of [
+    null,
+    {},
+    { values: null },
+    { values: [null] },
+    { values: [{ state: 'SUCCESSFUL', name: 1 }] }
+  ]) {
+    expect(await readBitbucketBuildStatus(async () => page)).toEqual({
+      status: 'neutral',
+      bitbucketBuilds: { values: [], complete: false, readState: 'unavailable' }
+    })
+  }
+  expect(
+    await readBitbucketBuildStatus(async () => {
+      throw new Error('Unread')
+    })
+  ).toEqual({
+    status: 'neutral',
+    bitbucketBuilds: { values: [], complete: false, readState: 'unavailable' }
+  })
+  const empty = await readBitbucketBuildStatus(async () => ({ values: [] }))
+  expect(empty.bitbucketBuilds).toEqual({ values: [], complete: true })
+  let page = 0
+  const partial = await readBitbucketBuildStatus(async () =>
+    ++page === 1
+      ? {
+          values: [{ state: 'SUCCESSFUL', name: 'Unit tests' }],
+          next: 'https://example.com/?page=2'
+        }
+      : null
+  )
+  expect(partial.status).toBe('neutral')
+  expect(partial.bitbucketBuilds).toEqual({
+    values: [{ id: 'Unit tests:', name: 'Unit tests', state: 'SUCCESSFUL', url: null }],
+    complete: false
+  })
 })
