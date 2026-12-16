@@ -1,3 +1,4 @@
+import { geminiAppCommand } from '../../gemini-app/gemini-app-launch'
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
 import { delimiter, isAbsolute } from 'node:path'
@@ -44,6 +45,9 @@ export function resolveAcpLaunchCommand(
     dataDirectory: string | null
   }
 ): StructuredAgentCommand & { version?: string } {
+  if (spec.agent === 'gemini-app') {
+    return { command: geminiAppCommand(), prefixArgs: [] }
+  }
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
@@ -85,6 +89,9 @@ export async function resolveAcpLaunchCommandAsync(
     dataDirectory: string | null
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
+  if (spec.agent === 'gemini-app') {
+    return { command: geminiAppCommand(), prefixArgs: [] }
+  }
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))

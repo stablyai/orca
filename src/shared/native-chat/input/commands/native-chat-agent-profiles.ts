@@ -133,6 +133,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   // No folder scan until Gemini's ACP is checked to load a picked skill.
   gemini: null,
+  'gemini-app': null,
   // Droid reports skills only once a session starts, so resting chats rely on the scan.
   droid: {
     skillPrefix: '/',

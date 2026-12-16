@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_TUI_AGENTS } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { getCatalogPlatform } from './agent-catalog-platform'
 import { buildAgentCatalogEntries } from './agent-catalog-entries'
 
 describe('agent launcher order', () => {
@@ -12,9 +13,11 @@ describe('agent launcher order', () => {
       'codex',
       'antigravity'
     ])
-    expect([...TUI_AGENT_AUTO_PICK_ORDER].sort()).toEqual([...ALL_TUI_AGENTS].sort())
+    // Gemini App is explicit-only and has no terminal fallback.
+    expect([...TUI_AGENT_AUTO_PICK_ORDER, 'gemini-app'].sort()).toEqual([...ALL_TUI_AGENTS].sort())
     expect(buildAgentCatalogEntries().map((entry) => entry.id)).toEqual([
-      ...TUI_AGENT_AUTO_PICK_ORDER
+      ...TUI_AGENT_AUTO_PICK_ORDER,
+      ...(getCatalogPlatform() === 'darwin' ? ['gemini-app'] : [])
     ])
   })
 })

@@ -40,9 +40,9 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       compact: spec.compaction === true,
       compactInstructions: spec.compactionInstructions === true,
       threadGoal: false,
-      contextUsage: true,
+      contextUsage: agent !== 'gemini-app',
       // Narrowed by each agent's advertised startup capabilities.
-      imagePrompts: true,
+      imagePrompts: agent !== 'gemini-app',
       steering: spec.dialect.sessionSteering || spec.dialect.promptSteers ? 'inject' : 'queue',
       approvalEnforcement: 'orca'
     },

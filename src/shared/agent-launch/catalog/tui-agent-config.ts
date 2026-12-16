@@ -176,6 +176,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     preflightTrust: 'qoder-cn'
   },
   gemini: { detectCmd: 'gemini', promptInjectionMode: 'flag-prompt-interactive' },
+  'gemini-app': { detectCmd: 'orca-gemini-app', launchCmd: '', promptInjectionMode: 'argv' },
   antigravity: {
     detectCmd: 'agy',
     promptInjectionMode: 'flag-prompt-interactive',

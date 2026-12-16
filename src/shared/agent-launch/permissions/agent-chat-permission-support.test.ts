@@ -33,6 +33,7 @@ const FALLBACKS: Partial<
   kilo: { 'accept-edits': 'ask', auto: 'ask' },
   'mimo-code': { 'accept-edits': 'ask', auto: 'ask' },
   gemini: { 'accept-edits': 'ask', auto: 'ask' },
+  'gemini-app': { 'accept-edits': 'ask', auto: 'ask', 'full-access': 'ask' },
   cline: { 'accept-edits': 'ask', auto: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
   'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' }
@@ -56,7 +57,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    expect(agentsWithModes).toHaveLength(24)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })

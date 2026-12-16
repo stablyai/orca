@@ -1,3 +1,4 @@
+import { geminiAppPrompt } from '../../gemini-app/gemini-app-prompt'
 import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -272,6 +273,15 @@ export async function acpDispatchPrompt(
   },
   prependedContext?: AgentSessionPrependedContext
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
+  if (session.spec.agent === 'gemini-app') {
+    const prompt = geminiAppPrompt(body, prependedContext)
+    return prompt
+      ? [prompt]
+      : agentSessionFailureWords(attachmentProblem({ reason: 'unsupportedType' }).failure, {
+          surface: 'rejection',
+          agentName: 'Gemini App (local text only)'
+        })
+  }
   const command = acpCommandName(body)
   if (command && isAcpWithheldCommand(session.spec.dialect, command)) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {

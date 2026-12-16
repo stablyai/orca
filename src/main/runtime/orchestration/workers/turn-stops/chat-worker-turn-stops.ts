@@ -1,6 +1,7 @@
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+import { reportGeminiAppResult } from './gemini-app-worker-report'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import {
@@ -9,7 +10,8 @@ import {
   readWorkingTurnStartedAt
 } from '../../db/worker-presence/worker-presence-store'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-import { observeWorker, type WorkerRest } from './worker-presence-report'
+import { chatStop } from './chat-worker-stop'
+import { observeWorker } from './worker-presence-report'
 import {
   readChatWorkerPrompt,
   type ChatWorkerPromptReader
@@ -23,34 +25,6 @@ import type { AgentJournalApprovalItem } from '../../../../../shared/agent-sessi
 
 // Defer saved-report observation until the installed host is available.
 const ADOPT_AFTER_MS = 5_000
-
-type ChatStop = {
-  sessionId: string
-  /** The turn or prompt: one rest, however often it is seen. */
-  stopKey: string
-  reason: WorkerRest['reason']
-  awaitsReply?: boolean
-  /** A prompt event's journal item id. */
-  promptId?: string
-}
-
-/** Failures already escalate as chat errors; a stopped or replaced turn is the user's own doing. */
-function chatStop(event: AgentSessionTurnCompletionEvent): ChatStop | null {
-  if (event.type === 'prompt') {
-    const { sessionId, promptId } = event.prompt
-    return { sessionId, stopKey: `prompt:${promptId}`, reason: 'needs-input', promptId }
-  }
-  if (event.type !== 'completion' || event.completion.outcome !== 'success') {
-    return null
-  }
-  const { sessionId, turnId, awaitingUser } = event.completion
-  return {
-    sessionId,
-    stopKey: `turn:${turnId}`,
-    reason: awaitingUser ? 'needs-input' : 'finished',
-    ...(awaitingUser ? { awaitsReply: true } : {})
-  }
-}
 
 /** Reports a chat worker whose turn ended (or stopped at a prompt) while its Dispatch is open.
  *  A finished turn waits out the quiet period, as a terminal's does, and while its Dispatch is still
@@ -100,7 +74,10 @@ export function chatWorkerTurnStopReporter(
     event: AgentSessionTurnCompletionEvent,
     readStatus: (
       sessionId: string
-    ) => Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> | undefined
+    ) =>
+      | (Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> &
+          Partial<Pick<AgentSessionStatusSummary, 'agent'>>)
+      | undefined
   ): void => {
     try {
       if (lifetime.signal.aborted) {
@@ -193,6 +170,26 @@ export function chatWorkerTurnStopReporter(
             )
           ) {
             schedule(deliver, AGENT_DONE_QUIET_MS)
+            return
+          }
+          if (
+            status?.agent === 'gemini-app' &&
+            stop.reason === 'finished' &&
+            event.type === 'completion' &&
+            open.length === 1
+          ) {
+            void reportGeminiAppResult(
+              current,
+              stop.sessionId,
+              open[0].dispatch,
+              event.completion.turnId,
+              () =>
+                !lifetime.signal.aborted &&
+                generations.get(stop.sessionId) === generation &&
+                current === deps.getDb() &&
+                readStatus(stop.sessionId)?.status !== 'working',
+              deps.notify
+            ).catch(() => console.warn('[orchestration] Unconfirmed Gemini App result'))
             return
           }
           for (const { dispatch, from } of open) {

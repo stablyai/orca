@@ -1,3 +1,4 @@
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { getCatalogPlatform } from './agent-catalog-platform'
 import openClaudeLogoUrl from '../../../../../resources/openclaude-logo.png?url'
 import {
@@ -140,10 +141,21 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
     },
     {
       id: 'gemini',
-      label: translate('auto.lib.agent.catalog.12e6baa4f7', 'Gemini'),
+      label: TUI_AGENT_DISPLAY_NAMES.gemini,
+      searchAliases: [translate('auto.lib.agent.catalog.12e6baa4f7', 'Gemini')],
       cmd: 'gemini',
       homepageUrl: 'https://github.com/google-gemini/gemini-cli'
     },
+    ...(getCatalogPlatform() === 'darwin'
+      ? [
+          {
+            id: 'gemini-app' as const,
+            label: TUI_AGENT_DISPLAY_NAMES['gemini-app'],
+            cmd: 'orca-gemini-app',
+            homepageUrl: 'https://support.google.com/gemini/answer/17208717'
+          }
+        ]
+      : []),
     {
       id: 'antigravity',
       label: translate('auto.lib.agent.catalog.691dd11789', 'Antigravity'),

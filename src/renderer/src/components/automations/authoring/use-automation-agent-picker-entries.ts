@@ -27,12 +27,17 @@ export function useAutomationAgentPickerEntries(
   surface: 'chat' | 'terminal'
 ) {
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
-  const entries = observed.map((entry): AgentPickerEntry => {
+  // Keep saved chats readable while scheduled delivery awaits verification on macOS.
+  const available = observed.filter(
+    (entry) => entry.agent !== 'gemini-app' || draft.agentId === 'gemini-app'
+  )
+  const entries = available.map((entry): AgentPickerEntry => {
     const own = entry.agent === draft.agentId
     const chat =
       automationChatSupport(state, { ...draft, agentId: entry.agent }, workspace) === true
     const label = visibleAgents.find((agent) => agent.id === entry.agent)?.label ?? entry.label
-    const defaultSurface = own ? surface : entry.defaultSurface
+    const defaultSurface =
+      entry.agent === 'gemini-app' ? 'chat' : own ? surface : entry.defaultSurface
     const merged =
       surface === 'terminal' && draft.extraAgentArgs && own
         ? mergeExtraAgentArgs({
@@ -53,7 +58,14 @@ export function useAutomationAgentPickerEntries(
       ...entry,
       catalog: keptSetupCatalog(entry.agent, entry.catalog),
       label,
-      surfaces: chat ? ['chat', 'terminal'] : ['terminal'],
+      surfaces:
+        entry.agent === 'gemini-app'
+          ? chat
+            ? ['chat']
+            : []
+          : chat
+            ? ['chat', 'terminal']
+            : ['terminal'],
       defaultSurface,
       arguments: args
     }

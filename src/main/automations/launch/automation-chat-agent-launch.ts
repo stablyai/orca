@@ -60,6 +60,12 @@ async function launchChat(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
+  if (
+    automation.agentId === 'gemini-app' &&
+    (automation.on?.length || automation.once || automation.bot)
+  ) {
+    throw new Error('Use a time schedule with an explicit Gemini App prompt.')
+  }
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)
