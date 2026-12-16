@@ -7344,8 +7344,7 @@
             "portsTooltipWithExternal_one": "Ports — {{count}} workspace port · {{externalCount}} external",
             "portsTooltipWithExternal_other": "Ports — {{count}} workspace ports · {{externalCount}} external",
             "portsTooltip_one": "Ports — {{count}} workspace port",
-            "portsTooltip_other": "Ports — {{count}} workspace ports",
-            "needsUpdate": "Ports on {{host}} need an Orca update"
+            "portsTooltip_other": "Ports — {{count}} workspace ports"
           },
           "ResourceUsageStatusSegment": {
             "946d9f94d0": "Cancel",
