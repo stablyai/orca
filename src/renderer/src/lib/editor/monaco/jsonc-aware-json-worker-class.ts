@@ -41,7 +41,13 @@ export class JsoncAwareJSONWorker extends JSONWorker {
       return request
     }
     const group = this.manifests.get(uri) ?? { latest: request, pending: 0 }
-    group.latest = request
+    if (group.pending) {
+      // One transient resolution failure would otherwise reject every overlapping validation.
+      const latest: Validation = request.catch(() =>
+        group.latest === latest ? this.validateDocument(uri) : group.latest
+      )
+      group.latest = latest
+    }
     group.pending++
     this.manifests.set(uri, group)
     try {
