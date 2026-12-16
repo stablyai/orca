@@ -189,6 +189,7 @@ export function WorktreeCardStatusSlot({
     : undefined
   const reviewStatusIconClassName = cn(
     compactReviewAndBranchStatusIconClassName,
+    isSleeping && 'contrast-75 saturate-60 forced-colors:filter-none',
     // Same last-known treatment as the hover card's reference rows.
     isReviewStale && STALE_REVIEW_SHIMMER
   )
