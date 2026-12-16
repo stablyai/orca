@@ -4,6 +4,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   structuredAgentTurnAnchors,
@@ -129,6 +130,30 @@ export const NO_BOT_CHAT_JOURNAL: BotChatJournal = {
   sourcesAfter: async () => NO_BOT_MEMORY_SOURCES,
   latestTurn: async () => [],
   turnRanSince: async () => false
+}
+
+/** Rows of an overlapping peer's latest active root turn after its last scanned sequence. */
+export function peerTurnRows(
+  rows: readonly AgentJournalRenderItem[],
+  peer: BotTurnBeside,
+  opened: number | null
+): readonly AgentJournalRenderItem[] {
+  const latest = rows.findLast((item) => isRootAgentJournalItem(item) && item.body.kind === 'turn')
+  if (
+    latest?.body.kind !== 'turn' ||
+    (latest.body.state !== 'running' &&
+      opened !== null &&
+      (latest.body.completedAt ?? opened) < opened)
+  ) {
+    return []
+  }
+  return rows.filter(
+    (item) =>
+      (peer.scannedThrough === null || item.sequence > peer.scannedThrough) &&
+      (item.turnScope?.kind === 'turn'
+        ? item.turnScope.turnItemId === latest.itemId
+        : item.sequence >= latest.sequence)
+  )
 }
 
 /** One of the bot's conversations at a turn end, and where its last end read through. */

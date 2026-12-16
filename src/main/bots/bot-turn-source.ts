@@ -190,6 +190,8 @@ function wholeFileDiffRewrite(
   )
 }
 
+const factKey = (text: string) => botMemoryLineKey({ line: text, after: null })
+
 /** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */
 export function wroteMemoryFacts(
   turn: readonly AgentJournalRenderItem[],
@@ -232,12 +234,14 @@ export function wroteMemoryFacts(
       ) {
         continue
       }
+      // Exclude facts both deleted and re-added in the same edit (e.g. a replacement patch retaining X).
+      const deleted = new Set(
+        file.lines.flatMap((line) => (line.kind === 'del' ? [factKey(line.text)] : []))
+      )
       for (const line of file.lines) {
-        if (line.kind === 'add') {
-          const key = botMemoryLineKey({ line: line.text, after: null })
-          if (key !== null) {
-            added.add(key)
-          }
+        const key = line.kind === 'add' ? factKey(line.text) : null
+        if (key !== null && !deleted.has(key)) {
+          added.add(key)
         }
       }
     }

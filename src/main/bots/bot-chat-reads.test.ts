@@ -113,46 +113,43 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
       providerHandle: codexProviderHandle('thread')
     }
     let seq = 1
-    const writeItem = (itemId: string, body: AgentJournalItemBody) =>
-      writeJournalDomainCurrentItem(peerDb, target, {
-        item: {
-          itemId,
-          revision: 1,
-          sequence: seq++,
-          observedAt: 10,
-          body,
-          turnScope: { kind: 'thread' }
-        },
-        hidden: false,
-        ownerFence: 1
-      })
+    const writeItem = (itemId: string, body: AgentJournalItemBody) => {
+      const item = {
+        itemId,
+        revision: 1,
+        sequence: seq++,
+        observedAt: 10,
+        body,
+        turnScope: { kind: 'thread' as const }
+      }
+      writeJournalDomainCurrentItem(peerDb, target, { item, hidden: false, ownerFence: 1 })
+    }
+    const turns = [
+      [1, 'completed'],
+      [2, 'running']
+    ] as const
     runJournalTransaction(peerDb, () => {
-      for (const [index, state] of [
-        [1, 'completed'],
-        [2, 'running']
-      ] as const) {
+      for (const [index, state] of turns) {
         const clientMessageId = `m${index}`
         const body: AgentJournalMessageItem = {
           kind: 'message',
           role: 'user',
           blocks: [{ type: 'text', text: `t${index}` }]
         }
+        const input = {
+          clientMessageId,
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint('chat', body),
+          fence: 1,
+          origin: 'client' as const,
+          source: { kind: 'user' as const },
+          handoverRecorded: true as const
+        }
         applyJournalDomainSubmission(
           peerDb,
           tmpdir(),
           target,
-          {
-            kind: 'submission',
-            input: {
-              clientMessageId,
-              body,
-              payloadFingerprint: agentSessionSendBodyFingerprint('chat', body),
-              fence: 1,
-              origin: 'client',
-              source: { kind: 'user' },
-              handoverRecorded: true
-            }
-          },
+          { kind: 'submission', input },
           { identity },
           1_800_000_000_000 + seq++
         )

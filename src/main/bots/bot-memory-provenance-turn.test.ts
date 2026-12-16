@@ -337,27 +337,24 @@ describe('where memories came from', () => {
     expect(await solo.started()).toBeNull()
   })
 
-  it('matches Windows bot home paths regardless of drive letter or filename case and slash style', () => {
+  it('matches Windows paths regardless of case/slash and excludes retained facts in replacement patches', () => {
     const folder = 'C:\\Users\\alice\\.orca\\bots\\scout'
-    const body = tool('Edit', {
-      file_path: 'c:/Users/alice/.orca/bots/scout/memory.md',
-      new_string: '- win fact'
+    const row = (body: ReturnType<typeof tool>) => [
+      { itemId: '1', revision: 1, sequence: 1, observedAt: 1, body }
+    ]
+    const editAt = (file_path: string) => tool('Edit', { file_path, new_string: '- win fact' })
+    const win = editAt('c:/Users/alice/.orca/bots/scout/memory.md')
+    expect(writesHomeFile(win, folder, 'MEMORY.md')).toBe(true)
+    expect(writesHomeFile(editAt('C:\\Users\\alice\\other\\MEMORY.md'), folder, 'MEMORY.md')).toBe(
+      false
+    )
+    expect(wroteMemoryFacts(row(win), folder, botMemoryChange('', '- win fact\n'))).toBe(true)
+    // A replacement patch retaining a deleted line (- X / + X / + Y) must not claim X as newly added.
+    const retain = tool('apply_patch', {
+      patch: '*** Begin Patch\n*** Update File: MEMORY.md\n@@\n-- X\n+- X\n+- Y\n*** End Patch\n'
     })
-    expect(writesHomeFile(body, folder, 'MEMORY.md')).toBe(true)
-    expect(
-      wroteMemoryFacts(
-        [{ itemId: '1', revision: 1, sequence: 1, observedAt: 1, body }],
-        folder,
-        botMemoryChange('', '- win fact\n')
-      )
-    ).toBe(true)
-    expect(
-      writesHomeFile(
-        tool('Edit', { file_path: 'C:\\Users\\alice\\other\\MEMORY.md', new_string: '- win fact' }),
-        folder,
-        'MEMORY.md'
-      )
-    ).toBe(false)
+    expect(wroteMemoryFacts(row(retain), folder, botMemoryChange('', '- X\n- Y\n'))).toBe(false)
+    expect(wroteMemoryFacts(row(retain), folder, botMemoryChange('- X\n', '- X\n- Y\n'))).toBe(true)
   })
 
   it("a missing or unreadable file keeps the record, so its facts come back when it's written again", async () => {

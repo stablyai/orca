@@ -5,7 +5,6 @@ import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import {
   type BotMemoryChange,
   botMemoryChange,
@@ -25,6 +24,7 @@ import {
   besideTurn,
   type BotChatJournal,
   type BotTurnBeside,
+  peerTurnRows,
   turnOpenedAt,
   turnRows
 } from './bot-turn-rows'
@@ -53,33 +53,7 @@ const MAX_CONCURRENT_WRITER_PEERS = 8
 const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
   rows.some(({ body }) => body.kind === 'tool-call' || body.kind === 'diff')
 
-function peerTurnRows(
-  rows: readonly AgentJournalRenderItem[],
-  peer: BotTurnBeside,
-  opened: number | null
-): readonly AgentJournalRenderItem[] {
-  const latest = rows.findLast((item) => isRootAgentJournalItem(item) && item.body.kind === 'turn')
-  if (latest?.body.kind !== 'turn') {
-    return []
-  }
-  const active =
-    latest.body.state === 'running' ||
-    opened === null ||
-    (latest.body.completedAt ?? opened) >= opened
-  if (!active) {
-    return []
-  }
-  return rows.filter(
-    (item) =>
-      (peer.scannedThrough === null || item.sequence > peer.scannedThrough) &&
-      (item.turnScope?.kind === 'turn'
-        ? item.turnScope.turnItemId === latest.itemId
-        : item.sequence >= latest.sequence)
-  )
-}
-
-// An empty id keeps the source and Undo without naming an unproven writer.
-async function memoryWriter(args: {
+async function memoryWriter(a: {
   chats: BotChatJournal
   peers: readonly BotTurnBeside[]
   sessionId: string
@@ -91,22 +65,27 @@ async function memoryWriter(args: {
   change: BotMemoryChange
   opened: number | null
 }): Promise<string> {
-  const { chats, peers, sessionId, ownRows, windowEdited, folder, before, after, change, opened } =
-    args
-  if (peers.length === 0) {
-    return windowEdited ? sessionId : ''
+  if (a.peers.length === 0) {
+    return a.windowEdited ? a.sessionId : ''
   }
-  if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyBotMemoryFactsChanged(before, after)) {
+  if (
+    a.peers.length > MAX_CONCURRENT_WRITER_PEERS ||
+    !onlyBotMemoryFactsChanged(a.before, a.after)
+  ) {
     return ''
   }
   const writers =
-    windowEdited && wroteMemoryFacts(ownRows, folder, change, before) ? [sessionId] : []
+    a.windowEdited && wroteMemoryFacts(a.ownRows, a.folder, a.change, a.before) ? [a.sessionId] : []
   const peerRowsList = await Promise.all(
-    peers.map((peer) => chats.latestTurn(peer.sessionId).catch(() => []))
+    a.peers.map((peer) => a.chats.latestTurn(peer.sessionId).catch(() => null))
   )
-  for (const [index, peer] of peers.entries()) {
-    const turn = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
-    if (wroteMemoryFacts(turn, folder, change, before)) {
+  // A failed or truncated peer read is missing evidence, not proof that the peer wrote nothing.
+  if (peerRowsList.some((rows) => rows === null)) {
+    return ''
+  }
+  for (const [index, peer] of a.peers.entries()) {
+    const turn = peerTurnRows(peerRowsList[index] ?? [], peer, a.opened)
+    if (wroteMemoryFacts(turn, a.folder, a.change, a.before)) {
       writers.push(peer.sessionId)
       if (writers.length > 1) {
         return ''
