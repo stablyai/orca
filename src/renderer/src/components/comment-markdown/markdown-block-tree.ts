@@ -38,7 +38,7 @@ export function shiftMarkdownPositions(
 export function rereadMarkdownNode<T extends Nodes>(
   node: T,
   text: string,
-  mode: 'inline' | 'flatList' | 'list' = 'inline'
+  allowLinks = true
 ): T | undefined {
   if (node.data && node.type !== 'listItem') {
     return
@@ -51,23 +51,10 @@ export function rereadMarkdownNode<T extends Nodes>(
     }
     const pad = node.type === 'inlineCode' ? 1 : 0
     const value = text.slice(from + pad, to - pad)
-    if (value === node.value) {
-      return { ...node, value }
-    }
-    // The parser strips list indentation after a line break.
-    if (
-      node.type === 'text' &&
-      mode === 'list' &&
-      node.value.includes('\n') &&
-      value.replace(/\n +/g, '\n') === node.value
-    ) {
-      return { ...node, value: ownRetainedString(node.value) }
-    }
-    return
+    return value === node.value ? { ...node, value } : undefined
   }
   if (
-    (node.type !== 'link' || mode === 'flatList') &&
-    (node.type !== 'list' || mode !== 'list') &&
+    (node.type !== 'link' || !allowLinks) &&
     node.type !== 'listItem' &&
     node.type !== 'tableCell' &&
     node.type !== 'paragraph' &&
@@ -79,7 +66,7 @@ export function rereadMarkdownNode<T extends Nodes>(
   }
   const children: Nodes[] = []
   for (const child of node.children) {
-    const updated = rereadMarkdownNode(child, text, mode)
+    const updated = rereadMarkdownNode(child, text, allowLinks)
     if (!updated) {
       return
     }
