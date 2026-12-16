@@ -12,6 +12,9 @@ import { useAppStore } from '@/store/index'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markdown-link-owner-worktree'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import {
   absolutePathToFileUri,
@@ -229,6 +232,12 @@ export async function handleMarkdownPreviewLinkClick({
   if (targetConnectionId !== null) {
     return
   }
+  // Why: not every workspace switch signals, and a store diff misses a round trip.
+  const activeAtClick = useAppStore.getState().activeWorktreeId
+  let wentElsewhere = false
+  const stopWatching = onWorkspaceActivation(() => {
+    wentElsewhere = true
+  })
   try {
     const stats = await statRuntimePath(
       {
@@ -268,8 +277,20 @@ export async function handleMarkdownPreviewLinkClick({
       })
     )
     return
+  } finally {
+    stopWatching()
   }
 
+  // Why: a tab added off screen is invisible, but a slow stat must not undo a later workspace switch.
+  if (
+    sourceRoutingWorktreeId &&
+    targetWorktree.id !== sourceRoutingWorktreeId &&
+    !wentElsewhere &&
+    useAppStore.getState().activeWorktreeId === activeAtClick &&
+    findLocalLinkOwnerWorktree(useAppStore.getState(), absolutePath, sourceRoutingWorktreeId)
+  ) {
+    activateAndRevealWorkspace(targetWorktree.id, { providesInitialSurface: true })
+  }
   openResolvedMarkdownPreviewTarget(
     {
       targetAbsolutePath: absolutePath,
