@@ -21,6 +21,16 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   return { pathQuery: match[1], line, ...(column === null ? {} : { column }) }
 }
 
+/** A query naming a listed file exactly searches for that file, not a location in a shorter name. */
+export function preferListedQuickOpenTarget(
+  query: string,
+  parsed: QuickOpenQueryTarget,
+  files: readonly string[]
+): QuickOpenQueryTarget {
+  const trimmed = query.trim()
+  return parsed.pathQuery !== trimmed && files.includes(trimmed) ? { pathQuery: trimmed } : parsed
+}
+
 export function isQuickOpenAbsolutePath(query: string): boolean {
   return (
     !isQuickOpenQueryTooLarge(query) &&
