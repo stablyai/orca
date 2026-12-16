@@ -223,14 +223,13 @@ class SuspendedJobChild extends EventEmitter {
   }
 }
 
-/** Starts a piped child suspended in `job` and outside Orca's own jobs, then lets it run once its
- *  pipes are connected. Null when it can't (another stdio shape, or Windows refused), so the
- *  caller starts it the usual way. */
+/** Resume only after pipe connection. Strict callers must treat null as launch failure. */
 export function spawnSuspendedChildInJob(
   api: WindowsJobObjectApi,
   job: unknown,
   spec: ProcessSpec,
-  pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`
+  pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`,
+  { requireAssignment = false }: { requireAssignment?: boolean } = {}
 ): SuspendedJobSpawn | null {
   const { spawnSuspendedInJob, resumeSpawned, terminateSpawned } = api
   const stdio = spec.stdio ?? ['pipe', 'pipe', 'pipe']
@@ -272,7 +271,21 @@ export function spawnSuspendedChildInJob(
     (code, releasedAtMs) => child.exited(code, releasedAtMs)
   )
   if (!result.ok) {
+    if (requireAssignment) {
+      const error = new Error(
+        `Suspended process launch failed at ${result.step} (Windows error ${result.code})`
+      )
+      // Preserve hidden probe cwd recovery for a directory removed between lookup and launch.
+      if (result.step === 'create-process' && [2, 3, 267].includes(result.code)) {
+        throw Object.assign(error, { code: 'ENOENT' })
+      }
+      throw error
+    }
     return null
+  }
+  if (requireAssignment && !result.assigned) {
+    terminateSpawned(result.process)
+    throw new Error('Could not assign the suspended process to its Windows job')
   }
   child.start(result.pid, result.process, pipePrefix)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read (pid, stdio, exit/close/error/spawn, kill).

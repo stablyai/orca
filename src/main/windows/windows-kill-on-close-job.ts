@@ -1,11 +1,11 @@
+import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import { windowsJobObjectApi, type WindowsJobObjectApi } from './windows-job-object'
 import { spawnSuspendedChildInJob } from './windows-job-suspended-child'
 
-/** A kill-on-close job that holds every process it spawns. Job membership survives a parent's
- *  exit, so a member's orphans stay members, and terminating the job (or dropping this object,
- *  whose handle then closes) ends all of them. */
+/** Job membership survives a parent's exit, so closing the job also ends orphaned members. */
 export class WindowsKillOnCloseJob {
   private ended = false
   private jobTerminated = false
@@ -34,19 +34,28 @@ export class WindowsKillOnCloseJob {
     return api && job !== null ? new WindowsKillOnCloseJob(api, job, outsideCallerJob) : null
   }
 
-  /** Assigns the root before it runs, or the moment it exists, before it can start children. */
-  readonly spawn: ProviderProcessSpawner = (spec) => {
+  /** Never fall back to a running root: it could start children before assignment. */
+  readonly spawnContained: ProviderProcessSpawner = (spec) => this.launch(spec, true)
+
+  /** Best effort: a normal spawn can start children before assignment. */
+  readonly spawn: ProviderProcessSpawner = (spec) => this.launch(spec, false)
+
+  private launch(spec: ProcessSpec, requireAssignment: boolean): ChildProcess {
     this.unassigned = false
     this.assignedBeforeRun = false
     this.lastRootHandleReleasedAtMs = () => null
-    const started = this.outsideCallerJob
-      ? spawnSuspendedChildInJob(this.api, this.job, spec)
-      : null
+    const started =
+      requireAssignment || this.outsideCallerJob
+        ? spawnSuspendedChildInJob(this.api, this.job, spec, undefined, { requireAssignment })
+        : null
     if (started) {
       this.unassigned = !started.assigned
       this.assignedBeforeRun = started.assigned
       this.lastRootHandleReleasedAtMs = started.handleReleasedAtMs
       return started.child
+    }
+    if (requireAssignment) {
+      throw new Error('Suspended Windows job launch unavailable')
     }
     const child = spawnProcess(spec)
     if (child.pid !== undefined) {
