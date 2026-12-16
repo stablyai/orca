@@ -3,6 +3,7 @@ import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { admitsClaim } from '../../../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
+  claimItemIdentity,
   type WindowClaim,
   type WindowClaims,
   type WindowOwnershipSnapshot
@@ -39,6 +40,8 @@ function describeBotWindow(entry: WindowClaims): string | null {
 /**
  * Open windows `item` can move into: Main (when it lives elsewhere) and every other window whose
  * claims admit it, by the same rule main validates with, so the list never offers a refused move.
+ * Main needs `item`'s own claim in its window: an item inherited from an enclosing window (a bot
+ * nested under another bot's home) would release nothing and stay put.
  * While `offline`, only Main stays enabled: returning there is a local release, not a host update.
  */
 export function resolveExistingWindowMoveTargets(
@@ -48,7 +51,13 @@ export function resolveExistingWindowMoveTargets(
   offline = false
 ): ExistingWindowMoveTarget[] {
   const targets: ExistingWindowMoveTarget[] = []
-  if (ownerWindowKey !== MAIN_WINDOW_KEY) {
+  const itemId = claimItemIdentity(item)
+  const ownsOwnClaim = snapshot.claims.some(
+    (entry) =>
+      entry.windowKey === ownerWindowKey &&
+      entry.claims.some((claim) => claimItemIdentity(claim) === itemId)
+  )
+  if (ownerWindowKey !== MAIN_WINDOW_KEY && ownsOwnClaim) {
     targets.push({
       windowKey: MAIN_WINDOW_KEY,
       label: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
