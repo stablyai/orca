@@ -35,6 +35,7 @@ export type RawBitbucketPullRequest = {
 }
 
 export type BitbucketPullRequestInfo = {
+  repository?: { workspace: string; repoSlug: string }
   number: number
   title: string
   state: 'open' | 'draft' | 'closed' | 'merged'

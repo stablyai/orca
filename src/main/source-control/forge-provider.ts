@@ -212,9 +212,7 @@ const bitbucketForgeProvider = {
     )
     return pr
       ? mapBitbucketReview(
-          input.active || input.userRefresh
-            ? await readBitbucketMergeability(pr, input.repoPath, forgeConnectionId(input), input)
-            : pr
+          input.active || input.userRefresh ? await readBitbucketMergeability(pr) : pr
         )
       : null
   },
@@ -226,11 +224,7 @@ const bitbucketForgeProvider = {
       forgeConnectionId(input),
       ...hostedReviewExecutionArgs(input)
     )
-    return pr
-      ? mapBitbucketReview(
-          await readBitbucketMergeability(pr, input.repoPath, forgeConnectionId(input), input)
-        )
-      : null
+    return pr ? mapBitbucketReview(await readBitbucketMergeability(pr)) : null
   },
   createReview: async (...args) =>
     (await import('../bitbucket/pull-request-creation')).createBitbucketPullRequest(...args)

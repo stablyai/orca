@@ -1,31 +1,19 @@
 import type { BitbucketPullRequestInfo } from './pull-request-mappers'
 import { withBitbucketMergeability } from './mergeability'
-import { getBitbucketRepoRef } from './repository-ref'
 import { authHeaders, hasAuth } from './bitbucket-auth-config'
 import { resolveBitbucketAuthConfig } from './resolve-auth'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
-import {
-  getHostedReviewLocalGitOptions,
-  type HostedReviewExecutionOptions
-} from '../source-control/hosted-review-git-options'
 
 export async function readBitbucketMergeability(
-  pr: BitbucketPullRequestInfo,
-  repoPath: string,
-  connectionId: string | null,
-  options: HostedReviewExecutionOptions
+  pr: BitbucketPullRequestInfo
 ): Promise<BitbucketPullRequestInfo> {
   if (pr.state !== 'open' && pr.state !== 'draft') {
     return pr
   }
   let data: unknown = null
   try {
-    const repo = await getBitbucketRepoRef(
-      repoPath,
-      connectionId,
-      getHostedReviewLocalGitOptions(options)
-    )
+    const repo = pr.repository
     const config = await resolveBitbucketAuthConfig()
     if (repo && hasAuth(config)) {
       const path = `/repositories/${encodeURIComponent(repo.workspace)}/${encodeURIComponent(repo.repoSlug)}/pullrequests/${encodeURIComponent(String(pr.number))}/mergeability/checks`
