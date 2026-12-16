@@ -9,6 +9,7 @@ import {
 } from './activate-ai-vault-structured-session'
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { pairedServerTerminalFeedback } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
@@ -150,7 +151,9 @@ async function openSender(
   )
   if (result.kind === 'terminal') {
     const targetHost = terminalEnvironmentId(host, result)
-    const hostId = targetHost ?? executionHostIdForStructuredTarget(host)
+    const hostId = targetHost
+      ? toRuntimeExecutionHostId(targetHost)
+      : executionHostIdForStructuredTarget(host)
     if (agentMessageSenderReplacedOnHandle(useAppStore.getState(), sender, hostId, result.handle)) {
       toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
       return
