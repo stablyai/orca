@@ -1,5 +1,9 @@
 const gitPathDecoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
+function isOctal(char: string): boolean {
+  return char >= '0' && char <= '7'
+}
+
 export function decodeGitCQuotedPath(value: string): string {
   if (value.length < 2 || value[0] !== '"' || value.at(-1) !== '"') {
     return value
@@ -45,23 +49,23 @@ export function decodeGitCQuotedPath(value: string): string {
         decoded += escaped
         break
       default:
-        if (/[0-7]/.test(escaped)) {
+        if (isOctal(escaped)) {
           const bytes: number[] = []
           let octalStart = index
           while (octalStart < value.length - 1) {
-            let octal = value[octalStart]
+            let octal = value.charCodeAt(octalStart) - 48
             let octalEnd = octalStart
             while (
               octalEnd + 1 < value.length - 1 &&
-              octal.length < 3 &&
-              /[0-7]/.test(value[octalEnd + 1])
+              octalEnd - octalStart < 2 &&
+              isOctal(value[octalEnd + 1])
             ) {
               octalEnd += 1
-              octal += value[octalEnd]
+              octal = octal * 8 + value.charCodeAt(octalEnd) - 48
             }
-            bytes.push(Number.parseInt(octal, 8))
+            bytes.push(octal)
             index = octalEnd
-            if (value[index + 1] !== '\\' || !/[0-7]/.test(value[index + 2] ?? '')) {
+            if (value[index + 1] !== '\\' || !isOctal(value[index + 2] ?? '')) {
               break
             }
             octalStart = index + 2
