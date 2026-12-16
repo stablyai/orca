@@ -77,7 +77,7 @@ export const MENU_ITEM_INDICATOR_CLASS =
 
 /** A check column reserved at the row's end, so trailing text keeps one right edge. */
 export const MENU_TRAILING_INDICATOR_CLASS =
-  'order-last flex size-3.5 shrink-0 items-center justify-center text-muted-foreground'
+  'order-last ms-auto flex size-3.5 shrink-0 items-center justify-center text-muted-foreground'
 
 export const menuSubTriggerVariants = cva([ROW_BASE, 'data-[inset]:pl-8', ROW_ICON], {
   variants: {
