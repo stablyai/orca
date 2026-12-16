@@ -18,6 +18,7 @@ export function NativeChatSessionOptionPickerTrigger({
   ariaDescription?: string | null
   tooltipLabel: string
   pendingSwitchHint?: string | null
+  forFutureTurn?: boolean
   disabled: boolean
   disabledReason: string | null
   dispatched: boolean
@@ -34,7 +35,15 @@ export function NativeChatSessionOptionPickerTrigger({
             type="button"
             variant="ghost"
             size="xs"
-            aria-label={props.accessibleName}
+            aria-label={
+              props.forFutureTurn
+                ? t(
+                    'components.native-chat.composer.nextTurnOptionsLabel',
+                    'Next turn: {{options}}',
+                    { options: props.accessibleName }
+                  )
+                : props.accessibleName
+            }
             aria-description={props.ariaDescription || undefined}
             aria-disabled={props.disabled || undefined}
             className={props.agentIcon ? 'max-w-72' : 'max-w-64'}

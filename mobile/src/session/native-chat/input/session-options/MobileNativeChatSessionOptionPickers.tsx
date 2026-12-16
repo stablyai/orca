@@ -1,13 +1,13 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { Clock } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMoreModelsShown } from './use-more-models-shown'
+import { useSessionOptionWorkingNotice } from './use-session-option-working-notice'
 import {
   MobileNativeChatModelSearchList,
   modelListNeedsSearch
@@ -166,23 +166,18 @@ function PickersBody(
     })
   }
   const searchSheet = searchLayout.search
-  const modelSearchView = searchSheet && activeDescriptor === model
-  const locksMidTurn = (d: SessionOptionDescriptor | undefined) =>
-    d !== undefined && d !== permission && d.transport !== 'agent-session'
+  const modelSearchView =
+    searchSheet && activeDescriptor !== undefined && activeDescriptor === model
+  // Permission mode and structured picks apply to the next send, so only the rest lock mid-turn.
+  const locksMidTurn = (descriptor: SessionOptionDescriptor | undefined): boolean =>
+    descriptor !== undefined &&
+    descriptor !== permission &&
+    descriptor.transport !== 'agent-session'
+  const showFutureTurnNotice =
+    isWorking && !permissionView && activeDescriptor?.transport === 'agent-session'
   const showWorkingNotice =
     isWorking && (homeView ? homeRows.some(locksMidTurn) : locksMidTurn(activeDescriptor))
-
-  useEffect(() => {
-    if (Platform.OS === 'ios' && showWorkingNotice) {
-      AccessibilityInfo.announceForAccessibilityWithOptions(
-        translate(
-          'chat.sessionOptionPickers.workingAnnouncement',
-          'Agent is working. Model settings unlock when this turn finishes.'
-        ),
-        { queue: false }
-      )
-    }
-  }, [showWorkingNotice])
+  const futureTurnNotice = useSessionOptionWorkingNotice(showWorkingNotice, showFutureTurnNotice)
 
   if (!v.liveModel && !permission && v.liveOptions.length === 0 && !v.hasAgentSwitch) {
     return null
@@ -359,6 +354,9 @@ function PickersBody(
                   </ListGroup>
                 )}
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
+                {futureTurnNotice ? (
+                  <SessionOptionCaption>{futureTurnNotice}</SessionOptionCaption>
+                ) : null}
                 {sessionOptionDispatchUnconfirmed(activeDescriptor) ? (
                   <SessionOptionCaption>
                     {t(

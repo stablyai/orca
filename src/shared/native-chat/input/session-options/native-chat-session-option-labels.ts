@@ -34,6 +34,8 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',
   availableAfterSessionStarts: 'Available after the session starts.',
+  futureOptionsRequireUpdate:
+    'Update Orca on this host to change future-turn choices while the agent works.',
   modelsLoading: 'Loading models…',
   signInForModels: 'Sign in to see the models you can use.',
   sessionOptions: 'Session options'
@@ -163,6 +165,8 @@ export function nativeChatSessionOptionDisabledReason(
       return say('setWhenSessionStarts')
     case 'available-after-session-start':
       return say('availableAfterSessionStarts')
+    case 'host-update-required':
+      return say('futureOptionsRequireUpdate')
     case 'models-loading':
       return say('modelsLoading')
     case 'sign-in-for-models':

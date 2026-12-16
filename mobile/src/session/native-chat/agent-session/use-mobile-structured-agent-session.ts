@@ -177,6 +177,7 @@ export function useMobileStructuredAgentSession(
     agent: effectiveAgent,
     queueCapable,
     queueFollowUps: queueFollowUps || options.steering === 'queue',
+    steerCapable: hostSupport?.steerDraft === true,
     commandsWait: queueCapable && hostSupport?.queuedCommands === true,
     stopping: turnIndicator.stopping,
     commandPending: commandPendingRef,

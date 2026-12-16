@@ -1,24 +1,16 @@
+import type { MobileStructuredSendInput } from '../mobile-structured-send-input'
 import { parseAgentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
-import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type {
-  StructuredAgentSessionSendControl,
-  StructuredAgentSessionTargetSelection
-} from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import type { StructuredAgentSessionComposerOptions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionGoalObjective } from '../../../../../../src/shared/agent-session/view/structured-agent-session-goal-mode'
 import { translate } from '../../../../i18n/mobile-i18n'
-import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-delivery'
 import { resolveMobileStructuredSendControl } from './mobile-structured-send-queue-rule'
-import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
@@ -28,11 +20,7 @@ import {
   mobileStructuredCommandHolds,
   mobileStructuredCommandWaitsInLine
 } from '../commands/mobile-structured-composer-command'
-import type { MobileStructuredGoalCommands } from '../../input/tasks/use-mobile-structured-thread-goal'
-import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 import { sendMobileStructuredAgentSessionMessage } from '../../agent-session/mobile-structured-agent-session-send'
-import type { MobileStructuredSends } from './use-mobile-structured-sends'
-import type { MobileStructuredSendsOut } from './use-mobile-structured-stop-offer'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import * as sendCopy from './use-mobile-native-chat-unconfirmed-sends'
 import { timeoutForDeadline } from '../../agent-session/mobile-structured-agent-session-rpc'
@@ -43,50 +31,9 @@ import {
 
 export type { StructuredMobileSendAttachment }
 
-export function useMobileStructuredSendWithOutcome(args: {
-  agent: string | null
-  client: RpcClient | null
-  sessionId: string | null
-  enabled: boolean
-  queueCapable: boolean
-  queueFollowUps: boolean
-  commandsWait: boolean
-  stateRef: { readonly current: StructuredAgentSessionState }
-  stopping: boolean
-  /** The host's queue sends next: commands that cannot wait in line read the chat as working. */
-  queueSendsNext: boolean
-  accept: MobileStructuredSends['accept']
-  acknowledge: MobileStructuredSends['acknowledge']
-  reject: MobileStructuredSends['reject']
-  holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
-  commandPending: { current: boolean }
-  onClearSent: () => () => void
-  /** This chat's message sends still out, which a command waits behind as on desktop. */
-  sendsOut: MobileStructuredSendsOut
-  controller: Pick<
-    StructuredAgentSessionComposerOptions,
-    | 'snapshot'
-    | 'setOption'
-    | 'invokeAction'
-    | 'conversationCommands'
-    | 'compactInstructions'
-    | 'changeThreadGoal'
-    | 'openMcpPanel'
-  > &
-    Pick<MobileStructuredGoalCommands, 'setGoalObjective'>
-  sessionCommands?: readonly AgentSessionSlashCommand[]
-  onSendError: MobileNativeChatSendErrorReporter
-  // Older hosts accept neither per-chat model nor effort.
-  /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
-  sendSelection?: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
-  sendOptions?: () => Readonly<Record<string, string>> | undefined
-  targetSelection?: StructuredAgentSessionTargetSelection
-  preserveHostStagedTarget?: boolean
-  hostSupport?: Pick<
-    StructuredAgentSessionHostSupport,
-    'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
-  > | null
-}): (
+export function useMobileStructuredSendWithOutcome(
+  args: MobileStructuredSendInput
+): (
   text: string,
   images?: string[],
   deadline?: number,
@@ -153,6 +100,16 @@ export function useMobileStructuredSendWithOutcome(args: {
       const sendAttachments = attachments ?? []
       const hasAttachments = Boolean(sendAttachments.length || images?.length)
       // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
+      if (a.isModelWritePending?.()) {
+        onSendError('Message not sent (model selection is still updating)')
+        return 'rejected'
+      }
+      const steerCapable = a.steerCapable === true
+      const immediate = intent?.delivery === 'immediate'
+      if (immediate && a.queueCapable && !steerCapable) {
+        onSendError('Update Orca on this host to answer while the agent works.')
+        return 'rejected'
+      }
       const objective = intent?.goal ? structuredAgentSessionGoalObjective(text) : null
       if (objective === '') {
         return 'rejected'
@@ -287,6 +244,9 @@ export function useMobileStructuredSendWithOutcome(args: {
         attachments: imageAttachments,
         skills,
         ...sendControl,
+        ...(immediate
+          ? { delivery: undefined, ...(steerCapable ? { steer: true as const } : {}) }
+          : {}),
         ...(intent?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: intent.usageLimitContinuationOfTurnItemId }
           : {}),

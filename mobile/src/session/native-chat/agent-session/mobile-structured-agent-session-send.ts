@@ -32,6 +32,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   skills?: readonly AgentJournalSkillRef[]
   /** Sent only when the host advertises `agent-session.queued-messages.v2`. */
   delivery?: 'queue-if-active'
+  /** Sent only when the host advertises immediate steering. */
+  steer?: true
   /** Sent only when the host advertises `agent-session.send-selection.v1`. */
   selection?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
@@ -71,6 +73,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     expectedRuntimeFence: input.expectedRuntimeFence,
     fields: {
       body,
+      ...(input.steer ? { steer: input.steer } : {}),
       ...agentSessionSendControlFields({
         delivery: input.delivery,
         options: input.options,

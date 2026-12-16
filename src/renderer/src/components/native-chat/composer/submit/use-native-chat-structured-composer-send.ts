@@ -1,3 +1,4 @@
+import { admitNativeChatDelivery, commandAttachmentError } from './native-chat-delivery-admission'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -35,7 +36,6 @@ import type { NativeChatComposerSendIntent } from './native-chat-composer-send-i
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
-import { translate } from '@/i18n/i18n'
 import {
   captureNativeChatComposerSubmission,
   subscribeToNativeChatComposerDraftAppend
@@ -105,6 +105,9 @@ export function useNativeChatStructuredComposerSend({
       if (interactionPrefix && pendingModeScopeRef.current === draftScopeKey) {
         return false
       }
+      if (!admitNativeChatDelivery(structuredTransport, intent, hostCommand)) {
+        return false
+      }
       // Blocked hosts cannot take turns/conversation commands; option commands only configure later turns.
       if (
         structuredTransport.sendBlockedReason !== undefined &&
@@ -114,18 +117,11 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       // A command picked while images await re-attaching would send them without a file.
-      const attachAgain = nativeChatAttachImagesAgainReason(attachments)
-      if (attachAgain) {
-        structuredTransport.onError(attachAgain)
-        return false
-      }
-      if (attachments.length > 0 && hostCommand) {
-        structuredTransport.onError(
-          translate(
-            'components.native-chat.composer.commandAttachmentsUnsupported',
-            'Remove attachments before using a chat-session command.'
-          )
-        )
+      const attachmentError =
+        nativeChatAttachImagesAgainReason(attachments) ??
+        commandAttachmentError(hostCommand, attachments.length)
+      if (attachmentError) {
+        structuredTransport.onError(attachmentError)
         return false
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.

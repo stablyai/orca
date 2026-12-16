@@ -41,11 +41,7 @@ import {
 import { promptPlan } from './structured-agent-session-prompt-plan'
 import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
-import {
-  admitStructuredAgentSessionCommandSend,
-  admitStructuredAgentSessionSend,
-  type StructuredSendHostParams
-} from '../delivery/structured-agent-session-send-admission'
+import * as sendAdmission from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop } from './structured-agent-session-chat-stop'
 import {
@@ -70,6 +66,7 @@ export function sendStructuredAgentSessionTurn(
     body: AgentJournalMessageItem
     retryUnknown?: true
     delivery?: 'queue-if-active'
+    steer?: true
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
     selection?: Readonly<Record<string, string>>
@@ -81,7 +78,7 @@ export function sendStructuredAgentSessionTurn(
     /** The journal has the message: called as soon as its admission commits. */
     admitted?: () => void | Promise<void>
   } & Parameters<typeof sendTellingAdmitted>[2] &
-    StructuredSendHostParams,
+    sendAdmission.StructuredSendHostParams,
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
@@ -111,8 +108,8 @@ export function sendStructuredAgentSessionTurn(
           try {
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
               params.body.command
-                ? admitStructuredAgentSessionCommandSend(context, ctx, params)
-                : admitStructuredAgentSessionSend(context, ctx, params)
+                ? sendAdmission.admitStructuredAgentSessionCommandSend(context, ctx, params)
+                : sendAdmission.admitStructuredAgentSessionSend(context, ctx, params)
             )
             if (sent.ok) {
               await params.admitted?.()

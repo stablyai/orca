@@ -23,10 +23,13 @@ export function useStructuredAgentSessionSendOptions(
   source: Pick<
     ReturnType<typeof useStructuredAgentSessionOptionState>,
     'optionStateRef' | 'optionView' | 'takesSendOptions' | 'takesSelection'
-  >
-): () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection' | 'optionsAgent'> {
+  > &
+    Partial<Pick<ReturnType<typeof useStructuredAgentSessionOptionState>, 'controller'>>
+): () =>
+  | Pick<StructuredAgentSessionSendControl, 'options' | 'selection' | 'optionsAgent'>
+  | undefined {
   const { sessionId, agent, target, launch } = args
-  const { optionStateRef, optionView, takesSendOptions, takesSelection } = source
+  const { optionStateRef, optionView, controller, takesSendOptions, takesSelection } = source
   const remoteSwitchSupported =
     useStructuredAgentSessionHostCapabilityState(
       target.kind === 'local' ? null : target,
@@ -35,6 +38,9 @@ export function useStructuredAgentSessionSendOptions(
     ) === 'supported'
   const takesOptionsAgent = target.kind === 'local' || remoteSwitchSupported
   return useCallback(() => {
+    if (!takesSelection && controller?.isPending('model')) {
+      return undefined
+    }
     if (!takesSendOptions && !takesSelection) {
       return {}
     }
@@ -67,6 +73,7 @@ export function useStructuredAgentSessionSendOptions(
         }
   }, [
     agent,
+    controller,
     launch,
     optionStateRef,
     optionView,

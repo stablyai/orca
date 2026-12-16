@@ -31,6 +31,7 @@ export type NativeChatLiveOptionTransport = 'catalog' | 'agent-session'
 export type SessionOptionDisabledReason =
   | 'available-after-session-start'
   | 'set-when-session-starts'
+  | 'host-update-required'
   | 'models-loading'
   | 'sign-in-for-models'
 
