@@ -6,27 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { ReviewerPickerRow } from './picker-row'
 
-export function ReviewerPicker({
-  open,
-  submitting,
-  canRequestReview,
-  reviewerInput,
-  reviewerInputRef,
-  reviewerMetadataLoading,
-  reviewerMetadataError,
-  hasReviewerMetadata,
-  filteredReviewerCandidates,
-  suggestedReviewerRows,
-  everyoneElseReviewerRows,
-  actionableReviewerRows,
-  activeReviewerIndex,
-  selectedReviewerLogins,
-  onOpenChange,
-  onInputChange,
-  onActiveIndexChange,
-  onEnter,
-  onRequestReviewer
-}: {
+export function ReviewerPicker(props: {
   open: boolean
   submitting: boolean
   canRequestReview: boolean
@@ -47,6 +27,7 @@ export function ReviewerPicker({
   onEnter: () => void
   onRequestReviewer: (reviewer: GitHubAssignableUser) => void
 }): React.JSX.Element {
+  const { open, submitting, canRequestReview, onOpenChange } = props
   const t = useTranslate()
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -73,29 +54,7 @@ export function ReviewerPicker({
           event.preventDefault()
         }}
       >
-        <ReviewerPickerBody
-          {...{
-            open,
-            submitting,
-            canRequestReview,
-            reviewerInput,
-            reviewerInputRef,
-            reviewerMetadataLoading,
-            reviewerMetadataError,
-            hasReviewerMetadata,
-            filteredReviewerCandidates,
-            suggestedReviewerRows,
-            everyoneElseReviewerRows,
-            actionableReviewerRows,
-            activeReviewerIndex,
-            selectedReviewerLogins,
-            onOpenChange,
-            onInputChange,
-            onActiveIndexChange,
-            onEnter,
-            onRequestReviewer
-          }}
-        />
+        <ReviewerPickerBody {...props} />
       </PopoverContent>
     </Popover>
   )
