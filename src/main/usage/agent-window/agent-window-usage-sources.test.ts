@@ -4,12 +4,19 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { readChatRecords } from './chat-records'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { collectAgentWindowUsage } from './agent-window-usage'
-import { sumAntigravityTranscriptUsage } from './antigravity-transcript-usage'
+import {
+  readAntigravityTurnUsage,
+  sumAntigravityTranscriptUsage
+} from './antigravity-transcript-usage'
 import { recordChatResponseUsage, sumChatResponseUsage } from './chat-response-usage-ledger'
 
-vi.mock('./chat-records', () => ({ readChatRecords: vi.fn() }))
+vi.mock(
+  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
+  () => ({ readAgentSessionRecordStore: vi.fn() })
+)
 vi.mock('../../orca-profiles/profile-storage-paths', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getProfileUserDataPath: vi.fn()
@@ -115,7 +122,7 @@ describe('Antigravity chat window usage', () => {
       ].join('\n')
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only the record's id, provider, homes and chain.
-    vi.mocked(readChatRecords).mockReturnValue({
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
       getRecord: () => ({
         sessionId: 'chat-1',
         provider: 'antigravity',
@@ -126,7 +133,7 @@ describe('Antigravity chat window usage', () => {
           { handle: { nativeId: 'conversation-2' } }
         ]
       })
-    } as unknown as ReturnType<typeof readChatRecords>)
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
 
     const result = await collectAgentWindowUsage(
       'antigravity',
@@ -202,9 +209,9 @@ describe('Grok chat window usage', () => {
   it('reads a session named twice in the chain once, and stops where the next run started', async () => {
     const link = { handle: { nativeId: 'grok-session' } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
-    vi.mocked(readChatRecords).mockReturnValue({
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
       getRecord: () => ({ provider: 'grok', providerHandleChain: [link, link] })
-    } as unknown as ReturnType<typeof readChatRecords>)
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
     // After the ledger's start, whenever the suite runs.
     const start = Date.parse('2099-01-01T00:00:00Z')
     const usage = (read: number) => ({
@@ -235,7 +242,7 @@ describe('Grok chat window usage', () => {
 
   it('names the last session that answered in the window, not a newer empty link', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
-    vi.mocked(readChatRecords).mockReturnValue({
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
       getRecord: () => ({
         provider: 'grok',
         providerHandleChain: [
@@ -243,7 +250,7 @@ describe('Grok chat window usage', () => {
           { handle: { nativeId: 'grok-silent' } }
         ]
       })
-    } as unknown as ReturnType<typeof readChatRecords>)
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
     const start = Date.parse('2099-02-01T00:00:00Z')
     recordChatResponseUsage('grok-answered', start + 100, {
       inputTokens: 1_000,
@@ -319,5 +326,40 @@ describe('Claude chat window usage with usage tracking off', () => {
       cacheReadTokens: 60_000,
       cacheWriteTokens: 2_000
     })
+  })
+})
+
+describe('Antigravity bot turns read at the same time', () => {
+  it('still counts each step for one turn', async () => {
+    const brain = mkdtempSync(join(tmpdir(), 'agy-brain-'))
+    try {
+      const id = '11111111-2222-4333-8444-555555555555'
+      const logs = join(brain, id, '.system_generated', 'logs')
+      mkdirSync(logs, { recursive: true })
+      const numbered = (index: number, createdAt: string, input: number) =>
+        JSON.stringify({ step_index: index, created_at: createdAt, input_tokens: input })
+      const transcript = join(logs, 'transcript.jsonl')
+      const at = (time: string) => Date.parse(`2026-06-01T${time}Z`)
+      writeFileSync(transcript, numbered(1, '2026-06-01T09:59:30Z', 4_000))
+      await readAntigravityTurnUsage(id, [brain], at('09:59:00'), at('10:00:00.300'))
+      // The next turn's first step lands in the second the first turn ended in.
+      appendFileSync(
+        transcript,
+        [
+          '',
+          numbered(3, '2026-06-01T10:00:00Z', 6_000),
+          numbered(5, '2026-06-01T10:00:20Z', 1_000)
+        ].join('\n')
+      )
+      // Two later turns end before the first of them has been read.
+      const [second, third] = await Promise.all([
+        readAntigravityTurnUsage(id, [brain], at('10:00:00.301'), at('10:00:00.600')),
+        readAntigravityTurnUsage(id, [brain], at('10:00:00.601'), at('10:00:30'))
+      ])
+      expect(second?.inputTokens).toBe(6_000)
+      expect(third?.inputTokens).toBe(1_000)
+    } finally {
+      rmSync(brain, { recursive: true, force: true })
+    }
   })
 })
