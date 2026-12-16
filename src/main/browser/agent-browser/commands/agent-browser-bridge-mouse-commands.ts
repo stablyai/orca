@@ -24,9 +24,10 @@ import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 import {
+  armViewerClipboardCapture,
   beginActiveViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
-} from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 
 export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridgePointerCommands {
   async mouseClick(
@@ -60,6 +61,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         const clip = cdpButton === 'left' ? captureClipboard : undefined
         let succeeded = false
         try {
+          armViewerClipboardCapture(wc, clip)
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
           // Only a phone's tap (it sends a radius) can focus its target while hit testing.

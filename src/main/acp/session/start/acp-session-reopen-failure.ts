@@ -277,12 +277,7 @@ export function acpIsBackendReplacementReason(reason: string | undefined): boole
   return reason === 'backend-changed' || reason === 'poisoned'
 }
 
-export function acpReplacementDropsUnlistedModel(reason: string | undefined): boolean {
-  return reason === 'mcp-servers-changed'
-}
-
 export function acpVerifyReplacementSession(
-  options: { replacedBackend: boolean },
   acceptedSessionId: string,
   previousSessionId: string | undefined,
   takeover: { replaces?: { reason: string } } | null
@@ -293,9 +288,6 @@ export function acpVerifyReplacementSession(
       'never'
     )
   }
-  if (acpReplacementDropsUnlistedModel(takeover?.replaces?.reason)) {
-    options.replacedBackend = true
-  }
 }
 
 export function acpSessionNotRestoredRow(
@@ -304,21 +296,21 @@ export function acpSessionNotRestoredRow(
   agentName: string,
   reason: string
 ): ProviderTimelineEvent[] {
+  // `mcp-servers-changed` replaces before any reopen attempt, so it must not say the reopen failed.
   const kind = acpIsBackendReplacementReason(reason)
     ? 'sessionBackendChanged'
-    : reason === 'restore-failed-catch-up' || reason === 'mcp-servers-changed'
-      ? 'sessionRestoredWithHistory'
-      : 'sessionNotRestored'
+    : reason === 'mcp-servers-changed'
+      ? 'sessionReplacedForMcpServers'
+      : reason === 'restore-failed-catch-up'
+        ? 'sessionRestoredWithHistory'
+        : 'sessionNotRestored'
+  const row = agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row', agentName })
   return [
     {
       type: 'item.update',
       item: acpSessionNotRestoredItem(lostKey),
       lossWarning: true,
-      body: {
-        kind: 'status',
-        tone: 'warning',
-        ...agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row', agentName })
-      },
+      body: { kind: 'status', tone: 'warning', ...row },
       join: { thread: providerSessionId }
     }
   ]

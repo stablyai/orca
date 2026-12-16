@@ -9,6 +9,7 @@ import {
 import { useNativeChatReaderScrollInput } from '../native-chat/viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatToolRunScroll } from '../native-chat/viewport/scroll/native-chat-transcript-scroll-context'
 import { useNativeChatTranscriptScroll } from '../native-chat/viewport/scroll/use-native-chat-transcript-scroll'
+import { nativeChatReadableViewportHeight } from '../native-chat/viewport/scroll/use-native-chat-viewport-inset'
 import {
   announceNativeChatMessagesChanged,
   useNativeChatMessageRevealAnswer,
@@ -28,12 +29,14 @@ function noCopyText(): null {
 export function useBotTranscriptFollow({
   rows,
   preserveReaderOnViewportResize = false,
+  disableReaderAnchor = false,
   ...input
 }: {
   itemCount: number
   isWorking: boolean
   isVisible: boolean
   preserveReaderOnViewportResize?: boolean
+  disableReaderAnchor?: boolean
   rows?: BotGroupTranscriptRows
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -71,7 +74,9 @@ export function useBotTranscriptFollow({
         const rowTop = layoutDelta + scroller.scrollTop
         if (edge === 'end') {
           // The row's end at the viewport's bottom, for a row taller than the room below the header.
-          scrollTo(Math.max(0, rowTop + row.offsetHeight - scroller.clientHeight))
+          scrollTo(
+            Math.max(0, rowTop + row.offsetHeight - nativeChatReadableViewportHeight(scroller))
+          )
           return
         }
         const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
@@ -118,7 +123,8 @@ export function useBotTranscriptFollow({
     scrollRef,
     contentRef,
     readerAtEnd: scroll.readerAtEnd,
-    scrollTo
+    scrollTo,
+    enabled: !disableReaderAnchor
   })
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
@@ -170,9 +176,11 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
+    readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop
+    scrollMessageToTop,
+    programmaticScrollMarks: marks
   }
 }

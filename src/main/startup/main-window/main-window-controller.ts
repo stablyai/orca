@@ -32,7 +32,7 @@ import {
   isFullTrustWindowSender,
   mainWindow
 } from '../../window/app-window-registry'
-import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import { abortMainProcessQuit } from '../quit/main-process-quit'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -114,13 +114,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
-    onQuitAborted: () => {
-      state.isQuitting = false
-      clearExpectedRendererReload()
-      appWindowList.resumeAfterQuitAborted()
-      state.core.runtime?.windowOwnership.resumeAfterQuitAborted()
-      state.store?.resumeAfterQuitAborted()
-    },
+    onQuitAborted: abortMainProcessQuit,
     onSessionEnd: () => {
       state.core.runtime?.windowOwnership.freezeForQuit()
       state.store?.markQuitPending()

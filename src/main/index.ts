@@ -51,7 +51,7 @@ import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
 import { getProfileUserDataPath } from './orca-profiles/profile-storage-paths'
 import { leaseAppImageGenerationForCurrentProcess } from './cli/appimage/appimage-generation-lease'
-import { configureWslHostsGateFromDisk } from './wsl/host-lifecycle/wsl-host-gate-startup'
+import { configureWslHostsGateForApp } from './wsl/host-lifecycle/wsl-host-gate-startup'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
@@ -198,7 +198,7 @@ if (preflightReady) {
   // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
   void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Before any gate check: saved WSL work keeps a closed gate serving it.
-  const wslHostsGateReady = configureWslHostsGateFromDisk(app.getPath('userData'), app.getVersion())
+  const wslHostsGateReady = configureWslHostsGateForApp(app)
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
   // A launch restore is passive (E9): it never boots a WSL host's distro, so drop the old wake list.
   if (process.platform === 'win32') {
@@ -251,9 +251,13 @@ if (preflightReady) {
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)
       if (failureClass !== undefined) {
-        recordDurableCrashBreadcrumb('profile_state_startup_failed', {
-          failure_class: failureClass
-        })
+        recordDurableCrashBreadcrumb(
+          'profile_state_startup_failed',
+          { failure_class: failureClass },
+          undefined,
+          undefined,
+          'sync'
+        )
       }
       console.error(`[profile-state] ${message}`)
       if (!state.isServeMode && !isBackgroundLaunch()) {

@@ -75,11 +75,8 @@ export async function readBaseTarballManifest(
   appRoot: string
 ): Promise<OrcadServerTarballManifest | null> {
   try {
-    const [raw] = await Promise.all([
-      readFile(join(appRoot, 'VERSION'), 'utf8'),
-      stat(join(appRoot, 'bin', 'orca-ide'))
-    ])
-    return parseOrcadServerTarballManifest(raw)
+    await stat(join(appRoot, 'bin', 'orca-ide'))
+    return parseOrcadServerTarballManifest(await readFile(join(appRoot, 'VERSION'), 'utf8'))
   } catch {
     return null
   }
@@ -122,19 +119,23 @@ async function resolveSlot(
   }
 }
 
+function compareActiveToBase(
+  base: OrcadServerTarballManifest | null,
+  record: Pick<OrcadActivationRecord, 'active' | 'activeAppVersion'>
+): number | null {
+  const activeApp = record.active ? record.activeAppVersion : undefined
+  if (!base || !activeApp || !isValidAppVersion(activeApp) || !isValidAppVersion(base.appVersion)) {
+    return null
+  }
+  return compareAppVersions(activeApp, base.appVersion)
+}
+
 /** True when a strictly newer manual base tarball outranks the committed active slot. */
 export function baseOutranksActiveSlot(
   base: OrcadServerTarballManifest | null,
   record: Pick<OrcadActivationRecord, 'active' | 'activeAppVersion'>
 ): boolean {
-  return (
-    base !== null &&
-    record.active !== null &&
-    record.activeAppVersion !== undefined &&
-    isValidAppVersion(record.activeAppVersion) &&
-    isValidAppVersion(base.appVersion) &&
-    compareAppVersions(record.activeAppVersion, base.appVersion) < 0
-  )
+  return (compareActiveToBase(base, record) ?? 0) < 0
 }
 
 /** Reconciles a journal or fence before anything reads the record; only an undo to the base hashes it. */
@@ -268,19 +269,17 @@ export async function selectSupervisedOrcadBoot(
       code: 'orcad_boot_record_unreadable',
       slot: null,
       retry: false,
-      diagnostic:
-        `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} ` +
-        'The record, slots and snapshots were left unchanged; repair or remove the record to recover.'
+      diagnostic: `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} The record, slots and snapshots were left unchanged; repair or remove the record to recover.`
     }
   }
   if (!record.active) {
     return { kind: 'base', reason: 'no-active-slot' }
   }
-  const activeApp = record.activeAppVersion
+  const order = compareActiveToBase(base, record)
   // Only a provably newer manual tarball outranks a committed slot.
-  if (baseOutranksActiveSlot(base, record)) {
+  if (order !== null && order < 0) {
     options.log?.(
-      `[serve] Base tarball ${base.appVersion} is newer than active slot ${activeApp}; booting the base tarball.`
+      `[serve] Base tarball ${base.appVersion} is newer than active slot ${record.activeAppVersion}; booting the base tarball.`
     )
     return { kind: 'base', reason: 'newer-base' }
   }
@@ -288,10 +287,18 @@ export async function selectSupervisedOrcadBoot(
   const slot = await resolveSlot(
     options,
     record.active,
-    activeApp ?? base.appVersion,
-    (what) => (missing = what)
+    record.activeAppVersion ?? base.appVersion,
+    (w) => (missing = w)
   )
-  return slot ? { kind: 'active', slot } : rollBackUnusableSlot(options, base, record, missing)
+  if (!slot) {
+    return rollBackUnusableSlot(options, base, record, missing)
+  }
+  if (order !== null && order > 0) {
+    options.log?.(
+      `[serve] Active slot ${record.activeAppVersion} (${record.active}) outranks older base tarball ${base.appVersion}; booting the active slot.`
+    )
+  }
+  return { kind: 'active', slot }
 }
 
 /** Updates are supervised on Linux x64/arm64 only; everything else boots as it always has. */

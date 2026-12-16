@@ -8,6 +8,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { UsageDetailsWindowPool } from './usage-details-model'
+import { UsageMachineSwitcher } from './UsageMachineSwitcher'
+import { UsageOptionsMenu } from './UsageOptionsMenu'
+import type { UsageMachineView } from './use-usage-host-options'
 
 /** Pick the tightest measured window (lowest remaining %), falling back to the first pool. */
 export function pickTightestWindowPool(
@@ -158,21 +161,27 @@ export function UsageDetailsDialogHeader({
   onViewChange,
   hasCharts,
   lastUpdatedAt,
-  isUpdating
+  isUpdating,
+  machine
 }: {
   view: UsageDetailsView
   onViewChange: (view: UsageDetailsView) => void
   hasCharts: boolean
   lastUpdatedAt: number | null
   isUpdating?: boolean
+  /** The usage popover's machine choice; the header switcher changes the same setting here. */
+  machine?: UsageMachineView
 }): React.JSX.Element {
   const t = useTranslate()
+  const showMachineSwitcher =
+    machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
-      <div className="flex min-w-0 items-baseline gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <DialogTitle size="compact" className="shrink-0">
           {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
         </DialogTitle>
+        {showMachineSwitcher && machine ? <UsageMachineSwitcher machine={machine} /> : null}
         {isUpdating ? (
           <span data-usage-details-updating className="truncate text-xs text-muted-foreground">
             {t('auto.components.status.bar.UsageDetails.updating', 'Updating…')}
@@ -187,6 +196,7 @@ export function UsageDetailsDialogHeader({
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2">
         {hasCharts ? <UsageDetailsViewToggle view={view} onViewChange={onViewChange} /> : null}
+        <UsageOptionsMenu showView={false} />
         <DialogClose asChild>
           <Button
             type="button"

@@ -286,6 +286,7 @@ export function StatusBarUsageArea({
             }}
             providers={rosterProviders}
             ownerUsage={ownerUsage}
+            machine={usageMachine}
             display={usagePercentageDisplay}
             canSignIn={canSignInFromUsageRow}
             onSignIn={(provider) => {

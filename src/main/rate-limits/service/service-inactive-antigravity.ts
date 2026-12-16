@@ -51,7 +51,6 @@ export type InactiveAntigravityQueueHost = {
   networkProxySettings: () => NetworkProxySettings | undefined
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
   publishReadStatus: () => void
-  clearSwitchCheck?: (accountId: string) => void
 }
 
 export const canRunPass = (
@@ -93,7 +92,6 @@ export function probeInactiveAccount(
       host.state.signInHolds.set(account.id, account.credentials)
     } else if (outcome.kind === 'ok') {
       host.state.signInHolds.delete(account.id)
-      host.clearSwitchCheck?.(account.id)
     }
     return { outcome, finishedAt }
   })().finally(() => {

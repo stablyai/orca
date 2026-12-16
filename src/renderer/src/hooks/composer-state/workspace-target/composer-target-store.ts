@@ -10,6 +10,7 @@ import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-li
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
 import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { executionHostRouteId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -171,9 +172,9 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     if (initialEphemeralVmRecipeId || !rawDefaultWorktreeHostId) {
       return null
     }
-    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route.
-    const hostById = indexExecutionHostsById(hostOptions)
-    return hostById.get(rawDefaultWorktreeHostId)?.id ?? rawDefaultWorktreeHostId
+    // Resolve managed-server aliases so a saved SSH or server id follows the machine's active route;
+    // a relayed WSL id keeps its own route (see executionHostRouteId).
+    return executionHostRouteId(indexExecutionHostsById(hostOptions), rawDefaultWorktreeHostId)
   }, [hostOptions, initialEphemeralVmRecipeId, rawDefaultWorktreeHostId])
 
   const projectWindowClaim = useCurrentWindowProjectClaim()

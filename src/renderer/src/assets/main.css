@@ -1846,6 +1846,9 @@ body[data-modal-overlay-open]
   border: 1px solid var(--sidebar-border);
   border-top: none;
   border-radius: var(--shell-card-radius);
+  /* Without a top border, match the inner radii so Chromium skips full-card clip masks. */
+  border-top-left-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
+  border-top-right-radius: var(--shell-card-radius) calc(var(--shell-card-radius) - 1px);
   background-color: var(--background);
   background-clip: padding-box;
 }
@@ -1853,6 +1856,7 @@ body[data-modal-overlay-open]
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
 [data-shell-card] .titlebar + * > [data-workspace-shell-content] {
   border-top: 1px solid var(--sidebar-border);
+  border-radius: var(--shell-card-radius);
 }
 
 [data-shell-card] [data-workspace-shell-content][data-shell-card-inset-left] {
@@ -2196,6 +2200,11 @@ body[data-modal-overlay-open]
 /* The strip sits on --tab-active-base here, so a docked tab's backing matches it too. */
 [data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
   --tab-dock-fill: var(--tab-active-base);
+}
+
+/* Keep live status updates on a thin layer instead of repainting the bottom workspace tile. */
+.app-layout > [data-orca-status-bar] {
+  will-change: opacity;
 }
 
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
@@ -3908,10 +3917,10 @@ html.native-shell .app-layout {
   animation: none;
 }
 
-/* The worker chip's running dot grid: an opacity-only wave (compositor), each cell delayed by its diagonal. */
+/* Six steps per half-second fade keep the worker wave on the spinner's 12 Hz clock. */
 @keyframes worker-dock-dot-wave {
   0%,
-  60%,
+  50%,
   100% {
     opacity: 0.3;
   }
@@ -3922,7 +3931,7 @@ html.native-shell .app-layout {
 
 .worker-dock-dot-grid > * {
   opacity: 0.9;
-  animation: worker-dock-dot-wave 2s ease-in-out infinite both;
+  animation: worker-dock-dot-wave 2s steps(6, end) infinite both;
 }
 
 /* Offscreen, the cells drop the wave instead of pausing it, so the reveal re-anchors their phase. */
@@ -4284,6 +4293,17 @@ html.native-shell .app-layout {
 
 .settings-view-shell {
   animation: settings-shell-enter 180ms ease-out;
+}
+
+.settings-content-scroll {
+  container: settings-content / inline-size scroll-state;
+}
+
+/* Rasterize the scrolling column without its empty gutters on wide displays. */
+@container settings-content (width > 72rem) and scroll-state(scrollable: y) {
+  .settings-content-scroll > div > [data-settings-section]:only-child {
+    will-change: opacity;
+  }
 }
 
 /* A capped list flush with its card's rounded corner keeps the square thumb out of the curve,

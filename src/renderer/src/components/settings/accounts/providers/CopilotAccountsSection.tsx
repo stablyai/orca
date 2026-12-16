@@ -175,14 +175,14 @@ export function CopilotAccountsSection(): React.JSX.Element {
         </a>
       }
     >
-      <div className="flex items-start gap-3 py-3">
+      <div className="flex flex-wrap items-start gap-3 py-3">
         <ShieldCheck
           className={cn(
             'mt-0.5 size-4 shrink-0',
             signedIn && buckets.length > 0 ? 'text-foreground' : 'text-muted-foreground'
           )}
         />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-44 space-y-1">
           {loading ? (
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.CopilotAccountsSection.loading', 'Loading…')}

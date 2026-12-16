@@ -1,7 +1,7 @@
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
-import React, { useState, useSyncExternalStore } from 'react'
-import { ChevronDown, ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
+import React, { useSyncExternalStore } from 'react'
+import { ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
 import {
   ACCOUNT_CONNECTORS,
   type BotConnector,
@@ -69,36 +69,33 @@ function SettingsGroup({
   detail: string | null
   children?: React.ReactNode
 }): React.JSX.Element {
-  const [open, setOpen] = useState(true)
   const header = (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <h3 className="shrink-0 text-sm font-semibold">{title}</h3>
-      {detail ? (
-        <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">
-          · {detail}
-        </span>
-      ) : null}
+    <span className="flex min-w-0 flex-1 items-start gap-2 text-left">
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 whitespace-normal wrap-anywhere">
+        <span className="text-sm font-semibold">{title}</span>
+        {detail ? (
+          <span className="text-xs font-normal text-muted-foreground">{detail}</span>
+        ) : null}
+      </span>
     </span>
   )
   return (
     <section className="border-t border-border pt-6 first:border-t-0 first:pt-0">
       {children ? (
-        <Collapsible open={open} onOpenChange={setOpen}>
-          <CollapsibleTrigger variant="row">
-            {header}
-            {open ? (
-              <ChevronDown className="size-4 text-muted-foreground" />
-            ) : (
-              <ChevronRight className="size-4 text-muted-foreground" />
-            )}
-          </CollapsibleTrigger>
+        <Collapsible defaultOpen>
+          <h3>
+            <CollapsibleTrigger variant="row">
+              {header}
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-90" />
+            </CollapsibleTrigger>
+          </h3>
           <CollapsibleContent>
             <div className="mt-4 space-y-6">{children}</div>
           </CollapsibleContent>
         </Collapsible>
       ) : (
-        <div className="flex items-center py-2">{header}</div>
+        <h3 className="flex items-center py-2">{header}</h3>
       )}
     </section>
   )

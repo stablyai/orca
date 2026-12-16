@@ -306,7 +306,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           return
         }
         settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
-          const retry = () => session.startFreshSpawn(startupOverride, options)
+          const retry = () =>
+            session.startFreshSpawn(startupOverride, options).then((ptyId) => ptyId !== null)
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
         })
       })

@@ -298,7 +298,7 @@ describe('bot sidebar and workspace open', () => {
     expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(threadTab.id)
   })
 
-  it('explicit Home open selects Home over a thread tab and sends clients-only local activation', async () => {
+  it('explicit Home open selects Home over a thread tab and sends caller-only local activation', async () => {
     const openChat = Promise.withResolvers<{ sessionId: string }>()
     mocks.rpc.mockImplementation(async (_host, method) => {
       if (method === 'bots.chat.open') {
@@ -333,7 +333,7 @@ describe('bot sidebar and workspace open', () => {
     expect(mocks.rpc).toHaveBeenCalledWith({ kind: 'local' }, 'session.tabs.activate', {
       worktree: `id:${HOME_KEY}`,
       tabId: 'agent-session:home-chat',
-      navigation: 'clients'
+      navigation: 'caller'
     })
   })
 

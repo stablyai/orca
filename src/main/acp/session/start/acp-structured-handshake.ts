@@ -13,7 +13,6 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../../native-c
 import {
   ACP_REOPEN_FAILED,
   AcpConversationBackendChanged,
-  acpReplacementDropsUnlistedModel,
   acpReplacement,
   acpVerifyReplacementSession,
   reopenAcpSession,
@@ -126,7 +125,7 @@ export async function initializeAcpStructuredSession(
     assertStarting()
     if (accepted.kind === 'new') {
       if (backend) {
-        acpVerifyReplacementSession(options, accepted.sessionId, resume?.sessionId, takeover)
+        acpVerifyReplacementSession(accepted.sessionId, resume?.sessionId, takeover)
       }
       liveLane = input.lanes.create(accepted.sessionId)
       assertStarting()
@@ -219,9 +218,6 @@ export async function initializeAcpStructuredSession(
   }
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
-  if (backend && resume?.lossKeys.some(({ reason }) => acpReplacementDropsUnlistedModel(reason))) {
-    options.replacedBackend = true
-  }
   // Only a load that reopened the chat's own conversation catches up, and only from what that
   // conversation replayed; a replacement session has no history of the chat's to add.
   if (

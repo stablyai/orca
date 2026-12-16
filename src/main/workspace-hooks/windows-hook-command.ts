@@ -5,7 +5,8 @@ import { buildWindowsRunnerScript } from './setup-runner-script-text'
 
 /** cmd /c ends the command line at the first line break, so a multi-line script runs from a .cmd file like setup's runner. */
 export async function resolveHookCommand(
-  script: string
+  script: string,
+  { failFast }: { failFast: boolean } = { failFast: true }
 ): Promise<{ command: string; cleanup?: () => Promise<void> }> {
   if (process.platform !== 'win32' || !/[\r\n]/.test(script)) {
     return { command: script }
@@ -14,7 +15,7 @@ export async function resolveHookCommand(
   const cleanup = (): Promise<void> => rm(dir, { recursive: true, force: true }).catch(() => {})
   const runnerPath = join(dir, 'runner.cmd')
   try {
-    await writeFile(runnerPath, buildWindowsRunnerScript(script), 'utf-8')
+    await writeFile(runnerPath, buildWindowsRunnerScript(script, failFast), 'utf-8')
   } catch (error) {
     await cleanup()
     throw error

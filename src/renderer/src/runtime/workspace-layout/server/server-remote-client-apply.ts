@@ -17,7 +17,10 @@ import {
 } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import type { LayoutEditorFile } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
-import { desktopEditorEntityId, serverEditorViewFile } from './server-layout-editor-ids'
+import {
+  createDesktopEditorEntityIdResolver,
+  serverEditorViewFile
+} from './server-layout-editor-ids'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
 import { isDesktopOwnBrowserTab, type DesktopBrowserPages } from './desktop-own-browser-tab'
 
@@ -116,9 +119,8 @@ function existingServerEditorEntityId(
 ): string {
   const layout = route.serverLayout?.()
   if (layout) {
-    const matched = layout.tabs.find(
-      (tab) => desktopEditorEntityId(tab.entityId, layout, route.environmentId) === desktopEntityId
-    )
+    const resolve = createDesktopEditorEntityIdResolver(layout, route.environmentId)
+    const matched = layout.tabs.find((tab) => resolve(tab.entityId) === desktopEntityId)
     if (matched) {
       return matched.entityId
     }

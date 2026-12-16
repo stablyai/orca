@@ -1,6 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
-import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
+import { useMobileNativeChatDraftInputs } from '../composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useMobileWorkerApprovals } from '../input/prompts/use-mobile-worker-approvals'
 import { useMobilePairedServerAsks } from '../input/prompts/use-mobile-paired-server-asks'
@@ -9,7 +9,9 @@ import type { MobileNativeChatController } from '../mobile-native-chat-controlle
 import type { StructuredAgentSessionHostSupport } from '../agent-session/mobile-structured-agent-session-host-support'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
+import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-structured-agent-session'
+import { useMobileStructuredSessionStagedTargetSelection } from '../agent-session/use-mobile-structured-session-host-execution'
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
@@ -60,6 +62,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatWorkerDock'
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
+    | 'nativeChatPickedTargetSelection'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -68,13 +71,33 @@ export function useMobileNativeChatSessionLane({
   )
   const agent = resolution?.agent ?? null
   const sessionId = resolution?.sessionId ?? null
+  const statusStagedTarget = useMobileStructuredSessionStagedTargetSelection({
+    client,
+    sessionId: structured ? sessionId : null,
+    enabled: enabled && structured && connState === 'connected' && hostSupport?.statusFeed === true
+  })
+  const draftTarget = useMobileNativeChatDraftInputs(composerScopeKey ?? null, 'targetSelection')
+  const staged =
+    statusStagedTarget !== undefined
+      ? statusStagedTarget
+      : draftTarget?.pickedFromAgent === agent
+        ? draftTarget
+        : null
+  const pickedAgent = useMemo(
+    () =>
+      structured && hostSupport?.pickedAgentCommands && staged && agent && staged.agent !== agent
+        ? { agent: staged.agent, permissionMode: staged.permissionMode }
+        : undefined,
+    [agent, hostSupport?.pickedAgentCommands, staged, structured]
+  )
   // One read serves both send-side ownership and the composer's `/` menu.
   const sessionCommands = useMobileStructuredSessionCommands({
     client,
     hostId,
     sessionId: structured ? sessionId : null,
     commandsOnRequest: hostSupport?.commandsOnRequest === true,
-    enabled: enabled && connState === 'connected'
+    enabled: enabled && connState === 'connected',
+    pickedAgent
   })
   const bridgeSession = useMobileNativeChatSession({
     client,
@@ -137,7 +160,10 @@ export function useMobileNativeChatSessionLane({
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
-      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null
+      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
+      nativeChatPickedTargetSelection: structured
+        ? structuredSession.harnessSwitch.pickedTargetSelection
+        : undefined
     }
   }
 }
