@@ -85,6 +85,8 @@ function unescapeMarkdownString(value: string): string {
 }
 
 function skipOptionalLineEndingSpace(value: string, start: number): number {
+  const ch=value[start]
+  if(ch!==' ' && ch!=='\t' && ch!=='\r' && ch!=='\n') return start
   OPTIONAL_LINE_SPACE_PATTERN.lastIndex = start
   OPTIONAL_LINE_SPACE_PATTERN.exec(value)
   return OPTIONAL_LINE_SPACE_PATTERN.lastIndex
