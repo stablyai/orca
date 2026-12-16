@@ -32,7 +32,7 @@ const MAX_RAW_TRANSCRIPT_LINES = 100_000
 const OVERSIZED_SENTINEL = '__ORCA_OVERSIZED_LINE__'
 
 export type ReadAntigravityTranscriptResult =
-  | { ok: true; turns: AntigravityTranscriptTurn[] }
+  | { ok: true; turns: AntigravityTranscriptTurn[]; tailSettled: boolean }
   | { ok: false; reason: 'malformed' | 'oversized' | 'too-large' | 'file-changed' }
 
 type ReadFailure = Extract<ReadAntigravityTranscriptResult, { ok: false }>
@@ -138,9 +138,10 @@ export async function readAntigravityTranscriptTurns(
     }
   }
   const afterStamp = await revalidateAntigravitySourceStamp(input.source, input.signal)
-  return afterStamp === input.source.stamp
-    ? { ok: true, turns: turnOverlay.materializeTranscriptTurns(overlay) }
-    : { ok: false, reason: 'file-changed' }
+  if (afterStamp !== input.source.stamp) {
+    return { ok: false, reason: 'file-changed' }
+  }
+  return turnOverlay.transcriptResult(overlay)
 }
 
 async function readMonolithicTranscript(
@@ -228,7 +229,7 @@ async function readMonolithicTranscript(
       ) {
         return { ok: false, reason: 'file-changed' }
       }
-      const turns = turnOverlay.materializeTranscriptTurns(overlay)
+      const result = turnOverlay.transcriptResult(overlay)
       restorable = undefined
       if (anchors) {
         turnCheckpoint.storeTranscriptCheckpoint(filePath, {
@@ -241,7 +242,7 @@ async function readMonolithicTranscript(
         // Unterminated trailing line: keep the prior newline-aligned checkpoint untouched.
         turnCheckpoint.restoreTranscriptCheckpoint(filePath, checkpoint)
       }
-      return { ok: true, turns }
+      return result
     }
   } finally {
     if (restorable) {
@@ -262,11 +263,12 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
+  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
+  const finalReply = turnOverlay.observeProgress(overlay, parsedRecord, decoded?.message.role)
   if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
     turnOverlay.recordTranscriptSystemMessage(overlay)
     return null
   }
-  const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
   if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
     return null
   }
@@ -292,6 +294,7 @@ function applyTranscriptLine(
     decoded.message.blocks[0].text !== rawText
   const step: DecodedAntigravityStep = {
     recordId: decoded.recordId,
+    finalReply,
     role: decoded.message.role,
     body,
     bodyDigest: digestAntigravityText(serializedBody),

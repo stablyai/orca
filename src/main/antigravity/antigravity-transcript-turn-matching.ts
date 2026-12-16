@@ -30,11 +30,13 @@ export type DecodedAntigravityStep = {
   observedAt?: number
   /** True when this assistant step followed a SYSTEM_MESSAGE wakeup and must not join the user's owner turn. */
   afterSystemMessage?: true
+  finalReply: boolean
 }
 
 export type AntigravityTranscriptTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
+  finalReply: boolean
   hasAssistText: boolean
   fullAssistDigest: string | null
   boundedAssistDigest: string | null
@@ -78,15 +80,12 @@ export type AntigravityJournalTurn = {
   unansweredSteer: boolean
 }
 
-function antigravityUserPromptsMatch(
+export function antigravityUserPromptsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
-  if (journalTurn.userItemId === null && transcriptTurn.user === null) {
-    return true
-  }
   if (journalTurn.userItemId === null || transcriptTurn.user === null) {
-    return false
+    return journalTurn.userItemId === null && transcriptTurn.user === null
   }
   if (journalTurn.hasNonText && journalTurn.userTextEmpty) {
     // Attachment-only prompt in Orca; avoid false-positive rewind.
@@ -117,7 +116,7 @@ function antigravityUserPromptsMatch(
   )
 }
 
-function antigravityAssistantsMatch(
+export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
