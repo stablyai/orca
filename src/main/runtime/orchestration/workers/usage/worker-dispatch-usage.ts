@@ -8,6 +8,7 @@ import {
   summarizePromptCache,
   type PromptCacheSummary
 } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+import { WORKER_AWAITING_AGENT_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { WORKER_DISPATCH_WORKTREE_EXPR } from '../../db/worker-dispatch/worker-created-worktrees'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../../db/utc-timestamp'
 
@@ -25,7 +26,7 @@ export type WorkerDispatchAwaitingUsage = {
   agent: string | null
   worktreeId: string | null
   orcaSessionId: string | null
-  /** A chat or terminal took the Dispatch; a start that failed before that launched no agent. */
+  /** A chat or terminal took the Dispatch and got its brief; a start that failed before that ran no agent. */
   bound: boolean
   resumed: boolean
   /** When a later Dispatch to the same chat or terminal was created; its turns are not this
@@ -85,6 +86,32 @@ function workerStart(
     id = text(prior?.follow_up_of_dispatch_id)
   }
   return found
+}
+
+/** Start stages before Orca types the brief. A never-ready start keeps its terminal, bound so it can
+ *  be released, but its agent never ran. */
+const BEFORE_BRIEF_STAGES = [
+  'terminal_creating',
+  'terminal_create',
+  'terminal_readying',
+  'setup_start',
+  'setup_failed',
+  'setup_settled',
+  'setup_wait',
+  WORKER_AWAITING_AGENT_STAGE,
+  'agent_readiness'
+]
+
+function failedBeforeBrief({ db }: OrchestrationDbConnection, dispatchId: string): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM worker_dispatches
+          WHERE dispatch_id = ? AND state = 'failed'
+            AND stage IN (SELECT value FROM json_each(?))`
+      )
+      .get(dispatchId, JSON.stringify(BEFORE_BRIEF_STAGES)) !== undefined
+  )
 }
 
 function assignee(row: Row): ['assignee_orca_session_id' | 'assignee_handle', string | null] {
@@ -189,7 +216,9 @@ export function readWorkerDispatchesAwaitingUsage(
         agent: start.agent,
         worktreeId: start.worktreeId,
         orcaSessionId: text(row.assignee_orca_session_id),
-        bound: text(row.assignee_orca_session_id) !== null || text(row.assignee_handle) !== null,
+        bound:
+          (text(row.assignee_orca_session_id) !== null || text(row.assignee_handle) !== null) &&
+          !failedBeforeBrief(connection, id),
         resumed: continuesEarlierDispatch(connection, row),
         nextStartedAt: nextStartedAt(connection, row),
         startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),
