@@ -126,7 +126,7 @@ describe('BotLarkSetupDialog manual-to-QR switching', () => {
           sessionId: 'sess-direct-1',
           verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=DIR1',
           intervalSec: 5,
-          expiresAt: Date.now() + 600_000,
+          expiresAt: 1_700_000_600_000,
           expiresInSec: 600,
           region: 'feishu'
         }
@@ -185,7 +185,7 @@ describe('BotLarkSetupDialog manual-to-QR switching', () => {
           sessionId: 'sess-stale-feishu',
           verificationUriComplete: 'https://accounts.feishu.cn/oauth/v1/app/registration?code=OLD',
           intervalSec: 5,
-          expiresAt: Date.now() + 600_000,
+          expiresAt: 1_700_000_600_000,
           expiresInSec: 600,
           region: 'feishu'
         }
