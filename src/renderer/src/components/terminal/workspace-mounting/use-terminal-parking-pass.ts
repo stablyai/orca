@@ -1,7 +1,6 @@
 import { MountedTerminalWorktrees } from './split-group-mount'
 import { useEffect, useRef } from 'react'
 import { useTerminalParkingWorkspaceChanges } from '../../terminal-pane/parking/use-terminal-parking-workspace-changes'
-import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
 import { useAppStore } from '../../../store/index'
 import {
   TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS,
@@ -17,14 +16,22 @@ import { warnTerminalLifecycleAnomaly } from '../../terminal-pane/layout/reconci
 import { recordTerminalWorktreeParkingDebugVerdicts } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
 import { getTerminalWorktreeColdParkRecheckDelayMs } from '../../terminal-pane/parking/retention/terminal-cold-park-recheck-deadlines'
 import { haveSameIdSet } from '../workbench/terminal-workspace-model'
-import { collectTerminalParkingPassCandidates } from './terminal-parking-pass-candidates'
+import {
+  collectTerminalParkingPassCandidates,
+  scheduleColdParkRecheckTimer
+} from './terminal-parking-pass-candidates'
+import type { TerminalColdActivationController } from './terminal-cold-activation'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
-export function useTerminalParkingPass(controller: TerminalParkingFoundation): void {
+export function useTerminalParkingPass(
+  controller: TerminalParkingFoundation &
+    Partial<Pick<TerminalColdActivationController, 'mountedWorktreeMembershipRevision'>>
+): void {
   const {
     activeView,
     activityTerminalPortals,
     backgroundMountRevision,
+    mountedWorktreeMembershipRevision = 0,
     parkedCaptureDoneRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
@@ -271,12 +278,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
           : {})
       })
       if (delayMs !== null && delayMs > 0) {
-        const worktreeId = candidate.worktreeId
-        const timer = window.setTimeout(() => {
-          pass.parkingTimers.delete(worktreeId)
-          invalidateTerminalParkingInputs(worktreeId)
-        }, delayMs)
-        pass.parkingTimers.set(worktreeId, timer)
+        scheduleColdParkRecheckTimer(pass.parkingTimers, candidate.worktreeId, delayMs)
       }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- `controller` is rebuilt every render; the pass reads only the listed values and stable refs.
@@ -286,6 +288,7 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
     activeView,
     activityTerminalPortals,
     backgroundMountRevision,
+    mountedWorktreeMembershipRevision,
     parkedCaptureDoneRef,
     pendingStartupByTabId,
     pairedRuntimeParkingEnvironmentIds,

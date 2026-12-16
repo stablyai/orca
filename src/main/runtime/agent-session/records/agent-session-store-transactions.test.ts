@@ -79,6 +79,7 @@ async function liveChat(
       mintedAtFence: fence,
       observedAt: NOW
     },
+    launchAccount: { kind: 'untracked' },
     now: NOW
   })
 }

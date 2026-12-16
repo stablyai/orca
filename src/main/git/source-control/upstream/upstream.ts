@@ -1,11 +1,18 @@
-import * as path from 'node:path'
+import { createHash } from 'node:crypto'
+import { join } from 'node:path'
+import {
+  readGitConfigSnapshot,
+  type GitConfigSnapshot
+} from '../../../../shared/git/commands/git-config-snapshot-runner'
+import { findEnclosingGitDir } from '../resolve-git-dir'
+import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import type {
+  EffectiveGitUpstream,
+  GitCommandRunner
+} from '../../../../shared/git/remotes/git-effective-upstream'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import {
-  type DivergedUpstreamProbe,
-  parseDivergedUpstreamProbe
-} from '../../../../shared/git/remotes/git-upstream-status'
 import {
   isNoUpstreamError,
   normalizeGitErrorMessage
@@ -13,223 +20,140 @@ import {
 import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
 import {
-  type CommitPairStore,
-  readCommitPairScope,
-  rememberCommitPair
-} from '../comparisons/commit-pair-cache'
-import {
-  canProveUnchangedByStamp,
-  readFileStampComponent
-} from '../input-stamps/worktree-diff-stamp'
-import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
+  hasCurrentCollisionFreeProbe,
+  invalidateDivergedUpstreamProbes,
+  probeDivergedUpstream,
+  toUpstreamGitExecOptions,
+  type UpstreamGitExecOptions
+} from './diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
-type GitExecOptions = {
-  wslDistro?: string
-  admissionTier?: GitAdmissionTier
+// Compare effective routing across scopes without retaining credentials in the receipt.
+function configDigest(config: GitConfigSnapshot): string {
+  return createHash('sha256')
+    .update(JSON.stringify([...config]))
+    .digest('hex')
+}
+
+export async function syncFetchConfig(runGit: GitCommandRunner): Promise<string | undefined> {
+  return readGitConfigSnapshot(runGit)
+    .then(configDigest)
+    .catch(() => undefined)
+}
+
+type SyncFetch = { startedAt: number; config: string; checked?: GitUpstreamStatus }
+const syncFetches = new BoundedMap<string, SyncFetch>({ maxEntries: 64 })
+
+function syncKey(path: string, options: UpstreamGitExecOptions): string {
+  return JSON.stringify([options.wslDistro, path])
+}
+
+export function recordSyncFetch(
+  path: string,
+  options: UpstreamGitExecOptions,
+  startedAt: number,
+  config: string
+): void {
+  syncFetches.set(syncKey(path, options), { startedAt, config })
+}
+
+export async function canReuseSyncComparison(
+  path: string,
+  options: UpstreamGitExecOptions,
+  runGit: GitCommandRunner,
+  upstream: EffectiveGitUpstream | null
+): Promise<boolean> {
+  const key = syncKey(path, options)
+  const fetch = syncFetches.get(key)
+  syncFetches.delete(key)
+  const checked = fetch?.checked
+  if (
+    !fetch ||
+    Date.now() - fetch.startedAt > 30_000 ||
+    !checked?.headOid ||
+    !checked.upstreamOid ||
+    !upstream?.isConfiguredUpstream ||
+    !upstream.remoteName ||
+    checked.upstreamName !== upstream.upstreamName
+  ) {
+    return false
+  }
+  // A checkout or config edit during Sync can redirect the implicit fetch.
+  const dirs = await findEnclosingGitDir(path, options)
+  if (!dirs) {
+    return false
+  }
+  const stamp = await readHostFilesStamp([
+    join(dirs.gitDir, 'HEAD'),
+    join(dirs.commonDir, 'config'),
+    join(dirs.gitDir, 'config.worktree')
+  ])
+  if (!stamp || !canProveUnchangedByStamp({ ...stamp, capturedAtMs: fetch.startedAt })) {
+    return false
+  }
+  const { remoteName, branchName } = upstream
+  try {
+    const [config, { stdout }, current] = await Promise.all([
+      readGitConfigSnapshot(runGit),
+      runGit([
+        'rev-parse',
+        'HEAD^{commit}',
+        `refs/remotes/${remoteName}/${branchName}^{commit}`,
+        'FETCH_HEAD^{commit}',
+        '--symbolic-full-name',
+        'HEAD'
+      ]),
+      hasCurrentCollisionFreeProbe(path, options, checked.headOid, checked.upstreamOid)
+    ])
+    if (
+      !current ||
+      fetch.config !== configDigest(config) ||
+      config.has('extensions.worktreeconfig') ||
+      [...config.keys()].some((key) => key === 'include.path' || key.startsWith('includeif.'))
+    ) {
+      return false
+    }
+    const [head, tip, fetchedTip, branch] = stdout.trim().split(/\s+/)
+    const only = (key: string, value: string) =>
+      config.get(key)?.length === 1 && config.get(key)?.[0] === value
+    return (
+      head === checked.headOid &&
+      tip === checked.upstreamOid &&
+      tip === fetchedTip &&
+      branch === `refs/heads/${branchName}` &&
+      only(`branch.${branchName}.remote`, remoteName) &&
+      only(`branch.${branchName}.merge`, `refs/heads/${branchName}`) &&
+      only(`remote.${remoteName}.fetch`, `+refs/heads/*:refs/remotes/${remoteName}/*`)
+    )
+  } catch {
+    return false
+  }
 }
 
 export function invalidateGitUpstreamStatusReads(): void {
-  divergedProbeEpoch += 1
-  divergedUpstreamProbes.clear()
+  syncFetches.clear()
+  invalidateDivergedUpstreamProbes()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
-}
-
-function gitExecOptions(
-  cwd: string,
-  options: GitExecOptions = {}
-): { cwd: string; wslDistro?: string; admissionTier?: GitAdmissionTier } {
-  return {
-    cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
-  }
-}
-
-type CachedDivergedUpstreamProbe = {
-  probe: DivergedUpstreamProbe
-  storedAtMs: number
-}
-
-// Patch equivalence depends on the two tips plus diff config/attributes; bound reuse for global/nested attributes drift.
-const DIVERGED_PROBE_MAX_AGE_MS = 5 * 60_000
-// Bound cache-scope metadata stats so a stalled FS falls through to the bounded Git walk.
-const DIVERGED_PROBE_SCOPE_TIMEOUT_MS = 2_000
-let divergedProbeEpoch = 0
-const divergedUpstreamProbes: CommitPairStore<CachedDivergedUpstreamProbe> = new Map()
-const COMMIT_OID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-
-async function readDivergedProbeScope(
-  worktreePath: string,
-  options: { wslDistro?: string }
-): Promise<string | null> {
-  if (process.env.GIT_ATTR_SOURCE) {
-    return null
-  }
-  const epoch = divergedProbeEpoch
-  const capturedAtMs = Date.now()
-  try {
-    const pairScope = await readCommitPairScope(worktreePath, options)
-    if (pairScope === null) {
-      return null
-    }
-    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-    if (!hostWorktreePath) {
-      return null
-    }
-    const gitDir = await resolveGitDir(hostWorktreePath, options)
-    const commonDir = await resolveGitCommonDir(gitDir)
-    const components = await Promise.all([
-      readFileStampComponent(path.join(commonDir, 'config')),
-      readFileStampComponent(path.join(gitDir, 'config.worktree')),
-      readFileStampComponent(path.join(commonDir, 'info', 'attributes')),
-      readFileStampComponent(path.join(hostWorktreePath, '.gitattributes'))
-    ])
-    if (epoch !== divergedProbeEpoch) {
-      return null
-    }
-    const value = JSON.stringify([
-      epoch,
-      options.wslDistro ?? null,
-      worktreePath,
-      pairScope,
-      ...components.map((component) => component.text)
-    ])
-    const newestTimestampMs = Math.max(...components.map((component) => component.timestampMs))
-    return canProveUnchangedByStamp({ value, newestTimestampMs, capturedAtMs }) ? value : null
-  } catch {
-    return null
-  }
-}
-
-async function readDivergedProbeScopeBounded(
-  worktreePath: string,
-  options: { wslDistro?: string }
-): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      readDivergedProbeScope(worktreePath, options),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), DIVERGED_PROBE_SCOPE_TIMEOUT_MS)
-        timer.unref?.()
-      })
-    ])
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer)
-    }
-  }
-}
-
-async function readDivergedTipOids(
-  worktreePath: string,
-  upstreamName: string,
-  options: GitExecOptions
-): Promise<{ headOid: string; upstreamOid: string } | null> {
-  try {
-    const { stdout } = await gitExecFileAsync(
-      ['rev-parse', 'HEAD^{commit}', `${upstreamName}^{commit}`],
-      gitExecOptions(worktreePath, options)
-    )
-    const [headOid = '', upstreamOid = '', ...rest] = stdout.trim().split(/\s+/)
-    return rest.length === 0 &&
-      COMMIT_OID_PATTERN.test(headOid) &&
-      COMMIT_OID_PATTERN.test(upstreamOid)
-      ? { headOid, upstreamOid }
-      : null
-  } catch {
-    return null
-  }
-}
-
-async function walkDivergedUpstream(
-  worktreePath: string,
-  symmetricRange: string,
-  options: GitExecOptions
-): Promise<DivergedUpstreamProbe> {
-  const { stdout } = await gitExecFileAsync(
-    [
-      'log',
-      '--no-show-signature',
-      '--no-color',
-      // Topo order lists the upstream tip first, giving its OID without another process.
-      '--format=%m %H',
-      '--topo-order',
-      '--cherry-mark',
-      '--right-only',
-      symmetricRange,
-      '--'
-    ],
-    gitExecOptions(worktreePath, options)
-  )
-  return parseDivergedUpstreamProbe(stdout)
-}
-
-async function probeDivergedUpstream(
-  worktreePath: string,
-  upstreamName: string,
-  options: GitExecOptions = {}
-): Promise<DivergedUpstreamProbe> {
-  try {
-    const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
-    const scopeOptions = routed.wslDistro ? { wslDistro: routed.wslDistro } : {}
-    const readScope = (): Promise<string | null> =>
-      readDivergedProbeScopeBounded(worktreePath, scopeOptions)
-    const scope = await readScope()
-    const tips =
-      scope === null ? null : await readDivergedTipOids(worktreePath, upstreamName, options)
-    if (!tips) {
-      return await walkDivergedUpstream(worktreePath, `HEAD...${upstreamName}`, options)
-    }
-    const cacheKey = JSON.stringify([scope, tips.headOid, tips.upstreamOid])
-    const existing = divergedUpstreamProbes.get(cacheKey)
-    if (existing && Date.now() - existing.storedAtMs >= DIVERGED_PROBE_MAX_AGE_MS) {
-      divergedUpstreamProbes.delete(cacheKey)
-    }
-    // Walk the resolved OIDs so a ref moving mid-probe cannot file its answer under the old tips.
-    const entry = await rememberCommitPair(
-      divergedUpstreamProbes,
-      scope,
-      readScope,
-      tips.headOid,
-      tips.upstreamOid,
-      async () => ({
-        probe: await walkDivergedUpstream(
-          worktreePath,
-          `${tips.headOid}...${tips.upstreamOid}`,
-          options
-        ),
-        storedAtMs: Date.now()
-      })
-    )
-    return entry.probe
-  } catch {
-    // Failed patch-equivalence probes retain the conservative pull-first behavior.
-    return { behindCommitsArePatchEquivalent: false }
-  }
 }
 
 async function readUpstreamStatus(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitExecOptions = {}
+  options: UpstreamGitExecOptions = {}
 ): Promise<GitUpstreamStatus> {
   try {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       return await getPublishTargetStatus(
-        (args) => gitExecFileAsync(args, gitExecOptions(worktreePath, options)),
+        (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
         target,
         (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
       )
     }
     return await getEffectiveGitUpstreamStatus(
-      (args) => gitExecFileAsync(args, gitExecOptions(worktreePath, options)),
+      (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
       (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
     )
   } catch (error) {
@@ -249,7 +173,7 @@ async function readUpstreamStatus(
 export function getUpstreamStatus(
   worktreePath: string,
   pushTarget?: GitPushTarget,
-  options: GitExecOptions = {}
+  options: UpstreamGitExecOptions = {}
 ): Promise<GitUpstreamStatus> {
   const executionIdentity = options.wslDistro
     ? ({ kind: 'wsl', distro: options.wslDistro } as const)
@@ -258,6 +182,21 @@ export function getUpstreamStatus(
     executionIdentity,
     worktreePath,
     pushTarget,
-    () => readUpstreamStatus(worktreePath, pushTarget, options)
+    async () => {
+      const fetch =
+        !pushTarget && options.divergedProbeMode !== 'fast' && syncFetches.size
+          ? syncFetches.get(syncKey(worktreePath, options))
+          : undefined
+      const status = await readUpstreamStatus(worktreePath, pushTarget, options)
+      if (
+        fetch &&
+        status.behindCommitsArePatchEquivalent !== undefined &&
+        !status.hasPatchIdCollision
+      ) {
+        fetch.checked = status
+      }
+      return status
+    },
+    options.divergedProbeMode ?? 'exact'
   )
 }

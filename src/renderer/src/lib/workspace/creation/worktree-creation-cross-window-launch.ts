@@ -7,10 +7,11 @@ import {
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
   pendingCreationOpensNativeChat,
-  withPendingChatInput,
   type PendingQueuedChatMessage,
+  type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { snapshotCrossWindowComposerDraft } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -24,6 +25,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { OwnershipWorktreeCreationComposerDraft } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/creation/launch-types'
 
 function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] | undefined) {
@@ -45,6 +47,23 @@ function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] |
       : {}),
     ...(skills?.length ? { skills } : {})
   }))
+}
+
+function buildRecoverablePrompt(
+  effectiveRequest: WorktreeCreationRequest,
+  pending: PendingWorktreeCreation | undefined,
+  draft: OwnershipWorktreeCreationComposerDraft | undefined
+): string | undefined {
+  return (
+    [
+      effectiveRequest.launchDraftPrompt ?? effectiveRequest.quickPrompt,
+      ...(pending?.queuedChatMessages?.map((message) => message.text) ?? []),
+      draft?.text
+    ]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part))
+      .join('\n\n') || undefined
+  )
 }
 
 export async function dispatchWorktreeCreationInOwnerWindow(args: {
@@ -71,52 +90,118 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const hasExplicitTerminalWork = Boolean(
     startupOpt || result.setup || request.issueCommand || defaultTabs
   )
-  if (
-    !(
-      (structuredLaunch && agent !== null) ||
-      (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
-    )
-  ) {
+  if (!(
+    (structuredLaunch && agent !== null) ||
+    (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
+  )) {
     return
   }
 
-  const state = useAppStore.getState()
-  const pending = state.pendingWorktreeCreations[creationId]
-  const effectiveRequest = structuredLaunch
-    ? withPendingChatInput(pending, {
-        ...request,
-        ...(pending?.request.launchInputs
-          ? { launchInputs: { ...request.launchInputs, ...pending.request.launchInputs } }
-          : {})
-      })
-    : request
+  const initialPending = useAppStore.getState().pendingWorktreeCreations[creationId]
   const usesPendingNativeChat = Boolean(
-    structuredLaunch && pending && pendingCreationOpensNativeChat({ phase: pending.phase, request })
+    structuredLaunch &&
+    initialPending &&
+    pendingCreationOpensNativeChat({ phase: initialPending.phase, request })
   )
   const sourceScope = pendingCreationChatDraftScopeKey(creationId)
-  const initialDraft = usesPendingNativeChat
+
+  if (usesPendingNativeChat) {
+    // Wait until the owner window is ready and has loaded the workspace before freezing final options and input.
+    const prepared = await dispatchCreatedWorkspaceAgentLaunch({
+      requestId: `${creationId}:prepare`,
+      target,
+      recoverablePrompt: () => {
+        const currentPending = useAppStore.getState().pendingWorktreeCreations[creationId]
+        const currentRequest = projectPendingStructuredWorktreeRequest(currentPending, request)
+        return buildRecoverablePrompt(
+          currentRequest,
+          currentPending,
+          snapshotCrossWindowComposerDraft(sourceScope)
+        )
+      },
+      payload: {
+        kind: 'worktree-creation-prepare',
+        creationId,
+        repoId: request.repoId
+      }
+    })
+    if (!prepared.ok) {
+      return
+    }
+  }
+
+  // In one synchronous turn: capture the single authoritative snapshot (options, held message, queue, draft)
+  // and retire the pending pane so no late change can diverge from what the owner creates.
+  const state = useAppStore.getState()
+  const pending = state.pendingWorktreeCreations[creationId]
+  if (usesPendingNativeChat && !pending) {
+    return
+  }
+  const effectiveRequest = structuredLaunch
+    ? projectPendingStructuredWorktreeRequest(pending, request)
+    : request
+  const finalDraft = usesPendingNativeChat
     ? snapshotCrossWindowComposerDraft(sourceScope)
     : undefined
   const sentHeld = Boolean(
     usesPendingNativeChat &&
     pending &&
-    pendingCreationHeldChatMessage({ ...pending, request }) !== null
+    pendingCreationHeldChatMessage({ ...pending, request: effectiveRequest }) !== null
   )
+  const finalQueuedMessages = usesPendingNativeChat ? (pending?.queuedChatMessages ?? []) : []
+  const serializedQueuedMessages = serializeQueuedMessages(finalQueuedMessages)
+  const sourceStagedPaths = usesPendingNativeChat
+    ? new Set(getNativeChatStagedFilePaths(sourceScope))
+    : new Set<string>()
   const heldStagedPaths =
     structuredLaunch && sentHeld
-      ? stagedInputPaths(new Set(getNativeChatStagedFilePaths(sourceScope)), {
+      ? stagedInputPaths(sourceStagedPaths, {
           text: effectiveRequest.quickPrompt,
           attachments: pending?.heldChatAttachments
         })
       : []
+  const inputStagedPathsSet = new Set<string>()
+  if (finalDraft) {
+    for (const path of stagedInputPaths(sourceStagedPaths, {
+      text: finalDraft.text,
+      attachments: finalDraft.images
+    })) {
+      inputStagedPathsSet.add(path)
+    }
+    for (const path of Object.values(finalDraft.pastedTextFiles ?? {})) {
+      if (sourceStagedPaths.has(path)) {
+        inputStagedPathsSet.add(path)
+      }
+    }
+  }
+  for (const message of finalQueuedMessages) {
+    for (const path of stagedInputPaths(sourceStagedPaths, {
+      text: message.text,
+      attachments: message.attachments
+    })) {
+      inputStagedPathsSet.add(path)
+    }
+  }
+  const inputStagedPaths = [...inputStagedPathsSet]
   const hasPendingChatInput = Boolean(
     usesPendingNativeChat &&
-    (initialDraft ||
-      pending?.queuedChatMessages?.length ||
+    (sentHeld ||
+      finalDraft ||
+      finalQueuedMessages.length > 0 ||
       pending?.heldChatAttachments?.length ||
       pending?.heldChatSkills?.length ||
-      getNativeChatStagedFilePaths(sourceScope).length > 0)
+      heldStagedPaths.length > 0 ||
+      inputStagedPaths.length > 0)
   )
+
+  if (usesPendingNativeChat) {
+    if (heldStagedPaths.length > 0 || inputStagedPaths.length > 0) {
+      // Owner window now holds staging and release of these files; don't unlink them when pending clears here.
+      detachNativeChatStagedFiles(sourceScope)
+    }
+    useAppStore.getState().removePendingWorktreeCreation(creationId, { cleanupVm: false })
+  }
+
   const resolvedStartupPlan =
     effectiveRequest.startupPlan ?? effectiveRequest.creationStartup?.legacy().startupPlan ?? null
   const launchToken = startupOpt?.launchToken ?? resolvedStartupPlan?.launchToken
@@ -124,17 +209,9 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
     parseExecutionHostId(creationHostId)?.kind === 'runtime' ||
     Boolean(runtimeEnvironmentIdOrLocalUnlessTwin(state, result.worktree.id))
   const launchDraftPrompt = effectiveRequest.launchDraftPrompt
-  const recoverablePrompt =
-    [
-      launchDraftPrompt ?? effectiveRequest.quickPrompt,
-      ...(pending?.queuedChatMessages?.map((message) => message.text) ?? []),
-      initialDraft?.text
-    ]
-      .map((part) => part?.trim())
-      .filter((part): part is string => Boolean(part))
-      .join('\n\n') || undefined
+  const recoverablePrompt = buildRecoverablePrompt(effectiveRequest, pending, finalDraft)
 
-  const dispatched = await dispatchCreatedWorkspaceAgentLaunch({
+  await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
     target,
     recoverablePrompt,
@@ -142,7 +219,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       kind: 'worktree-creation',
       creationId,
       repoId: effectiveRequest.repoId,
-      agent,
+      agent: effectiveRequest.agent,
       ...(agentLaunchRoute ? { agentLaunchRoute } : {}),
       structuredLaunch,
       ...(result.setup ? { setup: result.setup } : {}),
@@ -172,93 +249,11 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(pending?.heldChatSkills?.length ? { heldChatSkills: pending.heldChatSkills } : {}),
       ...(hasPendingChatInput ? { hasPendingChatInput: true } : {}),
       ...(heldStagedPaths.length > 0 ? { stagedAttachmentPaths: heldStagedPaths } : {}),
+      ...(finalDraft ? { composerDraft: finalDraft } : {}),
+      ...(serializedQueuedMessages ? { queuedChatMessages: serializedQueuedMessages } : {}),
+      ...(inputStagedPaths.length > 0 ? { inputStagedAttachmentPaths: inputStagedPaths } : {}),
       ...(effectiveRequest.ephemeralVmRecipe ? { ephemeralVmRecipe: true } : {}),
       ...(isPairedHost ? { isPairedHost: true } : {})
-    }
-  })
-  if (!dispatched.ok) {
-    return
-  }
-  if (!usesPendingNativeChat) {
-    if (heldStagedPaths.length > 0) {
-      detachNativeChatStagedFiles(sourceScope)
-    }
-    return
-  }
-
-  // In one synchronous turn: take the single authoritative draft/queue snapshot and retire the pending pane.
-  const latestPending = useAppStore.getState().pendingWorktreeCreations[creationId]
-  if (!latestPending) {
-    return
-  }
-  const finalDraft = snapshotCrossWindowComposerDraft(sourceScope)
-  const finalMessages: PendingQueuedChatMessage[] = []
-  if (!sentHeld) {
-    const lateHeld = pendingCreationHeldChatMessage({ ...latestPending, request })
-    if (lateHeld !== null) {
-      finalMessages.push({
-        id: 'held',
-        text: lateHeld,
-        ...(latestPending.heldChatAttachments?.length
-          ? { attachments: latestPending.heldChatAttachments }
-          : {}),
-        ...(latestPending.heldChatSkills?.length ? { skills: latestPending.heldChatSkills } : {})
-      })
-    }
-  }
-  for (const message of latestPending.queuedChatMessages ?? []) {
-    finalMessages.push(message)
-  }
-  const serializedFinalMessages = serializeQueuedMessages(finalMessages)
-  const sourceStagedPaths = new Set(getNativeChatStagedFilePaths(sourceScope))
-  const finalStagedPathsSet = new Set<string>()
-  if (finalDraft) {
-    for (const path of stagedInputPaths(sourceStagedPaths, {
-      text: finalDraft.text,
-      attachments: finalDraft.images
-    })) {
-      finalStagedPathsSet.add(path)
-    }
-    for (const path of Object.values(finalDraft.pastedTextFiles ?? {})) {
-      if (sourceStagedPaths.has(path)) {
-        finalStagedPathsSet.add(path)
-      }
-    }
-  }
-  for (const message of finalMessages) {
-    for (const path of stagedInputPaths(sourceStagedPaths, {
-      text: message.text,
-      attachments: message.attachments
-    })) {
-      finalStagedPathsSet.add(path)
-    }
-  }
-  const finalStagedPaths = [...finalStagedPathsSet]
-  if (finalStagedPaths.length > 0 || heldStagedPaths.length > 0) {
-    // Owner window now holds staging and release of these files; don't unlink them when pending clears here.
-    detachNativeChatStagedFiles(sourceScope)
-  }
-  useAppStore.getState().removePendingWorktreeCreation(creationId, { cleanupVm: false })
-
-  if (!finalDraft && !serializedFinalMessages && finalStagedPaths.length === 0) {
-    return
-  }
-  const finalRecoverablePrompt =
-    [...finalMessages.map((message) => message.text), finalDraft?.text]
-      .map((part) => part?.trim())
-      .filter((part): part is string => Boolean(part))
-      .join('\n\n') || undefined
-  await dispatchCreatedWorkspaceAgentLaunch({
-    requestId: `${creationId}:handoff-input`,
-    target,
-    recoverablePrompt: finalRecoverablePrompt,
-    payload: {
-      kind: 'worktree-creation-input-sync',
-      creationId,
-      repoId: effectiveRequest.repoId,
-      ...(finalDraft ? { composerDraft: finalDraft } : {}),
-      ...(serializedFinalMessages ? { newMessages: serializedFinalMessages } : {}),
-      ...(finalStagedPaths.length > 0 ? { stagedAttachmentPaths: finalStagedPaths } : {})
     }
   })
 }
