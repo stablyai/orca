@@ -145,7 +145,8 @@ export async function initializeMainProcessPlugins(
       userDataPath: app.getPath('userData'),
       hostVersion: pluginHostVersion(app.getVersion()),
       // Feature flag: with the setting off or team policy disabled, discovery returns nothing.
-      isPluginSystemEnabled: () => !safeMode && isPluginSystemEffectivelyEnabled(store.getSettings()),
+      isPluginSystemEnabled: () =>
+        !safeMode && isPluginSystemEffectivelyEnabled(store.getSettings()),
       getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
       getRequiredPlugins: getRequiredTeamPlugins,
       getCatalogManagingTeams: (source) =>
@@ -167,15 +168,7 @@ export async function initializeMainProcessPlugins(
     const pluginService = core.pluginService
     rollbacks.push(registerPluginImageProtocol(core, pluginImageCache))
     if (safeMode) {
-      core.stopTeamPluginPolicy?.()
-      startPluginServiceInSafeMode({
-        store,
-        pluginService,
-        catalogs: ensureMarketplaceServices,
-        registerRollback: (undo) => rollbacks.push(undo),
-        isDisposed: () => options?.isDisposed?.() === true,
-        runRollbacks
-      })
+      startPluginServiceInSafeMode(core, store, ensureMarketplaceServices, options, runRollbacks)
       return
     }
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
