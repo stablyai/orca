@@ -113,8 +113,7 @@ export async function sayConnectorHello(
   machine: ConnectorMachine,
   said: ConnectorHelloSaid,
   transport: ConnectorTransport,
-  signal: AbortSignal,
-  background = true
+  signal: AbortSignal
 ): Promise<ConnectorResult<{ answer: z.infer<typeof ConnectorHelloAnswer>; trimmed: boolean }>> {
   let botPages: { inventoryId: string; pages: number } | undefined
   if (said.paged && said.bots) {
@@ -127,7 +126,7 @@ export async function sayConnectorHello(
         CONNECTOR_PATHS.botPages,
         { v: 1, ...botPages, index, bots },
         z.undefined(),
-        { method: 'PUT', signal, background }
+        { method: 'PUT', signal }
       )
       if (!staged.ok) {
         return staged
@@ -137,8 +136,7 @@ export async function sayConnectorHello(
   const { body, trimmed } = connectorHello(machine, said, botPages)
   const answer = await transport.call(CONNECTOR_PATHS.hello, body, ConnectorHelloAnswer, {
     method: 'PUT',
-    signal,
-    background
+    signal
   })
   return answer.ok ? { ok: true, value: { answer: answer.value, trimmed } } : answer
 }

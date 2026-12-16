@@ -65,6 +65,9 @@ export class RelayAuthCoordinator {
   }
 
   reconcile(background = false): void {
+    if (!background) {
+      this.suspendGate.clear()
+    }
     if (!this.suspendGate.deferIfSuspended(background)) {
       this.beginReconcile(true, undefined, background)
     }

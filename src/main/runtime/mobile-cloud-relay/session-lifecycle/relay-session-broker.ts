@@ -287,8 +287,9 @@ export class RelaySessionBroker {
       this.scheduleRefresh()
     } catch (error) {
       this.renewalOrigin.failed(error, authOrigin)
+      const exp = this.authorization?.expiresAt ?? 0
       const delay = this.isCurrent()
-        ? renewalOrigin.relayRenewalRetryDelayMs(this.authorization?.expiresAt ?? 0, this.options)
+        ? renewalOrigin.relayRenewalRetryDelayMs(exp, this.options, error)
         : null
       if (delay !== null) {
         this.refreshTimer.schedule(delay, retry)

@@ -2,9 +2,13 @@ import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type WebSocket from 'ws'
+import { initializeActiveTeamProfile } from '../cloud-auth/active-team-capabilities'
+import { getOrcaProfileAuthStatusFromProfile } from '../cloud-auth/profile-cloud-auth-status'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
+import { scheduleTeamPolicyRefresh } from '../cloud-auth/team-policy-refresh'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
 import {
   onSystemResume,
@@ -24,7 +28,9 @@ import {
 } from '../../connector-cloud/fake-connector-seam.test-fixture'
 import { RelayAuthCoordinator } from '../../runtime/mobile-cloud-relay/authentication/relay-auth-coordinator'
 import { RelayHttpError } from '../../runtime/mobile-cloud-relay/director/relay-http-client'
-import { signInCloudSession } from './profile-cloud-session-owner'
+import { RelaySessionBroker } from '../../runtime/mobile-cloud-relay/session-lifecycle/relay-session-broker'
+import type { MobileSocketWiring } from '../../runtime/rpc/mobile/mobile-socket-wiring'
+import { readCloudSession, signInCloudSession } from './profile-cloud-session-owner'
 import {
   LocalStatefulCloudServer,
   SLEEP_FIXTURE_USER
@@ -399,5 +405,297 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     bgCoordinator.reconcile(true)
     await vi.advanceTimersByTimeAsync(500)
     expect(bgAttempts).toBe(0)
+  })
+
+  // Round 3 Item 1 (Codex R3 Blocker 1)
+  it('skips scheduled team-policy refresh while suspended and preserves its normal timer without an extra wake fetch on resume', async () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 })
+    const active = seedProfile(userDataPath, EXPIRED_AT)
+    const stored = readCloudSession(active.profile.id, userDataPath)
+    initializeActiveTeamProfile(
+      userDataPath,
+      active.profile
+    )(stored.status === 'found' ? stored.session : undefined)
+
+    let refreshCount = 0
+    const authStatus = getOrcaProfileAuthStatusFromProfile(active, userDataPath)
+    const stopPolicy = scheduleTeamPolicyRefresh({
+      refreshAuth: async () => {
+        refreshCount++
+        return { status: 'local', auth: authStatus }
+      }
+    })
+    cleanups.push(stopPolicy)
+
+    // First scheduled run is 15s; suspend at 5s and let the 15s tick fire while suspended.
+    await vi.advanceTimersByTimeAsync(5_000)
+    publishSystemSuspend()
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(refreshCount).toBe(0)
+
+    // Resume before the re-armed 15s tick: must NOT fire an extra wake fetch immediately.
+    publishSystemResume()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(refreshCount).toBe(0)
+
+    // Runs at its normal scheduled deadline once awake.
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(refreshCount).toBe(1)
+  })
+
+  // Round 3 Item 2 (Codex R3 Blockers 2 & 3)
+  it('completes connector setup hello when suspend lands during beforeFirstHello and honors a 429 Retry-After across suspend and resume', async () => {
+    const authConfig = server.authConfig()
+    seedProfile(userDataPath, EXPIRED_AT)
+
+    // Part A: suspend arrives while beforeFirstHello is pending (Codex R3 Blocker 2).
+    const mint = desktopConnectorTokenMint(authConfig, userDataPath, SLEEP_FIXTURE_USER.userId)
+    const transport = new ConnectorAccountTransport(server.baseUrl, mint)
+    const seamFixture = fakeSeam()
+    cleanups.push(() => seamFixture.disable())
+    const events = new ConnectorTurnEvents(userDataPath, SLEEP_FIXTURE_USER.userId)
+    const initHold = Promise.withResolvers<void>()
+    let initEntered = false
+    const baseMachine = fakeMachine(() => seamFixture)
+    const pollClient = new ConnectorPollClient({
+      transport,
+      events,
+      seam: seamFixture.seam,
+      machine: {
+        ...baseMachine,
+        beforeFirstHello: () => {
+          initEntered = true
+          return initHold.promise
+        }
+      }
+    })
+    cleanups.push(() => pollClient.stop())
+
+    pollClient.start()
+    const taken = pollClient.helloTaken()
+    await vi.waitFor(() => expect(initEntered).toBe(true))
+    publishSystemSuspend()
+    initHold.resolve()
+    const startedAt = performance.now()
+    await taken
+    expect(performance.now() - startedAt).toBeLessThan(3_000)
+    expect(server.connectorHelloCount).toBe(1)
+    // ast-grep-ignore: test-no-real-time-wait -- confirms idle poll loop remains gated after setup hello while suspended
+    await new Promise((r) => setTimeout(r, 60))
+    expect(server.connectorPollCount).toBe(0)
+    pollClient.stop()
+    publishSystemResume()
+
+    // Part B: 429 Retry-After returned to setup hello while suspended is honored after resume (Codex R3 Blocker 3).
+    vi.useFakeTimers({ now: 1_700_000_000_000 })
+    publishSystemSuspend()
+    let helloAttempts = 0
+    const seamB = fakeSeam()
+    cleanups.push(() => seamB.disable())
+    const eventsB = new ConnectorTurnEvents(userDataPath, SLEEP_FIXTURE_USER.userId)
+    const rateLimitedClient = new ConnectorPollClient({
+      transport: {
+        call: async () => {
+          helloAttempts++
+          return {
+            ok: false,
+            status: 429,
+            error: 'rate_limited',
+            reason: 'rate_limited',
+            retryAfterMs: 60_000
+          }
+        }
+      },
+      events: eventsB,
+      seam: seamB.seam,
+      machine: fakeMachine(() => seamB)
+    })
+    cleanups.push(() => rateLimitedClient.stop())
+    rateLimitedClient.start()
+    void rateLimitedClient.helloTaken()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(helloAttempts).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(100)
+    publishSystemResume()
+    await vi.advanceTimersByTimeAsync(50_000)
+    expect(helloAttempts).toBe(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(helloAttempts).toBe(2)
+  })
+
+  // Round 3 Item 3 (Codex R3 Blocker 4)
+  it('preserves server Retry-After across suspend and resume on live RelaySessionBroker token renewal', async () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 })
+    const authConfig = server.authConfig()
+    const keypair = {
+      publicKey: nacl.box.keyPair().publicKey,
+      secretKey: nacl.box.keyPair().secretKey,
+      publicKeyB64: ''
+    }
+    let relayTokenCalls = 0
+    const fakeFetch: typeof globalThis.fetch = async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/desktop/auth/relay-token')) {
+        relayTokenCalls++
+        if (relayTokenCalls === 2) {
+          publishSystemSuspend()
+          return new Response(JSON.stringify({ error: 'rate_limited' }), {
+            status: 429,
+            headers: { 'content-type': 'application/json', 'retry-after': '60' }
+          })
+        }
+        return new Response(
+          JSON.stringify({
+            relayToken: `relay_jwt_${relayTokenCalls}`,
+            expiresAt: Date.now() + (relayTokenCalls === 1 ? 90_500 : 300_000)
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          v: 1,
+          cellUrl: server.baseUrl,
+          assignmentEpoch: 1,
+          lease: 'lease_r3_01'
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    }
+
+    const createControlSocket = (): WebSocket => {
+      const sock = Object.assign(new EventEmitter(), {
+        readyState: 1,
+        send(data: string) {
+          const parsed: unknown = JSON.parse(data)
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            'type' in parsed &&
+            parsed.type === 'host-hello'
+          ) {
+            queueMicrotask(() =>
+              sock.emit(
+                'message',
+                Buffer.from(
+                  JSON.stringify({
+                    type: 'host-hello-ack',
+                    v: 1,
+                    generation: 1,
+                    controlResumeSecret: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+                    leaseExpiresAt: Date.now() + 300_000,
+                    activeConnIds: [],
+                    pendingConns: []
+                  })
+                ),
+                false
+              )
+            )
+          }
+        },
+        ping: () => {
+          queueMicrotask(() => sock.emit('pong'))
+        },
+        close: () => {
+          sock.readyState = 3
+          sock.emit('close', 1000)
+        },
+        terminate: () => {
+          sock.readyState = 3
+          sock.emit('close', 1006)
+        }
+      })
+      queueMicrotask(() => sock.emit('open'))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub socket implements EventEmitter methods used by RelayControlClient.
+      return sock as unknown as WebSocket
+    }
+
+    const broker = await RelaySessionBroker.connect({
+      authConfig,
+      accessToken: 'at_broker_r3',
+      identity: { userId: 'u_r3', profileId: 'p_r3', organizationId: 'o_r3' },
+      keypair,
+      appVersion: '1.0.0',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake only invokes attachTransport/prepareEarlyRelayE2EE.
+      mobileSocketWiring: {
+        attachTransport: () => () => {},
+        prepareEarlyRelayE2EE: () => {}
+      } as unknown as MobileSocketWiring,
+      isCurrent: () => true,
+      refreshAccessToken: async () => ({ accessToken: 'at_broker_r3' }),
+      onStatus: () => {},
+      fetch: fakeFetch,
+      now: () => Date.now(),
+      random: () => 0.5,
+      createControlSocket
+    })
+    cleanups.push(() => broker.closeNow())
+    expect(relayTokenCalls).toBe(1)
+
+    // Advance 1s so renewal fires (90.5s lease -> ~500ms delay) and receives 429 Retry-After: 60 during suspend.
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(relayTokenCalls).toBe(2)
+
+    // Resume 200 ms later (~59.3s left on floor): renewal timer MUST honor the 60 s Retry-After floor.
+    await vi.advanceTimersByTimeAsync(200)
+    publishSystemResume()
+    await vi.advanceTimersByTimeAsync(50_000)
+    expect(relayTokenCalls).toBe(2)
+
+    // After the 60 s floor elapses, renewal retries and succeeds.
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(relayTokenCalls).toBe(3)
+    expect(broker.isLive()).toBe(true)
+  })
+
+  // Round 3 Item 4 (Fable R3 Defect #1)
+  it('clears the suspend gate on a foreground reconcile so a later resume does not publish offline after an org switch', async () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 })
+    let orgId = 'org_before_switch'
+    const bgOpenHold = Promise.withResolvers<never>()
+    let attempts = 0
+    const statuses: string[] = []
+    const coordinator = new RelayAuthCoordinator({
+      readContext: async () => ({
+        identity: { userId: 'u_switch', profileId: 'p_switch', organizationId: orgId },
+        accessToken: 'at_switch',
+        relayEntitled: true
+      }),
+      openBroker: async () => {
+        attempts++
+        if (attempts === 1) {
+          return await bgOpenHold.promise
+        }
+        return {
+          endpoint: { cellUrl: 'https://cell.example.test' },
+          isLive: () => true,
+          closeNow: () => {}
+        }
+      },
+      onStatus: (status) => statuses.push(status)
+    })
+    cleanups.push(() => coordinator.stop())
+
+    // Background open starts awake under org_before_switch, then fails while suspended -> stores deferred state.
+    coordinator.reconcile(true)
+    await vi.advanceTimersByTimeAsync(1)
+    publishSystemSuspend()
+    bgOpenHold.reject(new Error('ECONNRESET'))
+    await vi.advanceTimersByTimeAsync(10)
+
+    // User switches org while flag is still suspended -> foreground reconcile clears gate and connects under org_after_switch.
+    orgId = 'org_after_switch'
+    statuses.length = 0
+    coordinator.reconcile(false)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(coordinator.readiness().ready).toBe(true)
+    expect(statuses.at(-1)).toBe('registered')
+
+    // Later resume must NOT run a stale wake reconcile fenced to org_before_switch or flip status to offline.
+    publishSystemResume()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(statuses).not.toContain('offline')
+    expect(coordinator.readiness().ready).toBe(true)
   })
 })

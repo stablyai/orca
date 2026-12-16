@@ -131,10 +131,6 @@ export class ConnectorPollBackoff {
   private retryWake: AbortController | null = null
   private unsubResume: (() => void) | null = null
 
-  get paused(): boolean {
-    return isBackgroundRefreshSuspended()
-  }
-
   attachResume(signal: AbortSignal, onResume: () => void): void {
     this.unsubResume?.()
     this.unsubResume = onSystemResume(() => {
@@ -167,12 +163,6 @@ export class ConnectorPollBackoff {
     if (ms > 0 && !signal.aborted) {
       await delayUnlessAborted(ms, signal)
     }
-  }
-
-  async ready(signal: AbortSignal): Promise<boolean> {
-    await waitWhileBackgroundSuspended(signal)
-    await this.waitFloor(signal)
-    return !signal.aborted
   }
 
   async wait(failure: ConnectorFailure, random: () => number, signal: AbortSignal): Promise<null> {

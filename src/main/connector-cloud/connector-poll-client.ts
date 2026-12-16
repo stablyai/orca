@@ -56,7 +56,6 @@ export class ConnectorPollClient {
   // Why each snapshot this client takes was taken, for its trace.
   private readonly snapshots = new ConnectorClientSnapshots(() => this.options.events)
   private readonly wake: ConnectorWakePolls
-  private readyToHello: Promise<void> | null = null
 
   get cloudFeatures(): ReadonlySet<string> | null {
     return this.features
@@ -120,7 +119,7 @@ export class ConnectorPollClient {
    */
   sayChanged(): void {
     // Checked once the hello in flight lands: a change during the first one is not left to the next cycle.
-    const say = () => (this.helloRev === null ? null : this.helloIfOwed(true, false))
+    const say = () => (this.helloRev === null ? null : this.helloIfOwed())
     this.saying = this.saying.then(say, say)
     // Waiting out a 409's spread with no hello: the next cycle says it now.
     this.respread.cut()
@@ -153,11 +152,10 @@ export class ConnectorPollClient {
 
   /** Resolves after an accepted hello, a stop, or the setup wait's deadline. */
   helloTaken(): Promise<void> {
-    const ready = () => this.helloRev !== null && this.botsSaid
-    void (this.pollBackoff.paused && !ready() ? this.sayHello(false) : undefined)
     const signal = AbortSignal.any([this.stopped.signal, AbortSignal.timeout(10_000)])
+    const hello = this.until(() => this.helloRev !== null && this.botsSaid, signal)
     return abortSignal
-      .waitForPromiseWithSignal(this.until(ready, signal), signal)
+      .waitForPromiseWithSignal(hello, signal)
       .catch((error: unknown) =>
         abortSignal.isAbortSignalReason(signal, error) ? undefined : Promise.reject(error)
       )
@@ -196,6 +194,7 @@ export class ConnectorPollClient {
   }
 
   private async run(): Promise<void> {
+    await this.options.machine.beforeFirstHello?.()
     while (!this.stopped.signal.aborted) {
       const stop = await this.cycle().catch((error: unknown) => {
         console.error('[connector] poll cycle failed', error)
@@ -212,9 +211,7 @@ export class ConnectorPollClient {
 
   /** One hello-if-needed and one held poll; returns why to stop, or null to go on. */
   private async cycle(): Promise<string | null> {
-    const refused = (await this.pollBackoff.ready(this.stopped.signal))
-      ? await this.sayHello()
-      : null
+    const refused = await this.sayHello()
     if (this.stopped.signal.aborted) {
       return null
     }
@@ -277,14 +274,13 @@ export class ConnectorPollClient {
     return pollControl.obeyConnectorPollControl(response.control, this.random, this.stopped.signal)
   }
 
-  private sayHello(background = true): Promise<ConnectorFailure | null> {
-    const say = () => this.helloIfOwed(true, background)
+  private sayHello(): Promise<ConnectorFailure | null> {
+    const say = () => this.helloIfOwed()
     return (this.saying = this.saying.then(say, say))
   }
 
   /** Null once the cloud took what this machine says now; otherwise why not. Each hello gets a fresh watch and snapshot. */
-  private async helloIfOwed(again = true, background = true): Promise<ConnectorFailure | null> {
-    await (this.readyToHello ??= Promise.resolve(this.options.machine.beforeFirstHello?.()))
+  private async helloIfOwed(again = true): Promise<ConnectorFailure | null> {
     await this.eventRequests.waitForRetry()
     const { machine, events } = this.options
     const said = connectorHelloSaid(machine, this.features)
@@ -292,8 +288,7 @@ export class ConnectorPollClient {
     if (this.helloRev !== null && saidJson === this.helloSaid && !events.needsSnapshot) {
       return null
     }
-    const { signal } = this.stopped
-    const sent = await sayConnectorHello(machine, said, this.transport, signal, background)
+    const sent = await sayConnectorHello(machine, said, this.transport, this.stopped.signal)
     if (!sent.ok) {
       // A cloud rolled back to one without pages: ask again what it takes.
       this.features = said.paged && sent.status === 404 ? null : this.features
@@ -322,7 +317,7 @@ export class ConnectorPollClient {
     this.deliveries.resume()
     // The answer's features can change what to say, e.g. bots left out until it said it takes pages.
     const changed = JSON.stringify(connectorHelloSaid(machine, this.features)) !== this.helloSaid
-    return again && changed ? this.helloIfOwed(false, background) : null
+    return again && changed ? this.helloIfOwed(false) : null
   }
 
   private watch(hello?: ConnectorClientHello): void {

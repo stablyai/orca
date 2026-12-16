@@ -1,5 +1,5 @@
 import type { OrcaAccountService } from '../orca-account-service'
-import { isBackgroundRefreshSuspended, onSystemResume } from '../../power/system-power-lifecycle'
+import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle'
 import {
   checkTeamPolicyExpiry,
   getActivePolicyRefreshState,
@@ -16,7 +16,6 @@ export function scheduleTeamPolicyRefresh(
   let stopped = false
   let refreshing = false
   let hasRefreshed = false
-  let pendingResume = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let scheduledDelay: number | undefined
   const schedule = (): void => {
@@ -33,7 +32,7 @@ export function scheduleTeamPolicyRefresh(
       clearTimeout(timer)
       timer = undefined
     }
-    if (delay !== undefined && !refreshing && !timer && !isBackgroundRefreshSuspended()) {
+    if (delay !== undefined && !refreshing && !timer) {
       scheduledDelay = delay
       timer = setTimeout(run, delay)
       timer.unref?.()
@@ -49,39 +48,22 @@ export function scheduleTeamPolicyRefresh(
     } finally {
       checkTeamPolicyExpiry()
       refreshing = false
-      const runNow = pendingResume && !stopped && !isBackgroundRefreshSuspended()
-      pendingResume = false
-      if (runNow) {
-        run()
-      } else {
-        schedule()
-      }
+      schedule()
     }
   }
   const run = (): void => {
     timer = undefined
-    if (!stopped && !isBackgroundRefreshSuspended()) {
-      void refresh().catch((error) => console.warn('[orca-account] Team refresh failed:', error))
+    if (isBackgroundRefreshSuspended()) {
+      schedule()
+      return
     }
+    void refresh().catch((error) => console.warn('[orca-account] Team refresh failed:', error))
   }
   const unsubscribe = onTeamCapabilitiesInvalidated(schedule)
-  const unsubscribeResume = onSystemResume(() => {
-    if (stopped || !getActivePolicyRefreshState()) {
-      return
-    }
-    if (refreshing) {
-      pendingResume = true
-      return
-    }
-    clearTimeout(timer)
-    timer = scheduledDelay = undefined
-    run()
-  })
   schedule()
   return () => {
     stopped = true
     unsubscribe()
-    unsubscribeResume()
     clearTimeout(timer)
   }
 }

@@ -1,6 +1,10 @@
 import { isBackgroundRefreshSuspended } from '../../../power/system-power-lifecycle'
 import { mainSessionFetch } from '../../../network/main-session-fetch'
-import { exchangeRelayAuthorization, type RelayAuthorization } from '../director/relay-http-client'
+import {
+  exchangeRelayAuthorization,
+  RelayHttpError,
+  type RelayAuthorization
+} from '../director/relay-http-client'
 import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
 import { StaleRelayBrokerError } from './relay-session-broker-contract'
 import type { RelaySessionBrokerOptions } from './relay-session-broker-contract'
@@ -91,15 +95,19 @@ export async function renewRelayAuthorization(
   }
 }
 
-/** Delay before retrying a failed relay renewal, or null to give up (0 while suspended -> wait for wake). */
+/** Delay before retrying a failed relay renewal, or null to give up (preserving Retry-After across sleep). */
 export function relayRenewalRetryDelayMs(
   expiry: number,
-  options: Pick<RelaySessionBrokerOptions, 'now' | 'random'>
+  options: Pick<RelaySessionBrokerOptions, 'now' | 'random'>,
+  error?: unknown
 ): number | null {
+  const retryAfterMs = error instanceof RelayHttpError ? (error.retryAfterMs ?? 0) : 0
   if (isBackgroundRefreshSuspended()) {
-    return 0
+    return retryAfterMs
   }
   const now = (options.now ?? Date.now)()
   const random = options.random ?? Math.random
-  return now <= expiry + 60_000 ? 5_000 + Math.floor(random() * 10_001) : null
+  return now <= expiry + 60_000
+    ? Math.max(5_000 + Math.floor(random() * 10_001), retryAfterMs)
+    : null
 }

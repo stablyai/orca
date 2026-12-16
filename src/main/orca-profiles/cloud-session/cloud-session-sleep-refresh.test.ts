@@ -156,7 +156,7 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
     vi.useRealTimers()
   })
 
-  it('defers all proactive refresh callers while suspended and recovers relay, connector, and team policy with a single coalesced /refresh on wake', async () => {
+  it('defers all proactive refresh callers while suspended and recovers relay, connector polling, and wake channel with a single coalesced /refresh on wake', async () => {
     const authConfig = server.authConfig()
     const { profileId } = seedSignedInProfile(userDataPath, EXPIRED_AT)
     const keypair = {
@@ -164,6 +164,19 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
       secretKey: nacl.box.keyPair().secretKey,
       publicKeyB64: ''
     }
+
+    const mint = desktopConnectorTokenMint(authConfig, userDataPath, SLEEP_FIXTURE_USER.userId)
+    const transport = new ConnectorAccountTransport(server.baseUrl, mint)
+    const seamFixture = fakeSeam()
+    cleanups.push(() => seamFixture.disable())
+    const events = new ConnectorTurnEvents(userDataPath, SLEEP_FIXTURE_USER.userId)
+    const pollClient = new ConnectorPollClient({
+      transport,
+      events,
+      seam: seamFixture.seam,
+      machine: fakeMachine(() => seamFixture)
+    })
+    cleanups.push(() => pollClient.stop())
 
     publishSystemSuspend()
 
@@ -204,20 +217,6 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
       refreshAuth: () => refreshCurrentOrcaProfileAuth(userDataPath)
     })
     cleanups.push(stopPolicy)
-
-    const mint = desktopConnectorTokenMint(authConfig, userDataPath, SLEEP_FIXTURE_USER.userId)
-    const transport = new ConnectorAccountTransport(server.baseUrl, mint)
-    const seamFixture = fakeSeam()
-    cleanups.push(() => seamFixture.disable())
-    const events = new ConnectorTurnEvents(userDataPath, SLEEP_FIXTURE_USER.userId)
-    const pollClient = new ConnectorPollClient({
-      transport,
-      events,
-      seam: seamFixture.seam,
-      machine: fakeMachine(() => seamFixture)
-    })
-    cleanups.push(() => pollClient.stop())
-    pollClient.start()
 
     let wakeSocketDials = 0
     const wakeChannel = new ConnectorWakeChannel({
@@ -261,13 +260,21 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
       expect(storedBeforeWake.session.refreshToken).toBe('rt_gen_1')
     }
 
+    pollClient.start()
+    await pollClient.helloTaken()
+    // Setup hello ran in foreground while suspended, but idle polling remains gated until wake.
+    // ast-grep-ignore: test-no-real-time-wait -- confirms idle poll loop stays paused after setup hello while suspended
+    await new Promise((resolveWait) => setTimeout(resolveWait, 40))
+    expect(server.connectorPollCount).toBe(0)
+    expect(server.refreshLog).toHaveLength(1)
+
+    // Re-expire access token to verify wake coalesces relay + wake channel + connector polling into one /refresh.
+    seedSignedInProfile(userDataPath, EXPIRED_AT, 'rt_gen_2', 'at_expired_before_wake')
     publishSystemResume()
 
     await vi.waitFor(
       () => {
         expect(coordinator.readiness().ready).toBe(true)
-        expect(server.capabilitiesRefreshCount).toBeGreaterThanOrEqual(1)
-        expect(server.connectorTokenCount).toBeGreaterThanOrEqual(1)
         expect(server.connectorPollCount).toBeGreaterThanOrEqual(1)
         expect(wakeSocketDials).toBeGreaterThanOrEqual(1)
         expect(wallClockFired).toBe(1)
@@ -275,18 +282,20 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
       { timeout: 5_000 }
     )
 
-    expect(server.refreshLog).toHaveLength(1)
-    expect(server.refreshLog[0]).toMatchObject({
-      presented: 'rt_gen_1',
+    // Policy keeps its normal timer without an extra wake fetch.
+    expect(server.capabilitiesRefreshCount).toBe(0)
+    expect(server.refreshLog).toHaveLength(2)
+    expect(server.refreshLog[1]).toMatchObject({
+      presented: 'rt_gen_2',
       status: 200,
       outcome: 'rotated',
-      issued: 'rt_gen_2'
+      issued: 'rt_gen_3'
     })
     expect(server.familyEndedReason).toBeNull()
     const storedAfterWake = readCloudSession(profileId, userDataPath)
     expect(storedAfterWake.status).toBe('found')
     if (storedAfterWake.status === 'found') {
-      expect(storedAfterWake.session.refreshToken).toBe('rt_gen_2')
+      expect(storedAfterWake.session.refreshToken).toBe('rt_gen_3')
     }
   })
 
