@@ -74,6 +74,17 @@ describe('LARK_HANDLERS', () => {
       LARK_HANDLERS['lark chats']!({ ...base, flags: new Map<string, string | boolean>() })
     ).rejects.toThrow("isn't a bot's chat")
 
+    // Must fail before reading --text-file / stdin when caller evidence is absent.
+    await expect(
+      LARK_HANDLERS['lark post']!({
+        ...base,
+        flags: new Map<string, string | boolean>([
+          ['target', 'oc_group_alpha'],
+          ['text-file', '-']
+        ])
+      })
+    ).rejects.toThrow("isn't a bot's chat")
+
     process.env.ORCA_AGENT_SESSION_ID = 'sess-wsl-run'
     process.env[ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV] = 'wsl'
     process.env[ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV] = 'host-1'

@@ -540,25 +540,49 @@ describe('LARK_CLI_METHODS', () => {
       { kind: 'send', msgType: 'file', uuid: 'big-1:file' }
     ])
 
-    // If the file send fails after summary card succeeds, the exact failed summary card is deleted.
+    // Definitive 4xx file refusal rolls back the exact failed summary card.
     server!.registerApp({
       appId: APP_A,
       appSecret: SECRET_A,
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      sendErrors: [{ msgType: 'file', httpStatus: 500, code: 500000, msg: 'file send failed' }]
+      sendErrors: [{ msgType: 'file', httpStatus: 400, code: 230099, msg: 'file rejected' }]
     })
     const rollback = await dispatchLark(
       'lark.post',
-      { target: 'oc_group_alpha', text: bigText, postId: 'big-fail' },
+      { target: 'oc_group_alpha', text: bigText, postId: 'big-fail-4xx' },
       SESSION_SCOUT
     )
     expect(rollback.ok).toBe(false)
-    const failedSummaryOp = server!.ops.find((op) => op.uuid === 'big-fail:card')
+    const failedSummaryOp = server!.ops.find((op) => op.uuid === 'big-fail-4xx:card')
     expect(failedSummaryOp?.messageId).toBeTruthy()
     expect(server!.ops.at(-1)).toEqual({
       kind: 'delete',
       messageId: failedSummaryOp?.messageId
+    })
+
+    // Uncertain 5xx file failure preserves the summary card and reports its messageId for reconciliation.
+    server!.registerApp({
+      appId: APP_A,
+      appSecret: SECRET_A,
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      sendErrors: [{ msgType: 'file', httpStatus: 500, code: 500000, msg: 'upstream timeout' }]
+    })
+    const uncertain = await dispatchLark(
+      'lark.post',
+      { target: 'oc_group_alpha', text: bigText, postId: 'big-fail-5xx' },
+      SESSION_SCOUT
+    )
+    const uncertainSummaryOp = server!.ops.find((op) => op.uuid === 'big-fail-5xx:card')
+    expect(uncertainSummaryOp?.messageId).toBeTruthy()
+    expect(uncertain).toMatchObject({
+      ok: false,
+      message: expect.stringContaining(uncertainSummaryOp!.messageId)
+    })
+    expect(server!.ops.at(-1)).toMatchObject({
+      kind: 'send',
+      messageId: uncertainSummaryOp?.messageId
     })
 
     expect(
@@ -620,6 +644,10 @@ describe('LARK_CLI_METHODS', () => {
         await dispatchLark('lark.post', { target: sameTarget, text: 'dup' }, SESSION_SCOUT)
       ).toMatchObject({ ok: false, message: expect.stringContaining('orca bot reply') })
     }
+    // Same-chat message lacking thread/root metadata fails closed on a thread wake.
+    expect(
+      await dispatchLark('lark.post', { target: 'om_msg_099', text: 'ambiguous' }, SESSION_SCOUT)
+    ).toMatchObject({ ok: false, code: 'invalid_argument' })
     expect(
       await dispatchLark(
         'lark.post',
@@ -630,6 +658,42 @@ describe('LARK_CLI_METHODS', () => {
     expect(
       await dispatchLark('lark.post', { target: 'om_beta_1', text: 'cross-chat' }, SESSION_SCOUT)
     ).toMatchObject({ ok: true })
+
+    // A second connected app on the same bot is also blocked from posting into the waking thread.
+    server!.registerApp({
+      appId: APP_A2,
+      appSecret: SECRET_A2,
+      botOpenId: 'ou_bot_scout_2',
+      botName: 'Scout International',
+      messages: {
+        omt_woke_1: [
+          {
+            message_id: 'om_woke_root',
+            thread_id: 'omt_woke_1',
+            chat_id: 'oc_group_alpha',
+            msg_type: 'text',
+            body: { content: JSON.stringify({ text: 'Thread opener' }) }
+          }
+        ]
+      }
+    })
+    const credA2 = await store.saveApp({
+      appId: APP_A2,
+      appSecret: SECRET_A2,
+      region: 'lark',
+      botId: 'bot-scout',
+      botName: 'Scout International',
+      botOpenId: 'ou_bot_scout_2'
+    })
+    await host!.connectApp(credA2)
+    expect(
+      await dispatchLark(
+        'lark.post',
+        { appId: APP_A2, target: 'omt_woke_1', text: 'dup via second app' },
+        SESSION_SCOUT
+      )
+    ).toMatchObject({ ok: false, message: expect.stringContaining('orca bot reply') })
+    await host!.disconnectApp(APP_A2, { deleteCredentials: true })
 
     // DM wake refuses replying to an om_... message inside that DM chat and fails closed on unresolved messages.
     replyTargets.set(chatPaneKey(SESSION_SCOUT), {

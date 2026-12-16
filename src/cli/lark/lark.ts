@@ -125,8 +125,9 @@ export const LARK_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const format = parsePostFormat(flags)
-    const text = await readMessageText(flags, cwd, true)
+    // Verify caller evidence before reading --text-file / stdin so ineligible shells never block on EOF.
     const caller = resolveCallerParams(flags)
+    const text = await readMessageText(flags, cwd, true)
     const answer = await client.call<LarkCliPostResult>(
       'lark.post',
       {

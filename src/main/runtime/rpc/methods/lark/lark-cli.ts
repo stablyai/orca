@@ -14,7 +14,9 @@ import {
   postLarkCliMessage,
   reactLarkCliMessage,
   readLarkCliMessages,
-  type LarkCliActionContext
+  resolveLarkPostDestination,
+  type LarkCliActionContext,
+  type LarkPostDestination
 } from '../../../../lark/lark-cli-actions'
 import type { LarkHostService } from '../../../../lark/lark-host-service'
 import { parseLarkConversationExternalId } from '../../../../lark/lark-message-text'
@@ -140,11 +142,11 @@ async function resolveLarkCaller(
   }
 }
 
-/** Prevents duplicate posts into the Feishu / Lark conversation that woke this run (fails closed on unresolved targets). */
+/** Prevents duplicate posts into the Feishu / Lark conversation that woke this run (across all of the bot's apps). */
 async function assertNotWakingLarkConversation(
   resolved: ResolvedLarkCaller,
   context: RpcContext,
-  target: string
+  destination: LarkPostDestination
 ): Promise<void> {
   const replyTarget = context.runtime
     .getExternalConversationSeam()
@@ -153,22 +155,27 @@ async function assertNotWakingLarkConversation(
     return
   }
   const parsed = parseLarkConversationExternalId(replyTarget.key.externalId)
-  if (!parsed || parsed.appId !== resolved.action.appId) {
+  if (!parsed) {
     return
   }
-  if (target === parsed.containerId) {
-    throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
-  }
-  if (!target.startsWith('om_')) {
-    return
-  }
-  const threadRoot = resolved.host.stateStore.findThread(resolved.action.appId, {
+  const wakingThread = resolved.host.stateStore.findThread(parsed.appId, {
     threadId: parsed.containerId
-  })?.rootMessageId
-  if (threadRoot === target) {
+  })
+  const wakingRoot = wakingThread?.rootMessageId
+  if (destination.kind === 'chat') {
+    if (destination.chatId === parsed.containerId) {
+      throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+    }
+    return
+  }
+  if (
+    destination.threadId === parsed.containerId ||
+    destination.messageId === parsed.containerId ||
+    (wakingRoot !== undefined && destination.messageId === wakingRoot)
+  ) {
     throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
   }
-  const location = await fetchLarkMessageLocation(resolved.action.client, target)
+  const location = await fetchLarkMessageLocation(resolved.action.client, destination.messageId)
   if (!location) {
     throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
   }
@@ -182,23 +189,31 @@ async function assertNotWakingLarkConversation(
     return
   }
   if (parsed.containerId.startsWith('omt_')) {
-    if (!location.chatId && !location.threadId && !location.rootId) {
-      throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
-    }
     if (
       location.threadId === parsed.containerId ||
-      (threadRoot !== undefined && location.rootId === threadRoot)
+      (wakingRoot !== undefined && location.rootId === wakingRoot)
     ) {
       throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+    }
+    const provablyOtherChat =
+      wakingThread?.chatId !== undefined &&
+      location.chatId !== undefined &&
+      location.chatId !== wakingThread.chatId
+    const provablyOtherThread =
+      location.threadId !== undefined && location.threadId !== parsed.containerId
+    const provablyOtherRoot =
+      wakingRoot !== undefined && location.rootId !== undefined && location.rootId !== wakingRoot
+    if (!provablyOtherChat && !provablyOtherThread && !provablyOtherRoot) {
+      throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
     }
     return
   }
   if (parsed.containerId.startsWith('om_')) {
-    if (!location.chatId && !location.rootId) {
-      throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
-    }
     if (location.rootId === parsed.containerId) {
       throw new InvalidArgumentError(WAKING_CONVERSATION_REFUSAL)
+    }
+    if (!location.chatId && !location.rootId) {
+      throw new InvalidArgumentError(UNVERIFIED_MESSAGE_DESTINATION)
     }
   }
 }
@@ -236,13 +251,19 @@ export const LARK_CLI_METHODS = [
         )
       }
       const resolved = await resolveLarkCaller(params, context, 'write')
-      await assertNotWakingLarkConversation(resolved, context, params.target)
+      const destination = await resolveLarkPostDestination(
+        resolved.action,
+        params.target,
+        params.inThread
+      )
+      await assertNotWakingLarkConversation(resolved, context, destination)
       return postLarkCliMessage(resolved.action, {
         target: params.target,
         text: params.text,
         inThread: params.inThread,
         format: params.format,
-        postId: params.postId
+        postId: params.postId,
+        destination
       })
     }
   }),

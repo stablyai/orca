@@ -127,13 +127,41 @@ export async function fetchLarkMessageLocation(
   }
 }
 
-type PostDestination =
+export type LarkPostDestination =
   | { kind: 'chat'; chatId: string }
-  | { kind: 'reply'; messageId: string; inThread: boolean }
+  | { kind: 'reply'; messageId: string; inThread: boolean; threadId?: string }
+
+/** Resolves a chat (`oc_`), message (`om_`), or thread (`omt_`) target into its concrete Lark send destination. */
+export async function resolveLarkPostDestination(
+  ctx: LarkCliActionContext,
+  target: string,
+  inThread?: boolean
+): Promise<LarkPostDestination> {
+  if (target.startsWith('oc_')) {
+    return { kind: 'chat', chatId: target }
+  }
+  if (target.startsWith('om_')) {
+    return { kind: 'reply', messageId: target, inThread: inThread === true }
+  }
+  try {
+    const rootMessageId = await resolveThreadRootMessageId(ctx, target)
+    if (!rootMessageId) {
+      throw new Error(
+        `Could not resolve a message for thread ${target}; pass a message id (om_...) instead.`
+      )
+    }
+    return { kind: 'reply', messageId: rootMessageId, inThread: true, threadId: target }
+  } catch (error) {
+    if (error instanceof LarkApiError) {
+      throw formatLarkCliApiError(error)
+    }
+    throw error
+  }
+}
 
 async function sendPayload(
   client: LarkRestClient,
-  target: PostDestination,
+  target: LarkPostDestination,
   msgType: 'interactive' | 'text' | 'file',
   content: string | Record<string, unknown>,
   uuid?: string
@@ -156,6 +184,12 @@ async function sendPayload(
   })
 }
 
+const isDefinitiveLarkRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError &&
+  error.httpStatus >= 400 &&
+  error.httpStatus < 500 &&
+  error.httpStatus !== 429
+
 export async function postLarkCliMessage(
   ctx: LarkCliActionContext,
   input: {
@@ -164,24 +198,13 @@ export async function postLarkCliMessage(
     inThread?: boolean
     format?: LarkPostFormat
     postId?: string
+    destination?: LarkPostDestination
   }
 ): Promise<LarkCliPostResult> {
   const format: LarkPostFormat = input.format ?? 'card'
   try {
-    let destination: PostDestination
-    if (input.target.startsWith('oc_')) {
-      destination = { kind: 'chat', chatId: input.target }
-    } else if (input.target.startsWith('om_')) {
-      destination = { kind: 'reply', messageId: input.target, inThread: input.inThread === true }
-    } else {
-      const rootMessageId = await resolveThreadRootMessageId(ctx, input.target)
-      if (!rootMessageId) {
-        throw new Error(
-          `Could not resolve a message for thread ${input.target}; pass a message id (om_...) instead.`
-        )
-      }
-      destination = { kind: 'reply', messageId: rootMessageId, inThread: true }
-    }
+    const destination =
+      input.destination ?? (await resolveLarkPostDestination(ctx, input.target, input.inThread))
 
     let sent: LarkMessageResult
     if (format === 'text') {
@@ -228,14 +251,20 @@ export async function postLarkCliMessage(
           )
         } catch (fileError) {
           const formatted = formatLarkCliApiError(fileError)
-          if (sent.messageId) {
-            try {
-              await ctx.client.deleteMessage(sent.messageId)
-            } catch {
-              throw new Error(
-                `Summary card ${sent.messageId} was posted, but attaching reply.md failed (${formatted.message}). Check the chat before retrying.`
-              )
-            }
+          if (!sent.messageId) {
+            throw formatted
+          }
+          if (!isDefinitiveLarkRefusal(fileError)) {
+            throw new Error(
+              `Summary card ${sent.messageId} was posted, and the reply.md attachment outcome is uncertain (${formatted.message}). Check the chat before retrying.`
+            )
+          }
+          try {
+            await ctx.client.deleteMessage(sent.messageId)
+          } catch {
+            throw new Error(
+              `Summary card ${sent.messageId} was posted, but attaching reply.md failed (${formatted.message}). Check the chat before retrying.`
+            )
           }
           throw formatted
         }
