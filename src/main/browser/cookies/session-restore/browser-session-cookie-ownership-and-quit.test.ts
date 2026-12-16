@@ -204,6 +204,27 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
+it('keeps a new login that arrives while earlier cookies are still restoring', async () => {
+  const { jars, targets } = await launchProfiles()
+  const { restoreUnpartitionedCookies } =
+    await import('./browser-session-cookie-unpartitioned-restore')
+  const jar = jars.get('a')!
+  const set = jar.cookies.set
+  jar.cookies.set = async (cookie) => {
+    await set(cookie)
+    if (cookie.name === 'first') {
+      await set({ url: 'https://example.com/', name: 'sid', value: 'fresh' })
+      await settle()
+    }
+  }
+  const result = await restoreUnpartitionedCookies(targets.get('a')!, [
+    sessionCookie('first', 'example.com'),
+    sessionCookie('sid', 'example.com')
+  ])
+  expect((await jar.cookies.get()).find((cookie) => cookie.name === 'sid')?.value).toBe('fresh')
+  expect(result.leftovers).toEqual([])
+})
+
 it('saves new session cookies after the keychain recovers without another change', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { jars } = await launchProfiles()

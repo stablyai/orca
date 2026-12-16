@@ -7,8 +7,10 @@ import {
   claimBrowserPageFirstLoad,
   closeBrowserMemoryPage,
   hasPendingBrowserPageAttach,
-  prepareBrowserPageAttach
+  prepareBrowserPageAttach,
+  waitForBrowserPageReady
 } from '../../browser/guest-lifecycle/browser-page-memory'
+import { pages } from '../../browser/guest-lifecycle/browser-page-memory-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   gateWebviewAttachForSessionInit,
@@ -43,8 +45,13 @@ function attachDuringClear() {
     isDestroyed: () => false,
     getType: () => 'webview',
     getURL: () => '',
+    isLoadingMainFrame: () => false,
+    navigationHistory: { restore: async () => {} },
     loadURL: async (address: string) => {
       loads.push(address)
+      guest.emit('did-start-navigation', { url: address, isMainFrame: true, isSameDocument: false })
+      guest.emit('did-navigate', {}, address)
+      guest.emit('did-finish-load')
     }
   }) as unknown as Electron.WebContents
   gateWebviewAttachForSessionInit({
@@ -77,6 +84,24 @@ it('keeps an admitted first load held through successive clears without losing i
     await first?.load
     expect(loads).toEqual([url])
   } finally {
+    closeBrowserMemoryPage(pageId)
+  }
+})
+
+it('commits the latest address through the held history restore before reporting the page ready', async () => {
+  const { guest, pageId, release, loads, url } = attachDuringClear()
+  try {
+    pages.get(pageId)!.history = { entries: [{ url, title: 'Saved page' }], index: 0 }
+    const replaced = guest.loadURL('https://example.com/replaced').catch((error) => error)
+    const latest = guest.loadURL('https://example.com/latest')
+    expect(loads).toEqual([])
+    release?.()
+    await latest
+    expect(await replaced).toMatchObject({ errno: -3 })
+    expect(loads).toEqual(['https://example.com/latest'])
+    await waitForBrowserPageReady(pageId, guest)
+  } finally {
+    release?.()
     closeBrowserMemoryPage(pageId)
   }
 })

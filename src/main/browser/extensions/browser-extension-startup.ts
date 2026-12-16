@@ -14,6 +14,7 @@ import {
   setBrowserExtensionSupportEnabled,
   takePendingSavedBrowserTabs
 } from './browser-extension-support'
+import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { notifyBrowserExtensionActionsChanged } from './actions/browser-extension-action-registry'
 import {
@@ -117,11 +118,32 @@ function attachExtensionsToOpenContents(): void {
       linkBrowserExtensionsToRouteSession(contents.session)
     // A hidden helper, such as a cookie save's CDP target, is not a page.
     if (profileId && !isHiddenHelperContents(contents)) {
-      void browserSessionRegistry.attachExtensions(profileId)
+      void attachExtensionsToOpenPage(contents, profileId)
     }
     observeExtensionContents(contents)
   }
   scheduleIdleChecksForEmptyExtensionProfiles()
+}
+
+async function attachExtensionsToOpenPage(
+  contents: Electron.WebContents,
+  profileId: string
+): Promise<void> {
+  do {
+    try {
+      await browserSessionRegistry.attachExtensions(profileId)
+      return
+    } catch (error) {
+      if (!(error instanceof CookieClearInProgress)) {
+        return // The registry logs attach failures.
+      }
+      await error.cleared
+    }
+  } while (
+    isBrowserExtensionSupportEnabled() &&
+    !contents.isDestroyed() &&
+    browserSessionRegistry.profileIdForSession(contents.session) === profileId
+  )
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { Session } from 'electron'
+import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -49,6 +49,15 @@ export async function restoreUnpartitionedCookies(
   if (!canContinue()) {
     return { leftovers: saved, aborted: true }
   }
+  // A routed page can start signing in before the batch finishes. Live changes win, including removals.
+  const settled = new Set<string>()
+  const onChanged = (_event: Electron.Event, cookie: Cookie): void => {
+    const key = liveCookieScopeKey(cookie)
+    if (key) {
+      settled.add(key)
+    }
+  }
+  target.cookies.on('changed', onChanged)
   return withCookieMutationLock(target, async () => {
     if (!canContinue()) {
       return { leftovers: saved, aborted: true }
@@ -62,7 +71,6 @@ export async function restoreUnpartitionedCookies(
       [],
       { sameJar: true }
     )
-    const restored = new Set<string>()
     let aborted = false
     for (const { url, name, value, domain, hostOnly, path, secure, httpOnly, sameSite } of writes) {
       if (!canContinue()) {
@@ -70,7 +78,7 @@ export async function restoreUnpartitionedCookies(
         break
       }
       const key = cookieScopeKey(name, domain, path, hostOnly ?? false)
-      if (!key || present.has(key)) {
+      if (!key || present.has(key) || settled.has(key)) {
         continue
       }
       const writePromise = target.cookies.set({
@@ -86,7 +94,7 @@ export async function restoreUnpartitionedCookies(
       activeNativeRestoreWrites.add(writePromise)
       try {
         await writePromise
-        restored.add(key)
+        settled.add(key)
       } catch (error) {
         console.warn('[browser-session-cookies] Could not restore cookie', name, error)
       } finally {
@@ -97,10 +105,10 @@ export async function restoreUnpartitionedCookies(
       aborted = true
     }
     const leftovers = saved.filter(
-      (cookie) => cookie.partitionKey || !restored.has(cdpCookieScopeKey(cookie) ?? '')
+      (cookie) => cookie.partitionKey || !settled.has(cdpCookieScopeKey(cookie) ?? '')
     )
     return { leftovers, aborted }
-  })
+  }).finally(() => target.cookies.off('changed', onChanged))
 }
 
 /**

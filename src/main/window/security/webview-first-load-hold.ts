@@ -79,6 +79,34 @@ export function isWebviewFirstLoadHeldForSessionInit(guest: Electron.WebContents
   return heldDeferredAttachGuests.has(guest)
 }
 
+// Electron forwards webview.loadURL to the guest. Queue it before Chromium starts the request.
+function holdPageNavigation(guest: Electron.WebContents): (start: boolean) => void {
+  const loadURL = guest.loadURL
+  let queued:
+    | (PromiseWithResolvers<void> & { url: string; options?: Electron.LoadURLOptions })
+    | undefined
+  const abort = (): void => queued?.reject(Object.assign(new Error('ERR_ABORTED'), { errno: -3 }))
+  guest.loadURL = (url, options) => {
+    abort()
+    queued = { url, options, ...Promise.withResolvers<void>() }
+    return queued.promise
+  }
+  return (start) => {
+    const request = queued
+    // Attach may request its own URL or only restore history. Both paths share the latest load.
+    guest.loadURL = request ? () => request.promise : loadURL
+    try {
+      if (!start || !startBrowserPageAttach(guest, request?.url)) {
+        abort()
+        return
+      }
+    } finally {
+      guest.loadURL = loadURL
+    }
+    request?.resolve(guest.loadURL(request.url, request.options))
+  }
+}
+
 /** Holds a webview's initial navigation until the guest attaches, `ready` settles, and optional profile extensions finish starting. */
 function holdWebviewFirstLoadUntilReady(
   embedder: Electron.WebContents,
@@ -123,6 +151,7 @@ function holdWebviewFirstLoadUntilReady(
     if (deferredPageAttach) {
       heldDeferredAttachGuests.add(guest)
     }
+    const finishPageAttach = deferredPageAttach ? holdPageNavigation(guest) : undefined
     const cancelled = Promise.withResolvers<void>()
     let navigated = false
     const onNavigate = (): void => {
@@ -134,10 +163,11 @@ function holdWebviewFirstLoadUntilReady(
       guest.once('did-start-navigation', onNavigate)
     }
     guest.once('destroyed', cancelled.resolve)
-    const release = (): void => {
+    const release = (start = false): void => {
       heldDeferredAttachGuests.delete(guest)
       guest.off('destroyed', cancelled.resolve)
       guest.off('did-start-navigation', onNavigate)
+      finishPageAttach?.(start)
     }
     const attached = new Promise<void>((resolve) => {
       const onAttach = (
@@ -185,16 +215,15 @@ function holdWebviewFirstLoadUntilReady(
           }
           initial = undefined
         }
-        release()
-        if (!current()) {
+        const start = current()
+        release(start)
+        if (!start) {
           if (deferredPageAttach) {
             discardPendingBrowserPageAttach(guest)
           }
           return
         }
-        if (deferredPageAttach) {
-          startBrowserPageAttach(guest)
-        } else if (src) {
+        if (!deferredPageAttach && src) {
           await guest.loadURL(src).catch(() => {})
         }
       })
