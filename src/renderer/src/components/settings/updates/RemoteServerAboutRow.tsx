@@ -194,9 +194,8 @@ export function RemoteServerAboutRow({
               failed
                 ? t('settings.about.servers.retryOne', 'Retry {{name}}', { name: entry.name })
                 : entry.updateAnyway
-                  ? t('settings.about.servers.updateAnywayOne', 'Update anyway {{name}}', {
-                      name: entry.name
-                    })
+                  ? // The visible label plus the server, so every language keeps the label in the name.
+                    `${t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')} ${entry.name}`
                   : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
             }
             describedBy={failed && help ? errorId : undefined}
