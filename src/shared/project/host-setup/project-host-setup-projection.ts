@@ -116,7 +116,13 @@ export function getProjectIdentityKey(
   ) {
     return repo.linkedFolderProjectId
   }
-  const identity = getProjectProviderIdentity(repo)
+  const identity =
+    repo.upstream?.owner && repo.upstream.repo
+      ? getProjectProviderIdentity(repo)
+      : repo.repoIcon?.type === 'image' && repo.repoIcon.source === 'github'
+        ? getProjectProviderIdentity(repo)
+        : (parseGitHubCanonicalKey(repo.gitRemoteIdentity?.canonicalKey) ??
+          getProjectProviderIdentity(repo))
   if (identity) {
     return getProjectIdForProviderIdentity(identity)
   }

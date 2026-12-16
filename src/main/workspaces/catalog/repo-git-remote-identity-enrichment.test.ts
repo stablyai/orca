@@ -39,3 +39,19 @@ it('finds a remote added after the project had none once its Git config changes'
   await enrichUntilChanged(repo.id)
   expect(repo.gitRemoteIdentity?.canonicalKey).toBe('github.com/acme/widgets')
 })
+
+it('rejects a probe snapshot when the remote URL changed but the canonical key did not', async () => {
+  const { hasSameGitRemoteIdentity } = await import('./repo-git-remote-identity-enrichment')
+  const makeRepo = (remoteUrl: string): Repo => ({
+    id: 'repo',
+    kind: 'git',
+    path: '/workspace/repo',
+    gitRemoteIdentity: { canonicalKey: 'ghe.example/owner/repo', remoteName: 'origin', remoteUrl }
+  }) as Repo
+  expect(
+    hasSameGitRemoteIdentity(
+      makeRepo('ssh://git@ghe.example:2222/owner/repo.git'),
+      makeRepo('ssh://git@ghe.example:3333/owner/repo.git')
+    )
+  ).toBe(false)
+})
