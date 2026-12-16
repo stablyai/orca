@@ -24,6 +24,8 @@ export type SettingsNavigationBuildOptions = {
   floatingWorkspaceShortcutsActive: boolean
   /** Frozen cohort: new profiles never see the Workspace board, so its shortcut row is gone too. */
   workspaceBoardAvailable?: boolean
+  /** Only legacy search-cohort profiles render the Search shortcut row, so only they can find it. */
+  searchShortcutOfferAvailable?: boolean
   isDev: boolean
   /** Opt-in-only experiments stay searchable only while the user has them on. */
   optInOnlyExperiments: OptInOnlyExperimentVisibility

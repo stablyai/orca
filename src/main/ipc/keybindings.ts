@@ -1,5 +1,6 @@
 import { ipcMain, shell } from 'electron'
 import type { KeybindingActionId, KeybindingFileSnapshot } from '../../shared/keybindings/types'
+import { parseSearchShortcutChoice } from '../../shared/keybindings/search-shortcut-opt-in'
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import { broadcastKeybindingsChanged } from '../keybindings/keybindings-broadcast'
 import { openPathWithSystemDefault } from '../system-default-open-path'
@@ -27,6 +28,16 @@ export function registerKeybindingHandlers(
     (_event, args: { actionId: KeybindingActionId; bindings: string[] | null }) =>
       publish(service.setActionBindings(args.actionId, args.bindings))
   )
+
+  ipc.handle('keybindings:setSearchShortcutChoice', async (_event, value: unknown) => {
+    const choice = parseSearchShortcutChoice(value)
+    if (!choice) {
+      throw new Error('Invalid Search shortcut choice.')
+    }
+    const result = await service.setSearchShortcutChoice(choice)
+    publish(result.snapshot)
+    return result
+  })
 
   ipc.handle('keybindings:reload', () => publish(service.reload()))
 

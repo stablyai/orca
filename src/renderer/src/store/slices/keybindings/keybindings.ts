@@ -3,7 +3,9 @@ import type { AppState } from '../../types'
 import type {
   KeybindingActionId,
   KeybindingFileSnapshot,
-  KeybindingOverrides
+  KeybindingOverrides,
+  SearchShortcutChoice,
+  SearchShortcutChoiceResult
 } from '../../../../../shared/keybindings/types'
 import { isOlderKeybindingSnapshot } from '../../../../../shared/keybindings/keybinding-snapshot-generation'
 
@@ -21,6 +23,9 @@ export type KeybindingsSlice = {
   reloadKeybindings: () => Promise<void>
   openKeybindingsFile: () => Promise<void>
   revealKeybindingsFile: () => Promise<void>
+  setSearchShortcutChoice: (
+    choice: SearchShortcutChoice
+  ) => Promise<SearchShortcutChoiceResult['outcome']>
 }
 
 // Every apply point goes through here, so no late reply can replace a newer publish.
@@ -129,5 +134,15 @@ export const createKeybindingsSlice: StateCreator<AppState, [], [], KeybindingsS
     } catch (error) {
       console.error('Failed to reveal keybindings file:', error)
     }
+  },
+
+  setSearchShortcutChoice: async (choice) => {
+    const setChoice = window.api.keybindings?.setSearchShortcutChoice
+    if (!setChoice) {
+      throw new Error('Search shortcut choice is unavailable.')
+    }
+    const result = await setChoice(choice)
+    set(applySnapshot(result.snapshot))
+    return result.outcome
   }
 })

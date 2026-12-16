@@ -36,6 +36,23 @@ export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   })
 )
 
+export const getSearchShortcutOptInSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate('searchShortcutOptIn.searchTitle', 'Search shortcut'),
+    description: translate(
+      'searchShortcutOptIn.searchDescription',
+      'Open Search with Cmd+K or Ctrl+K instead of clearing the terminal.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.shortcuts.search.ca6a0c2df7', 'shortcut'),
+      ...translateSearchKeyword('auto.components.settings.shortcuts.search.0ecba9aa5f', 'keyboard'),
+      ...translateSearchKeyword('searchShortcutOptIn.keywordSearch', 'search'),
+      ...translateSearchKeyword('searchShortcutOptIn.keywordClear', 'clear'),
+      ...translateSearchKeyword('searchShortcutOptIn.keywordPalette', 'palette')
+    ]
+  })
+)
+
 const getShortcutDefinitionSearchEntries = createLocalizedCatalog(() =>
   KEYBINDING_DEFINITIONS.map(localizeKeybindingDefinition).map((item) => ({
     actionId: item.id,
@@ -58,6 +75,8 @@ export function getShortcutsPaneSearchEntries(options?: {
   includeFloatingWorkspace?: boolean
   /** New profiles have no Workspace board, so its shortcut is neither listed nor found. */
   includeWorkspaceBoard?: boolean
+  /** The Search shortcut row renders only for legacy search-cohort profiles. */
+  includeSearchShortcutOffer?: boolean
 }): SettingsSearchEntry[] {
   const includeManagedBrowser = options?.includeManagedBrowser !== false
   const includeMobileEmulator = options?.includeMobileEmulator !== false
@@ -74,6 +93,7 @@ export function getShortcutsPaneSearchEntries(options?: {
           (includeWorkspaceBoard || actionId !== 'workspace.openBoard')
       )
       .map(({ searchEntry }) => searchEntry),
-    getTerminalShortcutPolicySearchEntry()
+    getTerminalShortcutPolicySearchEntry(),
+    ...(options?.includeSearchShortcutOffer ? [getSearchShortcutOptInSearchEntry()] : [])
   ]
 }

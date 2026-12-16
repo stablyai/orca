@@ -28,6 +28,8 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.workspaceBoardAvailable
   delete sanitizedArgs.orcaChatHistoryNoticeEligible
   delete sanitizedArgs.agentCliAutoUpdatePromptSeen
+  // Only KeybindingService may change it, so live shortcut defaults never drift from the saved choice.
+  delete sanitizedArgs.searchShortcutOptIn
   // Telemetry identity, consent, and cohorts are main-owned.
   delete sanitizedArgs.telemetry
   if (

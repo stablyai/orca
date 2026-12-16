@@ -15,12 +15,17 @@ import { getPaletteFilterSelectionCount } from '@/components/cmd-j/palette-filte
 import { hasPaletteFilterChoices } from '@/components/cmd-j/palette-filter-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
 import { WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { usePaletteKeyboardSelectionReveal } from './selection/use-palette-keyboard-selection-reveal'
 import { FooterKey, PaletteState } from './rows/worktree-jump-palette-row-content'
+import {
+  WorktreeJumpPaletteSearchShortcutOffer,
+  type SearchShortcutAcceptRef
+} from './worktree-jump-palette-search-shortcut-offer'
 import {
   getWorktreeJumpPaletteEmptyState,
   getWorktreeJumpPaletteResultCount
@@ -47,6 +52,8 @@ export function WorktreeJumpPaletteSurface({
     (item) => item.id === controller.commandSelectedItemId
   )
   const modKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'
+  // The Search shortcut card's Switch button while it offers Mod+Enter; a selected task row keeps the chord.
+  const acceptSearchShortcutRef: SearchShortcutAcceptRef = useRef<HTMLButtonElement>(null)
   const emptyState = getWorktreeJumpPaletteEmptyState(controller, t)
   const resultCount = getWorktreeJumpPaletteResultCount(controller)
   const showLoadingSkeleton =
@@ -96,14 +103,21 @@ export function WorktreeJumpPaletteSurface({
           if (!resultsReady && (RESULT_KEYS.has(event.key) || event.ctrlKey || event.metaKey)) {
             revealResultsNow()
           }
-          if (
-            selectedTask &&
+          const modEnter =
             event.key === 'Enter' &&
             (navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey)
-          ) {
+          if (selectedTask && modEnter) {
             event.preventDefault()
             event.stopPropagation()
             controller.handleSelectTask(selectedTask.result, true)
+            return
+          }
+          const switchSearchShortcut = acceptSearchShortcutRef.current
+          // An IME's own Enter confirms composition; it must not save the shortcut choice.
+          if (modEnter && switchSearchShortcut && !isImeCompositionKeyDown(event)) {
+            event.preventDefault()
+            event.stopPropagation()
+            switchSearchShortcut.click()
             return
           }
           const isVimListNav =
@@ -198,6 +212,10 @@ export function WorktreeJumpPaletteSurface({
         portalContainer={controller.dialogElement}
         side="bottom"
         contentClassName="w-80"
+      />
+      <WorktreeJumpPaletteSearchShortcutOffer
+        acceptShortcutRef={acceptSearchShortcutRef}
+        modEnterFree={!selectedTask}
       />
       {botsEnabled && !scoped ? (
         <span id={scopeHintId} className="sr-only">

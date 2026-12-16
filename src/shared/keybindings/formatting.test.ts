@@ -12,3 +12,11 @@ it('labels a double-tapped Meta key the same way', () => {
   expect(formatKeybindingList(['DoubleTap+Cmd'], 'win32')).toBe('Win Win')
   expect(formatKeybindingList(['DoubleTap+Cmd'], 'darwin')).toBe('⌘ ⌘')
 })
+
+it('spells Shift out off macOS only when asked, for labels read inside sentences', () => {
+  const options = { spellShiftOffMac: true }
+  expect(formatKeybindingList(['Mod+Shift+J'], 'win32')).toBe('Ctrl+⇧+J')
+  expect(formatKeybindingList(['Mod+Shift+J'], 'win32', options)).toBe('Ctrl+Shift+J')
+  expect(formatKeybindingList(['Mod+Shift+J'], 'linux', options)).toBe('Ctrl+Shift+J')
+  expect(formatKeybindingList(['Mod+Shift+J'], 'darwin', options)).toBe('⌘⇧J')
+})

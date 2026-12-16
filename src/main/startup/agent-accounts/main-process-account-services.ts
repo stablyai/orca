@@ -4,6 +4,8 @@ import { installProviderAccountCatalogWarmup } from '../../providers/accounts/pr
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
 import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
+import { parseSearchShortcutChoice } from '../../../shared/keybindings/search-shortcut-opt-in'
+import { toSearchShortcutPluginOwners } from '../../../shared/keybindings/search-shortcut-plugin-owners'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -95,7 +97,17 @@ export async function initializeMainProcessAccountServices(
         : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy',
     getFloatingWorkspaceShortcutsActive: () =>
       areFloatingWorkspaceShortcutsActive(store.getSettings()),
-    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
+    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings()),
+    readSearchShortcutChoice: () =>
+      parseSearchShortcutChoice(store.getSettings().searchShortcutOptIn),
+    persistSearchShortcutChoice: async (choice) => {
+      await store.updateSettingsAndFlush({ searchShortcutOptIn: choice })
+    },
+    getSearchShortcutPluginOwners: () =>
+      toSearchShortcutPluginOwners(
+        core.pluginService?.contentPacks.commands.list() ?? [],
+        areFloatingWorkspaceShortcutsActive(store.getSettings())
+      )
   })
   // Map first, then the predicate committed with it, so guests never pair a stale map with it.
   browserManager.setSettingsResolver(() => ({
