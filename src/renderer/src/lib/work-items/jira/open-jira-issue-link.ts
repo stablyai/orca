@@ -4,6 +4,7 @@ import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/lin
 import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-reveal'
 import { explicitJiraBrowserOpenSignal } from '@/lib/browser/navigation/http-link-jira-routing'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import {
   getPreferredSite,
@@ -16,6 +17,12 @@ import { normalizeTaskSourceContext } from '../../../../../shared/work-items/tas
 // Same project id Cmd-J gives an account-backed Jira source that has no repository.
 const ACCOUNT_BACKED_PROJECT_ID = 'account-backed-task-source'
 const PENDING_TOAST_DELAY_MS = 300
+// The reveal guard reads only these fields, so it wakes on their changes, not every store write.
+const REVEAL_SELECTION_KEYS = [
+  'activeView',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId'
+] as const
 
 export type OpenJiraIssueLinkOptions = {
   /** Says whether this click is still the latest one. A caller that tracks its own click passes it,
@@ -47,7 +54,8 @@ export async function openJiraIssueLinkInTasks(
   const isCurrent = (): boolean => !replacedByBrowser.aborted && isCurrentRequest()
   const reveal = captureBrowserLinkReveal(
     () => useAppStore.getState(),
-    useAppStore.subscribe,
+    (listener) =>
+      subscribeAppStoreKeys(REVEAL_SELECTION_KEYS, () => listener(useAppStore.getState())),
     options.canReveal
   )
   try {
