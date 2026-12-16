@@ -16,7 +16,8 @@ import * as portAttribution from './local-workspace-port-attribution'
 import {
   getCachedStoreWorkspacePortProbes,
   getStoreWorkspacePortProbes,
-  hasStoreWorkspacePortProbe
+  hasStoreWorkspacePortProbe,
+  killWorkspacePort
 } from './workspace-port-ownership'
 import { ALIAS_REFRESH_INTERVAL_MS } from './workspace-port-probe-cache'
 import { registerWorkspacePortIpcHandlers } from '../ipc/ports/workspace-ports'
@@ -424,6 +425,72 @@ describe('workspace-port-probe-cache', () => {
     })
     expect((await scan).ports[0]?.kind).toBe('workspace')
     expect(watcher.hasLocalScanEvidence()).toBe(false)
+  })
+
+  it('refuses Stop if the workspace was removed and recreated during listener discovery', async () => {
+    const id = `repo::${workDir}`
+    const probe = { id, repoId: 'repo', displayName: 'App', path: workDir }
+    const request = { pid: 42, port: 5173 }
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockImplementationOnce(async () => {
+      advertisedUrlWatcher.forgetWorktree(id)
+      return { metadataAvailable: true, ports: [{ host: '127.0.0.1', cwd: workDir, ...request }] }
+    })
+    expect(await killWorkspacePort(async () => [probe], request)).toMatchObject({ ok: false })
+  })
+
+  it('refuses Stop when the store no longer routes the workspace locally', async () => {
+    const store = createStore()
+    const target = hostWorktreeTarget({ id: `repo::${workDir}`, hostId: 'local' })
+    store.addRepo(makeRepo({ id: 'repo', path: workDir }))
+    store.setWorktreeMeta(target, { displayName: 'App' })
+    const request = { pid: 42, port: 5173 }
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockImplementationOnce(async () => {
+      store.removeWorktreeMeta(target)
+      return { metadataAvailable: true, ports: [{ host: '127.0.0.1', cwd: workDir, ...request }] }
+    })
+    const stop = await killWorkspacePort(() => getStoreWorkspacePortProbes(store), request)
+    expect(stop).toMatchObject({ ok: false })
+  })
+
+  it('keeps newer listener snapshots and validated URLs when an older full scan finishes last', async () => {
+    const watcher = new AdvertisedUrlWatcher()
+    const app = { id: `repo::${workDir}`, repoId: 'repo', displayName: 'App', path: workDir }
+    const otherPath = join(workDir, 'other')
+    mkdirSync(otherPath)
+    const other = { ...app, id: `repo::${otherPath}`, path: otherPath }
+    const listener = { host: '127.0.0.1', port: 5173, pid: 42, cwd: workDir }
+    const delayed = Promise.withResolvers<PlatformListeningPortScan>()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValueOnce({
+        metadataAvailable: true,
+        ports: [listener, { ...listener, port: 3000, pid: 43, cwd: otherPath }]
+      })
+    const older = scanWorkspacePorts([app], watcher)
+    watcher.bindPty('pty', app.id)
+    watcher.ingest('pty', 'ready on http://app.local:5173\n')
+    await scanWorkspacePorts([app, other], watcher, { repoId: 'repo' })
+    delayed.resolve({ metadataAvailable: true, ports: [{ ...listener, pid: 41 }] })
+    await older
+    expect(watcher.getTrackedWorktreeIds().has(other.id)).toBe(true)
+    expect(watcher.lookup(app.id, 5173, 42)?.origin).toBe('http://app.local:5173')
+  })
+
+  it('orders scans before runtime catalog discovery can race a newly added workspace', async () => {
+    const watcher = new AdvertisedUrlWatcher()
+    const app = { id: `repo::${workDir}`, repoId: 'repo', displayName: 'App', path: workDir }
+    const catalog = Promise.withResolvers<(typeof app)[]>()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [{ host: '127.0.0.1', port: 5173, pid: 42, cwd: workDir }]
+    })
+    const older = scanWorkspacePorts(() => catalog.promise, watcher)
+    await scanWorkspacePorts([app], watcher)
+    catalog.resolve([])
+    await older
+    expect(watcher.getTrackedWorktreeIds()).toEqual(new Set([app.id]))
   })
 
   it('does not pin a recreated workspace banner to the removed listener', async () => {

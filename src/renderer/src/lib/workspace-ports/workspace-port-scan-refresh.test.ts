@@ -1,5 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { setProjectsHiddenHosts } from '../../../../shared/project/catalog/hidden-projects'
+import {
+  forgetRelayedWslMachineContact,
+  markRelayedWslMachineUnverified,
+  noteRelayedWslMachineContactRegained,
+  noteRelayedWslMachinesListed,
+  relayedWslContactEpoch,
+  setRelayedWslHosts
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
 import { runWorkspacePortScanForTarget } from './workspace-port-scan-client'
 import {
@@ -26,6 +34,8 @@ function createPublisher(): WorkspacePortScanPublisher {
 
 afterEach(() => {
   setWorkspacePortScanTargets([])
+  setRelayedWslHosts([])
+  forgetRelayedWslMachineContact(['win', 'other'])
   setProjectsHiddenHosts(new Set())
   vi.resetAllMocks()
 })
@@ -113,6 +123,49 @@ it('does not restore a departed host even if its key returns before the response
   await pending
   expect(publisher.getWorkspacePortScansByKey()).toEqual({})
 })
+
+it.each(['disconnect', 'idle'])(
+  'only shares a WSL recovery within one contact epoch after %s',
+  async (outage) => {
+    const relay = {
+      environmentId: 'relayed-wsl:win:Ubuntu',
+      pairedEnvironmentId: 'win',
+      pairedName: 'PC',
+      label: 'Ubuntu',
+      distro: 'Ubuntu',
+      relay: 'ready'
+    } as const
+    const target = { kind: 'environment', environmentId: relay.environmentId } as const
+    const recover = () =>
+      startWorkspacePortScan(target, { mode: 'visible', polling: true, fresh: true })!
+    setRelayedWslHosts([relay])
+    setWorkspacePortScanTargets([target])
+    const delayed = Promise.withResolvers<WorkspacePortScanResult>()
+    vi.mocked(runWorkspacePortScanForTarget)
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValue(latest)
+    const first = recover()
+    markRelayedWslMachineUnverified('other')
+    expect(recover()).toBe(first)
+    if (outage === 'disconnect') {
+      markRelayedWslMachineUnverified('win')
+      noteRelayedWslMachineContactRegained('win')
+      noteRelayedWslMachinesListed(['win'], relayedWslContactEpoch())
+    } else {
+      setRelayedWslHosts([{ ...relay, idle: true }])
+      setWorkspacePortScanTargets([target])
+      setRelayedWslHosts([relay])
+    }
+    setWorkspacePortScanTargets([target])
+    const second = recover()
+    expect(recover()).toBe(second)
+    delayed.resolve({ ...latest, scannedAt: 1, unavailableReason: 'offline' })
+    await first.result
+    expect(first.isCurrent()).toBe(false)
+    expect(await second.result).toEqual(latest)
+    expect(second.isCurrent()).toBe(true)
+  }
+)
 
 it('excludes a newly shared host from publication and manual refresh', async () => {
   setWorkspacePortScanTargets([remote])

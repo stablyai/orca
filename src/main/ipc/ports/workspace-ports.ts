@@ -82,8 +82,7 @@ export function registerWorkspacePortIpcHandlers(
       if (!args) {
         return { ok: false, reason: 'Invalid process or port.' }
       }
-      const worktrees = getStoreWorkspacePortProbes(store, args.repoId)
-      return killWorkspacePort(worktrees, args)
+      return killWorkspacePort(() => getStoreWorkspacePortProbes(store, args.repoId), args)
     }
   )
 

@@ -1,5 +1,10 @@
 import { isProjectsHiddenHost } from '../../../../shared/project/catalog/hidden-projects'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  isFollowableRelayedWslHost,
+  relayedWslHostsSnapshot,
+  relayedWslMachineContactEpoch
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -21,6 +26,7 @@ export type WorkspacePortScanRequest = {
 
 type HostScans = {
   target: RuntimeClientTarget
+  followable: boolean
   generation: number
   pollGeneration?: number
   pending?: { mode: WorkspacePortScanMode; fresh: boolean; request: WorkspacePortScanRequest }
@@ -28,7 +34,7 @@ type HostScans = {
 
 const hosts = new Map<string, HostScans>()
 
-/** Removing the host invalidates its requests even if the same key is immediately re-added. */
+/** A returning host keeps its key, but requests from before the outage cannot publish or be joined. */
 export function setWorkspacePortScanTargets(targets: readonly RuntimeClientTarget[]): void {
   const keys = new Set(targets.map(workspacePortScanKeyForTarget))
   for (const key of hosts.keys()) {
@@ -38,8 +44,11 @@ export function setWorkspacePortScanTargets(targets: readonly RuntimeClientTarge
   }
   for (const target of targets) {
     const key = workspacePortScanKeyForTarget(target)
-    if (!hosts.has(key)) {
-      hosts.set(key, { target, generation: 0 })
+    const relay =
+      target.kind === 'environment' && relayedWslHostsSnapshot().get(target.environmentId)
+    const followable = !relay || isFollowableRelayedWslHost(relay)
+    if (hosts.get(key)?.followable !== followable) {
+      hosts.set(key, { target, followable, generation: 0 })
     }
   }
 }
@@ -69,7 +78,7 @@ export function startWorkspacePortScan(
     return null
   }
   // Only coalesce with the latest scan. Explicit refreshes must observe changes since opening.
-  if (host.pending && (!fresh || (polling && host.pending.fresh))) {
+  if (host.pending?.request.isCurrent() && (!fresh || (polling && host.pending.fresh))) {
     // A quiet opener can disappear before the result. Give the poll its own publication path.
     const joinQuiet = polling && host.pending.mode === 'manual' && !host.pending.fresh
     if (host.pending.mode === mode || joinQuiet) {
@@ -83,12 +92,15 @@ export function startWorkspacePortScan(
     }
   }
   const generation = ++host.generation
+  const relay = target.kind === 'environment' && relayedWslHostsSnapshot().get(target.environmentId)
+  const contactEpoch = relay && relayedWslMachineContactEpoch(relay.pairedEnvironmentId)
   // A quiet scan can be cancelled on close. Keep the poll publishable until the replacement commits.
   if (polling || fresh) {
     host.pollGeneration = polling ? generation : undefined
   }
   const isCurrent = (): boolean =>
     hosts.get(key) === host &&
+    (!relay || contactEpoch === relayedWslMachineContactEpoch(relay.pairedEnvironmentId)) &&
     (host.generation === generation || host.pollGeneration === generation) &&
     !isProjectsHiddenHost(hostId)
   const release = (): void => {

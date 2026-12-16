@@ -22,7 +22,14 @@ import {
   warnWorkspacePortScanFailure,
   type WorkspacePortScanOptions
 } from './local-workspace-port-scan-state'
+
 const MAX_PORTS = 200
+let nextScanSequence = 0
+const lastAppliedScan = new WeakMap<ScanUrlWatcher, number>()
+
+export type WorkspacePortProbeSource =
+  | readonly WorkspacePortProbe[]
+  | (() => readonly WorkspacePortProbe[] | Promise<readonly WorkspacePortProbe[]>)
 
 type ScanUrlWatcher = Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
   Partial<
@@ -50,10 +57,19 @@ export function skippedWorkspacePortScan(
 }
 
 export async function scanWorkspacePorts(
-  worktrees: readonly WorkspacePortProbe[],
+  source: WorkspacePortProbeSource,
   urlWatcher: ScanUrlWatcher = advertisedUrlWatcher,
   options: WorkspacePortScanOptions = {}
 ): Promise<WorkspacePortScanResult> {
+  const sequence = ++nextScanSequence
+  let removalGeneration: number | undefined
+  let worktrees: readonly WorkspacePortProbe[]
+  // A removal can invalidate the runtime catalog before the listener scan starts.
+  do {
+    removalGeneration = urlWatcher.worktreeRemovalGeneration
+    worktrees = typeof source === 'function' ? await source() : source
+  } while (removalGeneration !== urlWatcher.worktreeRemovalGeneration)
+
   const skipped = skippedWorkspacePortScan(worktrees, options, urlWatcher)
   if (skipped) {
     return skipped
@@ -68,8 +84,8 @@ export async function scanWorkspacePorts(
     )
   }
 
-  const removalGeneration = urlWatcher.worktreeRemovalGeneration
   const isCurrent = (): boolean =>
+    sequence >= (lastAppliedScan.get(urlWatcher) ?? 0) &&
     removalGeneration === urlWatcher.worktreeRemovalGeneration &&
     (!options.probeCache || options.probeCache.isCurrent())
   try {
@@ -115,16 +131,20 @@ export async function scanWorkspacePorts(
       normalizedWorktrees = resolved.probes
       attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
     }
-    // Missing metadata cannot prove listener loss; eviction would discard URLs only PTY output can restore (#11161).
-    if (metadataAvailable && complete && isCurrent()) {
-      const fullScan = !options.requireMetadata && !options.repoId && !options.probeCache?.repoId
-      reconcileAdvertisedUrls(
-        attributedPorts,
-        normalizedWorktrees,
-        urlWatcher,
-        scannedWorktreeIds,
-        fullScan
-      )
+    // Both reconciliation and lookup can evict a banner validated by a newer scan.
+    if (isCurrent()) {
+      lastAppliedScan.set(urlWatcher, sequence)
+      // Missing metadata cannot prove listener loss; only PTY output can restore an evicted URL (#11161).
+      if (metadataAvailable && complete) {
+        const fullScan = !options.requireMetadata && !options.repoId && !options.probeCache?.repoId
+        reconcileAdvertisedUrls(
+          attributedPorts,
+          normalizedWorktrees,
+          urlWatcher,
+          scannedWorktreeIds,
+          fullScan
+        )
+      }
     }
     const ports = attributedPorts
       .map((port) => enrichPort(port, isCurrent() ? urlWatcher : undefined))

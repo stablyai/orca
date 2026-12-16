@@ -9,7 +9,7 @@ import type {
 } from '../../shared/workspace/ports/workspace-ports'
 import { advertisedUrlWatcher } from './advertised-url-watcher'
 import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
-import { scanWorkspacePorts } from './local-workspace-port-scanner'
+import { scanWorkspacePorts, type WorkspacePortProbeSource } from './local-workspace-port-scanner'
 import type { WorkspacePortScanOptions } from './local-workspace-port-scan-state'
 import {
   getCachedStoreWorkspacePortProbeSnapshot,
@@ -105,10 +105,6 @@ export function filterWorkspacePortProbes(
   })
 }
 
-type WorkspacePortProbeSource =
-  | readonly WorkspacePortProbe[]
-  | (() => Promise<readonly WorkspacePortProbe[]>)
-
 export async function killWorkspacePort(
   source: WorkspacePortProbeSource,
   args: WorkspacePortKillRequest
@@ -118,6 +114,7 @@ export async function killWorkspacePort(
   }
 
   // Stop authorization needs fresh owner metadata, even during background skip cycles (#11161).
+  const removalGeneration = advertisedUrlWatcher.worktreeRemovalGeneration
   const scan = await scanWorkspacePortProbes(source, { requireMetadata: true })
   const port = scan.ports.find(
     (candidate) => candidate.pid === args.pid && candidate.port === args.port
@@ -137,6 +134,18 @@ export async function killWorkspacePort(
     return { ok: false, reason: 'Orca cannot stop its own process.' }
   }
 
+  // A removed and recreated workspace can have the same ID and path.
+  const current = typeof source === 'function' ? await source() : source
+  const { worktreeId, repoId, path } = port.owner
+  if (
+    removalGeneration !== advertisedUrlWatcher.worktreeRemovalGeneration ||
+    !current.some(
+      (probe) => probe.id === worktreeId && probe.repoId === repoId && probe.path === path
+    )
+  ) {
+    return { ok: false, reason: 'Workspace ownership changed. Rescan before stopping the process.' }
+  }
+
   try {
     process.kill(pid, 'SIGTERM')
     return { ok: true }
@@ -150,19 +159,9 @@ export async function killWorkspacePort(
   }
 }
 
-export async function scanWorkspacePortProbes(
+export function scanWorkspacePortProbes(
   source: WorkspacePortProbeSource,
   options?: WorkspacePortScanOptions
 ): Promise<WorkspacePortScanResult> {
-  if (typeof source !== 'function') {
-    return scanWorkspacePorts(source, undefined, options)
-  }
-  // A removal can invalidate the runtime catalog before the listener scan starts.
-  for (;;) {
-    const generation = advertisedUrlWatcher.worktreeRemovalGeneration
-    const probes = await source()
-    if (generation === advertisedUrlWatcher.worktreeRemovalGeneration) {
-      return scanWorkspacePorts(probes, undefined, options)
-    }
-  }
+  return scanWorkspacePorts(source, undefined, options)
 }
