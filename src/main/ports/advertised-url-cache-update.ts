@@ -12,6 +12,8 @@ import {
 } from './advertised-url-parsing'
 import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
 
+export type CachedAdvertisedUrl = AdvertisedUrl & { snapshotListenerPid?: number }
+
 export function considerAdvertisedUrl(args: {
   url: URL
   ptyId: string
@@ -32,23 +34,25 @@ export function considerAdvertisedUrl(args: {
   if (isUnspecifiedHost(hostname)) {
     return []
   }
-  const candidate: AdvertisedUrl = {
+  const candidate: CachedAdvertisedUrl = {
     origin: `${protocol}://${formatHostForOrigin(args.url)}${isDefaultPort(protocol, port) ? '' : `:${port}`}`,
     host: hostname,
     hostKind: classifyHost(hostname),
     protocol,
     port,
     ptyId: args.ptyId,
-    lastSeenAt: args.timestamp
+    lastSeenAt: args.timestamp,
+    snapshotListenerPid:
+      args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
   }
   const key = cacheKey(args.worktreeId, port)
   const existing = args.cache.get(key)
   if (
     existing &&
-    ((existing.validatedListenerPid !== undefined &&
-      existing.ptyId === candidate.ptyId &&
-      existing.origin === candidate.origin) ||
-      !shouldReplace(existing, candidate))
+    (existing.ptyId === candidate.ptyId && existing.origin === candidate.origin
+      ? existing.validatedListenerPid !== undefined &&
+        existing.validatedListenerPid === candidate.snapshotListenerPid
+      : !shouldReplace(existing, candidate))
   ) {
     existing.lastSeenAt = args.timestamp
     return []

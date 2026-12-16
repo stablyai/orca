@@ -6,6 +6,7 @@ import type {
   WorkspacePortOwner,
   WorkspacePortProbe
 } from '../../shared/workspace/ports/workspace-ports'
+import type { CachedAdvertisedUrl } from './advertised-url-cache-update'
 import type { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { connectHostForBindHost } from './local-workspace-port-address'
 import type {
@@ -139,7 +140,7 @@ export function attributePortsToWorkspaces(
 export function enrichPort(
   { port, owner, probe }: AttributedListeningPort,
   urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined,
-  readOnly = false
+  mode: 'live' | 'metadata-skipped' | 'stale' = 'live'
 ): WorkspacePort {
   const base = {
     id: `${port.host}:${port.port}:${port.pid ?? 'unknown'}`,
@@ -152,12 +153,17 @@ export function enrichPort(
   }
 
   if (owner) {
-    // A late result can reuse a validated URL, but cannot pin or evict one.
-    const entry = urlWatcher?.lookup(owner.worktreeId, port.port, readOnly ? undefined : port.pid)
+    // Only live metadata can pin or evict a banner. Late results need prior validation.
+    const entry: CachedAdvertisedUrl | undefined = urlWatcher?.lookup(
+      owner.worktreeId,
+      port.port,
+      mode === 'live' ? port.pid : undefined
+    )
+    const listenerPid =
+      entry?.validatedListenerPid ??
+      (mode === 'metadata-skipped' ? entry?.snapshotListenerPid : undefined)
     const advertised =
-      !readOnly || (port.pid !== undefined && entry?.validatedListenerPid === port.pid)
-        ? entry
-        : undefined
+      mode === 'live' || (port.pid !== undefined && listenerPid === port.pid) ? entry : undefined
     return {
       ...base,
       // Clients enable Stop from the PID. URL validation above still needs the observed PID.

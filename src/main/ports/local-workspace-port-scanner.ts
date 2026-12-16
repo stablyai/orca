@@ -194,8 +194,9 @@ export async function scanWorkspacePorts(
       }
       scannedWorktreeIds = unchanged
     }
-    const isCurrent = (id: string): boolean =>
-      scan.isCurrent(id) && (!revalidated || scannedWorktreeIds?.has(id) === true)
+    const wasObserved = (id: string): boolean =>
+      !revalidated || scannedWorktreeIds?.has(id) === true
+    const isCurrent = (id: string): boolean => scan.isCurrent(id) && wasObserved(id)
     const catalogCurrent = (): boolean => !probeCache || probeCache.isCurrent()
     // Only complete observations can prove listener loss. Partial scans may still validate live URLs.
     if (catalogCurrent() && metadataAvailable && !complete) {
@@ -224,14 +225,18 @@ export async function scanWorkspacePorts(
         if (!id) {
           return enrichPort(port, undefined)
         }
-        if (scan.wasRemoved(id)) {
-          return enrichPort({ ...port, probe: undefined }, undefined)
+        const removed = scan.wasRemoved(id)
+        if (removed || !wasObserved(id)) {
+          return enrichPort(
+            { ...port, probe: undefined },
+            removed ? undefined : urlWatcher,
+            'stale'
+          )
         }
-        return enrichPort(
-          port,
-          urlWatcher,
-          !isCurrent(id) || !metadataAvailable || !catalogCurrent()
-        )
+        if (!scan.isCurrent(id) || !catalogCurrent()) {
+          return enrichPort(port, urlWatcher, 'stale')
+        }
+        return enrichPort(port, urlWatcher, metadataAvailable ? 'live' : 'metadata-skipped')
       })
       .sort(compareWorkspacePorts)
       .slice(0, MAX_PORTS)

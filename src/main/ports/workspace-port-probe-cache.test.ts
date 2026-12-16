@@ -576,6 +576,54 @@ describe('workspace-port-probe-cache', () => {
     expect(getStoreWorkspacePortProbes(store)).toEqual([])
   })
 
+  it('withholds Stop until a scan observes a newly added checkout', async () => {
+    const store = createStore()
+    const probeCache = getCachedStoreWorkspacePortProbes(store)
+    const watcher = new AdvertisedUrlWatcher()
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [{ host: '127.0.0.1', port: 5173, pid: 42, cwd: workDir }]
+    })
+    const scan = scanWorkspacePorts(probeCache.probes, watcher, { probeCache })
+    store.addRepo(makeRepo({ id: 'repo', path: workDir }))
+    const target = hostWorktreeTarget({ id: `repo::${workDir}`, hostId: 'local' })
+    store.setWorktreeMeta(target, { instanceId: 'new' })
+
+    expect((await scan).ports[0]).toMatchObject({ kind: 'workspace', pid: undefined })
+    const latest = probeCache.latest()
+    const next = await scanWorkspacePorts(latest.probes, watcher, { probeCache: latest })
+    expect(next.ports[0]?.pid).toBe(42)
+  })
+
+  it('renews a repeated startup banner when only a partial scan validated the old PID', () => {
+    const watcher = new AdvertisedUrlWatcher()
+    watcher.bindPty('pty', 'app')
+    watcher.ingest('pty', 'https://app.local:5173\n')
+    watcher.lookup('app', 5173, 42)
+    watcher.ingest('pty', 'https://app.local:5173\n')
+    watcher.reconcileWorkspaces(new Map([['app', []]]))
+    expect(watcher.lookup('app', 5173, 84)?.origin).toBe('https://app.local:5173')
+  })
+
+  it('reads a fresh banner without pinning it when skipped metadata matches the last listener', async () => {
+    const { store, target, listener } = localListener()
+    const probes = getStoreWorkspacePortProbes(store)
+    const watcher = new AdvertisedUrlWatcher()
+    watcher.reconcileWorkspaces(new Map([[target.id, [listener]]]))
+    watcher.bindPty('app', target.id)
+    watcher.ingest('app', 'https://app.local:5173\n')
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+      .mockResolvedValueOnce({ metadataAvailable: false, ports: [{ ...listener, pid: 43 }] })
+      .mockResolvedValueOnce({ metadataAvailable: false, ports: [listener] })
+
+    expect((await scanWorkspacePorts(probes, watcher)).ports[0]).not.toHaveProperty('advertisedUrl')
+    expect((await scanWorkspacePorts(probes, watcher)).ports[0]).toMatchObject({
+      protocol: 'https',
+      advertisedUrl: 'https://app.local:5173'
+    })
+    expect(watcher.lookup(target.id, 5173)?.validatedListenerPid).toBeUndefined()
+  })
+
   it.each(['rename', 'remove'])('validates HTTPS across a concurrent sibling %s', async (edit) => {
     const { store, target, listener } = localListener()
     const other = hostWorktreeTarget({ id: `repo::${join(workDir, 'other')}`, hostId: 'local' })
