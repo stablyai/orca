@@ -180,6 +180,11 @@ function change(
 export const readCookieImportPartitionGeneration = (partition: string): number =>
   partitionGeneration.get(partition) ?? 0
 
+export function snapshotCookieImportPartitionGenerations(): (partition: string) => number {
+  const generations = new Map(partitionGeneration)
+  return (partition) => generations.get(partition) ?? 0
+}
+
 export const readCookieImportRecord = async (
   partition: string
 ): Promise<CookieImportRecord | null> => (await load())?.get(partition) ?? null

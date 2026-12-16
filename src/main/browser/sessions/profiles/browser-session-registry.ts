@@ -188,7 +188,8 @@ class BrowserSessionRegistry {
       loadPersistedMeta: (strict) => this.loadPersistedMeta(strict),
       persistMeta: (updates, strict) => this.persistMeta(updates, strict),
       persistProfiles: () => this.persistProfiles(),
-      clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
+      clearPendingCookieImport: (partition) =>
+        this.clearPendingCookieImport(partition, { requireCleanup: true }),
       onProfilesChanged: () => this.onProfilesChanged?.(),
       activeOrcaProfileId: this.activeOrcaProfileId
     }
@@ -210,12 +211,16 @@ class BrowserSessionRegistry {
     })
   }
 
-  async clearPendingCookieImport(partition: string): Promise<void> {
+  async clearPendingCookieImport(
+    partition: string,
+    options?: { requireCleanup?: boolean }
+  ): Promise<void> {
     const staging = await import('../../cookies/staging/browser-session-cookie-staging')
     staging.clearPendingBrowserCookieImport({
       resolveMetadataPath: () => this.metadataPath,
       defaultPartition: this.defaultPartition,
-      partition
+      partition,
+      requireCleanup: options?.requireCleanup
     })
   }
 

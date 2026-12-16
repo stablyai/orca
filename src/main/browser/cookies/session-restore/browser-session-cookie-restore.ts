@@ -144,8 +144,12 @@ export function scheduleSave(tracker: SessionCookieTracker): void {
   }
 }
 
-export async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
+export async function saveSessionCookies(
+  tracker: SessionCookieTracker,
+  mode: 'scheduled' | 'durable' = 'scheduled'
+): Promise<'seal-unavailable' | void> {
   tracker.timer = null
+  tracker.fullRead ||= mode === 'durable'
   if (tracker.savedFile === 'unread' || tracker.reading) {
     return
   }
@@ -165,7 +169,8 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
     )
   }
   // Quit or a retirement may have started during that removal: neither may wait on the lock below.
-  if (!isCurrentTracker(tracker) || !canSealSessionCookies()) {
+  // Durable saves must check whether the jar actually has anything to seal.
+  if (!isCurrentTracker(tracker) || (mode === 'scheduled' && !canSealSessionCookies())) {
     return
   }
   const changedDuringSave = new Map<string, ScopeChange>()
@@ -186,6 +191,9 @@ export async function saveSessionCookies(tracker: SessionCookieTracker): Promise
       const saved = groupByScope(cookies, cdpCookieScopeKey)
       // Sites often re-set a session cookie to the value it already had; skip the sealed write.
       if ((forced && tracker.savedFile === 'stale') || !sameSavedCookies(tracker.saved, saved)) {
+        if (cookies.length > 0 && !canSealSessionCookies()) {
+          return 'seal-unavailable'
+        }
         await writeTrackedSnapshot(tracker, cookies)
       }
       // Only after the write: a save that fails or is fenced off must not forget them.

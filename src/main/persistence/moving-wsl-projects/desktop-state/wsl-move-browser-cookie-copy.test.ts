@@ -5,23 +5,34 @@ import { expect, it } from 'vitest'
 import { emptyWslMoveBrowserCookieCopyCounts } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
 import {
   beginCookiePartitionClear,
-  readCookieImportPartitionGeneration
+  readCookieImportPartitionGeneration,
+  snapshotCookieImportPartitionGenerations
 } from '../../../browser/cookies/refresh/browser-cookie-import-record'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
-import { runWslMoveBrowserCookieCopy } from './wsl-move-browser-cookie-copy'
+import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+import { registerWslMoveBrowserCookieStore } from './wsl-move-browser-cookie-store'
+import { runWslMoveDesktopRewritePass } from './wsl-move-desktop-rewrite'
+import { resetWslMoveDesktopRewriteStoresForTests } from './wsl-move-desktop-rewrite-stores'
 
-it('respects clears of later source and destination jars during the first profile copy', async () => {
+it('respects clears during lookup and copying even when a failed flush retries the move', async () => {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-cookie-copy-'))
   try {
     const cutover = wslMoveCutoverFixture('move-1', 'destination-committed')
     seedWslMoveCutover(userDataPath, cutover)
-    const written = await runWslMoveBrowserCookieCopy(
-      {
-        userDataPath,
-        sessionsReady: () => true,
-        orcaProfileId: () => 'local',
-        listEnvironments: () => [
+    let retry = false
+    const written = new Set<string>()
+    registerWslMoveBrowserCookieStore({
+      userDataPath,
+      sessionsReady: () => true,
+      orcaProfileId: () => 'local',
+      listEnvironments: async () => {
+        await Promise.resolve()
+        if (!retry) {
+          beginCookiePartitionClear('dest-d')()
+          beginCookiePartitionClear('source-e')()
+        }
+        return [
           {
             id: 'wsl:Ubuntu',
             name: 'Ubuntu',
@@ -32,34 +43,48 @@ it('respects clears of later source and destination jars during the first profil
             endpoints: [],
             preferredEndpointId: 'local'
           }
-        ],
-        listBrowserProfiles: () =>
-          ['a', 'b', 'c', 'd'].map((id) => ({ id, partition: `source-${id}` })),
-        resolveHostStorage: () => ({
-          kind: 'stable',
-          storage: {
-            orcaProfileId: 'local',
-            storageScope: 'scope',
-            authorityConnectionIdentity: 'host',
-            pairingAuthorityConnectionIdentity: 'pairing'
-          }
-        }),
-        bindHostPartition: (_, id) => `dest-${id}`,
-        captureHostEpoch: () => () => true,
-        readPartitionGeneration: readCookieImportPartitionGeneration,
-        copyCookies: async (source) => {
-          if (source === 'source-a') {
-            beginCookiePartitionClear('dest-b')()
-            beginCookiePartitionClear('source-c')()
-          }
-          return emptyWslMoveBrowserCookieCopyCounts()
-        },
-        flushCookies: async () => {}
+        ]
       },
-      { cutover }
-    )
-    expect(written).toEqual(['dest-a', 'dest-d'])
+      listBrowserProfiles: () =>
+        ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, partition: `source-${id}` })),
+      resolveHostStorage: () => ({
+        kind: 'stable',
+        storage: {
+          orcaProfileId: 'local',
+          storageScope: 'scope',
+          authorityConnectionIdentity: 'host',
+          pairingAuthorityConnectionIdentity: 'pairing'
+        }
+      }),
+      bindHostPartition: (_, id) => `dest-${id}`,
+      captureHostEpoch: () => () => true,
+      snapshotPartitionGenerations: snapshotCookieImportPartitionGenerations,
+      readPartitionGeneration: readCookieImportPartitionGeneration,
+      copyCookies: async (source, destination) => {
+        written.add(destination)
+        if (!retry && source === 'source-a') {
+          beginCookiePartitionClear('dest-b')()
+          beginCookiePartitionClear('source-c')()
+        }
+        return emptyWslMoveBrowserCookieCopyCounts()
+      },
+      flushCookies: async () => {
+        if (!retry) {
+          throw new Error('flush failed')
+        }
+      }
+    })
+    await runWslMoveDesktopRewritePass({ userDataPath, warn: () => {} })
+    expect(listWslMoveCutovers(userDataPath)[0].rewrittenStores).toEqual([])
+    expect([...written]).toEqual(['dest-a', 'dest-f'])
+
+    retry = true
+    written.clear()
+    await runWslMoveDesktopRewritePass({ userDataPath })
+    expect(listWslMoveCutovers(userDataPath)[0].rewrittenStores).toEqual(['browser-cookies'])
+    expect([...written]).toEqual(['dest-a', 'dest-f'])
   } finally {
+    resetWslMoveDesktopRewriteStoresForTests()
     rmSync(userDataPath, { recursive: true, force: true })
   }
 })

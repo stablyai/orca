@@ -2,7 +2,8 @@
 import {
   clientHostCookieTargetKey,
   readCookieImportPartitionGeneration,
-  readCookieTargetEpoch
+  readCookieTargetEpoch,
+  snapshotCookieImportPartitionGenerations
 } from '../../../browser/cookies/refresh/browser-cookie-import-record'
 import { BrowserWindow } from 'electron'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -36,6 +37,7 @@ export function productionWslMoveBrowserCookieCopyDependencies(
       const epoch = readCookieTargetEpoch(key)
       return () => readCookieTargetEpoch(key) === epoch
     },
+    snapshotPartitionGenerations: snapshotCookieImportPartitionGenerations,
     readPartitionGeneration: readCookieImportPartitionGeneration,
     copyCookies: async (...args) =>
       (

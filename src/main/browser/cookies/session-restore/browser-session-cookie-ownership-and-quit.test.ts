@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import type { Cookie, Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
-import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import {
+  _resetSecretStoreForTests,
+  setSecretStore
+} from '../../../../shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import type * as ClearStore from '../browser-cookie-clear-store'
 import type { CookieClearIdentity } from '../storage/cookie-store-contracts'
@@ -190,6 +193,22 @@ afterEach(() => {
   }
   vi.useRealTimers()
   rmSync(directory, { recursive: true, force: true })
+})
+
+it('requires a keychain only when a durable save has session cookies to seal', async () => {
+  const { jars } = await launchProfiles()
+  const jar = jars.get('a')!
+  const { saveSessionCookiesDurablyOrThrow } = await import('./browser-session-cookie-save-now')
+  const cookie = { url: 'https://example.com/', name: 'sid', value: 'login' }
+  _resetSecretStoreForTests()
+  await jar.cookies.set({ ...cookie, expirationDate: 4_102_444_800 })
+  await saveSessionCookiesDurablyOrThrow(PART_A)
+  expect(existsSync(fileFor('a'))).toBe(false)
+
+  await jar.cookies.set(cookie)
+  await expect(saveSessionCookiesDurablyOrThrow(PART_A)).rejects.toThrow(
+    'browser_session_cookie_seal_unavailable'
+  )
 })
 
 describe('clear ownership, revocation and receipts (C5.4)', () => {

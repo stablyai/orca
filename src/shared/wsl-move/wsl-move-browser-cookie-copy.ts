@@ -61,6 +61,8 @@ export const WslMoveBrowserCookieCopySchema = lazyZodSchema(() =>
   z.discriminatedUnion('outcome', [
     z.object({
       outcome: z.literal('copied'),
+      // Retry decisions must survive truncation of the per-profile counts.
+      skippedProfileIds: z.array(z.string().min(1).max(256)).optional(),
       profiles: z
         .array(
           z.object({

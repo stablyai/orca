@@ -43,6 +43,7 @@ export type WslMoveBrowserCookieCopyDependencies = {
   ) => WslHostBrowserRouteStorageResult
   bindHostPartition: (storage: WslHostBrowserRouteStorage, browserProfileId: string) => string
   captureHostEpoch: (environmentId: string) => () => boolean
+  snapshotPartitionGenerations: () => (partition: string) => number
   readPartitionGeneration: (partition: string) => number
   copyCookies: (
     sourcePartition: string,
@@ -117,6 +118,8 @@ export async function runWslMoveBrowserCookieCopy(
     throw new Error('wsl_move_browser_sessions_not_ready')
   }
   const { cutover } = context
+  // Destination partition names are only known after the asynchronous environment lookup.
+  const generationAtStart = dependencies.snapshotPartitionGenerations()
   const isHostCurrent = dependencies.captureHostEpoch(cutover.destinationEnvironmentId)
   const environment = (await dependencies.listEnvironments()).find(
     (entry) => entry.id === cutover.destinationEnvironmentId
@@ -153,8 +156,8 @@ export async function runWslMoveBrowserCookieCopy(
         profile,
         destinationPartition,
         generations: {
-          source: dependencies.readPartitionGeneration(profile.partition),
-          destination: dependencies.readPartitionGeneration(destinationPartition)
+          source: generationAtStart(profile.partition),
+          destination: generationAtStart(destinationPartition)
         }
       }
     })
@@ -168,7 +171,7 @@ export async function runWslMoveBrowserCookieCopy(
     }
     throw error
   }
-  const alreadyCopied = partitionsCopiedByEarlierMoves(dependencies.userDataPath, cutover)
+  const { alreadyCopied, skippedProfileIds } = readCopyLedger(dependencies.userDataPath, cutover)
   const written: string[] = []
   const results: Extract<WslMoveBrowserCookieCopy, { outcome: 'copied' }>['profiles'] = []
   for (const { profile, destinationPartition, generations } of copies) {
@@ -176,9 +179,11 @@ export async function runWslMoveBrowserCookieCopy(
     const copiedBefore = alreadyCopied.has(destinationPartition)
     if (
       copiedBefore ||
+      skippedProfileIds.has(profile.id) ||
       dependencies.readPartitionGeneration(profile.partition) !== generations.source ||
       dependencies.readPartitionGeneration(destinationPartition) !== generations.destination
     ) {
+      skippedProfileIds.add(profile.id)
       results.push({
         browserProfileId: profile.id,
         destinationPartition,
@@ -203,33 +208,36 @@ export async function runWslMoveBrowserCookieCopy(
   }
   recordOutcome(dependencies.userDataPath, cutover.migrationId, {
     outcome: 'copied',
+    ...(skippedProfileIds.size > 0 ? { skippedProfileIds: [...skippedProfileIds] } : {}),
     // Within the journal's bound, so a huge profile list never blocks the ledger entry.
     profiles: results.slice(0, WSL_MOVE_BROWSER_COOKIE_COPY_MAX_PROFILES)
   })
   return written
 }
 
-/** Partitions another move durably copied into: its ledger already holds this store. */
-function partitionsCopiedByEarlierMoves(
-  userDataPath: string,
-  cutover: Readonly<WslMoveCutover>
-): Set<string> {
-  const partitions = new Set<string>()
+/** A failed flush retries writes, but a clear or retirement has already settled the skipped profiles. */
+function readCopyLedger(userDataPath: string, cutover: Readonly<WslMoveCutover>) {
+  const alreadyCopied = new Set<string>()
+  const skippedProfileIds = new Set<string>()
   for (const entry of listWslMoveCutovers(userDataPath)) {
     const record = entry.browserCookieCopy
     if (
-      entry.migrationId === cutover.migrationId ||
       entry.destinationEnvironmentId !== cutover.destinationEnvironmentId ||
-      !entry.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID) ||
       record?.outcome !== 'copied'
     ) {
       continue
     }
-    for (const profile of record.profiles) {
-      partitions.add(profile.destinationPartition)
+    if (entry.migrationId === cutover.migrationId) {
+      for (const id of record.skippedProfileIds ?? []) {
+        skippedProfileIds.add(id)
+      }
+    } else if (entry.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID)) {
+      for (const profile of record.profiles) {
+        alreadyCopied.add(profile.destinationPartition)
+      }
     }
   }
-  return partitions
+  return { alreadyCopied, skippedProfileIds }
 }
 
 /** Written before the ledger entry, from a fresh read, so the driver's append keeps it. */

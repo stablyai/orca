@@ -5,10 +5,7 @@ import {
   flushBrowserSessionCookiesOnQuit,
   saveSessionCookies
 } from './browser-session-cookie-restore'
-import {
-  canSealSessionCookies,
-  type SessionCookieSnapshotUnreadReason
-} from './browser-session-cookie-snapshot-file'
+import type { SessionCookieSnapshotUnreadReason } from './browser-session-cookie-snapshot-file'
 import { isBrowserCookieShuttingDown } from './browser-cookie-shutdown-signal'
 import {
   admittedSessionCookieTracker,
@@ -129,13 +126,11 @@ export async function saveSessionCookiesDurablyOrThrow(partition: string): Promi
     if (tracker.savedFile === 'unread') {
       throw new Error('browser_session_cookie_snapshot_unread')
     }
-    if (!canSealSessionCookies()) {
-      throw new Error('browser_session_cookie_seal_unavailable')
-    }
     const failuresBefore = tracker.captureFailures
     cancelPendingSave(tracker)
-    tracker.fullRead = true
-    await saveSessionCookies(tracker)
+    if ((await saveSessionCookies(tracker, 'durable')) === 'seal-unavailable') {
+      throw new Error('browser_session_cookie_seal_unavailable')
+    }
     if (
       admittedSessionCookieTracker(target) !== tracker ||
       tracker.fullRead ||

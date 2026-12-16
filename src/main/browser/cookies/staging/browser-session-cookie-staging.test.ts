@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it, vi } from 'vitest'
 import { createChromiumCookieTestDatabase } from '../browser-cookie-import-test-database'
-import { applyPendingBrowserCookieImports } from './browser-session-cookie-staging'
+import {
+  applyPendingBrowserCookieImports,
+  clearPendingBrowserCookieImport
+} from './browser-session-cookie-staging'
 
 let userData: string
 let locked: string | null = null
@@ -52,6 +55,7 @@ it('never replays an applied stage after sign-out while Windows blocks its clean
     expect(live.prepare('DELETE FROM cookies').run().changes).toBe(1)
     live.close()
 
+    clearPendingBrowserCookieImport({ ...target, partition: target.defaultPartition })
     applyPendingBrowserCookieImports(target)
     locked = null
     applyPendingBrowserCookieImports(target)

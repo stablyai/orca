@@ -102,14 +102,11 @@ const siteRecords = (
     [...sites].map((s) => [s, { importedAt: importedAt(s), cookies: fps.get(s) ?? [] }])
   )
 
-export async function recordBrowserCookieImport(
-  browser: DetectedBrowser,
-  partition: string,
-  options: CookieImportOptions,
+function importedSites(
   importedDomains: readonly string[],
-  expectedGeneration?: number
-): Promise<void> {
-  const requested = options.sites ? new Set(options.sites) : null
+  targets?: readonly string[]
+): Set<string> {
+  const requested = targets ? new Set(targets) : null
   const sites = new Set<string>()
   for (const domain of importedDomains) {
     const site = cookieImportSite(domain)
@@ -117,6 +114,17 @@ export async function recordBrowserCookieImport(
       sites.add(site)
     }
   }
+  return sites
+}
+
+export async function recordBrowserCookieImport(
+  browser: DetectedBrowser,
+  partition: string,
+  options: CookieImportOptions,
+  importedDomains: readonly string[],
+  expectedGeneration?: number
+): Promise<void> {
+  const sites = importedSites(importedDomains, options.sites)
   if (sites.size === 0) {
     return
   }
@@ -191,23 +199,23 @@ export async function finishCookieRefresh(
   ) {
     return imported
   }
-  // An empty refresh owns no writes and must never claim another import's login.
-  const after =
+  // An import can change other targets between planning and acquiring the jar lock.
+  const written =
     imported?.ok && imported.summary.importedCookies > 0
-      ? await readJarSiteFingerprints(partition, new Set(plan.targets))
-      : plan.before
-  const refreshedSites = plan.targets.filter((s) =>
+      ? importedSites(imported.summary.domains, plan.targets)
+      : new Set<string>()
+  const after = await readJarSiteFingerprints(partition, written)
+  const writtenTargets = plan.targets.filter((s) => written.has(s))
+  const refreshedSites = writtenTargets.filter((s) =>
     siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [])
   )
-  const renewed = imported?.ok
-    ? plan.targets.filter((s) =>
-        siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
-      )
-    : []
+  const changed = new Set(plan.changed)
+  const sitesToUpdate = writtenTargets.filter(
+    (s) =>
+      (plan.includeChanged && changed.has(s)) ||
+      siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
+  )
   const refreshed = new Set(refreshedSites)
-  const sitesToUpdate = [
-    ...new Set([...refreshedSites, ...renewed, ...(plan.includeChanged ? plan.changed : [])])
-  ]
   await recordCookieImport(partition, {
     source: plan.source,
     full: false,

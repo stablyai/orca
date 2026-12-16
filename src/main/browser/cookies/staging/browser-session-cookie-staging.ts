@@ -85,8 +85,15 @@ function openPendingImports({ resolveMetadataPath, defaultPartition }: PendingCo
     pendingCookieImports[partition] = { format: CONSUMED_FORMAT, path }
     persist()
   }
-  const remove = (partition: string, path: string): void => {
-    unlinkStagedCookieDb(path)
+  const remove = (partition: string, path: string, deferBusyCleanup = false): void => {
+    try {
+      unlinkStagedCookieDb(path)
+    } catch (error) {
+      if (deferBusyCleanup && error instanceof Error && 'code' in error && error.code === 'EBUSY') {
+        return
+      }
+      throw error
+    }
     delete pendingCookieImports[partition]
   }
   return { profiles, pendingCookieImports, invalidate, remove, persist }
@@ -211,8 +218,9 @@ export function applyPendingBrowserCookieImports({
 export function clearPendingBrowserCookieImport({
   resolveMetadataPath,
   defaultPartition,
-  partition
-}: PendingCookieImportTarget & { partition: string }): void {
+  partition,
+  requireCleanup
+}: PendingCookieImportTarget & { partition: string; requireCleanup?: boolean }): void {
   const { pendingCookieImports, invalidate, remove, persist } = openPendingImports({
     resolveMetadataPath,
     defaultPartition
@@ -226,7 +234,10 @@ export function clearPendingBrowserCookieImport({
     invalidate(partition, stagedPath)
   } finally {
     // A metadata lock must not prevent us from deleting a superseded stage.
-    remove(partition, stagedPath)
+    remove(partition, stagedPath, !requireCleanup)
   }
-  persist()
+  // A busy file keeps its durable consumed entry for cleanup on the next launch.
+  if (!pendingCookieImports[partition]) {
+    persist()
+  }
 }
