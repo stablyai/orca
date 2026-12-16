@@ -256,6 +256,14 @@ const getNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[]
     ]
   },
   {
+    title: translate('sidebar.hiddenProjects.toastSettingLabel', 'Project hidden'),
+    description: translate(
+      'sidebar.hiddenProjects.toastSettingDescription',
+      'Show a confirmation with Undo after you hide a project from the sidebar.'
+    ),
+    keywords: translateSearchKeyword('sidebar.hiddenProjects.keywordHide', 'hide')
+  },
+  {
     title: translate(
       'auto.components.settings.notifications.search.55ecae5b7e',
       'Send test notification'

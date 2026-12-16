@@ -26715,7 +26715,10 @@
       "settingsGroup": "サイドバー",
       "showOnHostAriaLabel": "{{host}} の {{name}} をサイドバーに表示",
       "keywordShow": "表示",
-      "keywordUnhide": "再表示"
+      "keywordUnhide": "再表示",
+      "dontShowAgain": "今後表示しない",
+      "toastSettingLabel": "プロジェクトの非表示",
+      "toastSettingDescription": "プロジェクトをサイドバーから非表示にした後、「元に戻す」付きの確認を表示します。"
     },
     "cardSlot": {
       "needsYouLabel": "対応待ち",

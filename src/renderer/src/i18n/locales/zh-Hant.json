@@ -314,7 +314,10 @@
       "settingsGroup": "側邊欄",
       "showOnHostAriaLabel": "在側邊欄中顯示 {{host}} 上的 {{name}}",
       "keywordShow": "顯示",
-      "keywordUnhide": "取消隱藏"
+      "keywordUnhide": "取消隱藏",
+      "dontShowAgain": "不再顯示",
+      "toastSettingLabel": "專案已隱藏",
+      "toastSettingDescription": "從側邊欄隱藏專案後，顯示帶有「復原」的確認訊息。"
     },
     "cardSlot": {
       "needsYouLabel": "等待你處理",

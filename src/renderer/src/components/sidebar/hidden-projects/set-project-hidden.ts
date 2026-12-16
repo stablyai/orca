@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
@@ -77,15 +78,21 @@ export async function setProjectHidden(
         : translate('sidebar.hiddenProjects.showFailed', "Couldn't show {{name}} again.", { name })
     )
   }
-  if (hiddenAt !== null && written.length > 0) {
+  const { settings, updateSettings } = useAppStore.getState()
+  if (hiddenAt !== null && written.length > 0 && !settings?.projectHiddenToastOff) {
     toast.success(translate('sidebar.hiddenProjects.hidden', '{{name}} hidden', { name }), {
       description: translate(
         'sidebar.hiddenProjects.hiddenDescription',
         'Its terminals and agents keep running. Show it again from Hidden projects below the list.'
       ),
+      classNames: TRAILING_ACTIONS_CLASS_NAMES,
       action: {
         label: translate('sidebar.hiddenProjects.undo', 'Undo'),
         onClick: () => void undoHide(written, hiddenAt, name)
+      },
+      cancel: {
+        label: translate('sidebar.hiddenProjects.dontShowAgain', "Don't show again"),
+        onClick: () => void updateSettings({ projectHiddenToastOff: true })
       }
     })
   }

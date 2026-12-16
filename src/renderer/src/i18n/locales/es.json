@@ -27934,7 +27934,10 @@
       "settingsGroup": "Barra lateral",
       "showOnHostAriaLabel": "Mostrar {{name}} en {{host}} en la barra lateral",
       "keywordShow": "mostrar",
-      "keywordUnhide": "volver a mostrar"
+      "keywordUnhide": "volver a mostrar",
+      "dontShowAgain": "No volver a mostrar",
+      "toastSettingLabel": "Proyecto oculto",
+      "toastSettingDescription": "Mostrar una confirmación con Deshacer después de ocultar un proyecto de la barra lateral."
     },
     "cardSlot": {
       "needsYouLabel": "Esperándote",
