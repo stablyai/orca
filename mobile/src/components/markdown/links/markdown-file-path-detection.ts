@@ -104,6 +104,11 @@ const EXTENSION_SET = new Set<string>(FILE_EXTENSIONS)
 const CANDIDATE_PATTERN =
   /(?:(?:[A-Za-z]:[\\/]|\\\\|[\\/]|\.{1,2}[\\/])(?:[\w.@~+-]+[\\/])*|(?:[\w.@~+-]+[\\/])+)[\w.@+-]+\.[A-Za-z0-9]+(?::[1-9]\d*(?::[1-9]\d*)?(?![\w@%]))?/g
 
+// Non-ASCII word characters the candidate pattern cannot span (组件, über, файлы).
+const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u
+// Scripts written without spaces, where a path may follow a word directly (修改了src/a.ts).
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
 // Skip overlong inline runs to bound candidate regex’s super-linear backtracking.
 const MAX_DETECTION_LENGTH = 2000
 
@@ -176,6 +181,11 @@ export function detectFilePathSegments(text: string): FilePathSegment[] {
     // Exclude scheme/domain/preceding-slash URL remnants; genuine absolute path’s leading slash is already in match.
     const prev = match.index > 0 ? text[match.index - 1]! : ''
     if (prev === ':' || prev === '/' || prev === '\\' || /[\w.@]/.test(prev)) {
+      continue
+    }
+    // Glued to a non-ASCII word, the match is the tail of a longer path (src/组件/Button.tsx would
+    // open /Button.tsx); only unspaced scripts may run straight into a relative path.
+    if (WORD_CHAR.test(prev) && (/^[\\/]/.test(candidate) || !UNSPACED.test(prev))) {
       continue
     }
     if (!isOpenablePath(candidate)) {
