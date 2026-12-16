@@ -47,7 +47,8 @@ it('shows Claude 5h and weekly in Compact, but only the spent weekly once it blo
     resetsAt,
     resetDescription: null
   })
-  const at = Date.now() + 60_000
+  const now = 1_000_000
+  const at = now + 60_000
   const usage = (session: number, weekly: number): ProviderRateLimits => ({
     provider: 'claude',
     status: 'ok',
@@ -57,7 +58,10 @@ it('shows Claude 5h and weekly in Compact, but only the spent weekly once it blo
     error: null
   })
   const shown = (u: ProviderRateLimits): [string, number][] =>
-    getStatusBarUsageSections(u, 'compact').map((s) => [s.label, s.window.usedPercent])
+    getStatusBarUsageSections(u, 'compact', undefined, now).map((s) => [
+      s.label,
+      s.window.usedPercent
+    ])
   expect(shown(usage(20, 80))).toEqual([
     ['5h', 20],
     ['wk', 80]
