@@ -72,7 +72,8 @@ async function runNumstat(
         break
       }
       args.push(`:(top,exclude,literal)${entry.path}`)
-      if (entry.oldPath) {
+      // A staged rename also supplies oldPath on an unstaged modification. Its old name may be reused.
+      if (entry.status === 'renamed' && entry.oldPath) {
         args.push(`:(top,exclude,literal)${entry.oldPath}`)
       }
     }
