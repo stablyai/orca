@@ -86,7 +86,10 @@ export function withoutAntigravityInventedUserTurn(text: string): string {
     if (listFence.insideFence) {
       const indent = indentation(text, start, end)
       if (indent.at === end || indent.column >= listContent) {
-        listFence.consumeRange(text, indent.at, end)
+        // Four or more columns into the item, a delimiter is code, not the closer.
+        if (indent.column - listContent <= 3) {
+          listFence.consumeRange(text, indent.at, end)
+        }
         start = next
         continue
       }
