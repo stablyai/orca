@@ -42,7 +42,9 @@ function PullRequestHeaderWithActions({
   hasPendingChecks,
   onBack,
   hideLinkActions,
-  hideDeleteWorkspace
+  hideDeleteWorkspace,
+  author,
+  authorAvatarUrl
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
@@ -51,6 +53,8 @@ function PullRequestHeaderWithActions({
   onBack?: () => void
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
+  author?: string | null
+  authorAvatarUrl?: string | null
 }) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
@@ -79,7 +83,9 @@ function PullRequestHeaderWithActions({
         hideLinkActions,
         inlineActions,
         overflowAction,
-        actionError
+        actionError,
+        author,
+        authorAvatarUrl
       }}
       isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
       onCloseReview={() => void actions.handleCloseReview()}
@@ -242,12 +248,16 @@ export function ChecksPanelActiveContent({
         <PullRequestHeaderWithActions
           {...{ model, aiBlocker, hasPendingChecks, onBack, hideLinkActions, hideDeleteWorkspace }}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       ) : (
         <PullRequestSidebarHeader
           {...{ model, onBack, hideLinkActions }}
           review={activeReview}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
