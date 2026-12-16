@@ -7,6 +7,7 @@ import {
   BOT_ITEM_ACTIVITY_DRAW_EVENT,
   BOT_ITEM_COMMENT_SLOT_ATTRIBUTE
 } from './use-bot-item-activity-window'
+import { BOT_TRANSCRIPT_LEAVE_END_EVENT } from '../use-bot-transcript-follow'
 
 /** Marks a card so a jump can find it. */
 export const BOT_ITEM_COMMENT_ATTRIBUTE = 'data-bot-item-comment-id'
@@ -17,6 +18,8 @@ const FLASH_HOLD_MS = 1200
 const FLASH_FADE_MS = 600
 /** With reduced motion the highlight holds, then goes with no fade. */
 const FLASH_STILL_MS = 1600
+/** An explicit reveal is the reader's move: the item's initial positioning stops. */
+const BOT_ITEM_REVEALED_EVENT = 'bot-item-revealed'
 const flashTimers = new WeakMap<HTMLElement, number>()
 
 function flash(target: HTMLElement, still: boolean): void {
@@ -81,6 +84,24 @@ export function revealBotItemComment(
   flash(target, still)
 }
 
+/** A link to the item the right sidebar already shows: back to its top, its header lit as a jumped-to
+ *  comment is. Not the inbox popover's item; the header sits first in the item's scroller. */
+export function revealOpenBotItem(): void {
+  const header = document.querySelector<HTMLElement>(
+    '[data-right-sidebar-panel] [data-bot-item-header]'
+  )
+  if (!header) {
+    return
+  }
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const scroller = header.parentElement
+  scroller?.dispatchEvent(new Event(BOT_ITEM_REVEALED_EVENT))
+  // Else the next activity scrolls back down, even from the top of an item that does not yet overflow.
+  scroller?.dispatchEvent(new Event(BOT_TRANSCRIPT_LEAVE_END_EVENT))
+  scroller?.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' })
+  flash(header, still)
+}
+
 /** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open,
  *  or, when the card is taller than the room there, brings its end (the question and quick replies) into view.
  *  A reopened item paints from its last read first; if the fresh read names another question, it scrolls there once more.
@@ -120,11 +141,13 @@ export function useScrollToInitialBotItemQuestion(
     const pane = scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ?? scroller
     scroller.addEventListener('wheel', moved, { passive: true })
     scroller.addEventListener('touchstart', moved, { passive: true })
+    scroller.addEventListener(BOT_ITEM_REVEALED_EVENT, moved)
     pane.addEventListener('pointerdown', moved)
     pane.addEventListener('keydown', moved)
     return () => {
       scroller.removeEventListener('wheel', moved)
       scroller.removeEventListener('touchstart', moved)
+      scroller.removeEventListener(BOT_ITEM_REVEALED_EVENT, moved)
       pane.removeEventListener('pointerdown', moved)
       pane.removeEventListener('keydown', moved)
     }
