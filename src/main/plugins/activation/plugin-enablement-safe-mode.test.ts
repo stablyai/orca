@@ -10,7 +10,9 @@ describe('plugin choices in safe mode', () => {
   // Why: safe mode is read once per process, from the launch env, on first use.
   vi.stubEnv('ORCA_SAFE_MODE', '1')
   const updateSettings = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the safe-mode guard throws before any store method is read
   const store = { getSettings: () => ({}), updateSettings } as unknown as Store
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the safe-mode guard throws before the service is used
   const pluginService = { findValidPlugin: vi.fn() } as unknown as PluginService
 
   it('refuses to turn a plugin on or off and writes nothing', async () => {
