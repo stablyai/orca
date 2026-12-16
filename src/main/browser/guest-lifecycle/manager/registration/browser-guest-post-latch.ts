@@ -202,10 +202,16 @@ export function createGuestProtectionRefresher(args: {
     const episode = readBrowserGuestHiddenEpisode(args.guest)
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
-        if (episode && !episode.retriedRefresh) {
-          timedOut = episode
-        }
         finish?.(false)
+        if (
+          episode &&
+          !episode.retriedRefresh &&
+          episode === readBrowserGuestHiddenEpisode(args.guest)
+        ) {
+          timedOut = episode
+          // A detached frame may have left the live tree clean before the timeout.
+          publish()
+        }
       }, timeoutMs)
       timer.unref?.()
       finish = (ok) => {

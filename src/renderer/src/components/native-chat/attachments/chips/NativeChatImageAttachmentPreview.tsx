@@ -238,8 +238,10 @@ function NativeChatImageThumbnail({
   const file = useNativeChatImageOriginal(localSrc === chipSrc ? undefined : localSrc)
   const thumbnailSrc = chip.src
   const fullSizeSrc = isPending || localSrc === chipSrc ? chip.src : chip.src && file.src
-  const imageFailed = chip.blocked || file.blocked || (!isPending && local.status === 'failed')
-  const canRetry = uploadFailedState && uploadCtx === null
+  const readFailed = !isPending && local.status === 'failed'
+  const imageFailed = chip.blocked || file.blocked || readFailed
+  const canRetryRead = readFailed && local.cacheKey !== null
+  const canRetryUpload = uploadFailedState && uploadCtx === null
   const filename = attachmentLabel(attachment.path, t)
   const converting =
     attachment.pendingName !== undefined && isAgentConvertibleImagePath(attachment.pendingName)
@@ -283,7 +285,7 @@ function NativeChatImageThumbnail({
             t
           )}
           aria-busy={isPending}
-          disabled={!canRetry && !fullSizeSrc}
+          disabled={!canRetryUpload && !fullSizeSrc && !canRetryRead}
           title={
             uploadFailedState && uploadCtx === null
               ? uploadFailedState.reason
@@ -293,7 +295,7 @@ function NativeChatImageThumbnail({
           }
           data-native-chat-copy-image-src={copySrc}
           onClick={() =>
-            canRetry ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
+            canRetryUpload ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
           }
           className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
@@ -338,7 +340,7 @@ function NativeChatImageThumbnail({
         }}
         opener={thumbnailRef}
         // Notes go into this chat's message box as a marked copy and text; paired staged images stay view-only.
-        annotatable={Boolean(onRemove && notesScopeKey) && !isPairedClientStagedImage}
+        annotatable={Boolean(onRemove && notesScopeKey) && !isPending && !isPairedClientStagedImage}
         annotateHidden={isPairedClientStagedImage}
         // Numbering goes on after the notes already in the message, as it does for a sent message.
         offset={

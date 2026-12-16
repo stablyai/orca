@@ -162,6 +162,7 @@ function ViewerBody({
   const broken = src !== null && (isVideo ? video.player.broken : brokenSrc === src)
   const failed = !isVideo && (imageFailed || broken)
   const hasNotes = Boolean(editor.pending || editor.notes.length)
+  const keepImage = hasNotes || editor.canUndo || editor.canRedo
   const reject = failed && !imageLoaded && !hasNotes ? onImageRejected : undefined
   useLayoutEffect(() => {
     reject?.()
@@ -358,7 +359,7 @@ function ViewerBody({
         >
           <NativeChatMediaViewerPicture
             kind={kind}
-            src={hasNotes && imageLoaded ? imageLoaded.src : src}
+            src={keepImage && imageLoaded ? imageLoaded.src : src}
             title={title}
             broken={broken}
             view={loaded && viewOffset ? { size: loaded.size, scale, offset: viewOffset } : null}
