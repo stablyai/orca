@@ -51,7 +51,8 @@ const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
 export type BotSidebarEntryDrag = {
-  index: number
+  /** Only rows that can reorder take a slot. Other bots can still move between windows. */
+  index: number | undefined
   dragging: boolean
   /** Some bot is dragging, so rows slide to their drop offsets. */
   settling: boolean

@@ -214,9 +214,8 @@ export function SidebarBotsSection({
     const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
-  const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const drag = useBotSidebarReorder(entries, listRef, draggable)
+  const drag = useBotSidebarReorder(entries, savedEntries, listRef, draggable)
 
   const listShown = !collapsed && entries.length > 0
   const singleBotExpanded =
@@ -273,7 +272,7 @@ export function SidebarBotsSection({
           reorderable={reorderable}
           collapsed={collapsed}
           collapseLabel={collapseLabel}
-          preview={preview}
+          preview={summarizeBotPreview(facts)}
           toggleBots={toggleBots}
           collapseAll={collapseAll}
           searchOpen={searchOpen}
@@ -337,10 +336,11 @@ export function SidebarBotsSection({
                     revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
                     previewId={keyboardPreview?.botEntryKey}
                     renderEntry={(entry, index) => {
+                      const reorder = draggable && index >= drag.pinnedCount
                       const entryDrag: BotSidebarEntryDrag | undefined =
-                        draggable || (windowDrag && entry.kind === 'bot')
+                        reorder || (windowDrag && entry.kind === 'bot')
                           ? {
-                              index,
+                              index: reorder ? index - drag.pinnedCount : undefined,
                               dragging: drag.state.draggingGroupId === entry.id,
                               settling: drag.state.draggingGroupId !== null,
                               offset: drag.offsets?.get(entry.id) ?? 0,
@@ -363,7 +363,7 @@ export function SidebarBotsSection({
                             onOpen={onOpenBot}
                             onManageMembers={() => setEditingGroup(entry.group)}
                             onDelete={() => void deleteGroup(entry.group)}
-                            dragHandle={draggable}
+                            dragHandle={reorder}
                             {...rename}
                             selection={entrySelection}
                           />
@@ -392,8 +392,8 @@ export function SidebarBotsSection({
                     bot={bot}
                   />
                 ))}
-                {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
-                  <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
+                {drag.dropIndicatorY !== null ? (
+                  <WorktreeSidebarDropIndicator y={drag.dropIndicatorY} />
                 ) : null}
               </>
             )}

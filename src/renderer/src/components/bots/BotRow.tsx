@@ -35,7 +35,12 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
+import {
+  BotPinMenuItem,
+  BotRowMenuFooter,
+  BotRowMenuItems,
+  BotRowWindowMenuItems
+} from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
@@ -220,7 +225,9 @@ export function BotRow({
           />
         }
         menuItems={
-          shared ? null : (
+          shared ? (
+            <BotPinMenuItem bot={bot} />
+          ) : (
             <BotRowMenuItems
               bot={bot}
               home={home}

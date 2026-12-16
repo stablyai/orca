@@ -11,7 +11,7 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -22,53 +22,59 @@ import {
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { useAppStore } from '@/store'
+import { botSidebarManualDropOrders } from '../../../../shared/bots/bot-sidebar-view'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
+  savedEntries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean
 ) {
+  const pinnedIds = useAppStore((s) => s.botSidebarView.pinnedIds)
+  const dragIds = useMemo(() => {
+    const pinned = new Set(pinnedIds)
+    return entries.flatMap(({ id }) => (pinned.has(id) ? [] : [id]))
+  }, [entries, pinnedIds])
   const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
+    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, dragIds]]),
+    [dragIds]
   )
+  // Every bot can move between windows. Only unpinned rows are in the reorder bucket.
+  // A tabOrder of -1 asks for the whole order on each drop.
   const dragItemById = useMemo(
     () =>
       new Map<string, ProjectGroupHeaderDragItem>(
-        // An entry never placed takes no order, so the first drop writes one for every entry.
-        entries.map((entry) => [
-          entry.id,
-          {
-            parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
-          }
-        ])
+        entries.map(({ id }) => [id, { parentGroupId: null, tabOrder: -1 }])
       ),
     [entries]
   )
+  const dropRef = useRef<(string | undefined)[] | null>(null)
   const commitOrder = useCallback(
-    (id: string, sidebarOrder: number) => {
-      const entry = entries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (
-        !entry ||
-        readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
-      ) {
-        return
+    (id: string, index: number) => {
+      // Validate the whole drop before writing any ranks.
+      if (!dropRef.current) {
+        const dropped: (string | undefined)[] = []
+        dropRef.current = dropped
+        queueMicrotask(() => {
+          dropRef.current = null
+          // Every saved row, shown or filtered out, so a hidden row keeps its slot too.
+          const byId = new Map(savedEntries.map((entry) => [entry.id, entry]))
+          for (const [entryId, sidebarOrder] of botSidebarManualDropOrders(
+            savedEntries.map(({ id }) => id),
+            dragIds,
+            dropped
+          ) ?? []) {
+            saveSidebarOrder(byId.get(entryId), sidebarOrder)
+          }
+        })
       }
-      const saved =
-        entry.kind === 'group'
-          ? callBotRpc(entry.group, 'bots.groups.reorder', {
-              groupId: entry.group.id,
-              sidebarOrder
-            })
-          : updateBot(entry.bot, { sidebarOrder })
-      saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
+      dropRef.current[index] = id
     },
-    [entries]
+    [savedEntries, dragIds]
   )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
@@ -104,5 +110,30 @@ export function useBotSidebarReorder(
       : undefined,
     getScrollContainer: () => listRef.current
   })
-  return { ...drag, offsets: canReorder ? drag.state.previewOffsetsById : undefined }
+  const reordering =
+    canReorder &&
+    drag.state.draggingGroupId !== null &&
+    dragIds.includes(drag.state.draggingGroupId)
+  return {
+    ...drag,
+    pinnedCount: entries.length - dragIds.length,
+    offsets: reordering ? drag.state.previewOffsetsById : undefined,
+    dropIndicatorY: reordering ? drag.state.dropIndicatorY : null
+  }
+}
+
+function saveSidebarOrder(entry: BotSidebarSelectionEntry | undefined, sidebarOrder: number): void {
+  const owner = entry && (entry.kind === 'bot' ? entry.bot : entry.group)
+  // Skip unchanged ranks and hosts we can't write to.
+  if (!entry || !owner || owner.sidebarOrder === sidebarOrder) {
+    return
+  }
+  if (readBotHostState(owner.hostId) !== 'live') {
+    return
+  }
+  const saved =
+    entry.kind === 'group'
+      ? callBotRpc(entry.group, 'bots.groups.reorder', { groupId: entry.group.id, sidebarOrder })
+      : updateBot(entry.bot, { sidebarOrder })
+  saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
 }
