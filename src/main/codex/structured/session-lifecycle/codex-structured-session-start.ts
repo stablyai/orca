@@ -220,7 +220,6 @@ export async function openCodexStructuredSession(
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
     historyMode: opened.historyMode,
-    ...(typeof opened.thread?.path === 'string' ? { rolloutPath: opened.thread.path } : {}),
     permissions: {
       acquiredMode: input.permissionMode ?? 'ask',
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),

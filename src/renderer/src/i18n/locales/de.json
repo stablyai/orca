@@ -4768,7 +4768,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Funktionsweise von Linear in Orca, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Experimentelle Orca-Plugins installieren und verwalten.",
+        "pluginsDescription": "Orca-Plugins installieren und verwalten.",
         "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
         "artifactsTitle": "Artefakte",
         "artifactsDescription": "HTML- und Markdown-Dateien mit dem Team teilen und ihre öffentlichen Links verwalten.",
@@ -15118,7 +15118,6 @@
           "description": "Orca-Plugins installieren und verwalten. Plugins laufen auf diesem Computer, auch für SSH-Arbeitsbereiche.",
           "logsFailed": "Plugin-Protokolle konnten nicht geladen werden.",
           "rollbackFailed": "Dieses Plugin konnte nicht zurückgesetzt werden. Möglicherweise ist keine vorherige unveränderliche Version verfügbar.",
-          "alpha": "Alpha",
           "fileTypeSuggestionsLabel": "Plugins für unbekannte Dateien vorschlagen",
           "restartFailed": "{{value0}} konnte nicht neu gestartet werden."
         },
@@ -15161,7 +15160,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Experimentelle Orca-Plugins installieren und verwalten.",
+            "description": "Orca-Plugins installieren und verwalten.",
             "install": "Plugin installieren",
             "permissions": "Plugin-Berechtigungen",
             "logs": "Plugin-Protokolle",
@@ -16610,9 +16609,6 @@
           "updateNeedsReview": "Update muss geprüft werden",
           "updatedTo": "Auf {{value0}} aktualisiert",
           "devUnverified": "Dev · nicht verifiziert"
-        },
-        "PluginsAlphaNotice": {
-          "body": "Die Plugin-Schnittstelle kann sich ändern. Rechne mit Feinheiten."
         },
         "PluginStatus": {
           "needsReview": "Muss geprüft werden",
@@ -22111,6 +22107,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Die Verbindung zum entfernten Server wurde unterbrochen.",
         "streamConnectionUnreachable": "Der entfernte Server ist nicht erreichbar.",
+        "streamBrowserConnectionLost": "Verbindung zum entfernten Browser verloren.",
         "streamBrowserUnavailable": "Der entfernte Browser ist nicht verfügbar. Seine Einrichtung auf dem Server prüfen.",
         "streamRestartFailed": "Der Stream des entfernten Browsers konnte nicht neu gestartet werden.",
         "streamCapabilityUnsupported": "Die ausgewählte Laufzeitumgebung unterstützt kein Streaming entfernter Browser."
@@ -24186,8 +24183,6 @@
         "openRun": "Ausführung öffnen",
         "notRead": "{{name}} hat das noch nicht gelesen. Es wird mit deiner nächsten Nachricht gesendet.",
         "read": "{{name}} hat das mit deiner nächsten Nachricht gelesen.",
-        "sentWithOne": "Mit 1 Automatisierungsergebnis gesendet",
-        "sentWithMany": "Mit {{count}} Automatisierungsergebnissen gesendet",
         "cleared": "Ist eingetroffen, bevor der Chat geleert wurde. Es wird nicht an {{name}} gesendet."
       },
       "slashCommandDescriptions": {
@@ -25205,7 +25200,8 @@
         "notHeld": "Konnte nicht erneut gesendet werden"
       },
       "needsYou": {
-        "tag": "Braucht dich"
+        "tag": "Braucht dich",
+        "answered": "Beantwortet"
       },
       "botFold": {
         "count": "{{count}} Updates",
@@ -33389,7 +33385,10 @@
         "moved": "Dieser Link wurde an anderer Stelle aktualisiert. Öffne „Bot teilen…“ erneut, um ihn zu sehen.",
         "unavailable": "Orca Cloud nimmt noch keine geteilten Bots an.",
         "avatarRefused": "Orca Cloud hat das Bild des Bots abgelehnt. Wähle ein anderes Bild und versuche es erneut.",
-        "tooLarge": "Dieser Bot ist zu groß zum Teilen. Lass einen Teil des Gedächtnisses oder einige Skills weg und versuche es erneut."
+        "tooLarge": "Dieser Bot ist zu groß zum Teilen. Lass einen Teil des Gedächtnisses oder einige Skills weg und versuche es erneut.",
+        "unreachable": "Orca Cloud konnte nicht erreicht werden. Prüfe deine Verbindung und versuche es erneut.",
+        "newerSchema": "Aktualisiere Orca, um diesen geteilten Bot zu öffnen.",
+        "packageInvalid": "Dieser geteilte Bot konnte nicht geöffnet werden. Bitte die Person, die ihn geteilt hat, um einen neuen Link."
       },
       "duplicateSkill": "Gleicher Name, in {{folder}} · nicht geteilt",
       "invite": {

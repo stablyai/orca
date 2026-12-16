@@ -27,8 +27,6 @@ type TranscriptCounters = {
 export type TranscriptReadState = TranscriptCounters & {
   rawTurns: RawTurn[]
   seenRecordIds: Map<string, SeenLoc>
-  pendingSteps: Set<string | null>
-  tailSettled: boolean
 }
 
 /** Delta over `base` so failed or unterminated reads leave a cached checkpoint untouched. */
@@ -37,18 +35,14 @@ export type TranscriptReadOverlay = TranscriptCounters & {
   patchedTurns: Map<number, RawTurn>
   appendedTurns: RawTurn[]
   addedRecordIds: Map<string, SeenLoc>
-  pendingSteps: Set<string | null>
-  tailSettled: boolean
 }
 
 export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptReadOverlay {
   const state: TranscriptReadState = base ?? {
     rawTurns: [],
     seenRecordIds: new Map(),
-    pendingSteps: new Set(),
-    tailSettled: false,
     retainedBytes: 0,
-    heapBytes: 128,
+    heapBytes: 0,
     rawBytes: 0,
     rawLines: 0
   }
@@ -57,8 +51,6 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     patchedTurns: new Map(),
     appendedTurns: [],
     addedRecordIds: new Map(),
-    pendingSteps: new Set(state.pendingSteps),
-    tailSettled: state.tailSettled,
     retainedBytes: state.retainedBytes,
     heapBytes: state.heapBytes,
     rawBytes: state.rawBytes,
@@ -83,31 +75,6 @@ function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawT
     patchedTurns.set(index, patched)
   }
   return patched
-}
-
-export function observeTail(
-  o: TranscriptReadOverlay,
-  r: Record<string, unknown>,
-  role?: string
-): void {
-  if (o.heapBytes > MAX_PROOF_BYTES) {
-    return
-  }
-  const { step_index: index, status, tool_calls: calls } = r
-  const key = typeof index === 'number' || typeof index === 'string' ? String(index) : null
-  const pending = status !== undefined && status !== 'DONE'
-  const before = o.pendingSteps.size
-  if (pending) {
-    o.pendingSteps.add(key)
-  } else if (status === 'DONE' && key !== null) {
-    o.pendingSteps.delete(key)
-  }
-  // Reserve both Set slots during resume. The two sets share the key string.
-  o.heapBytes += (o.pendingSteps.size - before) * (160 + 2 * (key?.length ?? 0))
-  const tools = Array.isArray(calls) && calls.length > 0
-  if (role || pending || tools) {
-    o.tailSettled = role === 'assistant' && status === 'DONE' && !tools && !o.pendingSteps.size
-  }
 }
 
 export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): void {
@@ -187,8 +154,6 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
       base.seenRecordIds.set(id, loc)
     }
   }
-  base.pendingSteps = overlay.pendingSteps
-  base.tailSettled = overlay.tailSettled
   base.retainedBytes = overlay.retainedBytes
   base.heapBytes = overlay.heapBytes
   base.rawBytes = overlay.rawBytes
@@ -227,10 +192,3 @@ export function materializeTranscriptTurns(
   }
   return turns
 }
-
-export const MAX_PROOF_BYTES = 32 * 1024 * 1024
-export const materializeResult = (o: TranscriptReadOverlay) => ({
-  ok: true as const,
-  turns: materializeTranscriptTurns(o),
-  tailSettled: o.tailSettled && o.pendingSteps.size === 0 && o.heapBytes <= MAX_PROOF_BYTES
-})

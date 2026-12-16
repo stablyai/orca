@@ -5054,7 +5054,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Como o Linear funciona no Orca, checklist de configuração, skill de agente e exemplos de prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Instale e gerencie plugins experimentais do Orca.",
+        "pluginsDescription": "Instale e gerencie plugins do Orca.",
         "tasksDescription": "Conecte provedores, instale a skill do Linear e escolha o que aparece em Tarefas.",
         "artifactsTitle": "Artefatos",
         "artifactsDescription": "Compartilhe arquivos HTML e Markdown com sua equipe e gerencie seus links públicos.",
@@ -10857,7 +10857,6 @@
           "description": "Temas, idiomas, comandos e mais.",
           "logsFailed": "Não foi possível carregar os logs do plugin.",
           "rollbackFailed": "Não foi possível reverter este plugin. Uma versão imutável anterior pode não estar disponível.",
-          "alpha": "Alfa",
           "fileTypeSuggestionsLabel": "Sugerir plugins para arquivos desconhecidos",
           "restartFailed": "Não foi possível reiniciar {{value0}}."
         },
@@ -11708,7 +11707,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Instale e gerencie plugins experimentais do Orca.",
+            "description": "Instale e gerencie plugins do Orca.",
             "install": "instalar plugin",
             "permissions": "permissões de plugin",
             "logs": "logs de plugin",
@@ -12808,9 +12807,6 @@
           "inUse": "Em uso",
           "useName": "Usar {{value0}}",
           "use": "Usar"
-        },
-        "PluginsAlphaNotice": {
-          "body": "A interface de plugins pode mudar. Espere nuances."
         },
         "PluginStatus": {
           "needsReview": "Precisa de revisão",
@@ -23570,6 +23566,7 @@
         "streamConnectionUnreachable": "Não é possível alcançar o servidor remoto.",
         "streamRestartFailed": "Falha ao reiniciar o stream do navegador remoto.",
         "streamCapabilityUnsupported": "O runtime selecionado não suporta streaming de navegador remoto.",
+        "streamBrowserConnectionLost": "A conexão com o navegador remoto foi perdida.",
         "streamBrowserUnavailable": "O navegador remoto está indisponível. Verifique sua configuração no servidor."
       },
       "NewWorkspaceComposerModal": {
@@ -25478,8 +25475,6 @@
         "openRun": "Abrir execução",
         "notRead": "{{name}} ainda não leu isto. Irá junto com sua próxima mensagem.",
         "read": "{{name}} leu isto com sua próxima mensagem.",
-        "sentWithOne": "Enviado com 1 resultado de automação",
-        "sentWithMany": "Enviado com {{count}} resultados de automação",
         "cleared": "Chegou antes de o chat ser limpo. Não será enviado para {{name}}."
       },
       "slashCommandDescriptions": {
@@ -26524,7 +26519,8 @@
         "notHeld": "Não foi possível enviar novamente"
       },
       "needsYou": {
-        "tag": "Precisa de você"
+        "tag": "Precisa de você",
+        "answered": "Respondida"
       },
       "botFold": {
         "count": "{{count}} atualizações",
@@ -33585,7 +33581,10 @@
         "moved": "Este link foi atualizado em outro lugar. Abra Compartilhar bot de novo para vê-lo.",
         "unavailable": "O Orca Cloud ainda não aceita compartilhamentos de bots.",
         "avatarRefused": "O Orca Cloud recusou a imagem do bot. Escolha outra imagem e tente de novo.",
-        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente de novo."
+        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente de novo.",
+        "unreachable": "Não foi possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "newerSchema": "Atualize o Orca para abrir este bot compartilhado.",
+        "packageInvalid": "Não foi possível abrir este bot compartilhado. Peça um novo link a quem compartilhou."
       },
       "none": "Nenhum",
       "noPurpose": "Ainda sem propósito",
