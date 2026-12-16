@@ -25,6 +25,10 @@
         background: var(--orca-primary, Highlight);
         color: var(--orca-primary-foreground, HighlightText);
       }
+      #load {
+        background: var(--orca-secondary, ButtonFace);
+        color: var(--orca-secondary-foreground, ButtonText);
+      }
       img {
         max-width: 100%;
         max-height: 160px;
@@ -41,36 +45,95 @@
       aria-label="Report"
       placeholder="Describe what went wrong"
     ></textarea>
-    <button>Send to demo worker</button>
+    <button id="send">Send to demo worker</button>
+    <button hidden id="load">Load selection</button>
     <output>Local demo. Nothing leaves this Mac.</output>
     <script>
       const report = document.querySelector('textarea')
       const preview = document.querySelector('img')
       const statusLine = document.querySelector('output')
-      async function take() {
-        const draft = await orca.plugin.request('draft.take')
-        if (!draft) return
-        preview.hidden = draft.kind !== 'image'
-        if (preview.hidden) {
-          preview.removeAttribute('src')
-        } else {
-          preview.src = 'data:image/png;base64,' + draft.png
+      const load = document.querySelector('#load')
+      const send = document.querySelector('#send')
+      let offer
+      let checking = 0
+      let hasDraft = false
+
+      async function checkOffers() {
+        const request = ++checking
+        try {
+          const next = await orca.plugin.request('draft.offer')
+          if (request !== checking || hasDraft || send.disabled) return
+          offer = next
+          load.hidden = !offer
+          if (offer?.targeted && !report.value) await read()
+        } catch {
+          statusLine.textContent = 'Could not check for a selection. Try again.'
+          load.hidden = false
         }
-        report.value = draft.kind === 'text' ? draft.text : ''
       }
-      orca.plugin.on('draft.available', take)
-      void take()
-      document.querySelector('button').onclick = async () => {
-        if (!report.value.trim() || report.value.length > 4096) {
+
+      async function read() {
+        if (!offer) return checkOffers()
+        if (hasDraft || report.value) {
+          statusLine.textContent = 'Send or clear your current report before loading a selection.'
+          return
+        }
+        const { id } = offer
+        checking++
+        report.disabled = send.disabled = load.disabled = true
+        try {
+          const draft = await orca.plugin.request('draft.read', { id })
+          if (!draft) {
+            statusLine.textContent = 'Selection expired or opened elsewhere.'
+            offer = null
+            load.hidden = true
+            return
+          }
+          if (draft.kind === 'image') {
+            preview.src = 'data:image/png;base64,' + draft.png
+            preview.hidden = false
+          } else {
+            report.value = draft.text
+          }
+          hasDraft = true
+          load.hidden = true
+          offer = null
+          await orca.plugin.request('draft.ack', { id })
+        } catch {
+          statusLine.textContent = hasDraft
+            ? 'Preview loaded. Its temporary copy expires automatically.'
+            : 'Could not load the selection. Try Load selection again.'
+        } finally {
+          report.disabled = send.disabled = load.disabled = false
+        }
+      }
+
+      load.onclick = read
+      orca.plugin.on('draft.available', checkOffers)
+      void checkOffers()
+      send.onclick = async () => {
+        const question = report.value
+        if (!question.trim() || question.length > 4096) {
           statusLine.textContent = 'Enter a report of up to 4096 characters.'
           return
         }
-        const result = await orca.plugin.request('draft.send', { question: report.value })
-        if (result.received) {
-          report.value = ''
-          preview.removeAttribute('src')
-          preview.hidden = true
+        checking++
+        send.disabled = load.disabled = true
+        try {
+          const result = await orca.plugin.request('draft.send', { question })
+          if (!result.received) throw new Error()
+          if (report.value === question) {
+            report.value = ''
+            preview.removeAttribute('src')
+            preview.hidden = true
+            hasDraft = false
+          }
           statusLine.textContent = 'Report text received locally. The image stayed in the preview.'
+        } catch {
+          statusLine.textContent = 'Send failed. Your report is still here.'
+        } finally {
+          send.disabled = load.disabled = false
+          if (!hasDraft) void checkOffers()
         }
       }
     </script>
