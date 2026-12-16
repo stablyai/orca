@@ -136,3 +136,39 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     }
   })
 })
+
+it('removes sign-in values an older sync copied from the default home', () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  write(source, {
+    apiKeyHelper: '/bin/default-key-helper',
+    model: 'opus',
+    env: {
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-default-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid'
+    }
+  })
+  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+
+  // What a sync before sign-in keys stopped being shared left in the account.
+  write(target, {
+    apiKeyHelper: '/bin/default-key-helper',
+    model: 'opus',
+    env: {
+      claude_code_oauth_token: 'oauth-default-fake',
+      ANTHROPIC_API_KEY: 'sk-ant-account-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid'
+    }
+  })
+  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    model: 'opus',
+    env: {
+      ANTHROPIC_API_KEY: 'sk-ant-account-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid'
+    }
+  })
+})

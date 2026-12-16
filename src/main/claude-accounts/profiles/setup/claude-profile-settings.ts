@@ -143,6 +143,41 @@ function mergeSettings(
   return settings
 }
 
+// A sign-in value equal to the default home's is a copy from before sign-in keys stopped being
+// shared, and it would answer instead of the account's own login. Values the account set differently stay.
+function withoutCopiedSignIn(
+  settings: Record<string, unknown>,
+  source: Record<string, unknown>
+): Record<string, unknown> {
+  const kept = { ...settings }
+  for (const key of PRIVATE_SETTINGS_KEYS) {
+    if (
+      Object.hasOwn(kept, key) &&
+      Object.hasOwn(source, key) &&
+      digestValue(kept[key]) === digestValue(source[key])
+    ) {
+      delete kept[key]
+    }
+  }
+  if (isPlainRecord(kept.env) && isPlainRecord(source.env)) {
+    const defaultEnv = new Map(
+      Object.entries(source.env).map(([name, value]) => [name.toUpperCase(), value])
+    )
+    const env = Object.fromEntries(
+      Object.entries(kept.env).filter(
+        ([name, value]) =>
+          !isPrivateEnvEntry(name, value) || defaultEnv.get(name.toUpperCase()) !== value
+      )
+    )
+    if (Object.keys(env).length > 0 || Object.keys(kept.env).length === 0) {
+      kept.env = env
+    } else {
+      delete kept.env
+    }
+  }
+  return kept
+}
+
 /**
  * Apply each top-level key the default home changed since the last sync, and keep the rest of
  * the profile copy so settings Claude saves there itself, like `/model`, survive the next launch.
@@ -188,7 +223,8 @@ export function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
+    const merged = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
+    const settings = input.kind === 'present' ? withoutCopiedSignIn(merged, input.value) : merged
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read
