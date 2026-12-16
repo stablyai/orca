@@ -9,7 +9,6 @@ import {
 import type { AgentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 
 const POLL_MS = 300_000
-
 type Placement = Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
 type Parked = { daemon: Daemon; relayId: string }
 type Daemon = {
@@ -48,34 +47,35 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
     const deadline = now() + POLL_MS
     daemon.due = undefined
     const { instance, kept } = daemon
-    const selected = new Map<string, Parked>()
-    const relayIds = new Set<string>()
-    for (const id of kept) {
-      const entry = placements.get(id)
-      if (entry && (relayIds.size < RELAY_LIST_NAMED_MAX || relayIds.has(entry.relayId))) {
-        selected.set(id, entry)
-        relayIds.add(entry.relayId)
-      }
-    }
-    for (const id of selected.keys()) {
-      kept.delete(id)
-      kept.add(id)
-    }
     try {
       const clients = await providerRelayRoute()?.all()
       const client = clients?.find((c) => c.getDaemonIdentity()?.launchNonce === instance)
-      if (!client && daemons.get(instance) === daemon) {
-        daemon.byRelay.forEach((group) => group.forEach(wake))
-      }
-      const generation = client?.getAuthenticatedConnectionGeneration()
-      if (!client || generation == null || daemons.get(instance) !== daemon) {
+      const first = kept.values().next().value
+      if (daemons.get(instance) !== daemon || first === undefined) {
         return
       }
+      const generation = client?.getAuthenticatedConnectionGeneration()
+      if (!client || generation == null) {
+        clear(first)
+        wake(first)
+        return
+      }
+      const selected = new Map<string, Parked>()
+      const relayIds = new Set<string>()
+      for (const id of kept) {
+        const entry = placements.get(id)
+        if (entry && (relayIds.size < RELAY_LIST_NAMED_MAX || relayIds.has(entry.relayId))) {
+          selected.set(id, entry)
+          relayIds.add(entry.relayId)
+        }
+      }
+      for (const id of selected.keys()) {
+        kept.delete(id)
+        kept.add(id)
+      }
       const reply = await providerRelayChannel(client).list(1_500, [...relayIds])
-      if (
-        (reply.daemonInstance ?? instance) !== instance ||
-        client.getAuthenticatedConnectionGeneration() !== generation
-      ) {
+      const sameStart = (reply.daemonInstance ?? instance) === instance
+      if (!sameStart || client.getAuthenticatedConnectionGeneration() !== generation) {
         return
       }
       const active = reply.relays.filter(
@@ -84,13 +84,13 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
           keptProviderRelayAttachable(info, reply.closesFinishedRelays === true, instance)
       )
       const present = new Set(active.map(({ relayId }) => relayId))
-      for (const [id, entry] of selected) {
+      selected.forEach((entry, id) => {
         if (placements.get(id) === entry && !present.has(entry.relayId)) {
           wake(id)
         }
-      }
+      })
     } catch {
-      // Retry on the next deadline.
+      // The deadline below keeps lookup failures eligible for retry.
     } finally {
       daemon.due = kept.size ? deadline : Infinity
     }

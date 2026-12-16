@@ -26,8 +26,6 @@ import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 
-type Journal = StructuredAgentSessionGoneRun['journal']
-
 /** Startup opens many chats at once; each reads at most one transcript tail. */
 const CATCH_UPS = new PrioritySemaphore(4)
 /** Opening the chat waits on this read: past these, the death settles it as it would without. */
@@ -56,9 +54,9 @@ export async function catchUpClaudeGoneRun(
   if (running && isStructuredAgentSessionCommandTurnId(running.turnId)) {
     return
   }
-  const release = await withTimeoutSignal(SLOT_WAIT_MS, signal, (waitSignal) =>
-    CATCH_UPS.acquire(0, waitSignal)
-  ).catch(() => null)
+  const release = await withTimeoutSignal(SLOT_WAIT_MS, signal, (signal) =>
+    CATCH_UPS.acquire(0, signal).catch(() => null)
+  )
   if (!release) {
     input.logger.warn("reading a gone Claude run's transcript waited too long", {
       scope: 'claude-gone-run',
@@ -109,10 +107,7 @@ export async function catchUpClaudeGoneRun(
       return declined ? undefined : 'incomplete'
     }
     if (read.end && runningItem) {
-      await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end, () => {
-        assertCurrent?.()
-        signal?.throwIfAborted()
-      })
+      await completeRunningTurn(input, runningItem.itemId, read.end)
     }
   } finally {
     release()
@@ -189,11 +184,9 @@ async function withTimeoutSignal<T>(
 
 /** The chat's newest turn ended in Claude's transcript: it settles as finished, not cut. */
 async function completeRunningTurn(
-  journal: Journal,
-  fence: number,
+  { journal, record, assertCurrent, signal }: StructuredAgentSessionGoneRun,
   itemId: string,
-  end: ClaudeTranscriptTurnEnd,
-  assertCurrent: () => void
+  end: ClaudeTranscriptTurnEnd
 ): Promise<void> {
   // Catch-up may have imported later turns after this one ended, so read the running turn by id.
   const item = await journal.reads.item(itemId)
@@ -207,10 +200,11 @@ async function completeRunningTurn(
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
   const completedAt = end.at === undefined ? undefined : Math.max(end.at, began)
-  assertCurrent()
+  assertCurrent?.()
+  signal?.throwIfAborted()
   await journal.appendLifecycleBatch({
     settlementId: `claude-transcript-turn-end:${item.itemId}`,
-    fence,
+    fence: record.currentFence,
     mutations: [
       {
         kind: 'item',

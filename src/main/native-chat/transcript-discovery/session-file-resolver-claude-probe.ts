@@ -2,6 +2,8 @@ import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+
 // Ids become path segments here; a separator or dot segment would escape the bucket.
 function isSafeClaudeSessionId(sessionId: string): boolean {
   return (
@@ -19,7 +21,7 @@ type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurren
 async function isEntry(
   path: string,
   kind: 'file' | 'directory',
-  options: ProbeOptions
+  options: ProbeOptions & { hint?: boolean }
 ): Promise<boolean> {
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
@@ -30,7 +32,8 @@ async function isEntry(
     return kind === 'file' ? info.isFile() : info.isDirectory()
   } catch (error) {
     options.signal?.throwIfAborted()
-    if (options.strictErrors && !isMissingTranscriptPathError(error)) {
+    const longHint = options.hint && errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
+    if (options.strictErrors && !longHint && !isMissingTranscriptPathError(error)) {
       throw error
     }
     return false
@@ -52,11 +55,12 @@ export async function findClaudeSessionFile(
   const fileName = `${sessionId}.jsonl`
   // Encode the cwd as given, like Claude does; a hint that can't name a bucket (too long) only falls back.
   const preferred = options.cwd?.trim() ? encodeClaudeProjectPaths(options.cwd) : []
+  const hintOptions = { ...options, hint: true }
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
     if (
-      (await isEntry(bucketDir, 'directory', options)) &&
-      (await isEntry(join(bucketDir, fileName), 'file', options))
+      (await isEntry(bucketDir, 'directory', hintOptions)) &&
+      (await isEntry(join(bucketDir, fileName), 'file', hintOptions))
     ) {
       return join(bucketDir, fileName)
     }

@@ -1,10 +1,11 @@
 import { SqlJournalAppends } from '../../native-chat/agent-session-journal/journal-sql-appends'
 import { EventEmitter } from 'node:events'
-import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as sessionFileResolver from '../../native-chat/session-file-resolver'
+import { findClaudeSessionFile } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -34,7 +35,6 @@ import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
 vi.mock('node:fs/promises', { spy: true })
-
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
 // Its transcript decides the turn: finished there, it is not cut, offered or resumed.
 
@@ -108,13 +108,8 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: {
-    leafUuid?: string | null
-    savePartialReply?: boolean
-    transcriptHome?: string
-    background?: boolean
-    catchUp?: typeof catchUpClaudeGoneRun
-  } = {}
+  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {},
+  background?: { catchUp?: typeof catchUpClaudeGoneRun }
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
@@ -188,7 +183,7 @@ async function relaunchAfter(
       agent === 'claude'
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
           ({
-            adapter: { catchUpGoneRun: options.catchUp ?? catchUpClaudeGoneRun }
+            adapter: { catchUpGoneRun: background?.catchUp ?? catchUpClaudeGoneRun }
           } as unknown as StructuredAgentRegistration)
         : null
   }
@@ -196,7 +191,7 @@ async function relaunchAfter(
     await openStructuredAgentSessionConversationJournal(
       { journalDatabase, logger, agents, store },
       view,
-      { skipStaleOnIncomplete: options.background }
+      { skipStaleOnIncomplete: !!background }
     )
   ).session.journal
   closers.push(() => journal.close())
@@ -353,13 +348,18 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect(miss.state).toBe('completed')
   expect(syncHomes).not.toHaveBeenCalled()
   expect(asyncHomes).toHaveBeenCalledTimes(1)
-
+  const cwd = '/abcdefghij'.repeat(30)
+  const projects = join(fallbackHome, 'projects')
+  const hashed = join(projects, `${cwd.replaceAll('/', '-').slice(0, 200)}-abcd1234`)
+  await rename(join(projects, '-workspace'), hashed)
+  const resolved = await findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
+  expect(resolved).toBe(join(hashed, `${PROVIDER}.jsonl`))
   vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
-  expect((await relaunchAfter(finished, { background: true })).state).toBe('running')
+  expect((await relaunchAfter(finished, {}, {})).state).toBe('running')
   const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
   asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))
   for (const state of ['running', 'interrupted']) {
-    expect((await relaunchAfter([], { background: true })).state).toBe(state)
+    expect((await relaunchAfter([], {}, {})).state).toBe(state)
   }
   expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
   expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
@@ -367,23 +367,24 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
 
 it('admits no terminal append when retirement races the exact turn read', async () => {
   const retired = new AbortController()
+  const assertCurrent = () => retired.signal.throwIfAborted()
   using append = vi.spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
   const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
-  const opened = await relaunchAfter(transcript, {
-    background: true,
-    catchUp: async (input) => {
-      const { item } = input.journal.reads
-      using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
-        const held = await item(id)
-        retired.abort()
-        return held
-      })
-      return await catchUpClaudeGoneRun({
-        ...input,
-        assertCurrent: () => retired.signal.throwIfAborted()
-      })
+  const opened = await relaunchAfter(
+    transcript,
+    {},
+    {
+      catchUp: async (input) => {
+        const { item } = input.journal.reads
+        using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
+          const held = await item(id)
+          retired.abort()
+          return held
+        })
+        return await catchUpClaudeGoneRun({ ...input, assertCurrent })
+      }
     }
-  })
+  )
   expect(retired.signal.aborted).toBe(true)
   expect(opened.state).toBe('running')
   const writes = append.mock.calls.map(([batch]) => batch.settlementId)

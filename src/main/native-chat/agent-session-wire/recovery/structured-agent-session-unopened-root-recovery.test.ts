@@ -350,10 +350,8 @@ it('bounds relay polls and routes exit hints without scanning parked chats', asy
   using connection = vi.spyOn(client, 'getAuthenticatedConnectionGeneration').mockReturnValue(1)
   using events = vi.spyOn(client, 'onEvent')
   relaySignals.watchProviderRelayClient(client)
-  using request = vi
-    .spyOn(client, 'request')
-    .mockRejectedValueOnce(new Error('disconnect'))
-    .mockResolvedValue({ daemonInstance: 'start', relays: [] })
+  using request = vi.spyOn(client, 'request').mockResolvedValue({ relays: [] })
+  request.mockRejectedValueOnce(new Error('disconnect'))
   using route = vi.spyOn(relayRoute, 'providerRelayRoute').mockReturnValue({
     current: async () => client,
     all: async () => [client],
@@ -363,9 +361,13 @@ it('bounds relay polls and routes exit hints without scanning parked chats', asy
   let now = 0
   const wake = vi.fn((id: string) => relays.clear(id))
   const relays = unopenedRelays(() => now, wake)
-  for (let rank = 0; rank < 1_025; rank++) {
-    relays.park(String(rank), { ...placement, relayId: `relay-${rank}` }, true)
+  const ids = Array.from({ length: 1_025 }, (_, rank) => `relay-${rank}`)
+  const park = (size: number) => {
+    for (let rank = 0; rank < size; rank++) {
+      relays.park(String(rank), { ...placement, relayId: ids[rank] }, true)
+    }
   }
+  park(ids.length)
   const tick = async (at: number) => {
     now = at
     relays.tick()
@@ -373,13 +375,12 @@ it('bounds relay polls and routes exit hints without scanning parked chats', asy
   }
   await tick(299_999)
   expect(route).not.toHaveBeenCalled()
-  const first = Array.from({ length: 1_024 }, (_, rank) => `relay-${rank}`)
   await tick(300_000)
   connection.mockReturnValueOnce(1).mockReturnValueOnce(2)
   await tick(600_000)
   expect(request.mock.calls).toEqual([
-    ['relayList', { relayIds: first }, 1_500],
-    ['relayList', { relayIds: ['relay-1024', ...first.slice(0, -1)] }, 1_500]
+    ['relayList', { relayIds: ids.slice(0, 1_024) }, 1_500],
+    ['relayList', { relayIds: ['relay-1024', ...ids.slice(0, 1_023)] }, 1_500]
   ])
   const openWake = vi.fn()
   onTestFinished(relaySignals.watchProviderRelayInstance('start', openWake))
@@ -389,17 +390,19 @@ it('bounds relay polls and routes exit hints without scanning parked chats', asy
   const namedWake = [wake.mock.lastCall?.[0], wake.mock.calls.length, openWake.mock.calls.length]
   client.connectedListeners.each((hello) => hello())
   const scans = entries.mock.calls.length + values.mock.calls.length
-  expect([namedWake, wake.mock.calls.length, scans, openWake.mock.calls.length]).toEqual([
-    ['2', 1, 0],
-    1_025,
-    0,
-    1
-  ])
-  relays.park('lost', placement, true)
-  identity.mockReturnValue({ ...daemon, launchNonce: 'next-start' })
-  await tick(900_000)
-  expect(wake.mock.lastCall?.[0]).toBe('lost')
-  await tick(1_200_000)
-  relays.dispose()
-  expect(route).toHaveBeenCalledTimes(3)
+  expect(namedWake).toEqual(['2', 1, 0])
+  expect([wake.mock.calls.length, scans, openWake.mock.calls.length]).toEqual([1_025, 0, 1])
+  for (const size of [100, 1_000]) {
+    park(size)
+    identity.mockReturnValue(null)
+    wake.mockClear()
+    await tick(now + 300_000)
+    expect(wake.mock.calls).toEqual([['0']])
+    identity.mockReturnValue({ ...daemon, launchNonce: 'next-start' })
+    await tick(now + 300_000)
+    expect(wake.mock.calls).toEqual([['0'], ['1']])
+    relays.dispose()
+  }
+  await tick(now + 300_000)
+  expect(route).toHaveBeenCalledTimes(6)
 })
