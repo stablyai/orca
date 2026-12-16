@@ -4,6 +4,8 @@ import {
   type SelfInitiatedTreeKillScope
 } from '../../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { readOrcaChromiumProcessPids } from './orca-chromium-process-pids'
+import { readTerminalPs } from './terminal-process-rows'
+import { setPosixProcessTableReader } from '@orca/process-host/process-tree-termination'
 import { setProcessTreeKillGate } from '@orca/process-host/process-tree-kill-gate'
 
 /** Refusal forbids only the PID-based tree walk; callers must still kill the root through its handle. */
@@ -34,4 +36,8 @@ export function admitSelfInitiatedTreeKill(target: {
 /** Shared kill sites cannot import main; install the same guard through their hook. */
 export function installMainProcessTreeKillGate(): void {
   setProcessTreeKillGate((kill) => admitSelfInitiatedTreeKill(kill))
+  if (process.platform === 'darwin') {
+    // A direct ps spawn after SIGKILL can block the main thread under memory pressure.
+    setPosixProcessTableReader(readTerminalPs)
+  }
 }

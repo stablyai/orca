@@ -12,7 +12,8 @@ const PS_TIMEOUT_MS = 3_000
 const PS_MAX_OUTPUT_BYTES = 256 * 1024
 export async function readTerminalPs(
   args: readonly string[],
-  timeoutMs = PS_TIMEOUT_MS
+  timeoutMs = PS_TIMEOUT_MS,
+  maxOutputBytes = PS_MAX_OUTPUT_BYTES
 ): Promise<string | null> {
   try {
     const env = psLocaleEnvironment()
@@ -21,14 +22,14 @@ export async function readTerminalPs(
         env,
         freshArgv: true,
         timeoutMs,
-        maxOutputBytes: PS_MAX_OUTPUT_BYTES
+        maxOutputBytes
       })) ??
       (await runProcess({
         program: 'ps',
         args,
         env,
         timeoutMs,
-        maxOutputBytes: PS_MAX_OUTPUT_BYTES
+        maxOutputBytes
       }))
     return result.code === 0 && !result.timedOut && !result.outputTruncated && !result.signal
       ? result.stdout
