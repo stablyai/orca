@@ -1,4 +1,5 @@
 import { ipcMain, session } from 'electron'
+import { clearBrowserCookieJar } from '../../browser/cookies/session-restore/browser-session-cookie-clear'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
@@ -34,15 +35,9 @@ export function registerBrowserBrowsingDataHandlers(): void {
         throw new Error('The browser partition is unavailable.')
       }
       if (args.cookies) {
+        await clearBrowserCookieJar(guest.session)
         await guest.session.clearStorageData({
-          storages: [
-            'cookies',
-            'localstorage',
-            'indexdb',
-            'serviceworkers',
-            'cachestorage',
-            'filesystem'
-          ]
+          storages: ['localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'filesystem']
         })
       }
       if (args.cache) {

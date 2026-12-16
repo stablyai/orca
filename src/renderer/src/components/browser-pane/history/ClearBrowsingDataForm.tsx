@@ -12,7 +12,23 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+
+async function clearGuestData(pageId: string, cookies: boolean, cache: boolean): Promise<string> {
+  // Client-hosted guests live in the retained page registry, not webviewRegistry.
+  const guestPartition =
+    webviewRegistry.get(pageId)?.getAttribute('partition') ??
+    findBrowserClientPageWebview(pageId)?.getAttribute('partition')
+  if (!guestPartition) {
+    throw new Error('Browser guest unavailable')
+  }
+  return window.api.browser.clearBrowsingData({
+    partition: guestPartition,
+    browserPageId: pageId,
+    cookies,
+    cache
+  })
+}
 
 export function ClearBrowsingDataForm({
   pageId,
@@ -23,6 +39,7 @@ export function ClearBrowsingDataForm({
   onClearHistory: (partition: string) => void
   onClose: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [cookies, setCookies] = useState(false)
   const [cache, setCache] = useState(false)
   const [history, setHistory] = useState(false)
@@ -44,38 +61,25 @@ export function ClearBrowsingDataForm({
     setBusy(true)
     setError(false)
     try {
-      // Client-hosted guests live in the retained page registry, not webviewRegistry.
-      const guestPartition =
-        webviewRegistry.get(pageId)?.getAttribute('partition') ??
-        findBrowserClientPageWebview(pageId)?.getAttribute('partition')
-      if (!guestPartition) {
-        throw new Error('Browser guest unavailable')
-      }
-      const partition = await window.api.browser.clearBrowsingData({
-        partition: guestPartition,
-        browserPageId: pageId,
-        cookies,
-        cache
-      })
+      const partition = await clearGuestData(pageId, cookies, cache)
       if (history) {
         onClearHistory(partition)
       }
       onClose()
     } catch {
       setError(true)
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent size="compact" scrollable showCloseButton={false}>
         <DialogHeader>
           <DialogTitle size="compact">
-            {translate('browser.clearData.title', 'Clear browsing data')}
+            {t('browser.clearData.title', 'Clear browsing data')}
           </DialogTitle>
           <DialogDescription size="compact">
-            {translate(
+            {t(
               'browser.clearData.scope',
               'Clear saved data for this browser profile, from all time.'
             )}
@@ -87,8 +91,8 @@ export function ClearBrowsingDataForm({
               id: 'cookies',
               checked: cookies,
               set: setCookies,
-              label: translate('browser.clearData.cookies', 'Cookies and site data'),
-              description: translate(
+              label: t('browser.clearData.cookies', 'Cookies and site data'),
+              description: t(
                 'browser.clearData.cookiesDescription',
                 'Signs you out of sites in this profile.'
               )
@@ -97,14 +101,14 @@ export function ClearBrowsingDataForm({
               id: 'cache',
               checked: cache,
               set: setCache,
-              label: translate('browser.clearData.cache', 'Cached images and files')
+              label: t('browser.clearData.cache', 'Cached images and files')
             },
             {
               id: 'history',
               checked: history,
               set: setHistory,
-              label: translate('browser.clearData.history', 'Browsing history'),
-              description: translate(
+              label: t('browser.clearData.history', 'Browsing history'),
+              description: t(
                 'browser.clearData.legacyHistory',
                 'Older entries are managed in History.'
               )
@@ -126,10 +130,7 @@ export function ClearBrowsingDataForm({
                   aria-describedby={option.description ? `${optionId}-description` : undefined}
                 />
                 <span className="min-w-0 flex-1">
-                  <Label
-                    htmlFor={optionId}
-                    className="block cursor-pointer text-xs leading-4 font-medium"
-                  >
+                  <Label htmlFor={optionId} variant="dialog-field" className="block cursor-pointer">
                     {option.label}
                   </Label>
                   {option.description && (
@@ -147,26 +148,26 @@ export function ClearBrowsingDataForm({
         </div>
         {error && (
           <p role="alert" className="text-xs text-destructive">
-            {translate(
+            {t(
               'browser.clearData.error',
               'Could not finish clearing data. Reopen this browser page and try again. Some data may already be cleared.'
             )}
           </p>
         )}
         <DialogFooter>
-          <Button variant="ghost" size="sm" className="text-xs" disabled={busy} onClick={onClose}>
-            {translate('common.cancel', 'Cancel')}
+          <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>
+            {t('common.cancel', 'Cancel')}
           </Button>
           <Button
             variant="destructive"
             size="sm"
-            className="w-24 text-xs"
+            className="w-24"
             disabled={!canClear}
             onClick={() => void clear()}
           >
             {showClearing
-              ? translate('browser.clearData.clearing', 'Clearing…')
-              : translate('browser.clearData.clear', 'Clear data')}
+              ? t('browser.clearData.clearing', 'Clearing…')
+              : t('browser.clearData.clear', 'Clear data')}
           </Button>
         </DialogFooter>
       </DialogContent>

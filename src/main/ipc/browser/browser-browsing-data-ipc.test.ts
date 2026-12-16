@@ -2,11 +2,15 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   handle: vi.fn(),
+  clearJar: vi.fn(),
   authorized: vi.fn(),
   trusted: vi.fn(() => true),
   guestId: vi.fn(() => 12),
   defaultSession: {},
   browserSession: { clearStorageData: vi.fn(), clearCache: vi.fn() }
+}))
+vi.mock('../../browser/cookies/session-restore/browser-session-cookie-clear', () => ({
+  clearBrowserCookieJar: mocks.clearJar
 }))
 vi.mock('electron', () => ({
   ipcMain: { removeHandler: vi.fn(), handle: mocks.handle },
@@ -41,13 +45,15 @@ function clear(cookies: unknown, cache: unknown, partition = 'persist:isolated-b
 }
 it('clears only selected data on the authorized guest session', async () => {
   expect(await clear(false, true)).toBe('persist:isolated-browser')
+  expect(mocks.clearJar).not.toHaveBeenCalled()
   expect(mocks.browserSession.clearCache).toHaveBeenCalledOnce()
   expect(mocks.browserSession.clearStorageData).not.toHaveBeenCalled()
 })
 it('uses an explicit site storage list and leaves cache alone', async () => {
   await clear(true, false)
+  expect(mocks.clearJar).toHaveBeenCalledWith(mocks.browserSession)
   expect(mocks.browserSession.clearStorageData).toHaveBeenCalledWith({
-    storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'filesystem']
+    storages: ['localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'filesystem']
   })
   expect(mocks.browserSession.clearCache).not.toHaveBeenCalled()
 })
@@ -84,6 +90,12 @@ it('propagates storage errors and does not clear the next category', async () =>
 
 it('refuses a partition that does not belong to the authorized guest', async () => {
   await expect(clear(true, true, 'persist:unrelated')).rejects.toThrow('partition is unavailable')
+  expect(mocks.browserSession.clearStorageData).not.toHaveBeenCalled()
+  expect(mocks.browserSession.clearCache).not.toHaveBeenCalled()
+})
+it('stops when the saved cookie snapshot cannot be cleared', async () => {
+  mocks.clearJar.mockRejectedValueOnce(new Error('browser_cookie_clear_not_persisted'))
+  await expect(clear(true, true)).rejects.toThrow('browser_cookie_clear_not_persisted')
   expect(mocks.browserSession.clearStorageData).not.toHaveBeenCalled()
   expect(mocks.browserSession.clearCache).not.toHaveBeenCalled()
 })
