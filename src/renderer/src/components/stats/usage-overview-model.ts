@@ -7,6 +7,7 @@ import type {
 import {
   createClaudeProvider,
   createCodexProvider,
+  createGeminiProvider,
   createMuseProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
@@ -19,6 +20,9 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createOpenCodeProvider(input.opencode, t),
     createMuseProvider(input.muse, t)
   ]
+  if (input.gemini) {
+    providers.push(createGeminiProvider(input.gemini, t))
+  }
   const daily = buildDailyOverview(input)
   const bestDay =
     daily.length === 0

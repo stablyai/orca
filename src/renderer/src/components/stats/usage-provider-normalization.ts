@@ -160,3 +160,32 @@ export function createMuseProvider(
     activeDays: countActiveDays(dailyActiveDays)
   }
 }
+
+export function createGeminiProvider(
+  { snapshot, busy }: NonNullable<UsageOverviewInput['gemini']>,
+  t: Translate = translate
+): UsageProviderOverview {
+  const totals = snapshot?.totals
+  return {
+    id: 'gemini',
+    label: t('auto.components.stats.GeminiUsagePane.modelFamily', 'Gemini'),
+    enabled: true,
+    isScanning: busy,
+    hasData: Boolean(totals?.requests),
+    lastScanCompletedAt: snapshot?.scannedAt ?? null,
+    lastScanError: null,
+    sessions: 0,
+    activityLabel: 'requests',
+    activityCount: totals?.requests ?? 0,
+    totalTokens: totals?.total ?? 0,
+    newInputTokens: totals?.input ?? 0,
+    outputTokens: totals?.output ?? 0,
+    cacheTokens: totals?.cached ?? 0,
+    reasoningTokens: totals?.reasoning ?? 0,
+    estimatedCostUsd: totals && totals.requests > totals.unpricedRequests ? totals.costUsd : null,
+    hasPartialCost: Boolean(totals?.unpricedRequests),
+    topModel: snapshot?.models[0]?.model ?? null,
+    topProject: null,
+    activeDays: snapshot?.daily.filter((day) => day.total > 0).length ?? 0
+  }
+}

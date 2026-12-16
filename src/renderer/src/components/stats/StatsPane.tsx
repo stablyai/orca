@@ -4,6 +4,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
+import { GeminiUsagePane } from './GeminiUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
@@ -68,7 +69,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok' | 'gemini'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -99,6 +100,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'gemini',
+    get label() {
+      return translate('auto.components.stats.GeminiUsagePane.modelFamily', 'Gemini')
     }
   },
   {
@@ -151,9 +158,12 @@ function StatsPaneContent({
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
-  const usageOptions = hostName
-    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
-    : USAGE_ANALYTICS_OPTIONS
+  const usageOptions = USAGE_ANALYTICS_OPTIONS.filter(({ id }) => {
+    if (id === 'gemini') {
+      return !hostName && Boolean(window.api.stats?.getGeminiUsage)
+    }
+    return id !== 'grok' || !hostName
+  })
   const activeUsageOption =
     usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
 
@@ -258,7 +268,9 @@ function StatsPaneContent({
             <ClaudeUsageLoadingState title={activeUsageOption.label} />
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
-          ) : activeUsageTab === 'overview' ? (
+          ) : activeUsageOption.id === 'gemini' ? (
+            <GeminiUsagePane />
+          ) : activeUsageOption.id === 'overview' ? (
             <UsageOverviewPane />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />

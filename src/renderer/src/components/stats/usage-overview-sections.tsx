@@ -37,6 +37,17 @@ function activityCountLabel(
   intlLocale: string = getIntlLocale()
 ): string {
   const count = provider.activityCount
+  if (provider.activityLabel === 'requests') {
+    return t(
+      'auto.components.stats.usage.overview.sections.requestCount',
+      '{{formatted}} requests',
+      {
+        count,
+        formatted: count.toLocaleString(intlLocale),
+        defaultValue_one: '{{formatted}} request'
+      }
+    )
+  }
   if (provider.activityLabel === 'turns') {
     return t('auto.components.stats.usage.overview.sections.turnCount', '{{formatted}} turns', {
       count,
@@ -56,6 +67,9 @@ function providerSessionsSummary(
   t: Translate = translate,
   intlLocale?: string
 ): string {
+  if (provider.activityLabel === 'requests') {
+    return activityCountLabel(provider, t, intlLocale)
+  }
   return t(
     'auto.components.stats.usage.overview.sections.sessionsAndActivity',
     '{{sessions}} - {{activity}}',
@@ -188,7 +202,7 @@ export function DailyIntensityGrid({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.stats.usage.overview.sections.recentCombinedActivity',
-              'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
+              'Recent token activity across providers.'
             )}
           </p>
         </div>

@@ -76,6 +76,18 @@ export class UsageScanWorkerClient {
     }
   }
 
+  async geminiUsage(userDataPath: string) {
+    const result = await this.dispatch({
+      operation: 'geminiUsage',
+      providerId: 'gemini',
+      userDataPath
+    })
+    if (result.operation !== 'geminiUsage') {
+      throw new Error(`Usage scan worker answered ${result.operation}, expected geminiUsage`)
+    }
+    return result.snapshot
+  }
+
   private async dispatch(body: UsageScanWorkerRequestBody): Promise<UsageScanWorkerValue> {
     const response = await this.queue.dispatch(body, USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS)
     if (!response.ok) {

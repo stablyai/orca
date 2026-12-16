@@ -19,7 +19,9 @@ import type {
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+import type { GeminiUsageSnapshot } from '../../../../shared/agent-usage/analytics/gemini-usage-types'
+
+export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'gemini'
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -30,7 +32,7 @@ export type UsageProviderOverview = {
   lastScanCompletedAt: number | null
   lastScanError: string | null
   sessions: number
-  activityLabel: 'turns' | 'events'
+  activityLabel: 'turns' | 'events' | 'requests'
   activityCount: number
   totalTokens: number
   newInputTokens: number
@@ -52,6 +54,7 @@ export type UsageOverviewDailyPoint = {
   codexTokens: number
   openCodeTokens: number
   museTokens: number
+  geminiTokens: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
@@ -78,6 +81,7 @@ export type UsageOverviewModel = {
 }
 
 export type UsageOverviewInput = {
+  gemini?: { snapshot: GeminiUsageSnapshot | null; busy: boolean }
   claude: {
     scanState: ClaudeUsageScanState | null
     summary: ClaudeUsageSummary | null

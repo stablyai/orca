@@ -9,6 +9,8 @@ import type {
   UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 
+import type { GeminiUsageSnapshot } from '../../../shared/agent-usage/analytics/gemini-usage-types'
+
 // #20940: synchronous history/SQLite scans share one worker. Keep this boundary Electron-free and structured-cloneable plain data.
 
 /** Plugin providers supply their own scan functions and cannot be named in this bundled-worker protocol. */
@@ -45,6 +47,7 @@ export type UsageScanWorkerScanBody =
 
 export type UsageScanWorkerRequestBody =
   | UsageScanWorkerScanBody
+  | { operation: 'geminiUsage'; providerId: 'gemini'; userDataPath: string }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitRequest)
 
 export type UsageScanWorkerRequest = UsageScanWorkerRequestBody & { id: number }
@@ -78,6 +81,7 @@ export type UsageScanWorkerScanValue =
 
 export type UsageScanWorkerValue =
   | UsageScanWorkerScanValue
+  | { operation: 'geminiUsage'; snapshot: GeminiUsageSnapshot }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitResult)
 
 export type UsageScanWorkerResponse =

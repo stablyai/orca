@@ -1157,6 +1157,8 @@
             "sections": {
               "eventCount_one": "{{formatted}} event",
               "eventCount_other": "{{formatted}} events",
+              "requestCount_one": "{{formatted}} request",
+              "requestCount_other": "{{formatted}} requests",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
               "turnCount_one": "{{formatted}} turn",
