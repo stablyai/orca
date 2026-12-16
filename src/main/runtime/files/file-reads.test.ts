@@ -247,28 +247,26 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
     writeFile(join(outsideRoot, 'secret.txt'), 'TOP_SECRET')
   ])
 
-  // Directory-symlinked anchor folder, per-file linked loose files, folder companion, and escape links.
+  // Directory junctions work without elevation on Windows; per-file symlinks are POSIX-only (unprivileged Windows hardlinks loose files).
   await symlink(join(anchorRoot, 'reports'), join(taskRoot, 'reports'), 'junction')
-  await symlink(join(anchorRoot, 'root.html'), join(taskRoot, 'root.html'), 'file')
-  await symlink(join(anchorRoot, '.env'), join(taskRoot, '.env'), 'file')
-  await symlink(
-    join(anchorRoot, 'loose', 'nested', 'index.html'),
-    join(taskRoot, 'loose', 'nested', 'index.html'),
-    'file'
-  )
-  await symlink(
-    join(anchorRoot, 'loose', 'nested', 'style.css'),
-    join(taskRoot, 'loose', 'nested', 'style.css'),
-    'file'
-  )
   await symlink(companionRoot, join(taskRoot, 'shared'), 'junction')
-  await symlink(join(anchorRoot, '.env'), join(anchorRoot, 'reports', 'run-1', 'leak-env'), 'file')
-  await symlink(
-    join(outsideRoot, 'secret.txt'),
-    join(anchorRoot, 'reports', 'run-1', 'leak-outside'),
-    'file'
-  )
-  await symlink(join(outsideRoot, 'secret.txt'), join(companionRoot, 'leak-outside'), 'file')
+  await symlink(anchorRoot, join(anchorRoot, 'reports', 'run-1', 'leak-anchor-root'), 'junction')
+  await symlink(outsideRoot, join(anchorRoot, 'reports', 'run-1', 'leak-outside-dir'), 'junction')
+  await symlink(outsideRoot, join(companionRoot, 'leak-outside-dir'), 'junction')
+  if (process.platform !== 'win32') {
+    await symlink(join(anchorRoot, 'root.html'), join(taskRoot, 'root.html'), 'file')
+    await symlink(join(anchorRoot, '.env'), join(taskRoot, '.env'), 'file')
+    await symlink(
+      join(anchorRoot, 'loose', 'nested', 'index.html'),
+      join(taskRoot, 'loose', 'nested', 'index.html'),
+      'file'
+    )
+    await symlink(
+      join(anchorRoot, 'loose', 'nested', 'style.css'),
+      join(taskRoot, 'loose', 'nested', 'style.css'),
+      'file'
+    )
+  }
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveTaskFolderDocPreviewBoundaries reads only id, path, and kind.
   const anchorRepo = {
@@ -341,7 +339,7 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
   await expect(
     reads.readDocPreviewFile(
       'id:repo-anchor::task',
-      'reports/run-1/leak-env',
+      'reports/run-1/leak-anchor-root/.env',
       'reports/run-1/index.html',
       'reports/run-1',
       []
@@ -350,52 +348,54 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
   await expect(
     reads.readDocPreviewFile(
       'id:repo-anchor::task',
-      'reports/run-1/leak-outside',
+      'reports/run-1/leak-outside-dir/secret.txt',
       'reports/run-1/index.html',
       'reports/run-1',
       []
     )
   ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
 
-  // 2. Per-file linked loose files inside real directories read both linked and local sibling assets.
-  expect(
-    await reads.readDocPreviewFile(
-      'id:repo-anchor::task',
-      'loose/nested/index.html',
-      'loose/nested/index.html',
-      'loose/nested',
-      []
-    )
-  ).toEqual({ content: '<h1>loose</h1>', isBinary: false })
-  expect(
-    await reads.readDocPreviewFile(
-      'id:repo-anchor::task',
-      'loose/nested/style.css',
-      'loose/nested/index.html',
-      'loose/nested',
-      []
-    )
-  ).toEqual({ content: 'body{}', isBinary: false })
-  expect(
-    await reads.readDocPreviewFile(
-      'id:repo-anchor::task',
-      'loose/nested/local.js',
-      'loose/nested/index.html',
-      'loose/nested',
-      []
-    )
-  ).toEqual({ content: 'console.log(1)', isBinary: false })
+  if (process.platform !== 'win32') {
+    // 2. Per-file linked loose files inside real directories read both linked and local sibling assets.
+    expect(
+      await reads.readDocPreviewFile(
+        'id:repo-anchor::task',
+        'loose/nested/index.html',
+        'loose/nested/index.html',
+        'loose/nested',
+        []
+      )
+    ).toEqual({ content: '<h1>loose</h1>', isBinary: false })
+    expect(
+      await reads.readDocPreviewFile(
+        'id:repo-anchor::task',
+        'loose/nested/style.css',
+        'loose/nested/index.html',
+        'loose/nested',
+        []
+      )
+    ).toEqual({ content: 'body{}', isBinary: false })
+    expect(
+      await reads.readDocPreviewFile(
+        'id:repo-anchor::task',
+        'loose/nested/local.js',
+        'loose/nested/index.html',
+        'loose/nested',
+        []
+      )
+    ).toEqual({ content: 'console.log(1)', isBinary: false })
 
-  // 3. Root-level linked HTML cannot implicitly read anchor root secrets until explicitly authorized.
-  expect(
-    await reads.readDocPreviewFile('id:repo-anchor::task', 'root.html', 'root.html', null, [])
-  ).toEqual({ content: '<h1>root</h1>', isBinary: false })
-  await expect(
-    reads.readDocPreviewFile('id:repo-anchor::task', '.env', 'root.html', null, [])
-  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
-  expect(
-    await reads.readDocPreviewFile('id:repo-anchor::task', '.env', 'root.html', null, [''])
-  ).toEqual({ content: 'SECRET=1', isBinary: false })
+    // 3. Root-level linked HTML cannot implicitly read anchor root secrets until explicitly authorized.
+    expect(
+      await reads.readDocPreviewFile('id:repo-anchor::task', 'root.html', 'root.html', null, [])
+    ).toEqual({ content: '<h1>root</h1>', isBinary: false })
+    await expect(
+      reads.readDocPreviewFile('id:repo-anchor::task', '.env', 'root.html', null, [])
+    ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+    expect(
+      await reads.readDocPreviewFile('id:repo-anchor::task', '.env', 'root.html', null, [''])
+    ).toEqual({ content: 'SECRET=1', isBinary: false })
+  }
 
   // 4. Folder companion symlink reads entry and sibling asset while refusing external escapes.
   expect(
@@ -419,7 +419,7 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
   await expect(
     reads.readDocPreviewFile(
       'id:repo-anchor::task',
-      'shared/leak-outside',
+      'shared/leak-outside-dir/secret.txt',
       'shared/guide.html',
       'shared',
       []
