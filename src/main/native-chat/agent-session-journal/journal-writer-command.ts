@@ -140,6 +140,7 @@ export type JournalWriterInputOperation =
       messageId: string
       keepQueued?: true
       pauseFloor?: JournalReopenFloor | null
+      passesFailure?: true
     }
   | { kind: 'queue-reopen-mark'; fence: number; since?: number; cause: JournalQueueReopenCause }
   | { kind: 'pending-unknown'; fence: number; reason?: string }

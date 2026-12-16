@@ -30,8 +30,7 @@ import {
 } from './queued-messages/queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
-import { queuePauseHoldingInContext } from './queued-messages/queued-message-pause'
+import { journalDomainQueuePauseHoldsCard } from './journal-domain-queue-pauses'
 import { STOP_WITHDRAWAL } from './journal-domain-control-command'
 import {
   recordJournalConnectorReplies,
@@ -242,13 +241,11 @@ export function applyJournalDomainQueueCommand(
       }
       const card = changes[0]?.card ?? prior?.card ?? null
       // Checked on the released card, so a pause that skipped it while it was held still counts.
+      const { pauseFloor, passesFailure } = operation
       const paused =
-        operation.pauseFloor !== undefined &&
+        pauseFloor !== undefined &&
         card !== null &&
-        queuePauseHoldingInContext(
-          readJournalDomainQueuePauseContext(db, target, operation.pauseFloor, [card.messageId]),
-          card
-        ) !== undefined
+        journalDomainQueuePauseHoldsCard(db, target, pauseFloor, card, passesFailure === true)
       result = { kind: 'queue-steer', card, ...(paused ? { paused: true as const } : {}) }
       break
     }

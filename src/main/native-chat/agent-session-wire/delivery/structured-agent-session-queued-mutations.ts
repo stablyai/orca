@@ -152,7 +152,7 @@ export async function sendQueuedStructuredAgentMessage(
       }
       const ownTurn = picksOtherAgent || queuedPick.queuedRunOwnsTurn(row)
       if (await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, ownTurn)) {
-        const held = await queuedPick.releaseQueuedCard(ctx.journal, row, ownTurn)
+        const held = await queuedPick.releaseQueuedCard(ctx.journal, row, ownTurn, picksOtherAgent)
         interruptTurnId = await queuedPick.turnToInterrupt(ctx.journal, row, picksOtherAgent, work)
         const queued = queuedReceipt(held.card ?? row)
         return held.paused

@@ -52,9 +52,11 @@ export function queuedRunOwnsTurn(row: QueuedMessageRow): boolean {
 export function releaseQueuedCard(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
-  ownTurn: boolean
+  ownTurn: boolean,
+  picksOtherAgent: boolean
 ): Promise<{ card: QueuedMessageRow | null; paused?: true }> {
-  return journal.queuedMessages.steerWhenReady(row.messageId, ownTurn, queuedRunOwnsTurn(row))
+  const run = queuedRunOwnsTurn(row)
+  return journal.queuedMessages.steerWhenReady(row.messageId, ownTurn, run, picksOtherAgent)
 }
 
 /** A returned automation run is resent once the running turn ends, never released into it. */

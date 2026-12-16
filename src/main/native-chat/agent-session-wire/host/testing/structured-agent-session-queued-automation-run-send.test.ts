@@ -92,10 +92,13 @@ const MAIL: AgentMessageSource = {
   orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
 }
 
-// Same agent, and a run picked for another agent: both check the pause on the released card.
-it.each([undefined, { agent: 'claude' }])(
-  "refuses Resume while a queue pause would keep a held run from going after another agent's turn (pick %o)",
-  async (targetSelection) => {
+// A failed turn holds its own agent's work; a lone run picked for another agent passes it, as the drain does.
+it.each([
+  [undefined, true],
+  [{ agent: 'claude' }, false]
+])(
+  "a failed turn's pause refuses Resume for a held run on its own agent only (pick %o)",
+  async (targetSelection, refused) => {
     const current = await createQueuedMessageTestRig({
       hostDeps: { isProviderSwitchReleased: () => true }
     })
@@ -141,52 +144,66 @@ it.each([undefined, { agent: 'claude' }])(
       expect((await current.submission(mail.id))?.handedOverAt).toBeDefined()
     )
 
+    expect(await current.sendNow(run)).toMatchObject(
+      refused
+        ? {
+            ok: false,
+            refusal: {
+              message: 'The queue is paused. Resume it after this turn to run this message.'
+            }
+          }
+        : { ok: true, value: { queued: { messageId: run } } }
+    )
+    expect(await current.handoff(run)).toBeUndefined()
+    // Released either way: refused, it waits on the pause itself, so the queue's Resume covers it.
+    expect(await current.journal().queuedMessages.get(run)).toMatchObject({ holdReason: null })
+  }
+)
+
+// Same agent, and a run picked for another agent: both check the pause on the released card.
+it.each([undefined, { agent: 'claude' }])(
+  'refuses Resume for a held run a restart pause skipped while it was held (pick %o)',
+  async (targetSelection) => {
+    const current = await createQueuedMessageTestRig({
+      restartable: true,
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
+    rig = current
+    const working = await current.workingSend()
+    await current.settleAccepted(working, 'working')
+    const run = 'automation-run-card'
+    await current.journal().queuedMessages.insert({
+      messageId: run,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'run' }],
+        ...automationRun
+      },
+      deliveryMode: 'queue',
+      holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+      ...(targetSelection ? { targetSelection } : {})
+    })
+    await current.restartHostProcess()
+    // Another agent's mail runs past the restart pause, so the agent is working again.
+    const mail = current.send('update the install docs', 'queue-if-active', {
+      internal: true,
+      from: MAIL
+    })
+    expect(await mail.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        current.proveOpen()
+      }
+      expect(current.dispatch.mock.calls.some(([call]) => call.clientMessageId === mail.id)).toBe(
+        true
+      )
+    })
+
     expect(await current.sendNow(run)).toMatchObject({
       ok: false,
       refusal: { message: 'The queue is paused. Resume it after this turn to run this message.' }
     })
     expect(await current.handoff(run)).toBeUndefined()
-    // Released, it now waits on the pause itself, so the queue's Resume covers it.
-    expect(await current.journal().queuedMessages.get(run)).toMatchObject({ holdReason: null })
   }
 )
-
-it('refuses Resume for a held run a restart pause skipped while it was held', async () => {
-  const current = await createQueuedMessageTestRig({ restartable: true })
-  rig = current
-  const working = await current.workingSend()
-  await current.settleAccepted(working, 'working')
-  const run = 'automation-run-card'
-  await current.journal().queuedMessages.insert({
-    messageId: run,
-    body: {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'run' }],
-      ...automationRun
-    },
-    deliveryMode: 'queue',
-    holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
-  })
-  await current.restartHostProcess()
-  // Another agent's mail runs past the restart pause, so the agent is working again.
-  const mail = current.send('update the install docs', 'queue-if-active', {
-    internal: true,
-    from: MAIL
-  })
-  expect(await mail.result).toMatchObject({ ok: true })
-  await eventually(async () => {
-    if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-      current.proveOpen()
-    }
-    expect(current.dispatch.mock.calls.some(([call]) => call.clientMessageId === mail.id)).toBe(
-      true
-    )
-  })
-
-  expect(await current.sendNow(run)).toMatchObject({
-    ok: false,
-    refusal: { message: 'The queue is paused. Resume it after this turn to run this message.' }
-  })
-  expect(await current.handoff(run)).toBeUndefined()
-})

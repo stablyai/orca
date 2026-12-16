@@ -77,6 +77,8 @@ export type JournalSqlQueueWrite =
       messageId: string
       keepQueued?: true
       pauseFloor?: JournalReopenFloor | null
+      /** A pick for another agent passes a failed turn's pause, as the drain lets it. */
+      passesFailure?: true
     }
 
 /**
@@ -288,14 +290,16 @@ export class SqlJournalQueuedMessages {
   steerWhenReady(
     messageId: string,
     keepQueued = false,
-    checkPause = false
+    checkPause = false,
+    picksOtherAgent = false
   ): Promise<{ card: QueuedMessageRow | null; paused?: true }> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queue-steer returns its card and pause from its writer command.
     return this.port.write({
       kind: 'queue-steer',
       messageId,
       ...(keepQueued ? { keepQueued: true as const } : {}),
-      ...(keepQueued && checkPause ? { pauseFloor: this.reopenFloor() } : {})
+      ...(keepQueued && checkPause ? { pauseFloor: this.reopenFloor() } : {}),
+      ...(keepQueued && checkPause && picksOtherAgent ? { passesFailure: true as const } : {})
     }) as Promise<{ card: QueuedMessageRow | null; paused?: true }>
   }
 
