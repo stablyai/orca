@@ -35616,7 +35616,6 @@
     "branchLabel": "Branch",
     "labelsLabel": "Labels",
     "labelsLoadFailed": "Couldn't load labels",
-    "issueLabel": "Issue",
     "reviewerApproved": "{{login}} approved",
     "reviewerChangesRequested": "{{login}} requested changes",
     "reviewerRequested": "Review requested from {{login}}",
