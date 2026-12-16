@@ -1,5 +1,5 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { getIntlLocale } from '@/i18n/i18n'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { hasLocalDesktopFocus } from './plugin-desktop-focus'
@@ -32,7 +32,10 @@ export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
             requestId: request.requestId,
             ok: false,
             code: 'not_local',
-            message: 'No local desktop workspace'
+            message: translate(
+              'plugins.desktop.local',
+              'Desktop commands require a local Mac workspace'
+            )
           })
         }
         return
