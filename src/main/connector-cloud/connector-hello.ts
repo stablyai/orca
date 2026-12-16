@@ -90,9 +90,10 @@ export type ConnectorHelloSaid = {
  */
 export function connectorHelloSaid(
   machine: ConnectorMachine,
-  cloudFeatures: ReadonlySet<string> | null
+  cloudFeatures: ReadonlySet<string> | null,
+  read?: 'cached'
 ): ConnectorHelloSaid {
-  const bots = machine.bots()
+  const bots = machine.bots(read)
   const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
@@ -123,7 +124,8 @@ export function omittedTriggers(
   machine: ConnectorMachine,
   features: ReadonlySet<string> | null
 ): ConnectorTrigger[] {
-  const said = connectorHelloSaid(machine, features)
+  // A CLI read must not schedule a refresh of the account’s GitHub installations.
+  const said = connectorHelloSaid(machine, features, 'cached')
   const { body } = connectorHello(machine, said, helloBotPages(said))
   return body.triggersTruncated ? said.triggers.slice(body.triggers.length) : []
 }

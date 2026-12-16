@@ -74,11 +74,11 @@ function firedWaits(
 }
 
 // Compute against the full host inventory, but only return rules in the CLI's visible rows.
-function triggerOmissions(context: RpcContext, rows: readonly Automation[], fired: string[] = []) {
+function triggerOmissions(context: RpcContext, rows: readonly Automation[], fired?: string[]) {
   if (!isAgentRpcCaller(context.caller)) {
     return {}
   }
-  const finished = new Set(fired)
+  const finished = new Set(fired ?? firedWaits(context.runtime, rows))
   const visible = rows.filter(
     (row) =>
       row.enabled &&
