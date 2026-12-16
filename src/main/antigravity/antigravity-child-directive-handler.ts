@@ -16,6 +16,7 @@ import {
   type AntigravityChildRoster,
   type TrackedAntigravityChild
 } from './antigravity-child-roster'
+import { clearSettledStopAllFences } from './antigravity-child-state'
 import {
   parseParentTranscriptEntry,
   prunePendingInvokeLabelAtStep,
@@ -26,7 +27,6 @@ import {
 } from './antigravity-child-parent-directives'
 import { parseTranscriptLine } from './antigravity-child-transcript-codec'
 import {
-  clearSettledStopAllFences,
   syncAntigravitySwarmMembers,
   type SubagentKillWatch
 } from './antigravity-swarm-kill-reconciliation'
@@ -44,6 +44,7 @@ export type SwarmSyncState = {
   stat: CachedFileStat
   hasSeenSnapshot: boolean
   hasBlockedMembers: boolean
+  resyncRequested?: boolean
 }
 
 export type DirectiveApplyContext = {
@@ -53,10 +54,14 @@ export type DirectiveApplyContext = {
   pendingInvokeLabels: PendingInvokeLabel[]
   killWatch?: SubagentKillWatch
   readParentStopAllWatermark?: () => Promise<number | null | undefined>
+  invalidateSwarmSync?: (resyncNow?: boolean) => void
   isDisposed: () => boolean
   isPaused: () => boolean
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
-  pollChildTranscript: (child: TrackedAntigravityChild) => Promise<boolean>
+  pollChildTranscript: (
+    child: TrackedAntigravityChild,
+    allowSwarmReopen?: boolean
+  ) => Promise<boolean>
 }
 
 const startWorking = (ctx: DirectiveApplyContext, child: TrackedAntigravityChild): void => {
@@ -149,14 +154,23 @@ export async function applyAntigravityParentDirective(
     }
     return
   }
+  if (directive.kind === 'swarm-activity') {
+    ctx.invalidateSwarmSync?.(true)
+    return
+  }
+  const byRestartNotice = directive.kind === 'stop-all' && directive.restartNotice === true
+  if (byRestartNotice) {
+    ctx.invalidateSwarmSync?.(false)
+  }
   for (const stopped of ctx.roster.stopWorkingSubagents(
     directive.kind === 'stop-ids' ? directive.ids : undefined,
-    directive.kind === 'stop-all' ? directive.endOffset : undefined
+    directive.kind === 'stop-all' ? directive.endOffset : undefined,
+    byRestartNotice
   )) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
     }
-    await ctx.pollChildTranscript(stopped)
+    await ctx.pollChildTranscript(stopped, false)
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
     }
@@ -193,7 +207,7 @@ export async function pollAntigravityParentTranscript(
     return
   }
   if (drainedOffset !== undefined) {
-    clearSettledStopAllFences(ctx.roster, drainedOffset)
+    clearSettledStopAllFences(ctx.roster.values(), drainedOffset)
   }
   const prevOffset = tail.offset
   const { lines, lineEndOffsets, status } = await readAppendedLinesResult(
@@ -216,7 +230,7 @@ export async function pollAntigravityParentTranscript(
   }
   if (directives.length === 0) {
     if (status === 'observed') {
-      clearSettledStopAllFences(ctx.roster, tail.offset, truncated)
+      clearSettledStopAllFences(ctx.roster.values(), tail.offset, truncated)
     }
     return
   }
@@ -225,7 +239,7 @@ export async function pollAntigravityParentTranscript(
   queue.endOffset = tail.offset
   await drainPendingParentDirectives(ctx, queue)
   if (!ctx.isDisposed() && !ctx.isPaused() && queue.index >= queue.items.length) {
-    clearSettledStopAllFences(ctx.roster, tail.offset, truncated)
+    clearSettledStopAllFences(ctx.roster.values(), tail.offset, truncated)
   }
 }
 
@@ -273,12 +287,19 @@ export async function runAntigravityChildPollTick(
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
   }
+  if (swarmState.resyncRequested) {
+    swarmState.resyncRequested = false
+    await syncAntigravitySwarmMembers(ctx, membersPath, swarmState)
+    if (ctx.isDisposed() || ctx.isPaused()) {
+      return
+    }
+  }
   for (const child of ctx.roster.values()) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
     }
     if (ctx.roster.shouldPollTranscript(child)) {
-      await ctx.pollChildTranscript(child)
+      await ctx.pollChildTranscript(child, true)
     }
   }
 }

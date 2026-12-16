@@ -109,6 +109,10 @@ export function createAntigravityChildSessionObserver(
     killWatch,
     readParentStopAllWatermark: () =>
       readParentTranscriptWatermark(parentTranscriptPath, parentTail),
+    invalidateSwarmSync: (resyncNow = false) => {
+      swarmState.stat = { mtimeMs: 0, size: 0 }
+      swarmState.resyncRequested ||= resyncNow
+    },
     isDisposed: () => disposed,
     isPaused: () => paused,
     emitStatus: childEmitter.emitStatus,
