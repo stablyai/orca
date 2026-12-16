@@ -1,3 +1,7 @@
+import {
+  isCookiePartitionClearing,
+  readCookieImportPartitionGeneration
+} from '../refresh/browser-cookie-import-record'
 import { session } from 'electron'
 import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -45,6 +49,7 @@ export async function saveSessionCookiesAfterImport(
 export type SessionCookieRestoreOutcome = 'complete' | 'unread' | 'aborted' | 'incomplete'
 
 export type SessionCookieRestoreDetail = {
+  recoveryId?: string
   outcome: SessionCookieRestoreOutcome
   unreadReason: SessionCookieSnapshotUnreadReason | null
 }
@@ -61,11 +66,25 @@ export function readSessionCookieRestoreDetail(partition: string): SessionCookie
   if (tracker.restoreAborted) {
     return { outcome: 'aborted', unreadReason: null }
   }
+  const failure = tracker.recovery
+  const current =
+    failure &&
+    !tracker.reading &&
+    !isCookiePartitionClearing(partition) &&
+    readCookieImportPartitionGeneration(partition) === failure.generation
   if (tracker.savedFile === 'unread') {
-    return { outcome: 'unread', unreadReason: tracker.unreadReason }
+    const recoveryId =
+      current && failure.outcome === 'invalid_rows' && tracker.unreadReason === 'invalid_rows'
+        ? failure.id
+        : undefined
+    return { outcome: 'unread', unreadReason: tracker.unreadReason, recoveryId }
   }
   if (tracker.unrestored.size > 0) {
-    return { outcome: 'incomplete', unreadReason: null }
+    const recoveryId =
+      current && failure.outcome === 'incomplete' && tracker.savedFile === 'same'
+        ? failure.id
+        : undefined
+    return { outcome: 'incomplete', unreadReason: null, recoveryId }
   }
   return { outcome: 'complete', unreadReason: null }
 }

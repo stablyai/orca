@@ -1,3 +1,8 @@
+import {
+  CookieRestoreFailure,
+  cookieRestoreFailureCode,
+  type BrowserCookieRestoreCode
+} from '../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -36,7 +41,7 @@ export const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_i
 
 export function formatCookieRestoreUnreadError(
   reason: SessionCookieSnapshotUnreadReason | null
-): string {
+): BrowserCookieRestoreCode {
   return reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
 }
 
@@ -47,7 +52,7 @@ export function isCookieRestoreRecoverableByClearError(error: unknown): boolean 
   return (
     error.message === COOKIE_RESTORE_UNREAD_ERROR ||
     error.message.startsWith(`${COOKIE_RESTORE_UNREAD_ERROR}:`) ||
-    error.message === COOKIE_RESTORE_INCOMPLETE_ERROR
+    cookieRestoreFailureCode(error) === COOKIE_RESTORE_INCOMPLETE_ERROR
   )
 }
 
@@ -132,10 +137,13 @@ export function startPartitionCookieRestore(args: {
     await restoreBrowserSessionCookies([profile])
     const detail = saveNow.readSessionCookieRestoreDetail(profile.partition)
     if (detail.outcome === 'unread') {
-      throw new Error(formatCookieRestoreUnreadError(detail.unreadReason))
+      throw new CookieRestoreFailure(
+        formatCookieRestoreUnreadError(detail.unreadReason),
+        detail.recoveryId
+      )
     }
     if (detail.outcome === 'incomplete') {
-      throw new Error(COOKIE_RESTORE_INCOMPLETE_ERROR)
+      throw new CookieRestoreFailure(COOKIE_RESTORE_INCOMPLETE_ERROR, detail.recoveryId)
     }
     if (detail.outcome === 'aborted') {
       throw new Error('browser_session_cookie_restore_aborted')

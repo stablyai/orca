@@ -10,7 +10,7 @@ import {
 } from './browser-route-identity'
 import {
   isBrowserRoutePartitionRetainedByAnyOwner,
-  pendingCookieCopies
+  whenRoutePartitionIdle
 } from './browser-route-partition-retention'
 import {
   findBrowserRoutePartitionsForStorageScope,
@@ -93,7 +93,6 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
   return released.clearedPartitions
 }
 
-// Return still-live partitions separately so the caller can retry after teardown.
 export async function clearBrowserRoutePartitionStorageForEnvironment(
   environmentId: string
 ): Promise<BrowserRoutePartitionStorageClear> {
@@ -110,27 +109,23 @@ export async function clearBrowserRoutePartitionStorageForEnvironment(
   if (partitions.length === 0) {
     return { clearedPartitions: [], livePartitions: [] }
   }
-  // A copy can outlive the host teardown retry. Fence its jar now and wipe on last release.
-  const idle: string[] = []
-  const markers: Promise<void>[] = []
-  for (const partition of partitions) {
-    const copies = pendingCookieCopies(partition)
-    if (!copies) {
-      idle.push(partition)
-      continue
-    }
-    const marker = deferRoutePartitionCleanup(partition).catch((error) =>
-      reportStorageFailures('pending copy cleanup', [error])
-    )
-    markers.push(marker)
-    void Promise.all([marker, copies])
-      .then(() => releaseBrowserRoutePartitionStorage(dependencies, [partition]))
-      .then((result) => reportStorageFailures('copy release', result.failures))
-      .catch((error) => reportStorageFailures('copy release', [error]))
+  // A preparing page, guest or copy may outlive host teardown. Fence every jar before the sweep.
+  const markers = await Promise.allSettled(partitions.map(deferRoutePartitionCleanup))
+  const released = await releaseBrowserRoutePartitionStorage(dependencies, partitions)
+  for (const partition of released.livePartitions) {
+    whenRoutePartitionIdle(partition, () => {
+      void releaseBrowserRoutePartitionStorage(dependencies, [partition])
+        .then((result) => reportStorageFailures('last release', result.failures))
+        .catch((error) => reportStorageFailures('last release', [error]))
+    })
   }
-  const released = await releaseBrowserRoutePartitionStorage(dependencies, idle)
-  await Promise.all(markers)
-  reportStorageFailures('environment removal', released.failures)
+  const failures = markers.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason] : []
+  )
+  reportStorageFailures('environment removal', [...failures, ...released.failures])
+  if (failures.length) {
+    throw new AggregateError(failures, 'Could not queue browser storage cleanup')
+  }
   return { clearedPartitions: released.clearedPartitions, livePartitions: released.livePartitions }
 }
 

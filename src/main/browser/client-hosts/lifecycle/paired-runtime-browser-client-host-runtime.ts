@@ -1,22 +1,12 @@
 import { reportClientRouteCookieFailure } from '../../cookies/client-route/browser-client-route-cookie-recovery'
-import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app } from 'electron'
-import {
-  BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
-  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
-  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import {
-  BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
-  BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
-  type BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { pairedBrowserClientHostCapabilities } from './paired-runtime-browser-client-host-capabilities'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   getPreferredPairedRuntimeConnection,
@@ -62,11 +52,7 @@ import {
   clientHostRouteIdentities,
   forgetClientHostRouteIdentity,
   setClientHostRouteIdentity,
-  configurePairedRuntimeBrowserClientHostsForOrcaProfile,
   getActivePairedRuntimeBrowserOrcaProfileId,
-  getPairedRuntimeBrowserClientRouteIdentity,
-  pairedRuntimeBrowserClientHostId,
-  pairedRuntimeBrowserClientHostsPage,
   registerPairedRuntimeBrowserClientHostPageQuery,
   type ClientHostRouteIdentity
 } from './paired-runtime-browser-client-host-state'
@@ -77,7 +63,7 @@ export {
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage,
   type ClientHostRouteIdentity
-}
+} from './paired-runtime-browser-client-host-state'
 
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
@@ -154,16 +140,7 @@ const browserClientHosts =
             connection: next.connection,
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
-            hostCapabilities: [
-              'webview',
-              BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
-              BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
-              BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
-              BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
-              BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
-              BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY,
-              BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
-            ],
+            hostCapabilities: [...pairedBrowserClientHostCapabilities],
             handler,
             acquireInitialization: (event) => executor?.acquireInitialization(event),
             getPageInventory,

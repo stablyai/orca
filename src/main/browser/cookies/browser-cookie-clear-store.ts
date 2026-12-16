@@ -193,6 +193,7 @@ async function writeIdentityWithCdp(
 export type CookieClearStoreOptions = {
   signal?: AbortSignal
   canWrite?: () => boolean
+  beforeFirstWrite?: () => void
 }
 
 export function openCookieClearStore(
@@ -204,6 +205,18 @@ export function openCookieClearStore(
     if (options?.signal?.aborted || (options?.canWrite && !options.canWrite())) {
       dispose()
       throw new CookieSessionFatalError('Cookie mutation was canceled')
+    }
+  }
+  let beforeFirstWrite = options?.beforeFirstWrite
+  const authorizeSubmission = (): void => {
+    assertCanWrite()
+    if (beforeFirstWrite) {
+      try {
+        beforeFirstWrite()
+        beforeFirstWrite = undefined
+      } catch (cause) {
+        throw new CookieSessionFatalError('Could not invalidate staged cookies', { cause })
+      }
     }
   }
   return {
@@ -220,7 +233,7 @@ export function openCookieClearStore(
     },
     writeCookieIdentity: async (identity) => {
       const cookieDebugger = (await attach()).debugger
-      assertCanWrite()
+      authorizeSubmission()
       return writeIdentityWithCdp(cookieDebugger, identity, 'import')
     },
     writeCookieIdentities: async (identities) => {
@@ -228,7 +241,7 @@ export function openCookieClearStore(
         return
       }
       const cookieDebugger = (await attach()).debugger
-      assertCanWrite()
+      authorizeSubmission()
       await cookieDebugger.sendCommand('Network.setCookies', {
         cookies: identities.map(cdpSetCookieParamsFromIdentity)
       })

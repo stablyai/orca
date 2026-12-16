@@ -1,3 +1,4 @@
+import { CookieRestoreFailure } from '../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import {
   waitForBrowserRoutePartitionRetirement,
@@ -74,10 +75,13 @@ function ensureCanonicalRouteRestore(partition: string): Promise<void> {
     }
     const detail = saveNow.readSessionCookieRestoreDetail(partition)
     if (detail.outcome === 'unread') {
-      throw new Error(formatCookieRestoreUnreadError(detail.unreadReason))
+      throw new CookieRestoreFailure(
+        formatCookieRestoreUnreadError(detail.unreadReason),
+        detail.recoveryId
+      )
     }
     if (detail.outcome === 'incomplete') {
-      throw new Error(COOKIE_RESTORE_INCOMPLETE_ERROR)
+      throw new CookieRestoreFailure(COOKIE_RESTORE_INCOMPLETE_ERROR, detail.recoveryId)
     }
     if (detail.outcome === 'aborted') {
       throw new Error('browser_session_cookie_restore_aborted')

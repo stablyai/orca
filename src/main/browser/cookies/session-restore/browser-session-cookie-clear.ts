@@ -150,8 +150,7 @@ async function commitClear(
   const saved = [...tracker.saved.values()].flat()
   const kept = saved.filter((cookie) => !cleared(cookie))
   const nextAlternates = partial ? tracker.alternates : []
-  const droppingAlternates = !partial && tracker.alternates.length > 0
-  if (kept.length === saved.length && !droppingAlternates && tracker.savedFile === 'same') {
+  if (partial && kept.length === saved.length && tracker.savedFile === 'same') {
     return true
   }
   // A site may have set one of these again after the clear: the next save reads them back.

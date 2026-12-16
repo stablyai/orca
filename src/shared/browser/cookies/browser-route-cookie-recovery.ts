@@ -10,7 +10,24 @@ const restoreCodes = [
 
 export type BrowserCookieRestoreCode = (typeof restoreCodes)[number]
 
+// Electron invoke rejections preserve only the message. Only the code crosses a paired host boundary.
+export class CookieRestoreFailure extends Error {
+  constructor(
+    readonly code: BrowserCookieRestoreCode,
+    readonly recoveryId?: string
+  ) {
+    super(recoveryId ? `${code}:recovery=${recoveryId}` : code)
+  }
+}
+
+export function cookieRecoveryId(reason?: string): string | undefined {
+  return reason?.match(/:recovery=([a-f0-9-]{36})$/)?.[1]
+}
+
 export function cookieRestoreFailureCode(error: unknown): BrowserCookieRestoreCode | undefined {
+  if (error instanceof CookieRestoreFailure) {
+    return error.code
+  }
   return error instanceof Error ? restoreCodes.find((code) => code === error.message) : undefined
 }
 

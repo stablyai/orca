@@ -264,8 +264,11 @@ export const browserPageInteractionAndSessionsApi = {
       'browser:session:routeCookieFailure',
       (_event, failure: BrowserRouteCookieFailure) => callback(failure)
     ),
-  sessionRecoverRouteCookies: (args: { recoveryId: string }): Promise<boolean> =>
-    ipcRenderer.invoke('browser:session:recoverRouteCookies', args),
+  sessionRecoverRouteCookies: (args: {
+    recoveryId: string
+    profileId?: string
+    sshTargetId?: string
+  }): Promise<boolean> => ipcRenderer.invoke('browser:session:recoverRouteCookies', args),
   sessionClearCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>
     ipcRenderer.invoke('browser:session:clearCookiesForClientHost', args),
   sessionClearCookiesForSshHost: (args: { sshTargetId: string; profileId: string }) =>

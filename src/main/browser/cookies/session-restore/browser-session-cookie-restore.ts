@@ -3,6 +3,7 @@
  * that sign in with one sign out on every restart. Chrome keeps them when it restores the last
  * session, and Orca always restores its tabs, so Orca saves them itself and puts them back.
  */
+import { flushTrackerOnQuit } from './browser-session-cookie-quit'
 import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CdpCookie } from '../browser-cdp-cookie'
@@ -14,7 +15,6 @@ import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semap
 import {
   groupByScope,
   sameSavedCookies,
-  savedCookiesAfterChanges,
   withoutObservedUnrestored,
   withUnrestoredCookies,
   type ScopeChange
@@ -32,7 +32,6 @@ import {
 } from './browser-session-cookie-snapshot-file'
 import {
   cancelPendingSave,
-  commitPendingOverwrite,
   createSessionCookieTracker,
   pendingSnapshotRemoval,
   pendingSnapshotRemovals,
@@ -75,6 +74,20 @@ export async function restoreBrowserSessionCookies(
 export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[]): Promise<void> {
   if (isBrowserCookieShuttingDown()) {
     return
+  }
+  // A failed clear owns the only safe image. Finish its rewrite before installing a new restore wait.
+  for (const { filePath } of targets) {
+    const tracker = trackers.get(filePath)
+    if (tracker?.savedFile === 'stale') {
+      await queueSnapshotWrite(tracker, async () => {
+        if (!isCurrentTracker(tracker)) {
+          throw new Error('browser_session_cookie_tracker_retired')
+        }
+        if (tracker.savedFile === 'stale') {
+          await writeTrackedSnapshot(tracker, [...tracker.saved.values()].flat())
+        }
+      })
+    }
   }
   const prepared = targets.map((snapshotTarget) => {
     const target = session.fromPartition(snapshotTarget.partition)
@@ -252,39 +265,6 @@ function scheduleNextSave(
   }
 }
 
-async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> {
-  commitPendingOverwrite(tracker)
-  // A file still being read, or that could not be read, is left as it is: this keeps only
-  // saved scopes, so it would replace that file with nothing. A failed clear gets a last try.
-  const unchanged =
-    tracker.changedScopes.size === 0 &&
-    tracker.savedFile === 'same' &&
-    !tracker.source?.rows.includes(null)
-  if (unchanged || tracker.reading || tracker.restoreAborted || tracker.savedFile === 'unread') {
-    tracker.quitFlushed = true
-    return
-  }
-  // Nothing saved means nothing to keep: a failed clear's removal needs no live read.
-  const live = tracker.saved.size === 0 ? [] : await tracker.target.cookies.get({})
-  // Include any in-flight overwrite observed before the live read settled, then stop recording.
-  commitPendingOverwrite(tracker)
-  tracker.quitFlushed = true
-  const projected = savedCookiesAfterChanges(tracker.saved, tracker.changedScopes, live, {
-    preserveUncertain: true,
-    unrestored: tracker.unrestored
-  }).cookies
-  const cookies = withUnrestoredCookies(projected, tracker.unrestored, {
-    liveAll: live,
-    saved: tracker.saved
-  })
-  // Checked after the read: a jar retired meanwhile has its file gone or going.
-  const current = trackers.get(tracker.filePath) === tracker
-  if (current && (cookies.length > 0 || tracker.saved.size > 0 || tracker.savedFile !== 'same')) {
-    // Tracked, so a clear queued after quit edits what quit wrote, not what it replaced.
-    await writeTrackedSnapshot(tracker, cookies)
-  }
-}
-
 /**
  * Final save on quit, without a CDP target (not safe this late). Unchanged scopes keep what was
  * saved. A changed scope keeps its one cookie with the live value when only that cookie was set
@@ -299,9 +279,9 @@ export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
   const removals = pendingSnapshotRemovals()
   const flushes = [...trackers.values()].map((tracker) => {
     cancelPendingSave(tracker)
-    return queueSnapshotWrite(tracker, () => flushTrackerOnQuit(tracker)).catch((error: unknown) =>
-      console.warn('[browser-session-cookies] Final save failed:', error)
-    )
+    return queueSnapshotWrite(tracker, () =>
+      flushTrackerOnQuit(tracker, writeTrackedSnapshot)
+    ).catch((error: unknown) => console.warn('[browser-session-cookies] Final save failed:', error))
   })
   await Promise.all([drainActiveNativeRestoreWrites(), ...removals, ...flushes])
 }

@@ -8,7 +8,6 @@ import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitio
 import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import {
   clientHostCookieTargetKey,
-  readCookieImportPartitionGeneration,
   readCookieTargetEpoch
 } from '../refresh/browser-cookie-import-record'
 import { clearRoutePartitionCookies } from '../route-partition/browser-route-partition-cookie-clear'
@@ -25,7 +24,7 @@ type Recovery = {
   profileId: string
   partition: string
   fingerprint: string
-  generation: number
+  failureId: string
   hostEpoch: number
   native: boolean
 }
@@ -49,7 +48,10 @@ export function reportClientRouteCookieFailure(
       ? environmentLabel
       : `${environmentLabel} / ${route.kind === 'ssh' ? route.targetId : route.distro}`
   const notice: BrowserRouteCookieFailure = { code: error.code, hostLabel, profileId, profileLabel }
-  if (error.code === 'browser_session_cookie_restore_unread:invalid_rows') {
+  if (
+    error.recoveryId &&
+    readSessionCookieRestoreDetail(error.binding.partition).recoveryId === error.recoveryId
+  ) {
     const { partition, bindingFingerprint } = error.binding
     const recoveryId = randomUUID()
     if (recoveries.size >= 64) {
@@ -64,7 +66,7 @@ export function reportClientRouteCookieFailure(
       profileId,
       partition,
       fingerprint: bindingFingerprint,
-      generation: readCookieImportPartitionGeneration(partition),
+      failureId: error.recoveryId,
       hostEpoch: readCookieTargetEpoch(clientHostCookieTargetKey(environmentId)),
       native: route.kind === 'native'
     })
@@ -87,10 +89,9 @@ export async function recoverClientRouteCookies(
   if (
     !identity ||
     readCookieTargetEpoch(clientHostCookieTargetKey(environmentId)) !== target.hostEpoch ||
-    readCookieImportPartitionGeneration(partition) !== target.generation ||
     isBrowserRoutePartitionRetiring(partition) ||
     currentBrowserRoutePartitionBindingStore().get(partition) !== target.fingerprint ||
-    readSessionCookieRestoreDetail(partition).unreadReason !== 'invalid_rows'
+    readSessionCookieRestoreDetail(partition).recoveryId !== target.failureId
   ) {
     return false
   }

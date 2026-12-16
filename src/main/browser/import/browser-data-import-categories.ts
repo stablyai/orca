@@ -30,6 +30,10 @@ const closeBrowserFirstError = (browser: string): string =>
     browser
   })
 
+function cookieImportError(error: string): BrowserCookiesImportCategoryResult {
+  return { status: 'error', importedCookies: 0, skippedCookies: 0, error }
+}
+
 export async function importCookiesCategory(
   browser: DetectedBrowser,
   profileId: string,
@@ -52,12 +56,7 @@ export async function importCookiesCategory(
     (entryEpochs?.profilePartition &&
       browserSessionRegistry.getProfile(profileId)?.partition !== entryEpochs.profilePartition)
   ) {
-    return {
-      status: 'error',
-      importedCookies: 0,
-      skippedCookies: 0,
-      error: importCanceledError()
-    }
+    return cookieImportError(importCanceledError())
   }
   const expectedGeneration = entryEpochs?.expectedGeneration
   const cookieImportOptions = {
@@ -74,12 +73,7 @@ export async function importCookiesCategory(
       isRegisteredSshTarget(sshTargetId)
     ])
     if (signal?.aborted) {
-      return {
-        status: 'error',
-        importedCookies: 0,
-        skippedCookies: 0,
-        error: importCanceledError()
-      }
+      return cookieImportError(importCanceledError())
     }
     result = await importCookiesIntoSshRoutePartition({
       sshTargetId,
@@ -103,21 +97,11 @@ export async function importCookiesCategory(
   } else {
     const profile = browserSessionRegistry.getProfile(profileId)
     if (!profile) {
-      return {
-        status: 'error',
-        importedCookies: 0,
-        skippedCookies: 0,
-        error: sessionProfileNotFoundError()
-      }
+      return cookieImportError(sessionProfileNotFoundError())
     }
     const { importCookiesFromBrowser } = await import('../cookies/browser-cookie-import')
     if (signal?.aborted) {
-      return {
-        status: 'error',
-        importedCookies: 0,
-        skippedCookies: 0,
-        error: importCanceledError()
-      }
+      return cookieImportError(importCanceledError())
     }
     const generation = expectedGeneration ?? readCookieImportPartitionGeneration(profile.partition)
     const raw = await importCookiesFromBrowser(browser, profile.partition, {
@@ -126,12 +110,7 @@ export async function importCookiesCategory(
     })
     if (raw.ok) {
       if (browserSessionRegistry.profileIdForPartition(profile.partition) !== profileId) {
-        return {
-          status: 'error',
-          importedCookies: 0,
-          skippedCookies: 0,
-          error: sessionProfileNotFoundError()
-        }
+        return cookieImportError(sessionProfileNotFoundError())
       }
       if (
         signal?.aborted ||
@@ -139,21 +118,8 @@ export async function importCookiesCategory(
         isCookiePartitionClearing(profile.partition) ||
         readCookieImportPartitionGeneration(profile.partition) !== generation
       ) {
-        return {
-          status: 'error',
-          importedCookies: 0,
-          skippedCookies: 0,
-          error: importCanceledError()
-        }
+        return cookieImportError(importCanceledError())
       }
-      const profileName =
-        browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
-        browser.selectedProfile
-      browserSessionRegistry.updateProfileSource(profileId, {
-        browserFamily: browser.family,
-        profileName,
-        importedAt: Date.now()
-      })
       result = retainLocalGoogleCookieClearTarget(raw, profile, profileId)
     } else {
       result = raw

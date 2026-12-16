@@ -1,3 +1,9 @@
+import { withRouteCookieBinding } from './browser-route-cookie-restore-error'
+import { BrowserRoutePreparedPageLedger } from './browser-route-prepared-page-ledger'
+import {
+  prepareBrowserRouteSessionPolicy,
+  sameBrowserRouteProxyEndpoint
+} from './browser-route-session-policy'
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { bindingAnswersTo } from '../partitions/browser-route-partition-binding-file'
 import type {
@@ -15,7 +21,10 @@ import {
   waitForBrowserRoutePartitionRetirement
 } from '../partitions/browser-route-partition-retirement-gate'
 import type { BrowserRouteSessionRegistryDependencies } from './browser-route-session-registry-contract'
-import type { BrowserRoutePreparePageInput } from './browser-route-session-state'
+import type {
+  BrowserRoutePreparePageInput,
+  PreparedBrowserRoutePartition
+} from './browser-route-session-state'
 
 function retiringBoundRoutePartitions(
   dependencies: BrowserRouteSessionRegistryDependencies,
@@ -117,5 +126,54 @@ export function persistBrowserRouteSessionBinding(
   )
   if (evicted.length > 0) {
     dependencies.releaseEvictedPartitions?.(evicted)
+  }
+}
+
+export function assertReusableRoutePartition(
+  dependencies: BrowserRouteSessionRegistryDependencies,
+  state: Pick<PreparedBrowserRoutePartition, 'bindingFingerprint' | 'proxyEndpoint' | 'viewer'>,
+  derived: DerivedBrowserRoutePartition,
+  { proxyEndpoint, viewer = 'own-computer' }: BrowserRoutePreparePageInput
+): void {
+  if (state.bindingFingerprint !== derived.bindingFingerprint) {
+    // Re-pairing can change a live jar's owner; trust the persisted binding over its opening fingerprint.
+    if (dependencies.bindingStore.get(derived.partition) !== derived.bindingFingerprint) {
+      throw new Error('browser_route_partition_binding_conflict')
+    }
+    state.bindingFingerprint = derived.bindingFingerprint
+  }
+  if (!sameBrowserRouteProxyEndpoint(state.proxyEndpoint, proxyEndpoint)) {
+    throw new Error('browser_route_partition_proxy_retarget')
+  }
+  // What a partition sends through its host is set once, when it is made.
+  if (state.viewer !== viewer) {
+    throw new Error('browser_route_partition_viewer_mismatch')
+  }
+}
+
+export async function prepareRoutePartition(
+  dependencies: BrowserRouteSessionRegistryDependencies,
+  maxPagesPerPartition: number,
+  derived: DerivedBrowserRoutePartition,
+  { identity, proxyEndpoint, viewer }: BrowserRoutePreparePageInput,
+  profileMetadata?: BrowserClientProfileMetadata
+): Promise<PreparedBrowserRoutePartition> {
+  const { browserProfileId } = identity
+  const session = await prepareBrowserRouteSessionPolicy({
+    ...(profileMetadata ? { profileMetadata } : {}),
+    partition: derived.partition,
+    browserProfileId,
+    proxyEndpoint,
+    ...(viewer ? { viewer } : {}),
+    dependencies
+  }).catch(withRouteCookieBinding(derived))
+  return {
+    partition: derived.partition,
+    bindingFingerprint: derived.bindingFingerprint,
+    browserProfileId,
+    proxyEndpoint,
+    viewer: viewer ?? 'own-computer',
+    session,
+    pages: new BrowserRoutePreparedPageLedger(derived.partition, maxPagesPerPartition)
   }
 }

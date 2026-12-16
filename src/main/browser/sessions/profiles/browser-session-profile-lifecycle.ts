@@ -170,16 +170,17 @@ export async function clearBrowserProfileCookies(
     try {
       await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
       ctx.lazyInit.markCookiesCleared(profile.partition)
+      const current = ctx.profiles.get(profileId)
+      if (current && current.partition === profile.partition) {
+        persistProfileSource(ctx, { ...current, source: null })
+        ctx.onProfilesChanged()
+      }
       await deleteCookieImportRecord(profile.partition)
     } finally {
-      // A failed unlink leaves only a consumed entry for startup cleanup.
-      await ctx.clearPendingCookieImport(profile.partition)
-    }
-
-    const current = ctx.profiles.get(profileId)
-    if (current && current.partition === profile.partition) {
-      persistProfileSource(ctx, { ...current, source: null })
-      ctx.onProfilesChanged()
+      // Replay is already disabled. Startup retries cleanup of the consumed entry.
+      await ctx.clearPendingCookieImport(profile.partition).catch((error) => {
+        console.warn('[browser-session] Deferred consumed cookie import cleanup', error)
+      })
     }
     return true
   } catch {

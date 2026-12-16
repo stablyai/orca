@@ -155,10 +155,6 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
         ) {
           return { ok: false, reason: 'Import was canceled.' }
         }
-        browserSessionRegistry.updateProfileSource(args.profileId, {
-          ...source.badge,
-          importedAt: Date.now()
-        })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
       }
       return result

@@ -2,6 +2,7 @@ import { SecuritySurface } from '@/components/ui/security-surface'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
+import { failedBrowserPageAttachments } from '../host-guest/lifecycle/browser-page-deferred-attach'
 import { BrowserCookieRecoveryButton } from './browser-cookie-recovery-button'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -185,11 +186,16 @@ export function BrowserLoadFailureOverlay({
         )
       })
   }
-  const invalidCookies = presentationLoadError.cause === 'invalid_rows'
+  const recoveryId =
+    expectedBrowserPageId &&
+    (presentationLoadError.cause === 'invalid_rows' ||
+      presentationLoadError.cause === 'cookies_incomplete')
+      ? failedBrowserPageAttachments.get(expectedBrowserPageId)?.recoveryId
+      : undefined
   const retryButton = (
     <Button
       size="sm"
-      variant={invalidCookies || (certificateError && externalUrl) ? 'outline' : 'default'}
+      variant={recoveryId || (certificateError && externalUrl) ? 'outline' : 'default'}
       disabled={actionsDisabled}
       onClick={() => void onRetry()}
     >
@@ -248,8 +254,8 @@ export function BrowserLoadFailureOverlay({
                 certificateActions
               ) : (
                 <>
-                  {invalidCookies && cookieTarget ? (
-                    <BrowserCookieRecoveryButton {...cookieTarget} />
+                  {recoveryId && cookieTarget ? (
+                    <BrowserCookieRecoveryButton {...cookieTarget} recoveryId={recoveryId} />
                   ) : null}
                   {retryButton}
                   {onRecheckSshRoute ? (

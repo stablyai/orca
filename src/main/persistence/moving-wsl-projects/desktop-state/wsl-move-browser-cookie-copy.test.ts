@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { planBrowserPartitionCookieCopy } from '../../../browser/cookies/browser-partition-cookie-copy-plan'
 import { emptyWslMoveBrowserCookieCopyCounts } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
 import {
   beginCookiePartitionClear,
@@ -29,6 +30,7 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
     clearRoute('h')
     let failure: 'partition' | 'route' | 'flush' | null = 'partition'
     const written: string[] = []
+    const domains: string[] = []
     const profiles = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
     registerWslMoveBrowserCookieStore({
       userDataPath,
@@ -77,7 +79,20 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
         readCookieTargetEpoch(clientCookieTargetKey(environmentId, id)),
       snapshotPartitionGenerations: snapshotCookieImportPartitionGenerations,
       wasPartitionCleared: wasCookiePartitionClearedSince,
-      copyCookies: async (source, destination, isCurrent) => {
+      copyCookies: async (source, destination, isCurrent, _generations, excludeGoogle) => {
+        if (destination === 'dest-a') {
+          const sourceRows = ['.google.com', 'accounts.google.com', 'example.com'].map(
+            (domain) => ({
+              name: 'SID',
+              domain,
+              value: 'login',
+              path: '/',
+              session: true
+            })
+          )
+          const { writes } = planBrowserPartitionCookieCopy(sourceRows, [], { excludeGoogle })
+          domains.push(...writes.map((row) => row.domain ?? ''))
+        }
         if (failure === 'partition' && source === 'source-f') {
           beginCookiePartitionClear(destination)()
           throw new Error('browser_partition_cookie_copy_canceled')
@@ -113,16 +128,26 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
     })
     expect(written).toEqual(['dest-a'])
 
+    expect(domains.splice(0)).toEqual(['.google.com', 'accounts.google.com', 'example.com'])
+    skipPendingWslMoveBrowserCookieCopies(
+      userDataPath,
+      cutover.destinationEnvironmentId,
+      'a',
+      'google'
+    )
+    beginCookiePartitionClear('dest-a', 'google')()
     failure = 'route'
     expect((await runPass()).browserCookieCopy).toMatchObject({
       skippedProfileIds: ['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
     })
     expect(written).toEqual(['dest-a', 'dest-i'])
 
+    expect(domains.splice(0)).toEqual(['example.com'])
     failure = 'flush'
     expect((await runPass()).rewrittenStores).toEqual([])
     expect(written).toEqual(['dest-a'])
 
+    expect(domains.splice(0)).toEqual(['example.com'])
     failure = null
     profiles.push(...Array.from({ length: 257 }, (_, id) => String(id)))
     const committed = await runPass()

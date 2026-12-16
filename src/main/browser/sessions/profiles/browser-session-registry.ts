@@ -19,7 +19,7 @@ import {
   type BrowserSessionMeta,
   type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
-import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
+import { assertCookieCopyProfiles } from './browser-session-persisted-profile-validation'
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
 import {
   BrowserSessionLazyInitializer,
@@ -48,7 +48,6 @@ export type BrowserSessionRegistryProfileOptions = {
 }
 
 // This registry supplies the partition allowlist used by will-attach-webview.
-
 class BrowserSessionRegistry {
   private readonly profiles = new BrowserSessionProfileMap()
   private readonly lazyInit = new BrowserSessionLazyInitializer(this.profiles)
@@ -61,7 +60,7 @@ class BrowserSessionRegistry {
 
   constructor() {
     // At module load the active profile directory is not known yet.
-    this.resetDefaultProfile(null)
+    this.profiles.resetDefaultProfile(this.defaultPartition, null)
   }
 
   configureForOrcaProfile(
@@ -73,18 +72,8 @@ class BrowserSessionRegistry {
     this.profiles.clear()
     this.lazyInit.reset()
     const meta = this.loadPersistedMeta()
-    this.resetDefaultProfile(meta.defaultSource)
+    this.profiles.resetDefaultProfile(this.defaultPartition, meta.defaultSource)
     return didReadBrowserSessionMeta(this.metadataPath) ? meta : undefined
-  }
-
-  private resetDefaultProfile(source: BrowserSessionProfile['source']): void {
-    this.profiles.set('default', {
-      id: 'default',
-      scope: 'default',
-      partition: this.defaultPartition,
-      label: 'Default',
-      source
-    })
   }
 
   private get metadataPath(): string {
@@ -104,13 +93,8 @@ class BrowserSessionRegistry {
   // Restore persisted profile metadata without eagerly materializing Chromium StoragePartitions.
   initializeBrowserSessionsFromPersistedState(): boolean {
     const meta = this.loadPersistedMeta()
-    if (meta.defaultSource) {
-      const current = this.profiles.get('default')
-      if (current && current.source === null) {
-        this.profiles.set('default', { ...current, source: meta.defaultSource })
-      }
-    }
-    const hydrated = this.hydrateFromPersisted(meta.profiles)
+    this.profiles.restoreDefaultSource(meta.defaultSource)
+    const hydrated = this.hydrate(meta)
 
     // Defer default profile partition creation until a restored tab or first browser action needs it.
     this.lazyInit.deferIfUnmaterialized(this.getDefaultProfile().partition)
@@ -137,11 +121,7 @@ class BrowserSessionRegistry {
     return this.lazyInit.whenInitializing(partition)
   }
 
-  /**
-   * Starts a profile's extensions when it gets a page or Settings acts on them, never at launch, and
-   * they stop once it has none. A local profile, or an SSH or This-device page's session running a
-   * local profile's extensions; never a doc preview.
-   */
+  /** Extensions start on demand for local profiles, including those used by routed pages. */
   attachExtensions(profileId: string): Promise<boolean> {
     return attachProfileExtensions(profileId, {
       profiles: this.profiles,
@@ -176,20 +156,17 @@ class BrowserSessionRegistry {
 
   reloadProfilesForCookieCopy(): BrowserSessionProfile[] {
     const meta = this.loadPersistedMeta(true)
-    const ids = new Set(meta.profiles.map((profile) => profile?.id))
-    if (
-      !meta.profiles.every(
-        (profile) =>
-          isValidPersistedBrowserSessionProfile(profile, this.activeOrcaProfileId) &&
-          (profile.scope === 'isolated' || profile.scope === 'imported')
-      ) ||
-      ids.size !== meta.profiles.length ||
-      this.listProfiles().some((profile) => profile.id !== 'default' && !ids.has(profile.id))
-    ) {
-      throw new Error('browser_session_profiles_invalid')
-    }
-    this.hydrateFromPersisted(meta.profiles)
+    assertCookieCopyProfiles(meta.profiles, this.listProfiles(), this.activeOrcaProfileId)
+    this.hydrate(meta)
     return [this.getDefaultProfile(), ...meta.profiles]
+  }
+
+  private hydrate(meta: BrowserSessionMeta): boolean {
+    return this.profiles.hydrateFromPersisted(
+      meta.profiles,
+      this.activeOrcaProfileId,
+      (partition) => this.lazyInit.deferIfUnmaterialized(partition)
+    )
   }
 
   private lifecycleContext(): BrowserSessionProfileLifecycleContext {
@@ -198,25 +175,21 @@ class BrowserSessionRegistry {
       lazyInit: this.lazyInit,
       hydrateProfiles: () => {
         const meta = this.loadPersistedMeta(true)
-        this.resetDefaultProfile(meta.defaultSource)
-        this.hydrateFromPersisted(meta.profiles)
+        this.profiles.resetDefaultProfile(this.defaultPartition, meta.defaultSource)
+        this.hydrate(meta)
       },
       persistMeta: (updates) => this.persistMeta(updates, true),
-      consumePendingCookieImport: (partition) =>
-        this.clearPendingCookieImport(partition, { consumeOnly: true }),
-      clearPendingCookieImport: (partition) =>
-        this.clearPendingCookieImport(partition, { requireCleanup: true }),
+      consumePendingCookieImport: async (partition) =>
+        (await this.preparePendingCookieCleanup(partition, true))(),
+      clearPendingCookieImport: async (partition) =>
+        (await this.preparePendingCookieCleanup(partition))(),
       onProfilesChanged: () => this.onProfilesChanged?.(),
       activeOrcaProfileId: this.activeOrcaProfileId
     }
   }
 
   async applyPendingCookieImport(meta?: BrowserSessionMeta): Promise<void> {
-    try {
-      if (Object.keys((meta ?? this.loadPersistedMeta()).pendingCookieImports).length === 0) {
-        return
-      }
-    } catch {
+    if (!Object.keys((meta ?? this.loadPersistedMeta()).pendingCookieImports).length) {
       return
     }
     const staging = await import('../../cookies/staging/browser-session-cookie-staging')
@@ -227,17 +200,15 @@ class BrowserSessionRegistry {
     })
   }
 
-  async clearPendingCookieImport(
-    partition: string,
-    options?: { requireCleanup?: boolean; consumeOnly?: boolean }
-  ): Promise<void> {
+  async preparePendingCookieCleanup(partition: string, consumeOnly = false): Promise<() => void> {
     const staging = await import('../../cookies/staging/browser-session-cookie-staging')
-    staging.clearPendingBrowserCookieImport({
-      resolveMetadataPath: () => this.metadataPath,
-      defaultPartition: this.defaultPartition,
-      partition,
-      ...options
-    })
+    return () =>
+      staging.clearPendingBrowserCookieImport({
+        resolveMetadataPath: () => this.metadataPath,
+        defaultPartition: this.defaultPartition,
+        partition,
+        consumeOnly
+      })
   }
 
   getDefaultProfile(): BrowserSessionProfile {
@@ -253,9 +224,7 @@ class BrowserSessionRegistry {
   }
 
   listMaterializedProfiles(): BrowserSessionProfile[] {
-    return [...this.profiles.values()].filter(
-      (profile) => !this.lazyInit.isDeferred(profile.partition)
-    )
+    return this.listProfiles().filter(({ partition }) => !this.lazyInit.isDeferred(partition))
   }
 
   /** Never materializes deferred profile sessions when probing unrelated sessions. */
@@ -280,10 +249,7 @@ class BrowserSessionRegistry {
   }
 
   resolveKnownPartition(profileId: string | null | undefined): string | null {
-    if (!profileId) {
-      return this.defaultPartition
-    }
-    return this.profiles.get(profileId)?.partition ?? null
+    return profileId ? (this.profiles.get(profileId)?.partition ?? null) : this.defaultPartition
   }
 
   setupRoutePartitionPolicies(partition: string, browserProfileId: string): Promise<void> {
@@ -328,20 +294,6 @@ class BrowserSessionRegistry {
   /** Clears every cookie in one profile's own jar; false for an unknown profile or a failed clear. */
   clearProfileSessionCookies(profileId: string): Promise<boolean> {
     return clearBrowserProfileCookies(this.lifecycleContext(), profileId).catch(() => false)
-  }
-
-  /** False when it rejected an entry: a profile on disk the registry lacks, not a deleted one. */
-  hydrateFromPersisted(profiles: BrowserSessionProfile[]): boolean {
-    const valid = profiles.filter((profile) =>
-      isValidPersistedBrowserSessionProfile(profile, this.activeOrcaProfileId)
-    )
-    for (const profile of valid) {
-      this.profiles.set(profile.id, profile)
-      if (profile.partition !== this.defaultPartition) {
-        this.lazyInit.deferIfUnmaterialized(profile.partition)
-      }
-    }
-    return valid.length === profiles.length
   }
 }
 

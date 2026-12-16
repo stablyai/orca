@@ -88,3 +88,35 @@ it('serializes a late native proxy change with retries even after ownership is r
     vi.useRealTimers()
   }
 })
+
+it('expires stuck probes and cleanup without losing the restore failure or blocking a retry', async () => {
+  vi.useFakeTimers()
+  try {
+    const routed = session()
+    const probe = routed.resolveProxy
+    const prepareRoute = (setupPolicies: () => void) =>
+      prepareBrowserRouteSessionPolicy({
+        partition: 'persist:stuck-probe',
+        browserProfileId: 'default',
+        proxyEndpoint: { host: '127.0.0.1', port: 4100 },
+        dependencies: { getSession: () => routed, setupPolicies, clearPolicies: () => {} }
+      })
+    routed.resolveProxy = () => new Promise(() => {})
+    const expired = expect(prepareRoute(() => {})).rejects.toThrow('browser_session_proxy_timeout')
+    await vi.runAllTimersAsync()
+    await expired
+    routed.resolveProxy = probe
+    routed.closeAllConnections = () => new Promise(() => {})
+    const rejected = expect(
+      prepareRoute(() => {
+        throw new Error('browser_session_cookie_restore_incomplete')
+      })
+    ).rejects.toThrow('browser_session_cookie_restore_incomplete')
+    await vi.runAllTimersAsync()
+    await rejected
+    routed.closeAllConnections = async () => {}
+    await expect(prepareRoute(() => {})).resolves.toBe(routed)
+  } finally {
+    vi.useRealTimers()
+  }
+})

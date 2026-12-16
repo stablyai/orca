@@ -1,11 +1,28 @@
+import type * as CookieDebugger from '../browser-cookie-debugger-session'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Session } from 'electron'
+import { openCookieClearStore } from '../browser-cookie-clear-store'
 import { clearPendingBrowserCookieImport } from '../staging/browser-session-cookie-staging'
 import { expect, it, vi } from 'vitest'
 import type { ValidatedCookie } from '../sources/browser-cookie-validation'
 import type { CookieClearIdentity } from '../storage/cookie-store-contracts'
 import type { CookieImportSessionStore } from './cookie-import-contracts'
+
+const debuggerState = vi.hoisted(() => ({ attached: false, onSubmit: () => {} }))
+vi.mock('../browser-cookie-debugger-session', async (original) => ({
+  ...(await original<typeof CookieDebugger>()),
+  openCookieDebuggerSession: () => ({
+    attach: async () => {
+      if (!debuggerState.attached) {
+        throw new Error('Debugger is not attached')
+      }
+      return { debugger: { sendCommand: async () => debuggerState.onSubmit() } }
+    },
+    dispose: () => {}
+  })
+}))
 
 vi.mock('../browser-cookie-import-diagnostics', () => ({ diag: () => {} }))
 
@@ -77,33 +94,32 @@ it('retires the older stage before a batch can land and be canceled before verif
   try {
     writeFileSync(staged, 'old')
     writeFileSync(metadata, JSON.stringify({ pendingCookieDbPath: staged }))
-    const result = await importValidatedCookies(
-      [cookie('sid', 'new')],
-      1,
-      {
-        partition,
-        mutationLockOwner: {},
-        clearPendingImport: async () =>
-          clearPendingBrowserCookieImport({
-            partition,
-            defaultPartition: partition,
-            resolveMetadataPath: () => metadata
-          }),
-        openWriteStore: () => ({
-          writeCookieIdentities: async () => {
-            cancel.abort()
-          },
-          writeCookieIdentity: async () => {},
-          readAllCdpCookies: async () => [],
-          get: async () => [],
-          remove: async () => {},
-          snapshotClearIdentities: async () => [],
-          restoreClearIdentities: async () => {},
-          dispose: () => {}
-        })
-      },
-      { signal: cancel.signal }
-    )
+    const target = {
+      partition,
+      mutationLockOwner: {},
+      openWriteStore: () =>
+        openCookieClearStore(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the stand-in debugger uses this session.
+          {} as Session,
+          {
+            beforeFirstWrite: () =>
+              clearPendingBrowserCookieImport({
+                partition,
+                defaultPartition: partition,
+                resolveMetadataPath: () => metadata
+              })
+          }
+        )
+    }
+    const run = (entry: ValidatedCookie) =>
+      importValidatedCookies([entry], 1, target, { signal: cancel.signal })
+    await run(cookie('sid', 'a;b'))
+    expect(existsSync(staged)).toBe(true)
+    await expect(run(cookie('sid', 'new'))).rejects.toThrow('Debugger is not attached')
+    expect(existsSync(staged)).toBe(true)
+    debuggerState.attached = true
+    debuggerState.onSubmit = () => cancel.abort()
+    const result = await run(cookie('sid', 'new'))
     expect(result.ok).toBe(false)
     expect(existsSync(staged)).toBe(false)
   } finally {

@@ -13,6 +13,7 @@ import {
 } from '../sources/browser-cookie-validation'
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import { admitBrowserCookieImportTarget } from './browser-cookie-import-admission'
+import { runCookieImportTransaction } from './cookie-import-transaction'
 import { importValidatedCookies } from './import-validated-cookies'
 import { saveSessionCookiesAfterImport } from '../session-restore/browser-session-cookie-save-now'
 
@@ -94,25 +95,32 @@ export async function importCookiesFromFile(
   if (!admission.ok) {
     return admission.result
   }
-  const result = await importValidatedCookies(
-    validated,
-    entries.length,
-    cookieImportTarget(targetPartition),
-    {
-      signal: options.signal,
-      shouldWrite: () => admission.revalidate() === null
+  return runCookieImportTransaction(
+    targetPartition,
+    admission,
+    { browserFamily: 'manual' },
+    async () => {
+      const result = await importValidatedCookies(
+        validated,
+        entries.length,
+        cookieImportTarget(targetPartition),
+        {
+          signal: options.signal,
+          shouldWrite: () => admission.revalidate() === null
+        }
+      )
+      const postWriteInvalid = admission.revalidate()
+      if (postWriteInvalid) {
+        return postWriteInvalid
+      }
+      if (result.ok && result.summary.importedCookies > 0) {
+        const saveFailure = await saveSessionCookiesAfterImport(targetPartition)
+        const afterSaveInvalid = admission.revalidate() ?? saveFailure
+        if (afterSaveInvalid) {
+          return afterSaveInvalid
+        }
+      }
+      return result
     }
   )
-  const postWriteInvalid = admission.revalidate()
-  if (postWriteInvalid) {
-    return postWriteInvalid
-  }
-  if (result.ok && result.summary.importedCookies > 0) {
-    const saveFailure = await saveSessionCookiesAfterImport(targetPartition)
-    const afterSaveInvalid = admission.revalidate() ?? saveFailure
-    if (afterSaveInvalid) {
-      return afterSaveInvalid
-    }
-  }
-  return result
 }

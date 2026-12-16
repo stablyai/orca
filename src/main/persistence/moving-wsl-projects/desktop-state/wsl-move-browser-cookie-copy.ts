@@ -9,20 +9,16 @@ import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/
 import {
   emptyWslMoveBrowserCookieCopyCounts,
   WSL_MOVE_BROWSER_COOKIE_COPY_MAX_PROFILES,
-  WSL_MOVE_BROWSER_COOKIES_STORE_ID,
   type WslMoveBrowserCookieCopy,
   type WslMoveBrowserCookieCopyCounts,
   type WslMoveBrowserCookieFreshPartitionReason
 } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
   WslHostBrowserRouteStorage,
   WslHostBrowserRouteStorageResult
 } from '../../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
-import {
-  listWslMoveCutovers,
-  writeWslMoveCutover
-} from '../cutover-recovery/wsl-move-cutover-journal'
+import { readCopyLedger, recordOutcome } from './wsl-move-browser-cookie-ledger'
+export { skipPendingWslMoveBrowserCookieCopies } from './wsl-move-browser-cookie-ledger'
 import type { WslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite-stores'
 
 export type WslMoveBrowserCookieCopyDependencies = {
@@ -56,7 +52,8 @@ export type WslMoveBrowserCookieCopyDependencies = {
     sourcePartition: string,
     destinationPartition: string,
     isRouteCurrent: () => boolean,
-    generations: CookieCopyGenerations
+    generations: CookieCopyGenerations,
+    excludeGoogle: boolean
   ) => Promise<WslMoveBrowserCookieCopyCounts>
   flushCookies: (partition: string) => Promise<void>
 }
@@ -185,7 +182,10 @@ export async function runWslMoveBrowserCookieCopy(
         }
       }
     })
-    const { alreadyCopied, skippedProfileIds } = readCopyLedger(dependencies.userDataPath, cutover)
+    const { alreadyCopied, skippedProfileIds, googleExcludedProfileIds } = readCopyLedger(
+      dependencies.userDataPath,
+      cutover
+    )
     const written: string[] = []
     const results: Extract<WslMoveBrowserCookieCopy, { outcome: 'copied' }>['profiles'] = []
     const readProfileEpoch = (id: string) =>
@@ -213,7 +213,8 @@ export async function runWslMoveBrowserCookieCopy(
             profile.partition,
             destinationPartition,
             () => isHostCurrent() && readProfileEpoch(profile.id) === epoch,
-            generations
+            generations,
+            googleExcludedProfileIds.has(profile.id)
           )
           written.push(destinationPartition)
         }
@@ -253,77 +254,4 @@ export async function runWslMoveBrowserCookieCopy(
   } finally {
     batch.release()
   }
-}
-
-/** A failed flush retries writes, but a clear has already settled the skipped profiles. */
-function readCopyLedger(userDataPath: string, cutover: Readonly<WslMoveCutover>) {
-  const alreadyCopied = new Set<string>()
-  const skippedProfileIds = new Set<string>()
-  for (const entry of listWslMoveCutovers(userDataPath)) {
-    const record = entry.browserCookieCopy
-    if (entry.destinationEnvironmentId !== cutover.destinationEnvironmentId || !record) {
-      continue
-    }
-    if (entry.migrationId === cutover.migrationId) {
-      for (const id of record.skippedProfileIds ?? []) {
-        skippedProfileIds.add(id)
-      }
-    } else if (
-      record.outcome === 'copied' &&
-      entry.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID)
-    ) {
-      const settled =
-        record.settledPartitions ?? record.profiles.map((profile) => profile.destinationPartition)
-      for (const partition of settled) {
-        alreadyCopied.add(partition)
-      }
-    }
-  }
-  return { alreadyCopied, skippedProfileIds }
-}
-
-export function skipPendingWslMoveBrowserCookieCopies(
-  userDataPath: string,
-  environmentId: string,
-  profileId: string
-): void {
-  for (const entry of listWslMoveCutovers(userDataPath)) {
-    if (
-      entry.destinationEnvironmentId !== environmentId ||
-      entry.phase === 'retained' ||
-      entry.phase === 'client-rewritten' ||
-      entry.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID) ||
-      entry.browserCookieCopy?.skippedProfileIds?.includes(profileId)
-    ) {
-      continue
-    }
-    const outcome = entry.browserCookieCopy ?? { outcome: 'copied', profiles: [] }
-    writeWslMoveCutover(userDataPath, {
-      ...entry,
-      browserCookieCopy: { ...outcome, skippedProfileIds: [profileId] },
-      updatedAt: new Date().toISOString()
-    })
-  }
-}
-
-/** Written before the ledger entry, from a fresh read, so the driver's append keeps it. */
-function recordOutcome(
-  userDataPath: string,
-  migrationId: string,
-  browserCookieCopy: WslMoveBrowserCookieCopy
-): void {
-  const current = listWslMoveCutovers(userDataPath).find(
-    (entry) => entry.migrationId === migrationId
-  )
-  if (current?.phase !== 'destination-committed') {
-    throw new Error('wsl_move_record_missing')
-  }
-  if (current.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID)) {
-    return
-  }
-  writeWslMoveCutover(userDataPath, {
-    ...current,
-    browserCookieCopy,
-    updatedAt: new Date().toISOString()
-  })
 }

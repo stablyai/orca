@@ -466,10 +466,13 @@
     "guestRecovery": {
       "title": "Browser page stopped",
       "failed": "The browser page stopped unexpectedly. Retry to restore it.",
+      "keychainLockedReopen": "Unlock your system keychain, then reopen the page. Your saved logins are unchanged.",
       "keychainLockedDescription": "Unlock your system keychain and select Retry. Your saved logins are unchanged.",
       "unsupportedFormatDescription": "Update Orca to restore this saved session. Your saved logins are unchanged.",
+      "sessionRestoreFailedReopen": "Orca could not restore all saved cookies. Reopen the page to try again.",
       "sessionRestoreFailedDescription": "Orca could not restore all saved cookies. Select Retry to try restoring the missing cookies.",
       "proxyFailedDescription": "Orca could not apply network proxy settings for this browser profile. Check your proxy configuration and retry.",
+      "timeoutReopen": "Starting this browser profile took too long. Reopen the page to try again.",
       "timeoutDescription": "Starting this browser profile took too long. Select Retry to give it more time.",
       "keychainLockedTitle": "Keychain is locked",
       "unsupportedFormatTitle": "Saved session requires a newer version of Orca",

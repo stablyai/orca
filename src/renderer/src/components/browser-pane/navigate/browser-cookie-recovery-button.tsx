@@ -10,9 +10,11 @@ import {
 
 export function BrowserCookieRecoveryButton({
   profileId,
+  recoveryId,
   sshTargetId
 }: {
   profileId: string
+  recoveryId: string
   sshTargetId?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -29,7 +31,8 @@ export function BrowserCookieRecoveryButton({
       ? { kind: 'ssh', id: toSshExecutionHostId(sshTargetId), label: sshLabel || sshTargetId }
       : { kind: 'local', id: LOCAL_EXECUTION_HOST_ID, label: '' },
     profileId,
-    translateBrowserSessionProfileLabel(label, profileId, t)
+    translateBrowserSessionProfileLabel(label, profileId, t),
+    { recoveryId, sshTargetId }
   )
   return (
     <Button

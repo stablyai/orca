@@ -29,7 +29,11 @@ export type BrowserSessionCookieApi = {
   sessionClearCookies: (args: { profileId: string }) => Promise<boolean>
   /** A paired page may fail before its first guest is mounted on this desktop. */
   onRouteCookieFailure?: (callback: (failure: BrowserRouteCookieFailure) => void) => () => void
-  sessionRecoverRouteCookies?: (args: { recoveryId: string }) => Promise<boolean>
+  sessionRecoverRouteCookies?: (args: {
+    recoveryId: string
+    profileId?: string
+    sshTargetId?: string
+  }) => Promise<boolean>
   /** Older clients can return null when the binding is unknown. */
   sessionClearCookiesForClientHost: (args: {
     environmentId: string

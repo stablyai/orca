@@ -18,6 +18,7 @@ let loaded: Promise<StoredRecords | null> | null = null
 let changes: Promise<unknown> = Promise.resolve()
 const partitionGeneration = new Map<string, number>()
 const targetEpochs = new Map<string, number>()
+const activeFullClears = new Map<string, number>()
 const lastClearGeneration = new Map<string, number>()
 const activePartitionClears = new Map<string, number>()
 
@@ -42,10 +43,16 @@ export function isCookiePartitionClearing(partition: string): boolean {
 }
 
 /** Reserves a partition clear: invalidates concurrent imports/restores until durable wipe and metadata commit finish. */
-export function beginCookiePartitionClear(partition: string): () => void {
+export function beginCookiePartitionClear(
+  partition: string,
+  scope: 'all' | 'google' = 'all'
+): () => void {
   activePartitionClears.set(partition, (activePartitionClears.get(partition) ?? 0) + 1)
   invalidateCookieImportPartitionGeneration(partition)
-  lastClearGeneration.set(partition, readCookieImportPartitionGeneration(partition))
+  if (scope === 'all') {
+    activeFullClears.set(partition, (activeFullClears.get(partition) ?? 0) + 1)
+    lastClearGeneration.set(partition, readCookieImportPartitionGeneration(partition))
+  }
   let released = false
   return () => {
     if (released) {
@@ -56,17 +63,23 @@ export function beginCookiePartitionClear(partition: string): () => void {
     if (remaining <= 0) {
       activePartitionClears.delete(partition)
       invalidateCookieImportPartitionGeneration(partition)
-      lastClearGeneration.set(partition, readCookieImportPartitionGeneration(partition))
     } else {
       activePartitionClears.set(partition, remaining)
+    }
+    if (scope === 'all') {
+      const full = (activeFullClears.get(partition) ?? 1) - 1
+      if (full === 0) {
+        activeFullClears.delete(partition)
+      } else {
+        activeFullClears.set(partition, full)
+      }
+      lastClearGeneration.set(partition, readCookieImportPartitionGeneration(partition))
     }
   }
 }
 
 export function wasCookiePartitionClearedSince(partition: string, generation: number): boolean {
-  return (
-    isCookiePartitionClearing(partition) || (lastClearGeneration.get(partition) ?? 0) > generation
-  )
+  return activeFullClears.has(partition) || (lastClearGeneration.get(partition) ?? 0) > generation
 }
 
 function storePath(): string | null {
@@ -202,7 +215,7 @@ export const recordCookieImport = (
   partition: string,
   next: Parameters<typeof mergeCookieImportRecord>[1] & {
     expectedGeneration?: number
-    expectedRecord?: CookieImportRecord
+    expectedRecord?: CookieImportRecord | null
     isAuthorized?: () => boolean
   }
 ): Promise<void> =>
@@ -217,7 +230,7 @@ export const recordCookieImport = (
       return null
     }
     const existing = records.get(partition) ?? null
-    return next.expectedRecord && existing !== next.expectedRecord
+    return next.expectedRecord !== undefined && existing !== next.expectedRecord
       ? null
       : new Map(records).set(partition, mergeCookieImportRecord(existing, next))
   })

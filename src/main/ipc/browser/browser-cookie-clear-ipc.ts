@@ -1,3 +1,6 @@
+import { boundLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partition-bindings'
+import { isBrowserRoutePartitionRetiring } from '../../browser/routing/partitions/browser-route-partition-retirement-gate'
+import { readSessionCookieRestoreDetail } from '../../browser/cookies/session-restore/browser-session-cookie-save-now'
 import { recoverClientRouteCookies } from '../../browser/cookies/client-route/browser-client-route-cookie-recovery'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -41,10 +44,31 @@ export function registerCookieClearHandlers(ipc: IpcHandleRegistrar = ipcMain): 
 
   ipc.handle(
     'browser:session:recoverRouteCookies',
-    async (event, args: { recoveryId?: unknown }) => {
+    async (event, args: { recoveryId?: unknown; profileId?: unknown; sshTargetId?: unknown }) => {
       const recoveryId = targetId(args?.recoveryId)
       if (!isTrustedBrowserRenderer(event.sender) || !recoveryId) {
         return false
+      }
+      if (args.profileId !== undefined) {
+        const profileId = targetId(args.profileId)
+        const ssh = targetId(args.sshTargetId)
+        if (!profileId || (args.sshTargetId !== undefined && !ssh)) {
+          return false
+        }
+        const partition = ssh
+          ? boundLocalSshBrowserPartition(ssh, profileId)
+          : browserSessionRegistry.getProfile(profileId)?.partition
+        // Check the original failure immediately before reserving the clear, with no intervening await.
+        if (
+          !partition ||
+          isBrowserRoutePartitionRetiring(partition) ||
+          readSessionCookieRestoreDetail(partition).recoveryId !== recoveryId
+        ) {
+          return false
+        }
+        return ssh
+          ? clearSshRouteProfileCookies(ssh, profileId).catch(() => false)
+          : browserSessionRegistry.clearProfileSessionCookies(profileId)
       }
       return recoverClientRouteCookies(recoveryId, event.sender.id).catch(() => false)
     }

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { Session } from 'electron'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import {
@@ -46,6 +47,7 @@ export async function runRestoreSnapshotTargets(
         deps.isCurrentTracker(tracker) &&
         !isCookiePartitionClearing(partition) &&
         readCookieImportPartitionGeneration(partition) === restoreGeneration
+      tracker.recovery = undefined
       try {
         if (!retryMissingOnly) {
           await entry.priorRemoval
@@ -56,6 +58,13 @@ export async function runRestoreSnapshotTargets(
           if (!outcome.ok) {
             tracker.savedFile = 'unread'
             tracker.unreadReason = outcome.reason
+            if (outcome.reason === 'invalid_rows' && canContinue()) {
+              tracker.recovery = {
+                id: randomUUID(),
+                generation: restoreGeneration,
+                outcome: 'invalid_rows'
+              }
+            }
             tracker.changedScopes.clear()
             tracker.pendingOverwrite = null
             console.warn(
@@ -109,6 +118,14 @@ export async function runRestoreSnapshotTargets(
           )
           if (canContinue()) {
             tracker.unrestored = groupByScope(missing, cdpCookieScopeKey)
+            // Give a transient refusal one retry before offering a destructive reset.
+            if (retryMissingOnly && tracker.unrestored.size > 0) {
+              tracker.recovery = {
+                id: randomUUID(),
+                generation: restoreGeneration,
+                outcome: 'incomplete'
+              }
+            }
           }
         } finally {
           release()

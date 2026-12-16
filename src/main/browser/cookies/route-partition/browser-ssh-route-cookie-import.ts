@@ -163,6 +163,9 @@ async function importIntoSshRoutePartition(
   if (!generationStillValid()) {
     return { ok: false, reason: 'Import was canceled.' }
   }
+  if (imported.result.summary.importedCookies === 0) {
+    return { ...imported.result, profileId: target.browserProfileId }
+  }
   // Badge the host's jar on this desktop; the profile's own jar and badge are unchanged.
   await recordClientRouteCookieImportSource({
     route: sshCookieImportRoute(target.sshTargetId),

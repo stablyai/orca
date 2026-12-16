@@ -33,3 +33,22 @@ function isProfileOwnedSessionPartition(
     partition === getOrcaProfileBrowserSessionPartition(activeOrcaProfileId, profileId)
   )
 }
+
+export function assertCookieCopyProfiles(
+  persisted: BrowserSessionProfile[],
+  current: BrowserSessionProfile[],
+  activeOrcaProfileId: string
+): void {
+  const ids = new Set(persisted.map((profile) => profile?.id))
+  if (
+    !persisted.every(
+      (profile) =>
+        isValidPersistedBrowserSessionProfile(profile, activeOrcaProfileId) &&
+        (profile.scope === 'isolated' || profile.scope === 'imported')
+    ) ||
+    ids.size !== persisted.length ||
+    current.some((profile) => profile.id !== 'default' && !ids.has(profile.id))
+  ) {
+    throw new Error('browser_session_profiles_invalid')
+  }
+}

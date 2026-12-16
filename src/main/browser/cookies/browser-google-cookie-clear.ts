@@ -52,7 +52,8 @@ export async function clearGoogleCookies(
 export async function clearGoogleCookiesFromPartition(
   partition: string,
   validate?: () => void,
-  filePath?: string
+  filePath?: string,
+  beforeClear?: () => void
 ): Promise<GoogleCookieClearResult> {
   await browserSessionRegistry.ensureSessionInitialized?.(partition, {
     readiness: 'cookies',
@@ -70,7 +71,11 @@ export async function clearGoogleCookiesFromPartition(
       return false
     }
   }
-  const release = beginCookiePartitionClear(partition)
+  if (beforeClear) {
+    validate?.()
+    beforeClear()
+  }
+  const release = beginCookiePartitionClear(partition, 'google')
   try {
     // A clear revoked midway (the profile or route changed) reports 'unverified' and persists nothing.
     const { result, persisted } = await clearCookiesDurably(

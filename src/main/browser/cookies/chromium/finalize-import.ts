@@ -3,9 +3,8 @@ import type {
   BrowserCookieImportResult,
   BrowserCookieImportSummary
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { summarizePartitionSkips } from '../browser-cookie-partition-summary'
-import { openCookieClearStore } from '../browser-cookie-clear-store'
+import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import { writeImportedCookies, type SourceCookieToWrite } from '../browser-cookie-import-write'
 import { deriveUrl } from '../sources/browser-cookie-validation'
 import { diag } from '../browser-cookie-import-diagnostics'
@@ -22,8 +21,6 @@ export async function finalizeChromiumCookieImport(
       ? { ok: false, reason: 'Import was canceled.' }
       : browserCookieImportFailure('noRefreshSource')
   }
-  // Invalidate under the mutation lock before CDP can accept even an unverified batch.
-  await browserSessionRegistry.clearPendingCookieImport(targetPartition)
   if (context.decryptedCookies.length === 0) {
     const zeroPathWarning = context.undecryptableWarning
     return {
@@ -45,7 +42,10 @@ export async function finalizeChromiumCookieImport(
     }
   }
 
-  const cookieClearStore = openCookieClearStore(context.targetSession, {
+  const cookieClearStore = await cookieImportTarget(
+    targetPartition,
+    context.targetSession
+  ).openWriteStore({
     signal,
     canWrite: shouldContinue
   })

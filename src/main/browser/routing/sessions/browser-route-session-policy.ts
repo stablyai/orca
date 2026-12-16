@@ -80,13 +80,16 @@ export async function prepareBrowserRouteSessionPolicy(input: {
       throw new Error('browser_route_partition_retired')
     }
   }
-  const admit = async (): Promise<void> => {
+  const previous = mutations.get(session) ?? Promise.resolve()
+  const proxy = previous.then(async () => {
     assertCurrent()
     await session.setProxy({
       mode: 'fixed_servers',
       proxyRules: `socks5://${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`,
       proxyBypassRules: browserRouteProxyBypassRules(viewer)
     })
+  })
+  const admission = proxy.then(async () => {
     assertCurrent()
     await input.dependencies.setupPolicies({
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
@@ -107,44 +110,36 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
       throw new Error('browser_route_partition_proxy_verification_failed')
     }
-  }
-  const previous = mutations.get(session) ?? Promise.resolve()
-  const attempt = previous.then(async () => {
-    try {
-      await admit()
-      assertCurrent()
-      state.installed = true
-      return session
-    } finally {
-      state.pending -= 1
+    assertCurrent()
+    state.installed = true
+    return session
+  })
+  const attempt = withTimeout(admission, POLICY_ADMISSION_MS, 'browser_session_proxy_timeout')
+  // Expired probes must yield to retries, but a late native setProxy can still change their route.
+  mutations.set(
+    session,
+    Promise.allSettled([proxy, attempt]).then(() => {})
+  )
+  try {
+    return await attempt
+  } finally {
+    revoked = true
+    state.pending -= 1
+    if (owns() && !state.installed && state.pending === 0) {
+      try {
+        await withTimeout(session.closeAllConnections(), 500, 'browser_route_cleanup_timeout')
+      } catch {
+        // Preserve the admission failure.
+      }
       if (owns() && !state.installed && state.pending === 0) {
+        policies.delete(input.partition)
         try {
-          await session.closeAllConnections()
+          input.dependencies.clearPolicies({ partition: input.partition, session })
         } catch {
-          // A failed connection cleanup still leaves the partition outside admission.
-        }
-        if (owns() && state.pending === 0) {
-          policies.delete(input.partition)
-          try {
-            input.dependencies.clearPolicies({ partition: input.partition, session })
-          } catch {
-            // Failed attempts never enter the allowlist.
-          }
+          // Failed attempts never enter the allowlist.
         }
       }
     }
-  })
-  mutations.set(
-    session,
-    attempt.then(
-      () => {},
-      () => {}
-    )
-  )
-  try {
-    return await withTimeout(attempt, POLICY_ADMISSION_MS, 'browser_session_proxy_timeout')
-  } finally {
-    revoked = true
   }
 }
 

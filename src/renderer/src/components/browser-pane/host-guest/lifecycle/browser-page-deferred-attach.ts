@@ -1,3 +1,4 @@
+import { cookieRecoveryId } from '../../../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import type { MutableRefObject } from 'react'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
 import type { BrowserSessionAttachFailureCause } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -10,6 +11,7 @@ export const failedBrowserPageAttachments = new Map<
   string,
   {
     partition: string
+    recoveryId?: string
     cause?: BrowserSessionAttachFailureCause
   }
 >()
@@ -35,7 +37,8 @@ function notifyWebviewAttachFailure(
   const cause = classifyAttachFailureCause(reason)
   failedBrowserPageAttachments.set(pageId, {
     partition: webview.getAttribute('partition') ?? '',
-    cause
+    cause,
+    recoveryId: cookieRecoveryId(reason)
   })
   if (webview.isConnected) {
     failureHandlersByWebview.get(webview)?.(cause)

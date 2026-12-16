@@ -13,8 +13,7 @@ export type CookieImportTarget = {
   openWriteStore: (options?: {
     signal?: AbortSignal
     canWrite?: () => boolean
-  }) => CookieImportSessionStore
-  clearPendingImport?: () => Promise<void>
+  }) => CookieImportSessionStore | Promise<CookieImportSessionStore>
   flushStore?: () => Promise<void>
 }
 

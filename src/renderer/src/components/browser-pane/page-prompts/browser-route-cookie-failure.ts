@@ -61,7 +61,7 @@ export function showRouteCookieFailure(
   toast.error(attachFailureTitle(cause), {
     description: t('browser.guestRecovery.routeFailure', '{{profile}} on {{host}} — {{reason}}', {
       ...values,
-      reason: describeAttachFailure(cause)
+      reason: describeAttachFailure(cause, 'reopen')
     }),
     ...(recoveryId
       ? {

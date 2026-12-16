@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { appStoreActions } from '@/store/actions'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
@@ -24,7 +25,8 @@ export type ProfileCookieClearHost = {
 export function useProfileCookieClear(
   host: ProfileCookieClearHost,
   profileId: string,
-  profileLabel: string
+  profileLabel: string,
+  recovery?: { recoveryId: string; sshTargetId?: string }
 ) {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -79,6 +81,7 @@ export function useProfileCookieClear(
     setBusy(true)
     await confirmAndClearProfileCookies({
       target,
+      recovery,
       kind: host.kind,
       environmentId,
       pairingRevision,
@@ -97,6 +100,7 @@ export function useProfileCookieClear(
 /** The person confirms the named host and profile, then every store of it is cleared. */
 async function confirmAndClearProfileCookies({
   target,
+  recovery,
   kind,
   environmentId,
   pairingRevision,
@@ -104,6 +108,7 @@ async function confirmAndClearProfileCookies({
   t,
   confirm
 }: {
+  recovery?: { recoveryId: string; sshTargetId?: string }
   target: { hostId: ExecutionHostId; profileId: string; serverClearsAnyProfile: boolean }
   kind: ProfileCookieClearHost['kind']
   environmentId: string | null
@@ -145,8 +150,16 @@ async function confirmAndClearProfileCookies({
   // Re-paired while the dialog was open: the confirmed server is gone, so nothing is cleared.
   const repaired =
     environmentId !== null && getRuntimeEnvironmentRevision(environmentId) !== pairingRevision
-  const ok =
-    !repaired && (await appStoreActions.clearBrowserProfileCookies({ ...target, pairingRevision }))
+  const ok = recovery
+    ? await window.api.browser
+        .sessionRecoverRouteCookies?.({ ...recovery, profileId: target.profileId })
+        .catch(() => false)
+    : !repaired &&
+      (await appStoreActions.clearBrowserProfileCookies({ ...target, pairingRevision }))
+  if (recovery) {
+    await appStoreActions.fetchBrowserSessionProfiles(target.hostId).catch(() => {})
+    notifyCookieRefreshSourcesChanged()
+  }
   if (ok) {
     toast.success(
       local

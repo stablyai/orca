@@ -15,16 +15,19 @@ import {
   importIntoRoutePartition,
   type RouteCookieImportSource
 } from '../route-partition/browser-route-partition-cookie-import'
-import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
-import { resolveBrowserRoutePartitionBinding } from '../../routing/partitions/browser-route-partition-migration'
-import { isBrowserRoutePartitionRetainedByAnyOwner } from '../../routing/partitions/browser-route-partition-retention'
-import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partitions/browser-route-partition-storage-dependencies'
+import {
+  bindRoutePartition,
+  boundRoutePartition,
+  deriveRoutePartition
+} from './browser-client-route-cookie-bindings'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
+
+export { bindRoutePartition, boundRoutePartition }
 
 type ClientRouteCookieImportTarget = {
   environmentId: string
@@ -103,7 +106,7 @@ async function importIntoClientRoutePartition(
   if (!generationStillValid()) {
     return { ok: false, reason: 'Import was canceled.' }
   }
-  if (destination.isProfileJar(imported.partition)) {
+  if (imported.result.summary.importedCookies > 0 && destination.isProfileJar(imported.partition)) {
     // Badge this desktop’s server-route jar, rather than the local profile jar.
     await recordClientRouteCookieImportSource({
       route: target.environmentId,
@@ -231,81 +234,3 @@ function settledRoutePartition(target: ClientRouteCookieImportTarget): string | 
 type ClientRouteIdentity = NonNullable<
   ReturnType<typeof getPairedRuntimeBrowserClientRouteIdentity>
 >
-
-function deriveRoutePartition(
-  routeIdentity: ClientRouteIdentity,
-  browserProfileId: string,
-  bindings = currentBrowserRoutePartitionBindingStore(),
-  readOnly = true
-): ReturnType<typeof resolveBrowserRoutePartitionBinding> {
-  return resolveBrowserRoutePartitionBinding({
-    bindings,
-    readOnly,
-    identity: {
-      orcaProfileId: routeIdentity.orcaProfileId,
-      browserProfileId,
-      authorityConnectionIdentity: routeIdentity.authorityConnectionIdentity,
-      executionHostIdentity: routeIdentity.executionHostIdentity
-    },
-    compatibleIdentity: {
-      orcaProfileId: routeIdentity.orcaProfileId,
-      browserProfileId,
-      authorityConnectionIdentity: routeIdentity.pairingAuthorityConnectionIdentity,
-      executionHostIdentity: routeIdentity.executionHostIdentity
-    },
-    legacyIdentity: {
-      orcaProfileId: routeIdentity.orcaProfileId,
-      browserProfileId,
-      authorityConnectionIdentity: routeIdentity.legacyAuthorityConnectionIdentity,
-      executionHostIdentity: routeIdentity.legacyExecutionHostIdentity
-    },
-    storageScope: routeIdentity.storageScope
-  })
-}
-
-/** The jar a page or import already bound for this profile on the route; null when none has. Read-only, including for legacy bindings. */
-export function boundRoutePartition(
-  routeIdentity: ClientRouteIdentity,
-  browserProfileId: string
-): string | null {
-  const bindings = currentBrowserRoutePartitionBindingStore()
-  const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings)
-  const persisted = bindings.get(derived.partition)
-  if (persisted === null) {
-    return null
-  }
-  if (persisted !== derived.bindingFingerprint) {
-    throw new Error('browser_route_partition_binding_conflict')
-  }
-  return derived.partition
-}
-
-export function bindRoutePartition(
-  routeIdentity: ClientRouteIdentity,
-  browserProfileId: string,
-  profile?: unknown
-): string {
-  validateBrowserRouteProfile(browserProfileId, profile)
-  const bindings = currentBrowserRoutePartitionBindingStore({
-    isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
-  })
-  const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings, false)
-  const persisted = bindings.get(derived.partition)
-  if (persisted === null) {
-    const evicted = bindings.set(
-      derived.partition,
-      derived.bindingFingerprint,
-      routeIdentity.storageScope,
-      derived.aliasFingerprint
-    )
-    if (evicted.length > 0) {
-      void releaseEvictedBrowserRoutePartitionStorage(
-        evicted,
-        isBrowserRoutePartitionRetainedByAnyOwner
-      )
-    }
-  } else if (persisted !== derived.bindingFingerprint) {
-    throw new Error('browser_route_partition_binding_conflict')
-  }
-  return derived.partition
-}

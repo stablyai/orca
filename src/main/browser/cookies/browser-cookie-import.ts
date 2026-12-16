@@ -1,3 +1,5 @@
+import { runCookieImportTransaction } from './imports/cookie-import-transaction'
+import type { PublishCookieRecord } from './refresh/browser-cookie-refresh'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { cookieImportSite } from '../../../shared/browser/cookies/cookie-import-sites'
 import type { DetectedBrowser } from './sources/browser-cookie-source-profiles'
@@ -27,98 +29,136 @@ export async function importCookiesFromBrowser(
   if (!admission.ok) {
     return admission.result
   }
-  // Capture the freshness watermark and clear epoch before snapshot acquisition so mid-import changes win.
-  const startedAt = Date.now()
-  const signInMemory = await import('./sign-in-import/browser-sign-in-import-memory').catch(
-    () => null
-  )
-  const clearEpoch = signInMemory?.signInImportClearEpoch(targetPartition)
-  const {
-    prepareCookieRefresh,
-    canApplyCookieRefresh,
-    finishCookieRefresh,
-    recordBrowserCookieImport
-  } = await import('./refresh/browser-cookie-refresh')
-  const refreshPlan = options.refresh
-    ? await prepareCookieRefresh(browser, targetPartition, options.refresh, admission.generation)
-    : null
-  if (refreshPlan && 'result' in refreshPlan) {
-    return refreshPlan.result
-  }
-  const preWriteInvalid = admission.revalidate({ isRefresh })
-  if (preWriteInvalid) {
-    return preWriteInvalid
-  }
-  const shouldWrite = (): boolean =>
-    !options.signal?.aborted && admission.revalidate({ isRefresh }) === null
-  const effectiveOptions: CookieImportOptions = {
-    ...options,
-    shouldWrite,
-    ...(refreshPlan
-      ? {
-          refresh: undefined,
-          sites: refreshPlan.targets,
-          canRefresh: () => canApplyCookieRefresh(targetPartition, refreshPlan)
-        }
-      : {}),
-    finishWrite: async (imported) => {
-      const invalid = admission.revalidate({ isRefresh })
-      if (invalid) {
-        return invalid
+  return runCookieImportTransaction(
+    targetPartition,
+    admission,
+    {
+      browserFamily: browser.family,
+      profileName:
+        browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
+        browser.selectedProfile
+    },
+    async () => {
+      let publish: PublishCookieRecord | undefined
+      const stage = (commit: PublishCookieRecord): void => {
+        publish = commit
       }
-      if (refreshPlan) {
-        return finishCookieRefresh(targetPartition, refreshPlan, imported, shouldWrite)
-      }
-      try {
-        await recordBrowserCookieImport(
-          browser,
-          targetPartition,
-          effectiveOptions,
-          imported.summary.domains,
-          admission.generation
-        )
-      } catch {
-        // The import landed; losing its record only loses Refresh for it.
-      }
-      return imported
-    }
-  }
-  const result: BrowserCookieImportResult | null =
-    refreshPlan && refreshPlan.targets.length === 0
-      ? null
-      : browser.family === 'firefox'
-        ? await importCookiesFromFirefox(browser, targetPartition, effectiveOptions)
-        : browser.family === 'safari'
-          ? await importCookiesFromSafari(browser, targetPartition, effectiveOptions)
-          : await importChromiumCookies(browser, targetPartition, effectiveOptions)
-  const postWriteInvalid = admission.revalidate({ isRefresh })
-  if (postWriteInvalid) {
-    return postWriteInvalid
-  }
-  if (result?.ok && result.summary.importedCookies > 0) {
-    const saveFailure = await saveSessionCookiesAfterImport(targetPartition)
-    const afterSaveInvalid = admission.revalidate({ isRefresh }) ?? saveFailure
-    if (afterSaveInvalid) {
-      return afterSaveInvalid
-    }
-    const importedSites = [
-      ...new Set(
-        result.summary.domains
-          .map((domain) => cookieImportSite(domain))
-          .filter((site): site is string => site !== null)
+      // Capture the freshness watermark and clear epoch before snapshot acquisition so mid-import changes win.
+      const startedAt = Date.now()
+      const signInMemory = await import('./sign-in-import/browser-sign-in-import-memory').catch(
+        () => null
       )
-    ]
-    if (importedSites.length > 0 && signInMemory) {
-      try {
-        signInMemory.recordSignInCookieImport(targetPartition, importedSites, startedAt, clearEpoch)
-      } catch {
-        // Best-effort freshness memory; never fail a completed cookie import.
+      const clearEpoch = signInMemory?.signInImportClearEpoch(targetPartition)
+      const {
+        prepareCookieRefresh,
+        canApplyCookieRefresh,
+        finishCookieRefresh,
+        stageBrowserCookieImport
+      } = await import('./refresh/browser-cookie-refresh')
+      const refreshPlan = options.refresh
+        ? await prepareCookieRefresh(
+            browser,
+            targetPartition,
+            options.refresh,
+            admission.generation
+          )
+        : null
+      if (refreshPlan && 'result' in refreshPlan) {
+        return refreshPlan.result
       }
+      const preWriteInvalid = admission.revalidate({ isRefresh })
+      if (preWriteInvalid) {
+        return preWriteInvalid
+      }
+      const shouldWrite = (): boolean =>
+        !options.signal?.aborted && admission.revalidate({ isRefresh }) === null
+      const effectiveOptions: CookieImportOptions = {
+        ...options,
+        shouldWrite,
+        ...(refreshPlan
+          ? {
+              refresh: undefined,
+              sites: refreshPlan.targets,
+              canRefresh: () => canApplyCookieRefresh(targetPartition, refreshPlan)
+            }
+          : {}),
+        finishWrite: async (imported) => {
+          const invalid = admission.revalidate({ isRefresh })
+          if (invalid) {
+            return invalid
+          }
+          if (refreshPlan) {
+            return finishCookieRefresh(targetPartition, refreshPlan, imported, shouldWrite, stage)
+          }
+          try {
+            publish = await stageBrowserCookieImport(
+              browser,
+              targetPartition,
+              effectiveOptions,
+              imported.summary.domains,
+              admission.generation
+            )
+          } catch {
+            // The import landed; losing its record only loses Refresh for it.
+          }
+          return imported
+        }
+      }
+      const result: BrowserCookieImportResult | null =
+        refreshPlan && refreshPlan.targets.length === 0
+          ? null
+          : browser.family === 'firefox'
+            ? await importCookiesFromFirefox(browser, targetPartition, effectiveOptions)
+            : browser.family === 'safari'
+              ? await importCookiesFromSafari(browser, targetPartition, effectiveOptions)
+              : await importChromiumCookies(browser, targetPartition, effectiveOptions)
+      const postWriteInvalid = admission.revalidate({ isRefresh })
+      if (postWriteInvalid) {
+        return postWriteInvalid
+      }
+      if (result?.ok && result.summary.importedCookies > 0) {
+        const saveFailure = await saveSessionCookiesAfterImport(targetPartition)
+        const afterSaveInvalid = admission.revalidate({ isRefresh }) ?? saveFailure
+        if (afterSaveInvalid) {
+          return afterSaveInvalid
+        }
+        await publish?.()
+        const afterPublishInvalid = admission.revalidate({ isRefresh })
+        if (afterPublishInvalid) {
+          return afterPublishInvalid
+        }
+        const importedSites = [
+          ...new Set(
+            result.summary.domains
+              .map((domain) => cookieImportSite(domain))
+              .filter((site): site is string => site !== null)
+          )
+        ]
+        if (importedSites.length > 0 && signInMemory) {
+          try {
+            signInMemory.recordSignInCookieImport(
+              targetPartition,
+              importedSites,
+              startedAt,
+              clearEpoch
+            )
+          } catch {
+            // Best-effort freshness memory; never fail a completed cookie import.
+          }
+        }
+      }
+      if (refreshPlan && (!result?.ok || result.summary.importedCookies === 0)) {
+        const refreshed = await finishCookieRefresh(
+          targetPartition,
+          refreshPlan,
+          result,
+          shouldWrite,
+          stage
+        )
+        await publish?.()
+        return admission.revalidate({ isRefresh }) ?? refreshed
+      }
+      return result ?? { ok: false, reason: 'Import did not produce a result.' }
     }
-  }
-  if (refreshPlan && (!result?.ok || result.summary.importedCookies === 0)) {
-    const refreshed = await finishCookieRefresh(targetPartition, refreshPlan, result, shouldWrite)
-    return admission.revalidate({ isRefresh }) ?? refreshed
-  }
-  return result ?? { ok: false, reason: 'Import did not produce a result.' }
+  )
 }

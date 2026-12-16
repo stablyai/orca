@@ -1,3 +1,4 @@
+import { cookieRecoveryId } from '../../../../../../shared/browser/cookies/browser-route-cookie-recovery'
 import { useEffect } from 'react'
 import { ChevronRight, Globe } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -31,6 +32,11 @@ export function SshRoutedBrowserPageGate({
   const t = useTranslate()
   const { state, targetId, retry, tryWithoutProbe, browseFromThisDevice } =
     useSshWorkspaceBrowserRoute(worktreeId, sessionProfileId)
+  const recoveryId =
+    state.kind === 'error' &&
+    (state.errorKind === 'invalid_rows' || state.errorKind === 'cookies_incomplete')
+      ? cookieRecoveryId(state.message)
+      : undefined
   const unrouted = state.kind === 'unrouted'
   const routedPartition = state.kind === 'ready' ? state.partition : null
   useEffect(() => {
@@ -91,10 +97,11 @@ export function SshRoutedBrowserPageGate({
               </details>
             ) : null}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              {state.errorKind === 'invalid_rows' && targetId ? (
+              {recoveryId && targetId ? (
                 <BrowserCookieRecoveryButton
                   profileId={sessionProfileId ?? 'default'}
                   sshTargetId={targetId}
+                  recoveryId={recoveryId}
                 />
               ) : null}
               <Button type="button" variant="outline" size="sm" onClick={retry}>

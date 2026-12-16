@@ -117,26 +117,32 @@ function importedSites(
   return sites
 }
 
-export async function recordBrowserCookieImport(
+export type PublishCookieRecord = () => Promise<void>
+
+export async function stageBrowserCookieImport(
   browser: DetectedBrowser,
   partition: string,
   options: CookieImportOptions,
   importedDomains: readonly string[],
-  expectedGeneration?: number
-): Promise<void> {
+  expectedGeneration: number
+): Promise<PublishCookieRecord | undefined> {
   const sites = importedSites(importedDomains, options.sites)
   if (sites.size === 0) {
     return
   }
   const at = Date.now()
-  await recordCookieImport(partition, {
-    source: sourceRecord(browser),
-    full: options.sites === undefined,
-    at,
-    sites: siteRecords(await readJarSiteFingerprints(partition, sites), sites, () => at),
-    expectedGeneration,
-    isAuthorized: options.shouldWrite
-  })
+  const expectedRecord = await readCookieImportRecord(partition)
+  const fingerprints = await readJarSiteFingerprints(partition, sites)
+  return () =>
+    recordCookieImport(partition, {
+      expectedRecord,
+      source: sourceRecord(browser),
+      full: options.sites === undefined,
+      at,
+      sites: siteRecords(fingerprints, sites, () => at),
+      expectedGeneration,
+      isAuthorized: options.shouldWrite
+    })
 }
 
 /** Plans which recorded sites to refresh and which changed in Orca and should be kept. */
@@ -189,7 +195,8 @@ export async function finishCookieRefresh(
   partition: string,
   plan: CookieRefreshPlan,
   imported: BrowserCookieImportResult | null,
-  isAuthorized?: () => boolean
+  isAuthorized: () => boolean,
+  stage: (publish: PublishCookieRecord) => void
 ): Promise<BrowserCookieImportResult> {
   // A source that signed out or expired leaves Orca's jar alone rather than failing Refresh.
   if (
@@ -216,18 +223,20 @@ export async function finishCookieRefresh(
       siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
   )
   const refreshed = new Set(refreshedSites)
-  await recordCookieImport(partition, {
-    source: plan.source,
-    full: false,
-    at: plan.now,
-    refreshed: true,
-    sites: siteRecords(after, sitesToUpdate, (site) =>
-      refreshed.has(site) ? plan.now : (plan.record.sites[site]?.importedAt ?? plan.now)
-    ),
-    expectedGeneration: plan.generation,
-    isAuthorized,
-    expectedRecord: plan.record
-  })
+  stage(() =>
+    recordCookieImport(partition, {
+      source: plan.source,
+      full: false,
+      at: plan.now,
+      refreshed: true,
+      sites: siteRecords(after, sitesToUpdate, (site) =>
+        refreshed.has(site) ? plan.now : (plan.record.sites[site]?.importedAt ?? plan.now)
+      ),
+      expectedGeneration: plan.generation,
+      isAuthorized,
+      expectedRecord: plan.record
+    })
+  )
   const summary = imported?.ok
     ? imported.summary
     : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }

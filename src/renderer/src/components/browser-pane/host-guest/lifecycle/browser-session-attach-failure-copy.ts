@@ -34,8 +34,17 @@ export function classifyAttachFailureCause(
   return undefined
 }
 
-export function describeAttachFailure(cause: BrowserSessionAttachFailureCause | undefined): string {
+export function describeAttachFailure(
+  cause: BrowserSessionAttachFailureCause | undefined,
+  action: 'retry' | 'reopen' = 'retry'
+): string {
   if (cause === 'keychain_locked') {
+    if (action === 'reopen') {
+      return translate(
+        'browser.guestRecovery.keychainLockedReopen',
+        'Unlock your system keychain, then reopen the page. Your saved logins are unchanged.'
+      )
+    }
     return translate(
       'browser.guestRecovery.keychainLockedDescription',
       'Unlock your system keychain and select Retry. Your saved logins are unchanged.'
@@ -54,6 +63,12 @@ export function describeAttachFailure(cause: BrowserSessionAttachFailureCause | 
     )
   }
   if (cause === 'snapshot_io' || cause === 'cookies_incomplete') {
+    if (action === 'reopen') {
+      return translate(
+        'browser.guestRecovery.sessionRestoreFailedReopen',
+        'Orca could not restore all saved cookies. Reopen the page to try again.'
+      )
+    }
     return translate(
       'browser.guestRecovery.sessionRestoreFailedDescription',
       'Orca could not restore all saved cookies. Select Retry to try restoring the missing cookies.'
@@ -66,6 +81,12 @@ export function describeAttachFailure(cause: BrowserSessionAttachFailureCause | 
     )
   }
   if (cause === 'timeout') {
+    if (action === 'reopen') {
+      return translate(
+        'browser.guestRecovery.timeoutReopen',
+        'Starting this browser profile took too long. Reopen the page to try again.'
+      )
+    }
     return translate(
       'browser.guestRecovery.timeoutDescription',
       'Starting this browser profile took too long. Select Retry to give it more time.'

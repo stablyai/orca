@@ -143,16 +143,8 @@ export async function refreshBrowserCookies(
     return source
   }
   const result = await source.importInto(jar.partition, { expectedGeneration })
-  if (result.ok) {
-    if (!stillCurrent()) {
-      return browserCookieImportFailure('noRefreshSource')
-    }
-    if ((result.summary.refresh?.refreshedSites.length ?? 1) > 0) {
-      browserSessionRegistry.updateProfileSource(target.profileId, {
-        ...source.badge,
-        importedAt: Date.now()
-      })
-    }
+  if (result.ok && !stillCurrent()) {
+    return browserCookieImportFailure('noRefreshSource')
   }
   return result.ok ? { ...result, profileId: target.profileId } : result
 }

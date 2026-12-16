@@ -117,11 +117,6 @@ export async function importCookiesIntoRuntimeProfile(
     return { ok: false, reason: 'Import was canceled.' }
   }
 
-  browserSessionRegistry.updateProfileSource(params.profileId, {
-    browserFamily: browser.family,
-    profileName,
-    importedAt: Date.now()
-  })
   return { ...result, profileId: params.profileId, executorRuntimeId: runtimeId }
 }
 

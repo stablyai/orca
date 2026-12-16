@@ -1,3 +1,5 @@
+import { app } from 'electron'
+import { skipPendingWslMoveBrowserCookieCopies } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-ledger'
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfile
@@ -63,7 +65,17 @@ export async function clearGoogleCookiesForLocalTarget(target: GoogleCookieClear
         throw new Error('The browser profile connection changed. Try again.')
       }
     },
-    target.environmentId ? routeSnapshotPath(target.partition) : snapshotPath(target.profileId)
+    target.environmentId ? routeSnapshotPath(target.partition) : snapshotPath(target.profileId),
+    () => {
+      if (target.environmentId) {
+        skipPendingWslMoveBrowserCookieCopies(
+          app.getPath('userData'),
+          target.environmentId,
+          target.profileId,
+          'google'
+        )
+      }
+    }
   )
 }
 

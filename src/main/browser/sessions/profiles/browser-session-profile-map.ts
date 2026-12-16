@@ -1,9 +1,45 @@
+import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
 /** Profiles by id, with lazy partition and session indexes invalidated on mutation. */
 export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile> {
   private idsBySession: WeakMap<Electron.Session, string | null> | null = null
   private idsByPartition: Map<string, string> | null = null
+
+  resetDefaultProfile(defaultPartition: string, source: BrowserSessionProfile['source']): void {
+    this.set('default', {
+      id: 'default',
+      scope: 'default',
+      partition: defaultPartition,
+      label: 'Default',
+      source
+    })
+  }
+
+  restoreDefaultSource(source: BrowserSessionProfile['source']): void {
+    const current = this.get('default')
+    if (source && current?.source === null) {
+      this.set('default', { ...current, source })
+    }
+  }
+
+  /** False when it rejected an entry: a profile on disk the registry lacks, not a deleted one. */
+  hydrateFromPersisted(
+    profiles: BrowserSessionProfile[],
+    activeOrcaProfileId: string,
+    defer: (partition: string) => void
+  ): boolean {
+    const valid = profiles.filter((profile) =>
+      isValidPersistedBrowserSessionProfile(profile, activeOrcaProfileId)
+    )
+    for (const profile of valid) {
+      this.set(profile.id, profile)
+      if (profile.partition !== this.get('default')?.partition) {
+        defer(profile.partition)
+      }
+    }
+    return valid.length === profiles.length
+  }
 
   override set(id: string, profile: BrowserSessionProfile): this {
     this.idsByPartition = null

@@ -1,4 +1,5 @@
 import {
+  CookieRestoreFailure,
   cookieRestoreFailureCode,
   type BrowserCookieRestoreCode
 } from '../../../../shared/browser/cookies/browser-route-cookie-recovery'
@@ -7,7 +8,8 @@ import type { DerivedBrowserRoutePartition } from '../partitions/browser-route-i
 export class BrowserRouteCookieRestoreError extends Error {
   constructor(
     readonly code: BrowserCookieRestoreCode,
-    readonly binding: DerivedBrowserRoutePartition
+    readonly binding: DerivedBrowserRoutePartition,
+    readonly recoveryId?: string
   ) {
     super(code)
   }
@@ -16,6 +18,7 @@ export class BrowserRouteCookieRestoreError extends Error {
 export function withRouteCookieBinding(binding: DerivedBrowserRoutePartition) {
   return (error: unknown): never => {
     const code = cookieRestoreFailureCode(error)
-    throw code ? new BrowserRouteCookieRestoreError(code, binding) : error
+    const recoveryId = error instanceof CookieRestoreFailure ? error.recoveryId : undefined
+    throw code ? new BrowserRouteCookieRestoreError(code, binding, recoveryId) : error
   }
 }

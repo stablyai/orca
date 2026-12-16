@@ -111,11 +111,9 @@ export async function importValidatedCookies(
           ? { ok: false, reason: 'Import was canceled.' }
           : browserCookieImportFailure('noRefreshSource')
       }
-      // A batch can mutate the jar even when cancellation prevents verification.
-      await target.clearPendingImport?.()
       let phase = emptyImportWritePhase()
       if (writable.length > 0) {
-        const store = target.openWriteStore({ signal: options.signal, canWrite })
+        const store = await target.openWriteStore({ signal: options.signal, canWrite })
         try {
           phase = await writeImportedCookies(store, writable, {
             log: diag,

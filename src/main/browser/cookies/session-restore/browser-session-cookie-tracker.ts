@@ -32,6 +32,7 @@ export type SessionCookieTracker = {
   savedFile: 'same' | 'stale' | 'unread'
   /** Typed cause when `savedFile === 'unread'` so the UI can offer targeted recovery. */
   unreadReason: SessionCookieSnapshotUnreadReason | null
+  recovery?: { id: string; generation: number; outcome: 'invalid_rows' | 'incomplete' }
   /** Set once the one timer retry of a failed clear's rewrite has run: later saves write only real changes. */
   rewriteRetried: boolean
   /** Consecutive autonomous capture failures without a new cookie event. */
