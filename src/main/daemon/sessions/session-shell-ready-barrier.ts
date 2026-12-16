@@ -1,5 +1,8 @@
 import { createOsc133CommandFinishedScanner } from '../../../shared/terminal/output/terminal-osc133-command-finished'
-import { shellReadyMarkerComesFromLineEditor } from '../../../shared/terminal/output/shell-ready-marker-timing'
+import {
+  SHELL_READY_TIMEOUT_MS,
+  shellReadyMarkerComesFromLineEditor
+} from '../../../shared/terminal/output/shell-ready-marker-timing'
 import { extractOnlyTerminalQueryReplies } from '../../../shared/terminal/protocol/queries/terminal-query-reply'
 import {
   installDeviceAttributesResponder,
@@ -17,7 +20,6 @@ import type { SubprocessHandle } from './session-subprocess-handle'
 import { basename } from 'node:path'
 import type { ShellReadyState } from '../protocol/daemon-rpc-contract'
 
-const SHELL_READY_TIMEOUT_MS = 15_000
 // Ctrl+U kills typed text left of the cursor in wrapped shells.
 // The leading space keeps the cursor off column 0, where bash rings the bell on ^U (e.g. on an already empty line).
 const KILL_TYPED_LINE = ' \x15'
