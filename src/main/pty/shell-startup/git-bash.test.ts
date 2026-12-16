@@ -20,9 +20,13 @@ import {
   warmGitBashAvailabilityCache
 } from './git-bash'
 
+function fsError(code: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(code), { code })
+}
+
 const accessMock = vi.hoisted(() => ({
   handler: async (_path: string): Promise<void> => {
-    throw new Error('ENOENT')
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   }
 }))
 
@@ -53,7 +57,7 @@ const WINDOWS_ENV_KEYS = [
 
 function stubWindowsEnv(programFiles = 'C:\\Program Files'): void {
   for (const key of WINDOWS_ENV_KEYS) {
-    vi.stubEnv(key, key === 'ProgramFiles' ? programFiles : '')
+    vi.stubEnv(key, key === 'ProgramFiles' || key === 'PROGRAMFILES' ? programFiles : '')
   }
 }
 
@@ -99,7 +103,7 @@ describe('Git Bash async discovery and cache', () => {
 
   beforeEach(() => {
     accessMock.handler = async () => {
-      throw new Error('ENOENT')
+      throw fsError('ENOENT')
     }
   })
 
@@ -131,7 +135,7 @@ describe('Git Bash async discovery and cache', () => {
     let installed = false
     accessMock.handler = async (path) => {
       if (!installed || path !== DEFAULT_BASH) {
-        throw new Error('ENOENT')
+        throw fsError('ENOENT')
       }
     }
 
@@ -162,10 +166,10 @@ describe('Git Bash async discovery and cache', () => {
     accessMock.handler = async (path) => {
       if (!installed) {
         await staleGate
-        throw new Error('ENOENT')
+        throw fsError('ENOENT')
       }
       if (path !== DEFAULT_BASH) {
-        throw new Error('ENOENT')
+        throw fsError('ENOENT')
       }
     }
 
@@ -221,7 +225,7 @@ describe('Git Bash async discovery and cache', () => {
     const existing = new Set<string>(markerFiles(0))
     accessMock.handler = async (path) => {
       if (!existing.has(path)) {
-        throw new Error('ENOENT')
+        throw fsError('ENOENT')
       }
     }
 
@@ -242,13 +246,46 @@ describe('Git Bash async discovery and cache', () => {
     expect(await isGitForWindowsBashLauncherPathAsync('D:\\Custom0\\bin\\bash.exe')).toBe(false)
   })
 
+  it('does not memoize transient marker access errors, while memoizing ENOTDIR', async () => {
+    const root = 'D:\\TransientRoot'
+    const markers = new Set([
+      `${root}\\usr\\bin\\bash.exe`,
+      `${root}\\cmd\\git.exe`,
+      `${root}\\git-bash.exe`
+    ])
+    let transientError: string | null = 'EACCES'
+    let calls = 0
+    accessMock.handler = async (path) => {
+      calls += 1
+      if (transientError !== null && path === `${root}\\cmd\\git.exe`) {
+        throw fsError(transientError)
+      }
+      if (!markers.has(path)) {
+        throw fsError('ENOTDIR')
+      }
+    }
+
+    expect(await isGitForWindowsBashLauncherPathAsync(`${root}\\bin\\bash.exe`)).toBe(false)
+    transientError = null
+    expect(await isGitForWindowsBashLauncherPathAsync(`${root}\\bin\\bash.exe`)).toBe(true)
+    const callsAfterSuccess = calls
+    expect(await isGitForWindowsBashLauncherPathAsync(`${root}\\bin\\bash.exe`)).toBe(true)
+    expect(calls).toBe(callsAfterSuccess)
+
+    const missingLauncher = 'D:\\NotDirRoot\\bin\\bash.exe'
+    expect(await isGitForWindowsBashLauncherPathAsync(missingLauncher)).toBe(false)
+    const callsAfterMissing = calls
+    expect(await isGitForWindowsBashLauncherPathAsync(missingLauncher)).toBe(false)
+    expect(calls).toBe(callsAfterMissing)
+  })
+
   it('defers Windows local PTY Git Bash resolution and resolves setup runner shells asynchronously', async () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
     stubWindowsEnv()
     let installed = true
     accessMock.handler = async (path) => {
       if (!installed || path !== DEFAULT_BASH) {
-        throw new Error('ENOENT')
+        throw fsError('ENOENT')
       }
     }
 

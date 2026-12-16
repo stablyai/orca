@@ -7,20 +7,32 @@ let launcherMemoGeneration = 0
 const gitForWindowsLauncherMemo = new Map<string, boolean>()
 const gitForWindowsLauncherInFlight = new Map<string, Promise<boolean>>()
 
-function pathExists(path: string): Promise<boolean> {
+type PathExistsStatus = 'exists' | 'missing' | 'error'
+
+function isNotFoundError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+function pathExists(path: string): Promise<PathExistsStatus> {
   return access(path).then(
-    () => true,
-    () => false
+    () => 'exists',
+    (error: unknown) => (isNotFoundError(error) ? 'missing' : 'error')
   )
 }
 
 async function hasGitForWindowsRootMarkersAsync(
   installRoot: string,
-  checkPathExists: (path: string) => Promise<boolean>
-): Promise<boolean> {
+  checkPathExists: (path: string) => Promise<PathExistsStatus>
+): Promise<boolean | undefined> {
   for (const marker of GIT_FOR_WINDOWS_ROOT_MARKERS) {
-    if (!(await checkPathExists(pathWin32.join(installRoot, ...marker)))) {
+    const status = await checkPathExists(pathWin32.join(installRoot, ...marker))
+    if (status === 'missing') {
       return false
+    }
+    if (status === 'error') {
+      return undefined
     }
   }
   return true
@@ -46,7 +58,11 @@ export async function isGitForWindowsBashLauncherPathAsync(
     return check.isLauncher
   }
   if (options.pathExists !== undefined) {
-    return hasGitForWindowsRootMarkersAsync(check.installRoot, options.pathExists)
+    const customPathExists = options.pathExists
+    const result = await hasGitForWindowsRootMarkersAsync(check.installRoot, async (path) =>
+      (await customPathExists(path)) ? 'exists' : 'missing'
+    )
+    return result === true
   }
   const cached = gitForWindowsLauncherMemo.get(check.key)
   if (cached !== undefined) {
@@ -61,10 +77,10 @@ export async function isGitForWindowsBashLauncherPathAsync(
   const generation = launcherMemoGeneration
   const pending = hasGitForWindowsRootMarkersAsync(check.installRoot, pathExists)
     .then((result) => {
-      if (generation === launcherMemoGeneration) {
+      if (result !== undefined && generation === launcherMemoGeneration) {
         recordLauncherMemo(check.key, result)
       }
-      return result
+      return result ?? false
     })
     .finally(() => {
       if (gitForWindowsLauncherInFlight.get(check.key) === pending) {
