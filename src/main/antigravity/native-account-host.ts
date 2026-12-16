@@ -8,17 +8,17 @@ import {
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { createAntigravityHostCredentialBackend } from './native-credential-backend'
-import { createAntigravityWslCredentialBackend } from './native-wsl-credentials'
 import { resolveWslDefaultDistro } from '../wsl/discovery/wsl-default-distro'
-import {
+import type {
   AntigravityAccountService,
-  type AntigravityCredentialBackend,
-  type AntigravityLaunchRestore
+  AntigravityCredentialBackend,
+  AntigravityLaunchRestore
 } from './native-account-service'
 import { antigravitySignInHoldsNativeLogin } from './antigravity-chat-sign-in'
 
-let service: AntigravityAccountService | null = null
-const wslServices = new Map<string, AntigravityAccountService>()
+// Promises, so concurrent first reads share one service while its module loads on demand.
+let service: Promise<AntigravityAccountService> | null = null
+const wslServices = new Map<string, Promise<AntigravityAccountService>>()
 let accountSwitchingEnabled = () => false
 
 export function setAntigravityAccountSwitchingEnabled(read: () => boolean): void {
@@ -33,11 +33,12 @@ export function getAntigravityAccountVaultPath(wslDistro?: string): string {
     : join(root, 'vault')
 }
 
-function createService(
+async function createService(
   backend: AntigravityCredentialBackend,
   vaultPath: string,
   host?: { launchRestore?: AntigravityLaunchRestore }
-) {
+): Promise<AntigravityAccountService> {
+  const { AntigravityAccountService } = await import('./native-account-service')
   const store = createEncryptedAntigravityAccountStore(vaultPath, backend.parse)
   const launchRestore = host?.launchRestore
   return new AntigravityAccountService(
@@ -93,21 +94,38 @@ export async function getAntigravityAccountService(
     const key = distro.toLowerCase()
     let wslService = wslServices.get(key)
     if (!wslService) {
-      wslService = createService(
-        createAntigravityWslCredentialBackend(distro),
-        getAntigravityAccountVaultPath(distro)
+      wslService = import('./native-wsl-credentials').then(
+        ({ createAntigravityWslCredentialBackend }) =>
+          createService(
+            createAntigravityWslCredentialBackend(distro),
+            getAntigravityAccountVaultPath(distro)
+          )
       )
-      wslServices.set(key, wslService)
+      const pending = wslService
+      wslServices.set(key, pending)
+      pending.catch(() => {
+        if (wslServices.get(key) === pending) {
+          wslServices.delete(key)
+        }
+      })
     }
     return wslService
   }
   if (target.wslDistro) {
     throw new Error('An Antigravity host account target cannot name a WSL distro.')
   }
-  service ??= createService(
-    createAntigravityHostCredentialBackend(getAppEnvironment().getPath('home')),
-    getAntigravityAccountVaultPath(),
-    { launchRestore: { signInHoldsLogin: antigravitySignInHoldsNativeLogin } }
-  )
+  if (!service) {
+    const pending = createService(
+      createAntigravityHostCredentialBackend(getAppEnvironment().getPath('home')),
+      getAntigravityAccountVaultPath(),
+      { launchRestore: { signInHoldsLogin: antigravitySignInHoldsNativeLogin } }
+    )
+    service = pending
+    pending.catch(() => {
+      if (service === pending) {
+        service = null
+      }
+    })
+  }
   return service
 }

@@ -3,7 +3,7 @@ import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/
 import type { AntigravityTerminalAccountNotice } from '../../shared/agent-session/lifecycle/agent-session-resume'
 import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
 import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
-import { AntigravityLaunchRestoreError } from './native-account-login-view'
+import { AntigravityLaunchRestoreError } from './native-account-state'
 import { AGY_HOST_SELECTION, type AgyPreparedLogin } from './agy-account-selection'
 import {
   AgyForeignCredentialAuthority,

@@ -15,24 +15,13 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
 import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff'
 import type { AcpToolTimeline } from './acp-tool-timeline'
+import type { AcpLocalPidProbe } from './acp-local-pid-probe'
 
-export type AcpLocalPidProbeResult = 'alive' | 'exited' | 'unknown'
-export type AcpLocalPidProbe = (pid: number) => AcpLocalPidProbeResult
-
-/** Probe a process in this OS PID namespace: only ESRCH proves exit, and only a clean signal 0 proves a live same-user PID. */
-export function probeLocalPid(pid: number): AcpLocalPidProbeResult {
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    return 'unknown'
-  }
-  try {
-    process.kill(pid, 0)
-    return 'alive'
-  } catch (error) {
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH'
-      ? 'exited'
-      : 'unknown'
-  }
-}
+export {
+  probeLocalPid,
+  type AcpLocalPidProbe,
+  type AcpLocalPidProbeResult
+} from './acp-local-pid-probe'
 
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
 export class AcpBackgroundTaskTimeline {
