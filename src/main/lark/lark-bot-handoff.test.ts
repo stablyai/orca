@@ -81,6 +81,7 @@ describe('Lark bot-to-bot handoff', () => {
       paused?: boolean
       members?: { id: string; name: string; source: 'lark'; workspaceId?: string }[]
       maxConsecutiveBotHops?: number
+      failNextNotes?: number
     } = {}
   ) {
     const stateStore = new LarkStateStore(':memory:')
@@ -97,13 +98,21 @@ describe('Lark bot-to-bot handoff', () => {
     const routed: LarkRoutedMessage[] = []
     const notices: { sender: string; text: string }[] = []
     const notes: { sender: string; text: string }[] = []
+    let remainingNoteFailures = options.failNextNotes ?? 0
     const router = new LarkRouter({
       stateStore,
       getApp: (id) => (id === app.appId ? app : null),
       getBot: (id) => (id === bot.id ? bot : null),
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (_app, ev, text) => void notices.push({ sender: ev.senderOpenId, text }),
-      sendNote: async (_app, ev, text) => void notes.push({ sender: ev.senderOpenId, text }),
+      sendNote: async (_app, ev, text) => {
+        if (remainingNoteFailures > 0) {
+          remainingNoteFailures -= 1
+          return false
+        }
+        notes.push({ sender: ev.senderOpenId, text })
+        return true
+      },
       maxConsecutiveBotHops: options.maxConsecutiveBotHops
     })
     return { router, stateStore, routed, notices, notes }
@@ -198,9 +207,9 @@ describe('Lark bot-to-bot handoff', () => {
     expect(paused.notices).toHaveLength(0)
   })
 
-  it('caps consecutive bot hops per thread, posts a single pause note, and resets when a human speaks', async () => {
+  it('caps consecutive bot hops per thread, retries pause note on send failure, and resets when a human speaks', async () => {
     expect(DEFAULT_MAX_CONSECUTIVE_BOT_HOPS).toBe(3)
-    const { router, routed, notes } = setupRouter()
+    const { router, routed, notes } = setupRouter({ failNextNotes: 1 })
 
     for (let i = 1; i <= 3; i += 1) {
       await router.handleMessage(botMentionEvent(`om_hop_${i}`))
@@ -208,9 +217,12 @@ describe('Lark bot-to-bot handoff', () => {
     expect(routed).toHaveLength(3)
     expect(notes).toHaveLength(0)
 
-    // Hop 4 trips the breaker with one pause note; hop 5 stays silent.
+    // Hop 4 trips the breaker, its note send fails, so hop 5 retries the note; hop 6 stays silent.
     await router.handleMessage(botMentionEvent('om_hop_4'))
+    expect(routed).toHaveLength(3)
+    expect(notes).toHaveLength(0)
     await router.handleMessage(botMentionEvent('om_hop_5'))
+    await router.handleMessage(botMentionEvent('om_hop_6'))
     expect(routed).toHaveLength(3)
     expect(notes).toEqual([
       {

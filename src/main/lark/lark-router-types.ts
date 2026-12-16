@@ -50,7 +50,11 @@ export type LarkRouterDeps = {
     event: LarkInboundMessageEvent,
     text: string
   ) => Promise<boolean | void>
-  sendNote?: (app: LarkAppCredential, event: LarkInboundMessageEvent, text: string) => Promise<void>
+  sendNote?: (
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent,
+    text: string
+  ) => Promise<boolean | void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (
     prompt: LarkPendingPrompt,

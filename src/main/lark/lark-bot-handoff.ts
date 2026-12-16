@@ -72,14 +72,18 @@ export class LarkBotHopTracker {
     const key = `${appId}:${scopeId}`
     const current = this.threads.get(key) ?? { hops: 0, pausedNotified: false }
     if (current.hops >= this.maxHops) {
-      const shouldNotify = !current.pausedNotified
-      if (shouldNotify) {
-        this.setBounded(key, { hops: current.hops, pausedNotified: true })
-      }
-      return { allowed: false, shouldNotify, maxHops: this.maxHops }
+      return { allowed: false, shouldNotify: !current.pausedNotified, maxHops: this.maxHops }
     }
     this.setBounded(key, { hops: current.hops + 1, pausedNotified: false })
     return { allowed: true }
+  }
+
+  markPauseNotified(appId: string, scopeId: string): void {
+    const key = `${appId}:${scopeId}`
+    const current = this.threads.get(key)
+    if (current && current.hops >= this.maxHops) {
+      this.setBounded(key, { hops: current.hops, pausedNotified: true })
+    }
   }
 
   clearApp(appId: string): void {
@@ -155,7 +159,11 @@ export type LarkGroupBotDispatchContext = {
   admission: Pick<LocalConnectorAdmission, 'bufferTeammateLine' | 'takeTeammateContext'>
   botHops: LarkBotHopTracker
   now: () => number
-  sendNote?: (app: LarkAppCredential, event: LarkInboundMessageEvent, text: string) => Promise<void>
+  sendNote?: (
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent,
+    text: string
+  ) => Promise<boolean | void>
 }
 
 /** Runs group bot-sender evaluation and invokes the matching router callback. */
@@ -189,7 +197,9 @@ export async function dispatchLarkGroupBotMessage(
   if (decision.kind === 'buffer' && thread) {
     ctx.admission.bufferTeammateLine(app.appId, thread.threadId, decision.line)
   } else if (decision.kind === 'pause_note') {
-    await ctx.sendNote?.(app, event, decision.text)
+    if (ctx.sendNote && (await ctx.sendNote(app, event, decision.text)) !== false) {
+      ctx.botHops.markPauseNotified(app.appId, hopScopeId)
+    }
   } else if (decision.kind === 'route') {
     await dispatch({
       role: decision.role,
