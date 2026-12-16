@@ -40,8 +40,8 @@ function scanRunEnd(text: string, start: number, ch: string): number {
 }
 
 export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>, depth = 0) {
-  if (!text) {
-    return ''
+  if (!/[\\`*_[<~#]/.test(text)) {
+    return text
   }
   const codeSpans = indexCodeSpans(text)
   const { closeBracket, parenMeta } = precomputeLinks(text, codeSpans, Boolean(refDefs?.size))
