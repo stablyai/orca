@@ -11,6 +11,8 @@ import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
+import type { TerminalWaitingStop } from './terminal-waiting-queue'
+
 export type TerminalOutcomeEntry = {
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
@@ -19,6 +21,7 @@ export type TerminalOutcomeEntry = {
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
+  waiting?: TerminalWaitingStop
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
@@ -77,9 +80,10 @@ export function settleTerminalOutcomeKey(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  promise: Promise<TerminalLimitSwitchOutcome>
+  promise?: Promise<TerminalLimitSwitchOutcome>
 ): void {
-  if (outcomeByPane.get(paneKey)?.promise !== promise) {
+  const entry = outcomeByPane.get(paneKey)
+  if (!entry || entry.waiting || (promise && entry.promise !== promise)) {
     return
   }
   settledOutcomeKeys.delete(paneKey)
@@ -151,4 +155,13 @@ export async function findTerminalLimitPane(
   return listed.ok
     ? { timedOut: false, warmReady, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
     : { timedOut: true }
+}
+
+export function retryAfterTerminalWarm(
+  warm: Promise<boolean> | undefined,
+  retry: (() => void) | undefined
+): void {
+  if (retry) {
+    void warm?.then((ready) => ready === true && retry()).catch(() => undefined)
+  }
 }
