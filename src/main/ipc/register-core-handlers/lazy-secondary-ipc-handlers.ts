@@ -5,7 +5,6 @@ import type { StatsCollector } from '../../stats/collector'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const HOSTED_REVIEW_IPC_CHANNELS = [
-  'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',
   'hostedReview:createStacked'
@@ -73,6 +72,12 @@ export function registerLazySecondaryIpcHandlers(
   runtime: OrcaRuntimeService,
   keybindings?: KeybindingService
 ): void {
+  // Populated boots poll PR status; its own group keeps it off the heavy lazy-workspace chunk.
+  registerLazyIpcHandleGroup(['hostedReview:forBranch'], async (ipc) => {
+    const { registerHostedReviewForBranchHandler } =
+      await import('../source-control/hosted-review-for-branch')
+    registerHostedReviewForBranchHandler(store, stats, ipc)
+  })
   registerLazyIpcHandleGroup(HOSTED_REVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerHostedReviewHandlers } = await import('../source-control/hosted-review')
     registerHostedReviewHandlers(store, stats, ipc)
