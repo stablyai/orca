@@ -114,7 +114,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       freedPages: this.freed,
       probing: this.probing,
       lifetimeSignal: this.lifetime.signal,
-      canClose: () => this.canFree(browserPageId, guest, true) && admitted()
+      canClose: () => admitted() && this.canFree(browserPageId, guest, true)
     })
   }
 

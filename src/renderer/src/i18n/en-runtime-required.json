@@ -778,6 +778,9 @@
           "allPermissions_one": "{{count}} permission",
           "allPermissions_other": "All {{count}} permissions"
         },
+        "PluginManager": {
+          "shownOf": "{{value0}} of {{value1}}"
+        },
         "PluginMarketplaceBrowser": {
           "addSource": "Add catalog",
           "empty": "The configured catalogs do not list any plugins.",
@@ -823,13 +826,6 @@
           "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "terminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
-        "Settings": {
-          "084d8fac5b": "Privacy & Security",
-          "23931df7e8": "Remote Hosts",
-          "23c6874fdf": "AI Capabilities",
-          "9abb9be3bc": "Set Up",
-          "e1578cd4bc": "Workflows"
-        },
         "SshPane": {
           "syncedServerPlural": "Synced {{count}} servers",
           "syncedServerSingular": "Synced {{count}} server"
@@ -847,18 +843,18 @@
           "import_theme_other": "Import {{value0}} Themes"
         },
         "agent-awake-copy": {
-          "modeDescriptionDefault": "Choose On, Agent, or Off. Agent mode stays awake while agents are working. Orca also asks this device to stay awake when the lid is closed, subject to its power policy.",
-          "modeDescriptionMac": "Choose On, Agent, or Off. Agent mode prevents idle sleep while agents work, so long runs finish with the lid open. Closing the lid still puts this Mac to sleep.",
-          "modeDescriptionWindows": "Choose On, Agent, or Off. Agent mode stays awake while agents are working; lid-close behavior follows this device's power settings.",
+          "modeDescriptionDefault": "Agent mode prevents sleep while agents work, even with the lid closed if power settings allow.",
+          "modeDescriptionMac": "Agent mode prevents idle sleep while agents work. Keep the lid open.",
+          "modeDescriptionWindows": "Agent mode prevents sleep while agents work. Power settings control what happens when you close the lid.",
           "modeTitle": "Keep computer awake"
         },
         "agent-generated-tab-title-copy": {
-          "19ad21615a": "Auto-generate tab titles",
-          "b036c7a409": "Derive short stable tab names from the first known agent prompt. Manual renames always win."
+          "19ad21615a": "Name tabs automatically",
+          "b036c7a409": "Titles come from the first agent prompt unless you rename the tab."
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent status hooks",
-          "a68a642835": "Shows working, waiting, and done states in Orca. Turn off to remove Orca-managed hooks and stop reinstalling them."
+          "a68a642835": "Show when agents are working, waiting or done. Turning this off removes Orca’s hooks."
         },
         "computerUseSummary": {
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",
@@ -2304,9 +2300,7 @@
         "cleared": "Arrived before the chat was cleared. It won't go to {{name}}.",
         "notRead": "{{name}} hasn't read this yet. It goes with your next message.",
         "openRun": "Open run",
-        "read": "{{name}} read this with your next message.",
-        "sentWithMany": "Sent with {{count}} automation results",
-        "sentWithOne": "Sent with 1 automation result"
+        "read": "{{name}} read this with your next message."
       },
       "automationRun": {
         "accessibleName": "Automation run. {{label}}: {{name}}. {{reason}}.",
@@ -2988,6 +2982,10 @@
         "changedFiles_one": "{{count}} changed file",
         "changedFiles_other": "{{count}} changed files"
       },
+      "visualImageNotAnImage": "Not an image file",
+      "visualImageNotFound": "Image not found",
+      "visualImageTooLarge": "Image too large",
+      "visualImageUnavailable": "Image unavailable",
       "workerDock": {
         "backgroundCommandCount_one": "{{count}} background command",
         "backgroundCommandCount_other": "{{count}} background commands",
@@ -3725,9 +3723,6 @@
         "staleTerminals_other": "{{count}} agent terminals use an older MCP setup"
       }
     },
-    "navigation": {
-      "preferences": "Preferences"
-    },
     "network": {
       "proxyUrlErrors": {
         "invalid": "Enter a valid proxy URL.",
@@ -3735,6 +3730,35 @@
         "tooLong": "Proxy URL is too long.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL."
       }
+    },
+    "pages": {
+      "agents": "Agents",
+      "appearance": "Appearance",
+      "automations": "Automations",
+      "bots": "Bots",
+      "browserComputerUse": "Browser & computer use",
+      "chatVoice": "Chat & voice",
+      "general": "General",
+      "gitReview": "Git & review",
+      "groups": {
+        "agents": "Agents",
+        "app": "App",
+        "connections": "Connections",
+        "workspace": "Workspace"
+      },
+      "integrations": "Integrations",
+      "keyboardShortcuts": "Keyboard shortcuts",
+      "mobile": "Mobile",
+      "notifications": "Notifications",
+      "orchestration": "Orchestration",
+      "plugins": "Plugins",
+      "privacySecurity": "Privacy & security",
+      "remoteHosts": "Remote hosts",
+      "sharing": "Sharing",
+      "skillsMcp": "Skills & MCP",
+      "terminal": "Terminal",
+      "usageAccounts": "Usage & accounts",
+      "workspacesInput": "Workspaces & input"
     },
     "project": {
       "header": {
