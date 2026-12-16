@@ -72,7 +72,9 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     if (!row) {
       return false
     }
-    if (this.paneAgentIdentity(paneKey, null)?.ended) {
+    // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
+    const mayHaveEnded = row.agentPresence?.ended || this.agentExitedAtByPaneKey.get(paneKey)
+    if (mayHaveEnded && this.paneAgentIdentity(paneKey, null)?.ended) {
       this.forgetAgentExit(paneKey)
       return true
     }
