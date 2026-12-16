@@ -164,6 +164,7 @@ export class RuntimeBrowserProfiles {
       { worktreeId: ownerWorktreeId, hostId: target.hostId, browserPageId },
       10_000
     )
+    requireBrowserProfile(profile.id)
     const reply = await getRuntimeDesktopSurface().requestRenderer<{
       requestId: string
       error?: string

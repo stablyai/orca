@@ -16,6 +16,7 @@ export type BrowserTargetWindowHost = Pick<
 >
 
 const NO_WINDOW = 'No renderer window available'
+const NOT_READY = 'No renderer window became ready in time'
 const MAX_TRANSFER_HOPS = 3
 
 function resolveWindow(host: BrowserTargetWindowHost, target: BrowserOwnerWindowTarget) {
@@ -65,16 +66,19 @@ export async function resolveReadyBrowserTargetWindowId(
   for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
     const remaining = Math.max(0, deadline - Date.now())
     if (remaining === 0) {
-      return windowId
+      throw new Error(NOT_READY)
     }
-    await desktop.whenBrowserTabsReady(windowId, remaining)
+    const ready = await desktop.whenBrowserTabsReady(windowId, remaining)
     const nextId = resolveWindow(host, target).windowId
     if (nextId === windowId) {
-      return nextId
+      if (ready) {
+        return nextId
+      }
+      throw new Error(NOT_READY)
     }
     windowId = nextId
   }
-  return windowId
+  throw new Error(NOT_READY)
 }
 
 /** Window-routed browser renderer notifications and view wakeups for a command target host. */
