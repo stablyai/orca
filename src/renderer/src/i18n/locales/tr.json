@@ -7695,7 +7695,7 @@
             "noUsageData": "Kullanım verisi yok",
             "detailed": "Ayrıntılı",
             "compact": "Kompakt",
-            "notChecked": "Kontrol edilmedi",
+            "notChecked": "Henüz kullanım verisi yok",
             "modelWeeklyLimit": "{{model}} haftalık sınırı: {{usage}}",
             "resetsIn": "{{duration}} içinde sıfırlanır",
             "resetsNow": "Şimdi sıfırlanır",
@@ -28200,6 +28200,7 @@
       "remove": "Kaldır…"
     },
     "usageRead": {
+      "updatesOnRun": "Bir sonraki {{agent}} çalıştırmasında güncellenir.",
       "reading": "Kullanım okunuyor…",
       "failed": "Orca bu hesabın kullanımını okuyamadı",
       "signInHold": "Kullanımını okumak için bu hesapta yeniden oturum açın",

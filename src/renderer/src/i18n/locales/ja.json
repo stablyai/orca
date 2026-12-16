@@ -6636,7 +6636,7 @@
             "noUsageData": "使用量データなし",
             "detailed": "詳細",
             "compact": "コンパクト",
-            "notChecked": "未確認",
+            "notChecked": "使用量データはまだありません",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
             "resetsNow": "今リセット",
@@ -27978,6 +27978,7 @@
       "remove": "削除…"
     },
     "usageRead": {
+      "updatesOnRun": "{{agent}} の次回実行時に更新されます。",
       "reading": "使用量を読み取り中…",
       "failed": "このアカウントの使用量を読み取れませんでした",
       "signInHold": "使用量を読み取るには、このアカウントに再度サインインしてください",

@@ -7696,7 +7696,7 @@
             "noUsageData": "無用量資料",
             "detailed": "詳細",
             "compact": "精簡",
-            "notChecked": "未檢查",
+            "notChecked": "尚無用量資料",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
             "resetsIn": "{{duration}}後重設",
             "resetsNow": "現在重設",
@@ -28200,6 +28200,7 @@
       "remove": "移除…"
     },
     "usageRead": {
+      "updatesOnRun": "下次執行 {{agent}} 時更新。",
       "reading": "正在讀取用量…",
       "failed": "Orca 無法讀取此帳號的用量",
       "signInHold": "請重新登入此帳號以讀取其用量",

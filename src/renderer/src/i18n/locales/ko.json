@@ -6636,7 +6636,7 @@
             "noUsageData": "사용량 데이터 없음",
             "detailed": "상세",
             "compact": "간략",
-            "notChecked": "확인 안 됨",
+            "notChecked": "아직 사용량 데이터 없음",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
             "resetsNow": "지금 초기화",
@@ -27978,6 +27978,7 @@
       "remove": "제거…"
     },
     "usageRead": {
+      "updatesOnRun": "{{agent}}의 다음 실행 시 업데이트됩니다.",
       "reading": "사용량 읽는 중…",
       "failed": "Orca가 이 계정의 사용량을 읽지 못했습니다",
       "signInHold": "사용량을 읽으려면 이 계정에 다시 로그인하세요",
