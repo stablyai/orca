@@ -13,6 +13,7 @@ import {
   type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
@@ -26,11 +27,15 @@ import { requireInstalledStructuredHost } from '../creation/structured-agent-ses
 async function appOfRow(
   ctx: RpcContext,
   sessionId: string,
-  itemId: string
+  itemId: string,
+  viewId: string | undefined,
+  legacyRead = false
 ): Promise<AgentJournalMcpApp | null> {
   const host = await requireInstalledStructuredHost(ctx, sessionId, true)
   const item = await host.historyItem(sessionId, itemId)
-  return item?.body.kind === 'tool-call' ? (item.body.mcpApp ?? null) : null
+  const app = item?.body.kind === 'tool-call' ? item.body.mcpApp : undefined
+  // Codex reuses item IDs. Never carry an approval or context across two views.
+  return app && (app.viewId === viewId || (legacyRead && viewId === undefined)) ? app : null
 }
 
 async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
@@ -70,13 +75,31 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppDocumentParams,
-    handler: async ({ sessionId, itemId }, ctx): Promise<AgentSessionMcpAppDocumentResult> => {
-      const app = await appOfRow(ctx, sessionId, itemId)
-      if (!app) {
+    handler: async (
+      { sessionId, itemId, viewId, htmlOffset, revision },
+      ctx
+    ): Promise<AgentSessionMcpAppDocumentResult> => {
+      const app = await appOfRow(
+        ctx,
+        sessionId,
+        itemId,
+        viewId,
+        htmlOffset === undefined && revision === undefined
+      )
+      if (!app || (revision !== undefined && revision !== app.revision)) {
         return { ok: false, reason: 'not-an-app' }
       }
       const snapshot = await readMcpAppSnapshot(app)
-      return snapshot ? { ok: true, snapshot } : { ok: false, reason: 'gone' }
+      if (!snapshot) {
+        return { ok: false, reason: 'gone' }
+      }
+      if (htmlOffset !== undefined && app.revision) {
+        return mcpAppDocumentPage(snapshot, app.revision, htmlOffset)
+      }
+      if (app.revision && Buffer.byteLength(JSON.stringify(snapshot)) > 3 * 1024 * 1024) {
+        return { ok: false, reason: 'gone' }
+      }
+      return { ok: true, snapshot }
     }
   }),
   // Calls spend the person's MCP credentials, so only their own clients make them.
@@ -85,9 +108,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, name, arguments: args, confirmed }, ctx) =>
+    handler: ({ sessionId, itemId, viewId, name, arguments: args, confirmed }, ctx) =>
       answer(async () => {
-        const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
         return (await agentOf(ctx, sessionId)).callTool(sessionId, {
           server: app.server,
           tool: name,
@@ -101,11 +124,12 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppModelContextParams,
-    handler: ({ sessionId, itemId, content, structuredContent, inspect, removeIf }, ctx) =>
+    handler: ({ sessionId, itemId, viewId, content, structuredContent, inspect, removeIf }, ctx) =>
       answer(async () => {
-        const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
-        if (inspect || removeIf !== undefined)
+        const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+        if (inspect || removeIf !== undefined) {
           return inspectMcpAppModelContext(sessionId, itemId, removeIf)
+        }
         const text = [
           ...(content ?? []).map((block) => block.text),
           ...(structuredContent ? [JSON.stringify(structuredContent)] : [])
@@ -124,9 +148,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppReadResourceParams,
-    handler: ({ sessionId, itemId, uri }, ctx) =>
+    handler: ({ sessionId, itemId, viewId, uri }, ctx) =>
       answer(async () => {
-        const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
         const agent = await agentOf(ctx, sessionId)
         return agent.readResource(sessionId, { server: app.server, uri })
       }) satisfies Promise<AgentSessionMcpAppReadResourceResult>

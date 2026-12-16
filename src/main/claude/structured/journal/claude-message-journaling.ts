@@ -221,9 +221,14 @@ export function journalClaudeMessage(
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
-    ctx.sink.appendItem(toolIdentity, toolBody, {
-      ...stamp(toolIdentity, toolBody),
-      lifecycle: true
+    const toolOptions = stamp(toolIdentity, toolBody)
+    ctx.sink.appendItem(toolIdentity, toolBody, { ...toolOptions, lifecycle: true })
+    ctx.mcpApps?.start(tool, (mcpApp) => {
+      if (ctx.tools.get(tool.id) !== tool) {
+        return
+      }
+      const body = { ...toolBody, mcpApp }
+      writeMcpAppRow(ctx.sink, toolIdentity, body, stamp(toolIdentity, body, toolOptions.turnScope))
     })
     changed = true
   }
@@ -232,6 +237,10 @@ export function journalClaudeMessage(
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
+    const preview = ctx.mcpApps?.preview(tool.id)
+    if (preview && resultBody.kind === 'tool-call') {
+      resultBody.mcpApp = preview
+    }
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {

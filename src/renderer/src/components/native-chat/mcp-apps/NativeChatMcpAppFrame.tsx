@@ -309,7 +309,7 @@ export function NativeChatMcpAppFrame({
         }
       })
       hostRef.current = host
-      host.setToolCall({ input: snapshot.input, result: snapshot.result })
+      host.setToolCall(snapshot)
       return () => {
         prompts.abort()
         // A stopped or closed app already wrapped up, and its banner stays.
@@ -333,6 +333,9 @@ export function NativeChatMcpAppFrame({
     [built]
   )
 
+  useEffect(() => {
+    hostRef.current?.setToolCall(snapshot)
+  }, [snapshot])
   useEffect(() => {
     hostRef.current?.updateHostContext()
   }, [theme, size, displayMode])

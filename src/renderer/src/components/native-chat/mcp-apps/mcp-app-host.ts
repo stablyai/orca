@@ -54,7 +54,11 @@ export type McpAppHostOptions = {
 export type McpAppHost = {
   /** One message the app posted; the document link has already confirmed its sender. */
   receive: (data: unknown) => void
-  setToolCall: (call: { input: unknown; result: McpAppToolResult | null }) => void
+  setToolCall: (call: {
+    input: unknown
+    result: McpAppToolResult | null
+    cancelled?: string
+  }) => void
   updateHostContext: () => void
   /** Asks the app to wrap up (`ui/resource-teardown`), then disposes; bounded by a timeout. */
   teardown: () => Promise<void>
@@ -74,7 +78,8 @@ function errorMessage(error: unknown): string {
 export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let initialized = false
   let disposed = false
-  let toolCall: { input: unknown; result: McpAppToolResult | null } | null = null
+  let toolCall: { input: unknown; result: McpAppToolResult | null; cancelled?: string } | null =
+    null
   let toolCallSent = false
   const pending = new Set<{ id: JsonRpcId; controller: AbortController }>()
   let sentContext: McpAppHostContext | null = null
@@ -103,6 +108,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     })
     if (toolCall.result) {
       notify('ui/notifications/tool-result', toolCall.result)
+    } else if (toolCall.cancelled) {
+      notify('ui/notifications/tool-cancelled', { reason: toolCall.cancelled })
     }
   }
 
@@ -263,17 +270,18 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     setToolCall: (call) => {
       // A running call has no result yet; only its completion may replace it.
       if (!toolCall || !toolCallSent) {
-        if (!toolCall?.result) {
+        if (!toolCall?.result && !toolCall?.cancelled) {
           toolCall = call
         }
         sendToolCall()
         return
       }
-      if (toolCall.result || !call.result) {
+      if (toolCall.result || toolCall.cancelled || (!call.result && !call.cancelled)) {
         return
       }
-      toolCall = { input: toolCall.input, result: call.result }
-      notify('ui/notifications/tool-result', call.result)
+      toolCall = { ...call, input: toolCall.input }
+      if (call.result) notify('ui/notifications/tool-result', call.result)
+      else notify('ui/notifications/tool-cancelled', { reason: call.cancelled })
     },
     updateHostContext: () => {
       // Before initialization the app reads the context from the initialize answer.

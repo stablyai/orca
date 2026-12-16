@@ -5,7 +5,8 @@ export const MCP_APP_MIME_TYPE = 'text/html;profile=mcp-app'
 export const MCP_APP_RESOURCE_SCHEME = 'ui://'
 /** Frame names carry this prefix so the main process contains their navigation from creation. */
 export const MCP_APP_FRAME_NAME_PREFIX = 'orca-mcp-app:'
-/** A snapshot travels in one remote reply, whose JSON is capped at 4 MiB. */
+export const MCP_APP_MAX_HTML_BYTES = 4 * 1024 * 1024
+// Leave room for an escaped HTML page and the RPC envelope under the 4 MiB wire cap.
 export const MCP_APP_MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024
 
 const MAX_RESOURCE_URI_LENGTH = 4096
@@ -45,6 +46,7 @@ export type McpAppSnapshot = {
   tool?: Record<string, unknown>
   input: unknown
   result: McpAppToolResult | null
+  cancelled?: string
 }
 
 /** On the journal's tool row: the raw names the agent routes by, and where the snapshot lives. */
@@ -53,6 +55,8 @@ export type AgentJournalMcpApp = {
   tool: string
   resourceUri: string
   /** The call's input, result and the app's policy; the document lives apart, once per content. */
+  viewId?: string
+  revision?: string
   snapshotPath: string
   documentPath: string
   prefersBorder?: boolean

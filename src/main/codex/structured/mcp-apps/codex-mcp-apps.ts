@@ -1,3 +1,4 @@
+import { McpAppPreviews } from '../../../native-chat/mcp-apps/mcp-app-previews'
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
 import {
@@ -84,6 +85,10 @@ export class CodexMcpAppCapture {
   private queue: Promise<unknown> = Promise.resolve()
   private queued = 0
 
+  private readonly previews = new McpAppPreviews()
+  preview(threadId: string, turnId: string | null, id: string): AgentJournalMcpApp | undefined {
+    return this.previews.current(codexTurnItemKey(threadId, turnId, id))
+  }
   constructor(private readonly request: () => CodexMcpRequest | null) {}
 
   /** Called for each live write of an item's row; a completed MCP App call captures its app, and
@@ -99,13 +104,15 @@ export class CodexMcpAppCapture {
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
     const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
-    const resourceUri = readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
+    const preview = this.preview(threadId, turnId, item.id)
+    const resourceUri = readMcpAppResourceUri(
+      ui.resourceUri ?? item.mcpAppResourceUri ?? preview?.resourceUri
+    )
     const { server, tool } = item
     if (
       !request ||
       !resourceUri ||
       item.type !== 'mcpToolCall' ||
-      item.status !== 'completed' ||
       typeof server !== 'string' ||
       typeof tool !== 'string'
     ) {
@@ -113,11 +120,29 @@ export class CodexMcpAppCapture {
     }
     // Codex may reuse an item id in a later turn, for another call.
     const key = codexTurnItemKey(threadId, turnId, item.id)
-    let capture = captures.get(key)
-    // A stalled server must not pile results up behind it; past this, rows stay plain.
-    if (!capture && this.queued < MAX_QUEUED_CAPTURES) {
+    const running = item.status === 'inProgress'
+    const failed = item.status === 'failed'
+    const value = readMcpAppToolResult(item.result)
+    const message =
+      isRecord(item.error) && typeof item.error.message === 'string'
+        ? item.error.message
+        : 'Tool call failed.'
+    const result = running
+      ? null
+      : failed
+        ? {
+            ...value,
+            content: value?.content.length ? value.content : [{ type: 'text', text: message }],
+            isError: true
+          }
+        : value
+    const cancelled = running || result ? undefined : 'The tool ended without a result.'
+    const run = (): Promise<AgentJournalMcpApp | null> => {
+      if (this.queued >= MAX_QUEUED_CAPTURES) {
+        return Promise.resolve(null)
+      }
       this.queued++
-      capture = this.queue.then(() =>
+      const capture = this.queue.then(() =>
         codexMcpTool(request, threadId, server, tool)
           .catch(() => null)
           .then((definition) =>
@@ -128,14 +153,40 @@ export class CodexMcpAppCapture {
                 resourceUri,
                 ...(definition ? { toolDefinition: definition } : {}),
                 input: item.arguments,
-                result: readMcpAppToolResult(item.result)
+                result,
+                cancelled
               },
               (name, uri) => readResource(request, threadId, name, uri)
             )
           )
       )
       this.queue = capture.catch(() => null).finally(() => this.queued--)
+      return capture
+    }
+    let capture = captures.get(key)
+    if (running) {
+      if (!capture) {
+        this.previews.start(key, run, (app) => {
+          if (rowWriters.get(row) === writer) {
+            attach(app)
+          }
+        })
+      }
+      return
+    }
+    if (!capture) {
+      capture = this.previews.finish(key, result, cancelled, run)
       keep(captures, key, capture, 256)
+      const forget = () => {
+        if (captures.get(key) === capture) {
+          captures.delete(key)
+        }
+      }
+      void capture.then((app) => {
+        if (!app) {
+          forget()
+        }
+      }, forget)
     }
     void capture
       ?.then((mcpApp) => mcpApp && rowWriters.get(row) === writer && attach(mcpApp))

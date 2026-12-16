@@ -8,14 +8,31 @@ import { SessionId } from './structured-agent-session-identifiers'
 
 // The host reads the app's server from this journal row, never from the caller.
 const ItemId = lazyZodSchema(() => z.string().min(1).max(1024))
-const AppRow = { sessionId: SessionId, itemId: ItemId }
+const AppRow = () => ({
+  sessionId: SessionId,
+  itemId: ItemId,
+  viewId: z.string().min(1).max(64).optional()
+})
 
-export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() => z.object(AppRow).strict())
+export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() =>
+  z
+    .object({
+      ...AppRow(),
+      htmlOffset: z
+        .number()
+        .int()
+        .min(0)
+        .max(4 * 1024 * 1024)
+        .optional(),
+      revision: z.string().max(64).optional()
+    })
+    .strict()
+)
 
 export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
   z
     .object({
-      ...AppRow,
+      ...AppRow(),
       name: z.string().min(1).max(512),
       arguments: z.record(z.string(), z.unknown()),
       confirmed: z.literal(true).optional()
@@ -24,14 +41,14 @@ export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
 )
 
 export const AgentSessionMcpAppReadResourceParams = lazyZodSchema(() =>
-  z.object({ ...AppRow, uri: z.string().min(1).max(4096) }).strict()
+  z.object({ ...AppRow(), uri: z.string().min(1).max(4096) }).strict()
 )
 
 // The app's own words for its agent: MCP text blocks, or one object read as JSON.
 export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
   z
     .object({
-      ...AppRow,
+      ...AppRow(),
       inspect: z.literal(true).optional(),
       removeIf: z.string().max(16384).optional(),
       content: z
@@ -44,7 +61,7 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
 )
 
 export type AgentSessionMcpAppDocumentResult =
-  | { ok: true; snapshot: McpAppSnapshot }
+  | { ok: true; snapshot: McpAppSnapshot; htmlLength?: number; revision?: string }
   /** `gone`: the snapshot is no longer stored on the chat's host. */
   | { ok: false; reason: 'not-an-app' | 'gone' }
 

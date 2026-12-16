@@ -1,3 +1,4 @@
+import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -14,6 +15,8 @@ export type McpAppRow = {
   target: RuntimeClientTarget
   sessionId: string
   itemId: string
+  viewId?: string
+  revision?: string
   tabId?: string
 }
 
@@ -21,8 +24,16 @@ export type McpAppRow = {
 const KEPT_DOCUMENTS = 8
 const keptDocuments = new Map<string, Promise<McpAppSnapshot | null>>()
 
-const rowKey = ({ target, sessionId, itemId }: McpAppRow): string =>
-  `${target.kind === 'environment' ? target.environmentId : 'local'}\u0000${sessionId}\u0000${itemId}`
+function rowParams(row: McpAppRow) {
+  return {
+    sessionId: row.sessionId,
+    itemId: row.itemId,
+    ...(row.viewId ? { viewId: row.viewId } : {})
+  }
+}
+
+const rowKey = (row: McpAppRow): string =>
+  JSON.stringify([row.target, rowParams(row), row.revision])
 
 /** Null when the host has no snapshot for this row; only a snapshot is kept, so a failed or
  *  missing read is asked again. */
@@ -34,11 +45,13 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     keptDocuments.set(key, kept)
     return kept
   }
-  const read = callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
-    row.target,
-    'agentSession.mcpAppDocument',
-    { sessionId: row.sessionId, itemId: row.itemId }
-  ).then((answer) => (answer.ok ? answer.snapshot : null))
+  const read = readMcpAppPages(row.revision, (page) =>
+    callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
+      row.target,
+      'agentSession.mcpAppDocument',
+      { ...rowParams(row), ...page }
+    )
+  )
   keptDocuments.set(key, read)
   const forget = () => keptDocuments.get(key) === read && keptDocuments.delete(key)
   read.then((snapshot) => snapshot ?? forget(), forget)
@@ -60,7 +73,7 @@ async function request<T>(
   const answer = await callStructuredAgentSession<AgentSessionMcpAppRequestResult<T>>(
     row.target,
     method,
-    { sessionId: row.sessionId, itemId: row.itemId, ...params }
+    { ...rowParams(row), ...params }
   )
   if (!answer.ok) {
     throw new Error(answer.message)
@@ -80,8 +93,7 @@ export async function callMcpAppTool(
       row.target,
       'agentSession.mcpAppCallTool',
       {
-        sessionId: row.sessionId,
-        itemId: row.itemId,
+        ...rowParams(row),
         name,
         arguments: args,
         ...(confirmed ? { confirmed } : {})

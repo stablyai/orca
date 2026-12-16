@@ -159,6 +159,9 @@ export class CodexJournalItems {
     }
     // Coalescing can delay the first write until completion; preserve the item's start time.
     const startedAt = event.method === 'item/completed' ? active?.startedAt : receivedAt
+    if (source === 'live' && translated.body.kind === 'tool-call' && item.type === 'mcpToolCall') {
+      translated.body.mcpApp ??= this.deps.mcpApps?.preview(event.threadId, turnId, item.id)
+    }
     const admission = appendCodexTranslatedItem(
       this.deps.sink,
       event.method,
@@ -176,8 +179,15 @@ export class CodexJournalItems {
     // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
     // turn's call whose app is still being captured.
     if (source === 'live' && identity.provider === 'orca') {
-      this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
-        if (body?.kind === 'tool-call') {
+      const appItem =
+        item.type === 'mcpToolCall' && active?.item.type === 'mcpToolCall'
+          ? { ...active.item, ...item }
+          : item
+      this.deps.mcpApps?.observe(event.threadId, turnId, appItem, (mcpApp) => {
+        // Turn settlement can retire a running item without item/completed.
+        const ended = event.method === 'item/completed'
+        const running = this.activeItems.get(itemKey)?.item === item
+        if (body?.kind === 'tool-call' && (ended || running)) {
           const options = this.deps.attributionFor(event.threadId, turnId)
           writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options)
         }

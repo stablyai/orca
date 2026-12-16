@@ -40,6 +40,35 @@ function bootstrapScript(proof: string): string {
   return `<script>(function(){
 ["RTCPeerConnection","webkitRTCPeerConnection"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false});}catch(e){}});
 try{void document.cookie;}catch(e){if(e&&e.name==="SecurityError"){Object.defineProperty(document,"cookie",{configurable:true,get:function(){return "";},set:function(){}});}}
+// A frame without an origin throws on storage; views read it at load, so give them one that forgets.
+function memoryStorage() {
+  var items = Object.create(null)
+  var api = {
+    getItem: function (key) { return Object.prototype.hasOwnProperty.call(items, key) ? items[key] : null },
+    setItem: function (key, value) { items[String(key)] = String(value) },
+    removeItem: function (key) { delete items[key] },
+    clear: function () { items = Object.create(null) },
+    key: function (index) { var keys = Object.keys(items); return index < keys.length ? keys[index] : null },
+    get length() { return Object.keys(items).length }
+  }
+  return new Proxy(api, {
+    get: function (target,key) { return key in target ? target[key] : items[key] },
+    set: function (_,key,value) { api.setItem(key,value); return true },
+    deleteProperty: function (_,key) { api.removeItem(key); return true },
+    ownKeys: function () { return Object.keys(items) },
+    getOwnPropertyDescriptor: function (_,key) {
+      if (key in items) return { configurable: true, enumerable: true, writable: true, value: items[key] }
+    }
+  })
+}
+var storageNames = ['localStorage', 'sessionStorage']
+for (var s = 0; s < storageNames.length; s++) {
+  var usable = false
+  try { usable = !!window[storageNames[s]] } catch (_) {}
+  if (!usable) {
+    try { Object.defineProperty(window, storageNames[s], { value: memoryStorage(), configurable: true }) } catch (_) {}
+  }
+}
 var host=window.parent,channel=new MessageChannel(),port=channel.port1,live=true;
 var post=port.postMessage.bind(port),close=port.close.bind(port);
 var check=new Event("orca-mcp-app-document-check"),confirmed=false;

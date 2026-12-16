@@ -5,6 +5,8 @@ const mcpAppFields = () => ({
   server: z.string().min(1),
   tool: z.string().min(1),
   resourceUri: z.string().min(1),
+  viewId: z.string().optional(),
+  revision: z.string().optional(),
   prefersBorder: z.boolean().optional()
 })
 

@@ -1,9 +1,11 @@
 // An MCP App's document, tool call and result, kept in the chat's attachment store so it renders after its agent is gone.
 
+import { randomUUID } from 'node:crypto'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   MCP_APP_MAX_SNAPSHOT_BYTES,
+  MCP_APP_MAX_HTML_BYTES,
   MCP_APP_MIME_TYPE,
   readMcpAppCsp,
   readMcpAppPermissions,
@@ -22,6 +24,7 @@ export type McpAppCaptureTarget = {
   resourceUri: string
   toolDefinition?: Record<string, unknown>
   input: unknown
+  cancelled?: string
   result: McpAppToolResult | null
 }
 
@@ -47,14 +50,14 @@ export function readMcpAppDocument(
     // UTF-8 is at least a string's length, and base64 decodes to three quarters of its own.
     const html =
       typeof content.text === 'string'
-        ? content.text.length <= MCP_APP_MAX_SNAPSHOT_BYTES
+        ? content.text.length <= MCP_APP_MAX_HTML_BYTES
           ? content.text
           : null
         : typeof content.blob === 'string' &&
-            content.blob.length <= Math.ceil(MCP_APP_MAX_SNAPSHOT_BYTES / 3) * 4
+            content.blob.length <= Math.ceil(MCP_APP_MAX_HTML_BYTES / 3) * 4
           ? Buffer.from(content.blob, 'base64').toString('utf8')
           : null
-    if (html === null || html.trim() === '') {
+    if (html === null || Buffer.byteLength(html) > MCP_APP_MAX_HTML_BYTES || html.trim() === '') {
       return null
     }
     const meta = isRecord(content._meta) && isRecord(content._meta.ui) ? content._meta.ui : {}
@@ -111,15 +114,12 @@ export async function captureMcpAppSnapshot(
     ...(permissions ? { permissions } : {}),
     ...(target.toolDefinition ? { tool: target.toolDefinition } : {}),
     input: target.input,
+    ...(target.cancelled ? { cancelled: target.cancelled } : {}),
     result: target.result
   }
   const html = Buffer.from(document.html, 'utf8')
-  const bytes = Buffer.from(JSON.stringify(call), 'utf8')
-  // The reply carries the HTML as a JSON string, where quotes, backslashes and newlines double.
-  if (
-    Buffer.byteLength(JSON.stringify(document.html)) + bytes.length >
-    MCP_APP_MAX_SNAPSHOT_BYTES
-  ) {
+  const bytes = callBytes(call)
+  if (!bytes) {
     return null
   }
   const documentPath = await storeMcpAppDocument(store, html)
@@ -130,6 +130,8 @@ export async function captureMcpAppSnapshot(
     return null
   }
   return {
+    viewId: randomUUID(),
+    revision: randomUUID(),
     server: target.server,
     tool: target.tool,
     resourceUri: target.resourceUri,
@@ -166,4 +168,39 @@ export async function readMcpAppSnapshot(
   } catch {
     return null
   }
+}
+
+function callBytes(call: Omit<McpAppSnapshot, 'html'>): Buffer | null {
+  const encoded = JSON.stringify(call)
+  if (Buffer.byteLength(encoded) <= MCP_APP_MAX_SNAPSHOT_BYTES) {
+    return Buffer.from(encoded)
+  }
+  // Never send truncated JSON, or leave the guest waiting for an oversized result.
+  const fallback = JSON.stringify({
+    ...call,
+    result: null,
+    cancelled: 'The tool result exceeds the app size limit.'
+  })
+  return Buffer.byteLength(fallback) <= MCP_APP_MAX_SNAPSHOT_BYTES ? Buffer.from(fallback) : null
+}
+
+/** Complete the same view even if the server now serves different markup or is offline. */
+export async function finishMcpAppSnapshot(
+  app: AgentJournalMcpApp,
+  result: McpAppToolResult | null,
+  cancelled?: string
+): Promise<AgentJournalMcpApp | null> {
+  const store = getAgentSessionAttachmentStore()
+  const snapshot = await readMcpAppSnapshot(app)
+  if (!store || !snapshot) {
+    return null
+  }
+  const { html: _html, ...call } = snapshot
+  const bytes = callBytes({ ...call, result, ...(cancelled ? { cancelled } : {}) })
+  if (!bytes) {
+    return null
+  }
+  const snapshotPath = store.storeContent(bytes, '.json', SNAPSHOT_FILE)
+  await store.whenWritten(snapshotPath)
+  return (await exists(snapshotPath)) ? { ...app, snapshotPath, revision: randomUUID() } : null
 }

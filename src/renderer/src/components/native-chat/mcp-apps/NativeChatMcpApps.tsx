@@ -44,6 +44,7 @@ function NativeChatMcpApp({
   const [expanded, setExpanded] = useState(!collapsed)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [near, setNear] = useState(false)
+  const [loadedRevision, setLoadedRevision] = useState(app.revision)
   const [loaded, setLoaded] = useState<Loaded>(null)
   const [contextRevision, setContextRevision] = useState(0)
   const [opened, setOpened] = useState(0)
@@ -57,9 +58,11 @@ function NativeChatMcpApp({
       target: owner.target,
       sessionId: owner.sessionId,
       itemId: app.itemId,
+      revision: app.revision,
+      viewId: app.viewId,
       tabId: owner.tabId
     }),
-    [app.itemId, owner.tabId, owner.sessionId, owner.target]
+    [app.revision, app.viewId, app.itemId, owner.tabId, owner.sessionId, owner.target]
   )
 
   useEffect(() => {
@@ -75,18 +78,20 @@ function NativeChatMcpApp({
   }, [near, expanded])
 
   useEffect(() => {
-    if (!expanded || !near || !isVisible || loaded) {
+    if (!expanded || !near || !isVisible || (loaded && loadedRevision === row.revision)) {
       return
     }
     let current = true
     void Promise.all([readMcpAppDocument(row), readAppVersion()]).then(
       ([snapshot, version]) => {
         if (current) {
+          setLoadedRevision(row.revision)
           setLoaded(snapshot ? { snapshot, appVersion: version } : 'unavailable')
         }
       },
       () => {
         if (current) {
+          setLoadedRevision(row.revision)
           setLoaded('unavailable')
         }
       }
@@ -94,7 +99,7 @@ function NativeChatMcpApp({
     return () => {
       current = false
     }
-  }, [expanded, isVisible, loaded, near, row])
+  }, [expanded, isVisible, loadedRevision, loaded, near, row])
 
   const context = <McpAppContextControl row={row} revision={contextRevision} />
   if (!expanded) {
@@ -174,7 +179,15 @@ export function NativeChatMcpApps({
     <>
       {apps.map((app) => (
         <NativeChatMcpApp
-          key={mode + ':' + app.itemId}
+          key={JSON.stringify([
+            mode,
+            owner.target.kind,
+            owner.target.kind === 'environment' ? owner.target.environmentId : null,
+            owner.sessionId,
+            owner.tabId,
+            app.itemId,
+            app.viewId
+          ])}
           collapsed={mode === 'collapsed'}
           owner={owner}
           app={app}
