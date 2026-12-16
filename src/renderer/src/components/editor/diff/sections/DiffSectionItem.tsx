@@ -266,8 +266,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     )
     const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(original)
     const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modified)
-    const modelContentSub = onDiffModelEdit(modified, () => {
+    const modelContentSub = onDiffModelEdit(modified, (event) => {
       const text = modified.getValue()
+      const model = modified.getModel()
+      const version = model?.getAlternativeVersionId()
+      const history = event.isUndoing || event.isRedoing
       setSections((prev) => {
         let changed = false
         const next = prev.map((s, i) => {
@@ -275,7 +278,18 @@ export const DiffSectionItem = memo(function DiffSectionItem({
             return s
           }
 
-          const modelHasBom = diffSectionHasBom(s)
+          const cutoff =
+            s.clearedBom?.saved && s.clearedBom.modelId === model?.id ? s.clearedBom : undefined
+          const modelHasBom =
+            cutoff && history && version !== undefined
+              ? version < cutoff.version
+              : diffSectionHasBom(s)
+          const clearedBom =
+            cutoff && (history || !modelHasBom) && !event.isFlush
+              ? cutoff
+              : modelHasBom && text === '' && model && version !== undefined
+                ? { modelId: model.id, version }
+                : undefined
           const current = diffFileText(diffSectionSavedContent(s), text, modelHasBom)
           // Monaco holds a file with one line ending throughout, so an undone edit in a file that
           // mixes them never matches the loaded text exactly. Compare the way editor tabs do.
@@ -296,6 +310,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
             ...s,
             modifiedContent: current,
             modelHasBom,
+            clearedBom,
             dirty,
             largeDiffRenderLimit: getLiveDiffSectionRenderLimit({
               section: s,

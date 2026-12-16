@@ -143,8 +143,16 @@ export function useCombinedDiffSectionSave({
             if (s.modifiedContent !== content) {
               return written ? { ...s, diffResult: written, saveConflict: undefined } : s
             }
+            const saved =
+              content === '' && diffSectionHasBom(s)
+                ? {
+                    ...s,
+                    modelHasBom: false,
+                    clearedBom: s.clearedBom && { ...s.clearedBom, saved: true as const }
+                  }
+                : s
             if (!written) {
-              return { ...s, dirty: false, saveConflict: undefined }
+              return { ...saved, dirty: false, saveConflict: undefined }
             }
             const nextLargeDiffRenderLimit = getLargeDiffRenderLimit({
               originalContent: s.originalContent,
@@ -152,7 +160,7 @@ export function useCombinedDiffSectionSave({
             })
             const storedContent = getStoredTextDiffContent(written, nextLargeDiffRenderLimit)
             return {
-              ...s,
+              ...saved,
               modifiedContent: storedContent.modifiedContent,
               originalContent: storedContent.originalContent,
               dirty: false,

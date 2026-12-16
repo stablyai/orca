@@ -16,6 +16,8 @@ export type DiffSection = {
   modifiedContent: string
   /** A saved leading U+FEFF typed into a plain model must stay editable through undo. */
   modelHasBom?: boolean
+  /** Undo across a successful empty save should restore the old marker. Subsequent typing starts plain. */
+  clearedBom?: { modelId: string; version: number; saved?: true }
   collapsed: boolean
   loading: boolean
   loadOnDemand?: boolean

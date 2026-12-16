@@ -1,4 +1,8 @@
 import type { editor } from 'monaco-editor'
+import {
+  beginProgrammaticContentSync,
+  endProgrammaticContentSync
+} from '../../model-lifetime/buffer-text/monaco-programmatic-sync'
 import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'
 import {
   BYTE_ORDER_MARK,
@@ -41,11 +45,17 @@ export function restoreDiffLeadingCharacter(model: editor.ITextModel | null, sho
   }
   const text = model.getValue()
   if (BYTE_ORDER_MARK + text === normalizeToModelEol(shown, model, text)) {
-    model.applyEdits([
-      {
-        range: { startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 1 },
-        text: BYTE_ORDER_MARK
-      }
-    ])
+    const key = model.uri.toString()
+    beginProgrammaticContentSync(key)
+    try {
+      model.applyEdits([
+        {
+          range: { startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 1 },
+          text: BYTE_ORDER_MARK
+        }
+      ])
+    } finally {
+      endProgrammaticContentSync(key)
+    }
   }
 }

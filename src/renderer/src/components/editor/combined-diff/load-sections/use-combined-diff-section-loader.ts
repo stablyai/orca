@@ -233,6 +233,7 @@ export function useCombinedDiffSectionLoader({
                 originalContent: storedContent.originalContent,
                 modifiedContent: storedContent.modifiedContent,
                 modelHasBom: undefined,
+                clearedBom: undefined,
                 loading: false,
                 error,
                 largeDiffRenderLimit,
