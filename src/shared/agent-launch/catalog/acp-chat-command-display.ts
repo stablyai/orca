@@ -1,5 +1,4 @@
 import type { TuiAgent } from './tui-agent'
-import { formatDshAcpChatCommand } from '../choices/dsh-profile-patch-args'
 
 export type AcpChatCommandSpec = {
   readonly command: string
@@ -19,15 +18,9 @@ function isAgentIgnoringTerminalCommand(agent: TuiAgent): agent is AgentIgnoring
   return Object.hasOwn(ACP_CHAT_COMMAND_IGNORING_TERMINAL, agent)
 }
 
-export function acpChatCommandIgnoringTerminal(
-  agent: TuiAgent,
-  argsOverride?: string
-): string | undefined {
+export function acpChatCommandIgnoringTerminal(agent: TuiAgent): string | undefined {
   if (!isAgentIgnoringTerminalCommand(agent)) {
     return undefined
-  }
-  if (agent === 'dsh' && argsOverride?.trim()) {
-    return formatDshAcpChatCommand(argsOverride)
   }
   const { command, args } = ACP_CHAT_COMMAND_IGNORING_TERMINAL[agent]
   return [command, ...args].join(' ')

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { parseShellArgs } from '../../shell-args'
 import {
-  formatDshAcpChatCommand,
+  addDshPatchArg,
   readDshProfileAndPatches,
+  removeDshPatchArg,
+  setDshProfileArg,
   updateDshProfileAndPatches,
   validateDshProfileName
 } from './dsh-profile-patch-args'
@@ -36,6 +39,35 @@ describe('dsh profile and patch arguments codec', () => {
     })
   })
 
+  it('losslessly preserves mixed single/double quotes and hyphen-prefixed operands', () => {
+    const mixedQuotePatch = `/tmp/Bob's "providers".yml`
+    const mixedQuoteUnrelated = `note="a'b"`
+    const rawInput = `--flag "note="'"'"a'b"'"'`
+    expect(parseShellArgs(rawInput)).toEqual(['--flag', mixedQuoteUnrelated])
+
+    const encoded = updateDshProfileAndPatches(rawInput, {
+      profile: '-custom',
+      patches: ['-overlay.yml', '-my overlay.yml', mixedQuotePatch]
+    })
+
+    expect(readDshProfileAndPatches(encoded)).toEqual({
+      profile: '-custom',
+      patches: ['-overlay.yml', '-my overlay.yml', mixedQuotePatch]
+    })
+    expect(parseShellArgs(encoded)).toContain(mixedQuoteUnrelated)
+  })
+
+  it('applies single-field overlay transforms on top of concurrent unrelated flag edits', () => {
+    const withRawEdit = '--profile web --patch a.yml --host localhost'
+    expect(removeDshPatchArg(withRawEdit, 0)).toBe('--profile web --host localhost')
+    expect(addDshPatchArg(withRawEdit, 'b.yml')).toBe(
+      '--profile web --patch a.yml --patch b.yml --host localhost'
+    )
+    expect(setDshProfileArg(withRawEdit, 'custom')).toBe(
+      '--profile custom --patch a.yml --host localhost'
+    )
+  })
+
   it('flags reserved desktop profiles, path traversal, duplicate profiles, and missing values', () => {
     expect(validateDshProfileName('')).toBeNull()
     expect(validateDshProfileName('web')).toBeNull()
@@ -50,15 +82,5 @@ describe('dsh profile and patch arguments codec', () => {
     expect(readDshProfileAndPatches('--profile a --profile b').problem).toBe('multipleProfiles')
     expect(readDshProfileAndPatches('--profile').problem).toBe('missingProfileValue')
     expect(readDshProfileAndPatches('--patch').problem).toBe('missingPatchValue')
-  })
-
-  it('formats the effective ACP chat command preview for default and customized overlays', () => {
-    expect(formatDshAcpChatCommand('')).toBe('dsh --profile acp')
-    expect(
-      formatDshAcpChatCommand('--profile web --patch "~/my providers.yml" --resume ignored')
-    ).toBe('dsh --profile web --patch "~/my providers.yml"')
-    expect(formatDshAcpChatCommand('--profile desktop --patch ~/a.yml')).toBe(
-      'dsh --profile acp --patch ~/a.yml'
-    )
   })
 })

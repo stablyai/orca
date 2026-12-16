@@ -6,12 +6,12 @@ export const configured = defineFixture({
   render: () => (
     <DshProfilePatchEditor
       argsText="--profile web --patch ~/.dsh/providers.yml --patch ./extra-overlay.yml"
-      onSaveArgs={() => {}}
+      onApplyArgs={() => {}}
     />
   )
 })
 
 export const defaultEmpty = defineFixture({
   width: 560,
-  render: () => <DshProfilePatchEditor argsText="" onSaveArgs={() => {}} />
+  render: () => <DshProfilePatchEditor argsText="" onApplyArgs={() => {}} />
 })

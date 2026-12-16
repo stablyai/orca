@@ -45,7 +45,7 @@ export function validateDshProfileName(value: string): DshProfileNameProblem | n
   return null
 }
 
-/** Quotes a token only when spaces or quotes would split or alter it in `parseShellArgs`. */
+/** Losslessly encodes a token for `parseShellArgs`, including spaces and mixed `'` / `"` quotes. */
 export function quoteDshArgToken(value: string): string {
   if (!value) {
     return '""'
@@ -59,7 +59,19 @@ export function quoteDshArgToken(value: string): string {
   if (!value.includes("'")) {
     return `'${value}'`
   }
-  return `"${value.replaceAll('"', "'")}"`
+  // Adjacent quoted fragments concatenate in `parseShellArgs`, keeping both quote types verbatim.
+  return value
+    .split('"')
+    .map((part) => (part ? `"${part}"` : ''))
+    .join("'\"'")
+}
+
+function encodeFlagAndOperand(flag: '--profile' | '--patch', operand: string): string[] {
+  // Hyphen-prefixed operands must stay in `--flag=value` form so the reader does not treat them as a next flag.
+  if (operand.startsWith('-')) {
+    return [`${flag}=${operand}`]
+  }
+  return [flag, operand]
 }
 
 /** Parses `--profile` and repeatable `--patch` overlays from saved DSH Arguments. */
@@ -95,12 +107,12 @@ export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches
           ? tokens[++index]
           : ''
         : token.slice(separator + 1)
-    const trimmed = rawValue?.trim() ?? ''
-    if (!trimmed) {
+    if (!rawValue || !rawValue.trim()) {
       problem ??= rawOption === '--profile' ? 'missingProfileValue' : 'missingPatchValue'
       continue
     }
     if (rawOption === '--profile') {
+      const trimmed = rawValue.trim()
       if (profile !== undefined) {
         problem ??= 'multipleProfiles'
         continue
@@ -114,7 +126,8 @@ export function readDshProfileAndPatches(argsText: string): DshProfileAndPatches
       profile = trimmed
       continue
     }
-    patches.push(trimmed)
+    // Preserve verbatim patch path operand (including any intentional leading/trailing spaces).
+    patches.push(rawValue)
   }
 
   const normalizedProfile =
@@ -166,28 +179,32 @@ export function updateDshProfileAndPatches(
   const normalizedProfile = next.profile.trim()
   const overlayTokens: string[] = []
   if (normalizedProfile && normalizedProfile !== DSH_DEFAULT_ACP_PROFILE) {
-    overlayTokens.push('--profile', normalizedProfile)
+    overlayTokens.push(...encodeFlagAndOperand('--profile', normalizedProfile))
   }
   for (const patch of next.patches) {
-    const trimmed = patch.trim()
-    if (trimmed) {
-      overlayTokens.push('--patch', trimmed)
+    if (patch.trim()) {
+      overlayTokens.push(...encodeFlagAndOperand('--patch', patch))
     }
   }
   return [...overlayTokens, ...kept].map(quoteDshArgToken).join(' ')
 }
 
-/** Formats the effective `dsh` ACP command line preview for Settings. */
-export function formatDshAcpChatCommand(argsText?: string): string {
-  const parsed = argsText ? readDshProfileAndPatches(argsText) : { profile: '', patches: [] }
-  const profile =
-    parsed.profile && validateDshProfileName(parsed.profile) === null
-      ? parsed.profile
-      : DSH_DEFAULT_ACP_PROFILE
-  return [
-    'dsh',
-    '--profile',
-    quoteDshArgToken(profile),
-    ...parsed.patches.flatMap((patch) => ['--patch', quoteDshArgToken(patch)])
-  ].join(' ')
+export function setDshProfileArg(argsText: string, profile: string): string {
+  const current = readDshProfileAndPatches(argsText)
+  return updateDshProfileAndPatches(argsText, { profile, patches: current.patches })
+}
+
+export function addDshPatchArg(argsText: string, patch: string): string {
+  const current = readDshProfileAndPatches(argsText)
+  if (!patch.trim()) {
+    return argsText
+  }
+  const patches = current.patches.includes(patch) ? current.patches : [...current.patches, patch]
+  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches })
+}
+
+export function removeDshPatchArg(argsText: string, indexToRemove: number): string {
+  const current = readDshProfileAndPatches(argsText)
+  const patches = current.patches.filter((_, index) => index !== indexToRemove)
+  return updateDshProfileAndPatches(argsText, { profile: current.profile, patches })
 }

@@ -120,7 +120,7 @@ export function AgentCatalogRow({
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
   const chatCommand =
-    opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId, argsOverride) : undefined
+    opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
   const chatCommandNote = chatCommand
     ? t(

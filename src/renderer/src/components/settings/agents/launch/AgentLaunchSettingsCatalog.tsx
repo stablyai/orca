@@ -3,7 +3,7 @@ import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
 
 import { AgentLaunchChoiceEditor } from '@/components/agent/launch-settings/AgentLaunchChoiceEditor'
-import { DshProfilePatchEditor } from '@/components/agent/launch-settings/DshProfilePatchEditor'
+import { useLatestDshArgsWriter } from '@/components/agent/launch-settings/DshProfilePatchEditor'
 import {
   agentChatPermissionModes,
   savedChatPermissionMode
@@ -107,6 +107,7 @@ export function AgentLaunchSettingsCatalog({
   }
 }): React.JSX.Element {
   const t = useTranslate()
+  const dshArgsWriter = useLatestDshArgsWriter()
   const {
     detectedIds: detected,
     detectionFailed,
@@ -230,7 +231,7 @@ export function AgentLaunchSettingsCatalog({
         : typed
           ? (typed.userArgs[agent.id] ?? '')
           : resolveTuiAgentLaunchArgs(agent.id, settings)
-    const saveArgs = (value: string) =>
+    const persistArgs = (value: string) =>
       choicesSupported && settings.agentChoices
         ? mutate({ type: 'launch-choices', agent: agent.id, patch: undefined, userArgs: value })
         : typed
@@ -276,9 +277,7 @@ export function AgentLaunchSettingsCatalog({
                 choices={settings.agentChoices?.defaults[agent.id]}
                 userArgs={settings.agentChoices?.userArgs[agent.id] ?? ''}
                 permission={choiceRow(agent.id)}
-                save={(patch, userArgs) =>
-                  mutate({ type: 'launch-choices', agent: agent.id, patch, userArgs })
-                }
+                save={dshArgsWriter.choiceSave(agent.id, mutate)}
               />
             )
           : undefined,
@@ -291,7 +290,12 @@ export function AgentLaunchSettingsCatalog({
           void refresh()
         }
       },
-      onSaveArgs: saveArgs,
+      ...dshArgsWriter.bindRow(
+        agent.id,
+        isDetected || chatOnly.has(agent.id),
+        argsOverride,
+        persistArgs
+      ),
       onSaveEnv: (value) => local?.saveEnvironment(agent.id, value),
       ...(!local
         ? {
@@ -305,10 +309,6 @@ export function AgentLaunchSettingsCatalog({
             )
           }
         : {}),
-      launchOverlayEditor:
-        agent.id === 'dsh' && (isDetected || chatOnly.has(agent.id)) ? (
-          <DshProfilePatchEditor argsText={argsOverride} onSaveArgs={saveArgs} />
-        ) : undefined,
       sessionSourceHome:
         local && isDetected && agent.id === 'codex'
           ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
