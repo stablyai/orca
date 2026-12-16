@@ -39,7 +39,7 @@ import {
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
-import { readSidebarRevealTarget } from '../sidebar/sidebar-reveal-target-state'
+import { readSidebarWorkspaceOwner } from '../sidebar/sidebar-reveal-target-state'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
@@ -63,6 +63,8 @@ const BotEntry = lazyWithPreload(
   () => import('./BotSidebarEntry').then((module) => ({ default: module.BotSidebarEntry })),
   { reloadKey: 'bot-sidebar-entry' }
 )
+
+const cycleOriginFields = ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'] as const
 
 // The live reveal still scrolls, but its completion must no longer start an editor.
 function cancelWorkerRename(request: BotsRevealRequest | null): void {
@@ -88,10 +90,7 @@ export function SidebarBotsSectionContent({
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
   const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(group.BOTS_GROUP_KEY))
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
-  const cycleOrigin = useAppStoreFields(
-    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
-    selectSidebarCycleOrigin
-  )
+  const cycleOrigin = useAppStoreFields(cycleOriginFields, selectSidebarCycleOrigin)
   const activeWorkspaceId = activeRoomId === null ? cycleOrigin : null
   const botWorkspaceId =
     tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
@@ -180,7 +179,9 @@ export function SidebarBotsSectionContent({
   const collapseAll = useBotCollapseAll(entries, savedEntries)
   // Remember the line at fold time, even if its row hasn't mounted yet.
   const toggleAll = (): void => {
-    const target = collapseAll?.allCollapsed ? null : readSidebarRevealTarget()
+    const state = useAppStore.getState()
+    const id = collapseAll?.allCollapsed ? null : selectSidebarCycleOrigin(state)
+    const target = id ? readSidebarWorkspaceOwner(id, state.activeWorkspaceExecutionHostId) : null
     if (target?.section === 'bots' && target.worker) {
       const home = savedEntries.find((e) => e.id === target.entryKey)?.home
       if (home) {
