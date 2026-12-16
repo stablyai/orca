@@ -158,17 +158,27 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       }
       continue
     }
+    const branchNameOverride =
+      selectedExistingLocalBranchName ??
+      getBranchNameOverrideCandidate(args.request.branchNameOverride, suffix)
     branchName = await resolveCreateBranchName(
       args.repo.path,
-      selectedExistingLocalBranchName ??
-        getBranchNameOverrideCandidate(args.request.branchNameOverride, suffix),
+      branchNameOverride,
       shouldRetireGeneratedName
         ? effectiveSanitizedName
         : getWorktreeCreateCandidate(branchSafeName, suffix),
       args.settings,
       args.username,
-      args.localWorktreeGitOptions
+      args.localWorktreeGitOptions,
+      // A typed new branch is cleaned like any typed name; exact and reuse requests keep Git's error.
+      args.request.branchIntent === undefined || args.request.branchIntent === 'create-new'
+        ? { gitPlatform }
+        : undefined
     )
+    if (branchNameOverride && branchName !== branchNameOverride) {
+      // The removal precheck above saw the typed name, not the one Git's rejection cleaned it to.
+      assertNoPendingWorktreeRemovalConflict(args.repo.path, { branch: branchName })
+    }
     const resolvedBranch = await resolveCandidateBranchConflict({
       repoPath: args.repo.path,
       branchName,
