@@ -34,6 +34,7 @@ export class TelegramTurnSlots {
   readonly turns = new Map<string, TurnSlot[]>()
   readonly stopIndex = new Map<string, string>()
   private readonly opening = new Set<TurnSlot>()
+  private readonly sweeping = new Set<string>()
   private readonly ackReactions?: ConnectorAckReactions<{ chatId: number; messageId: number }>
 
   constructor(
@@ -114,14 +115,11 @@ export class TelegramTurnSlots {
       if (statusMsg) {
         slot.statusMessageId = statusMsg.message_id
         if (slot.active) {
-          await this.stateStore.addMessageToThread(
-            target.telegramBotId,
-            externalId,
-            statusMsg.message_id
-          )
+          const { telegramBotId: botId, chatId } = target
+          await this.stateStore.addMessageToThread(botId, externalId, statusMsg.message_id)
           await this.stateStore.setPendingStatusMessage(
-            target.telegramBotId,
-            { chatId: target.chatId, messageId: statusMsg.message_id },
+            botId,
+            { chatId, messageId: statusMsg.message_id },
             true
           )
         }
@@ -162,17 +160,16 @@ export class TelegramTurnSlots {
     this.stopIndex.delete(slot.shortTurnId)
     await this.retire(client, slot)
     if (options?.clearAck) {
-      await this.clearSlotAck(slot)
+      const { telegramBotId, chatId } = slot.target
+      await this.clearAckDeliveries(telegramBotId, [
+        telegramDeliveryId(telegramBotId, chatId, slot.replyToMessageId)
+      ])
     }
     return slot
   }
 
   /** Closes one slot per message an answer covers; the first, which carries the reply target. */
-  async finishOldest(
-    client: TelegramBotApiClient,
-    externalId: string,
-    count: number
-  ): Promise<TurnSlot | undefined> {
+  async finishOldest(client: TelegramBotApiClient, externalId: string, count: number) {
     const first = await this.finish(client, externalId)
     for (let i = 1; i < count; i += 1) {
       await this.finish(client, externalId)
@@ -180,26 +177,23 @@ export class TelegramTurnSlots {
     return first
   }
 
-  clearAckDeliveries(botId: string, deliveryIds: readonly string[]): Promise<void> {
-    return this.ackReactions?.clear(botId, deliveryIds) ?? Promise.resolve()
-  }
+  clearAckDeliveries = (botId: string, deliveryIds: readonly string[]) =>
+    this.ackReactions?.clear(botId, deliveryIds) ?? Promise.resolve()
 
-  clearAckConversation(botId: string, externalId: string, oldestOnly = false): Promise<void> {
-    return this.ackReactions?.clearConversation(botId, externalId, oldestOnly) ?? Promise.resolve()
-  }
+  clearAckConversation = (botId: string, externalId: string, oldestOnly = false) =>
+    this.ackReactions?.clearConversation(botId, externalId, oldestOnly) ?? Promise.resolve()
 
-  clearAckForTurnEnd(botId: string, externalId: string, deliveryId?: string): Promise<void> {
-    return deliveryId
+  clearAckForTurnEnd = (botId: string, externalId: string, deliveryId?: string) =>
+    deliveryId
       ? this.clearAckDeliveries(botId, [deliveryId])
       : this.clearAckConversation(botId, externalId, true)
-  }
 
   async updateActivity(
     client: TelegramBotApiClient,
     externalId: string,
     text: string | undefined,
     throttleMs = 3_000
-  ): Promise<void> {
+  ) {
     const head = this.turns.get(externalId)?.[0]
     const now = this.now()
     if (!head?.statusMessageId || now - head.lastEditedAt < throttleMs) {
@@ -216,60 +210,74 @@ export class TelegramTurnSlots {
       .catch(() => undefined)
   }
 
-  /** Closes admitted slots for one conversation; keeps unadmitted slots (e.g. the send that triggered unlink). */
-  async finishAdmitted(client: TelegramBotApiClient | null, externalId: string): Promise<boolean> {
+  /** Closes admitted slots for one conversation and clears their 👀 without touching newer messages. */
+  async finishAdmitted(client: TelegramBotApiClient | null, botId: string, externalId: string) {
     const queue = this.turns.get(externalId) ?? []
     const kept = queue.filter((s) => !s.admitted)
+    const retired = queue.filter((s) => s.admitted)
     if (kept.length > 0) {
       this.turns.set(externalId, kept)
     } else {
       this.turns.delete(externalId)
     }
-    for (const slot of queue.filter((s) => s.admitted)) {
-      this.stopIndex.delete(slot.shortTurnId)
-      await this.retire(client, slot)
-      if (kept.length > 0) {
-        await this.clearSlotAck(slot)
-      }
-    }
-    return kept.length > 0
+    retired.forEach((slot) => this.stopIndex.delete(slot.shortTurnId))
+    // Snapshot ack reactions before awaiting deletes so messages arriving meanwhile keep 👀.
+    const retiredIds = retired.map((s) =>
+      telegramDeliveryId(botId, s.target.chatId, s.replyToMessageId)
+    )
+    const clearAcks = kept.length
+      ? this.clearAckDeliveries(botId, retiredIds)
+      : this.clearAckConversation(botId, externalId)
+    await Promise.all([...retired.map((slot) => this.retire(client, slot)), clearAcks])
   }
 
-  /** Deletes persisted pre-restart status messages not owned by any live slot. */
+  /** Deletes persisted pre-restart status messages not owned by any live slot; single-flight per bot. */
   async cleanupStaleStatusMessages(client: TelegramBotApiClient, botId: string): Promise<void> {
-    await this.stateStore.load().catch(() => undefined)
-    const pending = this.stateStore.listPendingStatusMessages(botId)
-    if (!pending.length) {
+    if (this.sweeping.has(botId)) {
       return
     }
-    const live = new Set(
-      [...this.opening, ...[...this.turns.values()].flat()]
-        .filter((s) => s.target.telegramBotId === botId && s.statusMessageId !== undefined)
-        .map((s) => `${s.target.chatId}:${s.statusMessageId}`)
-    )
-    for (const entry of pending) {
-      if (!live.has(`${entry.chatId}:${entry.messageId}`)) {
-        await this.deleteTrackedStatus(client, botId, entry)
+    this.sweeping.add(botId)
+    try {
+      await this.stateStore.load().catch(() => undefined)
+      const pending = this.stateStore.listPendingStatusMessages(botId)
+      if (!pending.length) {
+        return
       }
+      const live = new Set(
+        [...this.opening, ...[...this.turns.values()].flat()]
+          .filter((s) => s.target.telegramBotId === botId && s.statusMessageId !== undefined)
+          .map((s) => `${s.target.chatId}:${s.statusMessageId}`)
+      )
+      for (const entry of pending) {
+        if (!this.sweeping.has(botId)) {
+          return
+        }
+        if (!live.has(`${entry.chatId}:${entry.messageId}`)) {
+          await this.deleteTrackedStatus(client, botId, entry)
+        }
+      }
+    } finally {
+      this.sweeping.delete(botId)
     }
   }
 
   clearBot(id?: string): void {
     this.ackReactions?.forget(id)
-    const prefix = id ? `telegram:${id}:` : ''
-    for (const s of this.opening) {
-      if (!id || s.target.telegramBotId === id) {
-        this.stopSlot(s)
-      }
+    if (id) {
+      this.sweeping.delete(id)
+    } else {
+      this.sweeping.clear()
     }
+    const prefix = id ? `telegram:${id}:` : ''
+    this.opening.forEach((s) => (!id || s.target.telegramBotId === id) && this.stopSlot(s))
     for (const [key, q] of this.turns.entries()) {
       if (prefix && !key.startsWith(prefix)) {
         continue
       }
-      for (const s of q) {
+      q.forEach((s) => {
         this.stopSlot(s)
         this.stopIndex.delete(s.shortTurnId)
-      }
+      })
       this.turns.delete(key)
     }
   }
@@ -277,17 +285,13 @@ export class TelegramTurnSlots {
   private isTurnGone(externalId: string, slot: TurnSlot): boolean {
     const seam = slot.admitted ? this.liveness?.seam() : null
     const chatHost = this.liveness?.host().chat
-    if (!seam?.linkedChat || !chatHost) {
+    const linked =
+      seam?.linkedChat && chatHost ? seam.linkedChat({ source: 'telegram', externalId }) : undefined
+    if (linked === undefined) {
       return false
     }
-    const linked = seam.linkedChat({ source: 'telegram', externalId })
-    const chat = linked ? chatHost.current() : null
+    const chat = linked ? chatHost!.current() : null
     return !linked || !chat || !chat.deps.store.getConversation(linked.sessionId)
-  }
-
-  private clearSlotAck({ target, replyToMessageId }: TurnSlot) {
-    const id = telegramDeliveryId(target.telegramBotId, target.chatId, replyToMessageId)
-    return this.ackReactions?.clear(target.telegramBotId, [id]) ?? Promise.resolve()
   }
 
   private async deleteTrackedStatus(
@@ -303,9 +307,8 @@ export class TelegramTurnSlots {
   private async retire(client: TelegramBotApiClient | null, slot: TurnSlot): Promise<void> {
     this.stopSlot(slot)
     if (slot.statusMessageId !== undefined && client) {
-      const { telegramBotId, chatId } = slot.target
-      await this.deleteTrackedStatus(client, telegramBotId, {
-        chatId,
+      await this.deleteTrackedStatus(client, slot.target.telegramBotId, {
+        chatId: slot.target.chatId,
         messageId: slot.statusMessageId
       })
     }

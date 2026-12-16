@@ -228,24 +228,23 @@ export class TelegramBridge {
     if (!client || this.retryTimers.has(id)) {
       return
     }
-    if (!journal) {
-      await this.slots.cleanupStaleStatusMessages(client, id)
-      return
+    if (journal) {
+      await drainTelegramOutboxForBot({
+        journal,
+        telegramBotId: id,
+        client,
+        stateStore: this.deps.stateStore,
+        getBot: () => this.deps.getBotForTelegramId(id),
+        finishSlot: (extId, count) => this.slots.finishOldest(client, extId, count),
+        clearAckReactions: (deliveryIds) => this.slots.clearAckDeliveries(id, deliveryIds),
+        progress: this.progress,
+        onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
+        now: () => this.now()
+      })
     }
-    await drainTelegramOutboxForBot({
-      journal,
-      telegramBotId: id,
-      client,
-      stateStore: this.deps.stateStore,
-      getBot: () => this.deps.getBotForTelegramId(id),
-      finishSlot: (extId, count) => this.slots.finishOldest(client, extId, count),
-      clearAckReactions: (deliveryIds) => this.slots.clearAckDeliveries(id, deliveryIds),
-      progress: this.progress,
-      onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
-      now: () => this.now()
-    })
+    // Sweep pre-restart status messages out-of-band so reply delivery never waits behind slow deletes.
     if (!this.retryTimers.has(id)) {
-      await this.slots.cleanupStaleStatusMessages(client, id)
+      void this.slots.cleanupStaleStatusMessages(client, id)
     }
   }
 
@@ -283,9 +282,7 @@ export class TelegramBridge {
       return
     }
     if (event.kind === 'unlinked') {
-      if (!(await this.slots.finishAdmitted(client, externalId))) {
-        await this.slots.clearAckConversation(target.telegramBotId, externalId)
-      }
+      await this.slots.finishAdmitted(client, target.telegramBotId, externalId)
       return
     }
     if (event.kind === 'activity' && client) {

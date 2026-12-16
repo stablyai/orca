@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
+import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationChatHost } from '../external-conversations/external-conversation-chat'
 import type {
   ConversationEvent,
@@ -15,7 +17,7 @@ import {
   type TelegramConversationTarget
 } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge } from './telegram-bridge'
+import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
 import { TelegramTurnSlots } from './telegram-bridge-slots'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -252,7 +254,7 @@ describe('TelegramTurnSlots', () => {
       cancel: cancelSpy
     } as unknown as ExternalConversationSeam
 
-    const makeBridge = (store: TelegramStateStore) =>
+    const makeBridge = (store: TelegramStateStore, replyJournal?: ConnectorReplyJournal) =>
       new TelegramBridge({
         seam: () => seamStub,
         host: () => ({ chat: chatHost }),
@@ -260,6 +262,7 @@ describe('TelegramTurnSlots', () => {
         getClient: (id) => (id === BOT_ID ? client : null),
         listConnectedBotIds: () => [BOT_ID],
         getBotForTelegramId: () => bot,
+        ...(replyJournal ? { replyJournal: () => replyJournal } : {}),
         now: () => nowMs
       })
     const sendDm = async (
@@ -355,22 +358,36 @@ describe('TelegramTurnSlots', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     await vi.waitFor(() => expect(typings()).toBeGreaterThan(typingAfterFreshStart))
 
-    // 3. Standalone unlinked event closes admitted slot immediately (stops typing, deletes status, clears 👀).
+    // 3. Standalone unlinked event clears only retired slots' 👀 — a new message arriving while
+    // status deletion is in flight keeps its 👀 and slot.
+    const realDelete = client.deleteMessage.bind(client)
+    const holdDelete = Promise.withResolvers<void>()
+    let holdOnce = true
+    const deleteSpy = vi.spyOn(client, 'deleteMessage').mockImplementation(async (params) => {
+      if (holdOnce) {
+        holdOnce = false
+        await holdDelete.promise
+      }
+      return realDelete(params)
+    })
     watchListener!({
       kind: 'unlinked',
       conversation: { source: 'telegram', externalId: extId },
       worktreeId: 'ws-scout',
       paneKey: 'pane-2'
     })
+    // Wait until unlink entered deleteMessage, then dispatch a brand-new message mid-cleanup.
+    await vi.waitFor(() => expect(deleteSpy).toHaveBeenCalledTimes(1))
+    await sendDm(bridge, 31, 120, 'arrived during unlink delete')
+    holdDelete.resolve()
     await vi.waitFor(() => expect(deletes()).toHaveLength(3))
     await vi.waitFor(() => expect(clears(12)).toHaveLength(1))
-    const typingAfterUnlink = typings()
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(typings()).toBe(typingAfterUnlink)
+    expect(clears(120)).toHaveLength(0)
+    deleteSpy.mockRestore()
     bridge.stopWatching()
 
-    // 4. Restart: pre-restart Working on it message is persisted, typing stops on shutdown,
-    // and the restarted bridge sweeps it cleanly (retrying after a transient 502).
+    // 4. Restart sweep runs out-of-band so replies never wait on a stalled stale deletion,
+    // and retries transiently failed deletions on a later drain.
     const preRestart = makeBridge(stateStore)
     await sendDm(preRestart, 4, 13, 'cut by restart')
     expect(stateStore.listPendingStatusMessages(BOT_ID).length).toBeGreaterThanOrEqual(1)
@@ -380,22 +397,80 @@ describe('TelegramTurnSlots', () => {
     await vi.advanceTimersByTimeAsync(15_000)
     expect(typings()).toBe(typingAfterStop)
 
+    const owedRows: JournalConnectorReplyRow[] = []
+    const journal: ConnectorReplyJournal = {
+      read: async () => [...owedRows],
+      fillOutcomes: async () => false,
+      readOwed: async () => [...owedRows],
+      sent: async (rows) => {
+        for (const r of rows) {
+          const idx = owedRows.findIndex((o) => o.deliveryId === r.deliveryId)
+          if (idx !== -1) {
+            owedRows.splice(idx, 1)
+          }
+        }
+      }
+    }
     const restartedStore = new TelegramStateStore(statePath)
     await restartedStore.load()
-    const restarted = makeBridge(restartedStore)
-    const deletesBeforeRestart = deletes().length
+    const restarted = makeBridge(restartedStore, journal)
+    const stalledSweep = Promise.withResolvers<void>()
+    let stallFirst = true
+    const sweepSpy = vi.spyOn(client, 'deleteMessage').mockImplementation(async (params) => {
+      if (stallFirst) {
+        stallFirst = false
+        await stalledSweep.promise
+      }
+      return realDelete(params)
+    })
+    await restarted.drainReplies(BOT_ID)
+    await vi.waitFor(() => expect(sweepSpy).toHaveBeenCalledTimes(1))
+
+    // While the stale deletion is still stalled, a new reply drains and delivers immediately.
+    owedRows.push({
+      account: telegramReplyAccount(BOT_ID),
+      deliveryId: `tg:${BOT_ID}:500001:99`,
+      conversation: { source: 'telegram', externalId: extId },
+      sessionId: 'sess-2',
+      epoch: 'e-1',
+      messageId: 'm-99',
+      queued: false,
+      fill: {
+        answerDeliveryId: 'ans-99',
+        outcome: 'answered',
+        prose: 'Delivered while sweep stalled.',
+        filledAt: nowMs
+      }
+    })
+    await restarted.drainReplies(BOT_ID)
+    expect(
+      fake.recordedCalls.some(
+        (c) =>
+          c.method === 'sendMessage' &&
+          String(c.body.text ?? '').includes('Delivered while sweep stalled.')
+      )
+    ).toBe(true)
+
+    // Fail the stalled deletion transiently (502): stays pending until a later drain sweeps it.
+    const deletesBeforeFail = deletes().length
     fake.injectNextError(FAKE_TOKEN, 'deleteMessage', {
       status: 502,
       errorCode: 502,
       description: 'Bad Gateway'
     })
-    await restarted.drainReplies(BOT_ID)
+    stalledSweep.resolve()
+    await vi.waitFor(() => expect(deletes().length).toBeGreaterThan(deletesBeforeFail))
+    // Wait for the failed sweep's finally block to release the single-flight guard.
+    await new Promise<void>((resolve) => setImmediate(resolve))
     expect(restartedStore.listPendingStatusMessages(BOT_ID).length).toBeGreaterThanOrEqual(1)
+    sweepSpy.mockRestore()
+    const deletesBeforeRetry = deletes().length
     await restarted.drainReplies(BOT_ID)
-    expect(deletes().length).toBeGreaterThan(deletesBeforeRestart)
-    expect(restartedStore.listPendingStatusMessages(BOT_ID)).toEqual([])
+    await vi.waitFor(() => expect(restartedStore.listPendingStatusMessages(BOT_ID)).toEqual([]))
+    expect(deletes().length).toBeGreaterThan(deletesBeforeRetry)
     const deletesAfterSweep = deletes().length
     await restarted.drainReplies(BOT_ID)
+    await new Promise<void>((resolve) => setImmediate(resolve))
     expect(deletes()).toHaveLength(deletesAfterSweep)
     restarted.stopWatching()
   })
