@@ -20,6 +20,7 @@ export function ProviderIdentityCard({
   usagePercentageDisplay,
   onRefresh,
   isRefreshing = false,
+  showUsagePace = false,
   inMenu = false
 }: {
   p: ProviderRateLimits
@@ -30,6 +31,8 @@ export function ProviderIdentityCard({
   usagePercentageDisplay: UsagePercentageDisplay
   onRefresh?: () => void
   isRefreshing?: boolean
+  /** The usage menu compares quota consumption with the current reset window. */
+  showUsagePace?: boolean
   /** Inside a dropdown, the Used/Left toggle must be a menu item to stay keyboard reachable. */
   inMenu?: boolean
 }): React.JSX.Element {
@@ -79,6 +82,7 @@ export function ProviderIdentityCard({
             <ProviderPanel
               p={p}
               embedded
+              showUsagePace={showUsagePace}
               showResetCredits={false}
               usageSignInHint={usageSignInHint}
               usagePercentageDisplay={usagePercentageDisplay}

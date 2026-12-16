@@ -8,7 +8,6 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -17,7 +16,7 @@ import {
   type ResetCreditUnsupportedRuntime
 } from '../accounts/CodexResetCredits'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
@@ -40,12 +39,11 @@ import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
-import { formatResetsInCaption } from './usage-reset-caption'
-import { UsageBar, UsageValue } from './usage-meter'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { ProviderRateLimitWindowSection } from './UsageWindowBar'
 
-export { formatCursorUsageBucketLabel }
+export { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 
 export function formatTimeAgo(ts: number, t: Translate = translate): string {
   const diff = Date.now() - ts
@@ -164,69 +162,12 @@ function getWindowSectionLabel(
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
-function ProviderRateLimitWindowSection({
-  window,
-  label,
-  textClass,
-  mutedClass,
-  emptyBarClass,
-  usagePercentageDisplay,
-  now,
-  blockedReason
-}: {
-  window: RateLimitWindow | null
-  label: string
-  textClass: string
-  mutedClass: string
-  emptyBarClass: string
-  usagePercentageDisplay: UsagePercentageDisplay
-  now: number
-  /** Set while a spent window blocks this one; null once that window's known reset has passed. */
-  blockedReason?: string | null
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const intlLocale = useIntlLocale()
-  if (!window) {
-    return null
-  }
-  const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
-
-  return (
-    <div
-      className={`space-y-1.5 ${blockedReason !== undefined ? 'opacity-50' : ''}`}
-      data-usage-window={label}
-      title={blockedReason ?? undefined}
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="min-w-0 truncate">
-          <span className={`font-semibold ${textClass}`}>
-            {formatCursorUsageBucketLabel(label, t)}
-          </span>
-          {caption ? <span className={mutedClass}>{` · ${caption}`}</span> : null}
-        </span>
-        <UsageValue
-          usedPercent={window.usedPercent}
-          display={usagePercentageDisplay}
-          className={`shrink-0 font-semibold ${textClass}`}
-        />
-      </div>
-      {/* Why: fill follows the selected percentage; only this card colors it by consumption. */}
-      <UsageBar
-        usedPercent={window.usedPercent}
-        display={usagePercentageDisplay}
-        tone={blockedReason !== undefined ? 'plain' : 'health'}
-        className="h-[6px] w-full"
-        trackClassName={emptyBarClass}
-      />
-    </div>
-  )
-}
-
 export function ProviderPanel({
   p,
   inverted = false,
   className,
   showResetCredits = true,
+  showUsagePace = false,
   usagePercentageDisplay = 'used',
   embedded = false,
   headerAction,
@@ -237,6 +178,8 @@ export function ProviderPanel({
   inverted?: boolean
   className?: string
   showResetCredits?: boolean
+  /** Enable time markers only for the status bar usage menu. */
+  showUsagePace?: boolean
   usagePercentageDisplay?: UsagePercentageDisplay
   /** Inside an account card that already names the provider; tracks must contrast with the card. */
   embedded?: boolean
@@ -375,6 +318,7 @@ export function ProviderPanel({
           emptyBarClass={emptyBarClass}
           usagePercentageDisplay={usagePercentageDisplay}
           now={now}
+          showUsagePace={showUsagePace}
           blockedReason={
             s.window && blocked?.has(s.window)
               ? formatBlockedUsageReason(p, blocked.get(s.window), now, t)
