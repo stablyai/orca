@@ -7,17 +7,47 @@ import {
 // Gemini in agy can write past its own turn: a `USER_REQUEST_WAIT_END` line, a `user` line and an
 // invented `<USER_REQUEST>` with made-up output. Everything from the marker on is not the reply.
 const MARKER = 'USER_REQUEST_WAIT_END'
+const USER_ROLE = 'user'
 // agy wraps what a user turn carries in one of these two tags.
-const INVENTED_TURNS = ['user\n<USER_REQUEST>', 'user\n<SYSTEM_MESSAGE>']
+const TURN_OPENS = ['<USER_REQUEST>', '<SYSTEM_MESSAGE>']
 // A streamed reply can stop inside the marker; no shorter start of it is hidden, so a reply may
 // end on a line such as `USER_REQUEST`.
 const MARKER_START = 'USER_REQUEST_'
 
-/** Whether the text after the marker line is an invented user turn, or as much of one as has arrived. */
-function opensInventedTurn(rest: string): boolean {
-  const head = rest.trimStart().slice(0, 64).replace(/\s+/g, '\n')
-  const arrived = head.trimEnd()
-  return INVENTED_TURNS.some((turn) => head.startsWith(turn) || turn.startsWith(arrived))
+/** The next line with text at or after `from`, and where the line after it starts: -1 when the
+ *  text ends on this line, null when no such line is left. */
+function nextLine(text: string, from: number): { line: string; next: number } | null {
+  for (let start = from; start < text.length;) {
+    const end = findMarkdownLineEnd(text, start)
+    const line = text.slice(start, end).trimEnd()
+    if (line) {
+      return { line, next: end === text.length ? -1 : skipMarkdownLineBreak(text, end) }
+    }
+    start = skipMarkdownLineBreak(text, end)
+  }
+  return null
+}
+
+/** Whether the text from `from`, after the marker line, is an invented user turn: a `user` line,
+ *  then a line that opens with one of the tags, or as much of that as has arrived. */
+function opensInventedTurn(text: string, from: number): boolean {
+  const role = nextLine(text, from)
+  if (!role) {
+    return true
+  }
+  if (role.next === -1) {
+    return USER_ROLE.startsWith(role.line)
+  }
+  if (role.line !== USER_ROLE) {
+    return false
+  }
+  const tag = nextLine(text, role.next)
+  return (
+    !tag ||
+    TURN_OPENS.some(
+      (open) => tag.line.startsWith(open) || (tag.next === -1 && open.startsWith(tag.line))
+    )
+  )
 }
 
 /** Where an Antigravity reply ends: before a marker line that starts an invented user turn, outside
@@ -38,7 +68,7 @@ export function withoutAntigravityInventedUserTurn(text: string): string {
       const line = text.slice(start, end).trimEnd()
       if (
         line === MARKER
-          ? opensInventedTurn(text.slice(next))
+          ? opensInventedTurn(text, next)
           : end === text.length && MARKER.startsWith(line)
       ) {
         return text.slice(0, start).trimEnd()

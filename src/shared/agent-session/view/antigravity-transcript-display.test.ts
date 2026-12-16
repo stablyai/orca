@@ -495,7 +495,8 @@ it('ends an Antigravity reply before a model-invented user turn, at rest and as 
   for (const whole of [
     `It looks like this:\n\`\`\`text\n${invented}\n\`\`\``,
     `${reply}\nUSER_REQUEST_WAIT_END\nis the marker and <USER_REQUEST> is the tag.`,
-    `${reply}\nUSER_REQUEST_WAIT_END\nuser\nis the role line that follows it.`,
+    `${reply}\nUSER_REQUEST_WAIT_END\nuser\n${' '.repeat(80)}is the role line that follows it.`,
+    `${reply}\nUSER_REQUEST_WAIT_END\nuser <USER_REQUEST> on one line is not a turn.`,
     'The tag is called\nUSER_REQUEST'
   ]) {
     const item = assistantMsg(whole)
