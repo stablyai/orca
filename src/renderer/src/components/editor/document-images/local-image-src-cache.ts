@@ -10,7 +10,26 @@ import {
   pruneLocalImageCacheEntries,
   releaseLocalImageCachePin
 } from './local-image-cache-pinning'
+import {
+  BLOB_URL_REVOCATION_GRACE_MS,
+  monotonicNow,
+  retireLocalImageUrl,
+  revokeAllPendingBlobUrls,
+  scheduleBlobUrlRevocation
+} from './local-image-blob-revocation'
+import {
+  clearLocalImageCacheKeyListeners,
+  notifyLocalImageCacheKeyListeners as notifyKeyListeners,
+  notifyLocalImageCacheKeysListeners as notifyKeysListeners,
+  requestLocalImageRetry
+} from './local-image-cache-key-listeners'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
+
+export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
+export {
+  getLocalImageRetryRevision,
+  subscribeToLocalImageCacheKey
+} from './local-image-cache-key-listeners'
 
 const BLOB_URL_CACHE_MAX_SIZE = 48
 // Reusable unpinned cache ceiling; active pinned views share a higher cap so visible images and 50 MiB attachments still display.
@@ -21,33 +40,8 @@ export const blobUrlCache = new Map<string, string>()
 const blobUrlCacheBytes = new Map<string, number>()
 export const inFlightBlobUrlLoads = new Map<string, Promise<string | null>>()
 
-const BLOB_URL_REVOCATION_GRACE_MS = 30_000
-
 let cacheGeneration = 0
 const cacheListeners = new Set<() => void>()
-const keyListeners = new Map<string, Set<() => void>>()
-const pendingBlobUrlRevocations = new Map<string, { key: string; revokeAt: number }>()
-let pendingBlobUrlRevocationTimer: ReturnType<typeof setTimeout> | null = null
-
-function monotonicNow(): number {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now()
-}
-
-function notifyKeyListeners(key: string): void {
-  const listeners = keyListeners.get(key)
-  if (!listeners) {
-    return
-  }
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function notifyKeysListeners(keys: Iterable<string>): void {
-  for (const key of keys) {
-    notifyKeyListeners(key)
-  }
-}
 
 function pruneImageCache(): void {
   const evictedKeys = pruneLocalImageCacheEntries(
@@ -61,9 +55,12 @@ function pruneImageCache(): void {
     monotonicNow(),
     pruneImageCache
   )
-  if (evictedKeys.length > 0) {
-    notifyKeysListeners(evictedKeys)
-  }
+  notifyKeysListeners(evictedKeys)
+}
+
+/** The bytes read for a cached image; undefined once it is no longer cached. */
+export function getCachedLocalImageBytes(key: string): number | undefined {
+  return blobUrlCacheBytes.get(key)
 }
 
 /** Whether `cacheLocalImageBlob` would admit this many bytes now, evicting every unpinned entry if it
@@ -78,7 +75,7 @@ export function localImageBlobFits(key: string, byteLength: number): boolean {
 
 export function cacheLocalImageBlob(key: string, url: string, byteLength: number): boolean {
   if (byteLength > BLOB_URL_CACHE_PINNED_MAX_BYTES) {
-    URL.revokeObjectURL(url)
+    retireLocalImageUrl(url)
     return false
   }
   const now = monotonicNow()
@@ -120,10 +117,8 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
           )
         : undefined)
     if (candidate === undefined) {
-      URL.revokeObjectURL(url)
-      if (evictedKeys.length > 0) {
-        notifyKeysListeners(evictedKeys)
-      }
+      retireLocalImageUrl(url)
+      notifyKeysListeners(evictedKeys)
       return false
     }
     const wasProtected = isOversizedLocalImageProtected(candidate, now)
@@ -140,7 +135,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
     projectedTotalBytes -= candidateBytes
   }
   if (previousUrl !== undefined && previousUrl !== url) {
-    URL.revokeObjectURL(previousUrl)
+    retireLocalImageUrl(previousUrl)
   }
   blobUrlCacheBytes.delete(key)
   blobUrlCacheBytes.set(key, byteLength)
@@ -157,9 +152,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
   } else {
     clearOversizedLocalImageGrace(key)
   }
-  if (evictedKeys.length > 0) {
-    notifyKeysListeners(evictedKeys)
-  }
+  notifyKeysListeners(evictedKeys)
   notifyKeyListeners(key)
   return true
 }
@@ -194,80 +187,26 @@ export function subscribeToLocalImageCacheInvalidation(listener: () => void): ()
   return () => cacheListeners.delete(listener)
 }
 
-/** Notifies only subscribers of `key` on insertion, eviction, invalidation, or grace-window expiry. */
-export function subscribeToLocalImageCacheKey(key: string, listener: () => void): () => void {
-  let listeners = keyListeners.get(key)
-  if (!listeners) {
-    listeners = new Set()
-    keyListeners.set(key, listeners)
-  }
-  listeners.add(listener)
-  return () => {
-    const current = keyListeners.get(key)
-    if (!current) {
-      return
-    }
-    current.delete(listener)
-    if (current.size === 0) {
-      keyListeners.delete(key)
-    }
-  }
-}
-
-function revokePendingBlobUrls(forceAll = false): void {
-  pendingBlobUrlRevocationTimer = null
-  const now = monotonicNow()
-  let nextRevokeAt = Number.POSITIVE_INFINITY
-  const revokedKeys: string[] = []
-  for (const [url, entry] of pendingBlobUrlRevocations) {
-    if (forceAll || entry.revokeAt <= now) {
-      pendingBlobUrlRevocations.delete(url)
-      URL.revokeObjectURL(url)
-      revokedKeys.push(entry.key)
-    } else if (entry.revokeAt < nextRevokeAt) {
-      nextRevokeAt = entry.revokeAt
-    }
-  }
-  if (!forceAll && nextRevokeAt < Number.POSITIVE_INFINITY) {
-    pendingBlobUrlRevocationTimer = setTimeout(
-      () => revokePendingBlobUrls(false),
-      Math.max(1, nextRevokeAt - now)
-    )
-  }
-  if (!forceAll && revokedKeys.length > 0) {
-    notifyKeysListeners(revokedKeys)
-  }
-}
-
-function scheduleBlobUrlRevocation(entries: [string, string][]): void {
-  const revokeAt = monotonicNow() + BLOB_URL_REVOCATION_GRACE_MS
-  for (const [key, url] of entries) {
-    pendingBlobUrlRevocations.set(url, { key, revokeAt })
-  }
-  if (pendingBlobUrlRevocationTimer !== null || pendingBlobUrlRevocations.size === 0) {
-    return
-  }
-  pendingBlobUrlRevocationTimer = setTimeout(
-    () => revokePendingBlobUrls(false),
-    BLOB_URL_REVOCATION_GRACE_MS
-  )
-}
-
-/** True while an invalidated blob URL is still inside its revocation grace window and safe to display. */
-export function isPendingLocalImageRevocation(url: string): boolean {
-  return pendingBlobUrlRevocations.has(url)
-}
-
 /** Committed chat attachments never change, so a re-read on focus would only download them again. */
 export function isImmutableLocalImageCacheKey(key: string): boolean {
   return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
 }
 
+export function retryLocalImage(key: string, url: string | undefined): void {
+  if (blobUrlCache.get(key) !== url) {
+    return
+  }
+  if (url) {
+    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
+  }
+  requestLocalImageRetry(key)
+}
+
 export function invalidateLocalImageCache(): void {
-  const staleEntries: [string, string][] = []
+  const staleEntries: [string, string, number][] = []
   for (const [key, url] of blobUrlCache) {
     if (!isImmutableLocalImageCacheKey(key)) {
-      staleEntries.push([key, url])
+      staleEntries.push([key, url, blobUrlCacheBytes.get(key) ?? 0])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
       clearOversizedLocalImageGrace(key)
@@ -291,11 +230,7 @@ export function invalidateLocalImageCache(): void {
 }
 
 export function resetLocalImageCacheState(): void {
-  if (pendingBlobUrlRevocationTimer !== null) {
-    clearTimeout(pendingBlobUrlRevocationTimer)
-    pendingBlobUrlRevocationTimer = null
-  }
-  revokePendingBlobUrls(true)
+  revokeAllPendingBlobUrls()
   for (const url of blobUrlCache.values()) {
     URL.revokeObjectURL(url)
   }
@@ -304,9 +239,8 @@ export function resetLocalImageCacheState(): void {
   clearLocalImageCachePins()
   inFlightBlobUrlLoads.clear()
   cacheGeneration = 0
-  pendingBlobUrlRevocations.clear()
   cacheListeners.clear()
-  keyListeners.clear()
+  clearLocalImageCacheKeyListeners()
 }
 
 /** A window shown again without focus (uncovered, restored behind another) gets no focus event. */

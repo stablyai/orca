@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { withAbsoluteMcpCommands } from '../acp/launch/acp-mcp-server'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
@@ -11,6 +12,7 @@ import { DSH_LAUNCH_SPEC } from './dsh-acp-launch-spec'
 
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   folders.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 })
 
@@ -120,5 +122,33 @@ describe('a dsh chat’s MCP servers', () => {
         env: Object.entries(env ?? {}).map(([name, value]) => ({ name, value }))
       }))
     )
+  })
+
+  it('resolves extensionless absolute Windows MCP commands without altering explicit or missing ones', async () => {
+    const dir = tempDir('dsh-mcp-win-abs-')
+    const shimBase = join(dir, 'my-mcp')
+    writeFileSync(shimBase, '#!/bin/sh\n', { mode: 0o755 })
+    writeFileSync(`${shimBase}.cmd`, '@echo off\r\n')
+    const explicitCmd = join(dir, 'explicit.exe')
+    writeFileSync(`${explicitCmd}.cmd`, '@echo off\r\n')
+    const missingAbs = join(dir, 'missing-mcp')
+
+    const servers = [
+      { name: 'shim', command: shimBase, args: [], env: [] },
+      { name: 'explicit', command: explicitCmd, args: [], env: [] },
+      { name: 'missing', command: missingAbs, args: [], env: [] }
+    ]
+
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const winResolved = await withAbsoluteMcpCommands(servers, { USERPROFILE: dir }, dir)
+    expect(winResolved).toEqual([
+      { name: 'shim', command: `${shimBase}.cmd`, args: [], env: [] },
+      { name: 'explicit', command: explicitCmd, args: [], env: [] },
+      { name: 'missing', command: missingAbs, args: [], env: [] }
+    ])
+
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    const posixResolved = await withAbsoluteMcpCommands(servers, { HOME: dir }, dir)
+    expect(posixResolved).toEqual(servers)
   })
 })

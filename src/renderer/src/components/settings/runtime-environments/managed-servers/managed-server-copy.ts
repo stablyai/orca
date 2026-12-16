@@ -79,7 +79,7 @@ export function forceUpdateMessage(t: Translate = translate, uncounted = false):
   }
   return t(
     'auto.components.settings.managedServers.row.forceUpdate',
-    'Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.'
+    'Terminals keep running and reconnect after the server restarts.'
   )
 }
 

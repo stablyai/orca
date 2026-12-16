@@ -1,5 +1,9 @@
 // Which of a bot's sidebar chats fold under its "Show N older" toggle: presentation only, nothing closes.
 import { chatIsGoing, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
+import {
+  createWorkspaceOriginChatResolver,
+  type BotSidebarWorkspaceLike
+} from './bot-sidebar-chat-groups'
 import type { BotSidebarChatView } from './bot-sidebar-tree'
 
 /** A settled chat this long unmoved, unchanged and unfocused, folds. */
@@ -43,6 +47,8 @@ export type OlderBotChatHolds<T> = {
   /** Every workspace of the bot, not only the paged ones shown, and the chat each sits under. */
   workspaces: readonly T[]
   workspaceChats: Readonly<Record<string, string>>
+  workspaceChatsByHost?: Readonly<Record<string, string>>
+  botHostId?: string
   childrenOf: (line: T) => readonly T[]
   /** A workspace's identity across hosts: two hosts can publish the same id. */
   identityOf: (line: T) => string
@@ -51,7 +57,7 @@ export type OlderBotChatHolds<T> = {
 /** When each listed chat may fold: Infinity while something holds it (Home, going or waiting on the owner,
  *  no dated outcome, a held workspace in its tree, in front or revealed), else a day after its dated
  *  outcome or its tab's last focus, whichever is later. Needs no clock, so a tick only compares. */
-export function botSidebarChatFoldTimes<T extends { id: string }>(
+export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
   chats: readonly BotChatTreeChat[],
   holds: OlderBotChatHolds<T>
 ): Map<string, number> {
@@ -113,8 +119,15 @@ export function botSidebarChatFoldTimes<T extends { id: string }>(
   for (const id of sharedIds) {
     claimants.get(id)?.forEach((chatId) => heldChats.add(chatId))
   }
+  const resolveOriginChat = createWorkspaceOriginChatResolver(
+    holds.readChats,
+    holds.workspaces,
+    holds.workspaceChats,
+    holds.workspaceChatsByHost,
+    holds.botHostId
+  )
   for (const root of holds.workspaces) {
-    const chatId = holds.workspaceChats[root.id]
+    const chatId = resolveOriginChat(root)
     if (chatId === undefined || heldChats.has(chatId)) {
       continue
     }
