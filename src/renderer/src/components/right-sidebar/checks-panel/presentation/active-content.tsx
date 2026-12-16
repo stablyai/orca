@@ -22,14 +22,16 @@ import {
 import { PullRequestActivitySection } from './pull-request-activity-section'
 import { appStoreActions } from '@/store/actions'
 import { buildConflictResolutionCommands } from './conflict-summary'
-import { copyText } from '../review-data/use-pull-request-sidebar-details'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 import { PullRequestProperties } from './pull-request-properties'
 import { PullRequestDescriptionSection } from './pull-request-description-section'
-import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
+import {
+  copyText,
+  usePullRequestSidebarDetails
+} from '../review-data/use-pull-request-sidebar-details'
 import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
