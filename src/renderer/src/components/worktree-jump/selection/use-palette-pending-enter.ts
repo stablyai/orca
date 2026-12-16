@@ -5,7 +5,11 @@ import {
   isHostClassificationPending,
   useListedDomainParserReady
 } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
-import { consumeCmdJRowIndex } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
+import {
+  consumeCmdJRowIndex,
+  pendingCmdJRowIndex,
+  subscribeCmdJRowIndexJump
+} from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
@@ -65,12 +69,18 @@ export function usePalettePendingEnter({
     }
     // React can batch close + reopen into a single visible commit.
     const unsubscribe = subscribeAppStoreKeys(['activeModal', 'modalData'], cancel)
+    const unsubscribeJump = subscribeCmdJRowIndexJump(() => {
+      if (pendingCmdJRowIndex(openSession) !== undefined) {
+        pending.current = null
+      }
+    })
     window.addEventListener('blur', cancel)
     return () => {
       unsubscribe()
+      unsubscribeJump()
       window.removeEventListener('blur', cancel)
     }
-  }, [cancel, visible])
+  }, [cancel, openSession, visible])
 
   // Explicit tab choices survive a failed Settings retry.
   useLayoutEffect(() => {

@@ -17,7 +17,6 @@ import type { WorktreeJumpPaletteListEntries } from '../results/use-worktree-jum
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteOpenTabs } from '../tabs/use-worktree-jump-palette-open-tabs'
 import type { WorktreeJumpPaletteRecentTabs } from '../tabs/use-worktree-jump-palette-recent-tabs'
-import type { WorktreeJumpPaletteProjectTargets } from '../workspaces/use-worktree-jump-palette-project-targets'
 import type { WorktreeJumpPaletteQuickActions } from '../workspaces/use-worktree-jump-palette-quick-actions'
 import type { WorktreeJumpPaletteSections } from '../results/use-worktree-jump-palette-sections'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
@@ -27,7 +26,6 @@ type WorktreeJumpPaletteSelectionLifecycleInput = WorktreeJumpPaletteStoreState 
   WorktreeJumpPaletteLocalState &
   WorktreeJumpPaletteOpenTabs &
   Pick<WorktreeJumpPaletteRecentTabs, 'recentTabsReady'> &
-  WorktreeJumpPaletteProjectTargets &
   WorktreeJumpPaletteQuickActions &
   WorktreeJumpPaletteSections &
   WorktreeJumpPaletteListEntries &
@@ -41,6 +39,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   simulatorTabEntries,
   workspaceTabEntries,
   otherWindowOverview,
+  scope,
   showingRecents,
   recentTabsReady,
   middleItems,
@@ -158,7 +157,9 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       inputRef.current?.focus()
     }
   }, [inputRef, listRef, openSession, explicitSelectionRef])
-  const tabsReady = showingRecents ? recentTabsReady : otherWindowOverview !== null
+  const includesTabs = scope === 'all' && taskSourceUrl === null
+  const tabsReady =
+    !includesTabs || (showingRecents ? recentTabsReady : otherWindowOverview !== null)
   const explicit = explicitSelectionRef.current?.itemId === selectedItemId
   const implicitCreate = selectedItemId === CREATE_WORKTREE_ITEM_ID && !explicit && !taskSourceUrl
   const availableItemId = getNextWorktreePaletteSelection({
