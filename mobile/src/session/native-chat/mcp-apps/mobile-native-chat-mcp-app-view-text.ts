@@ -40,6 +40,16 @@ export function mobileNativeChatMcpAppViewCallFailureText(
   t: Translate = translate
 ): string {
   switch (error) {
+    case 'unknown':
+      return t(
+        'session.nativeChatMcpApp.call.unknown',
+        'The tool may already have run. Check the result before trying again.'
+      )
+    case 'desktop-required':
+      return t(
+        'session.nativeChatMcpApp.call.desktopRequired',
+        'Run this tool from the chat on a computer to confirm it.'
+      )
     case 'not_allowed':
       return t(
         'session.nativeChatMcpApp.call.notAllowed',

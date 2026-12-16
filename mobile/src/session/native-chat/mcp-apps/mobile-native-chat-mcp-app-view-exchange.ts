@@ -65,6 +65,10 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
         'proof' in data &&
         data.proof === proof
       ) {
+        if (data.reader === 'escape' && options.surface().displayMode === 'fullscreen') {
+          options.onClose()
+          return
+        }
         if (
           typeof data.reader === 'string' &&
           /^https?:\/\//i.test(data.reader) &&
@@ -120,6 +124,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
           throw new Error('Tap to insert a draft.')
         }
         options.onClose()
+        return 'draft' as const
       },
       requestDisplayMode: async (mode) =>
         mode === 'inline' || (mode === 'fullscreen' && options.pressed())

@@ -104,6 +104,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     handler: ({ sessionId, itemId, viewId, name, arguments: args, confirmed }, ctx) =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+        if (confirmed && ctx.clientKind === 'mobile') {
+          throw new Error('This tool requires confirmation on a computer.')
+        }
         return (await agentOf(ctx, sessionId)).callTool(sessionId, {
           server: app.server,
           tool: name,

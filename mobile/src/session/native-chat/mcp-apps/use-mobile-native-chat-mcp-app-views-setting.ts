@@ -49,7 +49,7 @@ class McpAppViewsSetting {
       // starts before the first read, so a change in between is not lost.
       this.stopEvents = subscribeSharedClientEvents(this.client, (event) => {
         if (
-          (event.type === 'ready' && 'replayed' in event) ||
+          event.type === 'ready' ||
           (event.type === 'settingsChanged' &&
             (!Array.isArray(event.keys) || event.keys.includes(SETTING_KEY)))
         ) {

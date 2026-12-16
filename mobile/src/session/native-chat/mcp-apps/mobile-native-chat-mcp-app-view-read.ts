@@ -1,4 +1,6 @@
 import * as z from 'zod'
+import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { readMcpAppPages } from '../../../../../src/shared/native-chat/mcp-apps/mcp-app-document-pages'
 import {
   MCP_APP_MAX_HTML_BYTES,
@@ -19,7 +21,7 @@ export type MobileNativeChatMcpAppViewRead =
 
 export type MobileNativeChatMcpAppViewCall =
   | { ok: true; result: McpAppToolResult }
-  | { ok: false; code: 'refused' | 'failed'; message?: string }
+  | { ok: false; code: 'desktop-required' | 'unknown' | 'failed'; message?: string }
 
 const READ_TIMEOUT_MS = 30_000
 // A view's tool call may wait for the person to answer a permission ask on the host.
@@ -134,39 +136,32 @@ export async function callMobileNativeChatMcpAppViewTool(
   itemId: string,
   viewId: string | undefined,
   name: string,
-  args: Record<string, unknown>,
-  confirm: (tool: string) => Promise<boolean>
+  args: Record<string, unknown>
 ): Promise<MobileNativeChatMcpAppViewCall> {
   try {
-    const call = async (confirmed?: true) =>
-      viewToolCall.interpret(
-        await viewToolCall.request(
-          source.client,
-          {
-            sessionId: source.sessionId,
-            itemId,
-            ...(viewId ? { viewId } : {}),
-            name,
-            arguments: args,
-            ...(confirmed ? { confirmed } : {})
-          },
-          { timeoutMs: CALL_TIMEOUT_MS, budgetSpansConnect: true }
-        )
-      )
-    let reply = await call()
-    if (reply && !reply.ok && reply.confirm) {
-      if (!(await confirm(reply.confirm.tool))) {
-        return { ok: false, code: 'refused' }
-      }
-      reply = await call(true)
+    const response = await viewToolCall.request(
+      source.client,
+      { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), name, arguments: args },
+      { timeoutMs: CALL_TIMEOUT_MS, budgetSpansConnect: true }
+    )
+    const reply = viewToolCall.interpret(response)
+    if (!reply) {
+      return { ok: false, code: response.ok ? 'unknown' : 'failed' }
     }
-    return reply?.ok
+    if (!reply.ok && reply.confirm) {
+      return { ok: false, code: 'desktop-required' }
+    }
+    return reply.ok
       ? { ok: true, result: reply.value }
-      : { ok: false, code: 'failed', message: reply?.message }
-  } catch {
-    return { ok: false, code: 'failed' }
+      : { ok: false, code: 'failed', message: reply.message }
+  } catch (error) {
+    return {
+      ok: false,
+      code: isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error) ? 'unknown' : 'failed'
+    }
   }
 }
+
 export async function readMobileNativeChatMcpAppViewResource(
   source: MobileNativeChatMcpAppViewSource,
   itemId: string,

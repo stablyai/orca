@@ -3216,6 +3216,8 @@
         "refused": "The tool call from the view was not allowed.",
         "notRunning": "The agent is not running, so the view cannot use its tools.",
         "unsupported": "This version of the agent cannot run tool calls from a view.",
+        "unknown": "The tool may already have run. Check the result before trying again.",
+        "desktopRequired": "Run this tool from the chat on a computer to confirm it.",
         "failed": "A tool call from the view failed."
       },
       "updateApp": "Update the Orca app on this phone to see this view.",
@@ -3224,9 +3226,7 @@
       "openFullscreen": "Open {{title}} full screen",
       "show": "Show {{server}} app",
       "collapse": "Collapse",
-      "confirm": "Allow {{server}} to run {{tool}}?",
-      "allow": "Allow",
-      "decline": "Decline"
+      "checked": "I checked the result"
     },
     "nativeChatAttachActions": {
       "photos": "Photos",

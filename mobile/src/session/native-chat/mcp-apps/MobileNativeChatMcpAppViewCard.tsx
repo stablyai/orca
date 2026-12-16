@@ -1,5 +1,6 @@
-import { memo, useRef, useEffect, useCallback, useContext, useMemo, useState } from 'react'
+import { memo, useRef, useCallback, useContext, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useMobileNativeChatRowPin } from '../transcript/viewport/mobile-native-chat-row-pin'
 import { Maximize2 } from 'lucide-react-native'
 import type { McpAppDisplayMode } from '../../../../../src/shared/native-chat/mcp-apps/mcp-app-host-extras'
 import type { NativeChatMcpAppRef } from '../../../../../src/shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -31,27 +32,25 @@ function useCardHandlers(
   source: MobileNativeChatMcpAppViewSource,
   callId: string,
   viewId: string | undefined,
-  confirm: (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<boolean>,
   onCallOutcome: (failure: string | null) => void,
+  uncertain: React.RefObject<boolean>,
   onDisplayMode: (mode: McpAppDisplayMode) => McpAppDisplayMode
 ): McpAppHostHandlers {
   const openLink = useContext(MarkdownLinkHandlerContext)
   return useMemo<McpAppHostHandlers>(
     () => ({
-      callTool: async (name, args, signal) => {
-        const reply = await callMobileNativeChatMcpAppViewTool(
-          source,
-          callId,
-          viewId,
-          name,
-          args,
-          (tool) => confirm(tool, args, signal)
-        )
+      callTool: async (name, args) => {
+        if (uncertain.current) {
+          throw new Error(mobileNativeChatMcpAppViewCallFailureText('unknown'))
+        }
+        const reply = await callMobileNativeChatMcpAppViewTool(source, callId, viewId, name, args)
+        if (!uncertain.current) {
+          uncertain.current = !reply.ok && reply.code === 'unknown'
+          onCallOutcome(reply.ok ? null : reply.code)
+        }
         if (reply.ok) {
-          onCallOutcome(null)
           return reply.result
         }
-        onCallOutcome(reply.code)
         throw new Error(reply.message || mobileNativeChatMcpAppViewCallFailureText(reply.code))
       },
       readResource: async (uri) => {
@@ -78,7 +77,7 @@ function useCardHandlers(
       },
       requestDisplayMode: onDisplayMode
     }),
-    [callId, viewId, confirm, onCallOutcome, onDisplayMode, openLink, source]
+    [callId, viewId, uncertain, onCallOutcome, onDisplayMode, openLink, source]
   )
 }
 
@@ -123,6 +122,7 @@ function CardHeader({ title, server }: { title: string; server: string }): React
 
 function ExpandableCard(props: CardProps): React.JSX.Element {
   const [expanded, setExpanded] = useState(!props.collapsed)
+  const [opened, setOpened] = useState(!props.collapsed)
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -130,7 +130,10 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        onPress={() => setExpanded(!expanded)}
+        onPress={() => {
+          setOpened(true)
+          setExpanded(!expanded)
+        }}
       >
         <Text style={styles.header}>
           {expanded
@@ -140,7 +143,11 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
               })}
         </Text>
       </Pressable>
-      {expanded ? <GrantedCard {...props} /> : null}
+      {opened ? (
+        <View style={!expanded && styles.collapsed}>
+          <GrantedCard {...props} />
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -158,47 +165,15 @@ function GrantedCard({ source, callId, app }: CardProps): React.JSX.Element {
     setFullscreen(enlarged)
     return enlarged ? 'fullscreen' : 'inline'
   }, [])
-  const pending = useRef<((answer: boolean) => void) | null>(null)
-  const mounted = useRef(false)
-  const [question, setQuestion] = useState<{ tool: string; args: string } | null>(null)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      pending.current?.(false)
-      pending.current = null
+  const uncertain = useRef(false)
+  const outcome = useCallback((failure: string | null) => {
+    setCallFailure(failure)
+    if (failure) {
+      setFullscreen(false)
     }
   }, [])
-  const confirm = useCallback(
-    (tool: string, args: Record<string, unknown>, signal?: AbortSignal) =>
-      new Promise<boolean>((resolve) => {
-        if (!mounted.current || pending.current || signal?.aborted) {
-          resolve(false)
-          return
-        }
-        const abort = () => {
-          pending.current?.(false)
-          pending.current = null
-          if (mounted.current) {
-            setQuestion(null)
-          }
-        }
-        signal?.addEventListener('abort', abort, { once: true })
-        pending.current = (answer) => {
-          signal?.removeEventListener('abort', abort)
-          resolve(answer)
-        }
-        setFullscreen(false)
-        setQuestion({ tool, args: JSON.stringify(args, null, 2) })
-      }),
-    []
-  )
-  function answer(allowed: boolean): void {
-    pending.current?.(allowed)
-    pending.current = null
-    setQuestion(null)
-  }
-  const handlers = useCardHandlers(source, callId, app.viewId, confirm, setCallFailure, showIn)
+  const handlers = useCardHandlers(source, callId, app.viewId, outcome, uncertain, showIn)
+  useMobileNativeChatRowPin(fullscreen && state.kind === 'ready')
   const view = state.kind === 'ready' ? state.view : null
   const title = typeof view?.tool?.title === 'string' ? view.tool.title : app.tool
   const header = <CardHeader title={title} server={app.server} />
@@ -242,25 +217,6 @@ function GrantedCard({ source, callId, app }: CardProps): React.JSX.Element {
   return (
     <View style={styles.card}>
       {header}
-      {question ? (
-        <View accessibilityRole="alert">
-          <Text style={styles.notice}>
-            {t('session.nativeChatMcpApp.confirm', 'Allow {{server}} to run {{tool}}?', {
-              server: app.server,
-              tool: question.tool
-            })}
-          </Text>
-          <Text selectable style={styles.notice}>
-            {question.args}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={() => answer(false)}>
-            <Text style={styles.header}>{t('session.nativeChatMcpApp.decline', 'Decline')}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => answer(true)}>
-            <Text style={styles.header}>{t('session.nativeChatMcpApp.allow', 'Allow')}</Text>
-          </Pressable>
-        </View>
-      ) : null}
       <View style={[styles.frame, { height }]}>
         <MobileNativeChatMcpAppViewFrame
           view={view}
@@ -288,15 +244,31 @@ function GrantedCard({ source, callId, app }: CardProps): React.JSX.Element {
         )}
       </View>
       {callFailure ? (
-        <Text style={styles.notice}>
-          {mobileNativeChatMcpAppViewCallFailureText(callFailure, t)}
-        </Text>
+        <View accessibilityRole="alert">
+          <Text style={styles.notice}>
+            {mobileNativeChatMcpAppViewCallFailureText(callFailure, t)}
+          </Text>
+          {callFailure === 'unknown' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                uncertain.current = false
+                setCallFailure(null)
+              }}
+            >
+              <Text style={styles.header}>
+                {t('session.nativeChatMcpApp.checked', 'I checked the result')}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  collapsed: { display: 'none' },
   card: { marginTop: spacing.xs, marginBottom: spacing.sm },
   header: {
     color: colors.textMuted,
