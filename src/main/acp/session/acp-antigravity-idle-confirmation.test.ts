@@ -48,8 +48,16 @@ async function openAntigravityChat() {
     })
   )
   agent.on('authenticate', (request) => agent.reply(request, {}))
-  agent.on('session/new', (request) => agent.reply(request, { sessionId: SESSION }))
-  agent.on('session/resume', (request) => agent.reply(request, { sessionId: SESSION }))
+  const listedModels = {
+    currentModelId: 'gemini-4-neon-high',
+    availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+  }
+  agent.on('session/new', (request) =>
+    agent.reply(request, { sessionId: SESSION, models: listedModels })
+  )
+  agent.on('session/resume', (request) =>
+    agent.reply(request, { sessionId: SESSION, models: listedModels })
+  )
 
   const launch = async (input?: {
     identity?: { providerHandle?: { nativeId: string } | null }
