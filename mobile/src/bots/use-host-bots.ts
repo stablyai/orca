@@ -1,21 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { shownHostBotListings, type HostBotListing } from './host-bot-listing'
+import { mergeHostBotListing, shownHostBotListings, type HostBotListing } from './host-bot-listing'
 import { hostBotsKey } from './host-bots-read'
 import type { ListingTarget } from './host-bot-listing-read'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import {
-  deadlineFor,
-  listingOptions,
-  MAX_RETRIES,
-  botTimers,
-  retryListings
-} from './host-bot-listing-query'
+import * as botQueries from './host-bot-listing-query'
 import { useKeptServerBotListings } from './use-kept-server-bot-listings'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
@@ -72,24 +69,24 @@ export function useHostBots(args: {
   }
   const enabled = connState === 'connected' && !paused
   const queries = targets.map((target) =>
-    listingOptions(client!, pairedHostId!, target, enabled, retained.get(target.hostId))
+    botQueries.listingOptions(client!, pairedHostId!, target, enabled)
   )
   const { live, failed, waiting, deadlines } = useQueries({
     queries,
     subscribed: !paused,
     combine(results) {
       const live: HostBotListing[] = []
-      const failed: ListingTarget['hostId'][] = []
+      const failed: ExecutionHostId[] = []
       let waiting = false
       const deadlines = (paused ? [] : results).map((result, index) => {
         if (result.data) {
           live.push(result.data.listing)
-        } else if (result.isError && result.errorUpdateCount > MAX_RETRIES) {
+        } else if (result.isError && result.errorUpdateCount > botQueries.MAX_RETRIES) {
           failed.push(targets[index]!.hostId)
         } else {
           waiting = true
         }
-        return deadlineFor(queries[index]!.queryKey, result)
+        return botQueries.deadlineFor(queries[index]!.queryKey, result)
       })
       return { live, failed, waiting, deadlines }
     }
@@ -100,11 +97,11 @@ export function useHostBots(args: {
     setLastLive(live)
     const next = new Map(retained)
     for (const entry of live) {
-      next.set(entry.hostId, entry)
+      next.set(entry.hostId, mergeHostBotListing(retained.get(entry.hostId), entry, true))
     }
     setListings([...next.values()])
   }
-  const timers = useMemo(() => botTimers(cache), [cache])
+  const timers = useMemo(() => botQueries.botTimers(cache), [cache])
   useEffect(() => () => timers([]), [timers])
   const lastRefreshGeneration = useRef(refreshGeneration)
   useEffect(() => {
@@ -112,13 +109,14 @@ export function useHostBots(args: {
     if (enabled && lastRefreshGeneration.current !== refreshGeneration) {
       lastRefreshGeneration.current = refreshGeneration
       if (pairedHostId) {
-        retryListings(cache, pairedHostId)
+        botQueries.retryListings(cache, pairedHostId)
       }
     }
   }, [cache, enabled, deadlines, refreshGeneration, pairedHostId, timers])
 
   const hydratedServerIds = useKeptServerBotListings({
     pairedHostId,
+    confirmed: !paused && confirmed != null,
     serverHosts: paused ? [] : (confirmed ?? serverHosts),
     listings,
     setListings

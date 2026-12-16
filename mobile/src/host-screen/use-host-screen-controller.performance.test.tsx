@@ -153,8 +153,9 @@ vi.mock('../worktree/execution-hosts/direct-pairing-installations-read', () => (
   readDirectPairingInstallations: async () => new Set<string>()
 }))
 
+let disk: unknown[] = []
 vi.mock('../bots/kept-server-bot-listings', () => ({
-  readKeptServerBotListings: async () => [],
+  readKeptServerBotListings: async () => disk,
   keepServerBotListing: vi.fn()
 }))
 
@@ -330,6 +331,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       toggleHostBotListOpen('host-1', openedBotFoldKey)
       openedBotFoldKey = null
     }
+    disk = []
     activeClient = null
     activeConnState = 'connected'
     activeCapabilities = []
@@ -362,7 +364,8 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       client.getLastConnectedAt = () => generation
       const rows = Promise.withResolvers<void>()
       const bots = Promise.withResolvers<void>()
-      const relayList = Promise.withResolvers<void>()
+      const first = relays[0]!
+      const discovery = Promise.withResolvers<void>()
       const core = [
         'bots.list',
         'worktree.lineageList',
@@ -375,24 +378,28 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       const starts = () => calls.filter((c) => c.endsWith('/bots.list')).map((c) => c.split('/')[0])
       const send = client.sendRequest
       let fail = ''
-      let missingGroups = ''
-      let countHost = ''
+      const hostId = relays[4]!
+      const groups = [{ id: 'saved', name: 'Saved' }]
+      const saved = { kind: 'listed', hostId, installationId: hostId, bots: [], groups }
+      disk = answered === 3 ? [saved] : []
+      let missingGroups = answered === 3 ? hostId : ''
+      let expires = 0
       let install = ''
-      let hold = bots.promise
+      let hold = bots
       client.sendRequest = async (method, params, options) => {
         const exec = String(options?.envelope?.executionHost ?? local)
         if (core.includes(method)) {
           calls.push(`${exec}/${method}`)
         }
         if (method === 'mobileRelay.hosts.list') {
-          await relayList.promise
+          await (answered === 6 ? undefined : discovery.promise)
           return rpcSuccess('servers', {
             hosts: order.map((hostId) => ({
               hostId,
               label: hostId + order.indexOf(hostId),
-              installationId: hostId === relays[0] ? hostId + install : hostId,
-              health: down && hostId === relays[0] ? 'disconnected' : 'available',
-              relay: down && hostId === relays[0] ? 'unavailable' : 'ready'
+              installationId: hostId === first ? hostId + install : hostId,
+              health: down && hostId === first ? 'disconnected' : 'available',
+              relay: down && hostId === first ? 'unavailable' : 'ready'
             }))
           })
         }
@@ -404,7 +411,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
         }
         if (method === 'bots.list') {
           if (hosts.indexOf(exec) >= answered) {
-            await hold
+            await hold.promise
           }
           if (exec === fail) {
             throw new Error('offline')
@@ -412,7 +419,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
           return rpcSuccess('bots', {
             botsEnabled: true,
             hideBotCreatedWorkspaces: false,
-            needsYouStaleInMs: exec === countHost ? 100 : undefined,
+            needsYouStaleInMs: exec === first && expires ? expires - Date.now() : undefined,
             bots: []
           })
         }
@@ -423,73 +430,62 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
         screen = useHostScreenController({ embedded: true, hostId: 'host-1', hidden })
         return null
       }
-      const tick = async (run: () => void, ms = 20) => {
+      const advance = (ms = 20) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+      const tick = async (run: () => void) => {
         await act(async () => run())
-        await act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+        await advance()
       }
       const pull = () => tick(() => void screen.catalog.onRefresh())
-      const advance = (ms: number) => tick(() => {}, ms)
       const show = (hidden = false, second = false) =>
         tick(() => {
           const probe = createElement(Probe, { hidden })
-          const other = second ? probe : null
-          const element = createElement(QueryClientProvider, { client: cache }, probe, other)
+          const tree = createElement(QueryClientProvider, { client: cache }, probe, second && probe)
           if (renderer) {
-            renderer.update(element)
+            renderer.update(tree)
           } else {
-            renderer = create(element)
+            renderer = create(tree)
           }
         })
-      const emit = (type: string, kinds?: string[]) => {
-        for (const stream of client.streams) {
-          if (stream.method === 'runtime.clientEvents.subscribe' && !stream.unsubscribes) {
-            stream.emit({ type, kinds, botId: 'bot-1' })
-          }
-        }
-      }
-      if (answered === 6) {
-        relayList.resolve()
-      }
+      const emit = (type: string, kinds?: string[]) =>
+        client.streams
+          .filter((s) => s.method === 'runtime.clientEvents.subscribe' && !s.unsubscribes)
+          .forEach((s) => s.emit({ type, kinds, botId: 'bot-1' }))
       await show()
-      if (answered !== 6) {
-        expect(starts()).toEqual([local])
-      }
-      await tick(() => {
-        emit('ready')
-        relayList.resolve()
-      })
+      expect(starts()).toHaveLength(answered === 6 ? 6 : 1)
+      discovery.resolve()
+      await tick(() => emit('ready'))
       expect(starts().sort()).toEqual([...hosts].sort())
       expect(calls.filter((c) => c.endsWith('/bots.groups.list'))).toHaveLength(answered)
-      await tick(() => rows.resolve())
+      await tick(rows.resolve)
       expect(screen!.displayWorktrees.length).toBeGreaterThan(0)
       expect(starts()).toHaveLength(6)
       const worktrees = screen!.state.worktrees
-      await tick(() => screen.state.setWorktrees(worktrees.toReversed()))
-      await tick(() => screen.state.setWorktrees(worktrees.slice(1)))
-      await tick(() => screen.state.setWorktrees(worktrees))
+      for (const rows of [worktrees.toReversed(), worktrees.slice(1), worktrees]) {
+        await tick(() => screen.state.setWorktrees(rows))
+      }
       await pull()
       await show(false, true)
-      if (answered === 6) {
-        expect(screen!.bots).toHaveLength(6)
-      }
+      expect(screen!.bots).toHaveLength(answered + disk.length)
       if (!answered) {
         const detail = detailRead()
         await advance(10)
         await show(true)
         vi.mocked(keepServerBotListing).mockClear()
-        await tick(() => bots.resolve())
+        await tick(bots.resolve)
         expect((await detail).kind).toBe('bots')
         expect(screen!.bots).toHaveLength(0)
         expect(keepServerBotListing).not.toHaveBeenCalled()
         await show()
         expect(keepServerBotListing).toHaveBeenCalledTimes(5)
       } else {
-        await tick(() => bots.resolve())
+        await tick(bots.resolve)
       }
-      await tick(() => {
-        order = relays.toReversed()
-        emit('relayHostsChanged')
-      })
+      if (answered === 3) {
+        expect(screen!.bots.find((l) => l.hostId === hostId)).toMatchObject({ groups })
+      }
+      order = relays.toReversed()
+      const relayChanged = () => tick(() => emit('relayHostsChanged'))
+      await relayChanged()
       await show(true)
       await show()
       await pull()
@@ -500,56 +496,48 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
         return
       }
       calls.length = 0
-      const burst = Promise.withResolvers<void>()
-      hold = burst.promise
+      hold = Promise.withResolvers<void>()
       await tick(() => emit('botsChanged', ['status']))
-      await tick(() => {
-        emit('botsChanged', ['workers'])
-        emit('botsChanged', ['threads'])
-        emit('botsChanged', ['status'])
-      })
+      await tick(() => ['workers', 'threads', 'status'].forEach((k) => emit('botsChanged', [k])))
       await show(true)
-      await tick(() => burst.resolve())
+      await tick(hold.resolve)
       expect(starts()).toEqual([local])
       await show()
       expect(starts()).toEqual([local, local])
       expect(calls.filter((c) => c.endsWith('/folderWorkspace.list'))).toHaveLength(1)
       expect(calls.filter((c) => c.endsWith('/bots.chats.own'))).toHaveLength(1)
       calls.length = 0
-      const first = relays[0]!
-      const changeRelay = (offline: boolean) =>
-        tick(() => {
-          down = offline
-          emit('relayHostsChanged')
-        })
+      const expectFirst = (n: number) => expect(starts()).toEqual(Array(n).fill(first))
       await tick(() => screen.newBot.created(first))
-      expect(starts()).toEqual([first])
-      await changeRelay(true)
-      expect(starts()).toEqual([first])
+      expectFirst(1)
+      down = true
+      await relayChanged()
+      expectFirst(1)
       fail = first
-      await changeRelay(false)
-      expect(starts()).toEqual([first, first])
+      down = false
+      await relayChanged()
+      expectFirst(2)
       await pull()
-      expect(starts()).toEqual([first, first, first])
+      expectFirst(3)
       const exhaust = async () => {
         for (const ms of [3000, 6000, 12000, 24000, 48000, 96000]) {
           await advance(ms)
         }
       }
       await exhaust()
-      expect(starts()).toEqual(Array(8).fill(first))
+      expectFirst(8)
       fail = ''
       await pull()
-      expect(starts()).toEqual(Array(9).fill(first))
+      expectFirst(9)
       calls.length = 0
-      await tick(() => focusManager.setFocused(false))
+      focusManager.setFocused(false)
       await tick(() => focusManager.setFocused(true))
       expect(starts().sort()).toEqual([...hosts].sort())
       calls.length = 0
       missingGroups = first
       install = '-replacement'
-      await changeRelay(false)
-      expect(starts()).toEqual([first])
+      await relayChanged()
+      expectFirst(1)
       const server = () => screen.bots.find((entry) => entry.hostId === first)
       expect(server()).not.toHaveProperty('groups')
       const find = vi.spyOn(cache.getQueryCache(), 'find')
@@ -561,18 +549,20 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       timeout.mockRestore()
       calls.length = 0
       missingGroups = ''
-      countHost = first
-      await advance(3000)
-      expect(starts()).toEqual([first])
+      expires = Date.now() + 8000
+      await advance(4000)
+      await tick(() => screen.newBot.created(first))
+      expectFirst(2)
+      calls.length = 0
       fail = first
-      await advance(1100)
+      await advance(5000)
       await exhaust()
-      expect(starts()).toEqual(Array(7).fill(first))
+      expectFirst(6)
       expect(server()).toMatchObject({ kind: 'listed', groups: [], ownChats: {} })
       fail = ''
-      countHost = ''
+      expires = 0
       await pull()
-      expect(starts()).toEqual(Array(8).fill(first))
+      expectFirst(6)
       calls.length = 0
       missingGroups = first
       setConnState('reconnecting')
@@ -587,13 +577,13 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       calls.length = 0
       fail = first
       await exhaust()
-      expect(starts()).toEqual(Array(6).fill(first))
+      expectFirst(6)
       const old = Promise.withResolvers<void>()
-      hold = old.promise
+      hold = old
       const stale = detailRead()
       await advance(10)
       generation++
-      hold = Promise.resolve()
+      hold = bots
       const current = detailRead()
       await advance(10)
       old.resolve()

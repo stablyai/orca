@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { HostBotListing } from './host-bot-listing'
+import { mergeHostBotListing, type HostBotListing } from './host-bot-listing'
 import { keepServerBotListing, readKeptServerBotListings } from './kept-server-bot-listings'
 import { useKeptByKey } from '../hooks/use-kept-by-key'
 
@@ -11,6 +11,7 @@ const EMPTY: ReadonlySet<ExecutionHostId> = new Set()
  *  Returns the current server ids whose disk hydration has settled for this paired host. */
 export function useKeptServerBotListings(args: {
   pairedHostId: string | undefined
+  confirmed: boolean
   serverHosts: readonly MobileRelayHost[]
   listings: readonly HostBotListing[]
   setListings: (update: (previous: readonly HostBotListing[]) => readonly HostBotListing[]) => void
@@ -20,7 +21,6 @@ export function useKeptServerBotListings(args: {
   const ids = serverHosts.map((host) => host.hostId)
   const serverIds = useKeptByKey(ids.join('\n'), ids)
   // A server is seeded once its read has landed; one read out at a time per server.
-  const seeded = useRef(new Set<string>())
   const reading = useRef(new Set<string>())
   // Only a listing that changed is handed on, its write waiting for the burst to settle; a kept one is already stored.
   const handed = useRef(new Map<string, HostBotListing>())
@@ -39,7 +39,6 @@ export function useKeptServerBotListings(args: {
       shownFor.current = undefined
     }
   }, [pairedHostId, hasServers])
-  useEffect(() => () => seeded.current.clear(), [pairedHostId])
   useEffect(() => {
     if (!pairedHostId) {
       return
@@ -47,7 +46,7 @@ export function useKeptServerBotListings(args: {
     const slot = (hostId: ExecutionHostId): string => `${pairedHostId}\n${hostId}`
     // A change to the server list mid-read never cancels it: each server's read lands once.
     const unread = serverIds.filter(
-      (hostId) => !seeded.current.has(slot(hostId)) && !reading.current.has(slot(hostId))
+      (hostId) => !hydrated.has(hostId) && !reading.current.has(slot(hostId))
     )
     if (unread.length === 0) {
       return
@@ -60,20 +59,20 @@ export function useKeptServerBotListings(args: {
       if (shownFor.current !== pairedHostId) {
         return
       }
-      unread.forEach((hostId) => {
-        seeded.current.add(slot(hostId))
-      })
       // A read that landed first is newer than anything kept.
       if (kept.length > 0) {
         kept.forEach((entry) => handed.current.set(slot(entry.hostId), entry))
-        setListings((previous) => [
-          ...previous,
-          ...kept.filter((entry) => !previous.some((listing) => listing.hostId === entry.hostId))
-        ])
+        setListings((previous) => {
+          const next = new Map<ExecutionHostId, HostBotListing>(kept.map((l) => [l.hostId, l]))
+          for (const entry of previous) {
+            next.set(entry.hostId, mergeHostBotListing(next.get(entry.hostId), entry, true))
+          }
+          return [...next.values()]
+        })
       }
       setHydrated((previous) => new Set([...previous, ...unread]))
     })
-  }, [pairedHostId, serverIds, setListings])
+  }, [pairedHostId, serverIds, setListings, hydrated])
 
   useEffect(() => {
     if (!pairedHostId) {
@@ -85,18 +84,22 @@ export function useKeptServerBotListings(args: {
       if (
         listing.kind === 'listed' &&
         listed.has(listing.hostId) &&
+        hydrated.has(listing.hostId) &&
         handed.current.get(key) !== listing
       ) {
         handed.current.set(key, listing)
         keepServerBotListing(pairedHostId, listing.hostId, listing)
       }
     }
-  }, [pairedHostId, serverIds, listings])
+  }, [pairedHostId, serverIds, listings, hydrated])
 
-  // A server the desktop no longer lists is unpaired: its kept listing goes. An empty list says nothing.
+  // Only confirmed snapshots from the same desktop can establish removal.
   const lastServerIds = useRef<readonly MobileRelayHost['hostId'][]>([])
   useEffect(() => {
-    if (!pairedHostId || serverIds.length === 0) {
+    lastServerIds.current = []
+  }, [pairedHostId])
+  useEffect(() => {
+    if (!pairedHostId || !args.confirmed) {
       return
     }
     for (const hostId of lastServerIds.current) {
@@ -106,7 +109,7 @@ export function useKeptServerBotListings(args: {
       }
     }
     lastServerIds.current = serverIds
-  }, [pairedHostId, serverIds])
+  }, [pairedHostId, serverIds, args.confirmed])
 
   return hydrated
 }

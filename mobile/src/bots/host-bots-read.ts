@@ -10,6 +10,7 @@ import {
 } from '../../../src/shared/bot-runtime-capabilities'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
+import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RelayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
@@ -82,6 +83,20 @@ export function pairedHostIdOfBotsKey(key: string): string | undefined {
 export const botRelayFeeds = new WeakMap<RpcClient, RelayHostsFeed>()
 const botListFlights = new WeakMap<RpcClient, Map<string, Promise<RpcResponse>>>()
 
+const installs = new WeakMap<readonly MobileRelayHost[], Map<string, string | null>>()
+export function relayInstall(feed: RelayHostsFeed | undefined, exec: string) {
+  const hosts = feed?.getAllSnapshot()
+  if (!hosts) {
+    return undefined
+  }
+  let index = installs.get(hosts)
+  if (!index) {
+    index = new Map(hosts.map((h) => [h.hostId, h.installationId ?? null]))
+    installs.set(hosts, index)
+  }
+  return index.get(exec)
+}
+
 function joinBotsList(client: RpcClient, key: string): Promise<RpcResponse> {
   const flights = botListFlights.get(client) ?? new Map<string, Promise<RpcResponse>>()
   botListFlights.set(client, flights)
@@ -105,7 +120,7 @@ export async function readHostBots(
     const exec = key.slice(key.indexOf('\n') + 1)
     const generation = () => {
       const feed = botRelayFeeds.get(client)
-      const install = feed?.getAllSnapshot()?.find((host) => host.hostId === exec)?.installationId
+      const install = relayInstall(feed, exec)
       const returns = feed?.getServerReturns(exec)?.count
       return JSON.stringify([key, hostConnectionEpoch(client), install, returns])
     }
