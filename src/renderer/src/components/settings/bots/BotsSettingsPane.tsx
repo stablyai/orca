@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -47,7 +48,7 @@ export function BotsSettingsPane({
           ? t('settings.bots.teamDisabled', 'Bots are turned off by your team.')
           : t(
               'settings.bots.enableDescription',
-              'Shows bots on this computer, including bots on your servers, and lets this computer’s bots take messages and run automations. Turning this off hides them; their folders, memory and chats stay where they are.'
+              'Show local and remote bots and let local bots receive messages and run automations. Turning this off hides bots but keeps files, memory and chats.'
             )
       }
       checked={enabled}
@@ -59,6 +60,32 @@ export function BotsSettingsPane({
     <div className="space-y-10">
       <div>
         {enableRow}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
+            description={t(
+              'settings.bots.askAgentSwitchDescription',
+              'Switching agents in Home Chat also changes the bot’s default agent.'
+            )}
+            checked={!settings.skipBotAgentSwitchConfirm}
+            onChange={() =>
+              updateSettings({ skipBotAgentSwitchConfirm: !settings.skipBotAgentSwitchConfirm })
+            }
+          />
+        ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works')}
+            description={t(
+              'settings.bots.queueFollowUpsDescription',
+              'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
+            )}
+            checked={botQueueFollowUps(settings)}
+            onChange={() =>
+              updateSettings({ botFollowUps: botQueueFollowUps(settings) ? 'steer' : 'queue' })
+            }
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}

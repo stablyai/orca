@@ -96,6 +96,7 @@ export function writeJournalDomainLifecycleItem(
     hidden: previous?.hidden ?? false,
     ownerFence: row.ownerFence!,
     executionOwner: previous?.executionOwner,
+    ...(position.recovered ? { recovered: true as const } : {}),
     writtenSequence: position.sequence,
     stopSettle: position.stopSettle
   })

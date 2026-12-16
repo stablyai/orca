@@ -21,6 +21,7 @@ export type WindowOwnershipApi = {
   readonly windowKey: string
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
+  dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
   listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void

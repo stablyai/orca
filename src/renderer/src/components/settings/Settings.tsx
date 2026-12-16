@@ -23,7 +23,7 @@ function Settings(): React.JSX.Element {
   useSettingsRepoScrollEffects(model, interactions, navigation, terminal)
   const actions = useSettingsNavigationActions(model, interactions)
 
-  const view = useSettingsViewModel(model, navigation, t)
+  const view = useSettingsViewModel(model, navigation)
 
   if (!model.settings) {
     return renderSettingsLoading(interactions, t)

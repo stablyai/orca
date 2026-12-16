@@ -19,8 +19,8 @@ import {
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
 import type {
-  OwnershipWorktreeCreationInputSyncPayload,
-  OwnershipWorktreeCreationLaunchPayload
+  OwnershipWorktreeCreationLaunchPayload,
+  OwnershipWorktreeCreationPreparePayload
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -29,11 +29,7 @@ import {
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
-import {
-  applyCrossWindowWorktreeChatInputSync,
-  clearCrossWindowWorktreeChatHandoffSessionsForTests,
-  crossWindowHandoffStagingScopeKey
-} from './worktree-creation-cross-window-input-sync'
+import { crossWindowHandoffStagingScopeKey } from './worktree-creation-cross-window-input-sync'
 import { dispatchWorktreeCreationInOwnerWindow } from './worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeFromCrossWindowPayload } from './worktree-creation-flow-launch'
 
@@ -41,6 +37,8 @@ type CapturedPlan = {
   prompt?: string
   promptDelivery?: 'draft' | 'auto-submit'
   requestedSurface?: 'chat' | 'terminal'
+  launchOptions?: Readonly<Record<string, string>>
+  chatLaunchOptions?: Readonly<Record<string, string>>
   promptAttachments?: readonly { path: string; connectionId?: string }[]
   promptSkills?: readonly { name: string; path: string }[]
 }
@@ -153,25 +151,24 @@ function installOwnerWindowTabStub(args: {
 
 function installTwoWindowDispatchMock(
   options: {
-    onInitialPayload?: (payload: OwnershipWorktreeCreationLaunchPayload) => void
-    onSyncPayload?: (payload: OwnershipWorktreeCreationInputSyncPayload) => void
-    beforeOwnerLaunch?: () => Promise<void> | void
+    onPreparePayload?: (payload: OwnershipWorktreeCreationPreparePayload) => void
+    onLaunchPayload?: (payload: OwnershipWorktreeCreationLaunchPayload) => void
+    beforeOwnerReady?: () => Promise<void> | void
   } = {}
 ): void {
   mocks.dispatch.mockImplementation(
     async ({
       payload
     }: {
-      payload: OwnershipWorktreeCreationLaunchPayload | OwnershipWorktreeCreationInputSyncPayload
+      payload: OwnershipWorktreeCreationPreparePayload | OwnershipWorktreeCreationLaunchPayload
     }) => {
       const cloned = structuredClone(payload)
-      if (cloned.kind === 'worktree-creation-input-sync') {
-        options.onSyncPayload?.(cloned)
-        const outcome = applyCrossWindowWorktreeChatInputSync(cloned)
-        return outcome.ok ? { ok: true, windowKey: 'win-2' } : { ok: false, code: 'launch_failed' }
+      if (cloned.kind === 'worktree-creation-prepare') {
+        options.onPreparePayload?.(cloned)
+        await options.beforeOwnerReady?.()
+        return { ok: true, windowKey: 'win-2' }
       }
-      options.onInitialPayload?.(cloned)
-      await options.beforeOwnerLaunch?.()
+      options.onLaunchPayload?.(cloned)
       const outcome = await launchCreatedWorktreeFromCrossWindowPayload(WT_ID, 'local', cloned)
       return outcome.ok
         ? { ok: true, windowKey: 'win-2' }
@@ -197,7 +194,6 @@ afterEach(() => {
     deleteNativeChatComposerDraft(scope)
   }
   scopesToClean.clear()
-  clearCrossWindowWorktreeChatHandoffSessionsForTests()
   mocks.dispatch.mockReset()
   mocks.provisionalLaunch.mockReset()
   mocks.sendQueued.mockReset()
@@ -224,9 +220,8 @@ describe('cross-window worktree creation native chat handoff', () => {
       'immediate'
     )
 
-    let sentPayload: OwnershipWorktreeCreationLaunchPayload | undefined
-    let syncPayload: OwnershipWorktreeCreationInputSyncPayload | undefined
-    let pendingRetiredBeforeSync = false
+    let launchPayload: OwnershipWorktreeCreationLaunchPayload | undefined
+    let pendingRetiredBeforeLaunch = false
     let capturedPlan: CapturedPlan | undefined
     installOwnerWindowTabStub({
       sessionId,
@@ -236,12 +231,9 @@ describe('cross-window worktree creation native chat handoff', () => {
       }
     })
     installTwoWindowDispatchMock({
-      onInitialPayload: (payload) => {
-        sentPayload = payload
-      },
-      onSyncPayload: (payload) => {
-        syncPayload = payload
-        pendingRetiredBeforeSync = !useAppStore.getState().pendingWorktreeCreations[creationId]
+      onLaunchPayload: (payload) => {
+        launchPayload = payload
+        pendingRetiredBeforeLaunch = !useAppStore.getState().pendingWorktreeCreations[creationId]
       }
     })
 
@@ -254,14 +246,14 @@ describe('cross-window worktree creation native chat handoff', () => {
       creationHostId: 'local'
     })
 
-    expect(sentPayload?.quickPrompt).toBe('')
-    expect(sentPayload?.launchDraftPrompt).toBeUndefined()
-    expect(sentPayload?.hasPendingChatInput).toBe(true)
-    expect(syncPayload?.composerDraft).toEqual({
+    expect(launchPayload?.quickPrompt).toBe('')
+    expect(launchPayload?.launchDraftPrompt).toBeUndefined()
+    expect(launchPayload?.hasPendingChatInput).toBe(true)
+    expect(launchPayload?.composerDraft).toEqual({
       text: 'still typing, do not send',
       images: [{ id: 'img-1', path: '/tmp/shot.png' }]
     })
-    expect(pendingRetiredBeforeSync).toBe(true)
+    expect(pendingRetiredBeforeLaunch).toBe(true)
     expect(capturedPlan?.prompt).toBe('')
     expect(capturedPlan?.requestedSurface).toBe('chat')
     expect(mocks.sendQueued).not.toHaveBeenCalled()
@@ -271,7 +263,7 @@ describe('cross-window worktree creation native chat handoff', () => {
     })
   })
 
-  it('submits a held first message in phase 1 and keeps held files leased on owner-private staging without a second sync', async () => {
+  it('submits a held first message and keeps held files leased on owner-private staging', async () => {
     const creationId = 'cw-held-only'
     const sessionId = 'session-held-only'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)
@@ -296,7 +288,6 @@ describe('cross-window worktree creation native chat handoff', () => {
 
     const firstDelivered = Promise.withResolvers<{ delivered: boolean }>()
     let capturedPlan: CapturedPlan | undefined
-    let syncCount = 0
     installOwnerWindowTabStub({
       sessionId,
       tabId: 'tab-held-only',
@@ -305,11 +296,7 @@ describe('cross-window worktree creation native chat handoff', () => {
       },
       firstMessageDelivered: firstDelivered.promise
     })
-    installTwoWindowDispatchMock({
-      onSyncPayload: () => {
-        syncCount += 1
-      }
-    })
+    installTwoWindowDispatchMock()
 
     await dispatchWorktreeCreationInOwnerWindow({
       creationId,
@@ -320,7 +307,6 @@ describe('cross-window worktree creation native chat handoff', () => {
       creationHostId: 'local'
     })
 
-    expect(syncCount).toBe(0)
     expect(capturedPlan?.prompt).toBe('Run the migration')
     expect(capturedPlan?.promptDelivery).toBe('auto-submit')
     expect(capturedPlan?.promptAttachments).toEqual([{ path: '/tmp/schema.png', previewUri: '' }])
@@ -391,7 +377,7 @@ describe('cross-window worktree creation native chat handoff', () => {
       }
     })
     installTwoWindowDispatchMock({
-      beforeOwnerLaunch: () => ownerReady.promise
+      beforeOwnerReady: () => ownerReady.promise
     })
 
     const pendingDispatch = dispatchWorktreeCreationInOwnerWindow({
@@ -429,7 +415,7 @@ describe('cross-window worktree creation native chat handoff', () => {
     expect(getNativeChatStagedFilePaths(destScope)).toEqual(['/tmp/late-draft.png'])
   })
 
-  it('delivers late queued text and image follow-ups once in order after the opening turn and ignores duplicate sync replay', async () => {
+  it('delivers late queued text and image follow-ups once in order after the opening turn', async () => {
     const creationId = 'cw-late-queued-followup'
     const sessionId = 'session-late-queued-followup'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)
@@ -449,8 +435,6 @@ describe('cross-window worktree creation native chat handoff', () => {
     const ownerReady = Promise.withResolvers<void>()
     const firstDelivered = Promise.withResolvers<{ delivered: boolean }>()
     let capturedPlan: CapturedPlan | undefined
-    let syncPayload: OwnershipWorktreeCreationInputSyncPayload | undefined
-    let syncCount = 0
     installOwnerWindowTabStub({
       sessionId,
       tabId: 'tab-late-queued-followup',
@@ -464,11 +448,7 @@ describe('cross-window worktree creation native chat handoff', () => {
       outcome: Promise.resolve('recorded')
     }))
     installTwoWindowDispatchMock({
-      beforeOwnerLaunch: () => ownerReady.promise,
-      onSyncPayload: (payload) => {
-        syncCount += 1
-        syncPayload = payload
-      }
+      beforeOwnerReady: () => ownerReady.promise
     })
 
     const pendingDispatch = dispatchWorktreeCreationInOwnerWindow({
@@ -512,15 +492,10 @@ describe('cross-window worktree creation native chat handoff', () => {
     ownerReady.resolve()
     await pendingDispatch
 
-    expect(syncCount).toBe(1)
     expect(capturedPlan?.prompt).toBe('First message')
     expect(mocks.sendQueued).not.toHaveBeenCalled()
     expect(readNativeChatComposerDraft(destScope).text).toBe('Trailing after q3')
     expect(getNativeChatStagedFilePaths(destScope)).toEqual(['/tmp/q2.png', '/tmp/q3-only.png'])
-
-    // Replaying the same sync payload must not duplicate queued messages or the draft.
-    expect(syncPayload).toBeDefined()
-    applyCrossWindowWorktreeChatInputSync(syncPayload!)
 
     firstDelivered.resolve({ delivered: true })
     await vi.waitFor(() => expect(mocks.sendQueued).toHaveBeenCalledTimes(3))
@@ -575,7 +550,7 @@ describe('cross-window worktree creation native chat handoff', () => {
       outcome: Promise.resolve('recorded')
     }))
     installTwoWindowDispatchMock({
-      beforeOwnerLaunch: () => ownerReady.promise
+      beforeOwnerReady: () => ownerReady.promise
     })
 
     const pendingDispatch = dispatchWorktreeCreationInOwnerWindow({
@@ -638,7 +613,7 @@ describe('cross-window worktree creation native chat handoff', () => {
       outcome: Promise.resolve('recorded')
     }))
     installTwoWindowDispatchMock({
-      beforeOwnerLaunch: () => ownerReady.promise
+      beforeOwnerReady: () => ownerReady.promise
     })
 
     const pendingDispatch = dispatchWorktreeCreationInOwnerWindow({
@@ -681,7 +656,7 @@ describe('cross-window worktree creation native chat handoff', () => {
     await vi.waitFor(() => expect(getNativeChatStagedFilePaths(destScope)).toEqual([]))
   })
 
-  it('delivers a first message submitted after cross-window handoff starts when none was held initially', async () => {
+  it('delivers a first message submitted after cross-window handoff starts as the opening turn', async () => {
     const creationId = 'cw-late-first-send'
     const sessionId = 'session-late-first-send'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)
@@ -694,17 +669,16 @@ describe('cross-window worktree creation native chat handoff', () => {
     updateNativeChatComposerDraft(sourceScope, { text: 'Half-typed' }, 'immediate')
 
     const ownerReady = Promise.withResolvers<void>()
+    let capturedPlan: CapturedPlan | undefined
     installOwnerWindowTabStub({
       sessionId,
       tabId: 'tab-late-first-send',
-      onPlan: () => {}
+      onPlan: (plan) => {
+        capturedPlan = plan
+      }
     })
-    mocks.sendQueued.mockImplementation(() => ({
-      clientMessageId: 'late-first-msg',
-      outcome: Promise.resolve('recorded')
-    }))
     installTwoWindowDispatchMock({
-      beforeOwnerLaunch: () => ownerReady.promise
+      beforeOwnerReady: () => ownerReady.promise
     })
 
     const pendingDispatch = dispatchWorktreeCreationInOwnerWindow({
@@ -724,12 +698,9 @@ describe('cross-window worktree creation native chat handoff', () => {
     ownerReady.resolve()
     await pendingDispatch
 
-    await vi.waitFor(() => expect(mocks.sendQueued).toHaveBeenCalledTimes(1))
-    expect(mocks.sendQueued.mock.calls[0][0]).toMatchObject({
-      sessionId,
-      text: 'Half-typed and sent',
-      attachments: []
-    })
+    expect(capturedPlan?.prompt).toBe('Half-typed and sent')
+    expect(capturedPlan?.promptDelivery).toBe('auto-submit')
+    expect(mocks.sendQueued).not.toHaveBeenCalled()
     expect(readNativeChatComposerDraft(destScope).text).toBe('')
   })
 
@@ -776,17 +747,10 @@ describe('cross-window worktree creation native chat handoff', () => {
         agentLaunchRoute: 'structured-native-chat',
         structuredLaunch: true,
         quickPrompt: '',
-        hasPendingChatInput: true
-      })
-      expect(launchOutcome.ok).toBe(true)
-
-      const syncOutcome = applyCrossWindowWorktreeChatInputSync({
-        kind: 'worktree-creation-input-sync',
-        creationId,
-        repoId: REPO_ID,
+        hasPendingChatInput: true,
         composerDraft: { text: 'creator live draft' }
       })
-      expect(syncOutcome.ok).toBe(true)
+      expect(launchOutcome.ok).toBe(true)
 
       expect(sourceDraftNotifications).toBe(0)
       expect(otherDraftNotifications).toBe(0)

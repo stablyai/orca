@@ -133,7 +133,15 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         repo,
         undefined,
         args.hasLocalOptions ? localOptions : undefined,
-        { identity: { worktreeId: args.target.id }, hooks }
+        {
+          identity: { worktreeId: args.target.id },
+          hooks,
+          projectStore: args.store,
+          verifyCheckout: async () => {
+            assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
+            await args.target.checkoutGuard?.verify()
+          }
+        }
       )
       archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
         worktreePath: canonicalPath,

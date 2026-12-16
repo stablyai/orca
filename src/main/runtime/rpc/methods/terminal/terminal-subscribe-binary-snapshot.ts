@@ -5,9 +5,10 @@ import {
   serializeStableMobileRendererSnapshot
 } from './terminal-snapshot-publication'
 import {
+  bufferedOutputAfterSnapshot,
   getOutputAfterSnapshotSeq,
   isTerminalReadPayloadIncomplete,
-  stripSnapshotBoundaryQuerySuffixes,
+  snapshotCoveredQueryReplay,
   trimPendingOutputCoveredBySnapshot
 } from './terminal-stream-replay'
 import type {
@@ -210,6 +211,10 @@ async function publishSnapshot(
   const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Only output offsets cover buffered bytes; layout versions use a separate domain.
   let snapshotOutputSeq = serialized?.seq
+  // Phones have no escape-tail field: end the image in it so the next live chunk finishes the escape.
+  // An overflowed replay drops the live bytes that would complete it.
+  let escapeTail =
+    isMobile && !initialOutputOverflowed ? (serialized?.pendingEscapeTailAnsi ?? '') : ''
   emit({
     type: 'subscribed',
     streamId: state.streamId,
@@ -237,7 +242,7 @@ async function publishSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
-    data: serialized?.data ?? ''
+    data: (serialized?.data ?? '') + escapeTail
   })
   console.log('[mobile-terminal-stream] snapshot', {
     terminal: params.terminal,
@@ -273,48 +278,32 @@ async function publishSnapshot(
     state.pendingOutput = trimmed.chunks
     state.pendingOutputBytes = trimmed.bytes
     snapshotOutputSeq = recoverySeq
+    escapeTail = '' // The recovery image replaced the screen that ended in this tail.
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
   const queryReplayData = state.pendingQueryOverflowed
     ? ''
-    : state.pendingQuerySequences
-        .filter(
-          (query) =>
-            initialOutputOverflowed ||
-            (typeof snapshotOutputSeq === 'number' && query.startSeq < snapshotOutputSeq)
-        )
-        .map((query) => query.data)
-        .join('')
+    : snapshotCoveredQueryReplay(
+        state.pendingQuerySequences,
+        initialOutputOverflowed ? Infinity : snapshotOutputSeq,
+        escapeTail
+      )
   if (queryReplayData) {
     // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
     state.outputBatcher.push(queryReplayData)
   }
   if (!initialOutputOverflowed) {
     for (const item of bufferedOutput) {
-      const uncovered = getOutputAfterSnapshotSeq(item, snapshotOutputSeq)
-      let uncoveredData = uncovered?.data ?? null
-      let uncoveredMeta = uncovered?.meta
-      if (
-        uncoveredData &&
-        uncoveredData !== item.data &&
-        typeof snapshotOutputSeq === 'number' &&
-        typeof item.meta?.seq === 'number' &&
-        typeof item.meta.rawLength === 'number'
-      ) {
-        uncoveredData = stripSnapshotBoundaryQuerySuffixes(
-          uncoveredData,
-          snapshotOutputSeq,
-          snapshotOutputSeq,
-          state.pendingQuerySequences
-        )
-        if (!item.meta.transformed && item.meta.rawLength === item.data.length) {
-          uncoveredMeta = { ...item.meta, rawLength: uncoveredData.length }
-        }
-      }
-      if (uncoveredData) {
-        state.outputBatcher.push(uncoveredData, uncoveredMeta)
+      const output = bufferedOutputAfterSnapshot(
+        item,
+        snapshotOutputSeq,
+        state.pendingQuerySequences,
+        escapeTail
+      )
+      if (output) {
+        state.outputBatcher.push(output.data, output.meta)
       }
     }
   }

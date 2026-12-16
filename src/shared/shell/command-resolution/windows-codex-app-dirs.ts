@@ -79,9 +79,12 @@ const listMatchingDirs = (root: string, pattern: RegExp) =>
     () => []
   )
 
-async function discoverFromAliases(localAppData: string): Promise<string[]> {
+async function discoverFromAliases(
+  localAppData: string
+): Promise<{ locations: string[]; resolvedFamilies: Set<string> }> {
   const base = joinPackageSubpath(localAppData, 'Microsoft', 'WindowsApps')
   const locations: string[] = []
+  const resolvedFamilies = new Set<string>()
   for (const family of await listMatchingDirs(base, WINDOWS_CODEX_FAMILY_DIR_PATTERN)) {
     const dir = joinPackageSubpath(base, family)
     for (const entry of await readdir(dir).catch(() => [])) {
@@ -100,10 +103,11 @@ async function discoverFromAliases(localAppData: string): Promise<string[]> {
         /^(.*[\\/]WindowsApps[\\/]([^\\/]+))(?:[\\/]|$)/i.exec(target)
       if (match && WINDOWS_CODEX_PACKAGE_DIR_PATTERN.test(match[2])) {
         locations.push(match[1])
+        resolvedFamilies.add(family.toLowerCase())
       }
     }
   }
-  return locations
+  return { locations, resolvedFamilies }
 }
 
 const REG_MISS = { code: null, stdout: '' }
@@ -139,10 +143,14 @@ async function discoverFromRegistry(
   programFilesRoots: readonly string[],
   hostArch: string,
   reader: WindowsCodexAppRegistryReader | null,
-  regQuery: WindowsRegQueryFn
+  regQuery: WindowsRegQueryFn,
+  skipFamilies: ReadonlySet<string>
 ): Promise<string[]> {
+  const families = WINDOWS_CODEX_PACKAGE_FAMILIES.filter(
+    (family) => !skipFamilies.has(family.toLowerCase())
+  )
   const perFamily = await Promise.all(
-    WINDOWS_CODEX_PACKAGE_FAMILIES.map(async (family) => {
+    families.map(async (family) => {
       const familySubkey = `${APPMODEL_ROOT}\\Families\\${family}`
       try {
         if (reader && reader.readHkcuKey(familySubkey) == null) {
@@ -202,8 +210,8 @@ export async function readWindowsCodexAppBinDirectoriesAsync(
   const useCache =
     !options.regQuery && options.registryReader === undefined && !options.env && !options.arch
   const load = async () => {
-    const aliasLocs = await discoverFromAliases(localAppData)
-    // Only short-circuit registry discovery when an alias actually holds codex.exe.
+    const { locations: aliasLocs, resolvedFamilies } = await discoverFromAliases(localAppData)
+    // Short-circuit when an alias already holds codex.exe; otherwise skip registry for resolved families.
     const verifiedAlias = await filterRunnableDirs(
       windowsCodexAppBinDirectoriesFromInstallLocations(aliasLocs)
     )
@@ -214,7 +222,8 @@ export async function readWindowsCodexAppBinDirectoriesAsync(
       programFilesRoots,
       hostArch,
       reader,
-      options.regQuery ?? defaultRegQuery(reader)
+      options.regQuery ?? defaultRegQuery(reader),
+      resolvedFamilies
     )
     const candidates = windowsCodexAppBinDirectoriesFromInstallLocations([...aliasLocs, ...regLocs])
     return useCache ? filterRunnableDirs(candidates) : candidates

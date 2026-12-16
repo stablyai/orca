@@ -1,11 +1,14 @@
 import { useMemo } from 'react'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import type { AppState } from '@/store/types'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel,
+  type ExecutionHostLabelState
+} from '@/runtime/hosts/display/execution-host-display-label'
 import {
   getSettingsCheckoutFolderName,
   getSettingsCheckoutHostId,
@@ -14,7 +17,7 @@ import {
 import { getSettingsSetupCheckoutKey } from './settings-project-list'
 
 export function selectSettingsCheckoutHostLabel(
-  state: AppState,
+  state: ExecutionHostLabelState,
   setup: ProjectHostSetup,
   t: Translate
 ): string {
@@ -35,7 +38,8 @@ const EMPTY_SETUPS: readonly ProjectHostSetup[] = []
 
 export function useSettingsCheckoutLabels(setups: readonly ProjectHostSetup[] = EMPTY_SETUPS) {
   const t = useTranslate()
-  const hosts = useAppStore(
+  const hosts = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
     useShallow((state) => setups.map((setup) => selectSettingsCheckoutHostLabel(state, setup, t)))
   )
   return useMemo(() => {
