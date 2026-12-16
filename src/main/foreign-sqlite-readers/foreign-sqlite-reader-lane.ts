@@ -1,5 +1,4 @@
 import { aborted } from 'node:util'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import type {
@@ -35,29 +34,24 @@ type ProbeResult<T> = { value: T } | { cache: (value: T) => void } | undefined
 type PresenceCheck<T> = () => Promise<ProbeResult<T>>
 
 // Probes issue one filesystem call at a time. Leave half of libuv's default pool free.
-const presencePermits = new PrioritySemaphore(2)
+const MAX_ACTIVE_PROBES = 2
 const activeProbes = new Set<AbortSignal>()
 
 async function checkPresence<T>(
   probe: PresenceCheck<T>,
   signal: AbortSignal
 ): Promise<ProbeResult<T>> {
-  // Fall through to the isolated worker if a mount has stalled or the queue is full.
-  if (
-    presencePermits.pendingCount >= MAX_QUEUED_READS ||
-    [...activeProbes].some((s) => s.aborted)
-  ) {
+  // Never spend a reader's deadline waiting for an unrelated mount.
+  if (activeProbes.size >= MAX_ACTIVE_PROBES || [...activeProbes].some((s) => s.aborted)) {
     return undefined
   }
-  const release = await presencePermits.acquire(0, signal)
   activeProbes.add(signal)
   try {
     signal.throwIfAborted()
     return await probe()
   } finally {
-    // Only the actual I/O settling can release the permit, even after the caller timed out.
+    // A timed-out probe still occupies its slot until the I/O settles.
     activeProbes.delete(signal)
-    release()
   }
 }
 

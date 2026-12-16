@@ -1,4 +1,5 @@
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
+import { isProjectsHiddenHost } from '../../../../shared/project/catalog/hidden-projects'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import type { AppState } from '@/store/types'
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -54,5 +55,9 @@ export function workspacePortScanTargets(
       hosts.add(host)
     }
   }
-  return [...hosts].map(runtimeRpcTargetForAuthorityKey).filter((target) => target !== null)
+  // Shared agents expose workspace rows but do not share workspacePorts.scan.
+  return [...hosts]
+    .filter((host) => !isProjectsHiddenHost(host))
+    .map(runtimeRpcTargetForAuthorityKey)
+    .filter((target) => target !== null)
 }

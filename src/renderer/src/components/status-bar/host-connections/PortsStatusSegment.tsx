@@ -3,12 +3,8 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getUnavailableWorkspacePortHosts,
   type WorkspacePortHostRef
@@ -31,8 +27,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
     (workspacePortScan) => workspacePortScan?.result ?? null
   )
   const refreshing = useAppStoreKey('workspacePortScanRefreshing')
-  const [popover, setPopover] = useState<{ target: RuntimeClientTarget | null } | null>(null)
-  const open = popover !== null
+  const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
   const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
     hasOpened ? activeWorktreeId : null
@@ -41,7 +36,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [externalOpen, setExternalOpen] = useState(false)
-  const openScanPending = useQuietPortScan(popover?.target ?? null)
+  const openScanPending = useQuietPortScan(open ? 'all' : null)
 
   const workspaceGroups = useMemo(() => getWorkspacePortGroups(scan), [scan])
   const externalPorts = useMemo(() => getExternalWorkspacePorts(scan), [scan])
@@ -83,16 +78,10 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const noticeReplacesList = Boolean(scan?.unavailableReason) && totalCount === 0
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
-      if (!nextOpen) {
-        setPopover(null)
-        return
+      setOpen(nextOpen)
+      if (nextOpen) {
+        recordFeatureInteraction('ports')
       }
-      recordFeatureInteraction('ports')
-      const state = useAppStore.getState()
-      const runtimeTarget = runtimeRpcTargetForAuthorityKey(
-        getExecutionHostIdForWorktree(state, state.activeWorktreeId)
-      )
-      setPopover({ target: runtimeTarget })
     },
     [recordFeatureInteraction]
   )

@@ -121,7 +121,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
             // A local activation must not join a pre-activation empty poll. Never wake idle WSL hosts.
             const visible = isPortScanVisible(key)
             const mode =
-              target.kind === 'local' && (options.activation || visible)
+              target.kind === 'local' && options.activation
                 ? 'manual'
                 : visible
                   ? 'visible'
