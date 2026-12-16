@@ -90,12 +90,13 @@ export function MobileNativeChatTurnStatus({
       {label}
     </>
   )
-  const duration =
-    said && workedSeconds != null ? (
-      <Text style={[styles.value, chatMetaType(fontScale)]} numberOfLines={1}>
-        {formatNativeChatDuration(workedSeconds, t)}
-      </Text>
-    ) : null
+  const durationWords =
+    said && workedSeconds != null ? formatNativeChatDuration(workedSeconds, t) : null
+  const duration = durationWords ? (
+    <Text style={[styles.value, chatMetaType(fontScale)]} numberOfLines={1}>
+      {durationWords}
+    </Text>
+  ) : null
   const nameScale =
     fontScale !== 1
       ? scaledType(
@@ -144,11 +145,15 @@ export function MobileNativeChatTurnStatus({
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={
-          bot
-            ? `${bot.name}, ${label}, ${nativeChatTurnStatusCopy(t).toggleDetails}`
-            : nativeChatTurnStatusCopy(t).toggleDetails
-        }
+        accessibilityLabel={[
+          bot?.name,
+          label,
+          said?.failed,
+          durationWords,
+          nativeChatTurnStatusCopy(t).toggleDetails
+        ]
+          .filter(Boolean)
+          .join(', ')}
       >
         {identity}
         {bot?.showName ? (

@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { Bot } from 'lucide-react-native'
-import { nativeChatSubagentGroupHeader } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import {
+  nativeChatSubagentGroupHeader,
+  subagentStateLabel
+} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
@@ -74,16 +77,24 @@ function SubagentRow({
     state === 'working'
       ? null
       : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
+  // A finished agent shows how long it took only when both ends were recorded, and says "done" only
+  // when it completed; a stopped, idle or unverified one says its state.
   const value =
     state === 'failed' ? (
       t('chat.eventRow.failedValue', 'failed')
-    ) : agent.startedAt !== undefined ? (
+    ) : state === 'working' ? (
+      agent.startedAt !== undefined ? (
+        <MobileNativeChatElapsed startedAt={agent.startedAt} settledAt={null} counting />
+      ) : null
+    ) : state !== 'completed' ? (
+      subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
+    ) : agent.startedAt !== undefined && agent.settledAt !== undefined ? (
       <MobileNativeChatElapsed
         startedAt={agent.startedAt}
-        settledAt={agent.settledAt ?? null}
-        counting={state === 'working'}
+        settledAt={agent.settledAt}
+        counting={false}
       />
-    ) : state === 'working' ? null : (
+    ) : (
       t('chat.eventRow.doneValue', 'done')
     )
   return (

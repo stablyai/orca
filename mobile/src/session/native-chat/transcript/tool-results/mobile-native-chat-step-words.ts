@@ -41,6 +41,11 @@ export function mobileNativeChatWithoutLeadingName(preview: string, name: string
   if (!trimmed || !preview.toLocaleLowerCase().startsWith(trimmed.toLocaleLowerCase())) {
     return preview
   }
-  const rest = preview.slice(trimmed.length).replace(/^[\s:,·—-]+/, '')
+  const after = preview.slice(trimmed.length)
+  // Only a whole name: "Ana" leaves "Analysis complete" as it is.
+  if (/^[\p{L}\p{N}_]/u.test(after)) {
+    return preview
+  }
+  const rest = after.replace(/^[\s:,·—-]+/, '')
   return rest.length > 0 ? rest : preview
 }

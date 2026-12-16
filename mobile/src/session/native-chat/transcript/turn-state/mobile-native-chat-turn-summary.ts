@@ -11,6 +11,7 @@ import {
   type NativeChatToolRunClause
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
 import { withoutCompanionDiffs } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
+import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
 import { normalizeBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
@@ -77,7 +78,15 @@ export function mobileNativeChatTurnSummaries(
   const summaries = new Map<string, MobileNativeChatTurnSummary>()
   for (const [turnKey, blocks] of blocksByTurn) {
     const clauses = nativeChatToolRunClauses(withoutCompanionDiffs(blocks.filter(isToolCallBlock)))
-    const edits = clauses.filter((clause) => clause.category === 'fileChange')
+    // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
+    const editedPaths = new Set(
+      [...buildEditCards(blocks).editCards.values()].flatMap((card) =>
+        card.files.map((file) => file.path)
+      )
+    )
+    const edits = clauses
+      .filter((clause) => clause.category === 'fileChange')
+      .map((clause) => (editedPaths.size > 0 ? { ...clause, count: editedPaths.size } : clause))
     summaries.set(turnKey, {
       clauses: [...edits, ...clauses.filter((clause) => clause.category !== 'fileChange')],
       failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount
