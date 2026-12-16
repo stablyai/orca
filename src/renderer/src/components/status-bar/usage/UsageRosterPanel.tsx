@@ -195,6 +195,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
+                now={now}
                 title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
                 blocked={blocker !== undefined}
               />

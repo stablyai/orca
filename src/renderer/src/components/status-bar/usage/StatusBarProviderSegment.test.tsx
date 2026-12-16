@@ -9,6 +9,7 @@ import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/
 import * as usageSections from '../composition/status-bar-usage-sections'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage-overflow-chip'
+import { UsageBar } from './usage-meter'
 
 vi.mock('../composition/status-bar-usage-sections', async (importOriginal) => {
   const actual = await importOriginal<typeof usageSections>()
@@ -191,4 +192,75 @@ it('hides a disabled extra-usage balance on a balance-only chip', () => {
   const { container } = render(<ProviderSegment p={disabled} mode="compact" display="used" />)
   expect(container.textContent).not.toContain('bal')
   expect(chipTitle(container)).toBeNull()
+})
+
+it('groups Claude weekly, 5h session, and Fable windows in compact mode with per-window pace colors', () => {
+  const now = Date.UTC(2026, 11, 16, 12, 0, 0)
+  const claude: ProviderRateLimits = {
+    provider: 'claude',
+    status: 'ok',
+    weekly: {
+      usedPercent: 17,
+      windowMinutes: 10_080,
+      resetsAt: now + 4 * 86_400_000,
+      resetDescription: null
+    },
+    session: {
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: now + 4 * 3_600_000,
+      resetDescription: null
+    },
+    fableWeekly: {
+      usedPercent: 9,
+      windowMinutes: 10_080,
+      resetsAt: now + 4 * 86_400_000,
+      resetDescription: null
+    },
+    updatedAt: now,
+    error: null
+  }
+  const { container } = render(
+    <ProviderSegment p={claude} mode="compact" barMode="compact" display="remaining" />
+  )
+  const group = container.querySelector('[data-usage-claude-group]')
+  expect(group).not.toBeNull()
+  expect(group?.textContent).toBe('83%·5h 100%·F 91%')
+  const coloredValues = [...(group?.querySelectorAll('.usage-pace-text') ?? [])]
+  expect(coloredValues).toHaveLength(3)
+  for (const el of coloredValues) {
+    expect(el).toBeInstanceOf(HTMLElement)
+    if (el instanceof HTMLElement) {
+      expect(el.style.getPropertyValue('--usage-pace-dark')).toMatch(/^hsl\(/)
+      expect(el.style.getPropertyValue('--usage-pace-light')).toMatch(/^hsl\(/)
+    }
+  }
+})
+
+it('renders UsageBar with continuous pace fill and white reset marker in remaining and used modes', () => {
+  const now = Date.UTC(2026, 11, 16, 12, 0, 0)
+  const window = {
+    usedPercent: 40,
+    windowMinutes: 300,
+    resetsAt: now + 1.5 * 3_600_000,
+    resetDescription: null
+  }
+  const remainingView = render(
+    <UsageBar usedPercent={40} display="remaining" tone="pace" window={window} now={now} />
+  )
+  const remainingMarker = remainingView.container.querySelector('[data-usage-reset-marker]')
+  expect(remainingMarker).toBeInstanceOf(HTMLElement)
+  if (remainingMarker instanceof HTMLElement) {
+    expect(remainingMarker.style.left).toContain('30%')
+  }
+  remainingView.unmount()
+
+  const usedView = render(
+    <UsageBar usedPercent={40} display="used" tone="pace" window={window} now={now} />
+  )
+  const usedMarker = usedView.container.querySelector('[data-usage-reset-marker]')
+  expect(usedMarker).toBeInstanceOf(HTMLElement)
+  if (usedMarker instanceof HTMLElement) {
+    expect(usedMarker.style.left).toContain('70%')
+  }
 })

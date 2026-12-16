@@ -17,7 +17,7 @@ import {
   type ResetCreditUnsupportedRuntime
 } from '../accounts/CodexResetCredits'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
@@ -32,7 +32,10 @@ import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  DEFAULT_USAGE_PERCENTAGE_DISPLAY,
+  type UsagePercentageDisplay
+} from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
@@ -40,8 +43,7 @@ import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
-import { formatResetsInCaption } from './usage-reset-caption'
-import { UsageBar, UsageValue } from './usage-meter'
+import { ProviderRateLimitWindowSection } from './usage-meter'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
@@ -164,70 +166,12 @@ function getWindowSectionLabel(
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
-function ProviderRateLimitWindowSection({
-  window,
-  label,
-  textClass,
-  mutedClass,
-  emptyBarClass,
-  usagePercentageDisplay,
-  now,
-  blockedReason
-}: {
-  window: RateLimitWindow | null
-  label: string
-  textClass: string
-  mutedClass: string
-  emptyBarClass: string
-  usagePercentageDisplay: UsagePercentageDisplay
-  now: number
-  /** Set while a spent window blocks this one; null once that window's known reset has passed. */
-  blockedReason?: string | null
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const intlLocale = useIntlLocale()
-  if (!window) {
-    return null
-  }
-  const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
-
-  return (
-    <div
-      className={`space-y-1.5 ${blockedReason !== undefined ? 'opacity-50' : ''}`}
-      data-usage-window={label}
-      title={blockedReason ?? undefined}
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="min-w-0 truncate">
-          <span className={`font-semibold ${textClass}`}>
-            {formatCursorUsageBucketLabel(label, t)}
-          </span>
-          {caption ? <span className={mutedClass}>{` · ${caption}`}</span> : null}
-        </span>
-        <UsageValue
-          usedPercent={window.usedPercent}
-          display={usagePercentageDisplay}
-          className={`shrink-0 font-semibold ${textClass}`}
-        />
-      </div>
-      {/* Why: fill follows the selected percentage; only this card colors it by consumption. */}
-      <UsageBar
-        usedPercent={window.usedPercent}
-        display={usagePercentageDisplay}
-        tone={blockedReason !== undefined ? 'plain' : 'health'}
-        className="h-[6px] w-full"
-        trackClassName={emptyBarClass}
-      />
-    </div>
-  )
-}
-
 export function ProviderPanel({
   p,
   inverted = false,
   className,
   showResetCredits = true,
-  usagePercentageDisplay = 'used',
+  usagePercentageDisplay = DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   embedded = false,
   headerAction,
   refreshButton,
@@ -373,6 +317,7 @@ export function ProviderPanel({
           textClass={textClass}
           mutedClass={mutedClass}
           emptyBarClass={emptyBarClass}
+          inverted={inverted}
           usagePercentageDisplay={usagePercentageDisplay}
           now={now}
           blockedReason={

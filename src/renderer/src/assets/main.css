@@ -6198,3 +6198,26 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
 }
+
+@utility usage-pace-text {
+  color: var(--usage-pace-light);
+}
+
+@utility usage-pace-text-inverted {
+  color: var(--usage-pace-dark);
+}
+
+@utility usage-pace-marker {
+  background-color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.dark .usage-pace-text:not(:where(.nc-l, .nc-l *)),
+.nc-d .usage-pace-text {
+  color: var(--usage-pace-dark);
+}
+
+.dark .usage-pace-text-inverted:not(:where(.nc-l, .nc-l *)),
+.nc-d .usage-pace-text-inverted {
+  color: var(--usage-pace-light);
+}

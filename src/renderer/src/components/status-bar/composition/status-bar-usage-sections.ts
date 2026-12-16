@@ -16,17 +16,23 @@ import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/gr
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
 import { overageCarriesTurns } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { getClaudeCompactStatusSections } from '@/lib/usage-pace'
 
 export type StatusBarUsageSection = {
   key: string
   window: RateLimitWindow
   label: string
   labelFirst?: boolean
+  alwaysShowLabel?: boolean
 }
 
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
+  const claudeGroup = getClaudeCompactStatusSections(p)
+  if (claudeGroup) {
+    return claudeGroup
+  }
   // Why 'all': the status bar keeps Claude Fable in its headline, while Cursor/Copilot/Antigravity still pick their primary pool.
   const headline = getUsageHeadlineSection(p, t, 'all')
   if (!headline) {

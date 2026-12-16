@@ -50,6 +50,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useNow } from '@/lib/window-activity/use-now'
+import { evaluateUsagePace, getUsagePaceTextStyle } from '@/lib/usage-pace'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
 
@@ -68,6 +69,7 @@ function WindowLabel({
   w,
   label,
   display,
+  now,
   showLabel = true,
   labelFirst = false,
   compact = false
@@ -75,6 +77,7 @@ function WindowLabel({
   w: RateLimitWindow
   label: string
   display: UsagePercentageDisplay
+  now?: number
   showLabel?: boolean
   labelFirst?: boolean
   /** Compact bar: a regular-weight bright number with a smaller unit at 70% of its color. */
@@ -82,40 +85,33 @@ function WindowLabel({
 }): React.JSX.Element {
   const t = useTranslate()
   const text = formatBareUsagePercentage(w.usedPercent, display, t)
-  if (compact) {
-    const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
-    const at = text.indexOf(value)
-    const unit = (part: string) =>
-      part.trim() ? <span className="text-[0.82em] opacity-70">{part}</span> : part
+  const paceStyle = getUsagePaceTextStyle(evaluateUsagePace(w, now).color)
+  if (!compact) {
     return (
-      <span className="tabular-nums">
-        {showLabel && labelFirst ? (
-          <span className="text-muted-foreground">{`${label} `}</span>
-        ) : (
-          ''
-        )}
-        {at === -1 ? (
-          <span className="text-foreground">{text}</span>
-        ) : (
-          <span className="text-foreground">
-            {unit(text.slice(0, at))}
-            {value}
-            {unit(text.slice(at + value.length))}
-          </span>
-        )}
-        {showLabel && !labelFirst ? (
-          <span className="text-muted-foreground">{` ${label}`}</span>
-        ) : (
-          ''
-        )}
+      <span className="usage-pace-text tabular-nums" style={paceStyle}>
+        {`${showLabel && labelFirst ? `${label} ` : ''}${text}${showLabel && !labelFirst ? ` ${label}` : ''}`}
       </span>
     )
   }
+  const value = String(getDisplayedUsagePercentage(w.usedPercent, display))
+  const at = text.indexOf(value)
+  const unit = (part: string) =>
+    part.trim() ? <span className="text-[0.82em] opacity-70">{part}</span> : part
   return (
     <span className="tabular-nums">
-      {showLabel && labelFirst ? `${label} ` : ''}
-      {text}
-      {showLabel && !labelFirst ? ` ${label}` : ''}
+      {showLabel && labelFirst ? <span className="text-muted-foreground">{`${label} `}</span> : ''}
+      <span className="usage-pace-text" style={paceStyle}>
+        {at === -1 ? (
+          text
+        ) : (
+          <>
+            {unit(text.slice(0, at))}
+            {value}
+            {unit(text.slice(at + value.length))}
+          </>
+        )}
+      </span>
+      {showLabel && !labelFirst ? <span className="text-muted-foreground">{` ${label}`}</span> : ''}
     </span>
   )
 }
@@ -272,6 +268,7 @@ export function ProviderSegment({
     countdownActive
   )
   const activeNow = countdownActive ? now : undefined
+  const paceNow = Math.max(now, p?.updatedAt ?? 0)
   // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
   const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
@@ -375,6 +372,11 @@ export function ProviderSegment({
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
 
+  const isClaudeGroup = p.provider === 'claude' && !template && sections.length > 1
+  const renderedChipClass = isClaudeGroup
+    ? `${chipClass} rounded-full border border-border/60 bg-muted/35 px-1.5 py-px`
+    : chipClass
+
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
     mode === 'compact' && (tightest || balanceLabel) && !measuring
@@ -382,7 +384,11 @@ export function ProviderSegment({
       : undefined
 
   return (
-    <span className={chipClass} title={compactTitle}>
+    <span
+      className={renderedChipClass}
+      data-usage-claude-group={isClaudeGroup ? '' : undefined}
+      title={compactTitle}
+    >
       <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
@@ -395,6 +401,7 @@ export function ProviderSegment({
           allBuckets={p.buckets ?? []}
           display={display}
           now={activeNow}
+          paceNow={paceNow}
         />
       ) : balanceLabel ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
@@ -412,7 +419,11 @@ export function ProviderSegment({
                   : formatStatusBarSectionLabel(p, section, activeNow, t, sectionPoolLabels)
               }
               display={display}
-              showLabel={showLabels && section.label !== '' && !(compactBar && section.labelFirst)}
+              now={paceNow}
+              showLabel={
+                section.alwaysShowLabel ||
+                (showLabels && section.label !== '' && !(compactBar && section.labelFirst))
+              }
               labelFirst={section.labelFirst}
               compact={compactBar}
             />

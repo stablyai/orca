@@ -162,16 +162,20 @@ export function AccountUsageGauge({
             {poolLabel}
           </span>
         ) : null}
-        {/* Why health: account rows only render inside a provider's details card. */}
+        {/* Why pace: account rows only render inside a provider's details card. */}
         <UsageBar
           usedPercent={headline.window.usedPercent}
           display={display}
-          tone="health"
-          className="h-[5px] w-[30px] shrink-0"
+          tone="pace"
+          window={headline.window}
+          now={now}
+          className="h-[6px] w-[36px] shrink-0"
         />
         <UsageValue
           usedPercent={headline.window.usedPercent}
           display={display}
+          window={headline.window}
+          now={now}
           className="w-9 shrink-0 text-right text-xs font-medium"
         />
       </div>
