@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import {
+  getRequiredStringFlag,
+  getOptionalStringFlag,
+  getPresentStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -128,6 +132,27 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats link-workspace': async ({ flags, client, json }) => {
+    const chatId = getRequiredStringFlag(flags, 'chat')
+    const workspaceId = getRequiredStringFlag(flags, 'workspace')
+    const selector = getPresentStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const remove = flags.has('remove')
+    const response = await callBots<{ changed: boolean }>(client, 'bots.chats.linkWorkspace', {
+      ...callerChat(),
+      botId,
+      workspaceId,
+      chatId,
+      remove
+    })
+    printResult(response, json, ({ changed }) =>
+      changed
+        ? remove
+          ? 'Removed workspace placement.'
+          : 'Assigned workspace to chat.'
+        : 'Workspace placement already matches.'
+    )
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

@@ -9,7 +9,11 @@ import {
   type BotChatTreeDispatch
 } from '../../shared/bots/bot-chat-tree-model'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './bot-chat-tree-viewer'
+import {
+  botChatTreeForViewer,
+  OWNER_UNMADE_HOME_ID,
+  type BotChatTreeViewer
+} from './bot-chat-tree-viewer'
 import { searchBotChats } from './bot-chat-search-host'
 import { makeTestBot } from './bot.test-fixture'
 import {
@@ -93,6 +97,19 @@ function trees(aliceHomeMade: boolean, page = false) {
     owner: botChatTreeForViewer(host, owner, { page })
   }
 }
+
+it('only sends project workspace links on an unrestricted owner read', () => {
+  const { host } = trees(true)
+  const links = [
+    { chatId: 'owner-side', workspaceId: 'demo::sample', instanceId: 'project-instance' }
+  ]
+  host.workspaceLinks = links
+  const read = (viewer: BotChatTreeViewer) =>
+    botChatTreeForViewer(host, viewer, { page: false }).workspaceLinks
+  expect(read(owner)).toEqual(links)
+  expect(read(viewerAlice)).toBeUndefined()
+  expect(read({ ...owner, teammateReads: true })).toBeUndefined()
+})
 
 const homes = (tree: BotChatTreeRead) => tree.chats.filter((entry) => entry.origin === 'home')
 const workerKeys = (tree: BotChatTreeRead, chatId: string) =>

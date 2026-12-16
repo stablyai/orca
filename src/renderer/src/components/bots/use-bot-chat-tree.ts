@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
@@ -9,7 +9,6 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   botOwnChatTree,
   orderBotChats,
-  type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
@@ -27,7 +26,7 @@ const CHAT_TREE_MIN_READ_GAP_MS = 1000
 const KEPT_CHAT_TREES = 20
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
-const chatTreeRead = createBotHostRead<BotChatTreeRead>(
+export const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   'bots.chatTree',
   (result: BotChatTreeRead) => result,
   'Failed to read bot chats:',
@@ -36,13 +35,40 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   KEPT_CHAT_TREES
 )
 
-export type BotChatTree = {
-  /** Home first, then waiting on you, replying, newest; closed last. */
-  chats: BotChatTreeChat[]
-  /** Each of the bot's workspaces by the chat it sits under. */
-  workspaceChats: Record<string, string>
-  /** Host-qualified Dispatch placement across all Dispatches, unpaginated. */
-  workspaceChatsByHost?: Record<string, string>
+/** Hold the sidebar's snapshot through folds; re-read on each attachment to a live host. */
+export function useKeptBotChatTree(bot: Bot | null, folded: boolean) {
+  const id = bot?.id
+  const hostId = bot?.hostId
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      id && hostId ? chatTreeRead.subscribe({ id, hostId }, listener) : () => {},
+    [id, hostId]
+  )
+  const snapshot = useCallback(
+    () => (id && hostId ? chatTreeRead.snapshot(botRefKey({ id, hostId })) : null),
+    [id, hostId]
+  )
+  useEffect(() => {
+    if (id && hostId) {
+      chatTreeRead.request({ id, hostId })
+    }
+  }, [id, hostId])
+  useEffect(() => {
+    if (!folded || !id || !hostId) {
+      return
+    }
+    return onBotsChanged(() => chatTreeRead.request({ id, hostId }), hostId, {
+      botId: id,
+      kinds: ['workspaceLinks', 'chats']
+    })
+  }, [folded, id, hostId])
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+
+export type BotChatTree = Pick<
+  BotChatTreeRead,
+  'chats' | 'workspaceChats' | 'workspaceChatsByHost' | 'workspaceLinks'
+> & {
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
@@ -293,6 +319,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
     ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
+    workspaceLinks: read?.workspaceLinks,
     loadMore,
     state,
     refreshFailed,

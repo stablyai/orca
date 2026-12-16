@@ -6,7 +6,11 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
+import {
+  isLegacyRepoForExternalWorktreeVisibility,
+  updatesWorktreeVisibility
+} from '../../../shared/worktree/visibility/external-worktree-visibility'
+import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
@@ -21,7 +25,9 @@ export type RepoUpdateMutationOperations = {
     Partial<Pick<PersistedState, 'settings'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
-  scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
+  scheduleSave: (
+    options?: Pick<StateWriteOptions, 'preservesRoutingCatalog' | 'worktreeVisibilityRepo'>
+  ) => void
   hydrateRepo: (repo: Repo) => Repo
 }
 
@@ -70,22 +76,6 @@ export class RepoUpdatePersistenceOperations {
 
   private get state(): Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> {
     return this.operations.state
-  }
-
-  private bumpLocalWorktreeScanGeneration(repoId: string): void {
-    this.operations.bumpLocalWorktreeScanGeneration(repoId)
-  }
-
-  private syncProjectHostSetupCompatibilityState(): void {
-    this.operations.syncProjectHostSetupCompatibilityState()
-  }
-
-  private scheduleSave(options?: { preservesRoutingCatalog?: boolean }): void {
-    this.operations.scheduleSave(options)
-  }
-
-  private hydrateRepo(repo: Repo): Repo {
-    return this.operations.hydrateRepo(repo)
   }
 
   updateRepo(
@@ -305,9 +295,17 @@ export class RepoUpdatePersistenceOperations {
     Object.assign(repo, sanitizedUpdates)
     const preservesRoutingCatalog =
       getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
-    this.bumpLocalWorktreeScanGeneration(repo.id)
-    this.syncProjectHostSetupCompatibilityState()
-    this.scheduleSave(preservesRoutingCatalog ? { preservesRoutingCatalog: true } : undefined)
-    return this.hydrateRepo(repo)
+    this.operations.bumpLocalWorktreeScanGeneration(repo.id)
+    this.operations.syncProjectHostSetupCompatibilityState()
+    const options = preservesRoutingCatalog ? { preservesRoutingCatalog } : undefined
+    this.operations.scheduleSave(
+      updatesWorktreeVisibility(updates)
+        ? {
+            ...options,
+            worktreeVisibilityRepo: { id: repo.id, hostId: getRepoExecutionHostId(repo) }
+          }
+        : options
+    )
+    return this.operations.hydrateRepo(repo)
   }
 }

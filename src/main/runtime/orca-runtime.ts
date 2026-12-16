@@ -69,6 +69,8 @@ import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lo
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
+  readonly watchBotWorkspaceLinks
+
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -207,7 +209,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     onWorktreeCatalogHeadsPatched(() => this.invalidateResolvedWorktreeCache())
     registerWorktreeCatalogRoutes(this.store)
     publishWorkspaceViewChanges(this.store, (event) => this.emitClientEvent(event))
-    publishBotViewChanges(this.store, this)
+    this.watchBotWorkspaceLinks = publishBotViewChanges(this.store, this)
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
     publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))

@@ -82,7 +82,8 @@ export function selectBotStoreInstallationId(
 /** The bot's worker workspaces, as its sidebar lists them: home lineage plus stamped rows. */
 export function useBotWorkerWorkspaces(
   bot: BotRef | null,
-  home: FolderWorkspace
+  home: FolderWorkspace,
+  linkedRoots?: readonly Worktree[]
 ): ReturnType<typeof getBotWorkerWorktrees> {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const stampedRows = useAppStore(selectStampedBotWorktrees)
@@ -96,12 +97,13 @@ export function useBotWorkerWorkspaces(
         childrenByParent,
         bot
           ? {
+              linkedRoots,
               rows: stampedRows,
               owner: { botId: bot.id, hostId: bot.hostId, installationId }
             }
           : undefined
       ),
-    [home, childrenByParent, stampedRows, bot, installationId]
+    [home, childrenByParent, stampedRows, bot, installationId, linkedRoots]
   )
 }
 

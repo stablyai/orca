@@ -1,3 +1,4 @@
+import { sidebarWorkspacePlacement } from './bot-sidebar-workspace-placement'
 import React, { useEffect, useMemo } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -5,9 +6,10 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotChatWorkspaceLink } from '../../../../shared/bots/bot-chat-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -22,7 +24,9 @@ import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
-import { useBotOwnChatTree } from './use-bot-chat-tree'
+import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useBotOwnChatTree, useKeptBotChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
@@ -99,9 +103,31 @@ export function BotSidebarEntry({
   )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const newCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsNewWorktreeCards
+  )
+  const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
+  const tree = useBotOwnChatTree(listsUnderRow ? bot : null)
+  const kept = useKeptBotChatTree(offline || windowMarkerKey ? null : bot, folded)
+  const links = kept?.workspaceLinks ?? tree.workspaceLinks
+  const catalog = useAppStoreKeyWhen(
+    Boolean(links?.length),
+    'worktreesByRepo',
+    (rows) => rows,
+    undefined
+  )
+  const parents = useAppStoreWithHostStatuses((s, statuses) =>
+    links?.length ? selectSidebarChildrenByParentIdentity(s, statuses) : undefined
+  )
+
+  const hostId = bot.hostId
+  const placement = useMemo(
+    () => sidebarWorkspacePlacement(hostId, links, catalog, parents),
+    [hostId, links, catalog, parents]
+  )
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
-    useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
+    useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers, placement.roots)
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(
@@ -109,7 +135,6 @@ export function BotSidebarEntry({
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
-  const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
@@ -164,7 +189,6 @@ export function BotSidebarEntry({
               }
         }
       />
-      {/* Folded or popped out to another window, the bot reads nothing from its host. */}
       {!listsUnderRow ? null : (
         <div
           className={cn(
@@ -180,6 +204,9 @@ export function BotSidebarEntry({
         >
           <BotSidebarList
             bot={bot}
+            chatTree={tree}
+            workspaceLinksByHost={placement.workspaceLinksByHost}
+            linkedChats={placement.linkedChats}
             workspaces={workspaces}
             allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -200,6 +227,9 @@ export function BotSidebarEntry({
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
 export function BotSidebarList({
   bot,
+  chatTree,
+  linkedChats,
+  workspaceLinksByHost,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -211,6 +241,9 @@ export function BotSidebarList({
   onShortcutWorkersChange
 }: {
   bot: Bot
+  chatTree: ReturnType<typeof useBotOwnChatTree>
+  linkedChats: ReadonlySet<string> | undefined
+  workspaceLinksByHost: ReadonlyMap<string, BotChatWorkspaceLink> | undefined
   workspaces: Worktree[]
   /** Every worker line, sleeping ones too, for what the fold of old chats must see. */
   allWorkspaces: readonly Worktree[]
@@ -223,7 +256,6 @@ export function BotSidebarList({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const chatTree = useBotOwnChatTree(bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     if (chatTree.state === 'ready') {
@@ -263,6 +295,8 @@ export function BotSidebarList({
         allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         activeLine={activeLine}
+        linkedChats={linkedChats}
+        workspaceLinksByHost={workspaceLinksByHost}
         lineLive={lineLive}
         steps={chatSteps}
         onStep={setChatSteps}

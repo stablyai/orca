@@ -1,6 +1,15 @@
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
+import {
+  CHAT_TREE_CAPS,
+  type BotChatTreeChat,
+  type BotChatTreeWorker,
+  type BotChatWorkspaceLink
+} from './bot-chat-tree'
+import {
+  botSidebarWorkspaceLinkKey,
+  type BotSidebarWorkspaceLinkIdentity
+} from './bot-linked-workspace-placement'
 import { botWorkspaceHostKey } from './bot-workspace-chats'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
@@ -20,9 +29,16 @@ export function withViewerChatTabs(
 }
 
 /** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
- *  only with an open tab (an older host doesn't say, so its open chats all list). */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+ *  with an open tab or a linked workspace (an older host doesn't say, so its open chats all list). */
+export function botSidebarListedChats(
+  chats: readonly BotChatTreeChat[],
+  linkedChats?: ReadonlySet<string>
+): BotChatTreeChat[] {
+  return chats.filter(
+    (chat) =>
+      !chat.closed &&
+      (chat.origin === 'home' || chat.tab !== false || linkedChats?.has(chat.chatId))
+  )
 }
 
 /** The viewer's own live lines: 0 while one waits on the owner, 1 while one works. */
@@ -50,9 +66,7 @@ export function botLineLive(
   return live.size > 0 ? live : EMPTY_LINE_LIVE
 }
 
-export type BotSidebarWorkspaceLike = {
-  id: string
-  hostId?: string
+export type BotSidebarWorkspaceLike = BotSidebarWorkspaceLinkIdentity & {
   identity?: { executionHostId: string }
   botOwner?: { how?: string; released?: true; originChatSessionId?: string }
 }
@@ -95,7 +109,8 @@ export function createWorkspaceOriginChatResolver(
   workspaces: readonly BotSidebarWorkspaceLike[],
   workspaceChats: Readonly<Record<string, string>>,
   workspaceChatsByHost?: Readonly<Record<string, string>>,
-  botHostId: string = LOCAL_EXECUTION_HOST_ID
+  botHostId: string = LOCAL_EXECUTION_HOST_ID,
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
 ): (workspace: BotSidebarWorkspaceLike) => string | undefined {
   const chatIdBySession = botChatIdBySession(chats)
   const hostsById = new Map<string, Set<string>>()
@@ -138,6 +153,10 @@ export function createWorkspaceOriginChatResolver(
     }
   }
   return (workspace) => {
+    const link = workspaceLinksByHost?.get(botSidebarWorkspaceLinkKey(workspace))
+    if (link && link.instanceId === workspace.instanceId) {
+      return link.chatId
+    }
     const host = workspaceHostKey(workspace)
     const hostKey = botWorkspaceHostKey(host, workspace.id)
     const multiHost = (hostsById.get(workspace.id)?.size ?? 0) > 1
@@ -183,9 +202,11 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   workspaceChats: Readonly<Record<string, string>>,
   lineLive: BotLineLive = EMPTY_LINE_LIVE,
   workspaceChatsByHost?: Readonly<Record<string, string>>,
-  botHostId?: string
+  botHostId?: string,
+  linkedChats?: ReadonlySet<string>,
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
 ): BotSidebarChatGroup<T>[] {
-  const open = botSidebarListedChats(chats)
+  const open = botSidebarListedChats(chats, linkedChats)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')
@@ -197,7 +218,8 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
     workspaces,
     workspaceChats,
     workspaceChatsByHost,
-    botHostId
+    botHostId,
+    workspaceLinksByHost
   )
   // Within a chat, a workspace waiting on the owner leads, then running ones; Smart order otherwise.
   const ranked = rankBotWorkspacesByLive(chats, workspaces, lineLive)

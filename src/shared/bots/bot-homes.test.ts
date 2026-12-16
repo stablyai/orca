@@ -100,6 +100,44 @@ function collectListedIdentities(tree: ReturnType<typeof getBotWorkerWorktrees>)
 }
 
 describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
+  it('lists a released project root only when explicitly linked to the chat', () => {
+    const home = makeFolder('home')
+    const formerOwner: WorkspaceBotOwner = {
+      installationId: INST,
+      botId: ORION_ID,
+      how: 'created',
+      placement: 'top-level',
+      released: true
+    }
+    const project = makeWorktree('project', { botOwner: formerOwner })
+    const formerChild = makeWorktree('former-child', { botOwner: formerOwner })
+    const branch = makeWorktree('branch')
+    const released = makeWorktree('released-lane', { botOwner: formerOwner })
+    const topLevel = makeWorktree('project-only', {
+      botOwner: { installationId: INST, botId: NOVA_ID, how: 'created', placement: 'top-level' }
+    })
+    const foreign = makeWorktree('foreign', {
+      botOwner: { installationId: INST, botId: ORION_ID, how: 'created' }
+    })
+    const children = new Map([
+      [getFolderWorkspaceHostIdentity(home), [formerChild]],
+      [getWorktreeHostIdentity(project), [branch, foreign]],
+      [getWorktreeHostIdentity(branch), [released, topLevel]],
+      [getWorktreeHostIdentity(foreign), [makeWorktree('foreign-lane', { botOwner: formerOwner })]]
+    ])
+    const tree = getBotWorkerWorktrees(home, children, {
+      rows: [project, formerChild],
+      owner: { installationId: INST, botId: NOVA_ID, hostId: 'local' },
+      linkedRoots: [project]
+    })
+    expect(tree.childWorktrees.map((row) => row.id)).toEqual(['project'])
+    expect(collectListedIdentities(tree)).toEqual([
+      'local|project',
+      'local|branch',
+      'local|released-lane'
+    ])
+  })
+
   it('lists every stamped case once in Bots, hides it from Projects, and resolves Reveal with exact ancestors', () => {
     const homeNova = makeFolder('fw-nova-home')
     const novaCreated: WorkspaceBotOwner = {

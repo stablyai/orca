@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatTreeChat, BotChatTreeWorker } from './bot-chat-tree'
 import { buildBotChatTree } from './bot-chat-tree-model'
+import { placeLinkedWorkspaces } from './bot-linked-workspace-placement'
 import { buildBotSidebarTree } from './bot-sidebar-tree'
 import { botWorkspaceChats, botWorkspaceHostKey } from './bot-workspace-chats'
 
@@ -59,6 +60,45 @@ describe('buildBotSidebarTree', () => {
     expect(tree('theirs-2').stray.map((l) => l.id)).toEqual(['theirs-2'])
     expect(tree('mine').stray).toEqual([])
   })
+})
+
+it('places an explicitly linked instance and leaves its same-id twin under its Dispatch chat', () => {
+  const botHostId = 'runtime:bot-host'
+  const workspace = { id: 'notes', hostId: botHostId, instanceId: 'original' }
+  const twin = { ...workspace, hostId: 'runtime:paired-host' }
+  const replacement = { ...workspace, instanceId: 'replacement' }
+  const placement = placeLinkedWorkspaces(
+    [{ chatId: 'linked', workspaceId: 'notes', instanceId: 'original' }],
+    [workspace],
+    (row) => row
+  )
+  const draw = (local: typeof workspace) =>
+    buildBotSidebarTree({
+      chats: [chat('dispatch', true, []), chat('linked', false, []), chat('paired', true, [])],
+      workspaces: [local, twin],
+      workspaceChats: { notes: 'dispatch' },
+      workspaceChatsByHost: {
+        [botWorkspaceHostKey('local', 'notes')]: 'dispatch',
+        [botWorkspaceHostKey('runtime:paired-host', 'notes')]: 'paired'
+      },
+      botHostId,
+      linkedChats: placement.linkedChats,
+      workspaceLinksByHost: placement.workspaceLinksByHost,
+      foldOf: (chatId) => (chatId === 'linked' ? undefined : 'open'),
+      stepsOf: () => 0,
+      activeLine: undefined
+    }).chats.flatMap(({ chat, lines, open }) =>
+      open ? lines.map((row) => [chat.chatId, row.instanceId]) : []
+    )
+
+  expect(draw(workspace)).toEqual([
+    ['linked', 'original'],
+    ['paired', 'original']
+  ])
+  expect(draw(replacement)).toEqual([
+    ['dispatch', 'replacement'],
+    ['paired', 'original']
+  ])
 })
 
 // A kept-open worker: its Dispatch settled in a side chat with no tab here, while its agent works again.

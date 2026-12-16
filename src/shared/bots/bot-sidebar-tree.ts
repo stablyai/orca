@@ -8,6 +8,7 @@ import {
   type BotChatFold,
   type BotChatTranslate,
   type BotChatTreeChat,
+  type BotChatWorkspaceLink,
   type ChatFoldCounts
 } from './bot-chat-tree'
 import {
@@ -79,7 +80,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     workspaceChatsByHost?: Readonly<Record<string, string>>
     /** Execution host where this bot runs, so its own workspaces match its `local` Dispatch keys. */
     botHostId?: string
-    /** This client's fold per chat id; undefined stays folded, live or not. */
+    linkedChats?: ReadonlySet<string>
+    workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
+    /** This client's fold per chat id; linked chats open by default. */
     foldOf: (chatId: string) => BotChatFold | undefined
     /** "Show more" steps taken per chat id. */
     stepsOf: (chatId: string) => number
@@ -94,7 +97,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.workspaceChats,
     lineLive,
     input.workspaceChatsByHost,
-    input.botHostId
+    input.botHostId,
+    input.linkedChats,
+    input.workspaceLinksByHost
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
   // Lines under Home Chat whose own chat is not listed: the viewer's live work from a chat with no tab here.
@@ -104,7 +109,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.workspaces,
     input.workspaceChats,
     input.workspaceChatsByHost,
-    input.botHostId
+    input.botHostId,
+    input.workspaceLinksByHost
   )
   const moved = (line: T): boolean => {
     const chatId = resolveOriginChat(line)
@@ -116,7 +122,10 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       : (line: T) => line.id === input.activeLineId
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
-    const open = foldable && input.foldOf(chat.chatId) === 'open'
+    const fold = input.foldOf(chat.chatId)
+    const open =
+      foldable &&
+      (fold === 'open' || (fold === undefined && input.linkedChats?.has(chat.chatId) === true))
     const steps = input.stepsOf(chat.chatId)
     const limit = chatLinesLimit(workspaces, liveIds, steps)
     const page = visibleWithOverflow(workspaces, limit, isActiveLine)
@@ -137,18 +146,18 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       steps
     }
   })
-  const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
+  const listed = new Set(groups.flatMap((group) => group.workspaces))
   const homeOpen = chats.some((view) => view.chat.origin === 'home' && view.open)
   const notes = botSidebarLineNotes(input.chats)
   for (const line of input.workspaces) {
-    if (listed.has(line.id) && moved(line) && !notes.has(line.id)) {
+    if (listed.has(line) && moved(line) && !notes.has(line.id)) {
       notes.set(line.id, 'from-closed-chat')
     }
   }
   return {
     chats,
     stray: input.workspaces.filter(
-      (line) => isActiveLine(line) && (!listed.has(line.id) || (moved(line) && !homeOpen))
+      (line) => isActiveLine(line) && (!listed.has(line) || (moved(line) && !homeOpen))
     ),
     notes
   }

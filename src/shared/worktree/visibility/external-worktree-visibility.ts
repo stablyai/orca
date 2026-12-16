@@ -17,6 +17,20 @@ import type {
 export const EXTERNAL_WORKTREE_VISIBILITY_ROLLOUT_AT = Date.UTC(2026, 4, 23)
 export const UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH = 'Unknown location'
 
+const WORKTREE_VISIBILITY_INPUTS = [
+  'externalWorktreeVisibility',
+  'importedExternalWorktreePaths',
+  'agentWorktreeVisibility',
+  'worktreeBasePath',
+  'customWorktreeVisibilitySources',
+  'worktreeVisibilitySourcePreferences'
+] as const satisfies readonly (keyof Repo)[]
+
+/** Re-list worktrees against cached scans when a project visibility input is written. */
+export function updatesWorktreeVisibility(updates: object): boolean {
+  return WORKTREE_VISIBILITY_INPUTS.some((key) => key in updates)
+}
+
 export function getExternalWorktreeParentPath(worktreePath: string | undefined): string {
   if (!worktreePath) {
     return UNKNOWN_EXTERNAL_WORKTREE_PARENT_PATH

@@ -1,5 +1,10 @@
 // Which of a bot's sidebar chats fold under its "Show N older" toggle: presentation only, nothing closes.
-import { chatIsGoing, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
+import {
+  chatIsGoing,
+  type BotChatTreeChat,
+  type BotChatTreeWorker,
+  type BotChatWorkspaceLink
+} from './bot-chat-tree'
 import {
   createWorkspaceOriginChatResolver,
   type BotSidebarWorkspaceLike
@@ -48,6 +53,7 @@ export type OlderBotChatHolds<T> = {
   workspaces: readonly T[]
   workspaceChats: Readonly<Record<string, string>>
   workspaceChatsByHost?: Readonly<Record<string, string>>
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
   botHostId?: string
   childrenOf: (line: T) => readonly T[]
   /** A workspace's identity across hosts: two hosts can publish the same id. */
@@ -124,7 +130,8 @@ export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
     holds.workspaces,
     holds.workspaceChats,
     holds.workspaceChatsByHost,
-    holds.botHostId
+    holds.botHostId,
+    holds.workspaceLinksByHost
   )
   for (const root of holds.workspaces) {
     const chatId = resolveOriginChat(root)
