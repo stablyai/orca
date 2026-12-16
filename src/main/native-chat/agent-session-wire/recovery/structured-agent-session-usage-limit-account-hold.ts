@@ -1,4 +1,3 @@
-import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   isSignedOutReSignInMove,
   signedOutCutFence
@@ -61,6 +60,8 @@ export class UsageLimitAccountHolds {
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
   private readonly movedSince = new Map<string, UsageLimitAccountMove>()
+  /** The pin the held move and hold were attributed under; outlives a dropped binding. */
+  private readonly holdPins = new Map<string, string | null>()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
@@ -108,12 +109,7 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const group = this.savedAccounts.groupFor(id, record)
-    const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
-    const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
-    if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
-      const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
-      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
-    }
+    this.savedAccounts.noteCut(record?.provider, hitAccountId, hit.route, limited, group, now)
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
@@ -165,10 +161,14 @@ export class UsageLimitAccountHolds {
     if (record && !this.bindingHolds(id, host, binding)) {
       return
     }
-    if (this.bindings.has(id) && this.bindings.get(id)?.pin !== binding.pin) {
-      // Pinned to another bot account since the last pass: the old move and hold go too.
-      this.bindingHolds(id, host, this.bindings.get(id))
+    if (this.holdPins.has(id) && this.holdPins.get(id) !== binding.pin) {
+      // Pinned to another bot account since the last pass, even when a selection change already
+      // dropped the binding that named the old pin: the old move, hold and relaunch go too.
+      this.relaunched.forget(id)
+      this.movedSince.delete(id)
+      this.holds.delete(id)
     }
+    this.holdPins.set(id, binding.pin)
     this.scopes.set(id, scope)
     this.bindings.set(id, binding)
     const demand = record ? recordQuotaDemand(record, group) : undefined
@@ -215,8 +215,8 @@ export class UsageLimitAccountHolds {
     return holds
   }
   private caches(): Map<string, unknown>[] {
-    const { holds, scopes, bindings, providers, demands, movedSince } = this
-    return [holds, scopes, bindings, providers, demands, movedSince]
+    const { holds, scopes, bindings, providers, demands, movedSince, holdPins } = this
+    return [holds, scopes, bindings, providers, demands, movedSince, holdPins]
   }
   retain(shown: ReadonlySet<string>): void {
     this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
