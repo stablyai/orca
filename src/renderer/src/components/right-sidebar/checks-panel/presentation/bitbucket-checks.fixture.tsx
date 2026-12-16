@@ -105,3 +105,44 @@ export const destinationsNarrow = defineFixture({
   width: 280,
   render: () => <Panel value={destinationReview} />
 })
+
+const localDestinationReview: HostedReviewInfo = {
+  ...review,
+  bitbucketBuilds: {
+    complete: true,
+    values: [
+      {
+        id: 'public',
+        name: 'External CI',
+        state: 'SUCCESSFUL',
+        url: 'https://ci.example.net:8443/job/1?view=logs'
+      },
+      {
+        id: 'local',
+        name: 'Local service',
+        state: 'FAILED',
+        url: 'http://workspace.localhost:3000/private'
+      },
+      {
+        id: 'loopback',
+        name: 'Loopback service',
+        state: 'PENDING',
+        url: 'http://127.0.0.1:9000/build'
+      },
+      {
+        id: 'mapped',
+        name: 'Mapped loopback',
+        state: 'PENDING',
+        url: 'http://[::ffff:127.0.0.1]:9000/build'
+      }
+    ]
+  }
+}
+export const localDestinations = defineFixture({
+  width: 380,
+  render: () => <Panel value={localDestinationReview} />
+})
+export const localDestinationsNarrow = defineFixture({
+  width: 280,
+  render: () => <Panel value={localDestinationReview} />
+})

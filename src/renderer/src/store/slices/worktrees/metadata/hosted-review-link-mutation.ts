@@ -28,6 +28,7 @@ import type {
 } from '../../../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
 
 export const hostedReviewLinkMutationGenerationByWorktreeId = new Map<string, number>()
+const hostedReviewLinkMutationGenerationByCopy = new Map<string, number>()
 export const hostedReviewLinkClearTombstonesByCopy = new Map<
   string,
   {
@@ -63,8 +64,15 @@ export function hasChangedHostedReviewLinkUpdates(
   return HOSTED_REVIEW_LINK_KEYS.some((key) => key in updates && updates[key] !== worktree[key])
 }
 
-export function getHostedReviewLinkMutationGeneration(worktreeId: string): number {
-  return hostedReviewLinkMutationGenerationByWorktreeId.get(worktreeId) ?? 0
+export function getHostedReviewLinkMutationGeneration(
+  worktreeId: string,
+  copy?: Partial<Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>>
+): number {
+  return copy
+    ? (hostedReviewLinkMutationGenerationByCopy.get(
+        reviewClearTombstoneKey(worktreeId, worktreeCopyOwnerKey(copy))
+      ) ?? 0)
+    : (hostedReviewLinkMutationGenerationByWorktreeId.get(worktreeId) ?? 0)
 }
 
 /** A manual relink; naming the relinked copy keeps a same-path twin's own clear guard. */
@@ -75,6 +83,12 @@ export function bumpHostedReviewLinkMutationGeneration(
   const generation = getHostedReviewLinkMutationGeneration(worktreeId) + 1
   hostedReviewLinkMutationGenerationByWorktreeId.set(worktreeId, generation)
   const owner = relinkedCopy ? worktreeCopyOwnerKey(relinkedCopy) : undefined
+  if (owner !== undefined) {
+    hostedReviewLinkMutationGenerationByCopy.set(
+      reviewClearTombstoneKey(worktreeId, owner),
+      generation
+    )
+  }
   if (owner === undefined) {
     deleteCopyTombstones(hostedReviewLinkClearTombstonesByCopy, worktreeId)
     pruneHostedReviewLinkWorktreeAliasesForId(worktreeId)
@@ -94,6 +108,7 @@ export function bumpHostedReviewLinkMutationGeneration(
 export function pruneHostedReviewLinkMutationGenerations(worktreeIds: Iterable<string>): void {
   for (const worktreeId of worktreeIds) {
     hostedReviewLinkMutationGenerationByWorktreeId.delete(worktreeId)
+    deleteCopyTombstones(hostedReviewLinkMutationGenerationByCopy, worktreeId)
     deleteCopyTombstones(hostedReviewLinkClearTombstonesByCopy, worktreeId)
     deleteDetachedOwners(worktreeId)
     hostedReviewLinkWorktreeIdAliases.delete(worktreeId)
@@ -139,6 +154,7 @@ export function migrateHostedReviewLinkMutationGeneration(
   oldWorktreeId: string,
   newWorktreeId: string
 ): void {
+  moveCopyTombstones(hostedReviewLinkMutationGenerationByCopy, oldWorktreeId, newWorktreeId)
   moveDetachedOwners(oldWorktreeId, newWorktreeId)
   const hasTombstone = moveCopyTombstones(
     hostedReviewLinkClearTombstonesByCopy,

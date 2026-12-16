@@ -1,3 +1,6 @@
+import { isLoopbackAddress } from '../network/loopback-address'
+import { isLoopbackBrowserUrl } from '../browser/navigation/loopback-browser-url'
+
 export type BitbucketBuild = {
   id: string
   name: string
@@ -17,7 +20,11 @@ export function bitbucketBuildWebUrl(value: unknown): string | null {
   }
   try {
     const url = new URL(value)
-    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+    return (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.username &&
+      !url.password &&
+      !isLoopbackBrowserUrl(url.href) &&
+      !isLoopbackAddress(url.hostname)
       ? url.href
       : null
   } catch {
