@@ -15,6 +15,9 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ...LAZY_HOST_RPC_METHOD_GROUPS,
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   PLUGIN_TASK_SOURCE_LAZY_RPC_METHOD_GROUP,
+  group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
+    exactNames: ['plugins.list']
+  }),
   group(['plugins.'], async () => {
     const [a, b, c, d, e] = await Promise.all([
       import('./plugins/plugins'),
