@@ -162,6 +162,10 @@ export function useNativeChatNavigation({
         historyFloor: () => latestAgentSessionContextClearSequence(journalItems ?? [])
       })
       if (step === 'page') {
+        const spawn = roster?.get(target.agentId)?.rosterPosition.sequence
+        if (spawn !== undefined && journalItems?.length && journalItems[0]!.sequence <= spawn) {
+          return 'stop'
+        }
         holdHistory()
       }
       return step === 'cleared' ? 'stop' : step
@@ -211,7 +215,7 @@ export function useNativeChatNavigation({
       journalItems?.find((item) => item.itemId === message.id)?.sequence
     )
   }
-  const hasRestore = useNativeChatReadingPosition({
+  const isRestoring = useNativeChatReadingPosition({
     positionKey: transcriptKey,
     isVisible,
     ready: readPhase === 'ready',
@@ -227,24 +231,25 @@ export function useNativeChatNavigation({
       if (subagentId === null) {
         releaseHistory()
         scrollToBottom()
+        if (budget.pages === 0) {
+          offerManualPaging?.()
+        }
+        return
       }
-      if (budget.pages === 0) {
-        offerManualPaging?.()
-      } else if (subagentId !== null) {
-        startHistoryJump({ kind: 'subagent', agentId: subagentId, budget }, (result) => {
-          if (result === 'budget-exhausted') {
-            offerManualPaging?.()
-          }
-        })
-      }
+      // The selected subagent still needs its spawn even if the bookmark spent every page.
+      startHistoryJump({ kind: 'subagent', agentId: subagentId }, (result) => {
+        if (result === 'budget-exhausted') {
+          offerManualPaging?.()
+        }
+      })
     }
   })
   useEffect(() => {
-    // A returning reader's own row lies past the subagent's spawn, so its restore pages far enough.
-    if (subagentId !== null && isVisible && readPhase === 'ready' && !hasRestore()) {
+    // A pending bookmark gets first use of the shared history jump.
+    if (subagentId !== null && isVisible && readPhase === 'ready' && !isRestoring()) {
       startHistoryJump({ kind: 'subagent', agentId: subagentId })
     }
-  }, [isVisible, readPhase, hasRestore, startHistoryJump, subagentId])
+  }, [isVisible, readPhase, isRestoring, startHistoryJump, subagentId, request.ownerKey])
   useNativeChatBotLinkJump({
     isVisible,
     ready: readPhase === 'ready',

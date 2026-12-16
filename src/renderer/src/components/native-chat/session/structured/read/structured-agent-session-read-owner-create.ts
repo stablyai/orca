@@ -36,6 +36,7 @@ export function createReadOwner(
   const historyReaders = new Set<symbol>()
   let disposed = false
   let parked = false
+  let preserveInitialPage = initialSnapshot?.preserveInitialPage ?? false
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
   let shownAsTranscript = initialSnapshot?.state.epoch !== null && initialSnapshot !== undefined
   const emit = (): void => listeners.forEach((listener) => listener())
@@ -144,6 +145,7 @@ export function createReadOwner(
     }
     if (keepLoaded) {
       parked = true
+      preserveInitialPage = true
       if (isUnused()) {
         enforceParkedReleasedReadOwnerLimit()
       }
@@ -248,6 +250,7 @@ export function createReadOwner(
         (c) => c.trimHistory(),
         () => {
           parked = false
+          preserveInitialPage = false
           const current = getWorkingSnapshot()
           if (current.initialHistoryAutoLoad) {
             store.setSnapshot({ ...current, initialHistoryAutoLoad: false })
@@ -268,7 +271,9 @@ export function createReadOwner(
       }
     },
     createWarmSnapshot: () =>
-      !disposed && shownAsTranscript ? buildCompactWarmReadSnapshot(getWorkingSnapshot()) : null,
+      !disposed && shownAsTranscript
+        ? buildCompactWarmReadSnapshot({ ...getWorkingSnapshot(), preserveInitialPage })
+        : null,
     retainHistory: () =>
       fwd.whenActive(
         () => () => {},

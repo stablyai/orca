@@ -11,6 +11,8 @@ export type StructuredAgentSessionReadSnapshot = {
   /** Bumped whenever older-page reads are invalidated (open, snapshot, reset, dispose). */
   olderHistoryGeneration: number
   initialHistoryAutoLoad: boolean
+  /** A reader left above the end. Keep the full first page through warm-cache compaction. */
+  preserveInitialPage?: boolean
   providerSession?: AgentProviderSessionMetadata
   /** False from lost contact/read stop until state catches up to the host’s present. */
   current: boolean

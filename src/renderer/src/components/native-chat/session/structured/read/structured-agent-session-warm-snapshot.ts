@@ -1,3 +1,4 @@
+import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '../../../../../../../shared/agent-session/agent-session-wire'
 import { agentSessionTranscriptRows } from '../../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { currentRequestsState } from '../../../../../../../shared/agent-session/requests/agent-session-current-requests'
 import { trimStructuredAgentSessionHistory } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
@@ -88,7 +89,7 @@ export function buildCompactWarmReadSnapshot(
   current: StructuredAgentSessionReadSnapshot,
   maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES
 ): StructuredAgentSessionReadSnapshot | null {
-  const { state, providerSession } = current
+  const { state, providerSession, preserveInitialPage } = current
   if (
     state.status !== 'ready' ||
     state.error !== undefined ||
@@ -107,8 +108,15 @@ export function buildCompactWarmReadSnapshot(
         })[0]
       : undefined
   let withoutProvider: StructuredAgentSessionReadSnapshot | null = null
-  for (const ownLimit of WARM_SNAPSHOT_OWN_ITEM_STEPS) {
+  // A shorter tail would put bookmarks beyond the three-page restore budget. Prefer cold hydration.
+  const steps = preserveInitialPage
+    ? [AGENT_SESSION_INITIAL_HISTORY_LIMIT]
+    : WARM_SNAPSHOT_OWN_ITEM_STEPS
+  for (const ownLimit of steps) {
     const trimmed = trimStructuredAgentSessionHistory(state, ownLimit)
+    if (preserveInitialPage && trimmed.hasOlder && trimmed.items.length < ownLimit) {
+      return null
+    }
     // Cursor resume skips hydration, so older hosts need the running turn and pending prompts in the tail.
     if (
       (runningTurn !== null && runningStructuredAgentSessionTurnId(trimmed) !== runningTurn) ||
@@ -121,6 +129,7 @@ export function buildCompactWarmReadSnapshot(
       loadingOlder: false,
       olderHistoryGeneration: current.olderHistoryGeneration,
       initialHistoryAutoLoad: current.initialHistoryAutoLoad,
+      preserveInitialPage,
       current: false
     }
     const complete = providerSession ? { ...candidate, providerSession } : candidate

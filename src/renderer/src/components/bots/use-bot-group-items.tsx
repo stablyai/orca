@@ -340,17 +340,17 @@ export function useBotGroupItems(
     }
     return map
   }, [reads])
-  const seenByMember = useMemo(
-    () => new Map(shownReads.map((read) => [read.bot, read.seenEventId])),
-    [shownReads]
-  )
-  const seenOf = useCallback(
-    (item: BotItem): string => {
-      const owner = botByUid.get(item.uid)
-      return owner ? (seenByMember.get(owner) ?? '') : ''
-    },
-    [botByUid, seenByMember]
-  )
+  // Reassignment can leave two versions of the same uid in flight, each with its own mark.
+  const seenByItem = useMemo(() => {
+    const marks = new Map<BotItem, string>()
+    for (const read of shownReads) {
+      for (const item of read.list.shown) {
+        marks.set(item, read.seenEventId ?? '')
+      }
+    }
+    return marks
+  }, [shownReads])
+  const seenOf = useCallback((item: BotItem) => seenByItem.get(item) ?? '', [seenByItem])
   const { loadMoreClosed, botOfUid } = useGroupPagedClosedItems(
     shownReads,
     memberScopes,

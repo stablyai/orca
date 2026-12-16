@@ -106,7 +106,7 @@ export function useNativeChatReadingPosition({
     /** Older pages left to this return, across its retries. */
     budget: { pages: number }
   ) => void
-  /** One fallback after the final attempt, sharing the remaining page allowance. */
+  /** One fallback after the final attempt, with the bookmark's remaining page allowance. */
   onGiveUp: (budget: { pages: number }) => void
 }): () => boolean {
   const tab = useContext(NativeChatViewTabContext)
@@ -279,5 +279,5 @@ export function useNativeChatReadingPosition({
       cancelAnimationFrame(frame)
     }
   }, [isVisible, ready, tab, key])
-  return useCallback(() => restoringRef.current !== null || gaveUpRef.current, [])
+  return useCallback(() => restoringRef.current !== null, [])
 }
