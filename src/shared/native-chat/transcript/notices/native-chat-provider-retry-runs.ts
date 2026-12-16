@@ -85,6 +85,19 @@ export function endsRestartRun(row: NativeChatMessage): boolean {
   return (row.role === 'user' && isRootAgentJournalItem(row)) || isNativeChatContextClear(row)
 }
 
+/** A reply can arrive without the best-effort success note. Tool calls also project as assistants. */
+export function restartAttemptSucceeded(row: NativeChatMessage): boolean {
+  if (row.restartArtifact === 'note') {
+    const block = row.blocks[0]
+    return block?.type === 'text' && (block.tone === 'notice' || block.tone === undefined)
+  }
+  return (
+    row.role === 'assistant' &&
+    isRootAgentJournalItem(row) &&
+    row.blocks.some((block) => block.type === 'text')
+  )
+}
+
 export function partitionTranscriptItems(
   items: readonly AgentJournalRenderItem[],
   rejected: ReadonlySet<string>,
@@ -196,6 +209,9 @@ export function collapseProviderRetryRuns(
       }
       if (restart && (endsRestartRun(row) || (artifact && restartBoundaries?.has(row.id)))) {
         restart = undefined
+        canClaimStartFailure = false
+      }
+      if (canClaimStartFailure && restartAttemptSucceeded(row)) {
         canClaimStartFailure = false
       }
       if (artifact && (artifact !== 'startFailure' || canClaimStartFailure)) {

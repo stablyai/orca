@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { createNativeChatDisplayProjection } from '../../../shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { createStructuredAgentSessionMessageProjection } from '../../../shared/agent-session/view/structured-agent-session-message-stream'
@@ -194,4 +195,27 @@ it('isolates restart display from handoff bytes and a later rejected human messa
     ...expected,
     ['orca:restart-continuation-row%3Aorca%3Athird', [refused], undefined]
   ])
+
+  const start = item(12, 'orca:start-failure%3Anew', {
+    kind: 'status',
+    tone: 'error',
+    ...agentSessionFailureWords({ kind: 'startFailed' }, { surface: 'row' })
+  })
+  const accepted = retry[3]!
+  const success = retry[4]!
+  const attach = [start.itemId, projectStructuredItemToNativeChat(start)?.blocks, undefined]
+  const untoned = item(7, success.itemId, { kind: 'status', text: 'Continued.' })
+  for (const proof of [success, untoned, item(8, 'answer', message('Resumed.', 'assistant'))]) {
+    expect(suffix(build([...normal, accepted, proof, start])).at(-1)).toEqual(attach)
+  }
+  for (const attempt of [[accepted], [accepted, success, third]]) {
+    const rows = build([...normal, ...attempt, start])
+    expect(suffix(rows)).toEqual([
+      [
+        expected[0]![0],
+        [{ ...refused, failure: { kind: 'startFailed' }, restartFailureId: start.itemId }],
+        undefined
+      ]
+    ])
+  }
 })

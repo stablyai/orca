@@ -11,7 +11,7 @@ export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
   "Orca restarted. Resume the original unfinished user task with existing commitments and authorization. Check what's completed or still running before repeating actions. Recover needed interrupted work, re-ask only necessary unanswered questions, and continue until done or genuinely blocked."
 
 /** Every resume wording a journal may carry, including earlier work wordings saved by older builds. */
-export const RESTART_CONTINUATION_INSTRUCTIONS: readonly string[] = [
+const RESTART_CONTINUATION_INSTRUCTIONS: readonly string[] = [
   AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
   AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
   "Orca restarted, which stopped what you were doing: a reply in progress, any subagents or background commands you had running, and any request waiting on the user. Before continuing, check what finished before the restart and don't repeat it. Restart anything still needed, ask again for anything still waiting on the user, then carry on.",
@@ -22,15 +22,6 @@ export const RESTART_CONTINUATION_INSTRUCTIONS: readonly string[] = [
 export function isRestartContinuationInstruction(text: string): boolean {
   return RESTART_CONTINUATION_INSTRUCTIONS.some(
     (instruction) => text === instruction || text.startsWith(`${instruction}\n\n`)
-  )
-}
-
-/** Also a stored outline row's copy, which keeps exactly its first 320 characters (all wordings are surrogate-free). */
-export function isClippedRestartContinuationInstruction(text: string): boolean {
-  return (
-    isRestartContinuationInstruction(text) ||
-    (text.length === 320 &&
-      RESTART_CONTINUATION_INSTRUCTIONS.some((instruction) => instruction.startsWith(text)))
   )
 }
 

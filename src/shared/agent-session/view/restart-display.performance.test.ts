@@ -29,7 +29,7 @@ it('projects only changed rows and folds restarts in the existing single deliver
       return { ...result, rows }
     })
   try {
-    for (const size of [300, 3000]) {
+    for (const size of [300, 3000, 30000]) {
       let projected = 0
       const display = createNativeChatDisplayProjection(projectStructuredItemToNativeChat)
       const stream = createStructuredAgentSessionMessageProjection((items) => {
@@ -49,6 +49,7 @@ it('projects only changed rows and folds restarts in the existing single deliver
         }
       })
       let items = Array.from({ length: size }, (_, i) => message(i, 'ordinary'))
+      const ordinary = items
       const initial = stream(items, stable, stable)
       function check(input: AgentJournalRenderItem[], expected: number[], submissions = stable) {
         projected = builds = visits = 0
@@ -81,6 +82,56 @@ it('projects only changed rows and folds restarts in the existing single deliver
       const folded = check([...items, instruction, note], [size + 4, 1, size + 4], [])
       expect(folded).toHaveLength(size + 3)
       expect(folded.at(-1)?.restartArtifact).toBe('instruction')
+      const reply = message(size + 5, 'Resumed.')
+      const completed: AgentJournalRenderItem = {
+        ...message(size + 6, ''),
+        body: {
+          kind: 'turn',
+          turnId: 'resumed',
+          state: 'completed',
+          userItemId: instruction.itemId
+        }
+      }
+      const failure = (sequence: number): AgentJournalRenderItem => ({
+        ...message(sequence, ''),
+        itemId: `orca:start-failure%3Ageneration-${sequence}`,
+        body: { kind: 'status', tone: 'error', text: 'Attach failed.' }
+      })
+      let history = [...ordinary, instruction, note, reply, completed]
+      const prior = stream(history, stable, stable)[size]
+      expect(prior?.blocks).toEqual([
+        {
+          type: 'text',
+          tone: 'notice',
+          text: 'Orca asked the agent to continue after the restart.'
+        }
+      ])
+      for (const offset of [7, 8, 9]) {
+        const attach = failure(size + offset)
+        history = [...history, attach]
+        const rows = check(history, [1, 0, 0])
+        expect(rows[size]).toBe(prior)
+        expect(rows.at(-1)).toMatchObject({
+          id: attach.itemId,
+          blocks: [{ type: 'text', tone: 'error', text: 'Attach failed.' }],
+          journalPosition: { sequence: attach.sequence, index: 0 }
+        })
+      }
+      const fresh = createStructuredAgentSessionMessageProjection(
+        display.messages,
+        display.messageFor
+      )
+      expect(stream(history, stable, stable).slice(size)).toEqual(
+        fresh(history, stable, stable).slice(size)
+      )
+      const attach = failure(size + 7)
+      for (const evidence of [[note], [reply], []]) {
+        const before = [ordinary[0]!, instruction, ...evidence]
+        stream(before, stable, stable)
+        const batch = evidence.length ? [attach] : [reply, attach]
+        const result = check([...before, ...batch], [batch.length, 0, 0])
+        expect(result.at(-1)?.id).toBe(attach.itemId)
+      }
       const retry = (id: string, agentId?: string): NativeChatMessage => ({
         id,
         agentId,

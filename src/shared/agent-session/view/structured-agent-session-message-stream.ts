@@ -12,6 +12,7 @@ import {
 } from '../conversation-context/agent-session-context-clear'
 import {
   endsRestartRun,
+  restartAttemptSucceeded,
   isNativeChatProviderRetryRow
 } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 import {
@@ -179,7 +180,7 @@ function reuseMessages(
     ) {
       return null
     }
-    if (canClaimStartFailure && endsRestartRun(row)) {
+    if (canClaimStartFailure && (endsRestartRun(row) || restartAttemptSucceeded(row))) {
       canClaimStartFailure = false
     }
     last = row
