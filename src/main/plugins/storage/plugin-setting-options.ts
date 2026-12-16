@@ -123,7 +123,7 @@ export async function resolvePluginSettings(
     return fallback
   }
   const worker = await withTimeout(service.eventDelivery.ensureWorker(plugin), FORM_TIMEOUT, null)
-  const request = worker?.requestSettings
+  const request = worker?.requestSettings?.bind(worker)
   if (!request || currentWorker(service, pluginKey) !== plugin) {
     return fallback
   }
