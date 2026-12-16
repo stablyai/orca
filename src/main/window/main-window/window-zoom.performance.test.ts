@@ -117,9 +117,9 @@ it('repairs lost traffic lights and retains the clamped startup zoom after fulls
     webContents.emit('dom-ready')
     expect(webContents.getZoomLevel()).toBe(5)
     expect(position).toEqual({ x: 16, y: 39 })
-    position = null
+    positions.length = 0
     win.emit('leave-full-screen')
-    expect(position).toEqual({ x: 16, y: 39 })
+    expect(positions).toEqual([{ x: 16, y: 39 }])
   } finally {
     lifecycle.dispose()
   }
