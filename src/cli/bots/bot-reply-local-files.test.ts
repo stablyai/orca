@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseArgs } from '../arguments/args'
-import type { HandlerContext } from '../dispatch/dispatch'
+import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { COMMAND_SPECS } from '../specs'
 import {
@@ -37,7 +37,7 @@ describe('bot reply --file CLI wiring', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  function runCli(client: HandlerContext['client'], argv: string[]) {
+  function runCli(client: RuntimeClient, argv: string[]) {
     const parsed = parseArgs(['bot', 'reply', ...argv], [['bot', 'reply']], COMMAND_SPECS)
     return BOT_REPLY_HANDLERS['bot reply']!({
       client,
@@ -53,49 +53,44 @@ describe('bot reply --file CLI wiring', () => {
     writeFileSync(a, 'png')
     writeFileSync(b, 'pdf')
 
-    const calls: { method: string; params: unknown; timeoutMs?: number }[] = []
-    const localClient = {
-      call: async (method: string, params: unknown, opts?: { timeoutMs?: number }) => {
-        calls.push({ method, params, timeoutMs: opts?.timeoutMs })
-        ConnectorReply.parse(params)
-        return {
-          id: 'rep-1',
-          ok: true as const,
-          result: { status: 'posted', place: 'the Feishu DM', local: true, files: 2, posts: 2 },
-          _meta: { runtimeId: 'rt-1' }
-        }
+    const localClient = new RuntimeClient(dir)
+    const localCall = vi.spyOn(localClient, 'call').mockImplementation(async (_method, params) => {
+      ConnectorReply.parse(params)
+      return {
+        id: 'rep-1',
+        ok: true,
+        result: { status: 'posted', place: 'the Feishu DM', local: true, files: 2, posts: 2 },
+        _meta: { runtimeId: 'rt-1' }
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CLI handler only invokes client.call.
-    } as unknown as HandlerContext['client']
+    })
 
     await runCli(localClient, ['--text', 'Here they are.', '--file', a, '--file', b])
-    expect(calls).toHaveLength(1)
-    expect(calls[0]!.method).toBe('connector.reply')
-    expect(calls[0]!.timeoutMs).toBeGreaterThanOrEqual(600_000)
+    expect(localCall).toHaveBeenCalledTimes(1)
+    expect(localCall.mock.calls[0]![0]).toBe('connector.reply')
+    expect(localCall.mock.calls[0]![2]?.timeoutMs).toBeGreaterThanOrEqual(600_000)
     expect(logs.join('\n')).toContain('2 files, one message each, posted to the Feishu DM.')
 
     await expect(
       runCli(localClient, Array.from({ length: 11 }, () => ['--file', a]).flat())
     ).rejects.toThrow(/up to 10 files/)
 
-    const actCalls: unknown[] = []
-    const cloudClient = {
-      call: async (method: string, params: unknown) => {
-        if (method === 'connector.reply') {
-          throw new RuntimeClientError(CONNECTOR_REPLY_CLOUD_FILES, 'redirect')
-        }
-        actCalls.push({ method, params })
-        return {
-          id: 'act-1',
-          ok: true as const,
-          result: { ok: false, refusal: 'stopped_in_test', message: 'cloud direct path reached' },
-          _meta: { runtimeId: 'rt-1' }
-        }
+    const cloudClient = new RuntimeClient(dir)
+    const cloudCall = vi.spyOn(cloudClient, 'call').mockImplementation(async (method) => {
+      if (method === 'connector.reply') {
+        throw new RuntimeClientError(CONNECTOR_REPLY_CLOUD_FILES, 'redirect')
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CLI handler only invokes client.call.
-    } as unknown as HandlerContext['client']
+      return {
+        id: 'act-1',
+        ok: true,
+        result: { ok: false, refusal: 'stopped_in_test', message: 'cloud direct path reached' },
+        _meta: { runtimeId: 'rt-1' }
+      }
+    })
 
     await expect(runCli(cloudClient, ['--file', a])).rejects.toThrow('cloud direct path reached')
-    expect(actCalls).toHaveLength(1)
+    expect(cloudCall.mock.calls.map(([method]) => method)).toEqual([
+      'connector.reply',
+      'connector.act'
+    ])
   })
 })
