@@ -112,6 +112,7 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
 function ViewerBody({
   onOpenChange,
   src,
+  canExport = true,
   imageFailed,
   onRetryImage,
   onImageRejected,
@@ -386,7 +387,7 @@ function ViewerBody({
         </div>
         <NativeChatMediaViewerDock
           title={title}
-          src={imageLoaded?.src ?? src}
+          src={canExport ? (imageLoaded?.src ?? src) : null}
           panZoom={panZoom}
           annotating={annotating}
           canAnnotate={canAnnotate}

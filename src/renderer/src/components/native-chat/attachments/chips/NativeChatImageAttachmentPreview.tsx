@@ -232,14 +232,13 @@ function NativeChatImageThumbnail({
     // Why chat-image: a draft handed off from the host queue may carry paths a paired client chose.
     chatImageAccess()
   )
-  const localSrc = local.status === 'ready' ? local.src : undefined
-  const chipSrc = attachment.previewUrl ?? localSrc
-  const chip = useNativeChatImageOriginal(chipSrc)
-  const file = useNativeChatImageOriginal(localSrc === chipSrc ? undefined : localSrc)
-  const thumbnailSrc = chip.src
-  const fullSizeSrc = isPending || localSrc === chipSrc ? chip.src : chip.src && file.src
+  const preview = useNativeChatImageOriginal(attachment.previewUrl)
+  const file = useNativeChatImageOriginal(local.status === 'ready' ? local.src : undefined)
+  const thumbnailSrc = preview.src ?? file.src
+  const viewer = isPending ? preview : file
+  const fileKey = isPending ? null : (local.cacheKey ?? attachment.path)
   const readFailed = !isPending && local.status === 'failed'
-  const imageFailed = chip.blocked || file.blocked || readFailed
+  const imageFailed = viewer.blocked || readFailed
   const canRetryRead = readFailed && local.cacheKey !== null
   const canRetryUpload = uploadFailedState && uploadCtx === null
   const filename = attachmentLabel(attachment.path, t)
@@ -266,7 +265,7 @@ function NativeChatImageThumbnail({
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
   // The thumbnail may be the downscaled clipboard preview; copy only the file.
-  const copySrc = copyableNativeChatImageSrc(localSrc && fullSizeSrc)
+  const copySrc = copyableNativeChatImageSrc(file.src)
 
   return (
     <>
@@ -285,7 +284,7 @@ function NativeChatImageThumbnail({
             t
           )}
           aria-busy={isPending}
-          disabled={!canRetryUpload && !fullSizeSrc && !canRetryRead}
+          disabled={!canRetryUpload && !viewer.src && !canRetryRead}
           title={
             uploadFailedState && uploadCtx === null
               ? uploadFailedState.reason
@@ -328,9 +327,10 @@ function NativeChatImageThumbnail({
       <NativeChatMediaViewer
         open={isOpen}
         onOpenChange={setIsOpen}
-        src={fullSizeSrc ?? null}
-        validatedSrc={fullSizeSrc}
-        imageKey={JSON.stringify([attachment.id, notesScopeKey, local.cacheKey ?? attachment.path])}
+        src={viewer.src ?? null}
+        validatedSrc={viewer.src}
+        canExport={!isPending}
+        imageKey={JSON.stringify([attachment.id, notesScopeKey, fileKey])}
         imageFailed={imageFailed}
         onRetryImage={local.cacheKey ? local.retry : undefined}
         title={label}
