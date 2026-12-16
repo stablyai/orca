@@ -1,4 +1,5 @@
 import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import type { AgentChildWorkStopAcknowledgement } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 import {
   isClaudeElicitationReply,
@@ -207,8 +208,10 @@ export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSe
           supportsTaskStop: true,
           supportsStopAll: true,
           // Why: without atomic queued cancellation a failed withdrawal could still run after Stop,
-          // so Stop keeps ending the process there.
-          turnStopSparesTasks: supportsClaudeQueuedInterruptCancellation(session)
+          // and a kept agent launched without per-task stops ends its tasks on interrupt anyway.
+          turnStopSparesTasks:
+            supportsClaudeQueuedInterruptCancellation(session) &&
+            keptClaudeAgentRelay(session.connection)?.sparesTasks !== false
         }
       : undefined
   }
