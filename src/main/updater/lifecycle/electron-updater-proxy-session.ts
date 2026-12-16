@@ -8,23 +8,31 @@ import { applyElectronProxySettings } from '../../network/proxy-settings'
 const ELECTRON_UPDATER_PARTITION = 'electron-updater'
 
 let guardedSession: Session | null = null
+let latestProxySettings: NetworkProxySettings | null = null
 
-function getElectronUpdaterSession(): Session {
-  const updaterSession = session.fromPartition(ELECTRON_UPDATER_PARTITION, { cache: false })
-  if (guardedSession !== updaterSession) {
-    // Hold update requests until the newest proxy policy settles, like the default session.
-    installElectronProxyRequestGuard(updaterSession)
-    guardedSession = updaterSession
+/** Install the guard and publish the first pending policy synchronously before electron-updater runs. */
+export function prepareElectronUpdaterProxySession(fallbackSettings?: NetworkProxySettings): void {
+  if (guardedSession) {
+    return
   }
-  return updaterSession
+  const updaterSession = session.fromPartition(ELECTRON_UPDATER_PARTITION, { cache: false })
+  installElectronProxyRequestGuard(updaterSession)
+  guardedSession = updaterSession
+  void applyProxyToElectronUpdaterSession(latestProxySettings ?? fallbackSettings ?? {})
 }
 
 /** electron-updater uses its own partition, so app proxy settings must be applied to it separately. */
 export async function applyProxyToElectronUpdaterSession(
   settings: NetworkProxySettings
 ): Promise<void> {
+  const { httpProxyUrl, httpProxyBypassRules } = settings
+  latestProxySettings = { httpProxyUrl, httpProxyBypassRules }
+  if (!guardedSession) {
+    return
+  }
+  // The session queue serializes writes and the guard follows its newest tail, including failures.
   try {
-    await applyElectronProxySettings(settings, { proxySession: getElectronUpdaterSession() })
+    await applyElectronProxySettings(latestProxySettings, { proxySession: guardedSession })
   } catch {
     console.warn('[updater] failed to apply network proxy settings to updater session')
   }
@@ -34,7 +42,10 @@ export function handleElectronUpdaterProxyLogin(
   authInfo: AuthInfo,
   callback: (username: string, password: string) => void
 ): void {
-  const credentials = getElectronProxyCredentialsForChallenge(getElectronUpdaterSession(), authInfo)
+  if (!guardedSession) {
+    return
+  }
+  const credentials = getElectronProxyCredentialsForChallenge(guardedSession, authInfo)
   if (credentials) {
     callback(credentials.username, credentials.password)
   }

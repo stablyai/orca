@@ -9,8 +9,8 @@ import { mainProcessState as state } from '../../startup/main-process-state'
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import { loadElectronAutoUpdater } from '../electron-updater-loader'
 import {
-  applyProxyToElectronUpdaterSession,
-  handleElectronUpdaterProxyLogin
+  handleElectronUpdaterProxyLogin,
+  prepareElectronUpdaterProxySession
 } from '../lifecycle/electron-updater-proxy-session'
 import { resolveWindowsUpdateInstallDirectory } from '../lifecycle/windows-update-install-directory'
 import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-install-diagnostic'
@@ -54,12 +54,7 @@ export async function runWindowsBridgeOneHopStartup(
       automaticUpdateMode: resolveAutomaticUpdateMode(settings),
       readState: () => readOneHopState(userDataPath),
       writeState: (next) => writeOneHopState(userDataPath, next),
-      prepareProxy: async () => {
-        await state.initialProxyApplicationReady
-        if (settings) {
-          await applyProxyToElectronUpdaterSession(settings)
-        }
-      },
+      prepareProxy: () => state.initialProxyApplicationReady,
       resolveFeed: (signal) =>
         resolveDefaultReleaseFeed({
           currentVersion,
@@ -70,7 +65,11 @@ export async function runWindowsBridgeOneHopStartup(
           getUpdateDelayDays: () => updateDelayDays,
           signal
         }),
-      loadAutoUpdater: loadElectronAutoUpdater,
+      loadAutoUpdater: () => {
+        const updater = loadElectronAutoUpdater()
+        prepareElectronUpdaterProxySession(nativeSettings?.getSettings())
+        return updater
+      },
       createUpdaterLogger: createUpdaterDiagnosticLogger,
       resolveInstallDirectory: () =>
         resolveWindowsUpdateInstallDirectory(process.platform, process.execPath),

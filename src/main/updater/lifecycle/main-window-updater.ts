@@ -153,7 +153,7 @@ async function setupAutoUpdaterWithAppProxy(
     import('../releases/updater-emergency-policy'),
     import('../releases/updater-release-policy')
   ])
-  // Starts synchronously before setupAutoUpdater, so the session request guard holds the first update check until it settles.
+  // Seed the policy without creating a Chromium partition until a check passes preflight.
   void applyProxyToElectronUpdaterSession(nativeSettings.getSettings())
   // A window closed meanwhile is dropped; the updater reaches later windows through getMainWindow.
   updaterService.setupAutoUpdater(

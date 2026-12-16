@@ -4,6 +4,7 @@ import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-upda
 import type { TeamUpdatePolicy } from '../releases/updater-release-policy'
 import type * as NudgeCampaign from '../nudges/nudge-campaign'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
+import { session } from 'electron'
 import { UpdaterSetup } from './updater-setup'
 
 const { autoUpdater, nativeUpdater, fetchNudge, fetchNewerReleaseTagsWithReadiness } =
@@ -29,6 +30,7 @@ const { autoUpdater, nativeUpdater, fetchNudge, fetchNewerReleaseTagsWithReadine
 
 vi.mock('electron', () => ({
   app: Object.assign(new EventEmitter(), { isPackaged: true, getVersion: () => '1.0.0' }),
+  session: { fromPartition: vi.fn() },
   autoUpdater: nativeUpdater,
   powerMonitor: new EventEmitter()
 }))
@@ -55,6 +57,7 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     vi.useFakeTimers()
     autoUpdater.removeAllListeners()
     nativeUpdater.removeAllListeners()
+    vi.mocked(session.fromPartition).mockClear()
     autoUpdater.checkForUpdates.mockClear()
     fetchNudge.mockClear()
     fetchNewerReleaseTagsWithReadiness.mockReset().mockResolvedValue({
@@ -92,6 +95,7 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     await vi.advanceTimersByTimeAsync(0)
 
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(session.fromPartition).not.toHaveBeenCalled()
   })
 
   it('cancels an in-flight preflight check when team policy disables updates', async () => {
@@ -123,6 +127,7 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     await vi.advanceTimersByTimeAsync(0)
 
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(session.fromPartition).not.toHaveBeenCalled()
   })
 
   it('keeps polling nudge.json for rollout flags when updates are off without launching checks', async () => {
@@ -140,5 +145,6 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
     expect(fetchNudge).toHaveBeenCalledTimes(2)
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(session.fromPartition).not.toHaveBeenCalled()
   })
 })

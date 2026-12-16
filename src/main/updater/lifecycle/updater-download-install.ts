@@ -18,6 +18,7 @@ import {
   QUIT_AND_INSTALL_DELAY_MS
 } from './updater-state'
 import { UpdaterInstallAdmission } from './updater-install-admission'
+import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import type { UpdateInstallTrigger } from './updater-state'
 
@@ -247,6 +248,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         this.downloadInFlight = false
         return
       }
+      prepareElectronUpdaterProxySession()
       this.getAutoUpdater()
         .downloadUpdate()
         .catch((err) => {
