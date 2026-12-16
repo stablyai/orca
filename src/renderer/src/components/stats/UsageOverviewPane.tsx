@@ -9,17 +9,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
-import { formatTokens, formatUpdatedAt } from './usage-formatters'
+import { formatSharePercent, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-
-function formatPercent(value: number | null): string {
-  if (value === null) {
-    return 'n/a'
-  }
-  return `${Math.round(value * 100)}%`
-}
 
 export function UsageOverviewPane(): React.JSX.Element {
   const t = useTranslate()
@@ -267,7 +260,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.70f36452d4', 'Cache share')}
-                value={formatPercent(overview.cacheShare)}
+                value={formatSharePercent(overview.cacheShare)}
                 icon={<DatabaseZap className="size-4" />}
               />
             </div>
