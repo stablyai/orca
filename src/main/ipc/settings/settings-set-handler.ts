@@ -149,7 +149,9 @@ export async function handleSettingsSet(
   const result = saveConsent
     ? await saveConsent(event.sender.id)
     : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-        'alwaysForceDeletePreservedBranches' in sanitizedArgs
+        'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+        (sanitizedArgs.experimentalAppRail === true &&
+          sanitizedArgs.experimentalActivityCenter === true)
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
   if (args.theme) {

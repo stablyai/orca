@@ -107,12 +107,6 @@ export function registerSettingsHandlers(
       event,
       args
     )
-    if (
-      sanitizedArgs.experimentalAppRail === true &&
-      sanitizedArgs.experimentalActivityCenter === true
-    ) {
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-    }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)
