@@ -95,6 +95,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     return botGroups.runtimeBotGroups(this).removeBot(botId)
   }
 
+  /** The usage Orca already holds, for the account hook; null where no poller runs. */
+  protected hookUsage = async () => (await this.accounts.usageRateLimits()?.getState()) ?? null
+
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */
   protected override async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
     const { scrubBotToolSecrets: scrub } = await import('./rpc/methods/bots-tools')

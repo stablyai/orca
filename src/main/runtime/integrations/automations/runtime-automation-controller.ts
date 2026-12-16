@@ -166,7 +166,7 @@ export class RuntimeAutomationController {
           prompt: input.prompt,
           precheck: input.precheck,
           agentId: bot ? botAutomationAgent(botTarget, bot) : input.agentId,
-          extraAgentArgs: input.extraAgentArgs,
+          ...BatchUpdate.launchFieldsOf(input),
           launchSetupPatch: input.launchSetupPatch,
           runContext: input.runContext,
           sourceContext: input.sourceContext,
