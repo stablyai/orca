@@ -23274,7 +23274,17 @@
         "renameSessionTerminal": "터미널에서 세션 이름 변경",
         "timelineTerminal": "터미널에서 세션 타임라인 보기",
         "exportTerminal": "터미널에서 세션 내보내기",
-        "buildSwitch": "빌드 모드로 전환"
+        "buildSwitch": "빌드 모드로 전환",
+        "antigravityBoost": "복잡한 작업을 위해 Boost 멀티 에이전트 오케스트레이터 호출",
+        "antigravityBrowser": "웹 작업을 위해 브라우저 에이전트 호출",
+        "antigravityCompact": "지금 대화 압축(기록을 요약해 컨텍스트 창 확보)",
+        "antigravityGoal": "지정한 목표가 완전히 끝날 때까지 실행",
+        "antigravityGrillMe": "질문을 통해 계획 조율",
+        "antigravityLearn": "최근 성공이나 수정 사항을 돌아보고 재사용 가능한 스킬이나 규칙으로 정리",
+        "antigravityPlan": "작업을 실행하기 전에 신중하게 계획 수립",
+        "antigravitySchedule": "반복 일정 또는 일회성 타이머로 지시 실행",
+        "antigravityTeamwork": "에이전트 팀을 호출해 대규모 프로젝트를 자율적으로 처리",
+        "antigravityUsage": "세션 토큰 사용량과 계정 할당량 표시"
       },
       "transcript": {
         "imageFallback": "이미지"
