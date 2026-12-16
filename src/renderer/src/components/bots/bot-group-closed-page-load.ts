@@ -5,15 +5,13 @@ import { botItemsClosedInTimeOrder } from '../../../../shared/bots/bot-item-grou
 import { botItemCursorPlace, botItemReaches } from '../../../../shared/bots/bot-item-merge'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotItemsClosedPage, BotItemsShownList } from './items/use-bot-items-shown-list'
-import type { BotHostReadState } from './use-bot-host-read'
 
 export type GroupClosedMemberRead = {
   bot: Bot
   scopeKey: string
   list: Pick<BotItemsShownList, 'loadMoreClosed' | 'read'>
   itemsFresh: boolean
-  state: BotHostReadState
-  retry: () => void
+  retryItems: (() => void) | null
 }
 
 export type GroupClosedReports<T> = ReadonlyMap<
@@ -42,20 +40,55 @@ export function groupClosedReports<T extends GroupClosedMemberRead>(
 
 type ClosedRows = { closed: BotItem[]; more: boolean; endAt: number | null }
 
-type PageSlot = ClosedRows & {
-  key: string
-  scopeKey: string
-  bot: Bot
+type MemberBounds = {
+  uids: ReadonlySet<string>
   boundary: ReturnType<typeof botItemCursorPlace>
-  load: GroupClosedMemberRead['list']['loadMoreClosed']
-  fetched?: readonly BotItem[]
-  error?: unknown
 }
 
-type PageProgress = {
-  slots: Set<PageSlot>
-  changed: Map<string, PageSlot | undefined>
+export type GroupClosedWalk = {
+  members: ReadonlyMap<string, MemberBounds | undefined>
   groupEnd: number
+}
+
+export type GroupClosedPaging = {
+  loadMoreClosed: BotItemsShownList['loadMoreClosed']
+  closedWalk: {
+    capture: () => GroupClosedWalk
+    load: (walk: GroupClosedWalk, known: readonly string[]) => Promise<BotItemsClosedPage>
+  }
+}
+
+// Keep only the opening IDs and cursors in walk memory, never the readers or item bodies.
+function captureWalk<T extends GroupClosedMemberRead>(
+  reports: GroupClosedReports<T> | null,
+  memberClosed: (read: T) => ClosedRows
+): GroupClosedWalk {
+  const members = new Map<string, MemberBounds | undefined>()
+  let groupEnd: number | null = null
+  for (const [key, { read, lastFresh }] of reports ?? []) {
+    const shown = read?.list.read ? read : lastFresh
+    if (!shown) {
+      members.set(key, undefined)
+      continue
+    }
+    const boundary = botItemCursorPlace(shown.list.read?.nextClosedCursor)
+    if (boundary) {
+      groupEnd = Math.max(groupEnd ?? -Infinity, boundary.at)
+    }
+    members.set(key, {
+      boundary,
+      uids: new Set(memberClosed(shown).closed.map((item) => item.uid))
+    })
+  }
+  return { members, groupEnd: groupEnd ?? Infinity }
+}
+
+type PageSlot = ClosedRows & {
+  scopeKey: string
+  bot: Bot
+  loading: boolean
+  fetched: readonly BotItem[]
+  error?: unknown
 }
 
 export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
@@ -65,30 +98,38 @@ export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
   visible: RefObject<{ generation: object; reports: GroupClosedReports<T> } | null>,
   activeLoadsRef: RefObject<Set<() => void>>,
   pagedOwners: RefObject<Map<string, Bot>>
-): GroupClosedMemberRead['list']['loadMoreClosed'] {
+): GroupClosedPaging {
   const [retry, setRetry] = useState<{
-    generation: typeof generation
+    generation: object
+    walk?: GroupClosedWalk
     load: () => Promise<BotItemsClosedPage>
   } | null>(null)
   return useMemo(() => {
-    if (retry?.generation === generation) {
-      return () => {
+    const current = () =>
+      visible.current?.generation === generation ? visible.current.reports : null
+    const saved = retry?.generation === generation ? retry : null
+    const load = (walk?: GroupClosedWalk, known?: readonly string[]) => {
+      if (retry) {
         setRetry(null)
-        return retry.load()
+        if (saved && saved.walk === walk) {
+          return saved.load()
+        }
       }
-    }
-    if (!shownReads.some((read) => read.list.loadMoreClosed)) {
-      return null
-    }
-    return (): Promise<BotItemsClosedPage> =>
-      runGroupClosedPageLoad({
+      return runGroupClosedPageLoad({
         memberClosed,
-        current: () =>
-          visible.current?.generation === generation ? visible.current.reports : null,
-        keepRetry: (load) => setRetry({ generation, load }),
+        current,
+        walk,
+        known,
+        keepRetry: (load) => setRetry({ generation, walk, load }),
         activeLoads: activeLoadsRef.current,
         pagedOwners: pagedOwners.current
       })
+    }
+    const more = (saved && !saved.walk) || shownReads.some((read) => read.list.loadMoreClosed)
+    return {
+      loadMoreClosed: more ? () => load() : null,
+      closedWalk: { capture: () => captureWalk(current(), memberClosed), load }
+    }
   }, [shownReads, memberClosed, generation, retry, visible, activeLoadsRef, pagedOwners])
 }
 
@@ -96,43 +137,34 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
   args: {
     memberClosed: (read: T) => ClosedRows
     current: () => GroupClosedReports<T> | null
+    walk?: GroupClosedWalk
+    known?: readonly string[]
     keepRetry: (retry: () => Promise<BotItemsClosedPage>) => void
     activeLoads: Set<() => void>
     pagedOwners: Map<string, Bot>
   },
-  progress?: PageProgress
+  progress?: Map<string, PageSlot | null>
 ): Promise<BotItemsClosedPage> {
   const { memberClosed, current, activeLoads, pagedOwners } = args
   return new Promise<BotItemsClosedPage>((resolve, reject) => {
-    // Removing a slot is permanent for this request, even if the same bot rejoins.
-    const slots = progress?.slots ?? new Set<PageSlot>()
-    const changed = progress?.changed ?? new Map<string, PageSlot | undefined>()
+    const reports = current()
+    const bounds = args.walk ?? captureWalk(reports, memberClosed)
+    const known = new Set(args.known)
+    // A null slot awaits its reader. A removed slot stays out even if the same bot rejoins.
+    const slots =
+      progress ??
+      new Map<string, PageSlot | null>(Array.from(bounds.members.keys(), (key) => [key, null]))
     const retried = new Set<string>()
-    for (const [key, { read, lastFresh }] of current() ?? []) {
-      if (progress) {
-        if (changed.has(key) && read?.state === 'failed' && !read.itemsFresh) {
+    if (progress) {
+      for (const [key, slot] of slots) {
+        const read = reports?.get(key)?.read
+        if (!slot && read?.retryItems && !read.itemsFresh) {
           // A retry can republish the kept list with the same failure before its read lands.
           retried.add(read.scopeKey)
-          read.retry()
+          read.retryItems()
         }
-        continue
-      }
-      const slot = lastFresh && {
-        key,
-        scopeKey: lastFresh.scopeKey,
-        bot: lastFresh.bot,
-        ...memberClosed(lastFresh),
-        boundary: botItemCursorPlace(lastFresh.list.read?.nextClosedCursor),
-        load: lastFresh.list.loadMoreClosed
-      }
-      if (slot && read?.itemsFresh) {
-        slots.add(slot)
-      } else {
-        changed.set(key, slot)
       }
     }
-    const boundaries = [...slots].flatMap(({ boundary }) => (boundary ? [boundary.at] : []))
-    const groupEnd = progress?.groupEnd ?? (boundaries.length ? Math.max(...boundaries) : Infinity)
     let refreshTimeout: ReturnType<typeof setTimeout> | undefined
     const fail = (reason: unknown): void => {
       if (activeLoads.delete(reconcile)) {
@@ -141,8 +173,67 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
       }
     }
     const failRefresh = (): void => {
-      args.keepRetry(() => runGroupClosedPageLoad(args, { slots, changed, groupEnd }))
+      args.keepRetry(() => runGroupClosedPageLoad({ ...args, walk: bounds }, slots))
       fail(new Error('group_closed_page_refresh_failed'))
+    }
+    const start = (key: string, read: T): PageSlot => {
+      const bound = bounds.members.get(key)
+      const inWalk = (item: BotItem): boolean => {
+        if (!bound) {
+          return item.lastActivityAt <= bounds.groupEnd
+        }
+        return (
+          bound.uids.has(item.uid) ||
+          Boolean(bound.boundary && !botItemReaches(item, bound.boundary))
+        )
+      }
+      const fresh = memberClosed(read)
+      const closed = fresh.closed.filter(inWalk)
+      const fetched = closed.filter((item) => !bound?.uids.has(item.uid) && !known.has(item.uid))
+      const slot: PageSlot = {
+        ...fresh,
+        closed,
+        scopeKey: read.scopeKey,
+        bot: read.bot,
+        loading: false,
+        fetched
+      }
+      // A refresh that only repeated the kept page hasn't supplied the next row yet.
+      const load = read.list.loadMoreClosed
+      if (!load || fetched.length) {
+        return slot
+      }
+      slot.loading = true
+      queueMicrotask(async () => {
+        if (!activeLoads.has(reconcile) || slots.get(key) !== slot) {
+          return
+        }
+        if (current()?.get(key)?.scopeKey !== slot.scopeKey) {
+          reconcile()
+          return
+        }
+        try {
+          const page = await load()
+          if (!activeLoads.has(reconcile) || slots.get(key) !== slot) {
+            return
+          }
+          slot.fetched = page.items.filter(inWalk)
+          slot.closed = [...slot.closed, ...slot.fetched]
+          slot.more = page.more
+          slot.endAt = null
+        } catch (error) {
+          if (!activeLoads.has(reconcile) || slots.get(key) !== slot) {
+            return
+          }
+          // A departing member can reject during cleanup. Recheck membership before failing its peers.
+          slot.error = error
+          queueMicrotask(reconcile)
+          return
+        }
+        slot.loading = false
+        reconcile()
+      })
+      return slot
     }
     const reconcile = (): void => {
       if (!activeLoads.has(reconcile)) {
@@ -153,73 +244,63 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
         fail(new Error('group_closed_page_cancelled'))
         return
       }
-      let waiting = false
-      let failed: PageSlot | undefined
-      for (const slot of slots) {
-        if (!scopes.has(slot.key)) {
-          slots.delete(slot)
-        } else if (scopes.get(slot.key)?.scopeKey !== slot.scopeKey) {
-          slots.delete(slot)
-          changed.set(slot.key, slot)
-        } else if ('error' in slot) {
-          failed ??= slot
-        } else if (slot.load) {
-          waiting = true
-        }
-      }
-      for (const key of changed.keys()) {
-        if (!scopes.has(key)) {
-          changed.delete(key)
-        }
-      }
-      if (waiting) {
-        return
-      }
-      if (failed) {
-        fail(failed.error)
-        return
-      }
       try {
-        const pages: (ClosedRows & Pick<PageSlot, 'bot' | 'fetched'>)[] = [...slots]
-        // A peer may have spent the last cursor. Wait for the new thread scope in this step.
-        for (const [key, slot] of changed) {
-          const read = scopes.get(key)?.read
-          if (!read?.itemsFresh) {
-            if (read?.state === 'failed' && !retried.has(read.scopeKey)) {
-              failRefresh()
-              return
-            }
-            if (read && read.state !== 'failed') {
-              retried.delete(read.scopeKey)
-            }
-            waiting = true
+        let loading = false
+        let refreshing = false
+        let refreshFailed = false
+        let failed: PageSlot | undefined
+        const pages: PageSlot[] = []
+        for (const [key, previous] of slots) {
+          const report = scopes.get(key)
+          if (!report) {
+            slots.delete(key)
             continue
           }
-          const fresh = memberClosed(read)
-          const captured = new Set(slot?.closed.map((item) => item.uid))
-          // A newly closed row above the original cursor must not spend a place in the fixed walk.
-          const closed = fresh.closed.filter((item) => {
-            if (!slot) {
-              return item.lastActivityAt <= groupEnd
+          let slot = previous
+          if (slot?.scopeKey !== report.scopeKey) {
+            const { read } = report
+            if (!read?.itemsFresh) {
+              slots.set(key, null)
+              if (read?.retryItems && !retried.has(read.scopeKey)) {
+                refreshFailed = true
+              } else if (read && !read.retryItems) {
+                retried.delete(read.scopeKey)
+              }
+              refreshing = true
+              continue
             }
-            return (
-              captured.has(item.uid) ||
-              (slot.more && slot.boundary && !botItemReaches(item, slot.boundary))
-            )
-          })
-          pages.push({ ...fresh, bot: read.bot, closed, fetched: closed })
+            slot = start(key, read)
+            slots.set(key, slot)
+          }
+          if ('error' in slot) {
+            failed ??= slot
+          } else if (slot.loading) {
+            loading = true
+          }
+          pages.push(slot)
         }
-        if (waiting) {
+        if (loading) {
+          clearTimeout(refreshTimeout)
+          refreshTimeout = undefined
+          return
+        }
+        if (failed) {
+          fail(failed.error)
+          return
+        }
+        if (refreshFailed) {
+          failRefresh()
+          return
+        }
+        if (refreshing) {
           refreshTimeout ??= setTimeout(failRefresh, 30_000)
           return
         }
         const items = botItemsClosedInTimeOrder(pages)
         const more = pages.some((page) => page.more)
-        const owners = new Map<string, Bot>()
         for (const page of pages) {
-          page.fetched?.forEach((item) => owners.set(item.uid, page.bot))
+          page.fetched.forEach((item) => pagedOwners.set(item.uid, page.bot))
         }
-        owners.forEach((bot, uid) => pagedOwners.set(uid, bot))
         clearTimeout(refreshTimeout)
         activeLoads.delete(reconcile)
         resolve({ items, more })
@@ -229,40 +310,5 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
     }
     activeLoads.add(reconcile)
     reconcile()
-    for (const slot of slots) {
-      const load = slot.load
-      if (!load) {
-        continue
-      }
-      queueMicrotask(async () => {
-        if (!activeLoads.has(reconcile) || !slots.has(slot)) {
-          return
-        }
-        if (current()?.get(slot.key)?.scopeKey !== slot.scopeKey) {
-          reconcile()
-          return
-        }
-        try {
-          const page = await load()
-          if (!activeLoads.has(reconcile) || !slots.has(slot)) {
-            return
-          }
-          slot.closed = [...slot.closed, ...page.items]
-          slot.fetched = page.items
-          slot.more = page.more
-          slot.endAt = null
-        } catch (error) {
-          if (!activeLoads.has(reconcile) || !slots.has(slot)) {
-            return
-          }
-          // A departing member can reject during cleanup. Recheck membership before failing its peers.
-          slot.error = error
-          queueMicrotask(reconcile)
-          return
-        }
-        slot.load = null
-        reconcile()
-      })
-    }
   })
 }

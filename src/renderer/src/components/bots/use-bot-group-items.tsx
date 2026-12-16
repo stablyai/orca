@@ -19,6 +19,7 @@ import {
   useScopedMemberNow,
   type ResolvedNeedChat
 } from './bot-group-items-scope'
+import type { GroupClosedMemberRead } from './bot-group-closed-page-load'
 import type { BotNeedView } from './use-bot-now'
 import type { BotHostReadState } from './use-bot-host-read'
 import type { StoppedForSignIn } from './BotNeedRow'
@@ -34,15 +35,12 @@ import {
 import type { BotItemWalkList } from './items/use-bot-item-walk'
 
 /** One member as the group panel reads it. */
-type MemberRead = {
-  bot: Bot
+type MemberRead = GroupClosedMemberRead & {
   /** Its item read: loading, ready or failed. */
   state: BotHostReadState
-  itemsFresh: boolean
   retry: () => void
   /** Null until its first read says where its seen mark was; its rows wait for it. */
   seenEventId: string | null
-  scopeKey: string
   needsYouOnly: boolean
   list: Omit<BotItemsShownList, 'groups' | 'chatRead'>
   /** Its asks in the active chat scope, keys made unique across members. */
@@ -78,6 +76,8 @@ const MemberReader = memo(function MemberReader({
   const shownReadSource = useBotItemsShownRead(bot, items.read, filter)
   const shownRead = botItemsShownReadState(shownReadSource, items)
   const itemsFresh = shownRead.landed && !shownRead.refreshFailed
+  const retryItems =
+    shownRead.refreshFailed || shownRead.state === 'failed' ? shownRead.retry : null
   const seenRead = emptyScope ? null : shownReadSource.read
   const realSeen = useBotItemsSeenMark(bot, seenRead, !emptyScope && shownRead.landed)
   const seenEventId = emptyScope ? '' : realSeen
@@ -94,6 +94,7 @@ const MemberReader = memo(function MemberReader({
     () => ({
       bot,
       itemsFresh,
+      retryItems,
       seenEventId,
       scopeKey,
       needsYouOnly: filter.needsYou,
@@ -114,6 +115,7 @@ const MemberReader = memo(function MemberReader({
     [
       bot,
       itemsFresh,
+      retryItems,
       seenEventId,
       scopeKey,
       filter.needsYou,
@@ -138,11 +140,7 @@ const MemberReader = memo(function MemberReader({
 })
 
 /** A member's loaded Closed items as the filter shows them, and whether it has more pages. */
-function memberClosed(read: MemberRead): {
-  closed: BotItem[]
-  more: boolean
-  endAt: number | null
-} {
+function memberClosed(read: MemberRead) {
   return {
     closed: read.list.shown.filter((item) => item.status === 'done' || item.status === 'canceled'),
     more: !read.list.closedEnded,
@@ -353,10 +351,11 @@ export function useBotGroupItems(
     return marks
   }, [shownReads])
   const seenOf = useCallback((item: BotItem) => seenByItem.get(item) ?? '', [seenByItem])
-  const { loadMoreClosed, botOfUid } = useGroupPagedClosedItems(
+  const view = chatIdsOf ? 'group' : 'all'
+  const { botOfUid, ...paging } = useGroupPagedClosedItems(
     shownReads,
     memberScopes,
-    { botIds: selectedBotIds ?? filter.botIds, needsYou: filter.needsYou },
+    { view, botIds: selectedBotIds ?? filter.botIds, needsYou: filter.needsYou },
     botByUid,
     memberClosed
   )
@@ -406,7 +405,7 @@ export function useBotGroupItems(
     list: {
       groups,
       closedTotal: shownReads.reduce((sum, read) => sum + read.list.closedTotal, 0),
-      loadMoreClosed,
+      ...paging,
       closedEnded:
         shownReads.length === shownMemberCount && shownReads.every((read) => read.list.closedEnded)
     },
