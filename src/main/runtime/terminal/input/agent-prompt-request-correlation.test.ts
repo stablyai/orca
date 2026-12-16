@@ -2,28 +2,9 @@ import { expect, it } from 'vitest'
 import { submittedPromptDigest } from '../../../../shared/agent-hook-listener/submitted-prompt-digest'
 import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 
-it('reserves one hook per queued prompt even when the earlier receipt is replayed last', () => {
+function pendingPrompts() {
   const correlation = new AgentPromptRequestCorrelation()
-  for (const requestId of ['plain', 'watched']) {
-    correlation.register('pty', {
-      generation: 1,
-      requestId,
-      baselineWorkingSequence: 0,
-      baselineExplicitWorkingStartedAt: null
-    })
-  }
-  const observe = (requestId: string, workingStartedAt: number) =>
-    correlation.acceptTurnStart('pty', 1, requestId, 0, null, { kind: 'hook', workingStartedAt })
-
-  expect(observe('watched', 10)).toBe(false)
-  expect(observe('watched', 10)).toBe(false)
-  expect(observe('watched', 20)).toBe(true)
-  expect(observe('plain', 20)).toBe(true)
-})
-
-it('does not let an earlier unresolved send claim a later prompt after it goes idle', () => {
-  const correlation = new AgentPromptRequestCorrelation()
-  const register = (requestId: string) =>
+  const register = (requestId: string, prompt = requestId) =>
     correlation.register(
       'pty',
       {
@@ -32,75 +13,75 @@ it('does not let an earlier unresolved send claim a later prompt after it goes i
         baselineWorkingSequence: 0,
         baselineExplicitWorkingStartedAt: null
       },
-      requestId
+      prompt
     )
-  const retry = (requestId: string) =>
+  const start = (at: number, prompt?: string) =>
+    correlation.observeHookStart('pty', 1, at, submittedPromptDigest(prompt))
+  const hook = (requestId: string, workingStartedAt: number, requirePromptMatch = false) =>
     correlation.acceptTurnStart('pty', 1, requestId, 0, null, {
       kind: 'hook',
-      workingStartedAt: 10,
-      requirePromptMatch: true
+      workingStartedAt,
+      requirePromptMatch
     })
-  register('unobserved')
-  correlation.observeHookStart('pty', 1, 10, submittedPromptDigest('later'))
-  register('later')
-
-  expect(retry('unobserved')).toBe(false)
-  expect(retry('later')).toBe(true)
-})
-
-it('reserves a matching live hook and its later working title for the same receipt', () => {
-  const correlation = new AgentPromptRequestCorrelation()
-  for (const requestId of ['missing', 'observed']) {
-    correlation.register(
-      'pty',
-      {
-        generation: 1,
-        requestId,
-        baselineWorkingSequence: 0,
-        baselineExplicitWorkingStartedAt: null
-      },
-      requestId
-    )
-  }
-
-  correlation.observeHookStart('pty', 1, 10, submittedPromptDigest('observed'))
-  expect(
-    correlation.acceptTurnStart('pty', 1, 'observed', 0, null, {
-      kind: 'hook',
-      workingStartedAt: 10
-    })
-  ).toBe(true)
-  correlation.pairTitle('pty', 1, 1, 10)
-  const retry = (workingSequence: number) =>
-    correlation.acceptTurnStart('pty', 1, 'missing', 0, null, {
+  const title = (requestId: string, workingSequence: number) =>
+    correlation.acceptTurnStart('pty', 1, requestId, 0, null, {
       kind: 'lifecycle',
       workingSequence
     })
+  return { correlation, register, start, hook, title }
+}
 
-  expect(retry(1)).toBe(false)
-  expect(retry(2)).toBe(true)
+it('reserves one hook per queued prompt even when the earlier receipt is replayed last', () => {
+  const { register, start, hook } = pendingPrompts()
+  register('plain')
+  register('watched')
+  start(10, 'plain')
+  expect(hook('watched', 10)).toBe(false)
+  start(20, 'watched')
+  expect(hook('watched', 20)).toBe(true)
+  expect(hook('plain', 20)).toBe(true)
 })
 
-it('lets a matching hook replace only the same pending request’s provisional start', () => {
-  const correlation = new AgentPromptRequestCorrelation()
-  for (const requestId of ['first', 'second']) {
-    correlation.register(
-      'pty',
-      {
-        requestId,
-        generation: 1,
-        baselineWorkingSequence: 0,
-        baselineExplicitWorkingStartedAt: null
-      },
-      requestId
-    )
-  }
-  correlation.observeHookStart('pty', 1, 10, submittedPromptDigest('unrelated'))
-  correlation.observeHookStart('pty', 1, 20, submittedPromptDigest('first'))
+it('does not let an earlier unresolved send claim a later prompt after it goes idle', () => {
+  const { register, start, hook } = pendingPrompts()
+  register('unobserved')
+  start(10, 'later')
+  register('later')
+  expect(hook('unobserved', 10, true)).toBe(false)
+  expect(hook('later', 10, true)).toBe(true)
+})
 
-  const hook = { kind: 'hook', workingStartedAt: 20 } as const
-  expect(correlation.acceptTurnStart('pty', 1, 'second', 0, null, hook)).toBe(false)
-  expect(
-    correlation.acceptTurnStart('pty', 1, 'first', 0, null, { ...hook, requirePromptMatch: true })
-  ).toBe(true)
+it('reserves a matching live hook and its later working title for the same receipt', () => {
+  const { correlation, register, start, hook, title } = pendingPrompts()
+  register('missing')
+  register('observed')
+  start(10, 'observed')
+  expect(hook('observed', 10)).toBe(true)
+  correlation.pairTitle('pty', 1, 1, 10)
+  expect(title('missing', 1)).toBe(false)
+  expect(title('missing', 2)).toBe(true)
+})
+
+it('keeps a delayed hook paired with a title that already settled an identical send', () => {
+  const { register, start, hook, title } = pendingPrompts()
+  register('first', 'same')
+  register('second', 'same')
+  expect(title('first', 1)).toBe(true)
+  start(10, 'same')
+  expect(hook('second', 10, true)).toBe(false)
+  start(20, 'same')
+  expect(hook('second', 20, true)).toBe(true)
+})
+
+it('keeps the oldest live request first when legacy hooks lack a digest', () => {
+  const { register, start, hook } = pendingPrompts()
+  register('first')
+  register('second')
+  start(10)
+  start(20)
+  expect(hook('second', 20)).toBe(false)
+  expect(hook('first', 20)).toBe(true)
+  expect(hook('second', 20)).toBe(false)
+  start(30)
+  expect(hook('second', 30)).toBe(true)
 })

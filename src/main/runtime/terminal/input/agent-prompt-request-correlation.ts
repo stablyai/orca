@@ -16,7 +16,7 @@ export type AgentPromptRequestBaseline = {
 type RegisteredRequest = AgentPromptRequestBaseline & {
   promptHash?: string
   hookStart?: number
-  promptMatch?: 'unique' | 'ambiguous' | 'different'
+  uniqueMatch?: boolean
 }
 
 type HookStart = {
@@ -27,40 +27,40 @@ type HookStart = {
   promptHash?: string
 }
 
-function awaitsHookStart(request: RegisteredRequest): boolean {
-  return (
-    request.hookStart === undefined ||
-    (request.promptHash !== undefined &&
-      (request.promptMatch === undefined || request.promptMatch === 'different'))
-  )
-}
-
-function reserveHookStart(requests: RegisteredRequest[], start: HookStart): void {
+function reserveHookStart(
+  requests: RegisteredRequest[],
+  start: HookStart,
+  claims?: TurnStartClaim[]
+): void {
+  if (!start.promptHash || start.paired) {
+    return
+  }
   const eligible = requests.filter(
     (request) =>
       request.generation === start.generation &&
       start.at > (request.baselineExplicitWorkingStartedAt ?? 0) &&
-      awaitsHookStart(request) &&
-      // An unclaimed FIFO reservation can yield to that request's exact prompt.
-      (request.hookStart === undefined || request.promptHash === start.promptHash)
+      request.hookStart === undefined
   )
-  const matches = start.promptHash
-    ? eligible.filter((request) => request.promptHash === start.promptHash)
-    : []
-  const owner = matches[0] ?? eligible[0]
-  if (owner) {
-    owner.hookStart = start.at
-    // A terminal-wide edge alone cannot prove a particular receipt after the agent went idle.
-    if (matches.length) {
-      owner.promptMatch =
-        matches.length === 1 && eligible.every((request) => request.promptHash)
-          ? 'unique'
-          : 'ambiguous'
-    } else if (start.promptHash && owner.promptHash) {
-      owner.promptMatch = 'different'
-    }
-    start.owner = owner
+  const matches = eligible.filter((request) => request.promptHash === start.promptHash)
+  const owner = matches[0]
+  if (!owner) {
+    return
   }
+  // A title can settle one of two identical sends before that turn's hook arrives.
+  const title = claims?.find(
+    (claim) =>
+      claim.generation === start.generation &&
+      claim.unpairedPromptHash === start.promptHash &&
+      claim.value > owner.baselineWorkingSequence
+  )
+  if (title) {
+    title.unpairedPromptHash = undefined
+    start.paired = true
+    return
+  }
+  owner.hookStart = start.at
+  owner.uniqueMatch = matches.length === 1 && eligible.every((request) => request.promptHash)
+  start.owner = owner
 }
 
 type TurnStartClaim = {
@@ -69,6 +69,7 @@ type TurnStartClaim = {
   /** Hook turn-start timestamp, or the lifecycle working sequence the turn was attributed to. */
   value: number
   requestId: string
+  unpairedPromptHash?: string
 }
 
 export class AgentPromptRequestCorrelation {
@@ -82,7 +83,7 @@ export class AgentPromptRequestCorrelation {
   }
 
   private updateHookInterest(ptyId: string): void {
-    if (this.requestsByPty.get(ptyId)?.some(awaitsHookStart)) {
+    if (this.requestsByPty.get(ptyId)?.some((request) => request.hookStart === undefined)) {
       this.awaitingHookPtys.add(ptyId)
     } else {
       this.awaitingHookPtys.delete(ptyId)
@@ -105,7 +106,7 @@ export class AgentPromptRequestCorrelation {
     this.latestHookByPty.set(ptyId, start)
     const requests = this.requestsByPty.get(ptyId)
     if (requests) {
-      reserveHookStart(requests, start)
+      reserveHookStart(requests, start, this.claimsByPty.get(ptyId))
       this.updateHookInterest(ptyId)
     }
     return startedAt
@@ -118,7 +119,7 @@ export class AgentPromptRequestCorrelation {
       hook?.generation !== generation ||
       hook.at !== startedAt ||
       hook.paired ||
-      hook.owner?.promptMatch !== 'unique' ||
+      !hook.owner ||
       hook.owner.baselineWorkingSequence >= sequence
     ) {
       return
@@ -144,22 +145,18 @@ export class AgentPromptRequestCorrelation {
     if (existing !== -1) {
       requests.splice(existing, 1)
     }
-    requests.push({ ...request, promptHash: submittedPromptDigest(prompt) })
-    // A hook can arrive between Enter and registration. Reconsider only an unclaimed reservation.
+    const promptHash = submittedPromptDigest(prompt)
+    requests.push({ ...request, promptHash })
+    // A hook arriving during Enter can become ambiguous when this request registers.
     const last = this.latestHookByPty.get(ptyId)
     if (
       last?.generation === request.generation &&
       last.at > (request.baselineExplicitWorkingStartedAt ?? 0)
     ) {
-      const owner = requests.find(
-        (candidate) => candidate.generation === last.generation && candidate.hookStart === last.at
-      )
-      if (owner) {
-        owner.hookStart = undefined
-        owner.promptMatch = undefined
-      }
-      if (owner || !last.owner) {
-        reserveHookStart(requests, last)
+      if (!last.owner) {
+        reserveHookStart(requests, last, this.claimsByPty.get(ptyId))
+      } else if (!promptHash || last.promptHash === promptHash) {
+        last.owner.uniqueMatch = false
       }
     }
     if (requests.length > REQUESTS_PER_PTY_LIMIT) {
@@ -198,14 +195,6 @@ export class AgentPromptRequestCorrelation {
     baselineExplicitWorkingStartedAt: number | null,
     evidence: AgentPromptTurnStartEvidence
   ): boolean {
-    if (
-      !isTurnStartAfterBaseline(evidence, {
-        baselineWorkingSequence,
-        baselineExplicitWorkingStartedAt
-      })
-    ) {
-      return false
-    }
     const requests = this.requestsByPty.get(ptyId) ?? []
     const request = requests.find(
       (candidate) => candidate.generation === generation && candidate.requestId === requestId
@@ -213,6 +202,7 @@ export class AgentPromptRequestCorrelation {
     // Restart-restored receipts lack registrations; keep queued rather than claim an unrelated turn.
     if (
       !request ||
+      !isTurnStartAfterBaseline(evidence, request) ||
       request.baselineWorkingSequence !== baselineWorkingSequence ||
       request.baselineExplicitWorkingStartedAt !== baselineExplicitWorkingStartedAt
     ) {
@@ -224,18 +214,40 @@ export class AgentPromptRequestCorrelation {
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
       this.observeHookStart(ptyId, generation, evidence.workingStartedAt)
-      if (
-        request.hookStart === undefined ||
-        request.hookStart > evidence.workingStartedAt ||
-        (request.hookStart < evidence.workingStartedAt && request.promptMatch === 'different') ||
-        (evidence.requirePromptMatch && request.promptMatch !== 'unique')
-      ) {
+      if (evidence.requirePromptMatch && !request.uniqueMatch) {
         return false
       }
-      claim = { generation, kind: 'hook', value: request.hookStart, requestId }
+      if (request.hookStart === undefined) {
+        // Without a match, only a live watch can consume the oldest unreserved request.
+        const hook = this.latestHookByPty.get(ptyId)
+        if (!hook || hook.paired || hook.owner || hook.at !== evidence.workingStartedAt) {
+          return false
+        }
+        const first = requests.find(
+          (candidate) =>
+            candidate.generation === generation &&
+            candidate.hookStart === undefined &&
+            isTurnStartAfterBaseline(evidence, candidate)
+        )
+        if (first !== request) {
+          return false
+        }
+        hook.owner = request
+      } else if (request.hookStart > evidence.workingStartedAt) {
+        return false
+      }
+      claim = {
+        generation,
+        kind: 'hook',
+        value: request.hookStart ?? evidence.workingStartedAt,
+        requestId
+      }
     }
     if (!claim || !this.tryClaim(ptyId, claim)) {
       return false
+    }
+    if (claim.kind === 'lifecycle' && request.hookStart === undefined) {
+      claim.unpairedPromptHash = request.promptHash
     }
     this.forget(ptyId, generation, requestId)
     return true
@@ -246,24 +258,23 @@ export class AgentPromptRequestCorrelation {
     generation: number,
     evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>
   ): void {
+    const claimed = new Set(
+      (this.claimsByPty.get(ptyId) ?? [])
+        .filter((claim) => claim.generation === generation && claim.kind === 'lifecycle')
+        .map((claim) => claim.value)
+    )
     for (const candidate of this.requestsByPty.get(ptyId) ?? []) {
-      if (
-        candidate.generation !== generation ||
-        !isTurnStartAfterBaseline(evidence, candidate) ||
-        this.findClaim(ptyId, generation, candidate.requestId)
-      ) {
+      const { requestId, baselineWorkingSequence } = candidate
+      if (candidate.generation !== generation || this.findClaim(ptyId, generation, requestId)) {
         continue
       }
-      // A later baseline may have no free sequence while an earlier one still can claim; keep scanning.
-      const claim = this.nextFreeClaim(
-        ptyId,
-        generation,
-        candidate.baselineWorkingSequence,
-        evidence,
-        candidate.requestId
-      )
-      if (claim) {
-        this.tryClaim(ptyId, claim)
+      let value = baselineWorkingSequence + 1
+      while (claimed.has(value)) {
+        value += 1
+      }
+      if (value <= evidence.workingSequence) {
+        this.tryClaim(ptyId, { generation, kind: 'lifecycle', value, requestId })
+        claimed.add(value)
       }
     }
   }
@@ -293,27 +304,6 @@ export class AgentPromptRequestCorrelation {
     }
     this.claimsByPty.set(ptyId, claims)
     return true
-  }
-
-  private nextFreeClaim(
-    ptyId: string,
-    generation: number,
-    baselineWorkingSequence: number,
-    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
-    requestId: string
-  ): TurnStartClaim | null {
-    const claimed = new Set(
-      (this.claimsByPty.get(ptyId) ?? [])
-        .filter((claim) => claim.generation === generation && claim.kind === 'lifecycle')
-        .map((claim) => claim.value)
-    )
-    let sequence = baselineWorkingSequence + 1
-    while (claimed.has(sequence)) {
-      sequence += 1
-    }
-    return sequence <= evidence.workingSequence
-      ? { generation, kind: 'lifecycle', value: sequence, requestId }
-      : null
   }
 }
 
