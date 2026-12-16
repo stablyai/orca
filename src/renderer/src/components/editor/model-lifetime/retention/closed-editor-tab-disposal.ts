@@ -132,3 +132,7 @@ export function disposeClosedCheckDetailsReadingCache(
     }
   }
 }
+
+export function closedEditorTabOwnerKey(file: ClosedEditorTab): string {
+  return JSON.stringify([file.id, file.mode, file.filePath, file.modelOwnerKey])
+}

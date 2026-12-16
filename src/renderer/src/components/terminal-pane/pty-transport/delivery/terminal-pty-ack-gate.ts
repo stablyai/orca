@@ -24,6 +24,7 @@ const processedPtyCharTotals = new Map<string, number>()
 // Coalesce multi-chunk drain bursts within one microtask turn into a single IPC per PTY.
 const ACK_COALESCE_FLUSH_CHARS = 32 * 1024
 const pendingAckDeltas = new Map<string, number>()
+let backendGeneration = 0
 let ackFlushScheduled = false
 
 function flushPtyAck(ptyId: string): void {
@@ -124,7 +125,12 @@ export function deliverPtyDataWithDeferredAck(
   chars: number,
   deliver: () => void
 ): void {
-  deliverTerminalDataWithDeferredCredit(() => ackPtyData(ptyId, chars), deliver)
+  const generation = backendGeneration
+  deliverTerminalDataWithDeferredCredit(() => {
+    if (generation === backendGeneration) {
+      ackPtyData(ptyId, chars)
+    }
+  }, deliver)
 }
 
 export function getProcessedPtyCharTotals(): Record<string, number> {
@@ -134,4 +140,11 @@ export function getProcessedPtyCharTotals(): Record<string, number> {
 export function clearProcessedPtyCharTotal(ptyId: string): void {
   pendingAckDeltas.delete(ptyId)
   processedPtyCharTotals.delete(ptyId)
+}
+
+export function resetProcessedPtyCharTotals(): void {
+  backendGeneration++
+  processedPtyCharTotals.clear()
+  pendingAckDeltas.clear()
+  e2eTerminalAckGateHeldChars.clear()
 }
