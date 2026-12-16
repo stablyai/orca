@@ -9,7 +9,11 @@ import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-meta
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { areWorktreePathsEqual, resolveRegisteredWorktreePath } from './worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  gitListingDrivePathSpelling,
+  resolveRegisteredWorktreePath
+} from './worktree-path-comparison'
 
 const LOOSE_REF_OID_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 // Keep the disk fast-path bounded so a hung mount falls back to Git quickly instead of pinning the libuv pool.
@@ -145,7 +149,7 @@ export async function tryDescribeCreatedWorktreeFromDisk(
       return undefined
     }
     return {
-      path: registeredPath,
+      path: gitListingDrivePathSpelling(registeredPath),
       head,
       branch: expectedRef,
       isBare: false,

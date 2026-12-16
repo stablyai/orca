@@ -1,54 +1,20 @@
-import { readFile, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join, normalize } from 'node:path'
-import { runProcess } from '@orca/process-host'
-import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitExecOptions, type GitWorktreeExecOptions } from '../worktree-operation-options'
+import { normalize } from 'node:path'
+import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { discardPreparedWorktree } from './worktree-preparation-discard'
+import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lock'
+
+export {
+  hashMachineIdentityTag,
+  readCowTemplateMachineIdentity,
+  readEffectiveCheckoutConfigFingerprint
+} from './worktree-cow-config-fingerprint'
 
 const MAX_COW_TEMPLATES = 4
 const COW_TEMPLATE_IDLE_TTL_MS = 30 * 60_000
 const COW_INELIGIBLE_TTL_MS = 30 * 60_000
 const COW_INELIGIBLE_CACHE_MAX = 128
-
-let machineIdentityPromise: Promise<string | null> | null = null
-
-/** Async machine identity matching profile-state ownership locks without blocking the main thread. */
-export function readCowTemplateMachineIdentity(): Promise<string | null> {
-  machineIdentityPromise ??= (async (): Promise<string | null> => {
-    try {
-      if (process.platform === 'linux') {
-        const value = (await readFile('/etc/machine-id', 'utf8')).trim()
-        return /^[a-f0-9]{32}$/.test(value) && !/^0+$/.test(value) ? value : null
-      }
-      if (process.platform === 'darwin') {
-        const result = await runProcess({
-          program: '/usr/sbin/ioreg',
-          args: ['-rd1', '-c', 'IOPlatformExpertDevice'],
-          timeoutMs: 1_000,
-          maxOutputBytes: 64 * 1024
-        })
-        if (result.code !== 0) {
-          return null
-        }
-        const value = /"IOPlatformUUID"\s*=\s*"([^"]*)"/u.exec(result.stdout)?.[1]?.toLowerCase()
-        return value &&
-          /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value) &&
-          !/^[0-]+$/u.test(value)
-          ? value
-          : null
-      }
-    } catch {
-      // Missing identity cannot prove ownership across reboot.
-    }
-    return null
-  })()
-  return machineIdentityPromise
-}
-
-const CHECKOUT_CONFIG_REGEXP =
-  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
-const CONFIG_FINGERPRINT_TIMEOUT_MS = 5_000
+const COW_DISCARD_RETRY_DELAY_MS = 30_000
+const MAX_COW_TEMPLATE_DISCARD_ATTEMPTS = 3
 
 export type CowTemplateEntry = {
   key: string
@@ -68,91 +34,16 @@ export type CowTemplateEntry = {
   idleTimer: ReturnType<typeof setTimeout> | null
   idleResolvers: (() => void)[]
   ready: Promise<boolean>
-}
-
-async function statToken(filePath: string): Promise<string> {
-  try {
-    const info = await stat(filePath)
-    return `${info.mtimeMs}:${info.size}:${info.ino}`
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'err'
-  }
-}
-
-function expandHomePath(filePath: string): string {
-  if (filePath === '~') {
-    return homedir()
-  }
-  if (filePath.startsWith('~/') || filePath.startsWith('~\\')) {
-    return join(homedir(), filePath.slice(2))
-  }
-  return filePath
-}
-
-function resolveDefaultGlobalAttributesPath(): string {
-  const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim()
-  return xdgConfigHome
-    ? join(xdgConfigHome, 'git', 'attributes')
-    : join(homedir(), '.config', 'git', 'attributes')
-}
-
-function extractLastConfigValue(nulOutput: string, targetKey: string): string | null {
-  let value: string | null = null
-  for (const entry of nulOutput.split('\0')) {
-    if (!entry) {
-      continue
-    }
-    const nl = entry.indexOf('\n')
-    const key = (nl === -1 ? entry : entry.slice(0, nl)).toLowerCase()
-    if (key === targetKey) {
-      value = nl === -1 ? '' : entry.slice(nl + 1)
-    }
-  }
-  return value
-}
-
-/** Fingerprint effective checkout/filter config across local, global, system, includes, and external attributes. */
-export async function readEffectiveCheckoutConfigFingerprint(
-  repoPath: string,
-  commonDir: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<string | null> {
-  let configText = ''
-  try {
-    const result = await gitExecFileAsync(
-      ['config', '--get-regexp', '--null', CHECKOUT_CONFIG_REGEXP],
-      {
-        ...gitExecOptions(repoPath, options),
-        timeout: CONFIG_FINGERPRINT_TIMEOUT_MS
-      }
-    )
-    configText = result.stdout
-  } catch (error) {
-    if (options.signal?.aborted) {
-      throw error
-    }
-    // Exit 1 means no matching keys; any other failure fails closed so stale templates are not trusted.
-    if ((error as { code?: unknown }).code !== 1) {
-      return null
-    }
-  }
-  const configuredAttributesFile = extractLastConfigValue(configText, 'core.attributesfile')
-  const globalAttributesPath =
-    configuredAttributesFile !== null
-      ? configuredAttributesFile
-        ? expandHomePath(configuredAttributesFile)
-        : null
-      : resolveDefaultGlobalAttributesPath()
-  const [repoInfoAttrToken, globalAttrToken] = await Promise.all([
-    statToken(join(commonDir, 'info', 'attributes')),
-    globalAttributesPath ? statToken(globalAttributesPath) : Promise.resolve('disabled')
-  ])
-  return `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`
+  discardPromise: Promise<void> | null
+  discardAttempts: number
 }
 
 export const cowTemplates = new Map<string, CowTemplateEntry>()
 const cowIneligibleUntil = new Map<string, number>()
+const pendingCowTemplateDiscards = new Map<string, CowTemplateEntry>()
+const inFlightCowTemplateDiscards = new Set<Promise<void>>()
+let inFlightCowTemplateBuilds = 0
+let discardRetryTimer: ReturnType<typeof setTimeout> | null = null
 
 export function cowTemplatePathKey(value: string): string {
   return normalize(value)
@@ -160,6 +51,23 @@ export function cowTemplatePathKey(value: string): string {
 
 export function cowTemplateKey(repoPath: string, workspaceRoot: string): string {
   return `${cowTemplatePathKey(repoPath)}\0${cowTemplatePathKey(workspaceRoot)}`
+}
+
+export function beginCowTemplateBuild(): void {
+  inFlightCowTemplateBuilds += 1
+}
+
+export function endCowTemplateBuild(): void {
+  inFlightCowTemplateBuilds = Math.max(0, inFlightCowTemplateBuilds - 1)
+}
+
+/** True while any CoW template build, active discard, or retryable failed discard is outstanding. */
+export function hasPendingCowTemplateWork(): boolean {
+  return (
+    inFlightCowTemplateBuilds > 0 ||
+    inFlightCowTemplateDiscards.size > 0 ||
+    pendingCowTemplateDiscards.size > 0
+  )
 }
 
 export function isCowTemplateMarkedIneligible(key: string): boolean {
@@ -229,24 +137,76 @@ export function releaseCowTemplateCloner(entry: CowTemplateEntry): void {
   }
 }
 
-export async function discardCowTemplateEntry(entry: CowTemplateEntry): Promise<void> {
+function scheduleCowDiscardRetry(): void {
+  if (discardRetryTimer !== null || pendingCowTemplateDiscards.size === 0) {
+    return
+  }
+  discardRetryTimer = setTimeout(() => {
+    discardRetryTimer = null
+    void retryPendingCowTemplateDiscards()
+  }, COW_DISCARD_RETRY_DELAY_MS)
+  discardRetryTimer.unref?.()
+}
+
+function runSingleCowTemplateDiscard(entry: CowTemplateEntry): Promise<void> {
+  const work = (async (): Promise<void> => {
+    await entry.ready.catch(() => {})
+    await waitForIdleCloners(entry)
+    if (!entry.lockPath) {
+      pendingCowTemplateDiscards.delete(entry.templatePath)
+      return
+    }
+    pendingCowTemplateDiscards.set(entry.templatePath, entry)
+    entry.discardAttempts += 1
+    let disposed = false
+    try {
+      const outcome = await withRepoRefMaintenancePaused('worktree-prepare-discard', () =>
+        discardPreparedWorktree(
+          entry.repoPath,
+          entry.templatePath,
+          { admissionTier: 'background' },
+          entry.lockReason,
+          entry.lockPath
+        )
+      )
+      disposed = outcome === 'removed' || outcome === 'ownership-lost' || outcome === 'revoked'
+    } catch (error) {
+      // Lost lock ownership is terminal: stop retrying so maintenance is never blocked forever.
+      disposed = error instanceof WorktreePreparationLockOwnershipError
+    }
+    if (disposed || entry.discardAttempts >= MAX_COW_TEMPLATE_DISCARD_ATTEMPTS) {
+      entry.lockPath = ''
+      pendingCowTemplateDiscards.delete(entry.templatePath)
+    } else {
+      // Allow a subsequent retry pass to attempt removal again.
+      entry.discardPromise = null
+      scheduleCowDiscardRetry()
+    }
+  })()
+  inFlightCowTemplateDiscards.add(work)
+  void work.finally(() => {
+    inFlightCowTemplateDiscards.delete(work)
+  })
+  return work
+}
+
+export function discardCowTemplateEntry(entry: CowTemplateEntry): Promise<void> {
   entry.retired = true
   clearCowTemplateIdleTimer(entry)
   if (cowTemplates.get(entry.key) === entry) {
     cowTemplates.delete(entry.key)
   }
-  await entry.ready.catch(() => {})
-  await waitForIdleCloners(entry)
-  if (!entry.lockPath) {
-    return
-  }
-  await discardPreparedWorktree(
-    entry.repoPath,
-    entry.templatePath,
-    { admissionTier: 'background' },
-    entry.lockReason,
-    entry.lockPath
-  ).catch(() => {})
+  // Idempotent: concurrent retirement/eviction callers share one in-flight discard.
+  entry.discardPromise ??= runSingleCowTemplateDiscard(entry)
+  return entry.discardPromise
+}
+
+export async function retryPendingCowTemplateDiscards(repoPathKey?: string): Promise<void> {
+  const normalized = repoPathKey ? cowTemplatePathKey(repoPathKey) : null
+  const retryable = [...pendingCowTemplateDiscards.values()].filter(
+    (entry) => !normalized || entry.repoPathKey === normalized
+  )
+  await Promise.allSettled(retryable.map((entry) => discardCowTemplateEntry(entry)))
 }
 
 export function evictOverflowCowTemplates(protectedKey: string): void {
@@ -291,11 +251,22 @@ export async function discardCowTemplatesForRepo(repoPathKey: string): Promise<v
   }
   const matching = [...cowTemplates.values()].filter((entry) => entry.repoPathKey === normalized)
   await Promise.allSettled(matching.map((entry) => discardCowTemplateEntry(entry)))
+  await retryPendingCowTemplateDiscards(normalized)
 }
 
 export async function _resetCowTemplatesForTests(): Promise<void> {
-  const all = [...cowTemplates.values()]
+  if (discardRetryTimer !== null) {
+    clearTimeout(discardRetryTimer)
+    discardRetryTimer = null
+  }
+  const all = [...cowTemplates.values(), ...pendingCowTemplateDiscards.values()]
   cowTemplates.clear()
   cowIneligibleUntil.clear()
+  pendingCowTemplateDiscards.clear()
   await Promise.allSettled(all.map((entry) => discardCowTemplateEntry(entry)))
+  while (inFlightCowTemplateDiscards.size > 0) {
+    await Promise.allSettled(inFlightCowTemplateDiscards)
+  }
+  pendingCowTemplateDiscards.clear()
+  inFlightCowTemplateBuilds = 0
 }

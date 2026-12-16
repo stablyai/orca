@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { access, constants, rm, stat } from 'node:fs/promises'
+import { access, constants, mkdir, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { currentWorkerEntryLayout } from '../../../worker-threads/worker-thread-entry-path'
+import {
+  hashMachineIdentityTag,
+  readCowTemplateMachineIdentity
+} from './worktree-cow-config-fingerprint'
 
 const HELPER_EXECUTABLE = 'orca-worktree-cow-clone'
 const COW_PROBE_TIMEOUT_MS = 5_000
@@ -185,20 +189,37 @@ export async function probeCowSupport(
   }
 }
 
+async function buildCowStagePath(dstPath: string, stageParentDir?: string): Promise<string> {
+  const machineTag = hashMachineIdentityTag(await readCowTemplateMachineIdentity())
+  const nonce = randomBytes(8).toString('hex')
+  const name = machineTag
+    ? `.orca-cow-stage.${process.pid}.${machineTag}.${nonce}`
+    : `.orca-cow-stage.${process.pid}.${nonce}`
+  if (stageParentDir) {
+    const ensured = await mkdir(stageParentDir, { recursive: true }).then(
+      () => true,
+      () => false
+    )
+    if (ensured) {
+      return join(stageParentDir, name)
+    }
+  }
+  return `${dstPath}${name}`
+}
+
 export async function cloneTreeWithCowHelper(
   srcPath: string,
   dstPath: string,
-  timeoutMs = COW_CLONE_TIMEOUT_MS
+  timeoutMs = COW_CLONE_TIMEOUT_MS,
+  stageParentDir?: string
 ): Promise<CowCloneTreeOutcome> {
   const helper = await resolveWorktreeCowHelperPath()
   if (!helper) {
     return 'unsupported'
   }
-  // On Linux, pass a caller-owned stage path so timeout/SIGKILL cleanup removes any partial copy.
+  // On Linux, pass a caller-owned stage path (preferring .orca-preparing) so crashes never pollute the worktree.
   const stageDir =
-    process.platform === 'linux'
-      ? `${dstPath}.orca-cow-stage.${process.pid}.${randomBytes(8).toString('hex')}`
-      : null
+    process.platform === 'linux' ? await buildCowStagePath(dstPath, stageParentDir) : null
   const argv = stageDir
     ? ['clone-tree', srcPath, dstPath, '--stage-dir', stageDir]
     : ['clone-tree', srcPath, dstPath]
@@ -246,9 +267,7 @@ export async function cloneWorktreeWithCowHelper(args: {
   }
   const releaseSlot = await acquireCowWorktreeCloneSlot(args.signal)
   // Pass a caller-owned stage path (preferring .orca-preparing) so abort/crash cleanup reaps partials.
-  const stageDir = args.stageParentDir
-    ? join(args.stageParentDir, `.orca-cow-stage.${process.pid}.${randomBytes(8).toString('hex')}`)
-    : `${args.dstDir}.orca-cow-stage.${process.pid}.${randomBytes(8).toString('hex')}`
+  const stageDir = await buildCowStagePath(args.dstDir, args.stageParentDir)
   const argv = [
     'clone-worktree',
     args.templateDir,

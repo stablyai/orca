@@ -1,8 +1,9 @@
 import { execFile, type ExecFileOptions } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, stat, rm, link, rmdir, chmod } from 'node:fs/promises'
-import { dirname, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
+import { WORKTREE_CREATE_PREPARATION_DIRECTORY } from '../../../../shared/worktree/creation/create-preparation'
 import {
   cloneTreeWithCowHelper,
   probeCowSupport,
@@ -263,14 +264,26 @@ export async function tryCloneWorktreePathWithApfs(
   }
 }
 
+/** Probe Linux FICLONE reflink support without writing; failure selects ordinary copy. */
+export async function canCloneWithLinuxReflink(
+  source: string,
+  worktreePath: string
+): Promise<boolean> {
+  return (await probeCowSupport(source, worktreePath)) === 'reflink'
+}
+
 /** Attempt a Linux FICLONE reflink copy via the native CoW helper; returns true if cloned or target already existed. */
 export async function tryCloneWorktreePathWithLinuxReflink(
   source: string,
-  target: string
+  target: string,
+  worktreePath?: string
 ): Promise<boolean> {
   try {
     await mkdir(dirname(target), { recursive: true })
-    const outcome = await cloneTreeWithCowHelper(source, target)
+    const stageParentDir = worktreePath
+      ? join(dirname(worktreePath), WORKTREE_CREATE_PREPARATION_DIRECTORY)
+      : undefined
+    const outcome = await cloneTreeWithCowHelper(source, target, undefined, stageParentDir)
     return outcome === 'cloned' || outcome === 'exists'
   } catch (error) {
     console.warn(`[worktree-symlinks] Linux reflink clone unavailable for "${target}":`, error)

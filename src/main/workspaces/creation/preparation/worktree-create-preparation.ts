@@ -23,7 +23,6 @@ import type {
 } from '../../../git/worktrees/worktree-operation-options'
 import {
   _resetPreparationPoolForTests,
-  hasPendingPreparations,
   startPreparation,
   type PreparationEntry
 } from './worktree-create-preparation-pool'
@@ -59,9 +58,7 @@ import type { ConsumePreparedWorktreeArgs } from './worktree-preparation-consump
 
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 
-export function hasPendingWorktreeCreatePreparations(): boolean {
-  return hasPendingPreparations()
-}
+export { hasPendingPreparations as hasPendingWorktreeCreatePreparations } from './worktree-create-preparation-pool'
 
 /** Fire once in the create's outermost finally, after startup or any post-consume failure. */
 export type PreparationRearmHolder = { fire: () => void }
@@ -210,15 +207,23 @@ function deferRearmPreparation(
       if (entry.canPrepare && !entry.canPrepare()) {
         return
       }
-      warmCowTemplateInBackground(entry.repoPath, entry.workspaceRoot, canonicalBase, entry.options)
+      // Sequence prepared checkout materialization behind template warming to avoid two concurrent full checkouts.
+      const { repoPath, workspaceRoot, options, canPrepare } = entry
+      const beforeMaterialization = warmCowTemplateInBackground(
+        repoPath,
+        workspaceRoot,
+        canonicalBase,
+        options
+      )
       startDeferredPreparation({
         args: {
-          repoPath: entry.repoPath,
-          workspaceRoot: entry.workspaceRoot,
+          repoPath,
+          workspaceRoot,
           baseBranch,
           canonicalBase,
-          options: entry.options,
-          canPrepare: entry.canPrepare
+          options,
+          canPrepare,
+          beforeMaterialization
         },
         kind: 'automatic'
       })

@@ -27,7 +27,7 @@ export async function addWorktreeWithCowTemplate(args: {
   workspaceRoot: string
   worktreePath: string
   branch: string
-  base?: { effectiveBase?: string; effectiveBaseOid?: string }
+  base?: { effectiveBase?: string; effectiveBaseOid?: string; startPoint?: string }
   gitAddArgs: readonly string[]
   checkoutWorkersArgs: Promise<readonly string[]> | readonly string[]
   onCheckoutStderr?: (chunk: string) => void
@@ -119,6 +119,7 @@ export async function addWorktreeWithCowTemplate(args: {
       }
     }
     if (!seeded) {
+      // Match `git worktree add`, which always runs `reset --hard --no-recurse-submodules`.
       await gitExecFileAsync(
         [...(await checkoutWorkersArgs), 'reset', '--hard', '--no-recurse-submodules'],
         {

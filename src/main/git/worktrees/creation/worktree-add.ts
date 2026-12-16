@@ -122,7 +122,7 @@ async function performAddWorktree(
           workspaceRoot,
           worktreePath,
           branch,
-          base: baseContext,
+          base: baseContext ? { ...baseContext, startPoint } : undefined,
           gitAddArgs: args,
           checkoutWorkersArgs,
           ...(checkoutProgress ? { onCheckoutStderr: checkoutProgress.read } : {}),

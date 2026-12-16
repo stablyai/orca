@@ -2,6 +2,7 @@ import { symlink, mkdir, stat, lstat, unlink, realpath } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import {
   canCloneWithApfs,
+  canCloneWithLinuxReflink,
   defaultApfsCloneDeps,
   sharedDarwinFilesystemCache,
   tryCloneWorktreePathWithApfs,
@@ -9,7 +10,6 @@ import {
   type ApfsCloneDeps,
   type DarwinFilesystemCache
 } from './worktree-apfs-clone'
-import { probeCowSupport } from '../../../git/worktrees/creation/worktree-cow-clone-helper'
 import {
   createWorktreeCopyBudgetTracker,
   type SkippedWorktreeCopyPath,
@@ -84,7 +84,8 @@ async function createWorktreeLinkedPath(
   options: WorktreeLinkedPathOptions,
   apfsFilesystemCache: DarwinFilesystemCache,
   predictedCopyOnWrite: boolean,
-  realCopyFallbackAllowed: () => boolean
+  realCopyFallbackAllowed: () => boolean,
+  worktreePath: string
 ): Promise<void> {
   if (
     mode !== 'share' &&
@@ -114,7 +115,7 @@ async function createWorktreeLinkedPath(
     !options.cloneWorktreePath &&
     predictedCopyOnWrite
   ) {
-    if (await tryCloneWorktreePathWithLinuxReflink(copySource, target)) {
+    if (await tryCloneWorktreePathWithLinuxReflink(copySource, target, worktreePath)) {
       return
     }
     if (!realCopyFallbackAllowed()) {
@@ -136,24 +137,20 @@ async function copyIsCopyOnWrite(
   apfsFilesystemCache: DarwinFilesystemCache
 ): Promise<boolean> {
   if (options.platform === 'linux') {
-    if (options.cloneWorktreePath) {
-      return false
-    }
-    return (await probeCowSupport(source, worktreePath)) === 'reflink'
+    return !options.cloneWorktreePath && canCloneWithLinuxReflink(source, worktreePath)
   }
   if (options.platform !== 'darwin') {
     return false
   }
   // Injected clones avoid host-dependent filesystem probes in tests.
-  if (options.cloneWorktreePath) {
-    return true
-  }
-  return await canCloneWithApfs(
-    source,
-    worktreePath,
-    options.apfsCloneDeps ?? defaultApfsCloneDeps,
-    apfsFilesystemCache
-  )
+  return options.cloneWorktreePath
+    ? true
+    : canCloneWithApfs(
+        source,
+        worktreePath,
+        options.apfsCloneDeps ?? defaultApfsCloneDeps,
+        apfsFilesystemCache
+      )
 }
 
 async function targetExists(target: string): Promise<boolean> {
@@ -249,7 +246,8 @@ async function materializeWorktreePaths(
         effectiveOptions,
         apfsFilesystemCache,
         !bytesAreCopied,
-        () => bytesAreCopied || copyBudget.chargeBytes(measuredBytes)
+        () => bytesAreCopied || copyBudget.chargeBytes(measuredBytes),
+        worktreePath
       )
     } catch (error) {
       if (error instanceof WorktreeCopyBudgetFallbackError) {

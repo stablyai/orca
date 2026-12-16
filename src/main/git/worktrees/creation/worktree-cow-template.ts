@@ -25,10 +25,12 @@ import {
   resolveWorktreeCowHelperPath
 } from './worktree-cow-clone-helper'
 import {
+  beginCowTemplateBuild,
   cowTemplateKey,
   cowTemplatePathKey,
   cowTemplates,
   discardCowTemplateEntry,
+  endCowTemplateBuild,
   evictOverflowCowTemplates,
   isCowTemplateMarkedIneligible,
   readCowTemplateMachineIdentity,
@@ -43,7 +45,9 @@ import { WorktreePreparationOperation } from './worktree-preparation-operation'
 export {
   _resetCowTemplatesForTests,
   discardCowTemplatesForRepo,
-  getReadyCowTemplate
+  getReadyCowTemplate,
+  hasPendingCowTemplateWork,
+  retryPendingCowTemplateDiscards
 } from './worktree-cow-template-registry'
 export {
   trySeedWorktreeFromReadyCowTemplate,
@@ -124,7 +128,9 @@ export function ensureCowTemplateForRepo(
     retired: false,
     idleTimer: null,
     idleResolvers: [],
-    ready: Promise.resolve(false)
+    ready: Promise.resolve(false),
+    discardPromise: null,
+    discardAttempts: 0
   }
 
   const buildOptions: GitWorktreeExecOptions = {
@@ -133,6 +139,7 @@ export function ensureCowTemplateForRepo(
     admissionTier: options.admissionTier ?? 'background'
   }
 
+  beginCowTemplateBuild()
   entry.ready = (async (): Promise<boolean> => {
     try {
       await mkdir(preparationRoot, { recursive: true })
@@ -177,6 +184,7 @@ export function ensureCowTemplateForRepo(
             if (entry.configFingerprint === null) {
               throw new Error('Could not fingerprint effective Git checkout configuration')
             }
+            // Match `git worktree add`, which always invokes `reset --hard --no-recurse-submodules`.
             await gitExecFileAsync(
               [
                 ...TEMPLATE_CLEAN_INDEX_GIT_ARGS,
@@ -218,6 +226,7 @@ export function ensureCowTemplateForRepo(
       }
       return false
     } finally {
+      endCowTemplateBuild()
       // Never leave an unready entry pinned in the map after eligibility failure or abort.
       if (!entry.headOid && cowTemplates.get(key) === entry) {
         cowTemplates.delete(key)
@@ -230,29 +239,40 @@ export function ensureCowTemplateForRepo(
   return entry.ready
 }
 
-/** Fire-and-forget template warm-up after a cold create so subsequent creates use CoW. */
+/**
+ * Start background template warm-up when no ready template exists yet.
+ * Returns a non-rejecting readiness promise while building, or undefined when already ready/unsupported.
+ */
 export function warmCowTemplateInBackground(
   repoPath: string,
   workspaceRoot: string,
   baseRef: string,
   options: GitWorktreeExecOptions = {}
-): void {
+): Promise<void> | undefined {
   if (
     !isCowHelperSupportedPlatform() ||
     process.env.GIT_INDEX_FILE ||
     wslDistroForCommand(repoPath, options.wslDistro)
   ) {
-    return
+    return undefined
   }
   const key = cowTemplateKey(repoPath, workspaceRoot)
   if (isCowTemplateMarkedIneligible(key)) {
-    return
+    return undefined
   }
   const existing = cowTemplates.get(key)
   if (existing && !existing.retired) {
-    return
+    return existing.headOid && existing.lockPath
+      ? undefined
+      : existing.ready.then(
+          () => undefined,
+          () => undefined
+        )
   }
-  void ensureCowTemplateForRepo(repoPath, workspaceRoot, baseRef, {
+  return ensureCowTemplateForRepo(repoPath, workspaceRoot, baseRef, {
     admissionTier: 'background'
-  }).catch(() => {})
+  }).then(
+    () => undefined,
+    () => undefined
+  )
 }

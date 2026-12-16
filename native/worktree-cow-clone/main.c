@@ -455,6 +455,64 @@ static void compute_index_hash(const uint8_t *data, size_t len, size_t hash_len,
 
 /* ---------------- Platform CoW primitives ---------------- */
 
+#if defined(__linux__)
+
+static int linux_open_probe_file(const char *dir_path, int dirfd, const char *suffix) {
+  int fd = -1;
+#ifdef O_TMPFILE
+  fd = open(dir_path, O_RDWR | O_TMPFILE | O_CLOEXEC, 0600);
+  if (fd >= 0) {
+    return fd;
+  }
+  if (errno != EOPNOTSUPP && errno != EISDIR && errno != ENOSYS && errno != EINVAL) {
+    return -1;
+  }
+#else
+  (void)dir_path;
+#endif
+  char name[128];
+  unsigned long long nonce =
+      ((unsigned long long)getpid() << 32) ^ (unsigned long long)(uintptr_t)&name ^
+      (unsigned long long)time(NULL);
+  int n = snprintf(name, sizeof(name), ".orca-cow-probe.%s.%llx", suffix, nonce);
+  if (n <= 0 || (size_t)n >= sizeof(name)) {
+    return -1;
+  }
+  fd = openat(dirfd, name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+  if (fd >= 0) {
+    /* Unlink immediately so even SIGKILL leaves no probe file behind. */
+    (void)unlinkat(dirfd, name, 0);
+  }
+  return fd;
+}
+
+static int linux_probe_ficlone_works(const char *dst_parent) {
+  int dirfd = open(dst_parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (dirfd < 0) {
+    return 0;
+  }
+  int sfd = linux_open_probe_file(dst_parent, dirfd, "src");
+  int dfd = sfd >= 0 ? linux_open_probe_file(dst_parent, dirfd, "dst") : -1;
+  close(dirfd);
+  if (sfd < 0 || dfd < 0) {
+    if (sfd >= 0) close(sfd);
+    if (dfd >= 0) close(dfd);
+    return 0;
+  }
+  /* Write one block so FICLONE must share a real extent (catches XFS reflink=0). */
+  uint8_t block[4096];
+  memset(block, 0x5a, sizeof(block));
+  int ok = 0;
+  if (write_all(sfd, block, sizeof(block)) == 0 && ioctl(dfd, FICLONE, sfd) == 0) {
+    ok = 1;
+  }
+  close(sfd);
+  close(dfd);
+  return ok;
+}
+
+#endif /* __linux__ */
+
 static int cmd_probe(const char *src_path, const char *dst_parent) {
 #if defined(__APPLE__)
   struct statfs s1, s2;
@@ -477,11 +535,15 @@ static int cmd_probe(const char *src_path, const char *dst_parent) {
     return EX_UNSUPPORTED;
   }
   uint32_t ftype = (uint32_t)s1.f_type;
-  if (ftype == BTRFS_SUPER_MAGIC || ftype == XFS_SUPER_MAGIC || ftype == BCACHEFS_STATFS_MAGIC) {
-    puts("reflink");
-    return EX_OK;
+  if (ftype != BTRFS_SUPER_MAGIC && ftype != XFS_SUPER_MAGIC && ftype != BCACHEFS_STATFS_MAGIC) {
+    return EX_UNSUPPORTED;
   }
-  return EX_UNSUPPORTED;
+  /* Verify real FICLONE support so XFS reflink=0 mounts fail closed instead of caching a false hit. */
+  if (!linux_probe_ficlone_works(dst_parent)) {
+    return EX_UNSUPPORTED;
+  }
+  puts("reflink");
+  return EX_OK;
 #else
   (void)src_path;
   (void)dst_parent;
@@ -624,6 +686,39 @@ static int linux_clone_dir_contents(int src_fd, int dst_fd, int skip_root_dot_gi
  * - an existing target is never overwritten or deleted,
  * - a mid-clone kill/timeout never leaves a partial/zero-byte target visible at dst_path.
  */
+static int linux_clone_tree_direct(const char *src_path, const struct stat *st,
+                                   const char *dst_path, int skip_root_dot_git) {
+  int rc = EX_OK;
+  if (S_ISREG(st->st_mode)) {
+    rc = linux_clone_file_at(AT_FDCWD, src_path, AT_FDCWD, dst_path);
+  } else if (S_ISDIR(st->st_mode)) {
+    if (mkdir(dst_path, 0700) != 0) {
+      return errno == EEXIST ? EX_EXISTS : EX_ERR;
+    }
+    int sfd = open(src_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    int dfd = open(dst_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (sfd < 0 || dfd < 0) {
+      if (sfd >= 0) close(sfd);
+      if (dfd >= 0) close(dfd);
+      rollback_stage_dir(dst_path);
+      return EX_ERR;
+    }
+    rc = linux_clone_dir_contents(sfd, dfd, skip_root_dot_git);
+    if (rc == EX_OK && fchmod(dfd, st->st_mode & 0777U) != 0) {
+      rc = EX_ERR;
+    }
+    close(sfd);
+    close(dfd);
+  } else {
+    return EX_UNSUPPORTED;
+  }
+
+  if (rc != EX_OK && rc != EX_EXISTS) {
+    rollback_stage_dir(dst_path);
+  }
+  return rc;
+}
+
 static int linux_clone_tree(const char *src_path, const char *dst_path, int skip_root_dot_git,
                             const char *explicit_stage_dir) {
   struct stat st;
@@ -648,33 +743,8 @@ static int linux_clone_tree(const char *src_path, const char *dst_path, int skip
     return EX_ERR;
   }
 
-  int rc = EX_OK;
-  if (S_ISREG(st.st_mode)) {
-    rc = linux_clone_file_at(AT_FDCWD, src_path, AT_FDCWD, stage_path);
-  } else if (S_ISDIR(st.st_mode)) {
-    if (mkdir(stage_path, 0700) != 0) {
-      return EX_ERR;
-    }
-    int sfd = open(src_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    int dfd = open(stage_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (sfd < 0 || dfd < 0) {
-      if (sfd >= 0) close(sfd);
-      if (dfd >= 0) close(dfd);
-      rollback_stage_dir(stage_path);
-      return EX_ERR;
-    }
-    rc = linux_clone_dir_contents(sfd, dfd, skip_root_dot_git);
-    if (rc == EX_OK && fchmod(dfd, st.st_mode & 0777U) != 0) {
-      rc = EX_ERR;
-    }
-    close(sfd);
-    close(dfd);
-  } else {
-    return EX_UNSUPPORTED;
-  }
-
+  int rc = linux_clone_tree_direct(src_path, &st, stage_path, skip_root_dot_git);
   if (rc != EX_OK) {
-    rollback_stage_dir(stage_path);
     return rc;
   }
   if (rename_exclusive(stage_path, dst_path) != 0) {
@@ -1276,7 +1346,17 @@ static int cmd_clone_worktree(const char *template_dir, const char *dst_dir,
     return EX_ERR;
   }
 
+#if defined(__linux__)
+  struct stat tpl_st;
+  if (lstat(template_dir, &tpl_st) != 0 || !S_ISDIR(tpl_st.st_mode)) {
+    free_parsed_index(&idx);
+    return EX_ERR;
+  }
+  /* Stage directly into stage_dir so Linux never creates a nested secondary staging directory. */
+  int rc = linux_clone_tree_direct(template_dir, &tpl_st, stage_dir, 1);
+#else
   int rc = clone_tree_impl(template_dir, stage_dir, 1, NULL);
+#endif
   if (rc != EX_OK) {
     free_parsed_index(&idx);
     return rc == EX_EXISTS ? EX_ERR : rc;
