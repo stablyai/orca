@@ -1,9 +1,4 @@
-import { access, readdir, rm, rmdir } from 'node:fs/promises'
-import { join } from 'node:path'
-import {
-  getAgentHookConfigPaths,
-  type AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isManagedAgentHookTarget } from '../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
 import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -12,7 +7,6 @@ import type {
   OrcaUninstallAgentEntry,
   OrcaUninstallHostEntry,
   OrcaUninstallPlan,
-  OrcaUninstallSimpleEntry,
   OrcaUninstallStep
 } from '../../shared/uninstall/orca-uninstall-types'
 import {
@@ -21,13 +15,16 @@ import {
 } from '../agent-hooks/installation/managed-agent-hook-controls'
 import {
   findPluginHookFiles,
+  PLUGIN_AGENTS,
   removePluginHookFiles,
   type PluginHookFiles
 } from '../agent-hooks/installation/opencode-pi-plugin-hook-files'
+import { managedHookRemovalPaths } from '../agent-hooks/installation/managed-hook-removal-paths'
 import type { OrcaInstallIdentity } from './orca-install-identity'
 import { forgetClaudeAgentViewMarkers } from '../claude/agent-view/agent-view-uninstall'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { isOrcaOwnedCli, runCliCommand } from './orca-uninstall-cli'
+import { hookScriptsEntry, runHookScripts } from './orca-uninstall-hook-scripts'
 import { approvedAgentHookPaths } from './orca-uninstall-plan-diff'
 import { describeOrcaUninstallPath } from './orca-uninstall-path-display'
 import {
@@ -40,9 +37,7 @@ import {
   disableHooksFailedDetail,
   hooksStillPresentDetail,
   hostNotConnectedDetail,
-  otherBuildUsesHooksDetail,
-  otherBuildUsesScriptsDetail,
-  stillUsedByAgentsDetail
+  otherBuildUsesHooksDetail
 } from './orca-uninstall-detail-copy'
 import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text'
 
@@ -68,8 +63,6 @@ export type OrcaUninstallHost = {
   stopTerminalDaemon: (approvedTargets: readonly string[]) => Promise<void>
 }
 
-const PLUGIN_AGENTS: ReadonlySet<string> = new Set(['opencode', 'pi', 'omp', 'prime-agent'])
-
 /** Read-only: lists what Orca added outside its own folders. */
 export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<OrcaUninstallPlan> {
   const registry = await getManagedAgentHookStatuses(host.launchSettings ?? {})
@@ -77,24 +70,30 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
   const hermes = registry.find((status) => status.agent === 'hermes')
   const inventoryError =
     hermes?.state === 'error' || hermes?.state === 'partial' ? hermes.detail : null
-  const agents: OrcaUninstallAgentEntry[] = [
-    ...registry
+  const managed = await Promise.all(
+    registry
       .filter((status) => status.managedHooksPresent || (status === hermes && inventoryError))
-      .map((status) => ({
-        agent: status.agent,
-        paths: getAgentHookConfigPaths(status),
-        error: status === hermes ? inventoryError : null
-      })),
-    ...plugins
-  ].map(({ agent, paths, error }) => ({
-    agent,
-    paths: paths.map((path) => describeOrcaUninstallPath(path, host)),
-    state: error ? 'error' : 'present',
-    detail: error ? errorText(error) : null
-  }))
+      .map(async (status) => {
+        try {
+          return {
+            agent: status.agent,
+            paths: await managedHookRemovalPaths(status),
+            error: status === hermes ? inventoryError : null
+          }
+        } catch (error) {
+          return { agent: status.agent, paths: [], error: errorText(error) }
+        }
+      })
+  )
+  const agents: OrcaUninstallAgentEntry[] = [...managed, ...plugins].map(
+    ({ agent, paths, error }) => ({
+      agent,
+      paths: paths.map((path) => describeOrcaUninstallPath(path, host)),
+      state: error ? 'error' : 'present',
+      detail: error ? errorText(error) : null
+    })
+  )
   const cli = await host.getCliStatus()
-  const scripts = join(host.homeDir, '.orca', 'agent-hooks')
-  const scriptsMissing = await access(scripts).catch(() => true)
   return {
     installKind: host.identity.installKind,
     agents,
@@ -110,9 +109,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
         }
       : null,
     backgroundService: await serviceEntry(host),
-    hookScripts: !scriptsMissing
-      ? { location: collapseHomePath(scripts, host.homeDir), state: 'present', detail: null }
-      : null,
+    hookScripts: await hookScriptsEntry(host.homeDir),
     hosts: await host.listHosts(),
     terminalDaemon: await terminalDaemonEntry(host),
     otherOrcaBuildName: host.identity.otherOrcaBuildName,
@@ -202,51 +199,6 @@ async function runAgentHooks(
       ? { state: 'removed', detail: null }
       : registryOutcome(statuses.get(entry.agent))
   })
-}
-
-async function runHookScripts(
-  plan: OrcaUninstallPlan,
-  host: OrcaUninstallHost
-): Promise<OrcaUninstallSimpleEntry | null> {
-  const entry = plan.hookScripts
-  if (!entry || entry.state === 'removed') {
-    return entry
-  }
-  if (plan.otherOrcaBuildName) {
-    return {
-      ...entry,
-      state: 'kept-shared',
-      detail: otherBuildUsesScriptsDetail(plan.otherOrcaBuildName)
-    }
-  }
-  try {
-    // A retry may run long after the plan was captured. Unreadable hooks may still invoke these files.
-    const live = await getManagedAgentHookStatuses(host.launchSettings ?? {})
-    const references = new Set([
-      ...plan.agents
-        .filter((agent) => agent.state !== 'removed' && !PLUGIN_AGENTS.has(agent.agent))
-        .map(({ agent }) => agent),
-      ...live
-        .filter((status) => status.managedHooksPresent || status.state !== 'not_installed')
-        .map(({ agent }) => agent)
-    ])
-    if (references.size) {
-      return {
-        ...entry,
-        state: 'kept-shared',
-        detail: stillUsedByAgentsDetail([...references].join(', '))
-      }
-    }
-    const dir = join(host.homeDir, '.orca', 'agent-hooks')
-    await rm(dir, { recursive: true, force: true })
-    const orcaDir = join(host.homeDir, '.orca')
-    if ((await readdir(orcaDir).catch(() => ['?'])).length === 0) {
-      await rmdir(orcaDir)
-    }
-    return { ...entry, state: 'removed', detail: null }
-  } catch (error) {
-    return { ...entry, state: 'error', detail: errorText(error) }
-  }
 }
 
 async function runSshHosts(

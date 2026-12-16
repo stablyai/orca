@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, readdir, readFile, realpath, rm, rmdir, stat, unlink } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+  unlink
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
@@ -17,6 +28,7 @@ import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-d
 import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
 import { ORCA_PI_PREFILL_EXTENSION_FILE } from '../../pi/managed-extensions/prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE } from '../../pi/managed-extensions/titlebar-extension-source'
+import { resolveHookEntryPath } from './hook-removal-paths'
 
 /** OpenCode and Pi load Orca's status code as plugin files, outside the hook registry. */
 export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
@@ -42,17 +54,20 @@ const PI_HOMES: readonly { agent: PluginHookAgent; dir: string }[] = [
   { agent: 'prime-agent', dir: '.prime' }
 ]
 
+export const PLUGIN_AGENTS: ReadonlySet<string> = new Set([
+  'opencode',
+  ...PI_HOMES.map(({ agent }) => agent)
+])
+
 async function hasMarker(path: string, marker: string): Promise<boolean> {
   try {
     return (await readFile(path, 'utf8')).includes(marker)
-  } catch {
-    return false
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
   }
-}
-
-// Unlink removes the directory entry, even when the plugin itself is a symlink.
-async function unlinkTarget(path: string): Promise<string> {
-  return join(await realpath(dirname(path)), basename(path))
 }
 
 function openCodeCandidates(configDir: string): string[] {
@@ -76,13 +91,13 @@ type Approval = (agent: string, paths: readonly string[]) => void
 
 async function discoverAgentFiles(agent: PluginHookAgent, candidates: string[]) {
   const marker = agent === 'opencode' ? OPENCODE_MARKER : PI_MARKER
-  const marked = await Promise.all(candidates.map((path) => hasMarker(path, marker)))
   const files: PluginFile[] = []
   const paths = new Set<string>()
   let error: string | null = null
   try {
+    const marked = await Promise.all(candidates.map((path) => hasMarker(path, marker)))
     for (const path of candidates.filter((_, index) => marked[index])) {
-      const target = await unlinkTarget(path)
+      const target = await resolveHookEntryPath(path)
       files.push({ path, target })
       paths.add(target)
     }
@@ -191,25 +206,33 @@ async function removeFile(
   { path, target }: PluginFile,
   approve?: Approval
 ): Promise<void> {
-  const marked = await hasMarker(target, agent === 'opencode' ? OPENCODE_MARKER : PI_MARKER)
+  const marker = agent === 'opencode' ? OPENCODE_MARKER : PI_MARKER
   const isTuiEntry = isTuiPlugin(path)
+  const before = await lstat(target, { bigint: true })
   // Keep tui.js if the config rewrite fails so the listed plugin still loads.
-  if (marked && isTuiEntry) {
+  if (isTuiEntry) {
+    if (!(await hasMarker(target, marker))) {
+      return
+    }
     for (const edit of await tuiConfigEdits(path)) {
       await replaceTuiConfig(edit, approve)
     }
   }
-  const current = await unlinkTarget(path)
+  const current = await resolveHookEntryPath(path)
   approve?.(agent, [current])
   if (current !== target) {
     throw new Error('Plugin directory changed during removal.')
   }
-  if (!marked) {
+  if (!(await hasMarker(target, marker))) {
     return
+  }
+  const after = await lstat(target, { bigint: true })
+  if (before.dev !== after.dev || before.ino !== after.ino) {
+    throw new Error('Plugin file changed during removal.')
   }
   await unlink(target)
   // Never remove the directory a symlinked TUI plugin folder points to.
-  if (isTuiEntry && (await unlinkTarget(dirname(path))) === dirname(target)) {
+  if (isTuiEntry && (await resolveHookEntryPath(dirname(path))) === dirname(target)) {
     const dir = dirname(target)
     if ((await readdir(dir)).length === 0) {
       await rmdir(dir)

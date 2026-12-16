@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   readFileSync,
   rmSync,
   statSync,
@@ -17,7 +18,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const disk = vi.hoisted(() => ({ full: false }))
+const disk = vi.hoisted((): { full: boolean; onSync?: () => void } => ({ full: false }))
 
 // A full disk: the file is opened (an in-place write truncates it), a few bytes land, the rest fails.
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -32,6 +33,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       : actual.writeFile(path, data, options)
   const open: typeof actual.open = async (...args) => {
     const handle = await actual.open(...args)
+    if (disk.onSync) {
+      const sync = handle.sync.bind(handle)
+      handle.sync = async () => {
+        disk.onSync?.()
+        await sync()
+      }
+    }
     if (disk.full) {
       const write = handle.writeFile.bind(handle)
       handle.writeFile = (data: unknown) => failAfter(write(String(data).slice(0, 10)))
@@ -48,6 +56,7 @@ const BOM = String.fromCharCode(0xfeff)
 
 afterEach(() => {
   disk.full = false
+  disk.onSync = undefined
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -208,3 +217,24 @@ it('revalidates the Pi extensions directory after approval and before unlink', a
   expect(readFileSync(join(before, 'orca-prefill.ts'), 'utf8')).toBe(marker)
   expect(readFileSync(join(after, 'orca-prefill.ts'), 'utf8')).toBe(marker)
 })
+
+it.each(['in-place edit', 'new inode'])(
+  'keeps a plugin changed during TUI config sync (%s)',
+  async (change) => {
+    const { dir, entry, href } = seedTuiPlugin()
+    const config = join(dir, 'tui.json')
+    writeFileSync(config, JSON.stringify({ plugin: [href] }))
+    const replacement =
+      change === 'in-place edit' ? 'user code' : 'process.env.ORCA_AGENT_HOOK_PORT // replacement'
+    disk.onSync = () => {
+      disk.onSync = undefined
+      if (change === 'new inode') {
+        renameSync(entry, join(dir, 'previous.js'))
+      }
+      writeFileSync(entry, replacement)
+    }
+    await removeOpenCodePlugin(dir)
+    expect(JSON.parse(readFileSync(config, 'utf8'))).toEqual({ plugin: [] })
+    expect(readFileSync(entry, 'utf8')).toBe(replacement)
+  }
+)

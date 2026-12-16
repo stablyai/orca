@@ -1,3 +1,4 @@
+import type { IPty } from 'node-pty'
 import { setImmediate } from 'node:timers/promises'
 import { expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
@@ -7,6 +8,7 @@ import {
   settledDaemonRestart
 } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import type { Store } from '../../../persistence/loading-store/store'
+import { ptyProcesses } from '../../../providers/local-pty/local-pty-provider-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { withBoundPane } from '../../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { deletePtyOwnership } from '../provider/ownership-state'
@@ -209,3 +211,38 @@ it.each(['survives', 'holder changes', 'owner changes', 'aborted'])(
     }
   }
 )
+
+it('reattaches a live fallback pane when an adopted daemon restart only requests confirmation', async () => {
+  const id = 'fallback-pty'
+  const session = withBoundPane(getDefaultWorkspaceSession(), { ...pane, ptyId: id })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption only reads and persists the saved pane.
+  const store = {
+    getWorkspaceSession: () => session,
+    persistPtyBinding: async () => true
+  } as unknown as Store
+  const previous = getLocalPtyProvider()
+  setLocalPtyProvider(new LocalPtyProvider())
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reattachment only resizes the existing process and returns its pid.
+  ptyProcesses.set(id, { pid: 487, resize: () => {} } as unknown as IPty)
+  const restart = Promise.withResolvers<void>()
+  const pending = runCoalescedDaemonRestart({}, async () => {
+    await restart.promise
+    return {
+      status: 'confirmation-required',
+      killedCount: 0,
+      adopted: { pid: 123, startedAtMs: 1, launchNonce: 'adopted' }
+    }
+  })
+  try {
+    const attach = adoptStablePane(undefined, store, { ...pane, cols: 80, rows: 24 })
+    restart.resolve()
+    expect((await attach)?.result).toMatchObject({ id, isReattach: true, pid: 487 })
+  } finally {
+    restart.resolve()
+    await pending
+    ptyProcesses.delete(id)
+    setLocalPtyProvider(previous)
+    clearProviderPtyState(id, { exitProven: true })
+    deletePtyOwnership(id)
+  }
+})

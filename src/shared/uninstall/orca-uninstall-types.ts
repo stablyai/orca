@@ -65,7 +65,7 @@ export type OrcaUninstallSimpleEntry = {
   detail: string | null
   /** Internal, not rendered: the directory the background service units were found in when planned. */
   unitDirectory?: string
-  targetChange?: 'service-units'
+  targetChange?: 'service-units' | 'hook-scripts'
 }
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */
@@ -76,7 +76,7 @@ export type OrcaUninstallPlan = {
   agents: OrcaUninstallAgentEntry[]
   cliCommand: (OrcaUninstallSimpleEntry & { commandName: string; commandPath?: string }) | null
   backgroundService: OrcaUninstallSimpleEntry | null
-  hookScripts: OrcaUninstallSimpleEntry | null
+  hookScripts: (OrcaUninstallSimpleEntry & { targetPath?: string }) | null
   hosts: OrcaUninstallHostEntry[]
   /** This machine's terminal daemon, present only while one is running; stopping it ends open terminals. */
   terminalDaemon: (OrcaUninstallSimpleEntry & { targets: string[] }) | null

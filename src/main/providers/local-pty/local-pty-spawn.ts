@@ -1,5 +1,8 @@
 import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
-import { isDaemonRestartInFlight } from '../../daemon/providers/lifecycle/daemon-restart-state'
+import {
+  isDaemonRestartInFlight,
+  LocalPtyProviderChangedError
+} from '../../daemon/providers/lifecycle/daemon-restart-state'
 import { randomUUID } from 'node:crypto'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
@@ -37,8 +40,11 @@ export async function spawnLocalPty(
   args: PtySpawnOptions,
   getOptions: () => LocalPtyProviderOptions
 ): Promise<PtySpawnResult> {
-  if (isHostStoppingOrShuttingDown() || isDaemonRestartInFlight()) {
+  if (isHostStoppingOrShuttingDown()) {
     throw new Error('Local terminal startup canceled')
+  }
+  if (isDaemonRestartInFlight()) {
+    throw new LocalPtyProviderChangedError()
   }
   const reattachId = normalizeLocalCallerSessionId(args.sessionId, args.attachOnly === true)
   if (args.attachOnly && !reattachId) {

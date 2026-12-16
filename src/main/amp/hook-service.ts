@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
@@ -10,6 +10,8 @@ import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { existingHookTarget } from '../agent-hooks/installation/hook-removal-paths'
+import type { ManagedAgentHookRemovalOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
 import { writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
 import {
   AMP_PLUGIN_FILE,
@@ -101,11 +103,16 @@ export class AmpHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(options?: ManagedAgentHookRemovalOptions): Promise<AgentHookInstallStatus> {
     const pluginPath = getPluginPath()
-    const state = readLocalPluginState(pluginPath)
+    const target = await existingHookTarget(pluginPath, 'entry')
+    if (!target) {
+      return this.getStatus()
+    }
+    options?.assertApprovedPaths?.('amp', [target])
+    const state = readLocalPluginState(target)
     if (state.kind === 'managed') {
-      unlinkSync(pluginPath)
+      await unlink(target)
       return this.getStatus()
     }
     return statusFromState(pluginPath, state)

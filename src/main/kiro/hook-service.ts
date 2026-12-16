@@ -134,7 +134,11 @@ function readLocalAgentFiles(agentsDir: string): AgentFileRead[] | null {
   })
 }
 
-function buildStatus(agentsDir: string, files: AgentFileRead[]): AgentHookInstallStatus {
+function buildStatus(
+  agentsDir: string,
+  files: AgentFileRead[],
+  managedPaths?: string[]
+): AgentHookInstallStatus {
   if (files.length === 0) {
     return status(agentsDir, 'not_installed', noAgentsDetail(agentsDir))
   }
@@ -148,7 +152,10 @@ function buildStatus(agentsDir: string, files: AgentFileRead[]): AgentHookInstal
       continue
     }
     const present = readManagedKiroHookEvents(file.config, isManaged)
-    managedHooksPresent ||= present.size > 0
+    if (present.size) {
+      managedHooksPresent = true
+      managedPaths?.push(join(agentsDir, file.fileName))
+    }
     const missing = KIRO_HOOK_EVENTS.filter((event) => !present.has(event))
     if (missing.length === 0) {
       complete += 1
@@ -186,7 +193,14 @@ export class KiroHookService {
         standalone
       )
     }
-    const result = buildStatus(agentsDir, files)
+    const paths: string[] = []
+    const result = buildStatus(agentsDir, files, paths)
+    if (standalone.managedHooksPresent) {
+      paths.push(standalone.configPath)
+    }
+    if (paths.length) {
+      result.additionalConfigPaths = paths
+    }
     return withKiroStandaloneHooksStatus(
       result.managedHooksPresent && !existsSync(getKiroManagedScriptPath())
         ? { ...result, state: 'partial', detail: 'Managed hook script missing' }
