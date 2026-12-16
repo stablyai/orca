@@ -5,6 +5,7 @@ import type {
   PredictiveEchoStyle,
   TerminalGridSnapshot
 } from '../../../../../../shared/terminal/predictive-echo/contracts'
+import { isLineEnd } from '../../../../../../shared/terminal/predictive-echo/command-start'
 import { PredictiveEchoEngine } from '../../../../../../shared/terminal/predictive-echo/engine'
 import {
   XTERM_COMPOSITION_SESSION_START_EVENT,
@@ -55,6 +56,8 @@ export function installPanePredictiveEcho(
   let armedDeadlineAt: number | null = null
   let forwardedInputDepth = 0
   let unsubscribeSettings: (() => void) | null = null
+  /** Input the engine never saw left text on the command line before the engine was created. */
+  let missedInput = false
 
   const readHostParams = () => ({
     executionHostId: session.transport.getExecutionHostId?.() ?? session.executionHostId,
@@ -119,17 +122,26 @@ export function installPanePredictiveEcho(
     overlay?.invalidateMetrics()
   }
 
-  const onImeStart = (): void => {
-    if (!disposed && engine) {
-      reset()
-    }
+  // Why: input the engine does not see (a key while prediction is off or paused, a paste or another
+  // write that bypassed key input) may leave text on the command line, so its start is unknown until
+  // an Enter or Ctrl+C the engine sees. Unseen input that ends in Enter or Ctrl+C ends the line.
+  const onBoundaryInput = (data = ''): void => {
+    missedInput = engine === null && !isLineEnd(data.slice(-1))
+    reset()
   }
+
+  const onImeStart = (): void => onBoundaryInput()
 
   const ensureEngine = (): PredictiveEchoEngine => {
     if (engine) {
       return engine
     }
     engine = new PredictiveEchoEngine({ mode, style })
+    if (missedInput) {
+      // Why: reset() makes it learn the command start only after its first Enter or Ctrl+C.
+      engine.reset()
+      missedInput = false
+    }
     if (foregroundProgram !== undefined) {
       engine.setForegroundProgram(foregroundProgram)
     }
@@ -162,12 +174,6 @@ export function installPanePredictiveEcho(
     overlay = null
     engine = null
     snapshot = null
-  }
-
-  const onBoundaryInput = (): void => {
-    if (!disposed && engine) {
-      reset()
-    }
   }
 
   // Intercept direct transport writes (shortcuts, paste, file drop, quick commands) on remote transports only.
@@ -242,10 +248,11 @@ export function installPanePredictiveEcho(
       }
     },
     onUserInput(data, wasUserInput) {
-      if (disposed || !remote || !wasUserInput || mode === 'off') {
+      if (disposed || !remote || !wasUserInput) {
         return
       }
       if (
+        mode === 'off' ||
         !session.deps.isVisibleRef.current ||
         isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
         hasPendingTerminalImeComposition(session.pane.terminal.element) ||
@@ -253,7 +260,7 @@ export function installPanePredictiveEcho(
         session.transport.isHoldingInput?.() === true ||
         session.transport.isViewportClaimInFlight?.() === true
       ) {
-        reset()
+        onBoundaryInput(data)
         return
       }
       const activeEngine = ensureEngine()

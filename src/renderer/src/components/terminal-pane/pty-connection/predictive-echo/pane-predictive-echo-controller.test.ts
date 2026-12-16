@@ -1,0 +1,182 @@
+import { Terminal } from '@xterm/headless'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PredictiveEchoOverlayState } from '../../../../../../shared/terminal/predictive-echo/contracts'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import {
+  installPanePredictiveEcho,
+  type PanePredictiveEchoController
+} from './pane-predictive-echo-controller'
+
+const drawn = vi.hoisted((): { overlay: PredictiveEchoOverlayState | null } => ({ overlay: null }))
+
+// Why: the DOM overlay needs a rendered xterm; what it is asked to draw is what these tests check.
+vi.mock('./terminal-predictive-echo-overlay', () => ({
+  createTerminalPredictiveEchoOverlay: () => ({
+    render: (state: PredictiveEchoOverlayState) => {
+      drawn.overlay = state
+    },
+    hide: () => {},
+    invalidateMetrics: () => {},
+    dispose: () => {}
+  })
+}))
+// Why: prediction starts off, as by default; the tests switch it on the controller like Settings.
+vi.mock('./remote-echo-settings-sync', () => ({
+  readPanePredictiveEchoConfig: () => ({ mode: 'off', style: 'underline' }),
+  subscribePredictiveEchoSettings: () => () => {}
+}))
+
+// bash at an 80x24 prompt: it echoes a typed key as itself and Backspace as `\b\x1b[K`.
+const PROMPT = 'user@host:~/project$ '
+const BACKSPACE = '\x7f'
+
+type Pane = {
+  terminal: Terminal
+  session: ConnectPanePtySession
+  controller: PanePredictiveEchoController
+}
+
+const panes: Pane[] = []
+
+afterEach(() => {
+  for (const pane of panes.splice(0)) {
+    pane.controller.dispose()
+    pane.terminal.dispose()
+  }
+  drawn.overlay = null
+})
+
+const write = (terminal: Terminal, data: string): Promise<void> =>
+  new Promise((resolve) => terminal.write(data, resolve))
+
+/** An SSH pane at the prompt, connected as panes connect: reset() before its first key. */
+async function openPane(): Promise<Pane> {
+  const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+  await write(terminal, PROMPT)
+  const stub = {
+    pane: { id: 1, terminal },
+    transport: { isConnected: () => true, sendInput: () => true },
+    deps: { isVisibleRef: { current: true }, replayingPanesRef: { current: new Map() } },
+    ownerContext: { connectionId: 'ssh-connection' }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies every session field the controller and these tests read: the pane, the transport's connection and input, visibility, replay state and the SSH connection id.
+  const session = stub as unknown as ConnectPanePtySession
+  const controller = installPanePredictiveEcho(session)
+  controller.reset()
+  const pane = { terminal, session, controller }
+  panes.push(pane)
+  return pane
+}
+
+/** A typed key, then the shell's echo when given, parsed before the controller reconciles. */
+async function type(pane: Pane, key: string, echo?: string): Promise<void> {
+  pane.controller.onUserInput(key, true)
+  if (echo !== undefined) {
+    await write(pane.terminal, echo)
+    pane.controller.reconcileAfterParse()
+  }
+}
+
+async function typeEchoed(pane: Pane, text: string): Promise<void> {
+  for (const key of text) {
+    await type(pane, key, key)
+  }
+}
+
+/** The cursor row as the pane draws it: xterm's cells under the predicted ones, and the cursor. */
+function drawnRow({ terminal }: Pane): string {
+  const overlay = drawn.overlay?.visible ? drawn.overlay : null
+  const buffer = terminal.buffer.active
+  const line = buffer.getLine(buffer.baseY + (overlay?.cursorRow ?? buffer.cursorY))!
+  const cells = [...line.translateToString(false)]
+  for (const cell of overlay?.cells ?? []) {
+    cells[cell.col] = cell.char
+  }
+  return `${cells.join('').trimEnd()} @${overlay?.cursorCol ?? buffer.cursorX}`
+}
+
+describe('predictive echo after input it did not see', () => {
+  it('predicts Backspace into text typed before prediction was turned on', async () => {
+    const pane = await openPane()
+    await typeEchoed(pane, 'ls')
+    pane.controller.setMode('always')
+    await type(pane, 'x', 'x')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    // Before: the engine took the cursor at `x`, after `ls`, as the command start and held this
+    // Backspace until the echo of the first one.
+    expect(drawnRow(pane)).toBe(`${PROMPT}l @22`)
+  })
+
+  it('predicts Backspace into text typed while prediction was off after a command', async () => {
+    const pane = await openPane()
+    pane.controller.setMode('always')
+    await typeEchoed(pane, 'echo hi')
+    await type(pane, '\r', `\r\nhi\r\n${PROMPT}`)
+    pane.controller.setMode('off')
+    await typeEchoed(pane, 'ls')
+    pane.controller.setMode('always')
+    await type(pane, 'x', 'x')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    // Before: the Enter of `echo hi` let the engine learn the start again at `x`, after `ls`.
+    expect(drawnRow(pane)).toBe(`${PROMPT}l @22`)
+  })
+
+  it('predicts Backspace into pasted text', async () => {
+    const pane = await openPane()
+    pane.controller.setMode('always')
+    // A paste writes to the transport without passing through key input.
+    pane.session.transport.sendInput('ls', 'driving')
+    await write(pane.terminal, 'ls')
+    await type(pane, 'x', 'x')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    expect(drawnRow(pane)).toBe(`${PROMPT}l @22`)
+  })
+
+  it('still stops Backspace at the start of a pane’s first command line', async () => {
+    const pane = await openPane()
+    pane.controller.setMode('always')
+    await typeEchoed(pane, 'ls')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    expect(drawnRow(pane)).toBe(`${PROMPT.trimEnd()} @21`)
+  })
+
+  it('learns the command start at the first key after a command run while prediction was off', async () => {
+    const pane = await openPane()
+    await typeEchoed(pane, 'ls')
+    await type(pane, '\r', `\r\nnotes.txt\r\n${PROMPT}`)
+    pane.controller.setMode('always')
+    await type(pane, 'a', 'a')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    expect(drawnRow(pane)).toBe(`${PROMPT.trimEnd()} @21`)
+  })
+
+  it('learns the command start at the first key after a startup command', async () => {
+    const pane = await openPane()
+    pane.controller.setMode('always')
+    // The startup command writes to the transport with its Enter, as an agent launch does.
+    pane.session.transport.sendInput('true\r', 'launch')
+    await write(pane.terminal, `true\r\n${PROMPT}`)
+    await type(pane, 'a', 'a')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    expect(drawnRow(pane)).toBe(`${PROMPT.trimEnd()} @21`)
+  })
+
+  it('learns the command start again at the first Enter it sees', async () => {
+    const pane = await openPane()
+    await typeEchoed(pane, 'ls')
+    pane.controller.setMode('always')
+    await type(pane, 'x', 'x')
+    await type(pane, '\r', `\r\nbash: lsx: command not found\r\n${PROMPT}`)
+    await type(pane, 'a', 'a')
+    await type(pane, BACKSPACE)
+    await type(pane, BACKSPACE)
+    expect(drawnRow(pane)).toBe(`${PROMPT.trimEnd()} @21`)
+  })
+})

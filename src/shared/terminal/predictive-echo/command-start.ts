@@ -4,7 +4,8 @@ import { captureRowBaseline, type PredictionOp, type RowBaseline } from './row-o
 
 type CursorCell = { readonly row: number; readonly col: number }
 
-const isLineEnd = (data: string): boolean => data === '\r' || data === '\n' || data === '\x03'
+export const isLineEnd = (data: string): boolean =>
+  data === '\r' || data === '\n' || data === '\x03'
 
 /**
  * Where the shell's command line starts, learned at the first key of a command line: the cursor
