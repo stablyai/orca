@@ -12,6 +12,12 @@ import {
   readAntigravityWindowUsage,
   type AntigravityWindowUsage
 } from './antigravity-transcript-usage'
+import {
+  findClineSessionsInWorktree,
+  readClineSessionUsage,
+  type ClineWindowUsage
+} from './cline-session-usage'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 
 /** The usage stores Orca reads a run's tokens from, by provider. */
 export type AgentUsageClients = {
@@ -25,7 +31,8 @@ export function agentUsageProvider(
   return agentId === 'claude' ||
     agentId === 'codex' ||
     agentId === 'grok' ||
-    agentId === 'antigravity'
+    agentId === 'antigravity' ||
+    agentId === 'cline'
     ? agentId
     : null
 }
@@ -223,6 +230,58 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
   })
 }
 
+function clineUsage(
+  sums: readonly ClineWindowUsage[],
+  providerSessionId: string | null
+): AutomationRunUsage {
+  const total = (key: 'inputTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'outputTokens') =>
+    sums.reduce((sum, usage) => sum + usage[key], 0)
+  const cacheRead = total('cacheReadTokens')
+  const cacheWrite = total('cacheWriteTokens')
+  return knownUsage('cline', sums.at(-1)?.model ?? null, providerSessionId, {
+    // Cline's input is the whole prompt; stored uncached like the other providers'.
+    input: Math.max(total('inputTokens') - cacheRead - cacheWrite, 0),
+    cacheRead,
+    cacheWrite,
+    output: total('outputTokens')
+  })
+}
+
+/** Cline writes each response's tokens to its session's messages file. A chat names its sessions;
+ *  a terminal run is matched to the one session started in its worktree during the window. */
+async function clineWindowUsage(input: AgentWindowUsageInput): Promise<AutomationRunUsage> {
+  const { startedAt, completedAt } = input
+  const unknown = (reason: AutomationRunUsage['unavailableReason'], message: string) =>
+    unavailableAgentUsage(Date.now(), 'cline', reason, message)
+  if (startedAt === null || completedAt === null) {
+    return unknown('no_matching_session', 'This Cline run has no start or end time.')
+  }
+  const to = windowEnd(input, completedAt)
+  let ids = chatProviderSessionIds(input.chatSessionId, 'cline')
+  if (ids.length === 0) {
+    const worktreePath = input.worktreeId
+      ? splitWorktreeIdForFilesystem(input.worktreeId)?.worktreePath
+      : undefined
+    if (input.chatSessionId || !worktreePath) {
+      return unknown('no_matching_session', 'This Cline run names no session Orca can read.')
+    }
+    ids = await findClineSessionsInWorktree(worktreePath, startedAt, to)
+    // Two Cline sessions in one worktree at once: either could be this run's.
+    if (ids.length > 1) {
+      return unknown(
+        'ambiguous_session',
+        'More than one Cline session ran in this worktree during the run.'
+      )
+    }
+  }
+  const sums = (
+    await Promise.all(ids.map((id) => readClineSessionUsage(id, startedAt, to)))
+  ).filter((sum): sum is ClineWindowUsage => sum !== null && sum.responses > 0)
+  return sums.length === 0
+    ? unknown('no_matching_session', 'No Cline responses matched this window.')
+    : clineUsage(sums, ids.at(-1) ?? null)
+}
+
 /** One agent's tokens over a time window of its session, from the provider's usage records. */
 export async function collectAgentWindowUsage(
   agentId: string | null | undefined,
@@ -243,6 +302,9 @@ export async function collectAgentWindowUsage(
   }
   if (provider === 'antigravity') {
     return antigravityWindowUsage(input)
+  }
+  if (provider === 'cline') {
+    return clineWindowUsage(input)
   }
   const client = provider === 'claude' ? clients.claudeUsage : clients.codexUsage
   const label = PROVIDER_LABEL[provider]
