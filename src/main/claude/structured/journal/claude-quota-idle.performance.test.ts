@@ -217,3 +217,13 @@ it.each([
     })
   }
 })
+
+it('keeps the saved refusal when a failed result arrives after its reset', () => {
+  const { send } = claudeTurn()
+  const resetsAt = NOW + 1000
+  const rate_limit_info = { ...fableReport, rateLimitType: 'five_hour', resetsAt: resetsAt / 1000 }
+  send({ ...fableQuota, api_error_params: { rate_limit_info } }, NOW)
+  send(errorResult, NOW + 2000)
+  const expected = { resetsAt, blockers: [{ provider: 'claude', scope: '5h', resetsAt }] }
+  expect(quotaCuts()).toMatchObject([expected, expected])
+})
