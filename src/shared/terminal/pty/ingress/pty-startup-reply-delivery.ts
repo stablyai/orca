@@ -19,6 +19,7 @@ type ExpectedEcho = {
   projections: readonly EchoProjection[]
   remainingBytes: number
   source: PtyReplySource
+  earliestRawSeq: number
 }
 
 // Charge bytes, not reads: SSH/slow drains split fixed-length echoes arbitrarily. Allow large startup splashes before expiry.
@@ -39,6 +40,7 @@ export class PtyStartupReplyDelivery {
     private readonly ownerBackend: PtyOwnerBackend,
     private readonly writeProvider: (data: string) => void,
     private readonly startupWindowEndsAt: number,
+    private readonly currentRawSeq: () => number,
     private readonly fencedWriteProvider?: (expectedFgPgid: number, data: string) => void,
     private readonly readForegroundGroup?: PtyForegroundGroupReader
   ) {}
@@ -60,7 +62,9 @@ export class PtyStartupReplyDelivery {
         : ECHO_SEARCH_BUDGET_BYTES
     // Arm before writeProvider: node-pty may synchronously reenter onData with the echo.
     const expected: ExpectedEcho | null =
-      projections.length > 0 ? { projections, remainingBytes, source } : null
+      projections.length > 0
+        ? { projections, remainingBytes, source, earliestRawSeq: this.currentRawSeq() }
+        : null
     if (expected) {
       this.expectedEchoes.push(expected)
     }
@@ -87,11 +91,16 @@ export class PtyStartupReplyDelivery {
   }
 
   /** Recognizes any written reply's echo anywhere in the span, earliest match first. */
-  matchEcho(data: string): PtyStartupReplyEchoMatch {
+  matchEcho(data: string, forwardedBel?: number): PtyStartupReplyEchoMatch {
     let best: PtyStartupReplyEchoMatch = { kind: 'none' }
     let bestIndex = -1
     for (const [index, expected] of this.expectedEchoes.entries()) {
-      const match = locateEcho(expected.projections, data)
+      // A reply prompted by an already delivered BEL cannot use that BEL as its echo.
+      const skipBel = forwardedBel !== undefined && expected.earliestRawSeq > forwardedBel
+      const match = locateEcho(expected.projections, skipBel ? data.slice(1) : data)
+      if (skipBel && match.kind !== 'none') {
+        match.offset++
+      }
       if (isBetterEchoMatch(match, best)) {
         best = match
         bestIndex = index

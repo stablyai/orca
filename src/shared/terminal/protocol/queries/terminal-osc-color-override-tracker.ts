@@ -14,6 +14,8 @@ import {
 const MAX_PENDING_OSC_CHARS = 256
 // Shell command markers can carry the command line (fish's cmdline_url); match the OSC 133 scanner's carry.
 const MAX_PENDING_OSC_133_CHARS = 4096
+// oxlint-disable-next-line no-control-regex -- BEL, CAN, SUB, ESC or ST ends an OSC.
+const OSC_END = /[\x07\x18\x1a\x1b\x9c]/
 
 type ColorSlot = 'foreground' | 'background' | 'cursor'
 
@@ -56,6 +58,7 @@ function isOsc133(input: string, bodyStart: number): boolean {
  *  changes drop overrides like the viewer does. */
 export class TerminalOscColorOverrideTracker {
   private pending = ''
+  private oversizedOscOpen = false
   private overrides: TerminalOscColorQueryReplyColors = {}
   private cursor: TerminalViewRgb | null = null
   private readonly palette = new Map<number, TerminalViewRgb>()
@@ -72,8 +75,18 @@ export class TerminalOscColorOverrideTracker {
     this.maxPendingChars = appearance ? MAX_APPEARANCE_OSC_BODY_CHARS + 16 : MAX_PENDING_OSC_CHARS
   }
 
+  get insideOsc(): boolean {
+    return (
+      this.oversizedOscOpen ||
+      (this.pending.startsWith('\x1b]') && !OSC_END.test(this.pending.slice(2)))
+    )
+  }
+
   /** `currentBase` is read only when an app sets a colour. */
   scan(data: string, currentBase: () => TerminalOscColorQueryReplyColors): void {
+    if (this.oversizedOscOpen && OSC_END.test(data)) {
+      this.oversizedOscOpen = false
+    }
     const input = this.pending + data
     this.pending = ''
     let offset = input.indexOf('\x1b]')
@@ -89,6 +102,7 @@ export class TerminalOscColorOverrideTracker {
             ? MAX_PENDING_OSC_133_CHARS
             : this.maxPendingChars
         this.pending = tail.length <= maxChars ? tail : ''
+        this.oversizedOscOpen = !this.pending && !OSC_END.test(tail.slice(2))
         this.markerEndsInput = markerEnd === offset && this.pending !== ''
         return
       }

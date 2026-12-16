@@ -43,6 +43,10 @@ export class PtyOwnerColorQueryReplies {
     this.overrides = new TerminalOscColorOverrideTracker(this.ownsAppearance, commandMarkers)
   }
 
+  get insideOsc(): boolean {
+    return this.overrides.insideOsc
+  }
+
   get suppressesReplies(): boolean {
     return this.suppressColorQueryReplies || this.intent?.suppressColorQueryReplies === true
   }
