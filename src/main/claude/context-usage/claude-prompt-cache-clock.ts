@@ -3,6 +3,7 @@ import { contextTokensFromUsage } from '../../../shared/agent-session/conversati
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { claudeContextResetKind, claudeTokenUsage, positiveCount } from './claude-context-usage'
+import { recordChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 
 type Fields = Record<string, unknown>
 type Frame = { message: Fields; observedAt?: number; startedSend?: unknown }
@@ -39,6 +40,10 @@ export class ClaudePromptCacheClock {
       return
     }
     const counts = claudeTokenUsage(usage)
+    if (counts && typeof message.session_id === 'string') {
+      // Each request's input side, for a bot turn's prompt cache numbers (#50919).
+      recordChatResponseUsage(message.session_id, observedAt ?? Date.now(), counts)
+    }
     const written = claudeRecord(usage.cache_creation)
     // Any five-minute write bounds the whole prompt; a pure cache read renews the lifetime it read.
     const ttlMs = positiveCount(written?.ephemeral_5m_input_tokens)
