@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   setEmojiShortcodeDatasetLoader,
   type EmojiShortcodeDataset
@@ -28,10 +29,13 @@ export function loadWorkspaceEmojiShortcodeDataset(): Promise<void> {
   if (loaded) {
     return Promise.resolve()
   }
-  pending ??= import('./workspace-emoji-shortcode-dataset-eager').then(
+  pending ??= loadChunkWithRetry(() => import('./workspace-emoji-shortcode-dataset-eager'), {
+    reloadKey: 'workspace-emoji-shortcode-dataset',
+    canRecover: () => false
+  }).then(
     () => undefined,
     (error) => {
-      // Clear the memo so the next emoji surface can retry a transient chunk failure.
+      // Clear the memo so the next keystroke or picker open can retry a transient chunk failure.
       pending = null
       console.warn('[workspace-emoji] shortcode dataset failed to load:', error)
     }

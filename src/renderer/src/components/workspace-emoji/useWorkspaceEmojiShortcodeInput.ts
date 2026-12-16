@@ -9,6 +9,7 @@ import {
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import {
   isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset,
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
@@ -94,6 +95,7 @@ export function useWorkspaceEmojiShortcodeInput({
     ) => {
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
         skippedCompletionRef.current = true
+        void loadWorkspaceEmojiShortcodeDataset()
       }
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
       if (completedEmoji) {

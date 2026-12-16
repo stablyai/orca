@@ -1,4 +1,4 @@
-import React, { Suspense, useId, useRef } from 'react'
+import React, { useId } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -93,23 +93,6 @@ export function StatusBarUsageArea({
     .map((p) => getUsageChipDescription(p, t))
     .filter(Boolean)
     .join('. ')
-  // Open only once the roster can paint, so the menu never opens empty and a keyboard open still focuses its first item.
-  const pendingOpenRef = useRef(0)
-  const handleMenuOpenChange = (nextOpen: boolean): void => {
-    pendingOpenRef.current += 1
-    if (!nextOpen || StatusBarUsageMenuPanel.isLoaded()) {
-      handleUsageMenuOpenChange(nextOpen)
-      return
-    }
-    const request = pendingOpenRef.current
-    const openWhenCurrent = (): void => {
-      if (pendingOpenRef.current === request) {
-        handleUsageMenuOpenChange(true)
-      }
-    }
-    // On failure open anyway; the menu's boundary shows the error with a retry.
-    StatusBarUsageMenuPanel.load(() => false).then(openWhenCurrent, openWhenCurrent)
-  }
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
 
@@ -131,7 +114,11 @@ export function StatusBarUsageArea({
           ) : null
         ) : usageSurface === 'menu' ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
-            <DropdownMenu open={usageMenuOpen} onOpenChange={handleMenuOpenChange} modal={false}>
+            <DropdownMenu
+              open={usageMenuOpen}
+              onOpenChange={handleUsageMenuOpenChange}
+              modal={false}
+            >
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
@@ -207,15 +194,15 @@ export function StatusBarUsageArea({
                   surface="overlay"
                   compact
                 >
-                  <Suspense
+                  <StatusBarUsageMenuPanel.WithFallback
+                    recoveryEnabled={false}
                     fallback={
                       <div className="flex h-9 items-center justify-center text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
                       </div>
                     }
-                  >
-                    <StatusBarUsageMenuPanel controller={controller} />
-                  </Suspense>
+                    controller={controller}
+                  />
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>
             </DropdownMenu>
