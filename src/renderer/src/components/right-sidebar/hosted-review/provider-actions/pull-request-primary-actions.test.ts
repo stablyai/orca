@@ -79,21 +79,21 @@ describe('PR sidebar primary actions and header age', () => {
         hasPendingChecks: false
       })
     ).toEqual({ label: 'Merge', useAutoMerge: true, disabled: false, tooltip: 'Checks pending' })
-    const working = resolvePullRequestHeaderMergeAction({
+    const merging = resolvePullRequestHeaderMergeAction({
       ...base,
       merging: true,
       directMergeAvailable: true,
       autoMergeActionKind: null
     })
-    expect(working.label).toBe('Working...')
+    expect(merging.label).toBe('Merging…')
 
     const pr = en.pullRequestSidebar
     const hosted = en.auto.components.right.sidebar.HostedReviewActions
     const inlineLabels = [
       enableAuto.label,
       disableAuto.label,
-      working.label,
-      pr.markReady,
+      merging.label,
+      pr.readyForReview,
       pr.leaveQueue,
       pr.queued,
       pr.resolveWithAi,
