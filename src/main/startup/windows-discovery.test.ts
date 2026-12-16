@@ -1,16 +1,13 @@
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { EventEmitter } from 'node:events'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
 import { setDefaultWindowsTaskkillLauncher } from '@orca/process-host/windows-tree-kill'
 import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 import { queryWindowsDiscovery } from '../worker-thread-child-process/worker-thread-child-process'
-import type {
-  WorkerThreadChildEvent,
-  WorkerThreadChildRequest
-} from '../worker-thread-child-process/worker-thread-child-process-protocol'
+import type * as protocol from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import * as registry from '../pty/environment/windows-environment-path'
 import { installMainProcessLaunchers } from './main-process-launchers'
 import { captureLoginShellEnvironment as loginEnv } from './shell-environment/login-shell-environment'
@@ -21,30 +18,27 @@ vi.mock('../worker-threads/worker-thread-spawn', () => ({ spawnWorkerThread: () 
 
 const platform = process.platform
 const program = 'C:\\tools\\probe.exe'
-const messages: WorkerThreadChildRequest[] = []
+const messages: protocol.WorkerThreadChildRequest[] = []
 const launches = () => messages.filter((m) => m.type === 'spawn')
 const tick = () => vi.advanceTimersByTimeAsync(0)
 const transport = Object.assign(new EventEmitter(), {
-  postMessage: (event: WorkerThreadChildRequest) => messages.push(event),
+  postMessage: (event: protocol.WorkerThreadChildRequest) => messages.push(event),
   unref: () => {},
   terminate: async () => 0
 })
-function send(event: WorkerThreadChildEvent): void {
+function send(event: protocol.WorkerThreadServerEvent): void {
   transport.emit('message', event)
 }
-function latest<T extends WorkerThreadChildRequest['type']>(type: T) {
+function latest<T extends protocol.WorkerThreadChildRequest['type']>(type: T) {
   const message = messages.findLast(
-    (item): item is Extract<WorkerThreadChildRequest, { type: T }> => item.type === type
+    (item): item is Extract<protocol.WorkerThreadChildRequest, { type: T }> => item.type === type
   )
-  if (!message) {
-    throw new Error(`Missing ${type}`)
-  }
+  assert.isDefined(message)
   return message
 }
-function finishCapture(id: number, path: string, value: string): void {
-  const env = `__ORCA_LOGIN_SHELL_ENV_START__{"V":"${value}"}__ORCA_LOGIN_SHELL_ENV_END__`
-  close(id, `__ORCA_SHELL_PATH__${path}__ORCA_SHELL_PATH__${env}`)
-}
+const loginOutput = (value: string) =>
+  `__ORCA_LOGIN_SHELL_ENV_START__{"V":"${value}"}__ORCA_LOGIN_SHELL_ENV_END__`
+const pathOutput = (path: string) => `__ORCA_SHELL_PATH__${path}__ORCA_SHELL_PATH__`
 function close(id: number, stdout = ''): void {
   if (stdout) {
     send({ type: 'stdout', id, chunk: Buffer.from(stdout) })
@@ -194,12 +188,7 @@ it('gates probes on selection alone and drops a late configuration', async () =>
     expect(spec.program).toBe('C:\\new\\pwsh.exe')
     expect(spec.env?.ORCA_SHELL_PATH_PROBE).toBe('1')
     const pathProbe = spec.args.join(' ').includes('__ORCA_SHELL_PATH__')
-    close(
-      id,
-      pathProbe
-        ? '__ORCA_SHELL_PATH__new__ORCA_SHELL_PATH__'
-        : '__ORCA_LOGIN_SHELL_ENV_START__{"V":"1"}__ORCA_LOGIN_SHELL_ENV_END__'
-    )
+    close(id, pathProbe ? pathOutput('new') : loginOutput('1'))
   }
   await path
   expect((await login).env.V).toBe('1')
@@ -219,7 +208,7 @@ it('discards both captures if the configured shell changes while they run', asyn
   replyShell('cmd.exe')
   await owner.whenReady()
   for (const { id } of running) {
-    finishCapture(id, 'old', 'old')
+    close(id, pathOutput('old') + loginOutput('old'))
   }
   await path
   expect((await login).status).toBe('fallback')
@@ -264,7 +253,7 @@ it('retries the preferred shell after congestion before either spawn acknowledge
   const spawned = launches()
   expect(spawned.map((m) => m.spec.program)).toEqual(Array(4).fill(preferred))
   for (const { id } of spawned) {
-    finishCapture(id, 'bin', '1')
+    close(id, pathOutput('bin') + loginOutput('1'))
   }
   expect((await next)[0].status).toBe('captured')
 })

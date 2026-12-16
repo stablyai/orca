@@ -8,6 +8,7 @@ import {
 } from '../windows/windows-process-table'
 import type {
   WorkerThreadChildEvent,
+  WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import {
@@ -44,11 +45,11 @@ function createFakeChild(pid: number): ChildProcessWithoutNullStreams {
 
 function createTestPort(): {
   port: WorkerThreadChildPort
-  events: WorkerThreadChildEvent[]
+  events: WorkerThreadServerEvent[]
   send: (request: WorkerThreadChildRequest) => void
 } {
   const listeners: ((request: WorkerThreadChildRequest) => void)[] = []
-  const events: WorkerThreadChildEvent[] = []
+  const events: WorkerThreadServerEvent[] = []
   return {
     port: {
       on: (_event, listener) => {
@@ -167,31 +168,25 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
   })
 })
 
-vi.mock('../pty/environment/windows-environment-path', () => ({ readRegistryHives: vi.fn() }))
-vi.mock('../startup/shell-environment/windows-shell-path-hydration', () => ({
-  selectWindowsShell: vi.fn(() => ({ kind: 'shell', shell: 'cmd.exe' }))
-}))
+const readRegistryHives = vi.hoisted(() => vi.fn())
+const selectWindowsShell = vi.hoisted(() => vi.fn(() => ({ kind: 'shell', shell: 'cmd.exe' })))
+vi.mock('../pty/environment/windows-environment-path', () => ({ readRegistryHives }))
+vi.mock('../startup/shell-environment/windows-shell-path-hydration', () => ({ selectWindowsShell }))
 
 it.each([10, 100])(
   'skips %i stale discoveries while live launches and selection proceed',
   async (count) => {
-    const { readRegistryHives } = await import('../pty/environment/windows-environment-path.js')
-    const { selectWindowsShell } =
-      await import('../startup/shell-environment/windows-shell-path-hydration.js')
-    vi.mocked(selectWindowsShell).mockClear()
+    selectWindowsShell.mockClear()
     Object.defineProperty(process, 'platform', { value: 'win32' })
     vi.mocked(readWindowsProcessCreationTime).mockReturnValue(222)
     const { port, send, events } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     const deadlineAt = Number.MAX_SAFE_INTEGER
     for (let id = 1; id <= count; id++) {
-      send({
-        type: 'discover',
-        id,
-        deadlineAt: id % 2 ? 0 : deadlineAt,
-        query: id % 2 ? { kind: 'registry' } : { kind: 'shell', shell: 'stale' }
-      })
-      if (id % 2 === 0) {
+      if (id % 2) {
+        send({ type: 'discover', id, deadlineAt: 0, query: { kind: 'registry' } })
+      } else {
+        send({ type: 'discover', id, deadlineAt, query: { kind: 'shell', shell: 'stale' } })
         send({ type: 'cancel-discover', id })
       }
     }
@@ -213,11 +208,8 @@ it.each([10, 100])(
     const replaced = { pid: 900, creationTimeMs: 111 }
     send({ type: 'spawn', id: 105, spec: { ...spec, treeRoot: native } })
     send({ type: 'spawn', id: 106, spec: { ...spec, treeRoot: replaced } })
-    await vi.waitFor(() =>
-      expect(events.flatMap((e) => (e.type === 'spawn-error' ? [e.id] : []))).toEqual([
-        104, 105, 106
-      ])
-    )
+    const errors = () => events.flatMap((e) => (e.type === 'spawn-error' ? [e.id] : []))
+    await vi.waitFor(() => expect(errors()).toEqual([104, 105, 106]))
     expect(spawnProcess).toHaveBeenCalledTimes(2)
   }
 )

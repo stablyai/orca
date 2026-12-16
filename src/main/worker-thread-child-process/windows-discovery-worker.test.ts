@@ -81,10 +81,15 @@ it('waits for worker taskkill proof and bounds a lost close', async () => {
   const exited = new ChildProcess()
   const cancelled = treeKill.startWindowsTreeKill(exited, 789, () => {})
   const cancel = vi.spyOn(children[1], 'cancelPendingSpawn')
+  vi.spyOn(exited, 'kill').mockImplementation(() => {
+    throw Object.assign(new Error('kill EBADF'), { code: 'EBADF' })
+  })
   exited.emit('exit', 0, null)
   expect(cancel).toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(2000)
   expect(await cancelled.settled).toBe('unverifiable')
+  expect(exited.kill).toHaveBeenCalledOnce()
+  expect(process.kill).not.toHaveBeenCalled()
   const lost = treeKill.startWindowsTreeKill(new ChildProcess(), 456, () => {})
   await vi.advanceTimersByTimeAsync(30_000)
   expect(await lost.settled).toBe('unverifiable')
@@ -105,10 +110,8 @@ for (const kind of ['worker', 'native']) {
     `${kind} root after worker loss (%s)`,
     async (state) => {
       const { children, spawn } = setup()
-      vi.spyOn(workerHost, 'queryWindowsDiscovery').mockResolvedValue({
-        kind: 'identity',
-        born: 111
-      })
+      const query = vi.spyOn(workerHost, 'queryWindowsDiscovery')
+      query.mockResolvedValue({ kind: 'identity', born: 111 })
       const error = { message: 'lost', code: workerHost.WORKER_CHILD_ABANDONED_CODE }
       const onTreeTerminationVerified = vi.fn()
       const spec = { program: 'tool.exe', terminationBarrier: true, onTreeTerminationVerified }
@@ -156,9 +159,8 @@ for (const kind of ['worker', 'native']) {
       expect(onTreeTerminationVerified).toHaveBeenCalledTimes(retry && !native ? 1 : 0)
       expect(kill).toHaveBeenCalledTimes(native && !retry ? 1 : 0)
       expect(children.length).toBe(index + (retry ? 2 : 1))
-      expect(vi.mocked(process.kill).mock.calls.filter(([, signal]) => signal !== 0)).toEqual(
-        started && !native ? [[900]] : []
-      )
+      const kills = vi.mocked(process.kill).mock.calls.filter(([, signal]) => signal !== 0)
+      expect(kills).toEqual(started && !native ? [[900]] : [])
     }
   )
 }

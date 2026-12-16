@@ -65,8 +65,11 @@ export type WorkerThreadChildErrorPayload = {
   path?: string
 }
 
-export type WorkerThreadChildEvent =
+export type WorkerThreadServerEvent =
+  | WorkerThreadChildEvent
   | { type: 'discovered'; id: number; result?: DiscoveryResult }
+
+export type WorkerThreadChildEvent =
   // Posted once the server listens, before it handles any request: a worker lost before it ran nothing.
   | { type: 'ready' }
   // Posted in the same turn the process is created, so a worker lost after that still reported the pid and Windows creation time.

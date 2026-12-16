@@ -9,7 +9,7 @@ import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
   WorkerThreadChildErrorPayload,
-  WorkerThreadChildEvent,
+  WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
@@ -20,7 +20,7 @@ const OUTPUT_HIGH_WATER_BYTES = 256 * 1024
 
 export type WorkerThreadChildPort = {
   on(event: 'message', listener: (request: WorkerThreadChildRequest) => void): unknown
-  postMessage(event: WorkerThreadChildEvent, transferList?: ArrayBuffer[]): void
+  postMessage(event: WorkerThreadServerEvent, transferList?: ArrayBuffer[]): void
 }
 
 function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {

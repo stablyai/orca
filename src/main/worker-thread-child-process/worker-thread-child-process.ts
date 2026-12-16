@@ -10,7 +10,7 @@ import {
 import type {
   DiscoveryQuery,
   DiscoveryResult,
-  WorkerThreadChildEvent,
+  WorkerThreadServerEvent,
   WorkerThreadChildRequest,
   WorkerThreadChildSpec,
   WorkerThreadProviderOwnerSpec
@@ -40,7 +40,7 @@ export function isAbandonedWorkerChildError(error: unknown): boolean {
 }
 
 export class WorkerThreadChildProcessHost {
-  private readonly host: LazyWorkerThreadHost<WorkerThreadChildEvent>
+  private readonly host: LazyWorkerThreadHost<WorkerThreadServerEvent>
   private readonly children = new Map<number, WorkerThreadChildProcess>()
   private readonly providerOwners = new Map<
     number,
@@ -58,7 +58,7 @@ export class WorkerThreadChildProcessHost {
   private ready: { promise: Promise<boolean>; settle: (ready: boolean) => void } | null = null
 
   constructor(factory: WorkerThreadFactory) {
-    this.host = new LazyWorkerThreadHost<WorkerThreadChildEvent>({
+    this.host = new LazyWorkerThreadHost<WorkerThreadServerEvent>({
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
       onMessage: (event) => this.route(event),
@@ -215,7 +215,7 @@ export class WorkerThreadChildProcessHost {
     }
   }
 
-  private route(event: WorkerThreadChildEvent): void {
+  private route(event: WorkerThreadServerEvent): void {
     this.workerAnswered = true
     if (event.type === 'discovered') {
       this.discoveries.get(event.id)?.(event.result)

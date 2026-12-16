@@ -302,8 +302,11 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       deferGitConfigGuardToDaemon:
         args.provider.supportsGitCredentialGuardHost?.(sessionId) === true
     })
-    const hostId = deps.runtime?.getOrchestrationCompatibilityHostId?.()
-    stampWslOrchestrationCompatibilityHost(env, hostId, wslDistro)
+    stampWslOrchestrationCompatibilityHost(
+      env,
+      deps.runtime?.getOrchestrationCompatibilityHostId?.(),
+      wslDistro
+    )
     stampRuntimeSourceEnv(
       env,
       getRuntimeSourceStamp(deps.runtime, getAppEnvironment().getPath('userData'))
