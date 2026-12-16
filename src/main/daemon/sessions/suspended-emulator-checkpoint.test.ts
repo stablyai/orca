@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
 import { Session } from './session'
 import { SessionEmulatorSlot } from './session-emulator-slot'
+import { hydrateOutputPlaneHandoverState } from './session-handover-state'
 import { SessionOutputPlane } from './session-output-plane'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 import { enqueuePacedSuspend } from './idle-emulator-suspend-pacer'
@@ -57,11 +58,13 @@ describe('idle emulator checkpoint suspension', () => {
   })
 
   it('keeps an interrupted wake private and replays normal history before ordered alternate-screen writes', async () => {
-    const options = { cols: 80, rows: 6, scrollback: 1000 }
+    const options = { cols: 80, rows: 60, scrollback: 1000 }
     const source = new HeadlessEmulator(options)
     let generation = 1
     const row = `${'ab界🌙'.repeat(10)}\r\n`
-    source.writeSync(`first row\r\n${row.repeat(800)}prompt\x1b[?1049h\x1b[Halt`)
+    source.writeSync(
+      `first row\r\n${row.repeat(800)}prompt\x1b[?1049h\x1b[Halt\x1b[60;1Hbottom\x1b[1;4H`
+    )
     const capture = captureSuspendedCheckpointSteps(source)
     let step = capture.next()
     while (!step.done) {
@@ -86,6 +89,7 @@ describe('idle emulator checkpoint suspension', () => {
       expect(slot.peekResident()).toBeNull()
       await Promise.all([first, second])
       expect(slot.peekResident()?.getVisibleLines()[0]).toBe('alt one two')
+      expect(slot.peekResident()?.getVisibleLines().at(-1)).toBe('bottom')
       await slot.write('\x1b[?1049l!')
       const lines = slot.peekResident()?.getBufferTailLines(1000)
       expect(lines?.[0]).toBe('first row')
@@ -93,6 +97,26 @@ describe('idle emulator checkpoint suspension', () => {
       expect(lines?.at(-1)).toBe('prompt!')
     } finally {
       slot.dispose()
+    }
+  })
+
+  it('completes a split SGR sequence after resident handover', () => {
+    const options = { cols: 40, rows: 4, idleSuspendMs: null }
+    const source = new SessionOutputPlane(options)
+    const seq = { n: 0 }
+    let restored: SessionOutputPlane | undefined
+    try {
+      emitChunk(source, 'prompt\x1b[3', seq)
+      restored = new SessionOutputPlane({
+        ...options,
+        handoverState: hydrateOutputPlaneHandoverState(source.exportHandoverState()!)
+      })
+      emitChunk(restored, '1mRED', seq)
+      expect(restored.getVisibleProjection()?.visibleProjection.lines).toEqual(['promptRED'])
+      expect(restored.getSnapshot()?.snapshotAnsi).toContain('prompt\x1b[31mRED')
+    } finally {
+      source.disposeEmulator()
+      restored?.disposeEmulator()
     }
   })
 
@@ -270,7 +294,7 @@ describe('idle emulator checkpoint suspension', () => {
     }
   )
 
-  it('respects startup barrier, ?2026h guard, bounded retries, markDisposed, and Session exit', () => {
+  it('respects startup barrier, ?2026h guard, bounded retries, markDisposed, and Session exit', async () => {
     vi.useFakeTimers()
     let barrierReady = false
     const plane = new SessionOutputPlane({
@@ -302,7 +326,7 @@ describe('idle emulator checkpoint suspension', () => {
       vi.advanceTimersByTime(600)
       expect(plane.getEmulatorDiagnostics().emulatorState).toBe('resident')
 
-      vi.advanceTimersByTime(400)
+      await vi.runAllTimersAsync()
       expect(plane.getEmulatorDiagnostics().emulatorState).toBe('suspended')
 
       // Trimmed read strictly smaller than scrollbackLines wakes; markDisposed stops later wakes.
@@ -344,7 +368,8 @@ describe('idle emulator checkpoint suspension', () => {
     try {
       // Pre-ready process exit still allows suspension within EXITED_SESSION_IDLE_SUSPEND_MS.
       fireExit(0)
-      vi.advanceTimersByTime(EXITED_SESSION_IDLE_SUSPEND_MS)
+      await vi.advanceTimersByTimeAsync(EXITED_SESSION_IDLE_SUSPEND_MS)
+      await vi.runAllTimersAsync()
       expect(session.getEmulatorDiagnostics().emulatorState).toBe('suspended')
     } finally {
       session.dispose()
@@ -498,20 +523,19 @@ describe('idle emulator checkpoint suspension', () => {
     }
   })
 
-  it('cancels queued pacer suspension when new activity arrives during the yield window', () => {
+  it('cancels queued pacer suspension when new activity arrives during the yield window', async () => {
     vi.useFakeTimers()
     const p1 = new SessionOutputPlane({ cols: 40, rows: 10, idleSuspendMs: 1_000 })
     const p2 = new SessionOutputPlane({ cols: 40, rows: 10, idleSuspendMs: 1_000 })
     try {
-      // Advance 1,000ms: p1 suspends immediately, p2 enters the pacer queue (25ms yield).
+      // Interrupt p2 while p1 is yielding between capture steps.
       vi.advanceTimersByTime(1_000)
-      expect(p1.getEmulatorDiagnostics().emulatorState).toBe('suspended')
+      expect(p1.getEmulatorDiagnostics().emulatorState).toBe('resident')
       expect(p2.getEmulatorDiagnostics().emulatorState).toBe('resident')
 
-      // Activity arrives for p2 at 1,001ms while queued in the pacer: must NOT suspend at 1,025ms.
-      vi.advanceTimersByTime(1)
       emitChunk(p2, 'active-output\r\n', { n: 0 })
-      vi.advanceTimersByTime(50)
+      await vi.advanceTimersByTimeAsync(50)
+      expect(p1.getEmulatorDiagnostics().emulatorState).toBe('suspended')
       expect(p2.getEmulatorDiagnostics().emulatorState).toBe('resident')
 
       // Slow capture (>25ms) must still force a yield before the next overdue target runs.

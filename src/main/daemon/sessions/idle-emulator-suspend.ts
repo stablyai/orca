@@ -135,39 +135,32 @@ export class IdleEmulatorSuspend {
   }
 
   runPacedSuspend(): void | Promise<void> {
-    const { getGeneration } = this.options
-    if (!getGeneration) {
-      this.suspendNow()
-      return
-    }
     const emulator = this.options.getResident()
-    if (emulator) {
-      return this.suspendIncrementally(emulator, getGeneration)
+    if (emulator && this.admit(emulator)) {
+      return this.suspendIncrementally(emulator)
     }
   }
 
-  private async suspendIncrementally(
-    emulator: HeadlessEmulator,
-    getGeneration: () => number
-  ): Promise<void> {
+  private async suspendIncrementally(emulator: HeadlessEmulator): Promise<void> {
+    const { getGeneration } = this.options
     const revision = this.revision
-    const generation = getGeneration()
+    const generation = getGeneration?.()
     const isCurrent = (): boolean => {
       if (this.revision !== revision || this.options.getResident() !== emulator) {
         return false
       }
-      if (getGeneration() !== generation) {
+      if (getGeneration?.() !== generation) {
         this.arm()
         return false
       }
-      return this.admit(emulator)
+      return true
     }
     try {
       const capture = captureSuspendedCheckpointSteps(emulator)
       while (isCurrent()) {
         const step = capture.next()
         if (step.done) {
-          if (isCurrent()) {
+          if (isCurrent() && this.admit(emulator)) {
             this.commit(emulator, step.value)
           }
           return

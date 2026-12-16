@@ -30,11 +30,21 @@ export function buildHeadlessSnapshotMetadata(
 declare module '@xterm/addon-serialize' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Module augmentation requires declaration merging.
   interface SerializeAddon {
-    serializeIncremental(batchRows: number, scrollback?: number): Generator<string, string>
+    serializeIncremental(
+      batchRows: number,
+      scrollback?: number,
+      normalOnly?: boolean
+    ): Generator<{ ansi: string; alternate: boolean }, string>
   }
 }
 
-export type SnapshotRowWriter = 'sync' | 'collect' | ((ansi: string) => Generator<void>)
+export type SnapshotRowWriter =
+  | 'sync'
+  | 'collect'
+  | {
+      write: (ansi: string, alternate: boolean) => Generator<void>
+      cachedAlternate?: Omit<TerminalSnapshot, 'scrollbackAnsi' | 'snapshotAnsi'>
+    }
 
 export function* buildHeadlessTerminalSnapshot(
   terminal: Terminal,
@@ -46,19 +56,30 @@ export function* buildHeadlessTerminalSnapshot(
   writeRows: SnapshotRowWriter = 'sync'
 ): Generator<void, TerminalSnapshot> {
   const batchRows = writeRows === 'sync' ? undefined : Math.max(1, Math.floor(4096 / terminal.cols))
-  let prefix = ''
+  const prefix = { normal: '', alternate: '' }
   let serialized: string | undefined
   if (batchRows) {
-    const rows = serializer.serializeIncremental(batchRows, scrollbackRows)
+    const writer = typeof writeRows === 'object' ? writeRows : undefined
+    const cachedAlternate = writer?.cachedAlternate
+    const rows = serializer.serializeIncremental(
+      batchRows,
+      scrollbackRows,
+      Boolean(cachedAlternate)
+    )
     let step = rows.next()
     while (!step.done) {
-      if (typeof writeRows === 'function' && step.value) {
-        yield* writeRows(step.value)
+      const { ansi, alternate } = step.value
+      if (writer && ansi) {
+        yield* writer.write(ansi, alternate)
       } else {
-        prefix += step.value
+        prefix[alternate ? 'alternate' : 'normal'] += ansi
         yield
       }
       step = rows.next()
+    }
+    if (cachedAlternate) {
+      // Only the normal buffer changes with scrollback depth. The caller already holds the frame.
+      return { ...cachedAlternate, scrollbackAnsi: step.value, snapshotAnsi: '' }
     }
     serialized = step.value
   }
@@ -73,8 +94,12 @@ export function* buildHeadlessTerminalSnapshot(
     { serialized }
   )
   const buffers = splitTerminalSnapshotAnsi(serializedAnsi, modes)
-  const normal = modes.alternateScreen ? 'scrollbackAnsi' : 'snapshotAnsi'
-  buffers[normal] = prefix + buffers[normal]
+  if (modes.alternateScreen) {
+    buffers.scrollbackAnsi = prefix.normal + buffers.scrollbackAnsi
+    buffers.snapshotAnsi = prefix.alternate + buffers.snapshotAnsi
+  } else {
+    buffers.snapshotAnsi = prefix.normal + buffers.snapshotAnsi
+  }
   return {
     ...buffers,
     oscLinks: yield* collectHeadlessOscLinkRanges(

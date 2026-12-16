@@ -21,7 +21,7 @@ import {
 function measureSuspendedCheckpointBytes(checkpoint: SuspendedEmulatorCheckpoint): number {
   let bytes = snapshotBlockBytes(checkpoint.payload)
   for (const block of Object.values(checkpoint.trimmedSnapshotBlocks ?? {})) {
-    bytes += snapshotBlockBytes(block)
+    bytes += snapshotBlockBytes(block, checkpoint.payload)
   }
   return bytes + (checkpoint.preview?.compressedTailRows?.byteLength ?? 0)
 }

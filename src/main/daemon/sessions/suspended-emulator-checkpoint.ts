@@ -10,7 +10,8 @@ import {
   decodeAnsi,
   readSnapshotBlock,
   readSnapshotPayload,
-  type CompressedSuspendedSnapshotBlock
+  type CompressedSuspendedSnapshotBlock,
+  type SnapshotParts
 } from './suspended-snapshot-blocks'
 import {
   captureSuspendedTerminalPreview,
@@ -109,44 +110,45 @@ export function projectResidentVisibleProjection(
   }
 }
 
-export function captureSuspendedEmulatorCheckpoint(
-  emulator: HeadlessEmulator
-): SuspendedEmulatorCheckpoint {
-  const capture = captureSuspendedCheckpointSteps(emulator, false)
-  let step = capture.next()
-  while (!step.done) {
-    step = capture.next()
-  }
-  return step.value
-}
-
-export function* captureSuspendedCheckpointSteps(
-  emulator: HeadlessEmulator,
-  incremental = true
-): Generator<void, SuspendedEmulatorCheckpoint> {
-  const payload = yield* captureSuspendedSnapshot(emulator, undefined, incremental)
-  const { snapshot } = payload
-  yield
-  const visibleProjection = projectResidentVisibleProjection(emulator)
-  const preview = captureSuspendedTerminalPreview(emulator)
-  const trimmed = yield* captureTrimmedSnapshotBlocks(
-    emulator,
-    snapshot.scrollbackLines,
-    incremental
-  )
-  yield
+function checkpointMetadata(emulator: HeadlessEmulator, snapshot: SnapshotParts) {
   return {
-    payload: incremental ? payload : asJsonBlock(payload),
-    visibleProjection,
-    preview,
-    trimmedScrollbackDepths: trimmed.depths,
-    ...(trimmed.blocks ? { trimmedSnapshotBlocks: trimmed.blocks } : {}),
+    visibleProjection: projectResidentVisibleProjection(emulator),
     cols: snapshot.cols,
     rows: snapshot.rows,
     cwd: snapshot.cwd,
     lastTitle: snapshot.lastTitle,
     partialEscapeTailAnsi: snapshot.pendingEscapeTailAnsi ?? '',
     scrollbackLines: snapshot.scrollbackLines
+  }
+}
+
+// Resident handover pauses the PTY. Only idle capture builds the optional read caches.
+export function captureSuspendedEmulatorCheckpoint(
+  emulator: HeadlessEmulator
+): SuspendedEmulatorCheckpoint {
+  const snapshot = emulator.getSnapshot()
+  return {
+    payload: asJsonBlock({ snapshot, extraState: emulator.captureExtraSuspendState() }),
+    ...checkpointMetadata(emulator, snapshot)
+  }
+}
+
+export function* captureSuspendedCheckpointSteps(
+  emulator: HeadlessEmulator
+): Generator<void, SuspendedEmulatorCheckpoint> {
+  const payload = yield* captureSuspendedSnapshot(emulator)
+  yield
+  const metadata = checkpointMetadata(emulator, payload.snapshot)
+  yield
+  const preview = captureSuspendedTerminalPreview(emulator)
+  const trimmed = yield* captureTrimmedSnapshotBlocks(emulator, payload.snapshot)
+  yield
+  return {
+    ...metadata,
+    payload,
+    preview,
+    trimmedScrollbackDepths: trimmed.depths,
+    ...(trimmed.blocks ? { trimmedSnapshotBlocks: trimmed.blocks } : {})
   }
 }
 
@@ -260,6 +262,10 @@ export function* rehydrateEmulatorSteps(
     }
     // Replay registered live OSC 8 links. Only separately seeded ranges need restoring.
     emulator.restoreExtraSuspendState(extraState)
+    const tail = snapshot.pendingEscapeTailAnsi || checkpoint.partialEscapeTailAnsi
+    if (tail && !emulator.writeSync(tail)) {
+      throw new Error('Unable to restore pending escape sequence')
+    }
     onRehydrated?.(emulator)
     restored = true
     return { emulator, recoveredFromFailure: false }

@@ -7,7 +7,7 @@ const BLOCK_CHARS = 32 * 1024
 
 type AnsiBlock = { compressed: Uint8Array; bytes: number }
 type SnapshotAnsi = string | readonly AnsiBlock[]
-type SnapshotParts = Omit<TerminalSnapshot, 'scrollbackAnsi' | 'snapshotAnsi'> & {
+export type SnapshotParts = Omit<TerminalSnapshot, 'scrollbackAnsi' | 'snapshotAnsi'> & {
   scrollbackAnsi: SnapshotAnsi
   snapshotAnsi: SnapshotAnsi
 }
@@ -36,28 +36,28 @@ function* appendAnsi(blocks: AnsiBlock[], ansi: string): Generator<void> {
 
 export function* captureSuspendedSnapshot(
   emulator: HeadlessEmulator,
-  scrollbackRows: number | undefined,
-  incremental: boolean
+  scrollbackRows?: number,
+  fullSnapshot?: SnapshotParts
 ): Generator<void, SnapshotPayload> {
   const normal: AnsiBlock[] = []
-  const snapshot = yield* emulator.getSnapshotSteps(
+  const alternate: AnsiBlock[] = []
+  const cachedAlternate = fullSnapshot?.modes.alternateScreen ? fullSnapshot : undefined
+  const { scrollbackAnsi, snapshotAnsi, ...metadata } = yield* emulator.getSnapshotSteps(
     scrollbackRows,
-    incremental ? (rows) => appendAnsi(normal, rows) : 'sync'
+    {
+      write: (ansi, isAlternate) => appendAnsi(isAlternate ? alternate : normal, ansi),
+      cachedAlternate
+    }
   )
   const extraState = scrollbackRows === undefined ? emulator.captureExtraSuspendState() : undefined
-  if (!incremental) {
-    return { snapshot, extraState }
-  }
-  const { scrollbackAnsi, snapshotAnsi, ...metadata } = snapshot
-  const alternate: AnsiBlock[] = []
-  // The serializer streams normal rows first, even when the final frame is alternate.
+  const frame = metadata.modes.alternateScreen ? alternate : normal
   yield* appendAnsi(normal, scrollbackAnsi)
-  yield* appendAnsi(metadata.modes.alternateScreen ? alternate : normal, snapshotAnsi)
+  yield* appendAnsi(frame, snapshotAnsi)
   return {
     snapshot: {
       ...metadata,
       scrollbackAnsi: metadata.modes.alternateScreen ? normal : [],
-      snapshotAnsi: metadata.modes.alternateScreen ? alternate : normal
+      snapshotAnsi: cachedAlternate?.snapshotAnsi ?? frame
     },
     extraState
   }
@@ -132,13 +132,17 @@ export function asJsonBlock(block: CompressedSuspendedSnapshotBlock): JsonBlock 
   return { compressedJson: lz4CompressBlock(raw), uncompressedByteLength: raw.length }
 }
 
-export function snapshotBlockBytes(block: CompressedSuspendedSnapshotBlock): number {
+export function snapshotBlockBytes(
+  block: CompressedSuspendedSnapshotBlock,
+  full?: CompressedSuspendedSnapshotBlock
+): number {
   if ('compressedJson' in block) {
     return block.compressedJson.byteLength
   }
+  const sharedFrame = full && 'snapshot' in full ? full.snapshot.snapshotAnsi : undefined
   let bytes = 0
   for (const ansi of [block.snapshot.scrollbackAnsi, block.snapshot.snapshotAnsi]) {
-    if (typeof ansi !== 'string') {
+    if (typeof ansi !== 'string' && ansi !== sharedFrame) {
       for (const part of ansi) {
         bytes += part.compressed.byteLength
       }

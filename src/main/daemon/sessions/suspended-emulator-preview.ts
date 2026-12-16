@@ -3,7 +3,7 @@ import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { HeadlessTerminalRow } from '../emulation/headless-terminal-rows'
 import {
-  asJsonBlock,
+  type SnapshotParts,
   captureSuspendedSnapshot,
   type CompressedSuspendedSnapshotBlock
 } from './suspended-snapshot-blocks'
@@ -27,8 +27,7 @@ export function nextCoveringSuspendedScrollbackDepth(requestedRows: number): num
 
 export function* captureTrimmedSnapshotBlocks(
   emulator: HeadlessEmulator,
-  scrollbackLines: number,
-  incremental: boolean
+  snapshot: SnapshotParts
 ): Generator<
   void,
   { depths: number[]; blocks?: Record<number, CompressedSuspendedSnapshotBlock> }
@@ -36,10 +35,9 @@ export function* captureTrimmedSnapshotBlocks(
   const blocks: Record<number, CompressedSuspendedSnapshotBlock> = {}
   const depths: number[] = []
   for (const depth of SUSPENDED_TRIMMED_SNAPSHOT_DEPTHS) {
-    if (scrollbackLines > depth) {
+    if (snapshot.scrollbackLines > depth) {
       yield
-      const payload = yield* captureSuspendedSnapshot(emulator, depth, incremental)
-      blocks[depth] = incremental ? payload : asJsonBlock(payload)
+      blocks[depth] = yield* captureSuspendedSnapshot(emulator, depth, snapshot)
       depths.push(depth)
     }
   }

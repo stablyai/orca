@@ -30,7 +30,11 @@ type BufferLineLike = {
   getCell(x: number, cell?: BufferCellLike): BufferCellLike | undefined
 }
 
+// xterm unlinks markers synchronously on disposal, with quadratic cost on link-heavy output.
+const MAX_IDLE_SUSPEND_MARKERS = 512
+
 type SuspendGuardBuffer = {
+  markers?: { length: number }
   lines?: { length: number; get(index: number): BufferLineLike | undefined }
   savedCurAttrData?: { isProtected?(): number | boolean }
 }
@@ -171,7 +175,9 @@ export function canSuspendHeadlessTerminal(
     disposed ||
     pendingAsyncWrites !== 0 ||
     terminal.modes.synchronizedOutputMode ||
-    typeof core?.writeSync !== 'function'
+    typeof core?.writeSync !== 'function' ||
+    (core.buffers?.normal?.markers?.length ?? 0) + (core.buffers?.alt?.markers?.length ?? 0) >
+      MAX_IDLE_SUSPEND_MARKERS
   ) {
     return false
   }
