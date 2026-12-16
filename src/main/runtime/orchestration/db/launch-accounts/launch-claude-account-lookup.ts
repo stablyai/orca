@@ -100,7 +100,12 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
     // account-less create is bound.
     const bound = entry.prepared ? await entry.prepared : !accountId
     if (input.plain && !bound && !(await reachesExistingChat())) {
-      throw new AgentLaunchSessionAlreadyExistsError()
+      // The host installed on this try, so the binding step can run now; refuse only if it fails.
+      const rebound =
+        db && (await bindLaunchAccount(db, sessionId, accountId, entry, input.ensureHost, exists))
+      if (!rebound) {
+        throw new AgentLaunchSessionAlreadyExistsError()
+      }
     }
     const result = await input.create(() => {
       if (!bound) {

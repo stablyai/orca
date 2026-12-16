@@ -191,10 +191,38 @@ it.each([
     plain: true,
     create: async () => ({ ok: true })
   })
-  // Not "the chat is still starting": no chat is starting because of this create.
-  await expect(plain).rejects.toBe(hostError)
-  release()
-  await launch
+  try {
+    // Not "the chat is still starting": no chat is starting because of this create.
+    await expect(plain).rejects.toBe(hostError)
+  } finally {
+    release()
+    await launch
+  }
+})
+
+it('clears a crash-left binding and founds a plain create once a failed host install recovers', async () => {
+  db.recordLaunchClaudeAccount('session-1', 'work')
+  let installs = 0
+  const result = await createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    // Only the first install fails.
+    ensureHost: async () => {
+      installs += 1
+      if (installs === 1) {
+        throw new Error('the session journal could not open')
+      }
+    },
+    exists: (id) => chats.has(id),
+    plain: true,
+    create: async () => {
+      chats.add('session-1')
+      return { ok: true }
+    }
+  })
+  expect(result.ok).toBe(true)
+  expect(launchClaudeAccountOf(db, 'session-1')).toBeNull()
 })
 
 it('still refuses a plain create when the host installs but the crash-left binding stays', async () => {
