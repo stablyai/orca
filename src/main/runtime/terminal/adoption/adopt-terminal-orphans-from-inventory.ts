@@ -1,4 +1,5 @@
 import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
+import { focusedWorkspaceFirst } from '../wait/active-worktree-context-fallback'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
@@ -152,7 +153,8 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     })
   }
 
-  // The terminal tab a window shows in the worktree (or in any worktree when null).
+  // The terminal tab a window shows in the worktree. With none named, look in the focused
+  // workspace first, since a call that names no workspace lands there, then in any other.
   private async findShownTerminal(worktreeId: string | null): Promise<string | null> {
     const snapshots = worktreeId
       ? [
@@ -160,7 +162,10 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
             includeAgentSenders: false
           })
         ]
-      : await this.listAllMobileSessionTabs(undefined, { includeAgentSenders: false })
+      : focusedWorkspaceFirst(
+          await this.listAllMobileSessionTabs(undefined, { includeAgentSenders: false }),
+          this.store?.getWorkspaceSession?.()
+        )
     for (const snapshot of snapshots) {
       const shown = snapshot.tabs.find(isShownReadyTerminalTab)
       if (shown) {
@@ -200,11 +205,21 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     this.assertGraphReady()
 
     // Why: every terminal tab has an activeLeafId, so the tab loop alone picks the leftmost tab.
-    if (targetWorktreeId && !options.requireUnambiguous) {
-      const snapshot = this.mobileSessionTabsByWorktree.get(targetWorktreeId)
-      const shown = snapshot && shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
-      if (shown) {
-        return shown
+    // A call naming no worktree (a cwd outside every workspace, a paired host) looks in the
+    // focused workspace first, as findShownTerminal does.
+    if (!options.requireUnambiguous) {
+      const published = targetWorktreeId
+        ? [this.mobileSessionTabsByWorktree.get(targetWorktreeId)]
+        : focusedWorkspaceFirst(
+            this.mobileSessionTabsByWorktree.values(),
+            this.store?.getWorkspaceSession?.()
+          )
+      for (const snapshot of published) {
+        const shown =
+          snapshot && shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
+        if (shown) {
+          return shown
+        }
       }
     }
 
