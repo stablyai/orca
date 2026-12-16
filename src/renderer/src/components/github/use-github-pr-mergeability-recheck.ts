@@ -18,7 +18,6 @@ import {
   subscribePRAutoRefreshCadence
 } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import { getGitHubSourceRuntimeTarget } from '@/lib/work-items/github/github-source-runtime-context'
-import { observeSurfaceOnScreen } from './github-pr-surface-visibility'
 
 export type GitHubPRMergeabilityReadTarget = {
   url: string
@@ -53,6 +52,46 @@ function installResume(): void {
     }
   })
   subscribePRAutoRefreshCadence(() => githubPRMergeabilityRecheck.resume())
+}
+
+// A cell clipped by a scrolling list keeps a window-sized rectangle, so the observer's answer counts too.
+export function observeSurfaceOnScreen(element: HTMLElement | null, onReveal: () => void) {
+  let intersecting = true
+  const observer =
+    element && typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver((entries) => {
+          intersecting = entries.at(-1)?.isIntersecting ?? intersecting
+          if (intersecting) {
+            onReveal()
+          }
+        })
+      : null
+  if (element && observer) {
+    intersecting = false
+    observer.observe(element)
+  }
+  return {
+    isVisible: () => intersecting && isOnScreen(element),
+    disconnect: () => observer?.disconnect()
+  }
+}
+
+function isOnScreen(element: HTMLElement | null): boolean {
+  if (!element?.isConnected || document.visibilityState !== 'visible') {
+    return false
+  }
+  if (typeof element.checkVisibility === 'function' && !element.checkVisibility()) {
+    return false
+  }
+  const rect = element.getBoundingClientRect()
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.bottom > 0 &&
+    rect.right > 0 &&
+    rect.top < window.innerHeight &&
+    rect.left < window.innerWidth
+  )
 }
 
 async function readMergeability(

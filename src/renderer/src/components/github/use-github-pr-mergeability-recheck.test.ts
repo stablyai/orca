@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import { observeSurfaceOnScreen } from './github-pr-surface-visibility'
+import { observeSurfaceOnScreen } from './use-github-pr-mergeability-recheck'
 
 afterEach(() => {
   vi.unstubAllGlobals()
