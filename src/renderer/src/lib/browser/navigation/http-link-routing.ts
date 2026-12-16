@@ -22,9 +22,7 @@ import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
-  prepareRemoteHttpLinkTab,
-  resolveHttpLinkBrowserPlacement,
-  showWorkspaceTabs
+  prepareRemoteHttpLinkTab
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
@@ -214,16 +212,13 @@ function openInBrowser(url: string, opts: OpenHttpLinkOptions, remoteRuntimeActi
   ) {
     if (workspaceHttpLinkBrowserOpener && state) {
       const foreground = opts.linkContext?.foreground === true
-      const fields = foreground
-        ? resolveHttpLinkBrowserPlacement(state, worktreeId)
-        : prepareRemoteHttpLinkTab(state, worktreeId)
-      if (foreground) {
-        showWorkspaceTabs(state, worktreeId)
-      }
+      const canReveal = opts.linkContext?.canReveal
+      // A person who moved on keeps the screen: nothing is shown or selected for the tab.
+      const fields = prepareRemoteHttpLinkTab(state, worktreeId, foreground, canReveal)
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
-        opts.linkContext?.canReveal
+        canReveal
       )
       const opening = workspaceHttpLinkBrowserOpener({
         workspaceId: worktreeId,

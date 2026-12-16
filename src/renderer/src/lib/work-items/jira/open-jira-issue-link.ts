@@ -3,6 +3,8 @@ import { translate } from '@/i18n/i18n'
 import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-reveal'
 import { explicitJiraBrowserOpenSignal } from '@/lib/browser/navigation/http-link-jira-routing'
+import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
@@ -12,7 +14,16 @@ import {
 } from '@/components/new-workspace/source-search/jira-issue-url-resolution'
 import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
 import { resolveJiraSourceHostId } from '../../../../../shared/jira/jira-source-host'
+import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { normalizeTaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import {
+  normalizeVisibleTaskProviders,
+  restoreAvailableDefaultTaskProvider
+} from '../../../../../shared/work-items/task-providers'
 
 // Same project id Cmd-J gives an account-backed Jira source that has no repository.
 const ACCOUNT_BACKED_PROJECT_ID = 'account-backed-task-source'
@@ -32,10 +43,14 @@ export type OpenJiraIssueLinkOptions = {
   canReveal?: () => boolean
   /** Runs right after the issue opened in Tasks. */
   onOpened?: () => void
+  /** The host that showed the link, when the caller settled it; without one the workspace on screen
+   *  owns it. */
+  sourceOwner?: HttpLinkSourceOwner
 }
 
-/** Opens a clicked Jira issue address in Tasks; when it is not a connected site's issue or the read
- *  fails, `fallback` opens it where the click would have gone anyway. A click that a newer request
+/** Opens a clicked Jira issue address in Tasks. When Tasks cannot show it, `fallback` opens it where
+ *  the click would have gone anyway: the issue is not a connected site's, the read fails, Jira is hidden
+ *  in Tasks, or Tasks' own host has no Jira connection. A click that a newer request
  *  replaced opens nothing, neither in Tasks nor through `fallback`, and drops its loading toast.
  *  Every entry point that calls `beginLinkOpenRequest` replaces it, and so does a browser the person
  *  picks for a Jira issue address (`explicitBrowser` or a held modifier). Only the main
@@ -59,8 +74,11 @@ export async function openJiraIssueLinkInTasks(
     options.canReveal
   )
   try {
-    if (!(await openInTasks(url, isCurrent, replacedByBrowser, options.onOpened)) && isCurrent()) {
-      fallback(reveal.canReveal)
+    if (!(await openInTasks(url, isCurrent, replacedByBrowser, options)) && isCurrent()) {
+      // Settled before the browser shows the workspace's tabs, so that switch is not read as the
+      // person leaving; the browser's own guard watches from there, with the click's kept.
+      const stayed = reveal.canReveal()
+      fallback(() => stayed && options.canReveal?.() !== false)
     }
   } finally {
     reveal.dispose()
@@ -71,21 +89,30 @@ async function openInTasks(
   url: string,
   isCurrentRequest: () => boolean,
   replacedByBrowser: AbortSignal,
-  onOpened?: () => void
+  { onOpened, sourceOwner }: OpenJiraIssueLinkOptions
 ): Promise<boolean> {
   if (!isMainWindow()) {
     return false
   }
   const parsed = parseJiraIssueUrl(url)
-  if (!parsed) {
+  // With Jira hidden, Tasks would show another provider, so the browser keeps the link without a read.
+  if (!parsed || !tasksShowJira() || sourceOwner?.kind === 'unknown') {
     return false
   }
   const state = useAppStore.getState()
   const sourceContext = normalizeTaskSourceContext({
     provider: 'jira',
     projectId: ACCOUNT_BACKED_PROJECT_ID,
-    // The clicked link belongs to the workspace on screen, so its host owns the Jira connection.
-    hostId: resolveJiraSourceHostId({ workspaceHostId: state.activeWorkspaceExecutionHostId })
+    // The host that showed the link owns the Jira connection; an SSH host reads this desktop's.
+    hostId: resolveJiraSourceHostId({
+      workspaceHostId: !sourceOwner
+        ? state.activeWorkspaceExecutionHostId
+        : sourceOwner.kind === 'runtime'
+          ? toRuntimeExecutionHostId(sourceOwner.runtimeEnvironmentId)
+          : sourceOwner.kind === 'ssh'
+            ? getConnectionExecutionHostId(sourceOwner.connectionId)
+            : LOCAL_EXECUTION_HOST_ID
+    })
   })
   if (!sourceContext) {
     return false
@@ -125,8 +152,13 @@ async function openInTasks(
         getPreferredSite(matches, null, status.selectedSiteId, status.activeSiteId)
     })
     if (resolution.kind === 'resolved' && resolution.boundSourceContext) {
+      // The issue shows only on Tasks' Jira tab, which needs Tasks' own host to be connected.
+      const shown = isCurrentRequest() && (await tasksJiraConnected()) && tasksShowJira()
       if (!isCurrentRequest()) {
         return true
+      }
+      if (!shown) {
+        return false
       }
       useAppStore.getState().openTaskPage(
         {
@@ -163,4 +195,32 @@ async function openInTasks(
     replacedByBrowser.removeEventListener('abort', dropPendingToast)
     dropPendingToast()
   }
+}
+
+/** Whether Tasks has a Jira tab, by the rule its provider tabs use. Jira's tab never depends on GitLab
+ *  or Linear, so their availability is not needed here. */
+function tasksShowJira(): boolean {
+  const { settings } = useAppStore.getState()
+  return restoreAvailableDefaultTaskProvider(
+    normalizeVisibleTaskProviders(settings?.visibleTaskProviders),
+    { gitlabInstalled: false, linearConnected: false },
+    settings?.defaultTaskSource ?? 'github'
+  ).includes('jira')
+}
+
+/** Whether Tasks' Jira tab lists issues rather than its connect prompt. That tab reads the status of
+ *  Tasks' own host, which can differ from the link's; a status from another host or session is read
+ *  again first, as Tasks does. */
+async function tasksJiraConnected(): Promise<boolean> {
+  const current = (): boolean => {
+    const state = useAppStore.getState()
+    return (
+      state.jiraStatusChecked &&
+      state.jiraStatusContextKey === getProviderRuntimeContextKey(state.settings)
+    )
+  }
+  if (!current()) {
+    await useAppStore.getState().checkJiraConnection()
+  }
+  return current() && useAppStore.getState().jiraStatus.connected
 }

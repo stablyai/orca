@@ -13,9 +13,8 @@ export function explicitJiraBrowserOpenSignal(): AbortSignal {
  *  open nothing. When Tasks does not open the issue, `openInBrowser` opens it where the click would
  *  have gone anyway, with the reveal guard `openJiraIssueLinkInTasks` captured before its read, so a
  *  person who moved to another workspace meanwhile is not taken back. Returns whether the link was
- *  handed to Tasks, so the caller opens nothing else. `open-jira-issue-link` loads on first use, so the
- *  link routing does not import the store and the Jira lookup up front; a browser picked while it
- *  loads replaces the click. */
+ *  handed to Tasks, so the caller opens nothing else. A browser picked while the dynamic import of
+ *  `open-jira-issue-link` is pending still replaces the click. */
 export function tryOpenJiraIssueLinkInTasks(
   url: string,
   opts: OpenHttpLinkOptions,
@@ -46,7 +45,8 @@ export function tryOpenJiraIssueLinkInTasks(
       {
         isCurrentRequest: opts.linkContext?.isCurrentRequest,
         canReveal: opts.linkContext?.canReveal,
-        onOpened: opts.onOpenedInTasks
+        onOpened: opts.onOpenedInTasks,
+        sourceOwner: opts.sourceOwner
       }
     )
   })
