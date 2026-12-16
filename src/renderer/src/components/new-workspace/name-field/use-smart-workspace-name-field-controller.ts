@@ -1,8 +1,15 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   getActiveWorkspaceEmojiShortcode,
-  searchWorkspaceEmojiShortcodes
+  replaceCompletedWorkspaceEmojiShortcode,
+  searchWorkspaceEmojiShortcodes,
+  type WorkspaceEmojiReplacement
 } from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import {
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset,
+  useWorkspaceEmojiShortcodeDataset
+} from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
 import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
@@ -48,9 +55,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     () => getActiveWorkspaceEmojiShortcode(value, emojiCursor),
     [emojiCursor, value]
   )
+  const emojiDatasetReady = useWorkspaceEmojiShortcodeDataset(!disabled)
   const emojiSuggestions: StandardEmojiShortcodeEntry[] = useMemo(
-    () => (activeEmojiShortcode ? searchWorkspaceEmojiShortcodes(activeEmojiShortcode.query) : []),
-    [activeEmojiShortcode]
+    () =>
+      activeEmojiShortcode && emojiDatasetReady
+        ? searchWorkspaceEmojiShortcodes(activeEmojiShortcode.query)
+        : [],
+    [activeEmojiShortcode, emojiDatasetReady]
   )
   const emojiMenuOpen =
     !disabled &&
@@ -95,6 +106,29 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     allowCrossRepoProjectAdd: props.allowCrossRepoProjectAdd ?? true
   }
   const actions = useSmartWorkspaceNameFieldActions(foundation, { ...search, activeEmojiShortcode })
+  const { applyEmojiReplacement } = actions
+  // An edit made before the dataset resolved skipped completion; re-run it once when the dataset lands.
+  const skippedEmojiCompletionRef = useRef(false)
+  const completeEmojiShortcode = useCallback(
+    (nextValue: string, nextCursor: number | null): WorkspaceEmojiReplacement | null => {
+      if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+        skippedEmojiCompletionRef.current = true
+        void loadWorkspaceEmojiShortcodeDataset()
+      }
+      return replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
+    },
+    []
+  )
+  useEffect(() => {
+    if (!emojiDatasetReady || !skippedEmojiCompletionRef.current) {
+      return
+    }
+    skippedEmojiCompletionRef.current = false
+    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, emojiCursor)
+    if (completedEmoji) {
+      applyEmojiReplacement(completedEmoji)
+    }
+  }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, value])
   const copy = getSmartWorkspaceNameFieldCopy(
     {
       ...search,
@@ -110,6 +144,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     ...copy,
     handleModeChange,
     handleEmojiPickerValueChange,
+    completeEmojiShortcode,
     activeEmojiShortcode,
     emojiSuggestions,
     emojiMenuOpen,

@@ -1,5 +1,6 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { handleFakeHistoryHttp, type FakeLarkListMessagesRequest } from './fake-lark-messages'
 
 export type FakeLarkAppConfig = {
   appId: string
@@ -15,6 +16,11 @@ export type FakeLarkAppConfig = {
   patchError?: { httpStatus: number; code: number; msg: string }
   sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chatMembersPageSize?: number
+  chatMembersError?: { httpStatus: number; code: number; msg: string }
+  threadMessages?: Record<string, Record<string, unknown>[]>
+  listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
+  listMessagesDelayMs?: number
 }
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
@@ -76,6 +82,8 @@ export type FakeLarkHttpState = {
   wsClientConfig: FakeLarkWsClientConfig
   endpointOverrides: FakeLarkEndpointOverride[]
   endpointCalls: { appId: string; locale?: string }[]
+  listMessagesRequests: FakeLarkListMessagesRequest[]
+  chatMemberRequests: { appId: string; chatId: string }[]
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -287,17 +295,19 @@ export function handleFakeLarkHttp(
     const items = (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name }))
     return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
   }
-  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(path)
-  if (membersMatch && req.method === 'GET') {
-    const chat = (app.chats ?? []).find((c) => c.chatId === membersMatch[1])
-    const items = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
-    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
-  }
-  if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
-    if (app.groupMsgMissing) {
-      return sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
-    }
-    return sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
+  if (
+    handleFakeHistoryHttp({
+      app,
+      path,
+      method: req.method,
+      url: new URL(req.url ?? '/', state.baseUrl),
+      listMessagesRequests: state.listMessagesRequests,
+      chatMemberRequests: state.chatMemberRequests,
+      res,
+      sendJson
+    })
+  ) {
+    return
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })
 }

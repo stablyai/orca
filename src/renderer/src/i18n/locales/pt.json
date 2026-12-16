@@ -15530,7 +15530,6 @@
           "b100311784": "Dê um nome e o Orca vai criar um projeto real com padrões sensatos.",
           "685b5eefe1": "{{kind}} em {{parent}}",
           "2a762f3b19": "Verificando o Git neste host...",
-          "fe1e616c5b": "O Git é necessário para criar um projeto.",
           "c234df77f7": "Escolha ou digite uma pasta pai do host antes de criar.",
           "3a13f6e88b": "local não selecionado",
           "6ed14c0281": "pasta do host não selecionada",
@@ -15732,8 +15731,7 @@
                   "fb4fc5380e": "Projeto local, repositório Git, ou pasta com vários repositórios",
                   "2281fdc8c7": "Navegar pela pasta",
                   "runtimeBrowseDescription": "Repositório Git ou pasta existente neste host",
-                  "serverSshTitle": "Projeto no host SSH deste servidor",
-                  "serverSshAddOnThisComputer": "Indisponível a partir de um servidor. Adicione o host SSH neste computador para abrir os projetos dele."
+                  "serverSshTitle": "Projeto no host SSH deste servidor"
                 }
               }
             }

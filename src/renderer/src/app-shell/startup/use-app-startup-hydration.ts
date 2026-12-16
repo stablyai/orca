@@ -43,6 +43,7 @@ import {
   refreshStartupWorktrees
 } from '../../startup/startup-worktree-refresh'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import { primeTerminalWebglForRestoredSession } from '../../lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 
 /** Hydrate settings/UI/catalog/session, reconnect and restore terminals before unlocking saves. Failure boots in degraded no-save mode to protect disk state. */
 export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingState) => void): void {
@@ -155,6 +156,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         gitEnvironmentPromise.catch(() => {})
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
+          if (!cancelled) {
+            primeTerminalWebglForRestoredSession(sessionRead.session)
+          }
           const restoreExplorer =
             persistedUI.rightSidebarOpen && persistedUI.rightSidebarTab === 'explorer'
           if (!cancelled && restoreExplorer && sessionRead.session.activeWorktreeId) {
