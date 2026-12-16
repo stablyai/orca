@@ -15,7 +15,7 @@ export function sessionSearchClearDescription(enabled: boolean, t: Translate = t
   return enabled
     ? t(
         'sessionHistory.settings.deleteEnabled',
-        'Turns off search and removes the searchable copy from this computer. Your agent sessions are not affected.'
+        'Disable search and delete this computer’s index. Agent sessions stay intact.'
       )
     : t(
         'sessionHistory.settings.deleteDisabled',
@@ -91,10 +91,15 @@ export function SessionSearchAdvancedSection({
         <CollapsibleTrigger asChild>
           <Button type="button" variant="ghost" size="xs">
             {t('sessionHistory.settings.advanced', 'Advanced')}
-            <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
+            <ChevronDown
+              className={cn(
+                'size-4 transition-transform motion-reduce:transition-none',
+                open && 'rotate-180'
+              )}
+            />
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsibleContent animation="height">
           <SettingsRow
             label={t('sessionHistory.settings.deleteIndexCopy', 'Clear search data')}
             description={sessionSearchClearDescription(enabled, t)}

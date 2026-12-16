@@ -1,9 +1,5 @@
 import { z } from 'zod'
-import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   captureHistoryCatchUpView,
@@ -14,11 +10,13 @@ import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/
 /** Pi entries through entry are accounted for through this journal epoch/sequence; encoded in the Pi resume cursor. */
 export type PiHistoryClaim = { entry: string; epoch: string; sequence: number }
 
-const claimSchema = z.object({
-  entry: z.string().min(1),
-  epoch: z.string().min(1),
-  sequence: z.number().int().nonnegative()
-})
+const claimSchema = lazyZodSchema(() =>
+  z.object({
+    entry: z.string().min(1),
+    epoch: z.string().min(1),
+    sequence: z.number().int().nonnegative()
+  })
+)
 
 export function encodePiHistoryClaim(claim: PiHistoryClaim): string {
   return JSON.stringify(claim)
@@ -50,44 +48,21 @@ export type PiHistoryJournalView = {
 
 export async function readPiHistoryJournalView(
   journal: StructuredAgentSessionHistoryJournal,
-  lineage: ReadonlySet<string>
+  lineage: ReadonlySet<string>,
+  signal?: AbortSignal
 ): Promise<PiHistoryJournalView & HistoryCatchUpJournalView> {
-  return captureHistoryCatchUpView(journal, async () => {
-    const [cursor, hasRows, accepted] = await Promise.all([
-      journal.reads.cursor(),
-      journal.reads.hasItems(),
-      journal.reads.input({ kind: 'accepted-submissions' })
-    ])
-    const queued = new Set(
-      accepted.submissions
-        .filter(isQueuedAgentJournalSubmission)
-        .map((send) => agentJournalSubmissionKey(send.clientMessageId))
-    )
-    const accounted = new Set<string>()
-    // A prompt accepted before its turn row landed still counts from its acceptance.
-    let ownWorkSequence = accepted.latestReceiptSequence
-    await journal.reads.visitItems(
-      { kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'] },
-      (itemId, sequence, body) => {
-        const identity = parseAgentJournalItemKey(itemId)
-        if (
-          identity?.provider === 'legacy' &&
-          identity.agent === 'pi' &&
-          lineage.has(identity.sessionId)
-        ) {
-          accounted.add(identity.recordId)
-          return
-        }
-        if (
-          body.kind === 'turn' ||
-          (identity?.provider === 'orca' && body.kind === 'message' && !queued.has(itemId))
-        ) {
-          ownWorkSequence = Math.max(ownWorkSequence, sequence)
-        }
-      }
-    )
-    return { epoch: cursor.epoch, sequence: cursor.sequence, hasRows, accounted, ownWorkSequence }
-  })
+  return captureHistoryCatchUpView(
+    journal,
+    async () => {
+      const [cursor, hasRows, facts] = await Promise.all([
+        journal.reads.cursor(),
+        journal.reads.hasItems(),
+        journal.reads.piHistory(lineage, signal)
+      ])
+      return { ...cursor, hasRows, ...facts }
+    },
+    signal
+  )
 }
 
 /** Usable only in the journal it describes, and never past what that journal holds. */

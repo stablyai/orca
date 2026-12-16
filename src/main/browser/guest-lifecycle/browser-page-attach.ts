@@ -40,6 +40,8 @@ export function prepareBrowserPageAttach(
 ): string {
   let page = pages.get(pageId)
   if (page && (page.rendererId !== rendererId || page.partition !== partition)) {
+    page.discardAbort?.abort()
+    page.discardAbort = null
     page.releaseThrottle?.()
     page.releaseThrottle = null
     page.guest = null

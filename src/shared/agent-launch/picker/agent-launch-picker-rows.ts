@@ -1,4 +1,4 @@
-import type { AgentPickerEntry } from './agent-launch-picker'
+import type { AgentPickerEntry, AgentPickerSurface } from './agent-launch-picker'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -19,6 +19,8 @@ export type HostChatAnswer =
   | 'not-on-host'
   /** The host is Windows, where this agent has no chat. */
   | 'windows'
+  /** The installed CLI on the host is older than chat requires. */
+  | 'too-old'
   | 'no-chats'
 export type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
 const chatProgramOffered = (program: ChatProgramObservation) =>
@@ -48,6 +50,7 @@ export type ChatUnavailableReason =
   | 'subfolder'
   | 'not-on-host'
   | 'windows'
+  | 'too-old'
 
 export type NewTabAgentMenuRow =
   /** `setup`: the agent isn't installed there, so its chat opens with an offer to install it. */
@@ -65,6 +68,14 @@ export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
 /** Launches the agent as it is on the host now: not a chat that installs it first, not an unavailable one. */
 export function agentMenuRowReady(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && !row.setup)
+}
+
+/** The same readiness for a whole-agent row showing `surface`: its chat must not be one that installs the agent first. */
+export function agentPickerSurfaceReady(
+  entry: { rows: readonly NewTabAgentMenuRow[] },
+  surface: AgentPickerSurface
+): boolean {
+  return surface !== 'chat' || !entry.rows.some((row) => row.kind === 'chat' && row.setup)
 }
 
 export type NewTabAgentMenuSettings = NativeChatDefaultSettings &

@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react'
-import type {
-  TerminalQuickCommand,
-  TerminalQuickCommandScope
-} from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -12,7 +10,6 @@ import {
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { getTerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import {
   Dialog,
   DialogContent,
@@ -45,6 +42,7 @@ type TerminalQuickCommandDialogProps = {
   open: boolean
   mode: TerminalQuickCommandDialogMode
   command: TerminalQuickCommand
+  hostId?: ExecutionHostId
   repos?: readonly (RepoMarkRepo & Pick<Repo, 'path'>)[]
   /** Settings has no ambient workspace to imply scope from, so it opens the
    *  Advanced section up front. In-workspace entry points leave it collapsed. */
@@ -60,22 +58,11 @@ type TerminalQuickCommandDialogProps = {
 
 const EMPTY_REPOS: (RepoMarkRepo & Pick<Repo, 'path'>)[] = []
 
-export function createTerminalQuickCommandDraft(
-  scope: TerminalQuickCommandScope = { type: 'global' }
-): TerminalQuickCommand {
-  return {
-    id: `quick-command-${createBrowserUuid()}`,
-    label: '',
-    command: '',
-    appendEnter: true,
-    scope
-  }
-}
-
 export function TerminalQuickCommandDialog({
   open,
   mode,
   command,
+  hostId,
   repos = EMPTY_REPOS,
   defaultAdvancedOpen = false,
   agentPromptMaxLength = null,
@@ -286,6 +273,8 @@ export function TerminalQuickCommandDialog({
             </div>
 
             <TerminalQuickCommandContentSection
+              open={open}
+              hostId={hostId}
               disabled={saving}
               draft={draft}
               isAgentAction={isAgentAction}

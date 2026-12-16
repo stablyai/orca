@@ -1,13 +1,15 @@
 import { delimiter } from 'node:path'
 import { isLegacyTerminalShimPathEntry } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
+import { removeOwnAppImageMountFromPath } from '../../../pty/shell-startup/appimage-terminal-env'
 
 export function readInheritedPath(
   baseEnv: Record<string, string>,
   platform: NodeJS.Platform = process.platform
 ): string {
   const pathKey = resolvePathEnvKey(baseEnv, platform)
-  return baseEnv[pathKey] ?? process.env[pathKey] ?? ''
+  // Daemon PTYs only strip the daemon's own mount, so main's must go before PATH is sent.
+  return baseEnv[pathKey] ?? removeOwnAppImageMountFromPath(process.env[pathKey] ?? '')
 }
 
 export function firstPathEntry(pathValue: string | undefined): string | null {

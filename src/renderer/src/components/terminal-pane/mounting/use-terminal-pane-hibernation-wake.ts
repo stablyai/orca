@@ -19,7 +19,8 @@ export function useTerminalPaneHibernationWake(
           return paneId === null || paneId === undefined
             ? undefined
             : deps.panePtyBindingsRef.current.get(paneId)
-        }
+        },
+        (paneId) => deps.panePtyBindingsRef.current.get(paneId)
       ),
     [deps.worktreeId, deps.tabId, deps.panePtyBindingsRef, deps.managerRef]
   )

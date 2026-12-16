@@ -13,6 +13,26 @@ export function openFileIndex(files: readonly OpenFile[]): ReadonlyMap<string, O
   }
   return index
 }
+
+const duplicateGroups = new WeakMap<readonly OpenFile[], Map<string, OpenFile[]>>()
+
+// Keep original order when multiple records temporarily share an ID.
+export function openFilesGroupedById(
+  files: readonly OpenFile[]
+): ReadonlyMap<string, readonly OpenFile[]> {
+  let groups = duplicateGroups.get(files)
+  if (!groups) {
+    groups = Map.groupBy(files, (file) => file.id)
+    duplicateGroups.set(files, groups)
+  }
+  return groups
+}
+
+export function firstOpenFileById(files: readonly OpenFile[], id: string): OpenFile | undefined {
+  const index = openFileIndex(files)
+  return index.size === files.length ? index.get(id) : openFilesGroupedById(files).get(id)?.[0]
+}
+
 /** Placement belongs to tabs; an unreferenced content record is never another visible tab. */
 export function workspaceEditorFiles(
   files: readonly OpenFile[],
@@ -74,6 +94,14 @@ export function editorPlacementIndex(tabs: AppState['unifiedTabsByWorktree']): P
     placementIndexes.set(tabs, index)
   }
   return index
+}
+/** The file's owner plus every workspace its tabs are placed in, e.g. a child worktree's file in its parent folder. */
+export function editorFileWorkspaces(
+  tabs: AppState['unifiedTabsByWorktree'],
+  fileId: string,
+  ownerId: string
+): Set<string> {
+  return new Set([ownerId, ...(editorPlacementIndex(tabs).workspacesByEntityId.get(fileId) ?? [])])
 }
 export function editorTabWorkspace(
   tabs: AppState['unifiedTabsByWorktree'],

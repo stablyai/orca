@@ -13,17 +13,22 @@ import {
   type BotItemLinkInput
 } from '../../../bots/bot-items-input'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
+import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'
-import { readBotTurnOrigin } from './orchestration/messaging/bot-turn-origin'
+import type { BotItemWriter } from './bots-items-caller'
+import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
+import { keptAskers } from './bots-items-close-acts-for'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import {
   botNamed,
   parseItemLink,
+  parseWritableItemLink,
   writeResult,
   writerOf,
   type BotItemWriteResult
 } from './bots-items-write-support'
+import { botItemPeopleOfChat } from '../../../bots/bot-item-access'
 
 export async function addItem(
   params: BotItemsAddParams,
@@ -32,8 +37,8 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
-  const typed = (params.links ?? []).map(parseItemLink)
-  const startedIn = await originUrl(context, writer.sessionId)
+  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
+  const { startedIn, actsFor } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
@@ -44,28 +49,37 @@ export async function addItem(
     ...(params.doneMeans !== undefined ? { doneMeans: params.doneMeans } : {}),
     status: params.status ?? 'planned',
     links,
-    ...(startedIn ? { startedIn } : {})
+    ...(startedIn ? { startedIn } : {}),
+    ...(actsFor ? { actsFor } : {})
   }
   if (target.id === writer.bot.id && params.chat === undefined) {
     const outcome = await store.add(
-      { ...fields, ownerBotId: writer.bot.id, chatId: writer.actor.chatId, source: writer.source },
+      {
+        ...fields,
+        ownerBotId: writer.bot.id,
+        chatId: writer.actor.chatId,
+        source: writer.source,
+        actsForAccounts: writer.actsForAccounts
+      },
       writer.actor
     )
     return writeResult(context, outcome, writer)
   }
   assertBotItemAddable(fields)
   const uid = randomUUID()
+  const to = params.chat
+    ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
+    : `bot:${target.name}`
   const sent = await sendItemRequest(context, {
     type: 'handoff',
-    to: params.chat
-      ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
-      : `bot:${target.name}`,
+    to,
     messageId: `msg_item_${uid.replaceAll('-', '')}`,
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
   try {
     const chatId = runtime.botItems.chatRootOf(sent.landed)
     const title = runtime.botItems.chatTitleOf(chatId)
+    const actsForAccounts = botItemPeopleOfChat(runtime, chatId)
     const outcome = await store.add(
       {
         ...fields,
@@ -78,7 +92,8 @@ export async function addItem(
           (id) => runtime.botItems.chatRootOf(id),
           title
         ),
-        madeBy: { botId: writer.bot.id, chatId: writer.actor.chatId }
+        madeBy: { botId: writer.bot.id, chatId: writer.actor.chatId },
+        actsForAccounts
       },
       writer.actor
     )
@@ -89,21 +104,26 @@ export async function addItem(
 }
 
 /** The thread, issue or pull request the calling turn's work started in, so its result goes back
- *  there; none when the turn can't be read, which never stops the add. */
-async function originUrl(context: RpcContext, sessionId: string): Promise<string | null> {
+ *  there, and whom the turn acts for when that is firm, so a close keeps whom the item was added
+ *  for; neither when the turn can't be read, which never stops the add. */
+async function turnStart(
+  context: RpcContext,
+  writer: Pick<BotItemWriter, 'sessionId' | 'actor'>
+): Promise<{ startedIn: string | null; actsFor: BotRequestAsker[] | null }> {
   try {
-    const origin = await readBotTurnOrigin(
+    const { place, actsFor } = await readBotTurnStart(
       context.runtime,
       context.runtime.getOrchestrationDb(),
-      sessionId
+      writer.sessionId,
+      writer.actor.chatId
     )
-    return origin?.url ?? null
+    return { startedIn: place?.url ?? null, actsFor: actsFor && keptAskers(actsFor) }
   } catch (error) {
-    // A newest turn only the whole conversation's sends could place: no origin, as designed.
+    // A newest turn only the whole conversation's sends could place: neither, as designed.
     if (!(error instanceof Error && error.name === 'JournalWindowNotIndexed')) {
       console.warn('[bots] could not read where an item started', error)
     }
-    return null
+    return { startedIn: null, actsFor: null }
   }
 }
 
@@ -129,6 +149,7 @@ export async function sendItemRequest(
     messageId: string
     subject: string
     body: string
+    chatPicked?: boolean
   }
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
@@ -146,7 +167,8 @@ export async function sendItemRequest(
       sender: caller,
       routing: { run: undefined },
       messageId: mail.messageId,
-      holdNudge: true
+      holdNudge: true,
+      chatPicked: mail.chatPicked
     }
   )
   const message = sent ? db.getMessageById(mail.messageId) : undefined
