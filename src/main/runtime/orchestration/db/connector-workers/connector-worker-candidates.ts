@@ -165,11 +165,10 @@ export function sqliteUtcDateTime(ms: number): string {
 
 function payloadDispatchId(payload: unknown): string | null {
   try {
-    const p =
-      typeof payload === 'string' && payload
-        ? (JSON.parse(payload) as { dispatchId?: unknown })
-        : null
-    return typeof p?.dispatchId === 'string' ? p.dispatchId : null
+    const p: unknown = typeof payload === 'string' && payload ? JSON.parse(payload) : null
+    return p && typeof p === 'object' && 'dispatchId' in p && typeof p.dispatchId === 'string'
+      ? p.dispatchId
+      : null
   } catch {
     return null
   }
