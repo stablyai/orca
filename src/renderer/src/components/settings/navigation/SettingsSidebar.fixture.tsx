@@ -1,13 +1,22 @@
 import {
+  Bell,
   Bot,
   Cpu,
+  FolderTree,
+  GitBranch,
   Globe,
   KeyRound,
   Keyboard,
+  MessageSquare,
+  Network,
   Palette,
   Plug,
+  Puzzle,
+  Server,
   Settings,
+  Share2,
   Shield,
+  Smartphone,
   Sparkles,
   Terminal,
   Wrench
@@ -15,6 +24,9 @@ import {
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
+import { useTranslate } from '@/i18n/use-translate'
+import { buildSettingsPageRows, buildSettingsPageNavGroups } from './settings-pages'
+import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
 import { i18n } from '../../../i18n/i18n'
 import { SettingsHeader } from './SettingsHeader'
 import { SettingsSidebar } from './SettingsSidebar'
@@ -22,27 +34,54 @@ import type { SettingsSearchResult } from './settings-search-results'
 
 const MOCK_GROUPS = [
   {
-    id: 'ai',
-    title: 'AI Capabilities',
+    id: 'top',
+    title: null,
+    sections: [
+      { id: 'general', title: 'General', icon: Settings },
+      { id: 'plugins', title: 'Plugins', icon: Puzzle, badge: 'Alpha' }
+    ]
+  },
+  {
+    id: 'agents',
+    title: 'Agents',
     sections: [
       { id: 'agents', title: 'Agents', icon: Sparkles },
-      { id: 'skills', title: 'Skills', icon: Wrench },
-      { id: 'mcp-servers', title: 'MCP Servers', icon: Plug },
+      { id: 'accounts', title: 'AI Provider Accounts', icon: KeyRound },
+      { id: 'bots', title: 'Bots', icon: Bot },
+      { id: 'chat', title: 'Chat & voice', icon: MessageSquare },
+      { id: 'orchestration', title: 'Orchestration', icon: Network },
       { id: 'automations', title: 'Automations', icon: Cpu },
-      { id: 'bots', title: 'Bots', icon: Bot }
+      { id: 'browser', title: 'Browser & computer use', icon: Globe },
+      { id: 'share-skills', title: 'Skills & MCP', icon: Wrench }
+    ]
+  },
+  {
+    id: 'connections',
+    title: 'Connections',
+    sections: [
+      { id: 'servers', title: 'Remote hosts', icon: Server },
+      { id: 'mobile', title: 'Mobile', icon: Smartphone },
+      { id: 'integrations', title: 'Integrations', icon: Plug },
+      { id: 'artifacts', title: 'Sharing', icon: Share2 }
     ]
   },
   {
     id: 'workspace',
     title: 'Workspace',
     sections: [
-      { id: 'general', title: 'General', icon: Settings },
-      { id: 'appearance', title: 'Appearance', icon: Palette },
+      { id: 'workspace-cleanup', title: 'Workspaces & input', icon: FolderTree },
       { id: 'terminal', title: 'Terminal', icon: Terminal },
-      { id: 'shortcuts', title: 'Keyboard Shortcuts', icon: Keyboard },
-      { id: 'browser', title: 'Browser', icon: Globe },
-      { id: 'credentials', title: 'Credentials', icon: KeyRound },
-      { id: 'security', title: 'Security & Permissions', icon: Shield }
+      { id: 'git', title: 'Git & review', icon: GitBranch }
+    ]
+  },
+  {
+    id: 'app',
+    title: 'App',
+    sections: [
+      { id: 'appearance', title: 'Appearance', icon: Palette },
+      { id: 'notifications', title: 'Notifications', icon: Bell },
+      { id: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard },
+      { id: 'privacy', title: 'Privacy & security', icon: Shield }
     ]
   }
 ]
@@ -115,6 +154,12 @@ function SidebarShell({
   activeSectionId?: string
   setupGuideProgress?: SettingsSetupGuideProgress
 }): React.JSX.Element {
+  const t = useTranslate()
+  const sections = buildSettingsNavigationMetadata(
+    { repos: [], isMac: true, isWindows: false, isWebClient: false, mcpServersAvailable: true },
+    t
+  )
+  const pageRows = buildSettingsPageRows(sections, t)
   return (
     <div
       className="flex overflow-hidden bg-background text-foreground"
@@ -124,7 +169,8 @@ function SidebarShell({
         <SettingsSidebar
           activeSectionId={activeSectionId}
           settings={null}
-          generalGroups={MOCK_GROUPS}
+          pageGroups={buildSettingsPageNavGroups(pageRows, t)}
+          pageRows={pageRows}
           repoSections={emptyProjects ? [] : MOCK_REPOS}
           projectTree={
             emptyProjects ? [] : MOCK_REPOS.map((section) => ({ kind: 'repo', section, depth: 0 }))
@@ -292,6 +338,11 @@ export const searchNoMatch = defineFixture({
   width: 520,
   store: { settingsSearchInputQuery: 'zzzz-no-match' },
   render: () => <SidebarShell height={380} />
+})
+
+export const expandedPage = defineFixture({
+  width: 520,
+  render: () => <SidebarShell activeSectionId="experimental" />
 })
 
 export const emptyProjects = defineFixture({

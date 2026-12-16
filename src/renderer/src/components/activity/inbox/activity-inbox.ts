@@ -222,8 +222,8 @@ export function isBotDroppedByLiveHost(hostId: string, botId: string): boolean {
 }
 
 /**
- * Whether the bot's Needs you holds something new to you: an item someone else moved after the bot's seen mark
- * (the host's, which its Items tab and a paired phone move too). From what the bot list holds; no item read.
+ * Whether the bot's Needs you holds something new to you: an item someone else moved after your own seen mark
+ * on the bot, as the host keeps it for you. From what the bot list holds; no item read.
  * An older host can't say what is new, so its items stay to-dos until they're answered.
  */
 export function botHasNewNeedingYou(bot: Bot): boolean {

@@ -8,7 +8,7 @@ import type { OrchestrationDbConnection } from '../orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import {
   readCreatedWorktreeEffect,
-  type CreatedWorktreeEffect
+  resolveCreatedWorkerStartedAt
 } from '../../terminal-authority/release/terminal-less-worker-release'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 
@@ -274,38 +274,6 @@ function readWorkerTerminals(
     }
   }
   return terminals
-}
-
-// Upper bound for pre-fix rows without effect.createdAt: only quick startup failures use completed_at so long-lived dispatches cannot claim later manual workspaces.
-const LEGACY_CREATE_SETTLE_WINDOW_MS = 30_000
-
-function resolveCreatedWorkerStartedAt(
-  row: WorkerWorktreeUseRow,
-  createdEffect: CreatedWorktreeEffect,
-  terminals: { origins: ReadonlySet<string>; startedAtByOrigin: ReadonlyMap<string, number> }
-): number | undefined {
-  if (terminals.origins.has(row.dispatch_id)) {
-    return terminals.startedAtByOrigin.get(row.dispatch_id)
-  }
-  const hostScope = readWorkerTerminalHostScope(createdEffect.hostScope ?? row.host_scope).kind
-  if (hostScope !== 'absent' && hostScope !== 'local') {
-    return undefined
-  }
-  if (createdEffect.createdAt !== null) {
-    return createdEffect.createdAt
-  }
-  const createdAt = dispatchCompletionEpoch(row.created_at)
-  const completedAt = dispatchCompletionEpoch(row.completed_at)
-  if (
-    row.state === 'failed' &&
-    createdAt !== null &&
-    completedAt !== null &&
-    completedAt >= createdAt &&
-    completedAt - createdAt <= LEGACY_CREATE_SETTLE_WINDOW_MS
-  ) {
-    return completedAt
-  }
-  return createdAt ?? undefined
 }
 
 /** Whether a worker start's recorded effects created this workspace. */

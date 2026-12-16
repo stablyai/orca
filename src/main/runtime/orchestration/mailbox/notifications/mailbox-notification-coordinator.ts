@@ -56,13 +56,9 @@ export class OrchestrationMailboxNotificationCoordinator<
   /** Mail restored across a restart, offered only to a chat whose agent already runs. */
   deliverRestoredForHandle(handle: string): Promise<void> {
     offerRestoredMailOnlyToRunningAgent(handle)
-    const delivery = this.deps.structuredPointerDelivery
-    if (!delivery) {
-      return Promise.resolve()
-    }
-    return new Promise<void>((resolve) => {
-      delivery.deliverForHandle(handle, undefined, resolve)
-    })
+    return (
+      this.deps.structuredPointerDelivery?.deliverRestoredForHandle(handle) ?? Promise.resolve()
+    )
   }
 
   deliverForTerminal(

@@ -6,7 +6,7 @@ import {
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
-import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
+import { resolveOwnerWindowForBrowserPage } from '../tabs-and-windows/browser-extension-page-owner'
 import { getOpenBrowserExtensionPopup } from './browser-extension-popup-host'
 
 const POPUP_REQUEST_TIMEOUT_MS = 3_000
@@ -47,9 +47,9 @@ export function requestBrowserExtensionPopup(
     return Promise.reject(new BrowserExtensionApiError('No active tab to show the popup on'))
   }
   const browserPageId = browserManager.getTabIdForWebContentsId(tab.id)
-  const mainWindow = getBrowserExtensionMainWindow()
+  const targetWindow = browserPageId ? resolveOwnerWindowForBrowserPage(browserPageId) : null
   // Why: only Orca's own tabs have a toolbar; a popout, like Chrome's popup windows, has none.
-  if (!browserPageId || !mainWindow) {
+  if (!browserPageId || !targetWindow) {
     return Promise.reject(new BrowserExtensionApiError('This window has no toolbar for the popup'))
   }
   const open = getOpenBrowserExtensionPopup()
@@ -75,6 +75,6 @@ export function requestBrowserExtensionPopup(
     pending.add(settle)
     pendingPopupRequests.set(key, pending)
     const request: BrowserExtensionPopupRequest = { browserPageId, extensionId }
-    mainWindow.webContents.send(BROWSER_EXTENSION_POPUP_REQUEST_CHANNEL, request)
+    targetWindow.webContents.send(BROWSER_EXTENSION_POPUP_REQUEST_CHANNEL, request)
   })
 }

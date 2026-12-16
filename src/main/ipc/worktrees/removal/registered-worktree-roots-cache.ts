@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import {
   findRegisteredWorktreeRoot,
   hasDirtyRegisteredOwner,
+  isRecordedLocalRoot,
   resolveRegisteredRootPath
 } from './registered-worktree-root-match'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -11,7 +12,8 @@ import {
   pruneCreatedWorktreeRoots
 } from './registered-worktree-root-probes'
 import {
-  isDescendantOrEqual,
+  isDescendantOrEqualAsync,
+  isDescendantOrEqualToAnyAsync,
   normalizeExistingPath
 } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import {
@@ -239,7 +241,7 @@ export async function resolveRegisteredWorktreePath(
   const resolvedTarget = resolve(worktreePath)
   if (
     registeredWorktreeRoots.has(resolvedTarget) ||
-    [...currentOwners.values()].some((repo) => resolve(repo.path) === resolvedTarget)
+    isRecordedLocalRoot(resolvedTarget, currentOwners.values(), store)
   ) {
     return resolvedTarget
   }
@@ -272,14 +274,9 @@ function refreshRegisteredWorktreeRoots(): void {
   }
 }
 
-export function isRegisteredWorktreePath(targetPath: string, store: Store): boolean {
+export function isRegisteredWorktreePath(targetPath: string, store: Store): Promise<boolean> {
   synchronizeOwners(store)
-  for (const root of registeredWorktreeRoots) {
-    if (isDescendantOrEqual(targetPath, root)) {
-      return true
-    }
-  }
-  return false
+  return isDescendantOrEqualToAnyAsync(targetPath, registeredWorktreeRoots)
 }
 
 export async function isPathAllowedByCanonicalRegisteredRoot(
@@ -291,10 +288,12 @@ export async function isPathAllowedByCanonicalRegisteredRoot(
     return false
   }
   synchronizeOwners(store)
-  const textualRoot = findRegisteredWorktreeRoot(sourcePath, registeredWorktreeRoots)
+  const textualRoot = await findRegisteredWorktreeRoot(sourcePath, registeredWorktreeRoots)
   if (!textualRoot) {
     return false
   }
+  // The root match can await a stat; take the owners and generation from the registry as it is now.
+  synchronizeOwners(store)
   const generation = invalidationGeneration
   const owners = [...registeredOwners.values()]
     .filter(
@@ -305,8 +304,9 @@ export async function isPathAllowedByCanonicalRegisteredRoot(
     )
     .map((owner) => ({ owner, revision: owner.revision }))
   const canonicalRoot = await normalizeExistingPath(textualRoot)
+  const contained = await isDescendantOrEqualAsync(targetPath, canonicalRoot)
   synchronizeOwners(store)
-  if (generation !== invalidationGeneration || !isDescendantOrEqual(targetPath, canonicalRoot)) {
+  if (generation !== invalidationGeneration || !contained) {
     return false
   }
   let allowed = false

@@ -7,7 +7,7 @@ export const getBrowserMemorySaverSearchEntry = createLocalizedCatalog((): Setti
   title: translate('settings.browser.memorySaver.title', 'Memory Saver'),
   description: translate(
     'settings.browser.memorySaver.description',
-    "Frees memory from tabs you haven't viewed. They reload when you open them."
+    'Unload inactive tabs to free memory. Tabs reload when reopened.'
   ),
   keywords: [
     ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),

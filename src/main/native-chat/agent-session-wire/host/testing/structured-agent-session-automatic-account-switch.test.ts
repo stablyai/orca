@@ -91,6 +91,18 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
       now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
@@ -203,16 +215,16 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toBeUndefined()
+    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
 
-    // Post-saveState rollback: beforeCommit writes state, select leaves 'current' active -> rolled back.
+    // Post-saveState rollback: beforeCommit writes state, select leaves 'current' active -> handled cut rolled back while source cooldown stays.
     failSelection = false
     noopSelection = true
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toBeUndefined()
+    expect(settings.accountCooldowns?.claude).toEqual({ current: RESET })
     expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
 
     // With no destination usage reading at all, moves to 'next' (saved order) and persists cooldown + handled cut.
@@ -295,6 +307,18 @@ it('switches on the first live-session sweep across concurrent lease renewal and
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
       now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
@@ -321,12 +345,11 @@ it('switches on the first live-session sweep across concurrent lease renewal and
                     },
                     rateLimits: null,
                     launchEnv: () => ({}),
-                    launchHome: async () => home,
-                    transcript: async (_record, _env, assertCurrent) => {
+                    launchHome: async () => {
                       await midFlight?.()
-                      assertCurrent()
-                      return transcriptPath
+                      return home
                     },
+                    transcript: async () => transcriptPath,
                     canPrepare: () => true,
                     select: async (id, beforeCommit) => {
                       beforeCommit(() => true)
@@ -362,7 +385,7 @@ it('switches on the first live-session sweep across concurrent lease renewal and
     }
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
-    expect(settings.accountCooldowns?.claude).toBeUndefined()
+    expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
 
     // Re-enable and run the first live-session sweep while both a 10s lease renewal (replacing
     // store.getRecord(SESSION)) and an unrelated settings write land during transcript lookup.
@@ -403,6 +426,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
   let now = NOW + 1
   let stateVersion = 'v1'
   let readyToMove = false
+  let superseded = false
   const observed: { provider: AutomaticSwitchProvider; launchedAccountId?: string }[] = []
   let committed = 0
   let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
@@ -422,6 +446,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
       now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => true,
+        isSupersededRun: () => superseded,
         isEnabled: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
@@ -446,7 +471,14 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
                 if (!readyToMove) {
                   return undefined
                 }
+                superseded = stateVersion === 'v2'
                 return request.commitAtCut(trigger, async () => {
+                  if (stateVersion === 'v3') {
+                    superseded = true
+                    if (!request.isCurrent(trigger)) {
+                      return undefined
+                    }
+                  }
                   committed += 1
                   return trigger
                 })
@@ -473,7 +505,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
     expect(observed).toEqual([{ provider: 'opencode', launchedAccountId: profileId }])
     expect(committed).toBe(0)
 
-    // State change clears backoff; commit succeeds and writes the Orca note with adapter.label.
+    // A newer run wins while the adapter is choosing an account.
     stateVersion = 'v2'
     readyToMove = true
     now += 1_000
@@ -482,6 +514,16 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
       { provider: 'opencode', launchedAccountId: profileId },
       { provider: 'opencode', launchedAccountId: profileId }
     ])
+    expect(committed).toBe(0)
+
+    superseded = false
+    stateVersion = 'v3'
+    await host.usageLimitContinue.tick()
+    expect(committed).toBe(0)
+
+    superseded = false
+    stateVersion = 'v4'
+    await host.usageLimitContinue.tick()
     expect(committed).toBe(1)
 
     const snapshot = await readTestJournalSnapshot(journal)
@@ -603,6 +645,18 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: {
+            kind: 'fresh' as const,
+            route: 'managed' as const,
+            accountId: 'current',
+            accountHome: home
+          }
+        })
+      }),
       now: () => now,
       usageLimitAutoContinue: auto
     })
@@ -649,12 +703,6 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
         () => {
           settings = { ...settings, accountCooldowns: {} }
           transcript = undefined
-        },
-        "Claude is out of usage, but this chat can't continue on another account. Start a new chat to use one."
-      ],
-      [
-        () => {
-          transcript = transcriptPath
         },
         'Moved to next@example.test.'
       ]

@@ -3,7 +3,9 @@ import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -17,6 +19,7 @@ import {
 } from '../mutations/fileExplorerUndoRedo'
 import {
   applyFileExplorerNavigation,
+  createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
@@ -58,10 +61,10 @@ export function useFileExplorerKeys(opts: {
   activeWorktreeId: string | null
   pathOwner: LocalPathOpenOwner
 }): void {
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   const rowProjectionRef = useRef(opts.rowProjection)
   rowProjectionRef.current = opts.rowProjection
@@ -135,13 +138,10 @@ export function useFileExplorerKeys(opts: {
       )
     }
 
-    const focusRowAtIndex = (index: number): void => {
-      const wrapper = opts.containerRef.current?.querySelector<HTMLElement>(
-        `[data-index="${index}"]`
-      )
-      const button = wrapper?.querySelector<HTMLButtonElement>('button')
-      button?.focus()
-    }
+    const rowFocus = createFileExplorerRowFocusController(
+      () => opts.containerRef.current,
+      focusInExplorer
+    )
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
 
@@ -191,12 +191,11 @@ export function useFileExplorerKeys(opts: {
         const run = wantRedo ? redoFileExplorer() : undoFileExplorer()
         void run.catch((err: unknown) => {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.right.sidebar.useFileExplorerKeys.8adb953095',
-                  'Operation failed'
-                )
+            readIpcErrorDetail(err) ??
+              translate(
+                'auto.components.right.sidebar.useFileExplorerKeys.8adb953095',
+                'Operation failed'
+              )
           )
         })
         return
@@ -215,7 +214,7 @@ export function useFileExplorerKeys(opts: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,
               scrollToIndex: scrollToIndexRef.current,
-              focusRowAtIndex
+              focusRowAtIndex: rowFocus.focusRowAtIndex
             }
           },
           e
@@ -255,17 +254,9 @@ export function useFileExplorerKeys(opts: {
           startRenameRef.current(node)
           return
         }
-        const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
-        if (wantsDelete) {
-          e.preventDefault()
-          const selectedNodes = rowProjectionRef.current
-            .getRowsByPaths(selectedPathsRef.current)
-            .filter((selected) => !selected.outsideProject)
-          requestDeleteAllRef.current(selectedNodes.length > 1 ? selectedNodes : [node])
-          return
-        }
       }
 
+      const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
       const wantsCopyRelativePath = keybindingMatchesAction(
         'fileExplorer.copyRelativePath',
         e,
@@ -278,31 +269,43 @@ export function useFileExplorerKeys(opts: {
         platform,
         keybindings
       )
-      if (!wantsCopyRelativePath && !wantsCopyPath) {
+      if (!wantsDelete && !wantsCopyRelativePath && !wantsCopyPath) {
         return
       }
 
+      // Act on the highlighted rows; the focused row can be one the user just deselected.
       const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
-      const fallbackNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
-      if (fallbackNodes.length === 0) {
+      const targetNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
+      if (wantsDelete) {
+        const deletableNodes = targetNodes.filter((target) => !target.outsideProject)
+        if (deletableNodes.length > 0) {
+          e.preventDefault()
+          requestDeleteAllRef.current(deletableNodes)
+        }
+        return
+      }
+      if (targetNodes.length === 0) {
         return
       }
       if (wantsCopyRelativePath) {
         e.preventDefault()
         window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(fallbackNodes, 'relative', pathOwnerRef.current)
+          formatFileExplorerPathsForClipboard(targetNodes, 'relative', pathOwnerRef.current)
         )
         return
       }
       if (wantsCopyPath) {
         e.preventDefault()
         window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(fallbackNodes, 'absolute', pathOwnerRef.current)
+          formatFileExplorerPathsForClipboard(targetNodes, 'absolute', pathOwnerRef.current)
         )
       }
     }
 
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    return () => {
+      rowFocus.cancel()
+      removeAppKeyListener('keydown', onKeyDown)
+    }
   }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
 }

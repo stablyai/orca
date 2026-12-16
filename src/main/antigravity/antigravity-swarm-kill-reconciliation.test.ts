@@ -79,6 +79,56 @@ function openObserver(brainDir: string, rootId: string) {
   return { translator, evidence, observer: observer! }
 }
 
+describe('Swarm member readmission', () => {
+  it('starts a new run when a cancelled member returns parked', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = '7b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8'
+    const monitorId = '0a1b2c3d-4e5f-4a60-8b71-92a3b4c5d6e7'
+    const generated = join(brainDir, rootId, '.system_generated')
+    const membersPath = join(generated, 'swarm', 'members.json')
+    mkdirSync(join(generated, 'swarm'), { recursive: true })
+    mkdirSync(join(generated, 'subagents'), { recursive: true })
+    writeFileSync(
+      join(generated, 'subagents', `${monitorId}.json`),
+      JSON.stringify({
+        conversationId: monitorId,
+        subagentDescriptor: { typeName: 'swarm', role: 'monitor' },
+        state: 'SUBAGENT_STATE_RUNNING'
+      })
+    )
+    writeFileSync(membersPath, monitorMembers(rootId, monitorId, 'working'))
+
+    const { evidence, observer } = openObserver(brainDir, rootId)
+    try {
+      await observer.flushForTest!()
+      writeFileSync(membersPath, `${monitorMembers(rootId, monitorId, 'working')}\n`)
+      await observer.flushForTest!()
+      writeFileSync(membersPath, '{"members":{}}')
+      await observer.flushForTest!()
+      writeFileSync(membersPath, monitorMembers(rootId, monitorId, 'mentions'))
+      await observer.flushForTest!()
+
+      // Attaching claims no start, so the host keeps whatever run it already holds.
+      const runs = evidence.map((ev) =>
+        ev.type === 'live'
+          ? [ev.child.state, ev.child.handle.runId, ev.restart === true]
+          : ev.type === 'ended'
+            ? [ev.outcome, ev.handle.runId]
+            : [ev.type]
+      )
+      const readmitted = runs.at(-1)?.[1]
+      expect(readmitted).toMatch(/^acp-child-run:/)
+      expect(runs).toEqual([
+        ['working', undefined, false],
+        ['cancelled', undefined],
+        ['idle', readmitted, true]
+      ])
+    } finally {
+      observer.dispose()
+    }
+  })
+})
+
 describe('Swarm members killed outside members.json', () => {
   it('reads a killed subagent record as stopped while members.json still says running', async () => {
     const brainDir = makeTempBrain()

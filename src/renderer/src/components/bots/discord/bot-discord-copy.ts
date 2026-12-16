@@ -21,7 +21,7 @@ export function botDiscordErrorMessage(code: string, hostName: string | null): s
     case 'discord_capacity_reached':
       return translate(
         'bots.discord.errors.capacityReached',
-        'New Discord server installs are temporarily paused while verification completes.'
+        "Orca can't be added to more Discord servers right now. Try again later."
       )
     case 'not_linked':
       return translate(

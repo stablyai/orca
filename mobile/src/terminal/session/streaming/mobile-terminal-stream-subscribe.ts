@@ -2,7 +2,10 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isTerminalSubscribedAck } from '../../../transport/rpc/rpc-client-terminal-subscription'
 import { isTerminalCoveredByNativeChat } from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import * as ps from '../../../session/tabs/pending-session-selection'
-import { keepsTerminalPaneVisible } from '../pane-layout/mobile-terminal-pane-layout'
+import {
+  keepsTerminalPaneVisible,
+  type TerminalRowHandles
+} from '../pane-layout/mobile-terminal-pane-layout'
 import type { MobileSessionTerminalListModel } from '../inventory/use-mobile-session-terminal-list'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
 import type { TerminalWebViewHandle } from '../../webview/terminal-webview-contract'
@@ -142,17 +145,48 @@ export function applyActiveTabTerminalSelection(
   const keep = !follows && pendingId !== null && aw === pendingId && aw !== active.id
   const pendingNext = explicit && active.type === 'terminal' && !next ? active.id : false
   setPendingOpenTarget(s, keep ? aw : pendingNext)
-  const [prev, vis] = [s.activeHandleRef?.current ?? null, s.visibleTerminalHandlesRef?.current]
-  if (prev && prev !== next && !keepsTerminalPaneVisible(prev, vis)) {
+  setActiveTerminalHandle(s, next, unsub)
+  if (next) {
+    s.subscribeToTerminal?.(next, explicit ? { intent: 'user' } : undefined)
+  }
+}
+function setActiveTerminalHandle(
+  s: Partial<ListModel>,
+  next: string | null,
+  unsub: (h: string) => void
+) {
+  const prev = s.activeHandleRef?.current ?? null
+  if (
+    prev &&
+    prev !== next &&
+    !keepsTerminalPaneVisible(prev, s.visibleTerminalHandlesRef?.current)
+  ) {
     unsub(prev)
   }
   if (s.activeHandleRef) {
     s.activeHandleRef.current = next
   }
   s.setActiveHandle?.(next)
-  if (next) {
-    s.subscribeToTerminal?.(next, explicit ? { intent: 'user' } : undefined)
+}
+// Call only for an authoritative empty strip: a pick the host's previous strip listed has exited and must not hold the dead pane.
+// Host rows, not the phone's strip: creates place their tab locally before the host lists it.
+export function dropExitedTerminalPick(s: ListModel, hostRows: TerminalRowHandles) {
+  const h = ps.pendingSelectionHandle(s.pendingSelectionRef.current)
+  if (h && [...hostRows.values()].includes(h)) {
+    clearPendingTerminalSelection(s)
   }
+}
+// Call only for an authoritative strip that selects nothing: drop the exited terminal unless a create or launch still awaits its tab.
+export function releaseUnlistedActiveTerminal(
+  s: ListModel,
+  arrived: ps.PendingSessionSelection | null,
+  unsub: (h: string) => void
+): void {
+  const prev = s.activeHandleRef.current
+  if (!prev || s.pendingSelectionRef.current || ps.pendingSelectionWantsHandle(arrived, prev)) {
+    return
+  }
+  setActiveTerminalHandle(s, null, unsub)
 }
 export function createExplicitOpenIntentTracker(
   set: Set<string>,

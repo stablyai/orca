@@ -136,10 +136,13 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
   if (/already exists/.test(text)) {
     return new BranchSwitchCollisionError(branch)
   }
-  const occupied = /(?:already checked out at|already used by worktree at) ['"](.+?)['"]/.exec(text)
+  // Why: git quotes the path raw, so an apostrophe inside it must not end the match.
+  const occupied = /(?:already checked out at|already used by worktree at) (['"])(.+)\1\s*$/m.exec(
+    text
+  )
   if (occupied) {
     return new Error(
-      `Checked out in ${occupied[1]}. Open that workspace or switch its branch in a terminal, then try again.`
+      `Checked out in ${occupied[2]}. Open that workspace or switch its branch in a terminal, then try again.`
     )
   }
   const tracking = branchSwitchTrackingFailure(text, branch)

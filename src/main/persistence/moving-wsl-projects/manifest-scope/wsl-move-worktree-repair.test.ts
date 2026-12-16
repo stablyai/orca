@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -143,6 +151,29 @@ describe('repairWslMoveWindowsGitWorktrees', () => {
     expect(ports.runHostGit).not.toHaveBeenCalled()
     expect(readFileSync(join(root, 'taken/.git'), 'utf8')).toBe(bLink)
   })
+
+  // POSIX permission bits only; root reads through them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'calls a folder it can’t reach unreadable, never gone',
+    async () => {
+      dropStaleRecord()
+      git(join(root, 'main'), 'worktree', 'add', '-q', join(root, 'locked/wt2'))
+      writeFileSync(join(root, 'locked/wt2/.git'), 'gitdir: W:/main/.git/worktrees/wt2\n')
+      writeFileSync(join(root, 'main/.git/worktrees/wt2/gitdir'), 'W:/locked/wt2/.git\n')
+      chmodSync(join(root, 'locked'), 0)
+      try {
+        const ports = deps()
+        expect(await repairWslMoveWindowsGitWorktrees(ports, target)).toEqual({
+          outcome: 'blocked',
+          createdBy: 'git-for-windows',
+          records: [{ path: 'W:/locked/wt2', reason: 'unreadable' }]
+        })
+        expect(ports.runHostGit).not.toHaveBeenCalled()
+      } finally {
+        chmodSync(join(root, 'locked'), 0o755)
+      }
+    }
+  )
 
   it('is idempotent: a second Repair finds nothing to fix and runs no Git', async () => {
     dropStaleRecord()

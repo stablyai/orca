@@ -10,6 +10,7 @@ import {
 } from '../../app-server/codex-server-launch-telemetry'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import { codexSharedJoinProblemFacts } from '../../app-server/shared-servers/codex-shared-server-problem-facts'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
@@ -59,6 +60,7 @@ export function codexConnectionOpener(
     | 'appBoundGrants'
     | 'ephemeral'
     | 'threadConfig'
+    | 'launchAccount'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -171,6 +173,7 @@ export function codexConnectionOpener(
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
         ...(freshStart ? { freshStart } : {}),
+        ...(launch.launchAccount ? { launchAccount: launch.launchAccount } : {}),
         // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
         // history to rebuild after a restart, so either ends with this app.
         keepable: !appBound
@@ -193,7 +196,8 @@ export function codexConnectionOpener(
           reportCodexSharedServerProblem(
             isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
               ? 'system_home_refused'
-              : 'join_failed'
+              : 'join_failed',
+            codexSharedJoinProblemFacts(error, connectionLaunch, launch.codexVersion ?? undefined)
           )
         }
         throw error

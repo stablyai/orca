@@ -16,6 +16,36 @@ export function translateHostAccessLinkError(
         'auto.lib.remotePairingCopy.invalidInput',
         'Enter an Orca access link or bare pairing code.'
       )
+    case 'extra-text-or-quotes':
+      return t(
+        'auto.lib.remotePairingCopy.extraTextOrQuotes',
+        'Remove surrounding quotes or extra text around the orca://pair?... link.'
+      )
+    case 'whitespace-in-code':
+      return t(
+        'auto.lib.remotePairingCopy.whitespaceInCode',
+        'This pairing code contains spaces or line breaks. Copy it as a single unbroken line.'
+      )
+    case 'incomplete-code':
+      return t(
+        'auto.lib.remotePairingCopy.incompleteCode',
+        'This pairing code looks incomplete or cut off. Copy the full link and try again.'
+      )
+    case 'expired-link':
+      return t(
+        'auto.lib.remotePairingCopy.expiredLink',
+        'This access link has expired. Generate a new link on the other host.'
+      )
+    case 'unsupported-version':
+      return t(
+        'auto.lib.remotePairingCopy.unsupportedVersion',
+        'This access link uses an unsupported version. Update Orca on both devices and generate a new link.'
+      )
+    case 'incompatible-payload':
+      return t(
+        'auto.lib.remotePairingCopy.incompatiblePayload',
+        'This access link is invalid or incompatible with this version of Orca. Generate a new link on the other host.'
+      )
     case 'mobile-only':
       return t(
         'auto.lib.remotePairingCopy.mobileOnly',

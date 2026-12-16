@@ -53,6 +53,23 @@ describe('Antigravity task rows', () => {
     })
   })
 
+  it('names why a review enters plan mode by its first line', () => {
+    expect(
+      row('enter_plan_mode', {
+        reason: '[执行受阻交回决策 — LAN 经 WAN1 出网异常]\n\n1. 路由器会话说重登'
+      })
+    ).toMatchObject({
+      verb: 'updatedPlan',
+      target: '[执行受阻交回决策 — LAN 经 WAN1 出网异常]'
+    })
+    expect(row('enter_plan_mode', {}, 'running')).toMatchObject({
+      verb: 'updatingPlan',
+      target: ''
+    })
+    // A surrogate pair straddling the 1,000-unit scan boundary must not emit a lone high surrogate.
+    expect(row('enter_plan_mode', { reason: `${'\n'.repeat(997)}ab😀` }).target).toBe('ab')
+  })
+
   it('names the in-progress step of a plan update', () => {
     expect(row('update_steps', { steps })).toMatchObject({
       verb: 'updatedPlan',
@@ -215,5 +232,25 @@ describe('Antigravity file reads', () => {
       { type: 'image-ref', path: '/repo/shots/before.png' },
       { type: 'image-ref', path: '/repo/shots/after.png' }
     ])
+  })
+})
+
+describe('command rows', () => {
+  const long = `curl -s https://api.example.com/v1/items?page=1 | jq '.items[] | {id, name, owner}' | head -n 40`
+
+  it('opens a shortened command whose input carries fields beside it', () => {
+    for (const [name, input] of [
+      ['Bash', { command: long }],
+      ['Bash', { command: long, description: 'List items', timeout: 60000 }],
+      ['exec_command', { cmd: long, workdir: '/repo', timeout_ms: 1000, yield_time_ms: 500 }]
+    ] as const) {
+      const label = row(name, input)
+      expect(label.target).not.toBe(long)
+      expect(label.commandDetail).toBe(long)
+    }
+  })
+
+  it('does not repeat a command the row already shows whole', () => {
+    expect(row('Bash', { command: 'ls -la', description: 'List files' }).commandDetail).toBeNull()
   })
 })

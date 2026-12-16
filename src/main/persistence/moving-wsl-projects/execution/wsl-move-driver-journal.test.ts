@@ -18,9 +18,14 @@ afterEach(() => {
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
+const FOCUS = {
+  activeWorktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\u\\p',
+  activeWorkspaceKey: null,
+  activeWorkspaceExecutionHostId: 'local' as const
+}
+
 describe('journalSleptWslMove', () => {
-  // A later undo and the host-health row read who started the move from this record.
-  it("journals the run's initiator with the move", async () => {
+  const journal = (inFlightAutomationRunIds: string[] = []) => {
     const { manifest } = wslMoveCutoverFixture('move-1')
     const prepared: Pick<WslMovePrepared, 'plan' | 'host'> = {
       plan: {
@@ -37,13 +42,14 @@ describe('journalSleptWslMove', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: journaling reads only the host's id and name.
       host: { environmentId: 'wsl:Ubuntu', name: 'Ubuntu' } as WslMovePrepared['host']
     }
-    const journaled = await journalSleptWslMove(
+    return journalSleptWslMove(
       {
         userDataPath,
         initiator: 'auto',
         exportManifest: () => ({
           manifest,
           blockers: [],
+          inFlightAutomationRunIds,
           workspaceIds: [],
           workspaceKeys: [],
           worktrees: [],
@@ -54,9 +60,31 @@ describe('journalSleptWslMove', () => {
       prepared as WslMovePrepared,
       'move-1',
       new Date('2026-10-13T00:00:00.000Z'),
-      { buffers: new Map(), problems: [], dispose: () => {} }
+      { buffers: new Map(), problems: [], dispose: () => {} },
+      FOCUS
     )
+  }
+
+  // A later undo and the host-health row read who started the move from this record.
+  it("journals the run's initiator with the move", async () => {
+    const journaled = await journal()
     expect(journaled).toMatchObject({ migrationId: 'move-1', initiator: 'auto' })
     expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBe('auto')
+  })
+
+  // Read back from disk: the rewrite after commit moves this focus onto the host.
+  it('journals the focus the pause cleared with the move', async () => {
+    await journal()
+    expect(listWslMoveCutovers(userDataPath)[0]?.focusBeforePause).toEqual(FOCUS)
+  })
+
+  // A run that started after the gate passed: the move waits for it rather than parking for good.
+  it('waits on an automation run still in flight, journaling nothing', async () => {
+    expect(await journal(['run-1'])).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_terminals_blocked',
+      blockers: [{ kind: 'automation-running', ids: ['run-1'], actions: ['wait', 'skip-project'] }]
+    })
+    expect(listWslMoveCutovers(userDataPath)).toEqual([])
   })
 })

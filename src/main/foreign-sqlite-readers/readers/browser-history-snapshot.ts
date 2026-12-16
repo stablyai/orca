@@ -1,8 +1,11 @@
 import {
+  closeSync,
   constants as fsConstants,
   copyFileSync,
   mkdtempSync,
+  openSync,
   readdirSync,
+  readSync,
   rmSync,
   statSync
 } from 'node:fs'
@@ -13,6 +16,8 @@ import { copyFileWithWindowsRetry } from '../../../shared/file-write/windows-ret
 const HISTORY_SNAPSHOT_PREFIX = 'orca-history-import-'
 const STALE_SNAPSHOT_MS = 10 * 60_000
 const SNAPSHOT_ATTEMPTS = 3
+// SQLite rolls a journal back only while its header holds this magic; commit zeroes it (pager.c).
+const ROLLBACK_JOURNAL_MAGIC = Buffer.from('d9d505f920a163d7', 'hex')
 
 export function readErrorCode(err: unknown): string | null {
   if (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string') {
@@ -79,13 +84,21 @@ function statSignature(path: string): string | null {
 }
 
 function hasHotRollbackJournal(path: string): boolean {
+  let fd: number
   try {
-    return statSync(path).size > 0
+    fd = openSync(path, 'r')
   } catch (err) {
     if (readErrorCode(err) === 'ENOENT') {
       return false
     }
     throw err
+  }
+  try {
+    const header = Buffer.alloc(ROLLBACK_JOURNAL_MAGIC.length)
+    const bytesRead = readSync(fd, header, 0, header.length, 0)
+    return bytesRead === header.length && header.equals(ROLLBACK_JOURNAL_MAGIC)
+  } finally {
+    closeSync(fd)
   }
 }
 

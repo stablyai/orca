@@ -22,12 +22,14 @@ it('hides the in-chat agent switch capability until released and removes the leg
   const hidden =
     await import('../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities')
   expect(hidden.AGENT_SESSION_RUNTIME_CAPABILITIES).not.toContain(
-    'agent-session.switch-provider.v1'
+    'agent-session.switch-provider.v2'
   )
 
   release.on = true
   vi.resetModules()
   const shown =
     await import('../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities')
-  expect(shown.AGENT_SESSION_RUNTIME_CAPABILITIES).toContain('agent-session.switch-provider.v1')
+  expect(shown.AGENT_SESSION_RUNTIME_CAPABILITIES).toContain('agent-session.switch-provider.v2')
+  // v1 meant the removed switchProvider RPC; an old client seeing it would call that RPC.
+  expect(shown.AGENT_SESSION_RUNTIME_CAPABILITIES).not.toContain('agent-session.switch-provider.v1')
 })

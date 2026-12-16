@@ -30,6 +30,8 @@ export type WslMovePreviewBodyProps = {
   preview: WslMovePreview | null
   /** Listed by the whole-distro preview but not moved, each with why. */
   notMoving: WslMoveNotMovingLine[]
+  /** "Not moving" lists refusals, whose copy may ask to check again. */
+  notMovingRefused: boolean
   /** Repairs a refused repo's worktree links, then checks the distro again. */
   onRepair?: (repoId: string) => Promise<void>
   blockers: WslMoveBlockerView[]
@@ -60,8 +62,8 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
       <div className="space-y-3 text-sm">
         <p data-testid="wsl-move-why">
           {t(
-            'wslMove.preview.why',
-            'Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change, and you can move any project back with “Use on this computer again”.'
+            'wslMove.preview.whyHost',
+            'Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change.'
           )}
         </p>
         <p className="text-muted-foreground">
@@ -119,7 +121,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           <div className="space-y-1 text-destructive" role="alert">
             <p>{wslMoveRefusalMessage(preview, distro, 'preview', t)}</p>
             {preview.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs">
+              <ul className="list-disc space-y-0.5 pl-5 text-xs wrap-anywhere">
                 {preview.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}
@@ -132,12 +134,12 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         ) : null}
       </div>
       <DialogFooter>
-        {blockers.length > 0 || preview?.outcome === 'refused' ? (
+        {blockers.length > 0 || preview?.outcome === 'refused' || props.notMovingRefused ? (
           <Button
             type="button"
             variant="outline"
             className="sm:mr-auto"
-            disabled={preview === null}
+            disabled={preview === null && selected.length > 0}
             onClick={props.onRecheck}
           >
             {t('wslMove.preview.checkAgain', 'Check again')}
