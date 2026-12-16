@@ -148,6 +148,7 @@ export function FileExplorerRow({
         <button
           data-file-explorer-row=""
           data-selected={isSelected ? 'true' : undefined}
+          data-drop-target={isDropTarget ? 'true' : undefined}
           data-flashing={isFlashing ? 'true' : undefined}
           className={cn(
             'relative isolate flex h-[26px] w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors before:pointer-events-none before:absolute before:inset-y-0 before:left-1.5 before:right-1.5 before:-z-10 before:rounded-sm before:content-[""] before:transition-colors',
@@ -155,7 +156,10 @@ export function FileExplorerRow({
             isSelected && 'text-accent-foreground',
             isDropTarget && 'before:bg-border'
           )}
-          style={{ paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px` }}
+          style={{
+            paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px`,
+            paddingRight: 'calc(var(--card-gutter) + 0.5rem)'
+          }}
           ref={setRowDragNode}
           // The OS-drop owner reads the target folder here at drop time.
           data-file-explorer-drop-dir={rowDropDir}

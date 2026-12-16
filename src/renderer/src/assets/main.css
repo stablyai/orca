@@ -3144,6 +3144,16 @@ html.native-shell .app-layout {
   background: color-mix(in srgb, var(--accent) 80%, transparent);
 }
 
+[data-file-explorer-row][data-drop-target='true']::before,
+[data-file-explorer-row][data-drop-target='true']:hover::before {
+  background: var(--border);
+}
+
+.dark [data-file-explorer-row][data-drop-target='true']::before,
+.dark [data-file-explorer-row][data-drop-target='true']:hover::before {
+  background: var(--border);
+}
+
 .sidebar {
   width: 240px;
   flex-shrink: 0;
