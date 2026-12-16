@@ -11,6 +11,7 @@ import type {
   ProjectProviderIdentity
 } from '../project-types'
 import type { Repo } from '../../repository/repo-types'
+import { isLinkedAzureRemote } from './azure-setup-remote'
 
 function sameOwnerAndRepo(left: ProjectProviderIdentity, right: ProjectProviderIdentity): boolean {
   return (
@@ -40,7 +41,16 @@ export function resolveExplicitFolderLink(
   args: ProjectHostSetupExistingFolderArgs,
   project: Project | undefined
 ): string | undefined {
-  if (folder.linkedFolderProjectId && folder.linkedFolderProjectId !== args.projectId) {
+  // A fresh probe sees the clone URL, which must not replace its explicitly selected Azure ID.
+  if (
+    (folder.linkedFolderProjectId && folder.linkedFolderProjectId !== args.projectId) ||
+    (folder.gitRemoteIdentity &&
+      args.projectId.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX) &&
+      isLinkedAzureRemote(
+        folder.gitRemoteIdentity,
+        args.projectId.slice(GIT_REMOTE_PROJECT_ID_PREFIX.length)
+      ))
+  ) {
     throw new Error('This folder is already linked to another project.')
   }
   if (args.kind !== 'folder' || !isRepoKeyedProjectId(args.projectId)) {

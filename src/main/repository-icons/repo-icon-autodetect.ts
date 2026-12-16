@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../shared/github/repositories/repository-identity'
 import type { RepoKind } from '../../shared/repository/repo-types'
+import { remoteForProjectSetup } from '../../shared/project/host-setup/azure-setup-remote'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import {
   faviconUrlFromWebsite,
@@ -135,9 +136,11 @@ export async function detectRepoIcon({
 export async function detectRepoLocalMetadata({
   repoPath,
   kind,
-  executionHostId
+  executionHostId,
+  projectId
 }: {
   repoPath: string
+  projectId?: string
   kind: RepoKind
   executionHostId: ExecutionHostId
 }) {
@@ -148,6 +151,8 @@ export async function detectRepoLocalMetadata({
   const repoIcon = await detectRepoLocalIcon(repoPath, executionHostId)
   return {
     ...(repoIcon ? { repoIcon } : {}),
-    ...(gitRemoteIdentity ? { gitRemoteIdentity } : {})
+    ...(gitRemoteIdentity
+      ? { gitRemoteIdentity: remoteForProjectSetup(gitRemoteIdentity, projectId) }
+      : {})
   }
 }

@@ -39,7 +39,7 @@ export class RuntimeRepositoryRegistrationController {
     kind: 'git' | 'folder' = 'git',
     executionHostId?: ExecutionHostId | null,
     displayName?: string,
-    options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
+    options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean; projectId?: string }
   ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.requireStore()
     if (!isAbsolute(path)) {
@@ -96,6 +96,7 @@ export class RuntimeRepositoryRegistrationController {
     const detected = await detectRepoLocalMetadata({
       repoPath,
       kind,
+      projectId: options?.projectId,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     // A concurrent add of the same folder can finish while the awaits above are pending.

@@ -21,7 +21,7 @@ export async function addLocalRepoFromPath(
   path: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string,
-  options?: { preserveExistingKind?: boolean }
+  options?: { preserveExistingKind?: boolean; projectId?: string }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   if (repoKind === 'git') {
@@ -86,6 +86,7 @@ export async function addLocalRepoFromPath(
   const detected = await detectRepoLocalMetadata({
     repoPath: resolvedPath,
     kind: repoKind,
+    projectId: options?.projectId,
     executionHostId: LOCAL_EXECUTION_HOST_ID
   })
   // Another registration can finish while icon discovery is pending.
