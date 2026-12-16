@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -46,6 +47,7 @@ export const ResourceUsageStatusSegment = React.memo(
     } = controller
     // Mounted from the first open on, so a confirmation's close animation and focus return run.
     const [dialogsMounted, setDialogsMounted] = useState(open)
+    const [dialogsResetKey, setDialogsResetKey] = useState(0)
     if (open && !dialogsMounted) {
       setDialogsMounted(true)
     }
@@ -57,6 +59,7 @@ export const ResourceUsageStatusSegment = React.memo(
           if (nextOpen) {
             takeChatOpenedClose()
             recordFeatureInteraction('resource-manager')
+            setDialogsResetKey((key) => key + 1)
           }
           setOpen(nextOpen)
         }}
@@ -101,9 +104,21 @@ export const ResourceUsageStatusSegment = React.memo(
             surface="overlay"
             compact
             className="flex-1"
+            onReset={() => setDialogsResetKey((key) => key + 1)}
           >
             <Panel.WithFallback
-              fallback={null}
+              fallback={
+                <div className="flex flex-1 flex-col">
+                  <div className="flex items-center gap-1.5 border-b border-border/60 px-2.5 py-2">
+                    <div className="h-5 w-16 rounded bg-muted/60" />
+                    <div className="h-5 w-12 rounded bg-muted/40" />
+                    <div className="h-5 w-14 rounded bg-muted/40" />
+                  </div>
+                  <div className="flex flex-1 items-center justify-center text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                  </div>
+                </div>
+              }
               controller={controller}
               onConfirmEndAll={setEndAllConfirmation}
             />
@@ -114,6 +129,7 @@ export const ResourceUsageStatusSegment = React.memo(
           <RecoverableRenderErrorBoundary
             boundaryId="status-bar.resource-usage-dialogs"
             surface="overlay"
+            resetKey={dialogsResetKey}
             fallback={() => null}
           >
             <Dialogs.WithFallback

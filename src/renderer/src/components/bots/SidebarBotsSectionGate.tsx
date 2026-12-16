@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { useBots } from '@/lib/bot-catalog'
@@ -57,6 +57,24 @@ const preloadOnIntent = (): void => {
   CreationDialog.preload()
 }
 
+function getFocusedBotsHeaderSelector(): string | null {
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement)) {
+    return null
+  }
+  const header = active.closest('[data-sidebar-section-header="bots"]')
+  if (!header) {
+    return null
+  }
+  if (active.hasAttribute('aria-expanded')) {
+    return '[data-sidebar-section-header="bots"] button[aria-expanded]'
+  }
+  if (active.hasAttribute('aria-haspopup')) {
+    return '[data-sidebar-section-header="bots"] button[aria-haspopup="menu"]'
+  }
+  return null
+}
+
 /**
  * The main sidebar's Bots section. With nothing listed it renders the light empty section; the full
  * list (rows, search, drag, folded preview) loads once a bot, group or share request exists, the
@@ -73,27 +91,101 @@ export function SidebarBotsSectionGate({
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.
-  const [startedEmpty] = useState(() => !Full.isLoaded() && !readListedHint())
+  const [startedEmpty] = useState(
+    () => !Full.isLoaded() && !readListedHint() && !listed && !collapsed
+  )
   const [full, setFull] = useState(!startedEmpty)
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
-  if (!full && (listed || collapsed)) {
-    setFull(true)
+  const mountedRef = useRef(true)
+  const sidebarOpenRef = useRef(sidebarOpen)
+  const restoreFocusSelectorRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    sidebarOpenRef.current = sidebarOpen
+  }, [sidebarOpen])
+
+  const captureHeaderFocus = (): void => {
+    restoreFocusSelectorRef.current = getFocusedBotsHeaderSelector()
   }
+
+  useEffect(() => {
+    if (full || (!listed && !collapsed)) {
+      return
+    }
+    if (Full.isLoaded()) {
+      captureHeaderFocus()
+      setFull(true)
+      return
+    }
+    let cancelled = false
+    void Full.load(() => !cancelled && sidebarOpenRef.current).then(
+      () => {
+        if (!cancelled) {
+          captureHeaderFocus()
+          setFull(true)
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setFull(true)
+        }
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [collapsed, full, listed])
+
+  useLayoutEffect(() => {
+    if (!full) {
+      return
+    }
+    const selector = restoreFocusSelectorRef.current
+    if (!selector) {
+      return
+    }
+    restoreFocusSelectorRef.current = null
+    const nextControl = document.querySelector<HTMLElement>(selector)
+    if (nextControl && document.activeElement !== nextControl) {
+      nextControl.focus({ preventScroll: true })
+    }
+  }, [full])
+
   useEffect(() => {
     if (listed || knownEmpty) {
       writeListedHint(listed)
     }
   }, [listed, knownEmpty])
 
-  // A fold must commit inside the fold's view transition, so it waits for the full section's chunk.
+  // Warm folds commit inside the fold's view transition; cold folds wait for the full section's chunk first.
   const toggleFold = (): void => {
     if (Full.isLoaded()) {
+      captureHeaderFocus()
+      setFull(true)
       appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
       return
     }
-    Full.load().then(
-      () => appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY),
-      () => undefined
+    void Full.load(() => mountedRef.current && sidebarOpenRef.current).then(
+      () => {
+        if (!mountedRef.current) {
+          return
+        }
+        captureHeaderFocus()
+        setFull(true)
+        appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
+      },
+      () => {
+        if (mountedRef.current) {
+          setFull(true)
+        }
+      }
     )
   }
   const empty = (
