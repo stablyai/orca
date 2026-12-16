@@ -6,7 +6,7 @@ import {
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { recordManagedSwitchState } from './automatic-switch-source-recording'
+import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
@@ -18,7 +18,6 @@ import {
 } from './automatic-switch-reason'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import {
-  isEligibleSwitchChain,
   switchCutMatchesSelection,
   type AutomaticAccountSwitchCut,
   type AutomaticAccountSwitchSkip,
@@ -279,7 +278,7 @@ export function createManagedRollbackRecorder(
         throw superseded
       }
       const before = deps.settings()
-      const rec = recordManagedSwitchState(
+      const rec = nextManagedSwitchState(
         before,
         provider,
         sourceKey,

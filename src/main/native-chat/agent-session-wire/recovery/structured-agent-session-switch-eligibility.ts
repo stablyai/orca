@@ -1,6 +1,6 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  isEligibleSwitchChain,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
@@ -31,8 +31,7 @@ export function eligibleAccountSwitchCut(
   const { turnEndedAt } = cut
   const record = store.getRecord(id)
   if (
-    cut.chain < 0 ||
-    cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
+    !isEligibleSwitchChain(cut.chain) ||
     turnEndedAt === undefined ||
     cut.fence === undefined ||
     !record ||

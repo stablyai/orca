@@ -11,10 +11,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
-  type HostUsageLimitCut
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   createProviderRecoveryCheck,
   DEFAULT_ACCOUNT_COOLDOWN_MS
@@ -63,9 +60,6 @@ export function switchCutMatchesSelection(cut: AutomaticAccountSwitchCut, id: st
     : launchedAccountId === undefined ||
         (sourceProof?.kind !== 'system' && launchedAccountId === id)
 }
-
-export const isEligibleSwitchChain = (chain: number): boolean =>
-  chain >= 0 && chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 
 export function provenManagedSwitchCooldown(
   provider: OrderedAccountProvider,

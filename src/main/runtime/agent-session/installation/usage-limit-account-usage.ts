@@ -223,7 +223,7 @@ export function earliestOtherCoolingDownAccountResetAt(
       (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
     ).filter((a) => a.id !== activeId && !switchDestinationBlock(a, paused))
     const cooldowns = settings.accountCooldowns?.[provider]
-    const observations = rateLimits?.cachedAccountUsage(provider)
+    const observations = rateLimits?.cachedAccountUsage(provider, true)
     return minUntil(others, (account) => {
       const cd = cooldowns?.[account.id]
       const reading =

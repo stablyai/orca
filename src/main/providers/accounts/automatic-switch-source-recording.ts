@@ -26,7 +26,8 @@ import {
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../shared/settings/account-fallback-cooldowns'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { isEligibleSwitchChain } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+export { isEligibleSwitchChain }
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -105,8 +106,7 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   for (const entry of cuts) {
     if (
       entry.onward ||
-      entry.cut.chain < 0 ||
-      entry.cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
+      !isEligibleSwitchChain(entry.cut.chain) ||
       entry.cut.turnEndedAt <= after ||
       entry.cut.turnEndedAt > now ||
       !isCurrent(entry)
@@ -261,7 +261,7 @@ export function pruneRemovedAgyCooldownsOnStore(
   }
 }
 
-export function recordManagedSwitchState(
+export function nextManagedSwitchState(
   before: AccountSwitchSettings,
   provider: OrderedAccountProvider,
   sourceKey: string | undefined,
@@ -272,7 +272,7 @@ export function recordManagedSwitchState(
 ) {
   const handled = nextAutomaticAccountSwitchState(before, provider, undefined, 0, handledIds, at)
   const updates = sourceKey !== undefined ? { [sourceKey]: resetAt } : {}
-  const cooldowns = applyManagedCooldownUpdates(
+  const cd = applyManagedCooldownUpdates(
     before,
     provider,
     guessed ? {} : updates,
@@ -280,8 +280,5 @@ export function recordManagedSwitchState(
     at,
     true
   )!
-  return {
-    automaticAccountSwitchHandledCuts: handled.automaticAccountSwitchHandledCuts,
-    ...cooldowns
-  }
+  return { automaticAccountSwitchHandledCuts: handled.automaticAccountSwitchHandledCuts, ...cd }
 }

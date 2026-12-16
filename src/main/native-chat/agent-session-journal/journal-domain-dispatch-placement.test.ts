@@ -140,55 +140,7 @@ function journal() {
   const answeringTurn = (id: string) =>
     journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
       ?.answeredInTurn?.turnItemId
-  const failAtLimit = (turnId: string, opener: string, resetsAt: number) => {
-    const identity = codexTurnLifecycleIdentity('chat', turnId)
-    const turnScope = { kind: 'turn' as const, turnItemId: agentJournalItemKey(identity) }
-    const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
-    const status = {
-      kind: 'status' as const,
-      ...agentSessionFailureWords(fact, { surface: 'row' })
-    }
-    const turn = {
-      kind: 'turn' as const,
-      turnId,
-      state: 'completed' as const,
-      outcome: 'failure' as const,
-      completedAt: now,
-      userItemId: agentJournalSubmissionKey(opener)
-    }
-    applyJournalDomainItem(
-      db,
-      target,
-      { kind: 'item', identity, body: turn, options: { turnScope: { kind: 'thread' }, fence: 1 } },
-      now++
-    )
-    applyJournalDomainItem(
-      db,
-      target,
-      {
-        kind: 'item',
-        identity: { provider: 'orca', clientMessageId: `${turnId}-limit` },
-        body: status,
-        options: { turnScope, fence: 1 }
-      },
-      now++
-    )
-  }
-  const usageLimitCut = () =>
-    readJournalSqlUsageLimitCut(
-      new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch))
-    )
-  return {
-    send,
-    openTurn,
-    acceptSteer,
-    stopSteer,
-    failAtLimit,
-    usageLimitCut,
-    submission,
-    scope,
-    answeringTurn
-  }
+  return { db, target, send, openTurn, acceptSteer, stopSteer, submission, scope, answeringTurn }
 }
 
 describe('a steer answered in a turn', () => {
@@ -202,16 +154,54 @@ describe('a steer answered in a turn', () => {
     chat.acceptSteer('m2', 't1')
     expect(chat.answeringTurn('m2')).toBeDefined()
     expect(chat.scope('m2')).toEqual(before)
+  })
 
-    // A follow-up steer answered inside the turn must not mask that turn's usage-limit cut.
+  it('does not let a follow-up steer mask its turn usage-limit cut', () => {
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
     chat.acceptSteer('m1', 't1', 'start')
+    chat.send('m2')
+    chat.acceptSteer('m2', 't1')
+    const id = codexTurnLifecycleIdentity('chat', 't1')
     const resetsAt = 1_800_003_600_000
-    chat.failAtLimit('t1', 'm1', resetsAt)
-    expect(chat.usageLimitCut()).toMatchObject({
-      turnItemId: agentJournalItemKey(codexTurnLifecycleIdentity('chat', 't1')),
-      resetsAt,
-      chain: 0
-    })
+    const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+    const fail = {
+      kind: 'turn' as const,
+      turnId: 't1',
+      state: 'completed' as const,
+      outcome: 'failure' as const,
+      completedAt: 50,
+      userItemId: agentJournalSubmissionKey('m1')
+    }
+    applyJournalDomainItem(
+      chat.db,
+      chat.target,
+      {
+        kind: 'item',
+        identity: id,
+        body: fail,
+        options: { turnScope: { kind: 'thread' }, fence: 1 }
+      },
+      50
+    )
+    applyJournalDomainItem(
+      chat.db,
+      chat.target,
+      {
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId: 't1-limit' },
+        body: { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
+        options: { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(id) }, fence: 1 }
+      },
+      51
+    )
+    const cut = readJournalSqlUsageLimitCut(
+      new JournalSqlStatusContext(
+        new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
+      )
+    )
+    expect(cut).toMatchObject({ turnItemId: agentJournalItemKey(id), resetsAt, chain: 0 })
   })
 
   it('moves into the turn when that turn began after the message was sent', () => {

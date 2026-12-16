@@ -158,11 +158,12 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
-    const recovery = createHostAccountRecovery((provider) =>
-      this.structuredAgentLaunchEnv(provider, settings())
+    const recovery = createHostAccountRecovery(
+      (provider) => this.structuredAgentLaunchEnv(provider, settings()),
+      this.accounts
     )
     const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
-      `${accountSources.accountWitness(provider)}:${activeCooldownKeys(settings(), provider, (p) => this.accounts.usageRateLimits()?.cachedAccountUsage(p), now).join(',')}${extra}`
+      `${accountSources.accountWitness(provider)}:${activeCooldownKeys(settings(), provider, (p) => this.accounts.usageRateLimits()?.cachedAccountUsage(p, true), now).join(',')}${extra}`
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),

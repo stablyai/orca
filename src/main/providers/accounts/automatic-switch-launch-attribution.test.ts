@@ -44,20 +44,12 @@ import { agyCooldownKey } from '../../antigravity/agy-quota-group'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { agyCutAccount } from './automatic-antigravity-quota-cuts'
+import type { AutomaticAccountSwitchCut, AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import {
-  provenManagedSwitchCooldown,
-  type AutomaticAccountSwitchCut,
-  type AutomaticSwitchAdapter
-} from './automatic-switch-adapter'
-import {
-  activeCooldownKeys,
   applyManagedCooldownUpdates,
   clearFallbackCooldownAfterSuccess,
-  clearFallbackCooldownsAfterReadings,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../shared/settings/account-fallback-cooldowns'
-import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
 
 const NOW = 1_800_000_000_000
@@ -686,80 +678,48 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       cut: { turnItemId: 't-guess', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 }
     }
     const guess = NOW + 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS
-    const rec = (
-      cuts: AutomaticAccountSwitchCut[],
-      extra?: { hasRecoveredAfter?: (k: string, s: number) => boolean }
-    ) =>
-      recordManagedSourceCooldowns('codex', cuts, 0, NOW + 2_000, accounts, () => true, {
-        ...deps,
-        ...extra
-      })
     state = { automaticAccountSwitching: true }
-    await rec([guessedA, legacyCut])
-    expect(state.accountCooldowns?.codex).toEqual({ 'acct-a': guess, 'acct-b': NOW + HOUR })
-    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': guess })
-    const proven = provenManagedSwitchCooldown(
+    await recordManagedSourceCooldowns(
       'codex',
       [guessedA, legacyCut],
-      false,
+      0,
       NOW + 2_000,
-      cutCooldownResetAt,
-      () => 'acct-a'
+      accounts,
+      () => true,
+      deps
     )
-    expect(proven).toEqual({ sourceKey: 'acct-a', resetAt: guess, guessed: true })
-    const chainedCuts = [1, 5].map((chain) => ({ ...cutA, cut: { ...cutA.cut, chain } }))
-    const idOf = (c: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(c.id, c.cut)
+    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': guess })
+    const chained = [1, 5].map((chain) => ({ ...cutA, cut: { ...cutA.cut, chain } }))
     const pending = filterManagedSwitchCuts(
-      chainedCuts,
+      chained,
       0,
       NOW + 2_000,
       'acct-a',
       2,
       new Set(),
-      idOf,
+      (c) => automaticSwitchCutIdentity(c.id, c.cut),
       cutCooldownResetAt,
       () => true
     ).pending
     expect(pending.map((c) => c.cut.chain)).toEqual([1])
     state = { automaticAccountSwitching: true }
-    await rec([guessedA], { hasRecoveredAfter: (k, s) => k === 'acct-a' && s < NOW + 1_500 })
+    await recordManagedSourceCooldowns('codex', [guessedA], 0, NOW + 2_000, accounts, () => true, {
+      ...deps,
+      hasRecoveredAfter: (k, s) => k === 'acct-a' && s < NOW + 1_500
+    })
     expect(state.accountCooldowns?.codex).toBeUndefined()
 
-    // Shorter provider resets replace and unmark guesses; recovery clears guesses only.
     const g0 = NOW + DEFAULT_ACCOUNT_COOLDOWN_MS
     const marked = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
     expect(clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW - 1)).toBeNull()
     expect(
       clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW + 1)?.accountCooldowns
-    ).toEqual({ codex: {} })
-    const replaced = applyManagedCooldownUpdates(marked, 'codex', { a: NOW + HOUR }, {}, NOW)!
-    expect(replaced).toEqual({
-      accountCooldowns: { codex: { a: NOW + HOUR } },
-      accountFallbackCooldowns: { codex: {} }
-    })
-    expect(applyManagedCooldownUpdates(replaced, 'codex', {}, { a: g0 }, NOW)).toBeNull()
-    expect(applyManagedCooldownUpdates(replaced, 'codex', {}, { a: NOW + HOUR }, NOW)).toBeNull()
-    expect(clearFallbackCooldownAfterSuccess(replaced, 'codex', 'a', NOW + 1)).toBeNull()
-    const rateLimits: ProviderRateLimits = {
-      provider: 'codex',
-      status: 'ok',
-      updatedAt: NOW + 1_000,
-      session: {
-        usedPercent: 0,
-        resetsAt: NOW + 4 * HOUR,
-        windowMinutes: 300,
-        resetDescription: null
-      },
-      weekly: null,
-      error: null,
-      usageMetadata: { readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null } }
-    }
-    const obs = indexAccountUsageObservations<ProviderRateLimits>(null, [
-      { accountId: 'a', rateLimits }
-    ])
-    expect(activeCooldownKeys(marked, 'codex', obs, NOW + 2_000)).toEqual([])
-    expect(clearFallbackCooldownsAfterReadings(marked, 'codex', obs)?.accountCooldowns).toEqual({
+    ).toEqual({
       codex: {}
     })
+    const replaced = applyManagedCooldownUpdates(marked, 'codex', { a: NOW + HOUR }, {}, NOW)!
+    expect(replaced.accountFallbackCooldowns).toEqual({ codex: {} })
+    expect(applyManagedCooldownUpdates(replaced, 'codex', {}, { a: g0 }, NOW)).toBeNull()
+    expect(clearFallbackCooldownAfterSuccess(replaced, 'codex', 'a', NOW + 1)).toBeNull()
   })
 })

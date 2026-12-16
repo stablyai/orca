@@ -11,6 +11,10 @@ import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-fo
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
+  activeCooldownKeys,
+  clearFallbackCooldownsAfterReadings
+} from '../../../shared/settings/account-fallback-cooldowns'
+import {
   hostCooldownAccountKey,
   resolveNextHostAccount,
   selectNextHostAccount
@@ -228,6 +232,17 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       await expect(pickWithGuess(NOW, 0, false)).resolves.toMatchObject({ id: 'a' })
       await expect(pickWithGuess(NOW - 2 * HOUR, 0, true)).resolves.toMatchObject({ id: 'a' })
       await expect(pickWithGuess(NOW, 100, true)).resolves.toMatchObject({ id: 'a' })
+      const roomObs = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 0, 2, NOW) }
+      ])
+      settings.accountCooldowns = { claude: { c: until } }
+      settings.accountFallbackCooldowns = { claude: { c: until } }
+      expect(activeCooldownKeys(settings, 'claude', roomObs, NOW)).toEqual([])
+      expect(
+        clearFallbackCooldownsAfterReadings(settings, 'claude', roomObs)?.accountCooldowns
+      ).toEqual({
+        claude: {}
+      })
     }
   )
 })
