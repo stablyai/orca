@@ -167,7 +167,7 @@ export function createStreamedBrowserAgentCursor(
       awaitsArrival: false
     }
     const active = activeByPage.get(event.browserPageId)
-    if (!active || (active.activityId && active.activityId !== event.activityId)) {
+    if (!active || active.activityId !== event.activityId) {
       stageActivityCursor(event, nowMs())
     } else if (active.streamed) {
       deliverCursor(active, event)
