@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createRef, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   readMarkdownDomPosition,
   type MarkdownDomReadingPosition
@@ -10,26 +10,29 @@ export function usePreserveSectionDuringExternalEdit(
   bodyRef: React.RefObject<HTMLDivElement | null>,
   rootRef: React.RefObject<HTMLDivElement | null>
 ) {
-  const readingPositionRef = useRef<MarkdownDomReadingPosition | null>(null)
-  const [renderedContent, setRenderedContent] = useState(content)
-  const pendingContentRef = useRef(content)
-  pendingContentRef.current = content
+  const [preview, setPreview] = useState(() => ({
+    renderedContent: content,
+    readingPositionRef: createRef<MarkdownDomReadingPosition>()
+  }))
+  const { renderedContent } = preview
   const deferredUntilRef = useRef<number | null>(null)
+  // A selection can span multiple saves. Capture the visible block just before the latest one renders.
+  const applyLatestEdit = useEffectEvent(() => {
+    const readingPositionRef = createRef<MarkdownDomReadingPosition>()
+    readingPositionRef.current = readMarkdownDomPosition(
+      rootRef.current,
+      bodyRef.current,
+      renderedContent,
+      content
+    )
+    setPreview({ renderedContent: content, readingPositionRef })
+  })
   useEffect(() => {
     if (content === renderedContent) {
       deferredUntilRef.current = null
       return
     }
     const body = bodyRef.current
-    const updateContent = (next: string): void => {
-      readingPositionRef.current = readMarkdownDomPosition(
-        rootRef.current,
-        bodyRef.current,
-        renderedContent,
-        next
-      )
-      setRenderedContent(next)
-    }
     const hasSelectionInsideBody = (): boolean => {
       if (!body) {
         return false
@@ -47,7 +50,7 @@ export function usePreserveSectionDuringExternalEdit(
     }
     if (!hasSelectionInsideBody()) {
       deferredUntilRef.current = null
-      updateContent(content)
+      applyLatestEdit()
       return
     }
     // Bound deferral so an abandoned selection cannot freeze a preview while disk keeps changing.
@@ -58,13 +61,13 @@ export function usePreserveSectionDuringExternalEdit(
     const waitForSelectionRelease = (): void => {
       if (performance.now() >= deadline || !hasSelectionInsideBody()) {
         deferredUntilRef.current = null
-        updateContent(pendingContentRef.current)
+        applyLatestEdit()
         return
       }
       frameId = window.requestAnimationFrame(waitForSelectionRelease)
     }
     frameId = window.requestAnimationFrame(waitForSelectionRelease)
     return () => window.cancelAnimationFrame(frameId)
-  }, [bodyRef, rootRef, content, renderedContent])
-  return { renderedContent, readingPositionRef }
+  }, [bodyRef, content, renderedContent])
+  return preview
 }
