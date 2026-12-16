@@ -147,6 +147,9 @@ export async function spawnAcpStructuredConnection(input: {
               }
               const sent = slot.reattaching ? asReattachHistory(params) : params
               slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
+              if (!slot.reattaching) {
+                input.getSession()?.turns?.syncQueueBoundary()
+              }
             }),
           onDiagnostic: (message: string) =>
             deps.logger?.warn('ACP agent protocol diagnostic', {
