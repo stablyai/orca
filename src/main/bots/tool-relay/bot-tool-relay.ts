@@ -15,8 +15,6 @@ import * as grants from './bot-tool-relay-grants'
 import { KeptRelayGrants, type RelayGrantAnswer } from './bot-tool-relay-kept-grants'
 import type { ToolRelayKeep } from './bot-tool-relay-fronts'
 import { header, readBody, RelayRefusal } from './bot-tool-relay-requests'
-import * as answers from './bot-tool-relay-sign-in-answer'
-import { streamRelayUpstreamResponse } from './bot-tool-relay-tools-list-response'
 import * as upstreamClient from './bot-tool-relay-upstream'
 
 /** Why a call was aborted: the agent hung up, or the tool, its sign-in or the bot went. */
@@ -283,6 +281,10 @@ export class BotToolRelay {
     }
     const sessionId = header(req, 'mcp-session-id')
     let answer = await ask()
+    const [answers, { streamRelayUpstreamResponse }] = await Promise.all([
+      import('./bot-tool-relay-sign-in-answer'),
+      import('./bot-tool-relay-tools-list-response')
+    ])
     let upstream: Response
     for (let tries = 1; ; tries += 1) {
       if (answer.kind !== 'ready') {

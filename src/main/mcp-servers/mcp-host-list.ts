@@ -13,11 +13,6 @@ import {
   type McpServer,
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
-import {
-  botToolDetailsOf,
-  resolveBotToolInput,
-  withSavedBotToolHeaders
-} from '../bots/bot-tool-details'
 import { botToolCredentialsFingerprint } from '../bots/bot-tool-credentials'
 import {
   botToolEntries,
@@ -27,7 +22,6 @@ import {
 } from '../bots/bot-tools-file'
 import { mcpServerSettingsOf as settingsOf } from './mcp-host-list-launch'
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
-import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
 import { assertNotFromPlugin, pluginViewOf } from './mcp-plugin-server-mark'
@@ -196,6 +190,7 @@ export async function updateMcpServer(
   // rename (which keeps a header server's credential id) and any new sign-in fit the stored entry.
   const before = await entryById(folder, id)
   assertNotFromPlugin(before.extras)
+  const { resolveBotToolInput, withSavedBotToolHeaders } = await import('../bots/bot-tool-details')
   const savedBefore = withSavedBotToolHeaders(folder, before.server)
   const resolved = resolveBotToolInput(input, savedBefore)
   const noHeaders = 'url' in resolved && Object.keys(resolved.headers ?? {}).length === 0
@@ -213,7 +208,9 @@ export async function updateMcpServer(
       ? { ...resolved, credential: undefined }
       : resolved
   const { server, signIn } = reclassify
-    ? await classifyAddedBotTool(candidate, signal)
+    ? await (
+        await import('../bots/tool-oauth/bot-tool-owned-sign-in')
+      ).classifyAddedBotTool(candidate, signal)
     : { server: resolved, signIn: undefined }
   await changeHostEntries(
     folder,
@@ -346,5 +343,6 @@ export function setMcpServerSharedProcess(
 /** The editor's view: saved values masked, with the version its save must send. */
 export async function mcpServerDetails(id: string, folder = mcpHostListFolder()) {
   const { server } = await entryById(folder, id)
+  const { botToolDetailsOf } = await import('../bots/bot-tool-details')
   return { id, ...botToolDetailsOf(folder, server, serverVersion(folder, server)) }
 }
