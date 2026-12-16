@@ -88,7 +88,7 @@ export function installMainWindowShortcutRouting(args: {
   }
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
-    if (focus.isShortcutRecorderFocused()) {
+    if (event.defaultPrevented || focus.isShortcutRecorderFocused()) {
       return
     }
 

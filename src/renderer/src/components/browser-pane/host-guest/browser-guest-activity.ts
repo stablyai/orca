@@ -60,6 +60,9 @@ export function setBrowserGuestVisible(pageId: string, visible: boolean): void {
   }
   entry.visible = visible
   entry.visibilityGeneration = ++visibilityGeneration
+  if (!visible && typeof document !== 'undefined' && document.fullscreenElement === entry.webview) {
+    void document.exitFullscreen().catch(() => {})
+  }
   reportBrowserGuestVisibility(pageId)
   touchBrowserGuestActivity(pageId)
 }
