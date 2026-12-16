@@ -13,7 +13,17 @@ import {
   type NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
 import { clearNativeChatComposerDraftsForTests } from './native-chat-draft-reset'
-import { records } from './native-chat-composer-draft-memory'
+import {
+  records,
+  setNativeChatComposerDraftOwnerResolver
+} from './native-chat-composer-draft-memory'
+import {
+  addNativeChatPendingAttachment,
+  clearNativeChatPendingAttachments,
+  dropNativeChatPendingAttachmentsOwnedBy,
+  nativeChatPendingAttachmentSnapshot,
+  settleNativeChatPendingAttachment
+} from '../attachments/chips/native-chat-pending-attachment-cache'
 import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
 
 const OLD: NativeChatComposerDraftOwner = {
@@ -33,7 +43,29 @@ describe('re-owning a moved chat draft', () => {
   })
 
   afterEach(() => {
+    clearNativeChatPendingAttachments(scope)
     clearNativeChatComposerDraftsForTests()
+  })
+
+  it('settles an image still saving under the new owner, even with no draft yet', async () => {
+    setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
+    await hydrateNativeChatComposerDrafts()
+    // The paste happened in the old project; the chat's tab has closed since.
+    setNativeChatComposerDraftOwnerResolver(() => OLD)
+    addNativeChatPendingAttachment(scope, { id: 'image-1', path: '', pending: true })
+    setNativeChatComposerDraftOwnerResolver(() => undefined)
+
+    reownNativeChatComposerDraft(scope, NEW)
+    // Removing the old project must not drop the moved chat's image.
+    dropNativeChatPendingAttachmentsOwnedBy(OLD)
+    expect(nativeChatPendingAttachmentSnapshot(scope)).toHaveLength(1)
+
+    expect(settleNativeChatPendingAttachment(scope, 'image-1', '/tmp/image-1.png')).toBe(true)
+    expect(records.get(scope)?.owner).toEqual(NEW)
+    deleteNativeChatComposerDraftsOwnedBy(OLD)
+    expect(readNativeChatComposerDraft(scope).images).toEqual([
+      { id: 'image-1', path: '/tmp/image-1.png' }
+    ])
   })
 
   it('keeps the new owner when the move lands before saved drafts load', async () => {

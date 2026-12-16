@@ -175,6 +175,17 @@ export function moveNativeChatPendingAttachments(from: string, to: string): void
   writePending(from, [])
 }
 
+/** A moved chat's pending images belong to its new workspace, so they settle under that owner. */
+export function reownNativeChatPendingAttachments(
+  scopeKey: string,
+  owner: NativeChatComposerDraftOwner
+): void {
+  scopeKey = currentDraftScope(scopeKey)
+  if (pendingCache.has(scopeKey)) {
+    pendingOwners.set(scopeKey, owner)
+  }
+}
+
 /** Only continuing setup views follow association; ordinary closing editors remain keyed. */
 export function moveLaunchPendingAttachmentListeners(from: string, to: string): void {
   const target = listeners.get(to) ?? new Set<() => void>()
