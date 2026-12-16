@@ -10,6 +10,7 @@ import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import {
   cookieImportRecordRevision,
+  deleteCookieImportRecord,
   readCookieImportPartitionGeneration,
   readCookieImportRecord,
   recordCookieImport
@@ -64,12 +65,11 @@ async function buildPlan(
     generation,
     record,
     source: sourceRecord(browser),
-    includeChanged,
     now,
     before,
     changed,
     targets: includeChanged ? recordedSites : recordedSites.filter((s) => !changedSet.has(s)),
-    keptChangedSites: includeChanged ? [] : changed
+    keptChangedSites: includeChanged ? [] : [...changed]
   }
 }
 
@@ -88,7 +88,7 @@ const siteRecords = (
     [...sites].map((s) => [s, { importedAt: importedAt(s), cookies: fps.get(s) ?? [] }])
   )
 
-export type PublishCookieRecord = () => Promise<void>
+export type PublishCookieRecord = () => Promise<boolean>
 
 export async function stageBrowserCookieImport(
   browser: DetectedBrowser,
@@ -105,7 +105,7 @@ export async function stageBrowserCookieImport(
   const at = Date.now()
   const expectedRecord = await readCookieImportRecord(partition)
   return async () => {
-    await recordCookieImport(partition, {
+    const published = await recordCookieImport(partition, {
       expectedRecord,
       source: sourceRecord(browser),
       full: options.sites === undefined,
@@ -114,6 +114,11 @@ export async function stageBrowserCookieImport(
       expectedGeneration,
       isAuthorized: options.shouldWrite
     })
+    if (!published && expectedRecord) {
+      // A failed deletion also revokes the revision in memory and retries on the next save.
+      await deleteCookieImportRecord(partition, expectedRecord).catch(() => {})
+    }
+    return published !== null
   }
 }
 
@@ -143,27 +148,28 @@ export async function prepareCookieRefresh(
   return buildPlan(browser, partition, refresh, generation)
 }
 
-/** Import records are replaced, never mutated, so identity pins the exact approved sites and source. */
-export async function canApplyCookieRefresh(
+/** Including changed sites only approves changes visible when the refresh started. */
+export async function revalidateRefreshSites(
   partition: string,
   plan: CookieRefreshPlan,
   snapshot?: readonly CdpCookie[]
-): Promise<boolean> {
-  if (!plan.includeChanged) {
-    const targets = new Set(plan.targets)
-    const current = snapshot
-      ? fingerprintsBySite(snapshot, targets)
-      : await readJarSiteFingerprints(partition, targets)
-    const now = Date.now() / 1_000
-    if (
-      plan.targets.some((site) =>
-        siteChangedSinceImport(plan.record.sites[site]!.cookies, current.get(site) ?? [], now)
-      )
-    ) {
-      return false
-    }
+): Promise<readonly string[] | null> {
+  const targets = new Set(plan.targets)
+  const current = snapshot
+    ? fingerprintsBySite(snapshot, targets)
+    : await readJarSiteFingerprints(partition, targets)
+  if ((await readCookieImportRecord(partition)) !== plan.record) {
+    return null
   }
-  return (await readCookieImportRecord(partition)) === plan.record
+  const now = Date.now() / 1_000
+  plan.targets = plan.targets.filter((site) => {
+    if (!siteChangedSinceImport(plan.before.get(site) ?? [], current.get(site) ?? [], now)) {
+      return true
+    }
+    plan.keptChangedSites.push(site)
+    return false
+  })
+  return plan.targets
 }
 
 /** Finalizes a refresh: classifies refreshed vs up-to-date sites and updates the import record. */
@@ -191,6 +197,7 @@ export async function finishCookieRefresh(
   const after = await readJarSiteFingerprints(partition, new Set(plan.targets))
   const incomplete =
     (summary.writeRejectedCookies ?? 0) > 0 ||
+    (summary.concurrentChangeSkippedCookies ?? 0) > 0 ||
     summary.warning?.code === 'cookies-undecryptable' ||
     (summary.partitionSkippedCookies ?? 0) > 0
   const changed = new Set(plan.changed)
@@ -204,7 +211,10 @@ export async function finishCookieRefresh(
     const previous = plan.record.sites[site]!.cookies
     const writes = written.get(site)
     if (!writes) {
-      if (siteChangedSinceImport(previous, live, nowSeconds)) {
+      if (
+        siteChangedSinceImport(previous, live, nowSeconds) ||
+        siteChangedSinceImport(before, live, nowSeconds)
+      ) {
         diverged.add(site)
       }
       continue
@@ -251,6 +261,7 @@ export async function finishCookieRefresh(
     if (published) {
       refresh.recordRevision = cookieImportRecordRevision(published)
     }
+    return published !== null
   })
   return { ok: true, profileId: '', summary: { ...summary, refresh } }
 }

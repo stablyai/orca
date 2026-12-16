@@ -24,7 +24,15 @@ vi.mock('../storage/browser-cookie-session-target', () => ({
     partition,
     mutationLockOwner: login,
     openWriteStore: () => ({
-      readAllCdpCookies: async () => [login],
+      readAllCdpCookies: async () => {
+        if (failure === 'readback' && login.value === 'manual') {
+          throw new Error('lost debugger')
+        }
+        return [login]
+      },
+      writeCookieIdentities: async (cookies: { value: string }[]) => {
+        login.value = cookies[0]!.value
+      },
       writeCookieIdentity: async ({ value }: { value: string }) => {
         login.value = value
       },
@@ -42,8 +50,8 @@ vi.mock('../session-restore/browser-session-cookie-save-now', () => ({
     failure === 'session' ? { ok: false, reason: 'disk full' } : null
 }))
 
-it.each(['flush', 'session', 'record'])(
-  'revokes the previous browser record after a manual write even if the %s save fails',
+it.each(['readback', 'flush', 'session', 'record'])(
+  'revokes the previous browser record after a manual write even if %s fails',
   async (step) => {
     directory = mkdtempSync(join(tmpdir(), 'orca-manual-import-'))
     failure = step

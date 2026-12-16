@@ -105,7 +105,7 @@ export async function importCookiesFromFile(
     { browserFamily: 'manual' },
     async () => {
       const changes: CookieImportChanges = { written: [], removed: new Set() }
-      let result: BrowserCookieImportResult
+      let result: BrowserCookieImportResult | undefined
       let revokeFailed = false
       try {
         result = await importValidatedCookies(
@@ -118,9 +118,14 @@ export async function importCookiesFromFile(
             shouldWrite: () => admission.revalidate() === null
           }
         )
+      } catch (error) {
+        if (!changes.submitted) {
+          throw error
+        }
+        result = { ok: false, reason: 'Orca could not verify which cookies were imported.' }
       } finally {
-        // A failed flush or session save cannot give an older browser revision authority again.
-        if (changes.written.length > 0) {
+        // A submitted batch may have landed even if readback or cancellation prevented confirmation.
+        if (changes.written.length > 0 || (changes.submitted && !result?.ok)) {
           try {
             await deleteCookieImportRecord(targetPartition)
           } catch {

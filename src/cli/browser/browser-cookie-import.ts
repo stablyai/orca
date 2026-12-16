@@ -75,6 +75,10 @@ function cookieCount(count: number): string {
   return `${count} ${count === 1 ? 'cookie' : 'cookies'}`
 }
 
+function concurrentChangeNote(count: number): string {
+  return `Skipped ${cookieCount(count)} because site data changed in Orca during import.`
+}
+
 function partitionSkipNote(count: number): string {
   return `Skipped ${cookieCount(count)} because of unreadable site partitions.`
 }
@@ -96,6 +100,9 @@ export function formatCookieRefreshOutput(
       `Kept ${kept.length} ${kept.length === 1 ? 'site' : 'sites'} that changed in Orca: ${kept.join(', ')}`
     )
     lines.push('  (run with --include-changed to refresh them too)')
+  }
+  if (result.summary.concurrentChangeSkippedCookies) {
+    lines.push(concurrentChangeNote(result.summary.concurrentChangeSkippedCookies))
   }
   if (writeRejectedCookies) {
     lines.push(`Chromium rejected ${cookieCount(writeRejectedCookies)}.`)
@@ -152,9 +159,14 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => {
       const sites = summary.domains.length > 0 ? summary.domains : domains
       const imported = `Imported ${cookieCount(summary.importedCookies)} for ${sites.join(', ')}`
-      return summary.partitionSkippedCookies
-        ? `${imported}\n${partitionSkipNote(summary.partitionSkippedCookies)}`
-        : imported
+      const lines = [imported]
+      if (summary.concurrentChangeSkippedCookies) {
+        lines.push(concurrentChangeNote(summary.concurrentChangeSkippedCookies))
+      }
+      if (summary.partitionSkippedCookies) {
+        lines.push(partitionSkipNote(summary.partitionSkippedCookies))
+      }
+      return lines.join('\n')
     })
   },
   'cookie refresh': async ({ flags, client, cwd, json }) => {

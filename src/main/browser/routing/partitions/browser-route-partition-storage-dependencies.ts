@@ -21,6 +21,7 @@ import {
   releaseRetiredRoutePartitions
 } from '../../cookies/session-restore/browser-session-cookie-route-restore'
 import { withCookieMutationLock } from '../../cookies/mutation/cookie-mutation-lock'
+import { forgetClientRouteCookieImportSource } from '../../cookies/client-route/client-route-cookie-import-source-store'
 import { invalidateCookieImportPartitionGeneration } from '../../cookies/refresh/browser-cookie-import-record'
 import {
   browserRoutePartitionPendingDeletesPath,
@@ -47,6 +48,7 @@ export function browserRoutePartitionStorageDependencies(
       const cleanup = async (): Promise<void> => {
         // Invalidate active imports/restores synchronously before awaiting anything so paused writes abort before final wipe.
         invalidateCookieImportPartitionGeneration(partition)
+        await forgetClientRouteCookieImportSource(partition)
         await forgetBrowserRoutePartitionSessionCookies(partition)
         await import('../../cookies/refresh/browser-cookie-import-record')
           .then(({ forgetCookieImportRecord }) => forgetCookieImportRecord(partition))

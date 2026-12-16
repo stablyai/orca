@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { hasUnnameableCookiePartition, type CdpCookie } from './browser-cdp-cookie'
 import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import {
@@ -119,6 +120,22 @@ export function cookieValuesByKey(
   return values
 }
 
+// Chromium canonicalizes a cookie path as a URL path, including encoded dot segments.
+export function importDestinationKey(slot: CookieCoordinate | null): string | null {
+  if (!slot) {
+    return null
+  }
+  const hostOnly = slot.hostOnly || !slot.domain.includes('.') || isIP(slot.domain) !== 0
+  let path = '/'
+  if (slot.path !== '/' && slot.path.startsWith('/')) {
+    const url = new URL('https://example.com/')
+    // The pathname setter strips tabs and leaves pipes literal, unlike Chromium's cookie store.
+    url.pathname = slot.path.replace(/[\t\r\n|]/g, encodeURIComponent)
+    path = url.pathname
+  }
+  return coordinateKey({ ...slot, hostOnly, path })
+}
+
 export function protectedSlotCoordinateKey(
   slot: ProtectedCookieSlot,
   caches: CoordinateKeyCaches
@@ -127,7 +144,7 @@ export function protectedSlotCoordinateKey(
     return null
   }
   const isHostPrefixed = slot.name.startsWith(HOST_COOKIE_PREFIX)
-  return coordinateKey(
+  return importDestinationKey(
     identityCoordinate(
       {
         name: slot.name,

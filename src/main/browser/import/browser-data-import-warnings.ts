@@ -42,6 +42,19 @@ export function formatBrowserDataImportCookieWarning(
       )
     )
   }
+  if (summary.concurrentChangeSkippedCookies) {
+    warnings.push(
+      translateMain(
+        'browser.import.cookieWarning.concurrentChanges',
+        'Skipped {{count}} cookies because site data changed in Orca during import.',
+        {
+          count: summary.concurrentChangeSkippedCookies,
+          defaultValue_one:
+            'Skipped {{count}} cookie because site data changed in Orca during import.'
+        }
+      )
+    )
+  }
   if (summary.writeRejectedCookies && summary.writeRejectedCookies > 0) {
     warnings.push(
       translateMain(

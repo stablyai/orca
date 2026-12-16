@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import {
+  boundRoutePartition,
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from '../../browser/cookies/client-route/browser-client-route-cookie-import'
@@ -11,6 +12,7 @@ import {
   sshCookieImportRoute
 } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { boundLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partition-bindings'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
@@ -100,11 +102,22 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
         return {}
       }
       if (typeof args?.environmentId === 'string') {
-        const sources = await clientRouteCookieImportSources(args.environmentId)
-        return getPairedRuntimeBrowserClientRouteIdentity(args.environmentId) ? sources : null
+        const environmentId = args.environmentId
+        const identity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+        if (!identity) {
+          return null
+        }
+        const sources = await clientRouteCookieImportSources(environmentId, (profileId, bindings) =>
+          boundRoutePartition(identity, profileId, bindings)
+        )
+        const current = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+        return current === identity ? sources : current ? {} : null
       }
-      return typeof args?.sshTargetId === 'string'
-        ? clientRouteCookieImportSources(sshCookieImportRoute(args.sshTargetId))
+      const targetId = args?.sshTargetId
+      return typeof targetId === 'string'
+        ? clientRouteCookieImportSources(sshCookieImportRoute(targetId), (profileId, bindings) =>
+            boundLocalSshBrowserPartition(targetId, profileId, bindings)
+          )
         : {}
     }
   )

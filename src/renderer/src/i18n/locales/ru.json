@@ -973,6 +973,10 @@
       "cookieWarning": {
         "undecryptable": "Не удалось расшифровать файлы cookie ({{count}}). Попробуйте закрыть браузер или импортировать файл с cookie.",
         "partitionSkipped": "Пропущены файлы cookie с нечитаемыми разделами сайтов ({{count}}).",
+        "concurrentChanges_one": "Пропущен {{count}} файл cookie, поскольку во время импорта данные сайта в Orca изменились.",
+        "concurrentChanges_few": "Пропущено {{count}} файла cookie, поскольку во время импорта данные сайта в Orca изменились.",
+        "concurrentChanges_many": "Пропущено {{count}} файлов cookie, поскольку во время импорта данные сайта в Orca изменились.",
+        "concurrentChanges_other": "Пропущено {{count}} файла cookie, поскольку во время импорта данные сайта в Orca изменились.",
         "writeRejected": "Не удалось записать файлы cookie в сессию ({{count}}).",
         "undecryptableServer_one": "Серверу не удалось расшифровать {{count}} файл cookie. Войдите на этот сайт в Orca.",
         "undecryptableServer_few": "Серверу не удалось расшифровать {{count}} файла cookie. Войдите на эти сайты в Orca.",

@@ -35,8 +35,8 @@ export type CookieImportOptions = {
     includeChanged?: boolean
   }
   /** Recheck the approved record and live sign-ins under the mutation lock. */
-  canRefresh?: (snapshot?: readonly CdpCookie[]) => Promise<boolean>
-  /** Confirmed changes for this import only, never part of the public summary. */
+  refreshSites?: (snapshot?: readonly CdpCookie[]) => Promise<readonly string[] | null>
+  /** Submission and confirmed changes for this import only, never part of the public summary. */
   changes?: CookieImportChanges
   /** Record the jar before releasing the writer's lock to another import. */
   finishWrite?: (

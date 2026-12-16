@@ -115,7 +115,7 @@ export async function importValidatedCookies(
           phase = await writeImportedCookies(store, writable, {
             log: diag,
             changes: options.changes,
-            canRefresh: options.canRefresh,
+            refreshSites: options.refreshSites,
             protectedSlots,
             shouldContinue: canWrite
           })
@@ -128,7 +128,8 @@ export async function importValidatedCookies(
           ? { ok: false, reason: 'Import was canceled.' }
           : browserCookieImportFailure('noRefreshSource')
       }
-      skipped += phase.writeRejected + phase.expired + phase.slotCollisions
+      skipped +=
+        phase.writeRejected + phase.concurrentChanges + phase.expired + phase.slotCollisions
 
       diag(
         `importValidatedCookies result: imported=${phase.importedCount} skipped=${skipped} partition-unreadable=${partitionSkipped} invalid-name-or-value=${invalidPairRejected} domains=${phase.domains.size}`
@@ -139,6 +140,9 @@ export async function importValidatedCookies(
         totalCookies: totalInput,
         importedCookies: phase.importedCount,
         skippedCookies: skipped,
+        ...(phase.concurrentChanges > 0
+          ? { concurrentChangeSkippedCookies: phase.concurrentChanges }
+          : {}),
         ...(writeRejected > 0 ? { writeRejectedCookies: writeRejected } : {}),
         ...(googleCookiesSkipped > 0 ? { googleCookiesSkipped } : {}),
         ...summarizePartitionSkips(plan.skips),

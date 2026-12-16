@@ -1980,6 +1980,9 @@
       "cookieWarning": {
         "undecryptable": "Cookies que não foi possível descriptografar: {{count}}. Tente fechar o navegador ou importar um arquivo de cookies.",
         "partitionSkipped": "Cookies com partições de site ilegíveis: {{count}}.",
+        "concurrentChanges_one": "{{count}} cookie foi ignorado porque os dados do site mudaram no Orca durante a importação.",
+        "concurrentChanges_many": "{{count}} cookies foram ignorados porque os dados do site mudaram no Orca durante a importação.",
+        "concurrentChanges_other": "{{count}} cookies foram ignorados porque os dados do site mudaram no Orca durante a importação.",
         "writeRejected": "Cookies que não foi possível gravar na sessão: {{count}}.",
         "undecryptableServer_one": "O servidor não conseguiu descriptografar {{count}} cookie. Entre nesse site no Orca.",
         "undecryptableServer_many": "O servidor não conseguiu descriptografar {{count}} cookies. Entre nesses sites no Orca.",

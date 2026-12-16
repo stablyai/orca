@@ -52,7 +52,7 @@ export async function importCookiesFromBrowser(
       const clearEpoch = signInMemory?.signInImportClearEpoch(targetPartition)
       const {
         prepareCookieRefresh,
-        canApplyCookieRefresh,
+        revalidateRefreshSites,
         finishCookieRefresh,
         stageBrowserCookieImport
       } = await import('./refresh/browser-cookie-refresh')
@@ -82,8 +82,8 @@ export async function importCookiesFromBrowser(
           ? {
               refresh: undefined,
               sites: refreshPlan.targets,
-              canRefresh: (snapshot) =>
-                canApplyCookieRefresh(targetPartition, refreshPlan, snapshot)
+              refreshSites: (snapshot) =>
+                revalidateRefreshSites(targetPartition, refreshPlan, snapshot)
             }
           : {}),
         finishWrite: async (imported) => {
@@ -101,17 +101,13 @@ export async function importCookiesFromBrowser(
               changes
             )
           }
-          try {
-            publish = await stageBrowserCookieImport(
-              browser,
-              targetPartition,
-              effectiveOptions,
-              changes.written,
-              admission.generation
-            )
-          } catch {
-            // The import landed; losing its record only loses Refresh for it.
-          }
+          publish = await stageBrowserCookieImport(
+            browser,
+            targetPartition,
+            effectiveOptions,
+            changes.written,
+            admission.generation
+          )
           return imported
         }
       }
@@ -133,10 +129,16 @@ export async function importCookiesFromBrowser(
         if (afterSaveInvalid) {
           return afterSaveInvalid
         }
-        await publish?.()
+        const published = await publish?.()
         const afterPublishInvalid = admission.revalidate({ isRefresh })
         if (afterPublishInvalid) {
           return afterPublishInvalid
+        }
+        if (!published) {
+          return {
+            ok: false,
+            reason: 'Cookies were imported, but Orca could not save the refresh source.'
+          }
         }
         const keptSites = new Set(result.summary.refresh?.keptChangedSites)
         const importedSites = [
@@ -167,8 +169,13 @@ export async function importCookiesFromBrowser(
           shouldWrite,
           stage
         )
-        await publish?.()
-        return admission.revalidate({ isRefresh }) ?? refreshed
+        const published = await publish?.()
+        return (
+          admission.revalidate({ isRefresh }) ??
+          (refreshed.ok && !published
+            ? { ok: false, reason: 'Orca could not save the cookie refresh record.' }
+            : refreshed)
+        )
       }
       return result ?? { ok: false, reason: 'Import did not produce a result.' }
     }

@@ -873,6 +873,8 @@
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
         "partitionSkipped": "{{count}} çerezin site bölümü okunamadı.",
+        "concurrentChanges_one": "İçe aktarma sırasında Orca’daki site verileri değiştiği için {{count}} çerez atlandı.",
+        "concurrentChanges_other": "İçe aktarma sırasında Orca’daki site verileri değiştiği için {{count}} çerez atlandı.",
         "writeRejected": "{{count}} çerez oturuma yazılamadı.",
         "undecryptableServer_one": "Sunucu {{count}} çerezin şifresini çözemedi. Orca’da ilgili sitelerde oturum açın.",
         "undecryptableServer_other": "Sunucu {{count}} çerezin şifresini çözemedi. Orca’da ilgili sitelerde oturum açın."

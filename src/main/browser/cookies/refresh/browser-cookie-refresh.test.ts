@@ -6,7 +6,7 @@ import { cookieFingerprint, type CookieImportChanges } from './cookie-import-fin
 import { writeImportedCookies } from '../browser-cookie-import-write'
 import { cookieImportRecordRevision, readCookieImportRecord } from './browser-cookie-import-record'
 import {
-  canApplyCookieRefresh,
+  revalidateRefreshSites,
   finishCookieRefresh,
   prepareCookieRefresh,
   stageBrowserCookieImport,
@@ -98,6 +98,7 @@ it('pins the follow-up to the published refresh and leaves a later sign-out alon
 
 it.each([
   { writeRejectedCookies: 1 },
+  { concurrentChangeSkippedCookies: 1 },
   { warning: { code: 'cookies-undecryptable', failedCookies: 1, reason: 'unknown' } },
   { partitionSkippedCookies: 1 }
 ] as const)('does not mark a refresh with %o as current', async (failure) => {
@@ -181,7 +182,7 @@ it.each([
       if ('result' in plan) {
         throw new Error('Expected a refresh plan')
       }
-      expect(await canApplyCookieRefresh(partition, plan)).toBe(true)
+      expect(await revalidateRefreshSites(partition, plan)).toEqual(['example.net'])
       if (signOut === 'after') {
         jar.pop()
       }
@@ -354,6 +355,109 @@ it('records the imported login and removes only its confirmed shadow when a page
     })
   } finally {
     jar.length = initialSize
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it.each([false, true])(
+  'keeps only sites changed during source loading with includeChanged=%s',
+  async (includeChanged) => {
+    directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
+    const partition = `persist:loading-${includeChanged}`
+    const initialSize = jar.length
+    const first = { name: 'sid', value: 'old', domain: 'example.net' }
+    const other = { ...first, domain: 'example.dev' }
+    jar.push(other, first)
+    try {
+      const publish = await stageBrowserCookieImport(
+        browser,
+        partition,
+        {},
+        [first, other].map(cookieFingerprint),
+        0
+      )
+      await publish!()
+      const record = (await readCookieImportRecord(partition))!
+      if (includeChanged) {
+        other.value = 'already-changed'
+      }
+      const plan = await prepareCookieRefresh(browser, partition, { record, includeChanged })
+      if ('result' in plan) {
+        throw new Error('Expected a refresh plan')
+      }
+      jar.pop()
+      const phase = await writeImportedCookies(
+        {
+          readAllCdpCookies: async () => jar,
+          writeCookieIdentity: async ({ domain, name, value }) => {
+            const live = jar.find((row) => row.domain === domain)
+            if (live) {
+              live.value = value
+            } else {
+              jar.push({ domain: domain!, name, value })
+            }
+          }
+        },
+        [first, other].map(({ domain, name }) => ({
+          url: `https://${domain}/`,
+          domain,
+          name,
+          value: 'fresh',
+          path: '/',
+          secure: true,
+          httpOnly: true,
+          sameSite: 'lax',
+          expirationDate: undefined,
+          partition: { status: 'unpartitioned' }
+        })),
+        {
+          log: () => {},
+          refreshSites: (snapshot) => revalidateRefreshSites(partition, plan, snapshot)
+        }
+      )
+      expect(jar.slice(initialSize)).toEqual([
+        { name: 'sid', domain: 'example.dev', value: 'fresh' }
+      ])
+      expect(plan.keptChangedSites).toEqual(['example.net'])
+      expect(phase).toMatchObject({
+        aborted: false,
+        importedCount: 1,
+        concurrentChanges: 1,
+        writeRejected: 0
+      })
+    } finally {
+      jar.length = initialSize
+      rmSync(directory, { recursive: true, force: true })
+    }
+  }
+)
+
+it('revokes only the superseded revision when publishing a replacement source fails', async () => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
+  const partition = 'persist:replacement'
+  const stage = (selectedProfile: string) =>
+    stageBrowserCookieImport(
+      { ...browser, selectedProfile },
+      partition,
+      {},
+      [cookieFingerprint({ domain: 'example.net', name: 'sid', value: selectedProfile })],
+      0
+    )
+  try {
+    await (await stage('A'))!()
+    const publishB = (await stage('B'))!
+    const path = join(directory, 'browser-cookie-import-records.json')
+    rmSync(path)
+    mkdirSync(path)
+    expect(await publishB()).toBe(false)
+    expect(await readCookieImportRecord(partition)).toBeNull()
+    rmSync(path, { recursive: true })
+    await (await stage('C'))!()
+    const stale = (await stage('D'))!
+    await (await stage('E'))!()
+    expect(await stale()).toBe(false)
+    expect((await readCookieImportRecord(partition))?.source.profileDirectory).toBe('E')
+  } finally {
     rmSync(directory, { recursive: true, force: true })
   }
 })

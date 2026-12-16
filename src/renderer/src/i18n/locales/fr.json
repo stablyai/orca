@@ -514,6 +514,9 @@
       "cookieWarning": {
         "undecryptable": "Cookies impossibles à déchiffrer : {{count}}. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
         "partitionSkipped": "Cookies dont la partition de site était illisible : {{count}}.",
+        "concurrentChanges_one": "{{count}} cookie a été ignoré car les données du site ont changé dans Orca pendant l’importation.",
+        "concurrentChanges_many": "{{count}} cookies ont été ignorés car les données du site ont changé dans Orca pendant l’importation.",
+        "concurrentChanges_other": "{{count}} cookies ont été ignorés car les données du site ont changé dans Orca pendant l’importation.",
         "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}.",
         "undecryptableServer_one": "Le serveur n’a pas pu déchiffrer {{count}} cookie. Connectez-vous à ce site dans Orca.",
         "undecryptableServer_many": "Le serveur n’a pas pu déchiffrer {{count}} cookies. Connectez-vous à ces sites dans Orca.",

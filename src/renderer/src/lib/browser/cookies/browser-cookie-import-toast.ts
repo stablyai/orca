@@ -226,6 +226,20 @@ function partitionSkippedImportMessage(summary: BrowserCookieImportSummary): str
   )
 }
 
+export function concurrentCookieChangeWarning(summary: BrowserCookieImportSummary): string | null {
+  return summary.concurrentChangeSkippedCookies
+    ? translate(
+        'browser.import.cookieWarning.concurrentChanges',
+        'Skipped {{count}} cookies because site data changed in Orca during import.',
+        {
+          count: summary.concurrentChangeSkippedCookies,
+          defaultValue_one:
+            'Skipped {{count}} cookie because site data changed in Orca during import.'
+        }
+      )
+    : null
+}
+
 export function browserCookieImportSummaryNotes(
   summary: BrowserCookieImportSummary,
   execution: BrowserCookieImportExecution
@@ -235,10 +249,14 @@ export function browserCookieImportSummaryNotes(
   googleNote: string | null
   locationNote: string | null
 } {
-  return {
-    warningNote: summary.warning
+  const warnings = [
+    summary.warning
       ? formatCookieImportWarning(summary.warning, execution.executionMachine === 'remote')
       : null,
+    concurrentCookieChangeWarning(summary)
+  ]
+  return {
+    warningNote: warnings.filter(Boolean).join('\n') || null,
     partitionNote: partitionSkippedImportMessage(summary),
     googleNote: summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null,
     locationNote: summary.importedCookies > 0 ? cookieImportLocationDescription(execution) : null
@@ -264,6 +282,7 @@ export function emitBrowserCookieImportToast(
     : Math.max(
         0,
         summary.skippedCookies -
+          (summary.concurrentChangeSkippedCookies ?? 0) -
           (summary.googleCookiesSkipped ?? 0) -
           (summary.partitionSkippedCookies ?? 0)
       )
@@ -279,12 +298,12 @@ export function emitBrowserCookieImportToast(
     googleNote
   ].filter((note): note is string => note !== null)
   // Google cookies are withheld by design, so on their own they leave the import a success.
-  const show = summary.warning || partitionNote ? toast.warning : toast.success
+  const show = warningNote || partitionNote ? toast.warning : toast.success
   show(title, {
     ...(notes.length > 0
       ? { description: notes.join('\n'), classNames: { description: 'whitespace-pre-line' } }
       : {}),
     // Notes need longer than the default 4 s to read.
-    duration: summary.warning || partitionNote || googleNote ? 12000 : undefined
+    duration: warningNote || partitionNote || googleNote ? 12000 : undefined
   })
 }

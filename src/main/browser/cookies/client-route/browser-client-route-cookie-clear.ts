@@ -6,7 +6,6 @@ import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browse
 import { app } from 'electron'
 import { skipPendingWslMoveBrowserCookieCopies } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import { boundRoutePartition } from './browser-client-route-cookie-bindings'
-import { forgetClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
 import {
   bumpCookieTargetEpoch,
   clientCookieTargetKey
@@ -53,8 +52,7 @@ export async function clearVerifiedClientProfile(
   bumpCookieTargetEpoch(clientCookieTargetKey(environmentId, profileId))
   skipPendingWslMoveBrowserCookieCopies(app.getPath('userData'), environmentId, profileId)
   await clearRoutePartitionCookies(partition, {
-    hostId: toRuntimeExecutionHostId(environmentId),
-    afterWipe: () => forgetClientRouteCookieImportSource({ route: environmentId, profileId })
+    hostId: toRuntimeExecutionHostId(environmentId)
   })
   return partition === null ? 'not-applicable' : true
 }

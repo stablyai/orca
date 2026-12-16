@@ -191,6 +191,22 @@ it('refuses a stale SQLite-only import when the WAL cannot be copied', async () 
   expect(written).toEqual([])
 })
 
+it('refuses a stable database with an open rollback transaction', async () => {
+  const cookiesPath = join(root, 'cookies.sqlite')
+  writeFirefoxCookies(cookiesPath)
+  const source = new sqlite.DatabaseSync(cookiesPath)
+  try {
+    source.exec(
+      "PRAGMA journal_mode = DELETE; BEGIN IMMEDIATE; UPDATE moz_cookies SET value = 'uncommitted'"
+    )
+    const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+    expect(result).toMatchObject({ ok: false, reasonCode: 'databaseCopyFailed' })
+    expect(written).toEqual([])
+  } finally {
+    source.close()
+  }
+})
+
 it.each(['delete', 'wal'])('refuses a snapshot changed during a %s journal copy', async (mode) => {
   const cookiesPath = join(root, 'cookies.sqlite')
   writeFirefoxCookies(cookiesPath)

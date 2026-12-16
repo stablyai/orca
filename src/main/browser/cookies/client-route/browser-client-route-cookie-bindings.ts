@@ -59,9 +59,9 @@ export function clientGoogleCookieClearTarget(
 /** The jar a page or import already bound for this profile on the route; null when none has. Read-only, including for legacy bindings. */
 export function boundRoutePartition(
   routeIdentity: ClientRouteIdentity,
-  browserProfileId: string
+  browserProfileId: string,
+  bindings = currentBrowserRoutePartitionBindingStore()
 ): string | null {
-  const bindings = currentBrowserRoutePartitionBindingStore()
   const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings)
   const persisted = bindings.get(derived.partition)
   if (persisted === null) {

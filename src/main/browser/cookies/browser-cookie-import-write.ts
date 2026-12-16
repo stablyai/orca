@@ -4,27 +4,27 @@ import {
   type CookieImportChanges
 } from './refresh/cookie-import-fingerprints'
 import type { CdpCookie } from './browser-cdp-cookie'
+import type { CookieImportOptions } from './imports/cookie-import-contracts'
 import { isFatalCookieStoreError } from './browser-cookie-debugger-session'
 import {
   cdpCookieCoordinate,
   coordinateKey,
   cookieValuesByKey,
-  identityCoordinate,
   newCoordinateKeyCaches,
   partitionSlotWrites,
-  type CookieCoordinate,
   type ProtectedCookieSlot
 } from './browser-cookie-coordinate'
 import {
   tidyCookiesShadowingImport,
   type ConfirmedImportWrite
 } from './browser-cookie-import-shadow-removal'
-import type { CookieClearIdentity, CookieImportWriteStore } from './storage/cookie-store-contracts'
+import type { CookieImportWriteStore } from './storage/cookie-store-contracts'
 import {
   emptyImportWritePhase,
   isExpiredImportRow,
-  planImportedCookieWrite,
-  relocatedCookieKey,
+  planDestinationWrites,
+  summaryDomain,
+  type PlannedWrite,
   type ImportWritePhase,
   type SourceCookieToWrite
 } from './browser-cookie-import-write-plan'
@@ -44,10 +44,6 @@ export {
   type SourceCookieToWrite
 } from './browser-cookie-import-write-plan'
 
-function summaryDomain(domain: string): string {
-  return domain.startsWith('.') ? domain.slice(1) : domain
-}
-
 function firstNonPrintable(value: string): string {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
@@ -60,14 +56,6 @@ function firstNonPrintable(value: string): string {
 
 const COOKIE_BATCH_SIZE = 250
 
-type PlannedWrite = {
-  cookie: SourceCookieToWrite
-  identity: CookieClearIdentity
-  coordinate: CookieCoordinate | null
-  key: string | null
-  relocatedKey: string | null
-}
-
 export async function writeImportedCookies(
   store: Pick<
     CookieImportWriteStore,
@@ -78,7 +66,7 @@ export async function writeImportedCookies(
     log: (message: string) => void
     protectedSlots?: readonly ProtectedCookieSlot[]
     changes?: CookieImportChanges
-    canRefresh?: (snapshot?: readonly CdpCookie[]) => Promise<boolean>
+    refreshSites?: CookieImportOptions['refreshSites']
     shouldContinue?: () => boolean
   }
 ): Promise<ImportWritePhase> {
@@ -90,42 +78,24 @@ export async function writeImportedCookies(
     }
     return true
   }
-  const caches = newCoordinateKeyCaches()
-  const planned: PlannedWrite[] = []
-
-  for (const cookie of cookies) {
-    // Chromium treats an expired set as deletion of the destination coordinate.
-    if (isExpiredImportRow(cookie)) {
-      phase.expired += 1
-      continue
-    }
-    const plan = planImportedCookieWrite(cookie, cookie.partition)
-    if (plan.status === 'skip') {
-      phase.partitionSkipped += 1
-      options.log(
-        `  cookie skipped, unreadable partition: domain=${summaryDomain(cookie.domain)} ${plan.reason}`
-      )
-      continue
-    }
-    const coordinate = identityCoordinate(plan.identity, caches)
-    planned.push({
-      cookie,
-      identity: plan.identity,
-      coordinate,
-      key: coordinateKey(coordinate),
-      relocatedKey: relocatedCookieKey(coordinate)
-    })
+  if (!shouldContinue() || cookies.length === 0) {
+    return phase
   }
+  const snapshot = await store.readAllCdpCookies?.()
+  const sites = await options.refreshSites?.(snapshot)
+  if (sites === null || !shouldContinue()) {
+    phase.aborted = true
+    return phase
+  }
+  const caches = newCoordinateKeyCaches()
+  const planned = planDestinationWrites(cookies, sites, caches, phase, options.log)
 
   // Rows sharing one jar slot (e.g. differing only by source port) try the last row first,
   // falling back to earlier rows if Chromium rejects or expires the preferred one.
   const { primary: writes, fallbacksByKey } = partitionSlotWrites(planned)
   const nextFallback = (item: PlannedWrite): PlannedWrite | undefined =>
-    item.key ? fallbacksByKey.get(item.key)?.pop() : undefined
+    fallbacksByKey.get(item.key)?.pop()
 
-  if (!shouldContinue() || writes.length === 0) {
-    return phase
-  }
   const indexJar = (cookies: readonly CdpCookie[]): Map<string, CdpCookie> => {
     const byKey = new Map<string, CdpCookie>()
     for (const cookie of cookies) {
@@ -136,37 +106,32 @@ export async function writeImportedCookies(
     }
     return byKey
   }
-  const snapshot = await store.readAllCdpCookies?.()
   const before = cookieValuesByKey(snapshot ?? [], caches)
-  if (options.canRefresh && !(await options.canRefresh(snapshot))) {
-    phase.aborted = true
-    return phase
-  }
   const unchanged = (item: PlannedWrite, live: Map<string, string> | null): boolean => {
     const matches = (key: string): boolean => live !== null && live.get(key) === before.get(key)
-    if (item.key && matches(item.key) && (!item.relocatedKey || matches(item.relocatedKey))) {
+    if (matches(item.key) && (item.key === item.sourceKey || matches(item.sourceKey))) {
       return true
     }
-    phase.writeRejected += 1
-    phase.slotCollisions += item.key ? (fallbacksByKey.get(item.key)?.length ?? 0) : 0
+    phase.concurrentChanges += 1
+    phase.slotCollisions += fallbacksByKey.get(item.key)?.length ?? 0
     return false
   }
   const confirmed: ConfirmedImportWrite[] = []
   const confirm = (item: PlannedWrite, live?: CdpCookie): void => {
     phase.importedCount += 1
     phase.domains.add(summaryDomain(item.cookie.domain))
-    if (item.coordinate && item.key) {
-      confirmed.push({ coordinate: item.coordinate, key: item.key, value: item.identity.value })
-      options.changes?.written.push(
-        live ? cookieFingerprint(live) : writtenFingerprint(item.identity, item.coordinate)
-      )
-    }
-    if (item.key) {
-      const remaining = fallbacksByKey.get(item.key)
-      if (remaining && remaining.length > 0) {
-        phase.slotCollisions += remaining.length
-        fallbacksByKey.delete(item.key)
-      }
+    confirmed.push({
+      coordinate: item.coordinate,
+      key: item.sourceKey,
+      value: item.identity.value
+    })
+    options.changes?.written.push(
+      live ? cookieFingerprint(live) : writtenFingerprint(item.identity, item.coordinate)
+    )
+    const remaining = fallbacksByKey.get(item.key)
+    if (remaining && remaining.length > 0) {
+      phase.slotCollisions += remaining.length
+      fallbacksByKey.delete(item.key)
     }
   }
 
@@ -191,6 +156,9 @@ export async function writeImportedCookies(
           continue
         }
         try {
+          if (options.changes) {
+            options.changes.submitted = true
+          }
           await store.writeCookieIdentity(identity)
         } catch (err) {
           if (!shouldContinue()) {
@@ -209,14 +177,14 @@ export async function writeImportedCookies(
           }
           continue
         }
-        if (store.readAllCdpCookies && current.key && current.relocatedKey) {
+        if (store.readAllCdpCookies && current.key !== current.sourceKey) {
           const after = indexJar(await store.readAllCdpCookies())
-          const observed = [after.get(current.relocatedKey), after.get(current.key)].find(
+          const observed = [after.get(current.key), after.get(current.sourceKey)].find(
             (row) => row?.value === identity.value
           )
           if (!observed) {
             phase.writeRejected += 1
-            break
+            continue
           }
           confirm(current, observed)
         } else {
@@ -240,7 +208,7 @@ export async function writeImportedCookies(
       const liveChunk: PlannedWrite[] = []
       const singles: PlannedWrite[] = []
       for (const item of writes.slice(offset, offset + COOKIE_BATCH_SIZE)) {
-        if (!item.key || fallbacksByKey.has(item.key) || item.relocatedKey) {
+        if (fallbacksByKey.has(item.key) || item.key !== item.sourceKey) {
           singles.push(item)
         } else {
           liveChunk.push(item)
@@ -264,6 +232,9 @@ export async function writeImportedCookies(
         continue
       }
       try {
+        if (options.changes) {
+          options.changes.submitted = true
+        }
         await store.writeCookieIdentities(batch.map((item) => item.identity))
         batchSubmitted.push(...batch)
       } catch (err) {
@@ -282,7 +253,7 @@ export async function writeImportedCookies(
       postWriteSnapshot = await store.readAllCdpCookies()
       const live = indexJar(postWriteSnapshot)
       for (const item of batchSubmitted) {
-        const cookie = item.key ? live.get(item.key) : undefined
+        const cookie = live.get(item.key)
         if (cookie?.value === item.identity.value) {
           confirm(item, cookie)
         } else {
@@ -300,7 +271,7 @@ export async function writeImportedCookies(
   await tidyCookiesShadowingImport(
     store,
     confirmed,
-    writes.flatMap((item) => [item.key, item.relocatedKey]),
+    planned.flatMap((item) => [item.key, item.sourceKey]),
     options.protectedSlots,
     caches,
     options.log,

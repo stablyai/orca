@@ -873,6 +873,8 @@
       "cookieWarning": {
         "undecryptable": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
         "partitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
+        "concurrentChanges_other": "匯入期間 Orca 中的網站資料發生變更，已略過 {{count}} 個 Cookie。",
+        "concurrentChanges_one": "匯入期間 Orca 中的網站資料發生變更，已略過 {{count}} 個 Cookie。",
         "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。",
         "undecryptableServer_other": "伺服器無法解密 {{count}} 個 Cookie。請在 Orca 中登入相關網站。",
         "undecryptableServer_one": "伺服器無法解密 {{count}} 個 Cookie。請在 Orca 中登入相關網站。"

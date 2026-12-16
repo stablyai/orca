@@ -1,6 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
-import { serverCookieDecryptionWarning } from '@/lib/browser/cookies/browser-cookie-import-toast'
+import {
+  concurrentCookieChangeWarning,
+  serverCookieDecryptionWarning
+} from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { appStoreActions } from '@/store/actions'
 import type { BrowserCookieImportHost } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
@@ -42,6 +45,10 @@ function summarizeCookieWarning(
         { count: summary.partitionSkippedCookies }
       )
     )
+  }
+  const concurrentChanges = concurrentCookieChangeWarning(summary)
+  if (concurrentChanges) {
+    parts.push(concurrentChanges)
   }
   if (summary.writeRejectedCookies && summary.writeRejectedCookies > 0) {
     parts.push(

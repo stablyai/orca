@@ -152,6 +152,7 @@ async function importIntoClientRoutePartition(
   ) {
     // Badge this desktop’s server-route jar, rather than the local profile jar.
     await recordClientRouteCookieImportSource({
+      partition: imported.partition,
       route: target.environmentId,
       profileId: destination.profileId,
       source: { ...imported.source.badge, importedAt: Date.now() },

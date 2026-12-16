@@ -26259,6 +26259,8 @@
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
+        "concurrentChanges_other": "インポート中に Orca でサイトデータが変更されたため、{{count}} 件の Cookie をスキップしました。",
+        "concurrentChanges_one": "インポート中に Orca でサイトデータが変更されたため、{{count}} 件の Cookie をスキップしました。",
         "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
         "undecryptableServer_other": "サーバーで {{count}} 件の Cookie を復号できませんでした。Orca で該当するサイトにログインしてください。",
         "undecryptableServer_one": "サーバーで {{count}} 件の Cookie を復号できませんでした。Orca で該当するサイトにログインしてください。"

@@ -19,6 +19,7 @@ export type CookieFingerprint = {
 type CookieSlot = Pick<CookieFingerprint, 'n' | 'd' | 'p' | 'k'>
 
 export type CookieImportChanges = {
+  submitted?: boolean
   written: CookieFingerprint[]
   removed: Set<string>
 }

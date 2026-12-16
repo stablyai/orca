@@ -168,6 +168,7 @@ async function importIntoSshRoutePartition(
   const { importedCookies, refresh } = imported.result.summary
   if (shouldUpdateCookieImportBadge(imported.result.summary)) {
     await recordClientRouteCookieImportSource({
+      partition: imported.partition,
       route: sshCookieImportRoute(target.sshTargetId),
       profileId: target.browserProfileId,
       source: { ...imported.source.badge, importedAt: Date.now() },

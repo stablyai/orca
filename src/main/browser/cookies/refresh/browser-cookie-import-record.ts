@@ -177,13 +177,18 @@ function load(): Promise<StoredRecords | null> {
 
 function change(
   apply: (records: StoredRecords) => StoredRecords | null,
-  revokePartition?: string
+  revokePartition?: string,
+  expectedRecord?: CookieImportRecord
 ): Promise<StoredRecords | null> {
   const run = changes.then(async () => {
+    const loading = load()
     if (revokePartition !== undefined) {
+      if (expectedRecord && (await loading)?.get(revokePartition) !== expectedRecord) {
+        return null
+      }
       revoked.add(revokePartition)
     }
-    const current = await load()
+    const current = await loading
     const path = storePath()
     if (!current || !path) {
       if (revokePartition !== undefined) {
@@ -286,8 +291,11 @@ export function invalidateCookieImportPartitionGeneration(partition: string): vo
   forgetAgentCookieApprovalsForPartition(partition)
 }
 
-export async function deleteCookieImportRecord(partition: string): Promise<void> {
-  await change((records) => records, partition)
+export async function deleteCookieImportRecord(
+  partition: string,
+  expectedRecord?: CookieImportRecord
+): Promise<void> {
+  await change((records) => records, partition, expectedRecord)
 }
 
 export function forgetCookieImportRecord(partition: string): Promise<void> {

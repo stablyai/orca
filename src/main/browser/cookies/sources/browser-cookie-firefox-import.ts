@@ -57,7 +57,7 @@ function firefoxExpirySeconds(expiry: number): number {
   return expiry > 1e11 ? expiry / 1000 : expiry
 }
 
-async function walState(path: string): Promise<BigIntStats | null> {
+async function sidecarState(path: string): Promise<BigIntStats | null> {
   try {
     return await stat(path, { bigint: true })
   } catch (err) {
@@ -89,10 +89,15 @@ export async function importCookiesFromFirefox(
   const tmpCookiesPath = join(tmpDir, 'cookies.sqlite')
 
   const wal = `${browser.cookiesPath}-wal`
+  const journal = `${browser.cookiesPath}-journal`
   let copiedDatabase = false
   try {
     const databaseBefore = await stat(browser.cookiesPath, { bigint: true })
-    const walBefore = await walState(wal)
+    // A rollback journal can cover uncommitted pages even while the database metadata is stable.
+    if (await sidecarState(journal)) {
+      throw new Error('Firefox cookie database has a rollback journal')
+    }
+    const walBefore = await sidecarState(wal)
     await copyFile(browser.cookiesPath, tmpCookiesPath)
     copiedDatabase = true
     // SQLite rebuilds SHM. A checkpoint or WAL reset during either copy invalidates the pair.
@@ -100,7 +105,8 @@ export async function importCookiesFromFirefox(
       await copyFile(wal, `${tmpCookiesPath}-wal`)
     }
     if (
-      !unchanged(walBefore, await walState(wal)) ||
+      (await sidecarState(journal)) ||
+      !unchanged(walBefore, await sidecarState(wal)) ||
       !unchanged(databaseBefore, await stat(browser.cookiesPath, { bigint: true })) ||
       (await stat(tmpCookiesPath, { bigint: true })).size !== databaseBefore.size ||
       (walBefore && (await stat(`${tmpCookiesPath}-wal`, { bigint: true })).size !== walBefore.size)

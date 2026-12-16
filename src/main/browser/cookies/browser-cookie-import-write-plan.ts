@@ -1,10 +1,13 @@
-import { isIP } from 'node:net'
 import type { Cookie } from 'electron'
 import {
   HOST_COOKIE_PREFIX,
   coordinateKey,
+  identityCoordinate,
+  importDestinationKey,
+  type CoordinateKeyCaches,
   type CookieCoordinate
 } from './browser-cookie-coordinate'
+import { cookieImportSiteFilter } from './policy/cookie-import-site-filter'
 import type {
   CookieClearIdentity,
   CookieClearPartitionKey,
@@ -72,23 +75,10 @@ export function planImportedCookieWrite(
 
 export type SourceCookieToWrite = ImportedCookieFields & { partition: SourcePartitionRead }
 
-// Chromium can narrow a domain to host-only and escape the path when it stores a cookie.
-export function relocatedCookieKey(slot: CookieCoordinate | null): string | null {
-  if (!slot) {
-    return null
-  }
-  const hostOnly = slot.hostOnly || !slot.domain.includes('.') || isIP(slot.domain) !== 0
-  const path = slot.path.startsWith('/')
-    ? slot.path.toWellFormed().replace(/[^!-~]/gu, encodeURIComponent)
-    : '/'
-  return hostOnly === slot.hostOnly && path === slot.path
-    ? null
-    : coordinateKey({ ...slot, hostOnly, path })
-}
-
 export type ImportWritePhase = {
   importedCount: number
   writeRejected: number
+  concurrentChanges: number
   expired: number
   partitionSkipped: number
   /** Rows that land on the same jar slot as a later row; only the last one is written. */
@@ -102,6 +92,7 @@ export function emptyImportWritePhase(): ImportWritePhase {
   return {
     importedCount: 0,
     writeRejected: 0,
+    concurrentChanges: 0,
     expired: 0,
     partitionSkipped: 0,
     slotCollisions: 0,
@@ -109,6 +100,58 @@ export function emptyImportWritePhase(): ImportWritePhase {
     failure: null,
     aborted: false
   }
+}
+
+export function summaryDomain(domain: string): string {
+  return domain.startsWith('.') ? domain.slice(1) : domain
+}
+
+export type PlannedWrite = {
+  cookie: SourceCookieToWrite
+  identity: CookieClearIdentity
+  coordinate: CookieCoordinate
+  key: string
+  sourceKey: string
+}
+
+export function planDestinationWrites(
+  cookies: readonly SourceCookieToWrite[],
+  sites: readonly string[] | undefined,
+  caches: CoordinateKeyCaches,
+  phase: ImportWritePhase,
+  log: (message: string) => void
+): PlannedWrite[] {
+  const eligible = cookieImportSiteFilter(sites)
+  const planned: PlannedWrite[] = []
+
+  for (const cookie of cookies) {
+    // Chromium treats an expired set as deletion of the destination coordinate.
+    if (isExpiredImportRow(cookie)) {
+      phase.expired += 1
+      continue
+    }
+    const plan = planImportedCookieWrite(cookie, cookie.partition)
+    if (plan.status === 'skip') {
+      phase.partitionSkipped += 1
+      log(
+        `  cookie skipped, unreadable partition: domain=${summaryDomain(cookie.domain)} ${plan.reason}`
+      )
+      continue
+    }
+    if (eligible && !eligible(cookie.domain)) {
+      phase.concurrentChanges += 1
+      continue
+    }
+    const coordinate = identityCoordinate(plan.identity, caches)
+    const key = importDestinationKey(coordinate)
+    const sourceKey = coordinateKey(coordinate)
+    if (!coordinate || !key || !sourceKey) {
+      phase.writeRejected += 1
+      continue
+    }
+    planned.push({ cookie, identity: plan.identity, coordinate, key, sourceKey })
+  }
+  return planned
 }
 
 export type PlannableCookie = { domain: string; partition: SourcePartitionRead }

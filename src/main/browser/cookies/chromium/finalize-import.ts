@@ -42,6 +42,7 @@ export async function finalizeChromiumCookieImport(
     }
   }
 
+  let concurrentChanges = 0
   const cookieClearStore = await cookieImportTarget(
     targetPartition,
     context.targetSession
@@ -70,7 +71,7 @@ export async function finalizeChromiumCookieImport(
     const phase = await writeImportedCookies(cookieClearStore, writable, {
       log: diag,
       changes: context.options.changes,
-      canRefresh: context.options.canRefresh,
+      refreshSites: context.options.refreshSites,
       protectedSlots,
       shouldContinue
     })
@@ -82,7 +83,8 @@ export async function finalizeChromiumCookieImport(
     context.memoryLoaded = phase.importedCount
     context.domainSet = phase.domains
     context.memoryFailed += phase.writeRejected
-    context.skipped += phase.expired + phase.slotCollisions
+    concurrentChanges = phase.concurrentChanges
+    context.skipped += phase.expired + phase.slotCollisions + concurrentChanges
   } finally {
     cookieClearStore.dispose()
   }
@@ -99,6 +101,7 @@ export async function finalizeChromiumCookieImport(
       context.integritySkipped +
       context.nonTransplantableSkipped +
       context.memoryFailed,
+    ...(concurrentChanges > 0 ? { concurrentChangeSkippedCookies: concurrentChanges } : {}),
     ...(context.memoryFailed > 0 ? { writeRejectedCookies: context.memoryFailed } : {}),
     ...(context.googleCookiesSkipped > 0
       ? { googleCookiesSkipped: context.googleCookiesSkipped }

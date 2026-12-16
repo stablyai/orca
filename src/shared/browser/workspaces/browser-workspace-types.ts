@@ -184,6 +184,7 @@ export type BrowserCookieImportSummary = {
   importedCookies: number
   skippedCookies: number
   writeRejectedCookies?: number
+  concurrentChangeSkippedCookies?: number
   googleCookiesSkipped?: number
   // Includes readable cookies withheld to preserve a site with an unreadable partition.
   partitionSkippedCookies?: number

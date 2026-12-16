@@ -26271,6 +26271,8 @@
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
+        "concurrentChanges_other": "导入期间 Orca 中的网站数据发生了变化，已跳过 {{count}} 个 Cookie。",
+        "concurrentChanges_one": "导入期间 Orca 中的网站数据发生了变化，已跳过 {{count}} 个 Cookie。",
         "writeRejected": "无法将 {{count}} 个 Cookie 写入会话",
         "undecryptableServer_other": "服务器无法解密 {{count}} 个 Cookie。请在 Orca 中登录相关网站。",
         "undecryptableServer_one": "服务器无法解密 {{count}} 个 Cookie。请在 Orca 中登录相关网站。"

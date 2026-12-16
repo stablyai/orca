@@ -15,24 +15,20 @@ import {
   deleteCookieImportRecord,
   sshCookieTargetKey
 } from '../refresh/browser-cookie-import-record'
-import {
-  forgetClientRouteCookieImportSource,
-  sshCookieImportRoute
-} from '../client-route/client-route-cookie-import-source-store'
+import { forgetClientRouteCookieImportSource } from '../client-route/client-route-cookie-import-source-store'
 
 /** Clears a route jar (SSH or This-device pages) durably; keeps Refresh/badge metadata if the wipe fails. */
 export async function clearRoutePartitionCookies(
   partition: string | null,
-  { hostId, afterWipe }: { hostId: ExecutionHostId; afterWipe?: () => Promise<void> }
+  { hostId }: { hostId: ExecutionHostId }
 ): Promise<void> {
-  await (partition === null ? afterWipe?.() : wipeRoutePartition(partition, afterWipe))
+  if (partition !== null) {
+    await wipeRoutePartition(partition)
+  }
   browserSessionRegistry.onProfilesChanged?.(hostId)
 }
 
-async function wipeRoutePartition(
-  partition: string,
-  afterWipe?: () => Promise<void>
-): Promise<void> {
+async function wipeRoutePartition(partition: string): Promise<void> {
   // Reserve the clear and bump generation immediately so concurrent imports/restores cannot land mid-wipe.
   const releasePin = retainCookieCopyPartition(partition)
   const releaseClear = beginCookiePartitionClear(partition)
@@ -41,8 +37,8 @@ async function wipeRoutePartition(
     const { clearBrowserCookieJar } =
       await import('../session-restore/browser-session-cookie-clear')
     await clearBrowserCookieJar(session.fromPartition(partition), routeSnapshotPath(partition))
+    await forgetClientRouteCookieImportSource(partition)
     await deleteCookieImportRecord(partition)
-    await afterWipe?.()
     dismissRouteCookieNotices(partition)
     void import('../sign-in-import/browser-sign-in-import-memory')
       .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, false))
@@ -66,9 +62,7 @@ export async function clearSshRouteProfileCookies(
   // Read before the badge goes, so a binding conflict fails with the badge still telling the truth.
   const partition = boundLocalSshBrowserPartition(targetId, profileId)
   await clearRoutePartitionCookies(partition, {
-    hostId: toSshExecutionHostId(targetId),
-    afterWipe: () =>
-      forgetClientRouteCookieImportSource({ route: sshCookieImportRoute(targetId), profileId })
+    hostId: toSshExecutionHostId(targetId)
   })
   return true
 }

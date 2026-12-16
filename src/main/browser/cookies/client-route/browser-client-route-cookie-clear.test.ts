@@ -31,9 +31,15 @@ import { replaceRouteCookieNotice } from './browser-route-cookie-notices'
 import { clearClientRouteProfileCookies } from './browser-client-route-cookie-clear'
 import {
   bindRoutePartition,
+  boundRoutePartition,
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from './browser-client-route-cookie-import'
+import {
+  clientRouteCookieImportSources,
+  forgetClientRouteCookieImportSource,
+  recordClientRouteCookieImportSource
+} from './client-route-cookie-import-source-store'
 
 let directory: string
 const server = {
@@ -151,6 +157,35 @@ it('rejects a stale pairing before lookup, import, server fallback or clearing a
   } finally {
     server.pairingRevision = 2
   }
+})
+
+it('keeps a route import badge exclusive to its bound partition until retirement', async () => {
+  const target = (pairingRevision: number) =>
+    pairedBrowserRouteIdentity('local', { ...server, pairingRevision }, 'runtime').routeIdentity
+  const first = target(2)
+  const second = target(3)
+  const partition = bindRoutePartition(first, profile.id, profile)
+  const replacement = bindRoutePartition(second, profile.id, profile)
+  const sources = (identity: typeof first) =>
+    clientRouteCookieImportSources(server.id, (profileId, bindings) =>
+      boundRoutePartition(identity, profileId, bindings)
+    )
+  const source = { browserFamily: 'manual' as const, importedAt: 123 }
+  const record = (jar: string) =>
+    recordClientRouteCookieImportSource({
+      route: server.id,
+      profileId: profile.id,
+      partition: jar,
+      source
+    })
+  await record(partition)
+  expect(await sources(first)).toEqual({ 'only-on-server': source })
+  expect(await sources(second)).toEqual({})
+  await record(replacement)
+  await forgetClientRouteCookieImportSource(partition)
+  expect(await sources(second)).toEqual({ 'only-on-server': source })
+  await forgetClientRouteCookieImportSource(replacement)
+  expect(await sources(second)).toEqual({})
 })
 
 it('rejects a stale refresh even when the new pairing has its own record or permits server fallback', async () => {

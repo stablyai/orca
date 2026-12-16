@@ -873,6 +873,8 @@
       "cookieWarning": {
         "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
         "partitionSkipped": "Cookies mit unlesbaren Website-Partitionen: {{count}}.",
+        "concurrentChanges_one": "{{count}} Cookie wurde übersprungen, weil sich die Websitedaten in Orca während des Imports geändert haben.",
+        "concurrentChanges_other": "{{count}} Cookies wurden übersprungen, weil sich die Websitedaten in Orca während des Imports geändert haben.",
         "writeRejected": "Cookies, die nicht in die Sitzung geschrieben werden konnten: {{count}}.",
         "undecryptableServer_one": "Der Server konnte {{count}} Cookie nicht entschlüsseln. Melde dich in Orca bei dieser Website an.",
         "undecryptableServer_other": "Der Server konnte {{count}} Cookies nicht entschlüsseln. Melde dich in Orca bei diesen Websites an."

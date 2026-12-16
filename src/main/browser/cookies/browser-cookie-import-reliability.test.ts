@@ -123,7 +123,11 @@ describe('cookie import reliability invariants', () => {
         { log: () => {} }
       )
       expect([...jar]).toEqual([['token', 'rotated']])
-      expect(phase).toMatchObject({ importedCount: 0, writeRejected: 2 })
+      expect(phase).toMatchObject({
+        importedCount: 0,
+        writeRejected: outcome === 'resolved' ? 2 : 0,
+        concurrentChanges: outcome === 'rejected' ? 2 : 0
+      })
     }
   )
 
@@ -156,7 +160,67 @@ describe('cookie import reliability invariants', () => {
       'pending-single': 'rotated',
       other: 'val'
     })
-    expect(phase).toMatchObject({ importedCount: 2, writeRejected: 2, slotCollisions: 2 })
+    expect(phase).toMatchObject({
+      importedCount: 2,
+      writeRejected: 0,
+      concurrentChanges: 2,
+      slotCollisions: 2
+    })
+  })
+
+  it.each(['/a/../', '/a/%2e%2E/', '/a\\..\\'])(
+    'guards the root slot when %s targets it',
+    async (path) => {
+      const login = { name: 'sid', domain: '.example.com', path: '/', value: 'old' }
+      const phase = await writeImportedCookies(
+        {
+          readAllCdpCookies: async () => {
+            const snapshot = [{ ...login }]
+            login.value = 'rotated'
+            return snapshot
+          },
+          writeCookieIdentity: async ({ value }) => {
+            login.value = value
+          }
+        },
+        [makeCookie('sid', { path })],
+        { log: () => {} }
+      )
+      expect(login.value).toBe('rotated')
+      expect(phase).toMatchObject({ importedCount: 0, concurrentChanges: 1, writeRejected: 0 })
+    }
+  )
+
+  it('tries the last row first across equivalent paths and falls back at the same slot', async () => {
+    const jar = new Map<string, CdpCookie>()
+    const write = (identity: CookieClearIdentity): void => {
+      if (identity.value === 'invalid') {
+        throw new Error('rejected')
+      }
+      jar.set(identity.name, { ...toCdpCookie(identity), path: '/a%20b' })
+    }
+    const phase = await writeImportedCookies(
+      {
+        readAllCdpCookies: async () => [...jar.values()],
+        writeCookieIdentities: async (rows) => rows.forEach(write),
+        writeCookieIdentity: async (row) => write(row)
+      },
+      [
+        makeCookie('sid', { path: '/a b', value: 'old' }),
+        makeCookie('sid', { path: '/a%20b', value: 'new' }),
+        makeCookie('token', { path: '/a%20b', value: 'fallback' }),
+        makeCookie('token', { path: '/a b', value: 'invalid' })
+      ],
+      { log: () => {} }
+    )
+    expect(jar.get('sid')?.value).toBe('new')
+    expect(jar.get('token')?.value).toBe('fallback')
+    expect(phase).toMatchObject({
+      importedCount: 2,
+      slotCollisions: 1,
+      writeRejected: 1,
+      concurrentChanges: 0
+    })
   })
 
   it.each(['/second', '/'])(
