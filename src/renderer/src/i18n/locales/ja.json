@@ -6674,7 +6674,7 @@
             "noUsageData": "使用量データなし",
             "detailed": "詳細",
             "compact": "コンパクト",
-            "notChecked": "未確認",
+            "notChecked": "使用量データはまだありません",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
             "resetsNow": "今リセット",
@@ -7739,7 +7739,6 @@
           "b100311784": "名前を付けると、Orca が適切な既定値で実際のプロジェクトを作成します。",
           "685b5eefe1": "{{parent}} の {{kind}}",
           "2a762f3b19": "このホストで Git を確認中…",
-          "fe1e616c5b": "プロジェクトを作成するには Git が必要です。",
           "c234df77f7": "作成する前に、ホストの親フォルダーを選択または入力してください。",
           "3a13f6e88b": "場所が選択されていません",
           "6ed14c0281": "ホストフォルダーが選択されていません"
@@ -8571,7 +8570,6 @@
                   "5f9ffac036": "リモート Git リポジトリのクローンを作成する",
                   "7edb8ebe24": "URL からクローン",
                   "serverSshTitle": "このサーバーの SSH ホスト上のプロジェクト",
-                  "serverSshAddOnThisComputer": "サーバーからは利用できません。プロジェクトを開くには、このコンピューターに SSH ホストを追加してください。",
                   "fb4fc5380e": "ローカルプロジェクト、Git リポジトリ、または多数のリポジトリを含むフォルダー",
                   "2281fdc8c7": "フォルダーを参照",
                   "runtimeBrowseDescription": "このホスト上の既存の Git リポジトリまたはフォルダー"
@@ -22355,7 +22353,10 @@
         "mentionChecking": "ボットのチャットを確認中…",
         "clearingHold": "このチャットを消去中…",
         "sendingPreviousMessage": "前のメッセージを送信中…",
-        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください"
+        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください",
+        "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
+        "uploadHostUnreachable": "{{host}} に接続できません。",
+        "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}"
       },
       "tool": {
         "result": "結果",
@@ -28032,6 +28033,7 @@
       "remove": "削除…"
     },
     "usageRead": {
+      "updatesOnRun": "{{agent}} の次回実行時に更新されます。",
       "reading": "使用量を読み取り中…",
       "failed": "このアカウントの使用量を読み取れませんでした",
       "signInHold": "使用量を読み取るには、このアカウントに再度サインインしてください",
@@ -30318,7 +30320,10 @@
         "issuePermissionDenied": "この Issue を編集する権限がありません。GitLab トークンのスコープを確認してください。",
         "jobLogPermissionDenied": "このジョブのログを読む権限がありません。GitLab トークンのスコープを確認してください。",
         "jobProjectNotFound": "このジョブの GitLab プロジェクトが見つかりませんでした。",
-        "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}"
+        "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}",
+        "issueSearchUpdateRequired": "Issue を検索するには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
+        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
+        "readyForReviewUpdateRequired": "MR をレビュー準備完了にするには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
       }
     },
     "startPoint": {
@@ -34525,7 +34530,7 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console を開く",
-        "step1Tail": "<strong>Create Custom App</strong> をクリックし、名前を <strong>{{name}}</strong> にしてください。",
+        "step1Tail": "<strong>Create Custom App</strong> をクリックして名前を <strong>{{name}}</strong> にするか、既存のアプリを使ってください。",
         "step2": "<strong>Add Features</strong> で <strong>Bot</strong> を有効にします。<strong>Permissions & Scopes</strong> で次の権限 JSON を一括インポートしてください：",
         "copyPermissions": "権限 JSON をコピー",
         "step3": "<strong>Credentials & Basic Info</strong> で <strong>App ID</strong> と <strong>App Secret</strong> を下に貼り付け、<strong>接続</strong> をクリックしてください。",
@@ -35551,5 +35556,14 @@
       "hostAsleep": "{{host}} はスリープ中です。スリープを解除すると、これらの転送は再び機能します。解除するには、そのホストでターミナルを開いてください。",
       "hostNeedsUpdate": "これらの転送を機能させるには、{{machine}} で {{host}} を更新する必要があります。"
     }
+  },
+  "projectSetup": {
+    "absolutePath": "プロジェクトのパスは絶対パスである必要があります",
+    "folderAlreadyLinked": "このフォルダーはすでに別のプロジェクトにリンクされています。",
+    "folderRequired": "フォルダープロジェクトは、選択したホスト上のフォルダーにリンクする必要があります。",
+    "ambiguousSourceFolder": "ソースフォルダーを 1 つに特定できません。プロジェクトをもう一度選択してください。",
+    "destinationLinkUnconfirmed": "移動先ホストでフォルダーのリンクを確認できませんでした。",
+    "sourceLinkUnconfirmed": "移動先は追加されましたが、ソース側のリンクを確認できませんでした。ソースに再接続して、このセットアップをやり直してください。",
+    "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
   }
 }

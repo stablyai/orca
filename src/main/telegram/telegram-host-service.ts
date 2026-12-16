@@ -167,6 +167,7 @@ export class TelegramHostService {
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
     }
+    void this.stateStore.flush().catch(() => undefined)
   }
 
   disableGroupPrivacy(telegramBotId: string): void {

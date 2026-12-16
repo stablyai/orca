@@ -6794,7 +6794,7 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "notChecked": "Sin comprobar",
+            "notChecked": "Aún sin datos de uso",
             "modelWeeklyLimit": "Límite semanal de {{model}}: {{usage}}",
             "resetsIn": "Se restablece en {{duration}}",
             "resetsNow": "Se restablece ahora",
@@ -7926,7 +7926,6 @@
           "b100311784": "Ponle un nombre y Orca creará un proyecto real con valores predeterminados sensatos.",
           "685b5eefe1": "{{kind}} en {{parent}}",
           "2a762f3b19": "Comprobando Git en este host...",
-          "fe1e616c5b": "Git es necesario para crear un proyecto.",
           "c234df77f7": "Elige o introduce una carpeta padre del host antes de crear.",
           "3a13f6e88b": "ubicación no seleccionada",
           "6ed14c0281": "carpeta del host no seleccionada"
@@ -8786,7 +8785,6 @@
                   "5f9ffac036": "Clonar un repositorio Git remoto",
                   "7edb8ebe24": "Clonar desde URL",
                   "serverSshTitle": "Proyecto en un host SSH de este servidor",
-                  "serverSshAddOnThisComputer": "No disponible desde un servidor. Añade el host SSH en este ordenador para abrir sus proyectos.",
                   "fb4fc5380e": "Proyecto local, repositorio de Git o carpeta con muchos repositorios",
                   "2281fdc8c7": "Explorar carpeta",
                   "runtimeBrowseDescription": "Repositorio Git o carpeta existente en este host"
@@ -22589,7 +22587,10 @@
         "mentionChecking": "Comprobando el chat del bot…",
         "clearingHold": "Vaciando este chat…",
         "sendingPreviousMessage": "Enviando tu mensaje anterior…",
-        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso"
+        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso",
+        "uploadNotSent": "No se envió: no se puede conectar con {{host}}.",
+        "uploadHostUnreachable": "No se puede conectar con {{host}}.",
+        "uploadIncomplete": "{{name}} no terminó de subirse. {{reason}}"
       },
       "tool": {
         "result": "Resultado",
@@ -27626,6 +27627,7 @@
       "remove": "Quitar…"
     },
     "usageRead": {
+      "updatesOnRun": "Se actualizará la próxima vez que se ejecute {{agent}}.",
       "reading": "Leyendo uso…",
       "failed": "Orca no pudo leer el uso de esta cuenta",
       "signInHold": "Vuelve a iniciar sesión en esta cuenta para leer su uso",
@@ -30885,7 +30887,10 @@
         "issuePermissionDenied": "No tienes permiso para editar este issue. Comprueba los alcances de tu token de GitLab.",
         "jobLogPermissionDenied": "No tienes permiso para leer el registro de este job. Comprueba los alcances de tu token de GitLab.",
         "jobProjectNotFound": "No se pudo encontrar el proyecto de GitLab de este job.",
-        "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}"
+        "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}",
+        "issueSearchUpdateRequired": "Buscar issues requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
+        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo.",
+        "readyForReviewUpdateRequired": "Marcar un merge request como listo requiere un servidor de Orca más reciente. Actualiza el servidor y vuelve a intentarlo."
       }
     },
     "startPoint": {
@@ -35068,7 +35073,7 @@
       },
       "manual": {
         "devConsole": "Abrir la consola para desarrolladores de {{service}}",
-        "step1Tail": "y haz clic en <strong>Create Custom App</strong> con el nombre <strong>{{name}}</strong>.",
+        "step1Tail": "y haz clic en <strong>Create Custom App</strong> con el nombre <strong>{{name}}</strong>, o usa una app existente.",
         "step2": "En <strong>Add Features</strong>, activa <strong>Bot</strong>. En <strong>Permissions & Scopes</strong>, importa en lote este JSON de permisos:",
         "copyPermissions": "Copiar JSON de permisos",
         "step3": "En <strong>Credentials & Basic Info</strong>, pega abajo <strong>App ID</strong> y <strong>App Secret</strong> y haz clic en <strong>Conectar</strong>.",
@@ -36188,5 +36193,14 @@
       "hostAsleep": "{{host}} está en reposo. Estos reenvíos volverán a funcionar cuando se reactive: abre una terminal en él para reactivarlo.",
       "hostNeedsUpdate": "{{host}} necesita una actualización en {{machine}} antes de que estos reenvíos funcionen."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "La ruta del proyecto debe ser una ruta absoluta",
+    "folderAlreadyLinked": "Esta carpeta ya está vinculada a otro proyecto.",
+    "folderRequired": "Un proyecto de carpeta debe vincularse a una carpeta del host seleccionado.",
+    "ambiguousSourceFolder": "No se puede identificar una única carpeta de origen. Vuelve a seleccionar el proyecto.",
+    "destinationLinkUnconfirmed": "No se pudo confirmar el vínculo de la carpeta en el host de destino.",
+    "sourceLinkUnconfirmed": "Se añadió el destino, pero no se pudo confirmar el vínculo del origen. Vuelve a conectar el origen y reintenta esta configuración.",
+    "folderLinkUpdateRequired": "Actualiza Orca en este host para vincular proyectos de carpeta."
   }
 }

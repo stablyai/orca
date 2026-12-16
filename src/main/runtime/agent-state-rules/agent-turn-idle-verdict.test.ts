@@ -75,6 +75,26 @@ describe('a pane whose localized POSIX shell refused the agent command', () => {
     expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
   })
 
+  it('fails when a two-line prompt follows the refusal', () => {
+    const refusal = 'bash: claude: Kommando nicht gefunden'
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, 'repo on main', '❯'])).toEqual(
+      { kind: 'failed', missingCommandLine: refusal }
+    )
+  })
+
+  it('still completes when the agent quoted a refusal above its own output', () => {
+    expect(
+      judgeStatusFreePane([
+        'The CI runner printed:',
+        'bash: claude: Kommando nicht gefunden',
+        'so claude is not on that PATH.',
+        '────────────────────',
+        '>',
+        '────────────────────'
+      ])
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
+
   it('lets a fresh done report win over a refusal-shaped tail line', () => {
     expect(
       judgeIdleAgentTurn(
