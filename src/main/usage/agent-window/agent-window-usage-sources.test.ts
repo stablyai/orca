@@ -89,6 +89,13 @@ describe('chat response usage ledger', () => {
       complete: true,
       responses: 4_096
     })
+    // A clock that stepped back: the newest loss stays the mark, not the last one dropped.
+    recordChatResponseUsage('session-back', 10_000, usage)
+    recordChatResponseUsage('session-back', 9_000, usage)
+    for (let at = 20_001; at <= 24_096; at++) {
+      recordChatResponseUsage('session-back', at, usage)
+    }
+    expect(sumChatResponseUsage(['session-back'], 9_500, 30_000).complete).toBe(false)
   })
 })
 
