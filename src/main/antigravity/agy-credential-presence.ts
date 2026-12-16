@@ -14,7 +14,8 @@ import {
 } from './native-file-credential-switch-wait'
 import {
   macosCredentialTargetForSlot,
-  readAntigravityMacOSCredentialPresence
+  readAntigravityMacOSCredentialPresence,
+  readAntigravityMacOSCredentialPresenceDetail
 } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
@@ -27,6 +28,7 @@ import {
 } from './native-windows-credentials'
 import {
   antigravityTokenFileForSlot,
+  antigravityUnifiedSessionFlagPath,
   resolveActiveAntigravitySlot,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
@@ -73,25 +75,29 @@ const exists = (path: string): Promise<boolean> =>
 
 export const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
 
-const keyringLockedInFlight = new Map<string, Promise<boolean>>()
+type KeyringLockProbe = { locked: boolean; modifiedAtMs: number | null }
+const keyringLockedInFlight = new Map<string, Promise<KeyringLockProbe>>()
 
-function isKeyringLockedForSlot(
+function probeKeyringLockForSlot(
   platform: 'darwin' | 'linux',
   slot: AntigravityCredentialSlot
-): Promise<boolean> {
+): Promise<KeyringLockProbe> {
   const key = platform === 'darwin' ? `darwin:${slot}` : 'linux'
   const existing = keyringLockedInFlight.get(key)
   if (existing) {
     return existing
   }
-  const probe = (
+  const probe: Promise<KeyringLockProbe> = (
     platform === 'darwin'
-      ? readAntigravityMacOSCredentialPresence(macosCredentialTargetForSlot(slot)).then(
-          (presence) => presence === 'locked' || presence === 'timeout'
+      ? readAntigravityMacOSCredentialPresenceDetail(macosCredentialTargetForSlot(slot)).then(
+          ({ presence, modifiedAtMs }) => ({
+            locked: presence === 'locked' || presence === 'timeout',
+            modifiedAtMs
+          })
         )
-      : isAntigravityLinuxKeyringLocked()
+      : isAntigravityLinuxKeyringLocked().then((locked) => ({ locked, modifiedAtMs: null }))
   )
-    .catch(() => false)
+    .catch((): KeyringLockProbe => ({ locked: false, modifiedAtMs: null }))
     .finally(() => {
       if (keyringLockedInFlight.get(key) === probe) {
         keyringLockedInFlight.delete(key)
@@ -121,7 +127,8 @@ export async function keepAgySessionKeyringFallback(
   if (!marker?.isFile()) {
     return false
   }
-  const age = Date.now() - marker.mtimeMs
+  const now = Date.now()
+  const age = now - marker.mtimeMs
   if (
     age < 0 ||
     age >= KEYRING_FALLBACK_MS ||
@@ -129,8 +136,14 @@ export async function keepAgySessionKeyringFallback(
   ) {
     return false
   }
-  const canonical = await stat(join(canonicalAppDataDir, KEYRING_MARKER)).catch(() => null)
-  if (canonical?.isFile() && canonical.mtimeMs >= marker.mtimeMs) {
+  const canonical = await lstat(join(canonicalAppDataDir, KEYRING_MARKER)).catch(() => null)
+  const canonicalAge = canonical?.isFile() ? now - canonical.mtimeMs : -1
+  if (
+    canonical?.isFile() &&
+    canonicalAge >= 0 &&
+    canonicalAge < KEYRING_FALLBACK_MS &&
+    canonical.mtimeMs >= marker.mtimeMs
+  ) {
     return false
   }
   const slot = await resolveActiveAntigravitySlot({
@@ -142,6 +155,14 @@ export async function keepAgySessionKeyringFallback(
   if (slot === 'unreadable') {
     return false
   }
+  if (slot === 'unified') {
+    const flag = await lstat(
+      antigravityUnifiedSessionFlagPath({ userHome, keyringBypassed: false })
+    ).catch(() => null)
+    if (!flag?.isFile() || flag.mtimeMs > marker.mtimeMs) {
+      return false
+    }
+  }
   const name = antigravityTokenFileForSlot(slot)
   const [source, copy] = await Promise.all([
     lstat(join(userHome, '.gemini', 'antigravity-cli', name)).catch(() => null),
@@ -150,7 +171,8 @@ export async function keepAgySessionKeyringFallback(
   if (!copy?.isFile() || !source?.isFile() || source.mtimeMs > marker.mtimeMs) {
     return false
   }
-  return isKeyringLockedForSlot(platform, slot)
+  const probe = await probeKeyringLockForSlot(platform, slot)
+  return probe.locked && (probe.modifiedAtMs === null || probe.modifiedAtMs <= marker.mtimeMs)
 }
 
 export async function agyCredentialPresence(
@@ -178,7 +200,7 @@ export async function agyCredentialPresence(
   if (slot === 'unreadable') {
     return 'locked'
   }
-  const keyringFallback = await readAntigravityKeyringFallback(homePath)
+  const keyringFallback = keyringBypassed ? null : await readAntigravityKeyringFallback(homePath)
   // While the fallback window is active agy reads only its token file; after expiry check the keyring again.
   if (trustKeyringFallbackMarker && keyringFallback === 'active') {
     return 'present'

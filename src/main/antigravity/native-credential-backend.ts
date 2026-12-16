@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   macosCredentialTargetForSlot,
@@ -84,11 +84,12 @@ export function antigravityKeyringFallbackMarker(home: string): string {
 export async function readAntigravityKeyringFallback(
   home: string
 ): Promise<'active' | 'expired' | null> {
-  const marker = await stat(antigravityKeyringFallbackMarker(home)).catch(() => null)
+  const marker = await lstat(antigravityKeyringFallbackMarker(home)).catch(() => null)
   if (!marker?.isFile()) {
     return null
   }
-  return Date.now() - marker.mtimeMs < KEYRING_FALLBACK_MS ? 'active' : 'expired'
+  const age = Date.now() - marker.mtimeMs
+  return age >= 0 && age < KEYRING_FALLBACK_MS ? 'active' : 'expired'
 }
 
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {

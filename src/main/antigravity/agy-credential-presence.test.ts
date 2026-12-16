@@ -42,9 +42,10 @@ describe('antigravity keyring fallback window', () => {
       using _clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
       using platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
       const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-keyring-')
-      using presence = vi
-        .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence')
-        .mockResolvedValue('locked')
+      const old = new Date('2026-01-15T10:00:00Z')
+      using presenceDetail = vi
+        .spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresenceDetail')
+        .mockResolvedValue({ presence: 'locked', modifiedAtMs: old.getTime() })
       const prepare = (sessionId = 'chat') =>
         prepareAntigravitySessionStore({
           dataDirectory: dataDir,
@@ -61,11 +62,9 @@ describe('antigravity keyring fallback window', () => {
       await mkdir(canonical, { recursive: true })
       const token = join(canonical, 'antigravity-oauth-token')
       await writeFile(token, '{"account":"example"}')
-      const old = new Date('2026-01-15T10:00:00Z')
       await utimes(token, old, old)
       const { slotDir } = await prepare()
       const marker = join(slotDir, 'cache', 'antigravity-keyring-unavailable')
-      await mkdir(join(slotDir, 'cache'), { recursive: true })
       const stamp = async (target = marker, time = new Date('2026-01-15T11:59:00Z')) => {
         await mkdir(join(target, '..'), { recursive: true })
         await writeFile(target, '')
@@ -80,27 +79,38 @@ describe('antigravity keyring fallback window', () => {
       const shared = join(canonical, 'cache', 'antigravity-keyring-unavailable')
       await expect(stat(shared)).rejects.toMatchObject({ code: 'ENOENT' })
 
-      // A keychain probe timeout also keeps the unexpired marker, and concurrent resumes coalesce into one probe.
-      let releaseTimeout!: (value: 'timeout') => void
-      presence.mockReset().mockImplementation(
-        () =>
-          new Promise<'timeout'>((resolve) => {
-            releaseTimeout = resolve
-          })
-      )
+      // A newer Keychain item invalidates an older chat marker (11:59:00) while keeping a newer one (11:59:30).
+      presenceDetail.mockResolvedValue({
+        presence: 'locked',
+        modifiedAtMs: Date.parse('2026-01-15T11:59:10Z')
+      })
       const secondChat = await prepare('chat-2')
       const secondMarker = join(secondChat.slotDir, 'cache', 'antigravity-keyring-unavailable')
-      await stamp(secondMarker)
-      const concurrent = Promise.all([prepare(), prepare('chat-2')])
-      await vi.waitFor(() => expect(presence).toHaveBeenCalledTimes(1))
-      releaseTimeout('timeout')
-      await concurrent
-      expect(presence).toHaveBeenCalledTimes(1)
+      await stamp(secondMarker, new Date('2026-01-15T11:59:30Z'))
+      await Promise.all([prepare(), prepare('chat-2')])
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect((await stat(secondMarker)).mtime.toISOString()).toBe('2026-01-15T11:59:30.000Z')
+
+      // A probe timeout with no mdat still preserves the unexpired marker.
+      presenceDetail.mockResolvedValue({ presence: 'timeout', modifiedAtMs: null })
+      await stamp()
+      await prepare()
       expect((await stat(marker)).mtime.toISOString()).toBe('2026-01-15T11:59:00.000Z')
-      expect((await stat(secondMarker)).mtime.toISOString()).toBe('2026-01-15T11:59:00.000Z')
+
+      // Switching to the unified slot after the timeout clears the stale marker even if an older unified file exists.
+      presenceDetail.mockResolvedValue({ presence: 'locked', modifiedAtMs: old.getTime() })
+      const unifiedToken = join(canonical, 'antigravity-oauth-token-unified')
+      await writeFile(unifiedToken, '{"account":"old-unified","unified":true}')
+      await utimes(unifiedToken, old, old)
+      const unifiedFlag = join(geminiDir, 'antigravity-unified-session')
+      await stamp(unifiedFlag, new Date('2026-01-15T11:59:30Z'))
+      await prepare()
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+      await rm(unifiedFlag)
+      await rm(unifiedToken)
 
       // A symlinked slot marker is never trusted and is removed on resume.
-      presence.mockResolvedValue('locked')
+      await stamp()
       await rm(marker)
       const fakeTarget = join(slotDir, 'cache', 'real-target')
       await stamp(fakeTarget)
@@ -110,11 +120,11 @@ describe('antigravity keyring fallback window', () => {
 
       // Unlock, expiry, newer token file, or sign-out fall back to normal sync and clear the slot marker.
       await stamp()
-      presence.mockResolvedValue('present')
+      presenceDetail.mockResolvedValue({ presence: 'present', modifiedAtMs: old.getTime() })
       await prepare()
       await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
 
-      presence.mockResolvedValue('locked')
+      presenceDetail.mockResolvedValue({ presence: 'locked', modifiedAtMs: old.getTime() })
       await stamp(marker, old)
       await prepare()
       await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
@@ -151,31 +161,50 @@ describe('antigravity keyring fallback window', () => {
     }
   )
 
-  it('checks for a locked keyring before probing sessions once the fallback expires', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(NOW)
-    const { userHome, canonical } = await makeRoot('orca-agy-presence-')
-    await mkdir(join(canonical, 'cache'), { recursive: true })
-    await writeFile(join(canonical, 'antigravity-oauth-token'), credential('file-login'), {
-      mode: 0o600
-    })
-    const marker = join(canonical, 'cache', 'antigravity-keyring-unavailable')
-    await writeFile(marker, '')
-    const at = new Date(NOW - 59 * 60_000)
-    await utimes(marker, at, at)
+  it.skipIf(process.platform === 'win32')(
+    'checks for a locked keyring once the fallback expires, is future-dated, or is a symlink',
+    async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(NOW)
+      const { userHome, canonical } = await makeRoot('orca-agy-presence-')
+      await mkdir(join(canonical, 'cache'), { recursive: true })
+      await writeFile(join(canonical, 'antigravity-oauth-token'), credential('file-login'), {
+        mode: 0o600
+      })
+      const marker = join(canonical, 'cache', 'antigravity-keyring-unavailable')
+      await writeFile(marker, '')
+      const at = new Date(NOW - 59 * 60_000)
+      await utimes(marker, at, at)
 
-    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-    vi.spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence').mockResolvedValue('locked')
-    vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
-    vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockRejectedValue(
-      new Error('Your Linux keyring is locked')
-    )
+      const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      vi.spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence').mockResolvedValue(
+        'locked'
+      )
+      vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+      vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockRejectedValue(
+        new Error('Your Linux keyring is locked')
+      )
 
-    expect(await agyCredentialPresence(userHome, { env: {} })).toBe('present')
-    vi.setSystemTime(NOW + 60_000)
-    expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
+      expect(await agyCredentialPresence(userHome, { env: {} })).toBe('present')
+      vi.setSystemTime(NOW + 60_000)
+      expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
 
-    platform.mockReturnValue('linux')
-    expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
-  })
+      platform.mockReturnValue('linux')
+      expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
+
+      // Future-dated marker must not stay active indefinitely.
+      platform.mockReturnValue('darwin')
+      const future = new Date(NOW + 2 * 60 * 60_000)
+      await utimes(marker, future, future)
+      expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
+
+      // Symlinked canonical marker must not be trusted.
+      await rm(marker)
+      const target = join(canonical, 'cache', 'symlink-target')
+      await writeFile(target, '')
+      await utimes(target, new Date(NOW + 60_000), new Date(NOW + 60_000))
+      await symlink(target, marker)
+      expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
+    }
+  )
 })
