@@ -1,7 +1,5 @@
-import { z } from 'zod'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpSteerCommandText } from '../../../shared/agent-session/requests/acp-command-text'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
@@ -12,6 +10,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalNotAnswered
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AcpSteeringOutcome } from '../acp-dialects/acp-steering-dialect'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
   AcpSteerMode,
@@ -50,9 +49,6 @@ type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
 // Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
 export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500
-const steeringReply = lazyZodSchema(() =>
-  z.looseObject({ outcome: z.enum(['injected', 'promptRequired', 'failed']) })
-)
 
 /** The provider keeps custody from admission through injection or the next prompt. */
 export class AcpPendingSteers {
@@ -66,7 +62,7 @@ export class AcpPendingSteers {
   constructor(
     private readonly deps: Pick<
       AcpStructuredTurnsDeps,
-      'connection' | 'steeringSessionId' | 'dialect' | 'settle' | 'agentName'
+      'connection' | 'steering' | 'dialect' | 'settle' | 'agentName'
     >,
     private readonly turns: {
       /** A prompt runs, or a model command owns the prompt slot. */
@@ -91,7 +87,7 @@ export class AcpPendingSteers {
     const mode =
       this.deps.dialect?.promptSteers === true
         ? 'wait'
-        : this.deps.steeringSessionId === undefined && !send.steerCommand
+        : this.deps.steering === undefined && !send.steerCommand
           ? 'cancel'
           : steer
     this.queue.push({ send, mode })
@@ -134,14 +130,13 @@ export class AcpPendingSteers {
       }
       if (next.mode !== 'wait') {
         const turn = this.turns.joinableTurn()
-        const sessionId = this.deps.steeringSessionId
-        if (turn && (sessionId !== undefined || next.send.steerCommand)) {
+        if (turn && (this.deps.steering || next.send.steerCommand)) {
           this.queue.shift()
           if (this.rejectIfBlocked(next.send)) {
             continue
           }
           this.inFlight = next.send
-          void this.inject(next.send, next.mode, sessionId, turn)
+          void this.inject(next.send, next.mode, turn)
         }
       }
       return
@@ -221,12 +216,11 @@ export class AcpPendingSteers {
   private async inject(
     send: AcpTurnSend,
     mode: 'mail' | 'steer',
-    sessionId: string | undefined,
     turn: AgentJournalItemIdentity
   ): Promise<void> {
     const stop = this.stopped
-    const { clientMessageId, prompt } = send
-    let outcome: 'injected' | 'promptRequired' | 'failed' | 'unknown' = 'unknown'
+    const { clientMessageId } = send
+    let outcome: AcpSteeringOutcome | 'unknown' = 'unknown'
     try {
       if (send.steerCommand) {
         const command = send.steerCommand()
@@ -235,15 +229,10 @@ export class AcpPendingSteers {
         } else if ((await command).stopReason === 'end_turn') {
           outcome = 'injected'
         }
-      } else {
-        const reply = steeringReply.safeParse(
-          await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
-        )
-        if (reply.success) {
-          outcome = reply.data.outcome
-        } else if (mode === 'mail') {
-          outcome = 'failed'
-        }
+      } else if (this.deps.steering) {
+        const { protocol, sessionId } = this.deps.steering
+        const reply = await protocol.steer(this.deps.connection, sessionId, send)
+        outcome = reply ?? (mode === 'mail' ? 'failed' : 'unknown')
       }
     } catch (error) {
       // Only the agent's own refusal proves the send was not injected; a lost reply may have been.

@@ -20,6 +20,9 @@ const shellResponseSchema = lazyZodSchema(() =>
 const skillMetaSchema = lazyZodSchema(() =>
   z.looseObject({ _meta: z.looseObject({ type: z.literal('skill') }) })
 )
+const steerReplySchema = lazyZodSchema(() =>
+  z.looseObject({ steered: z.boolean(), reason: z.string().optional() })
+)
 
 const SHELL_TAIL = /\nExit Code: -?\d+\nSignal: [^\n]*$/u
 const STDOUT = 'Stdout: '
@@ -74,6 +77,27 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 }
 
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
+  // Versions before 2.134.0 lack `session/steer`; their method-not-found error falls back to
+  // cancelling and resending.
+  sessionSteering: {
+    supported: () => true,
+    steer: async (connection, _sessionId, { prompt, clientMessageId }) => {
+      if (!connection.steerSession) {
+        return 'failed'
+      }
+      const reply = steerReplySchema.safeParse(
+        await connection.steerSession(prompt, clientMessageId)
+      )
+      if (!reply.success) {
+        return undefined
+      }
+      return reply.data.steered
+        ? 'injected'
+        : reply.data.reason === 'idle'
+          ? 'promptRequired'
+          : 'failed'
+    }
+  },
   normalizeToolUpdate,
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],

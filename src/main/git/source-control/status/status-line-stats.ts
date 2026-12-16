@@ -1,3 +1,4 @@
+import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
 import { collectGitStatusLineStatInputs } from '../../../../shared/git/status/git-status-line-stat-inputs'
 import {
@@ -18,36 +19,66 @@ import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/sta
 import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
 import { readWorktreePathsDiffStamp } from '../input-stamps/worktree-diff-stamp'
 
+type NumstatPass = { stats: Map<string, GitLineStats>; complete: boolean }
+
+// Git stops at the first unreadable working file. Never turn a failing status poll into one diff per file.
+const MAX_UNREADABLE_RETRIES = 2
+
 async function runNumstat(
   worktreePath: string,
   cached: boolean,
   detectRenames: boolean,
-  options: GitRuntimeOptions = {}
-): Promise<Map<string, GitLineStats> | null> {
-  try {
-    const { stdout } = await gitExecFileAsync(
-      [
-        '-c',
-        'core.quotePath=false',
-        '-c',
-        'diff.autoRefreshIndex=false',
-        'diff',
-        '-z',
-        ...(cached ? ['--cached'] : []),
-        '--numstat',
-        detectRenames ? '-M' : '--no-renames'
-      ],
-      gitReadOptionsForWorktree(worktreePath, options)
-    )
-    return parseNumstat(stdout)
-  } catch (error) {
-    // Propagate cancellation; ordinary numstat failures may degrade to uncounted rows.
-    if (options.signal?.aborted) {
-      throw error
+  entries: readonly GitStatusEntry[],
+  options: GitRuntimeOptions
+): Promise<NumstatPass> {
+  const args = [
+    '-c',
+    'core.quotePath=false',
+    '-c',
+    'diff.autoRefreshIndex=false',
+    'diff',
+    '-z',
+    ...(cached ? ['--cached'] : []),
+    '--numstat',
+    detectRenames ? '-M' : '--no-renames'
+  ]
+  const excluded = new Set<string>()
+  for (;;) {
+    try {
+      const { stdout } = await gitExecFileAsync(
+        args,
+        gitReadOptionsForWorktree(worktreePath, options)
+      )
+      return { stats: parseNumstat(stdout), complete: excluded.size === 0 }
+    } catch (error) {
+      if (options.signal?.aborted) {
+        throw error
+      }
+      if (cached || excluded.size >= MAX_UNREADABLE_RETRIES) {
+        break
+      }
+      const path = /(?:^|\n)fatal: cannot hash ([^\r\n]+)\r?\n?$/.exec(
+        readGitCommandFailureStderr(error) ?? ''
+      )?.[1]
+      const entry = entries.find((row) => row.area === 'unstaged' && row.path === path)
+      if (!entry || excluded.has(entry.path)) {
+        break
+      }
+      if (excluded.size === 0) {
+        args.push('--')
+      }
+      excluded.add(entry.path)
+      if (!entries.some((row) => row.area === 'unstaged' && !excluded.has(row.path))) {
+        break
+      }
+      args.push(`:(top,exclude,literal)${entry.path}`)
+      // A staged rename also supplies oldPath on an unstaged modification. Its old name may be reused.
+      if (entry.status === 'renamed' && entry.oldPath) {
+        args.push(`:(top,exclude,literal)${entry.oldPath}`)
+      }
     }
-    // null marks the pass incomplete and uncacheable; an empty map would imply success.
-    return null
   }
+  return { stats: new Map(), complete: false }
 }
 
 // Statting more files than this costs about as much as the numstat it would skip.
@@ -94,13 +125,13 @@ async function readNumstatThroughSettledCache(
   entries: readonly GitStatusEntry[],
   configRead: Promise<StampedGitConfig | null>,
   options: GitRuntimeOptions
-): Promise<Map<string, GitLineStats> | null> {
+): Promise<NumstatPass> {
   const readGeneration = settledNumstatCache.beginRead()
   const stampPaths = numstatStampPaths(entries, cached)
   // Null config means reuse is off or Git reads config and attributes the host cannot stamp (WSL).
   const config = stampPaths ? await configRead : null
   if (!stampPaths || !config) {
-    return runNumstat(worktreePath, cached, detectRenames, options)
+    return runNumstat(worktreePath, cached, detectRenames, entries, options)
   }
   const stamp = await readWorktreePathsDiffStamp(worktreePath, stampPaths, options, [
     ...config.files,
@@ -109,13 +140,13 @@ async function readNumstatThroughSettledCache(
   const readKey = JSON.stringify([worktreePath, cached, detectRenames])
   const reused = settledNumstatCache.get(readKey, stamp)
   if (reused) {
-    return reused
+    return { stats: reused, complete: true }
   }
-  const stats = await runNumstat(worktreePath, cached, detectRenames, options)
-  if (stats) {
-    settledNumstatCache.set(readKey, stamp, stats, readGeneration)
+  const pass = await runNumstat(worktreePath, cached, detectRenames, entries, options)
+  if (pass.complete) {
+    settledNumstatCache.set(readKey, stamp, pass.stats, readGeneration)
   }
-  return stats
+  return pass
 }
 
 /** Returns false when a numstat pass failed, so callers skip caching it. */
@@ -129,14 +160,14 @@ export async function attachLineStats(
   }
   const { hasStaged, hasUnstaged, hasStagedRenames, hasUnstagedRenames, untrackedPaths } =
     collectGitStatusLineStatInputs(entries)
-  const emptyStats = new Map<string, GitLineStats>()
+  const emptyStats: NumstatPass = { stats: new Map(), complete: true }
   // One config read serves both passes.
   const configRead =
     (hasStaged || hasUnstaged) && isNumstatReuseEnabled()
       ? readStampedGitConfig(worktreePath, options)
       : Promise.resolve(null)
   // Approximates status's rename policy: -M only for areas where status reported a rename.
-  const [stagedStats, unstagedStats, untrackedStats] = await Promise.all([
+  const [stagedPass, unstagedPass, untrackedStats] = await Promise.all([
     hasStaged
       ? readNumstatThroughSettledCache(
           worktreePath,
@@ -169,11 +200,11 @@ export async function attachLineStats(
     applyLineStats(
       entry,
       area === 'staged'
-        ? (stagedStats ?? emptyStats).get(entry.path)
+        ? stagedPass.stats.get(entry.path)
         : area === 'unstaged'
-          ? (unstagedStats ?? emptyStats).get(entry.path)
+          ? unstagedPass.stats.get(entry.path)
           : untrackedStats.get(entry.path)
     )
   }
-  return stagedStats !== null && unstagedStats !== null
+  return stagedPass.complete && unstagedPass.complete
 }
