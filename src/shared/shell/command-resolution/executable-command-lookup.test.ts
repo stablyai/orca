@@ -84,5 +84,52 @@ describe('executableCommandLookup', () => {
     )
     expect(posixOverride.result).toBe('/home/alice/bin/claude')
     expect(posixOverride.probed).toEqual(['/home/alice/bin/claude'])
+
+    const posixBackslashTilde = runExecutableLookup(
+      '~\\bin\\claude',
+      { platform: 'linux', homePath: '/home/alice' },
+      ['/home/alice/bin/claude']
+    )
+    expect(posixBackslashTilde.result).toBeNull()
+    expect(posixBackslashTilde.probed).toEqual([])
+  })
+
+  it('handles forward-slash, UNC, directory, and drive-relative Windows paths safely', () => {
+    const forwardSlash = runExecutableLookup(
+      'C:/Users/alice/.local/bin/claude',
+      { platform: 'win32', homePath: 'C:\\Users\\alice' },
+      ['C:/Users/alice/.local/bin/claude.exe']
+    )
+    expect(forwardSlash.result).toBe('C:/Users/alice/.local/bin/claude.exe')
+
+    const unc = runExecutableLookup(
+      '\\\\server\\share\\bin\\claude',
+      { platform: 'win32', homePath: 'C:\\Users\\alice' },
+      ['\\\\server\\share\\bin\\claude.cmd']
+    )
+    expect(unc.result).toBe('\\\\server\\share\\bin\\claude.cmd')
+
+    for (const dirLike of [
+      'C:\\Users\\alice\\bin\\',
+      'C:\\Users\\alice\\bin\\.',
+      '\\\\server\\share',
+      '~\\'
+    ]) {
+      const res = runExecutableLookup(
+        dirLike,
+        { platform: 'win32', homePath: 'C:\\Users\\alice' },
+        [`${dirLike}.cmd`, 'C:\\Users\\alice.cmd']
+      )
+      expect(res.result).toBeNull()
+      expect(res.probed.every((p) => !p.endsWith('.cmd'))).toBe(true)
+    }
+
+    const driveRelative = runExecutableLookup(
+      'C:claude',
+      { platform: 'win32', homePath: 'C:\\Users\\alice', pathEnv: 'C:\\bin' },
+      ['C:\\bin\\C:claude.cmd']
+    )
+    expect(driveRelative.result).toBeNull()
+    expect(driveRelative.probed).toEqual([])
   })
 })
