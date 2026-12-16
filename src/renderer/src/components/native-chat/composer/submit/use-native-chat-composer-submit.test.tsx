@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createStructuredAgentSessionOptionState } from '../../../../../../shared/agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
 import { useNativeChatComposerError } from '../controls/use-native-chat-composer-notice'
@@ -10,6 +12,62 @@ import { useNativeChatComposerSubmit } from './use-native-chat-composer-submit'
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
+})
+
+it('holds an immediate send until the Plan switch settles and the user retries', async () => {
+  const draft = 'review the release'
+  const snapshot = structuredAgentSessionOptionSnapshot({
+    ...createStructuredAgentSessionOptionState('codex', null),
+    interactionModeSupported: true
+  })
+  const switching = Promise.withResolvers<void>()
+  const sendStructured = vi.fn(async () => true)
+  const structuredTransport: NativeChatStructuredComposerTransport = {
+    sessionId: 'plan-switch',
+    runtime: 'local',
+    runtimeEnvironmentId: null,
+    capturePresentation: () => () => true,
+    send: vi.fn(),
+    dispatchCommand: vi.fn(),
+    onError: vi.fn(),
+    optionSnapshot: snapshot,
+    optionsSurface: {
+      getSnapshot: () => snapshot,
+      admits: (id, value) => id === 'interactionMode' && value === 'plan',
+      setOption: () => switching.promise.then(() => ({ snapshot })),
+      invokeAction: vi.fn(),
+      subscribe: () => () => {}
+    }
+  }
+  const { result } = renderHook(() =>
+    useNativeChatComposerSubmit({
+      structuredTransport,
+      agent: 'codex',
+      draftScopeKey: 'plan-switch',
+      draft,
+      caret: draft.length,
+      textareaRef: { current: null },
+      imageAttachments: [],
+      disabled: false,
+      sendPty: vi.fn(),
+      sendStructured,
+      setDraft: vi.fn(),
+      setCaret: vi.fn()
+    })
+  )
+
+  act(() => {
+    result.current.planMode?.toggle()
+    result.current.send()
+  })
+  expect(sendStructured).not.toHaveBeenCalled()
+  expect(result.current.planMode?.sendHeld).toBe(true)
+
+  await act(async () => switching.resolve())
+  expect(sendStructured).not.toHaveBeenCalled()
+
+  act(() => result.current.send())
+  expect(sendStructured).toHaveBeenCalledExactlyOnceWith(draft, [])
 })
 
 it('leaves goal mode with the draft kept when goals are off, so the next send is a message', async () => {
