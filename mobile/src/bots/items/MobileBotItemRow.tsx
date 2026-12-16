@@ -94,6 +94,7 @@ export function MobileBotItemRow({
         titlePrefix={formatBotItemNumber(item.number)}
         wrapTitle
         titleLines={3}
+        leadingAlign={question ? 'firstLine' : 'center'}
         emphasis="content"
         strong={unseen}
         subtitle={owner ? undefined : question}
