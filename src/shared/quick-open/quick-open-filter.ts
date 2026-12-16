@@ -112,18 +112,13 @@ export function shouldExcludeQuickOpenRelPath(
 // Escape literal directory names so feature[1] cannot accidentally exclude feature1.
 const GLOB_META = new Set<string>(['*', '?', '[', ']', '{', '}', '\\'])
 
-function escapeGlob(segment: string): string {
+function escapeGlobPath(segment: string): string {
   let out = ''
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i]
     out += GLOB_META.has(ch) ? `\\${ch}` : ch
   }
   return out
-}
-
-function escapeGlobPath(relPath: string): string {
-  // Split on '/' so the separators are not themselves escaped.
-  return relPath.split('/').map(escapeGlob).join('/')
 }
 
 function isParentRelativePath(relPath: string): boolean {
@@ -136,7 +131,7 @@ export function buildHiddenDirExcludeGlobs(): string[] {
   const names = [NON_DOTTED_PRUNE, ...HIDDEN_DIR_BLOCKLIST]
   const out: string[] = []
   for (const name of names) {
-    out.push('--glob', `!**/${escapeGlob(name)}`)
+    out.push('--glob', `!**/${escapeGlobPath(name)}`)
   }
   for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
     out.push('--glob', `!**/${escapeGlobPath(blockedPath)}`)
