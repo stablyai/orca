@@ -173,7 +173,7 @@ export class WeComWsClient {
     try {
       await client.sendMessage(chatId, { msgtype: 'markdown', markdown: { content } })
     } catch {
-      throw new Error('wecom_post_failed')
+      throw new Error(this.state === 'connected' ? 'wecom_post_failed' : 'wecom_not_connected')
     }
   }
 
@@ -186,6 +186,9 @@ export class WeComWsClient {
     try {
       await client.reply({ headers: { req_id: reqId } }, body)
     } catch (error: unknown) {
+      if (this.state !== 'connected') {
+        throw new Error('wecom_not_connected')
+      }
       throw asError(error)
     }
   }

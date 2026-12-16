@@ -115,6 +115,14 @@ describe('WeComCredentialStore', () => {
     expect(existsSync(filePath)).toBe(false)
   })
 
+  it('keeps a concurrently confirmed owner when rotating a stale credential', async () => {
+    const { store } = makeStore()
+    const before = await store.saveBot({ botId: 'bot', wecomBotId: 'example', secret: 'one' })
+    await store.updateBot('example', { ownerWecomUserId: 'owner' })
+    const after = await store.saveBot({ ...before, secret: 'two' })
+    expect(after.ownerWecomUserId).toBe('owner')
+  })
+
   it('reports an unreadable store as a decryption failure instead of an empty one', async () => {
     const { store, filePath } = makeStore()
     await store.saveBot({ wecomBotId: 'wecom-bot-0001', secret: 's1-aaaaaaaaaaaa', botId: 'bot-a' })
@@ -123,17 +131,18 @@ describe('WeComCredentialStore', () => {
     await expect(store.getBot('wecom-bot-0001')).rejects.toBeInstanceOf(CredentialDecryptionError)
   })
 
-  it('replaces an unreadable store with one sealed bot so recovery can reconnect', async () => {
+  it('never replaces unreadable credentials during setup', async () => {
     const { store, filePath } = makeStore()
     mkdirSync(dirname(filePath), { recursive: true })
     writeFileSync(filePath, 'not-ours')
 
-    await store.overwriteWithBot({
-      wecomBotId: 'wecom-bot-0009',
-      secret: 'rec-secret-00000009',
-      botId: 'bot-a'
-    })
-
-    expect(await store.getBot('wecom-bot-0009')).toMatchObject({ botId: 'bot-a' })
+    await expect(
+      store.saveBot({
+        wecomBotId: 'wecom-bot-0009',
+        secret: 'rec-secret-00000009',
+        botId: 'bot-a'
+      })
+    ).rejects.toBeInstanceOf(CredentialDecryptionError)
+    expect(readFileSync(filePath, 'utf8')).toBe('not-ours')
   })
 })

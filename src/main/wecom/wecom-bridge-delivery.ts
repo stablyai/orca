@@ -1,3 +1,4 @@
+import type { WeComReplyBinding } from './wecom-state-codec'
 // Outbound frames for WeCom: the placeholder that meets the reply window, and the answer itself.
 import type { WeComReplyBody } from './wecom-ws-types'
 
@@ -106,4 +107,38 @@ export async function sendWeComAnswer(
     return
   }
   await send(params.wecomBotId, params.reqId, { msgtype: 'markdown', markdown: { content } })
+}
+
+export async function sendBoundPart(
+  deps: { send: WeComReplySender; post?: WeComPost },
+  binding: WeComReplyBinding,
+  conversationId: string,
+  content: string,
+  index: number,
+  accepted: boolean | undefined,
+  now: number
+): Promise<void> {
+  const { wecomBotId } = binding
+  if (index > 0) {
+    if (!deps.post) {
+      throw new Error('wecom_not_connected')
+    }
+    return deps.post(wecomBotId, conversationId, content)
+  }
+  await sendWeComAnswer(deps.send, {
+    wecomBotId,
+    reqId: binding.reqId,
+    text: content,
+    ...(binding.streamId && binding.streamStartedAt !== undefined
+      ? {
+          stream: {
+            id: binding.streamId,
+            startedAt: binding.streamStartedAt,
+            // The receipt decides; without one, what the binding remembered decides.
+            accepted: accepted ?? binding.placeholderAccepted === true
+          }
+        }
+      : {}),
+    now
+  })
 }

@@ -68,6 +68,8 @@ export type PersistedState = {
   projectHostSetups: ProjectHostSetup[]
   projectGroups: ProjectGroup[]
   folderWorkspaces: FolderWorkspace[]
+  /** Serialized separately so older builds cannot erase WeCom links on a folder edit. */
+  folderWorkspaceWeComLinks?: Record<string, NonNullable<FolderWorkspace['externalConversations']>>
   /** Keep folder review notes top-level: older normalizers strip nested fields but round-trip unknown top-level keys.
    * Write-only projection: load hydrates FolderWorkspace.diffComments and deletes this key from Store state;
    * only buildStateToSave produces it. Never read Store.state.folderWorkspaceDiffComments outside load. */

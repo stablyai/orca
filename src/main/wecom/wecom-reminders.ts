@@ -11,6 +11,7 @@ export const WeComJobSchema = lazyZodSchema(() =>
     sender: z.string().min(1),
     text: z.string().min(1),
     due: z.int().positive(),
+    retryAfter: z.int().optional(),
     interval: z.int().min(60000).optional(),
     sessionId: z.string().optional(),
     acknowledged: z.int().nonnegative().default(0)
@@ -30,7 +31,7 @@ export function advanceJob(job: WeComJob, now: number): WeComJob | null {
     return null
   }
   const steps = Math.max(1, Math.floor((now - job.due) / job.interval) + 1)
-  return { ...job, due: job.due + steps * job.interval, acknowledged: 0 }
+  return { ...job, retryAfter: undefined, due: job.due + steps * job.interval, acknowledged: 0 }
 }
 
 export function expiredJob(job: WeComJob, now: number): boolean {
@@ -80,7 +81,8 @@ export function reminderCommand(
     }
     const id = jobId(externalId, msgid)
     const repeat = match?.[1]?.toLowerCase() === 'every' || Boolean(cn?.[1])
-    if (!jobs.some((j) => j.id === id)) {
+    const existing = jobs.find((j) => j.id === id)
+    if (!existing) {
       if (jobs.filter(mine).length >= 10 || jobs.length >= 100) {
         return 'Reminder limit reached.'
       }
@@ -94,6 +96,6 @@ export function reminderCommand(
         ...(repeat ? { interval: duration } : {})
       })
     }
-    return `${repeat ? 'Recurring reminder' : 'Reminder'} · ${new Date(now + duration).toISOString()} · ${id}`
+    return `${repeat ? 'Recurring reminder' : 'Reminder'} · ${new Date(existing?.due ?? now + duration).toISOString()} · ${id}`
   }
 }

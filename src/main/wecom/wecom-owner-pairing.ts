@@ -1,3 +1,5 @@
+import type { WeComHostServiceDeps } from './wecom-host-service-types'
+import type { LiveBot } from './wecom-status'
 // The owner's first code makes them the only person this bot answers, and drops what the previous
 // owner was owed: those replies belong to a conversation the new owner never had.
 import type { WeComBotCredential, WeComCredentialStore } from './wecom-credential-store'
@@ -27,7 +29,8 @@ export async function pairWeComOwner(
     credential.wecomBotId,
     {
       ownerWecomUserId: senderUserId,
-      jobs: []
+      jobs: [],
+      receipts: []
     },
     (current) =>
       !current.ownerWecomUserId &&
@@ -46,4 +49,37 @@ export async function pairWeComOwner(
     ownerWecomUserId: senderUserId
   })
   deps.onStateChanged?.()
+}
+
+export function ownerPairing(
+  deps: WeComHostServiceDeps,
+  credentialStore: WeComCredentialStore,
+  stateStore: WeComStateStore,
+  liveBots: Map<string, LiveBot>,
+  clear: (id: string) => void
+): WeComOwnerPairingDeps {
+  return {
+    credentialStore,
+    stateStore,
+    onCredentialUpdated: (wecomBotId, updated) => {
+      const live = liveBots.get(wecomBotId)
+      if (live) {
+        live.credential = updated
+      }
+    },
+    onRepliesDropped: clear,
+    onOwnerPaired: async (paired) => {
+      await deps.onOwnerPaired?.(paired)
+      if (!deps.reconcileBinding) {
+        return
+      }
+      try {
+        await deps.reconcileBinding(paired)
+      } catch {
+        console.warn('[wecom] retrying owner catalog update')
+        await deps.reconcileBinding(paired)
+      }
+    },
+    ...(deps.onStateChanged ? { onStateChanged: deps.onStateChanged } : {})
+  }
 }

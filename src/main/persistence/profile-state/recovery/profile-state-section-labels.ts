@@ -12,6 +12,7 @@ function sectionLabel(domain: string, translate: ProfileStateSectionLabelTransla
       return translate('profileState.section.projects', 'Projects')
     case 'projectGroups':
       return translate('profileState.section.projectGroups', 'Project groups')
+    case 'folderWorkspaceWeComLinks':
     case 'folderWorkspaces':
       return translate('profileState.section.folderWorkspaces', 'Folder workspaces')
     case 'folderWorkspaceDiffComments':

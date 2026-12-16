@@ -3,7 +3,7 @@ import type { WeComCredentialStore } from './wecom-credential-store'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 import { parseWeComConversationExternalId } from './wecom-message-text'
 import { deliverWeComParts } from './wecom-parts'
-import { advanceJob, expiredJob, reminderCommand, type WeComJob } from './wecom-reminders'
+import { jobId, advanceJob, expiredJob, reminderCommand, type WeComJob } from './wecom-reminders'
 import type { WeComRoutedMessage } from './wecom-router'
 import type { LiveBot } from './wecom-status'
 
@@ -23,7 +23,8 @@ export class WeComScheduledDelivery {
     if (routed.body.msgtype !== 'text' || routed.body.quote) {
       return false
     }
-    const command = reminderCommand(routed, (this.deps.now ?? Date.now)())
+    const now = (this.deps.now ?? Date.now)()
+    const command = reminderCommand(routed, now)
     if (!command) {
       return false
     }
@@ -32,7 +33,25 @@ export class WeComScheduledDelivery {
     if (!node || node.credential !== routed.credential) {
       return true
     }
-    const content = await this.store.changeJobs(routed.credential, command)
+    const content = await this.store.changeJobs(routed.credential, (jobs, receipts) => {
+      if (/^\/reminders$/i.test(routed.text)) {
+        return command(jobs)
+      }
+      const key = jobId(routed.externalId, JSON.stringify([routed.senderUserId, routed.msgid]))
+      const prior = receipts.find((r) => r.id === key)
+      if (prior) {
+        return prior.result
+      }
+      while (receipts.length && receipts[0]!.at < now - 7 * 86400000) {
+        receipts.shift()
+      }
+      if (receipts.length >= 1000) {
+        receipts.shift()
+      }
+      const result = command(jobs)
+      receipts.push({ id: key, at: now, result })
+      return result
+    })
     this.wake(id)
     await node.client.reply(routed.reqId, { msgtype: 'markdown', markdown: { content } })
     return true
@@ -106,17 +125,38 @@ export class WeComScheduledDelivery {
     ) {
       return null
     }
-    const job = current.jobs.sort((a, b) => a.due - b.due)[0]!
+    const readyAt = (j: WeComJob): number => Math.max(j.due, j.retryAfter ?? 0)
+    const job = current.jobs.sort((a, b) => readyAt(a) - readyAt(b))[0]!
     const now = (this.deps.now ?? Date.now)()
-    if (job.due > now) {
-      return job.due - now
+    if (readyAt(job) > now) {
+      return readyAt(job) - now
     }
+    if (this.deps.getBots().find((bot) => bot.id === credential.botId)?.paused) {
+      return 60000
+    }
+    try {
+      await this.deliver(node, job, now)
+    } catch {
+      await this.store.changeJobs(credential, (jobs) => {
+        const failed = jobs.find((j) => j.id === job.id && j.due === job.due)
+        if (failed) {
+          failed.retryAfter = (this.deps.now ?? Date.now)() + 30000
+        }
+      })
+    }
+    return 0
+  }
+
+  private async deliver(node: LiveBot, job: WeComJob, now: number): Promise<void> {
+    const { credential } = node
+    const id = credential.wecomBotId
     const destination = parseWeComConversationExternalId(job.externalId)
     const target = () => this.deps.getBots().find((bot) => bot.id === credential.botId)
     const authorized = (): boolean => {
       const bot = target()
       if (
         !bot ||
+        !credential.ownerWecomUserId ||
         destination?.wecomBotId !== id ||
         !localSenderRole(bot, 'wecom', id, credential.ownerWecomUserId, job.sender)
       ) {
@@ -131,11 +171,8 @@ export class WeComScheduledDelivery {
           ?.sessionId === job.sessionId
       )
     }
-    if (target()?.paused) {
-      return 60000
-    }
     if (job.sessionId && !this.deps.seam?.()) {
-      return 30000
+      throw new Error('wecom_seam_unavailable')
     }
     const allowed = authorized()
     if (destination && allowed && !expiredJob(job, now)) {
@@ -174,6 +211,5 @@ export class WeComScheduledDelivery {
       const next = allowed ? advanceJob(job, (this.deps.now ?? Date.now)()) : null
       jobs.splice(index, 1, ...(next ? [next] : []))
     })
-    return 0
   }
 }

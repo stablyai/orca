@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { flushWeComOnQuit } from './wecom-shutdown'
 import { describe, expect, it } from 'vitest'
 import { WeComStateStore } from './wecom-state-store'
 
@@ -5,6 +9,24 @@ const BOT = 'wecom-bot-0001'
 const OTHER = 'wecom-bot-0002'
 
 describe('WeComStateStore', () => {
+  it('persists fresh callbacks on immediate quit after moving a corrupt snapshot aside', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wecom-state-'))
+    try {
+      const path = join(dir, 'state.json')
+      await writeFile(path, '{broken')
+      const store = new WeComStateStore(path)
+      await store.load()
+      store.markMessageSeen(BOT, 'first', 1000)
+      await flushWeComOnQuit()
+      const reopened = new WeComStateStore(path)
+      await reopened.load()
+      expect(reopened.hasSeenMessage(BOT, 'first', 1001)).toBe(true)
+      await reopened.close()
+    } finally {
+      await rm(dir, { force: true, recursive: true })
+    }
+  })
+
   it('answers a callback once and forgets it after the dedupe window', () => {
     const store = new WeComStateStore(':memory:')
     const now = 1_000_000

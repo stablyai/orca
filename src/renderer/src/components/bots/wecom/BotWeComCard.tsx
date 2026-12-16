@@ -33,10 +33,12 @@ export function BotWeComCard({
   title?: BotConnectorTitle
   defaultOpen?: boolean
 }): React.JSX.Element {
+  const uid = React.useId()
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const view = useBotWeCom(bot.hostId)
   const face = weComCardFace(link, view)
+  const owner = face.live ? face.live.ownerWecomUserId : link.ownerWecomUserId
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fields, setFields] = useState({ wecomBotId: '', secret: '' })
@@ -155,7 +157,7 @@ export function BotWeComCard({
             </div>
           </BotConnectorSection>
         ) : null}
-        {link.ownerWecomUserId ? <WeComMembers bot={bot} link={link} /> : null}
+        {owner ? <WeComMembers bot={bot} link={{ ...link, ownerWecomUserId: owner }} /> : null}
         {needsCredential ? (
           <form
             className="space-y-3"
@@ -181,9 +183,9 @@ export function BotWeComCard({
             </p>
             <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1">
-                <Label htmlFor="wecom-bot-id">{t('bots.wecom.card.botId', 'BotID')}</Label>
+                <Label htmlFor={`${uid}-bot-id`}>{t('bots.wecom.card.botId', 'BotID')}</Label>
                 <Input
-                  id="wecom-bot-id"
+                  id={`${uid}-bot-id`}
                   value={fields.wecomBotId || (link.ownerWecomUserId ? link.wecomBotId : '')}
                   onChange={(event) =>
                     setFields((current) => ({ ...current, wecomBotId: event.target.value }))
@@ -194,9 +196,9 @@ export function BotWeComCard({
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="wecom-secret">{t('bots.wecom.card.secret', 'Secret')}</Label>
+                <Label htmlFor={`${uid}-secret`}>{t('bots.wecom.card.secret', 'Secret')}</Label>
                 <Input
-                  id="wecom-secret"
+                  id={`${uid}-secret`}
                   type="password"
                   value={fields.secret}
                   onChange={(event) =>

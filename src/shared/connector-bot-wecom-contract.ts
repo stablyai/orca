@@ -51,6 +51,7 @@ export type ConnectorWeComBotStatus = {
   ownerName?: string
   /** Shown until an owner pairs, so the first message can only ever be that code. */
   pairingCode?: string
+  pairingCodeTtlMs?: number
   connectionState: WeComConnectionState
   failureReason?: WeComFailureReason
   lastInboundMessageAt?: number

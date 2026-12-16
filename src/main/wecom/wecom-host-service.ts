@@ -1,12 +1,13 @@
 // Host coordinator for WeCom AI bots: one long connection per BotID, on the host that owns the
 // credential file. The SDK owns heartbeats and backoff, so this class never schedules a retry of
 // its own and a network close can never become two competing backoffs.
+import { changeConnection } from './wecom-connection-changes'
 import type { ConnectorWeComBotStatus } from '../../shared/connector-bot-wecom-contract'
 import { WeComScheduledDelivery } from './wecom-scheduled-delivery'
 import { WeComFollowups } from './wecom-followups'
 import type { WeComBridge } from './wecom-bridge'
 import { WeComCallbackAdmission } from './wecom-callback-admission'
-import { pairWeComOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
+import { ownerPairing, pairWeComOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
 import {
   defaultWeComCredentialStorePath,
   WeComCredentialStore,
@@ -54,19 +55,9 @@ export class WeComHostService {
       new WeComCredentialStore(defaultWeComCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new WeComStateStore(defaultWeComStateStorePath(deps.userDataPath))
-    this.ownerPairing = {
-      credentialStore: this.credentialStore,
-      stateStore: this.stateStore,
-      onCredentialUpdated: (wecomBotId, updated) => {
-        const live = this.live.get(wecomBotId)
-        if (live) {
-          live.credential = updated
-        }
-      },
-      onRepliesDropped: (wecomBotId) => this.bridge.clearBot(wecomBotId),
-      ...(deps.onOwnerPaired ? { onOwnerPaired: deps.onOwnerPaired } : {}),
-      ...(deps.onStateChanged ? { onStateChanged: deps.onStateChanged } : {})
-    }
+    this.ownerPairing = ownerPairing(deps, this.credentialStore, this.stateStore, this.live, (id) =>
+      this.bridge.clearBot(id)
+    )
     this.callbacks = new WeComCallbackAdmission({
       stateStore: this.stateStore,
       ...(deps.now ? { now: deps.now } : {})
@@ -94,12 +85,18 @@ export class WeComHostService {
       },
       sendNotice: async (wecomBotId, reqId, text) => {
         const client = this.live.get(wecomBotId)?.client
-        if (client) {
-          await client.reply(reqId, { msgtype: 'markdown', markdown: { content: text } })
+        if (!client) {
+          throw new Error('wecom_not_connected')
         }
+        await client.reply(reqId, { msgtype: 'markdown', markdown: { content: text } })
       },
       onOwnerPaired: (credential, senderUserId) =>
-        pairWeComOwner(this.ownerPairing, credential, senderUserId),
+        changeConnection(async () => {
+          if (this.live.get(credential.wecomBotId)?.credential !== credential) {
+            throw new Error('wecom_binding_changed')
+          }
+          await pairWeComOwner(this.ownerPairing, credential, senderUserId)
+        }),
       ...(deps.now ? { now: deps.now } : {})
     })
     this.bridge = createWeComBridge(deps, this.live, this.stateStore)
@@ -127,7 +124,7 @@ export class WeComHostService {
     this.scheduled.stop()
     this.followups.stop()
     this.bridge.stop()
-    this.stateStore.close()
+    void this.stateStore.close()
   }
 
   /** Connects every saved bot that still belongs to a bot this host has. */
@@ -142,6 +139,11 @@ export class WeComHostService {
       return
     }
     for (const credential of saved.filter((entry) => botIds.has(entry.botId))) {
+      const { botId, wecomBotId, ownerWecomUserId, botName } = credential
+      await this.deps.reconcileBinding?.({ botId, wecomBotId, ownerWecomUserId, botName })
+      if (epoch !== this.epoch || this.closed) {
+        return
+      }
       this.connectBot(credential)
     }
   }
@@ -158,7 +160,13 @@ export class WeComHostService {
       }
       if (existing.credential.secret === credential.secret) {
         // The same binding saved again: keep the socket exactly as it is.
-        existing.credential = credential
+        if (
+          existing.credential.installationId !== credential.installationId ||
+          existing.credential.botId !== credential.botId ||
+          existing.credential.ownerWecomUserId !== credential.ownerWecomUserId
+        ) {
+          existing.credential = credential
+        }
         return
       }
       // A rotated Secret only reaches WeCom through a new subscription, so the old socket goes first.
@@ -169,13 +177,9 @@ export class WeComHostService {
     const client = new WeComWsClient({
       wecomBotId: credential.wecomBotId,
       secret: credential.secret,
-      ...(this.deps.wsUrl ? { wsUrl: this.deps.wsUrl } : {}),
-      ...(this.deps.reconnectBaseMs !== undefined
-        ? { reconnectBaseMs: this.deps.reconnectBaseMs }
-        : {}),
-      ...(this.deps.heartbeatIntervalMs !== undefined
-        ? { heartbeatIntervalMs: this.deps.heartbeatIntervalMs }
-        : {}),
+      wsUrl: this.deps.wsUrl,
+      reconnectBaseMs: this.deps.reconnectBaseMs,
+      heartbeatIntervalMs: this.deps.heartbeatIntervalMs,
       onState: (update: WeComConnectionUpdate) =>
         this.recordState(credential.wecomBotId, client, update),
       onInbound: (frame) => {
@@ -238,6 +242,14 @@ export class WeComHostService {
     options: { deleteCredentials?: boolean } = {}
   ): Promise<void> {
     this.epoch++
+    this.detach(wecomBotId)
+    if (options.deleteCredentials) {
+      await this.credentialStore.deleteBot(wecomBotId)
+    }
+    this.deps.onStateChanged?.()
+  }
+
+  private detach(wecomBotId: string): void {
     const existing = this.live.get(wecomBotId)
     this.live.delete(wecomBotId)
     existing?.client.close()
@@ -247,10 +259,6 @@ export class WeComHostService {
     this.scheduled.clear(wecomBotId)
     this.followups.clear(wecomBotId)
     this.bridge.clearBot(wecomBotId)
-    if (options.deleteCredentials) {
-      await this.credentialStore.deleteBot(wecomBotId)
-    }
-    this.deps.onStateChanged?.()
   }
 
   /** A deleted bot takes its connections and its saved Secrets with it. */
@@ -260,13 +268,7 @@ export class WeComHostService {
       .filter((entry) => entry.credential.botId === botId)
       .map((entry) => entry.credential.wecomBotId)
     for (const wecomBotId of active) {
-      this.live.get(wecomBotId)?.client.close()
-      this.live.delete(wecomBotId)
-      this.stateStore.purgeBot(wecomBotId)
-      this.router.clearBot(wecomBotId)
-      this.scheduled.clear(wecomBotId)
-      this.followups.clear(wecomBotId)
-      this.bridge.clearBot(wecomBotId)
+      this.detach(wecomBotId)
     }
     let stored: string[] = []
     try {

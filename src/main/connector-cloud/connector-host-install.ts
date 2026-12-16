@@ -1,3 +1,4 @@
+import { weComCatalog } from '../wecom/wecom-catalog'
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
 import { BotAvatarSync } from './bot-avatar-sync'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
@@ -284,17 +285,7 @@ export function installConnectorHost({
       host: () => runtimeConversationHost(runtime),
       replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
-      onOwnerPaired: async (paired) => {
-        await runtime.bots
-          .update(paired.botId, (saved) => ({
-            wecomBots: (saved.wecomBots ?? []).map((entry) =>
-              entry.wecomBotId === paired.wecomBotId
-                ? { ...entry, ownerWecomUserId: paired.ownerWecomUserId }
-                : entry
-            )
-          }))
-          .catch(() => undefined)
-      }
+      reconcileBinding: weComCatalog(runtime)
     },
     onInstance: (service) => {
       runtime.wecomHost = service

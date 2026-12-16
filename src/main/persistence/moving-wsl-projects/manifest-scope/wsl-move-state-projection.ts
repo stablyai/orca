@@ -70,6 +70,7 @@ export type WslMoveProjectionInput = {
 /** Explicit projection exclusions; tests require every moved field to be compared or listed here. */
 export const WSL_MOVE_PROJECTION_DEFERRED = {
   retiredWorktreeNamesByNamespace: 'D1b-3: recomputed from the Linux probe path, not mapped.',
+  folderWorkspaceWeComLinks: 'Compared in folderWorkspaces[].externalConversations.',
   folderWorkspaceDiffComments:
     'Write-only copy of folderWorkspaces[].diffComments, compared there.',
   scrollbackSnapshotBytes: 'D1b-6: blob digests join the input with the chunk channel.',

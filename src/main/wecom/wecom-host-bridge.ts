@@ -13,6 +13,19 @@ export function createWeComBridge(
   void media.cleanup()
   return new WeComBridge({
     media,
+    authorizeReply: ({ wecomBotId, senderUserId, installationId }) => {
+      const credential = live.get(wecomBotId)?.credential
+      const bot = deps.getBots().find((b) => b.id === credential?.botId)
+      return !!(
+        bot &&
+        !bot.paused &&
+        senderUserId &&
+        credential?.ownerWecomUserId &&
+        installationId &&
+        installationId === credential.installationId &&
+        localSenderRole(bot, 'wecom', wecomBotId, credential.ownerWecomUserId, senderUserId)
+      )
+    },
     active: ({ credential, senderUserId, role }) => {
       const bot = deps.getBots().find((b) => b.id === credential.botId)
       const node = live.get(credential.wecomBotId)

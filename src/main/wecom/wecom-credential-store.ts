@@ -25,6 +25,10 @@ const WeComBotCredentialSchema = lazyZodSchema(() =>
     ownerWecomUserId: z.string().min(1).optional(),
     ownerName: z.string().optional(),
     botName: z.string().optional(),
+    receipts: z
+      .array(z.object({ id: z.string(), at: z.number(), result: z.string() }))
+      .max(1000)
+      .optional(),
     jobs: z.array(WeComJobSchema).max(100).optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
@@ -48,6 +52,7 @@ export type WeComBotCredential = {
   ownerWecomUserId?: string
   ownerName?: string
   botName?: string
+  receipts?: { id: string; at: number; result: string }[]
   jobs?: WeComJob[]
   installationId?: string
   updatedAt: string
@@ -65,7 +70,7 @@ export type WeComBotCredentialPatch = Partial<
 /** What a client may see: everything but the Secret. */
 export type WeComBotPublic = Omit<
   WeComBotCredential,
-  'jobs' | 'secret' | 'installationId' | 'updatedAt'
+  'receipts' | 'jobs' | 'secret' | 'installationId' | 'updatedAt'
 >
 
 export type WeComBotRuntimeFace = {
@@ -118,33 +123,20 @@ export class WeComCredentialStore {
       if (prior && prior.botId !== saved.botId) {
         throw new Error('wecom_bot_already_linked')
       }
-      if (
-        prior?.installationId &&
-        prior.installationId === saved.installationId &&
-        prior.botId === saved.botId &&
-        prior.ownerWecomUserId === saved.ownerWecomUserId
-      ) {
+      if (prior) {
+        if (input.installationId && input.installationId !== prior.installationId) {
+          throw new Error('wecom_binding_changed')
+        }
+        saved.installationId = prior.installationId ?? saved.installationId
+        saved.ownerWecomUserId = prior.ownerWecomUserId
+        saved.ownerName = prior.ownerName
         saved.jobs = prior.jobs
+        saved.receipts = prior.receipts
+      } else if (input.installationId) {
+        throw new Error('wecom_binding_changed')
       }
       map[saved.wecomBotId] = saved
       await this.writeMap(map)
-      return saved
-    })
-  }
-
-  /** Atomically replaces an unreadable store with one validated bot, so recovery reconnects at once. */
-  overwriteWithBot(input: WeComBotCredentialInput): Promise<WeComBotCredential> {
-    return this.serialized(async () => {
-      const saved: WeComBotCredential = WeComBotCredentialSchema.parse({
-        ...input,
-        installationId: input.installationId ?? randomId(),
-        updatedAt: input.updatedAt ?? new Date().toISOString()
-      })
-      await writeSealedConnectorCredentials(
-        'WeCom',
-        this.filePath,
-        JSON.stringify({ version: 1, bots: { [saved.wecomBotId]: saved } })
-      )
       return saved
     })
   }
@@ -173,7 +165,10 @@ export class WeComCredentialStore {
     })
   }
 
-  changeJobs<T>(credential: WeComBotCredential, edit: (jobs: WeComJob[]) => T): Promise<T> {
+  changeJobs<T>(
+    credential: WeComBotCredential,
+    edit: (jobs: WeComJob[], receipts: NonNullable<WeComBotCredential['receipts']>) => T
+  ): Promise<T> {
     return this.serialized(async () => {
       const map = await this.readMap()
       const current = map[credential.wecomBotId]
@@ -188,7 +183,7 @@ export class WeComCredentialStore {
         throw new Error('wecom_binding_changed')
       }
       const jobs = current.jobs ?? []
-      const result = edit(jobs)
+      const result = edit(jobs, (current.receipts ??= []))
       current.jobs = jobs
       await this.writeMap(map)
       return result
@@ -241,7 +236,7 @@ export class WeComCredentialStore {
     }
     const token = await readStoredCredentialToken('WeCom', raw)
     if (!token) {
-      return Object.create(null)
+      throw new CredentialDecryptionError('WeCom')
     }
     let parsedJson: unknown
     try {

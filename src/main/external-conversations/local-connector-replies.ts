@@ -170,7 +170,8 @@ export async function drainLocalReplies(
   source: string,
   page: JournalConnectorReplyRow[],
   deliver: (first: Filled, ids: string[]) => Promise<boolean>,
-  onFailure?: (error: unknown) => void
+  onFailure?: (error: unknown) => void,
+  onSettled?: (first: Filled, ids: string[]) => void
 ): Promise<void> {
   const groups = new Map<string, Filled[]>()
   for (const row of page) {
@@ -185,6 +186,7 @@ export async function drainLocalReplies(
     try {
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
+        onSettled?.(group[0], ids)
       }
     } catch (error) {
       if (!onFailure) {

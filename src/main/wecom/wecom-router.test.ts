@@ -176,6 +176,9 @@ describe('WeComRouter', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a member row needs only these four fields here.
       members: [{ id: STRANGER, workspaceId: BOT_ID, source: 'wecom' } as never]
     })
+    const unpaired = createRouter({ bot })
+    await unpaired.router.handleMessage(groupText(STRANGER, 'any update?'))
+    expect(unpaired.routed).toHaveLength(0)
     const { router, routed } = createRouter({
       credential: credential({ ownerWecomUserId: OWNER }),
       bot

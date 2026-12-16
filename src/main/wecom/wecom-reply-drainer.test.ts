@@ -71,6 +71,7 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
     retryBaseMs: 1_000
   })
   return {
+    journal,
     drainer,
     store,
     frames,
@@ -83,6 +84,24 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
 }
 
 describe('WeComReplyDrainer', () => {
+  it('retries settlement after a journal failure without sending the acknowledged reply twice', async () => {
+    const { drainer, store, frames, journal, sent } = createDrainer([row()])
+    const externalId = `${BOT}:single:${OWNER}`
+    store.rememberReplyBinding({
+      wecomBotId: BOT,
+      externalId,
+      deliveryId: 'msg-1',
+      reqId: 'req',
+      createdAt: 9000
+    })
+    vi.spyOn(journal, 'sent').mockRejectedValueOnce(new Error('offline'))
+    await drainer.drain(BOT)
+    await drainer.drain(BOT)
+    expect(sent.size).toBe(1)
+    expect(frames).toHaveLength(1)
+    drainer.stop()
+  })
+
   it('answers on the callback request id and only then stops owing the row', async () => {
     const { drainer, store, frames, sent } = createDrainer([row()])
     store.rememberReplyBinding({

@@ -76,6 +76,31 @@ describe('WeComHostService', () => {
     return { server, credentialStore, service }
   }
 
+  it('delivers a second chat while the first destination is refusing posts', async () => {
+    const { server, service, credentialStore } = await setup()
+    server.setReplyPolicy((frame) => (frame.body?.chatid === 'blocked' ? 'refuse' : 'ack'))
+    await credentialStore.saveBot({
+      botId: 'bot-a',
+      wecomBotId: 'demo',
+      secret: 'example',
+      ownerWecomUserId: 'owner',
+      jobs: ['blocked', 'available'].map((id, i) => ({
+        id,
+        externalId: `demo:group:${id}`,
+        sender: 'owner',
+        text: 'reminder',
+        due: Date.parse(FIXED_AT) - 1000 + i,
+        acknowledged: 0
+      }))
+    })
+    await service.start()
+    await waitFor(() => server.replies.some((frame) => frame.body?.chatid === 'available'))
+    const blocked = (await credentialStore.getBot('demo'))?.jobs?.find(
+      (job) => job.id === 'blocked'
+    )
+    expect(blocked?.retryAfter).toBe(Date.parse(FIXED_AT) + 30000)
+  })
+
   it('resumes a due reminder only in its original chat and keeps its text out of status', async () => {
     const { server, service, credentialStore } = await setup()
     const saved = await credentialStore.saveBot({

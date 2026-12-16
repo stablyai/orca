@@ -7,6 +7,8 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 export type WeComReplyBinding = {
   wecomBotId: string
+  senderUserId?: string
+  installationId?: string
   externalId: string
   /** The inbound message id the outbox row delivers for. */
   deliveryId: string
@@ -26,6 +28,8 @@ export type WeComSeenMessage = { wecomBotId: string; msgid: string; seenAt: numb
 const ReplyBindingSchema = lazyZodSchema(() =>
   z.object({
     wecomBotId: z.string().min(1),
+    senderUserId: z.string().min(1).optional(),
+    installationId: z.string().min(1).optional(),
     externalId: z.string().min(1),
     deliveryId: z.string().min(1),
     reqId: z.string().min(1),
@@ -95,8 +99,12 @@ export async function readSnapshotFile(
   }
   const snapshot = parseSnapshot(raw)
   if (typeof snapshot === 'string') {
-    await rename(filePath, `${filePath}.${snapshot}.bak`).catch(() => undefined)
-    return 'unreadable'
+    try {
+      await rename(filePath, `${filePath}.${snapshot}.${randomUUID()}.bak`)
+      return 'missing'
+    } catch {
+      return 'unreadable'
+    }
   }
   return snapshot
 }

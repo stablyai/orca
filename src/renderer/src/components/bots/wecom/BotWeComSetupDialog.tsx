@@ -4,6 +4,7 @@ import { ExternalLink, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { WeComIcon } from '@/components/icons/WeComIcon'
 import { Button } from '@/components/ui/button'
+import { DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,7 +36,16 @@ export function BotWeComSetupDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const generation = React.useRef<object | null>(null)
+  React.useLayoutEffect(() => {
+    generation.current = {}
+    return () => {
+      generation.current = null
+    }
+  }, [open, bot.id, bot.hostId])
+
   const connect = async (): Promise<void> => {
+    const started = generation.current
     const saved = await runWeComCardAction({
       setBusy,
       setError,
@@ -47,7 +57,7 @@ export function BotWeComSetupDialog({
           secret: fields.secret.trim()
         })
     })
-    if (!saved) {
+    if (!saved || started !== generation.current) {
       return
     }
     void refreshBotWeCom(bot.hostId)
@@ -65,6 +75,9 @@ export function BotWeComSetupDialog({
       botName={bot.name}
       waiting={false}
     >
+      <DialogTitle className="sr-only">
+        {t('bots.wecom.serviceName', 'WeCom')} · {bot.name}
+      </DialogTitle>
       <form
         className="space-y-4"
         onSubmit={(event) => {

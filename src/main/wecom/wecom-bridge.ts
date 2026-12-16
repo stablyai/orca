@@ -15,7 +15,7 @@ import {
   type WeComPost,
   type WeComReplySender
 } from './wecom-bridge-delivery'
-import { WeComReplyDrainer } from './wecom-reply-drainer'
+import { WeComReplyDrainer, type WeComReplyDrainerDeps } from './wecom-reply-drainer'
 import type { WeComRoutedMessage } from './wecom-router'
 import type { WeComStateStore } from './wecom-state-store'
 
@@ -28,6 +28,7 @@ export type WeComBridgeDeps = {
   stateStore: WeComStateStore
   media?: WeComMedia
   active?: (routed: WeComRoutedMessage) => boolean
+  authorizeReply?: WeComReplyDrainerDeps['authorizeReply']
   post?: WeComPost
   send: WeComReplySender
   listBotIds: () => string[]
@@ -55,6 +56,7 @@ export class WeComBridge {
       replyJournal: deps.replyJournal,
       send: deps.send,
       post: deps.post,
+      authorizeReply: deps.authorizeReply,
       listBotIds: deps.listBotIds,
       placeholderOutcome: (externalId, deliveryId) =>
         this.placeholderReceipt(externalId, deliveryId),
@@ -144,6 +146,8 @@ export class WeComBridge {
     this.deps.stateStore.rememberReplyBinding({
       wecomBotId,
       externalId,
+      senderUserId: routed.senderUserId,
+      installationId: credential.installationId,
       deliveryId: routed.msgid,
       reqId: routed.reqId,
       streamId,
@@ -205,7 +209,7 @@ export class WeComBridge {
         text: START_FAILED_NOTICE,
         stream: { id: streamId, startedAt: now, accepted },
         now: this.now()
-      }).catch(() => undefined)
+      })
     }
   }
 }

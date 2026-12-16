@@ -1,3 +1,4 @@
+import { flushWeComOnQuit } from '../../wecom/wecom-shutdown'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -157,4 +158,5 @@ export function registerOrcadRuntimeShutdownSteps(
   // Stop recovery retries before final profile flush.
   registerCleanup(() => runtime.stopRestoredMailRedrive())
   registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
+  registerCleanup(flushWeComOnQuit)
 }

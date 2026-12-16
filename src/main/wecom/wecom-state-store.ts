@@ -1,6 +1,7 @@
 // Local state for WeCom: which callbacks were already answered, and how to answer the ones owed.
 // A callback's `req_id` is the only way the platform accepts a reply, so it is bound to the exact
 // message and conversation that asked, persisted, and dropped the moment that binding can go stale.
+import { trackWeComState } from './wecom-shutdown'
 import { join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
 import {
@@ -28,6 +29,7 @@ export class WeComStateStore {
   private readonly seenMessages = new Map<string, WeComSeenMessage>()
   private readonly replyBindings = new Map<string, WeComReplyBinding>()
   private insertsSincePrune = 0
+  private untrack?: () => void
   private dirty = false
   private closed = false
   /** Nothing is written until a load succeeds, so an unreadable file is never overwritten. */
@@ -60,13 +62,17 @@ export class WeComStateStore {
         this.replyBindings.set(pairKey(entry.externalId, entry.deliveryId), entry)
       }
     }
+    if (this.closed) {
+      return
+    }
     this.loaded = true
+    this.untrack = trackWeComState(() => this.close())
     if (this.dirty) {
       this.schedulePersist()
     }
   }
 
-  close(): void {
+  close(): Promise<void> {
     this.closed = true
     if (this.persistTimer) {
       clearTimeout(this.persistTimer)
@@ -75,6 +81,7 @@ export class WeComStateStore {
     if (this.dirty) {
       this.queuePersist()
     }
+    return this.flushChain.then(() => this.untrack?.())
   }
 
   /** Whether this callback was already answered, within the TTL: read-only, so handling can decide. */

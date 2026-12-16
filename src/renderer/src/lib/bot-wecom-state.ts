@@ -1,4 +1,5 @@
 // Each host's local WeCom bots, read on demand and shared across connector surfaces.
+import { useEffect } from 'react'
 import {
   BOT_WECOM_OFF,
   type ConnectorWeComState
@@ -52,4 +53,24 @@ export const readBotWeCom = wecom.read
 export const refreshBotWeCom = wecom.refresh
 export const subscribeBotWeCom = wecom.subscribe
 /** The host's WeCom bots, read when shown and again when one's connection changes. */
-export const useBotWeCom = wecom.useView
+export function useBotWeCom(hostId: ExecutionHostId, shown = true): BotWeComView {
+  const view = wecom.useView(hostId, shown)
+  useEffect(() => {
+    if (!shown || view.status !== 'ready') {
+      return
+    }
+    const waiting = view.wecom.bots.filter((bot) => !bot.ownerWecomUserId)
+    if (!waiting.length) {
+      return
+    }
+    const remaining = Math.min(...waiting.map((bot) => bot.pairingCodeTtlMs ?? 60000))
+    const timer = setTimeout(
+      () => {
+        void wecom.refresh(hostId)
+      },
+      Math.max(1000, remaining)
+    )
+    return () => clearTimeout(timer)
+  }, [hostId, shown, view])
+  return view
+}

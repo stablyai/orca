@@ -20,6 +20,7 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   projectHostSetups: 'rewrite',
   projectGroups: 'rewrite',
   folderWorkspaces: 'rewrite',
+  folderWorkspaceWeComLinks: 'rewrite',
   folderWorkspaceDiffComments: 'rewrite',
   sparsePresetsByRepo: 'rewrite',
   retiredWorktreeNamesByRepo: 'keep',

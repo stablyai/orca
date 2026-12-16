@@ -9,9 +9,13 @@ import {
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import { deliverWeComParts } from './wecom-parts'
-import { sendWeComAnswer, type WeComPost, type WeComReplySender } from './wecom-bridge-delivery'
+import { sendBoundPart, type WeComPost, type WeComReplySender } from './wecom-bridge-delivery'
 import { parseWeComConversationExternalId } from './wecom-message-text'
-import { WECOM_REPLY_BINDING_TTL_MS, type WeComStateStore } from './wecom-state-store'
+import {
+  WECOM_REPLY_BINDING_TTL_MS,
+  type WeComStateStore,
+  type WeComReplyBinding
+} from './wecom-state-store'
 
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
@@ -24,6 +28,7 @@ type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnector
 export type WeComReplyDrainerDeps = {
   stateStore: WeComStateStore
   replyJournal: () => ConnectorReplyJournal | null
+  authorizeReply?: (binding: WeComReplyBinding) => boolean
   post?: WeComPost
   send: WeComReplySender
   listBotIds: () => string[]
@@ -152,6 +157,11 @@ export class WeComReplyDrainer {
             wecomBotId,
             reason: error instanceof Error ? error.message : 'unknown'
           })
+        },
+        (first, ids) => {
+          for (const deliveryId of ids) {
+            this.deps.stateStore.forgetReplyBinding(first.conversation.externalId, deliveryId)
+          }
         }
       )
       if (page.length < OUTBOX_PAGE_SIZE) {
@@ -226,40 +236,42 @@ export class WeComReplyDrainer {
             ) {
               throw new Error('wecom_stale_binding')
             }
-            if (index > 0) {
-              if (!this.deps.post) {
-                throw new Error('wecom_not_connected')
-              }
-              return this.deps.post(wecomBotId, parsed.conversationId, content)
+            if (
+              this.deps.authorizeReply &&
+              !ids.every((id) => {
+                const entry = this.deps.stateStore.getReplyBinding(row.conversation.externalId, id)
+                return entry && this.deps.authorizeReply?.(entry)
+              })
+            ) {
+              throw new Error('wecom_access_revoked')
             }
-            await sendWeComAnswer(this.deps.send, {
-              wecomBotId,
-              reqId: binding.reqId,
-              text: content,
-              ...(binding.streamId && binding.streamStartedAt !== undefined
-                ? {
-                    stream: {
-                      id: binding.streamId,
-                      startedAt: binding.streamStartedAt,
-                      // The receipt decides; without one, what the binding remembered decides.
-                      accepted: accepted ?? binding.placeholderAccepted === true
-                    }
-                  }
-                : {}),
+            await sendBoundPart(
+              this.deps,
+              binding,
+              parsed.conversationId,
+              content,
+              index,
+              accepted,
               now
-            })
+            )
           },
           (acknowledged) =>
-            this.deps.stateStore.updateReplyBinding(
-              row.conversation.externalId,
-              binding.deliveryId,
-              {
-                acknowledged
-              }
-            )
+            this.deps.stateStore.updateReplyBinding(binding.externalId, binding.deliveryId, {
+              acknowledged
+            })
         )
       } catch (error: unknown) {
         if (generation !== this.generation.get(wecomBotId)) {
+          return false
+        }
+        if (error instanceof Error && error.message === 'wecom_not_connected') {
+          throw error
+        }
+        if (error instanceof Error && error.message === 'wecom_access_revoked') {
+          this.releaseReceipts(row, ids)
+          for (const id of ids) {
+            this.deps.stateStore.forgetReplyBinding(row.conversation.externalId, id)
+          }
           return false
         }
         this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1)
@@ -276,9 +288,6 @@ export class WeComReplyDrainer {
     // Only now, after the platform acked, do these deliveries stop being owed.
     this.releaseReceipts(row, ids)
     this.attempts.delete(key)
-    for (const deliveryId of ids) {
-      this.deps.stateStore.forgetReplyBinding(row.conversation.externalId, deliveryId)
-    }
     return true
   }
 

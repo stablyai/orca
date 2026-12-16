@@ -98,18 +98,32 @@ export class WeComRouter {
     const isGroup = chatType === 'group'
     // Pairing only happens in a direct chat, and only with the code this host shows in Orca.
     if (!isGroup && input.body.msgtype === 'text' && !input.body.quote && text !== null) {
-      if (this.tryPairing(credential, senderUserId, text)) {
-        await this.deps.onOwnerPaired(credential, senderUserId)
+      const commit = this.pairingCodes.match(
+        input.wecomBotId,
+        senderUserId,
+        text,
+        Boolean(credential.ownerWecomUserId)
+      )
+      if (commit) {
+        try {
+          await this.deps.onOwnerPaired(credential, senderUserId)
+          commit(true)
+        } catch (error) {
+          commit(false)
+          throw error
+        }
         return
       }
     }
-    const role = localSenderRole(
-      bot,
-      'wecom',
-      credential.wecomBotId,
-      credential.ownerWecomUserId,
-      senderUserId
-    )
+    const role =
+      credential.ownerWecomUserId &&
+      localSenderRole(
+        bot,
+        'wecom',
+        credential.wecomBotId,
+        credential.ownerWecomUserId,
+        senderUserId
+      )
     const externalId = weComConversationExternalId(credential.wecomBotId, chatType, conversationId)
     if (!role) {
       // An unconfirmed sender never wakes the bot; the notice is throttled per chat and sender.
@@ -156,15 +170,6 @@ export class WeComRouter {
     })
   }
 
-  private tryPairing(credential: WeComBotCredential, senderUserId: string, text: string): boolean {
-    return this.pairingCodes.consumeMatch(
-      credential.wecomBotId,
-      senderUserId,
-      text,
-      Boolean(credential.ownerWecomUserId)
-    )
-  }
-
   private async maybeNotice(
     wecomBotId: string,
     reqId: string,
@@ -184,6 +189,13 @@ export class WeComRouter {
       return
     }
     this.notices.set(key, now)
-    await this.deps.sendNotice(wecomBotId, reqId, text)
+    try {
+      await this.deps.sendNotice(wecomBotId, reqId, text)
+    } catch (error) {
+      if (this.notices.get(key) === now) {
+        this.notices.delete(key)
+      }
+      throw error
+    }
   }
 }

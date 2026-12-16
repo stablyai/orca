@@ -28,6 +28,12 @@ export type WeComHostServiceDeps = {
   /** Filled reply rows waiting for this host to answer them. */
   replyJournal?: () => ConnectorReplyJournal | null
   onStateChanged?: () => void
+  reconcileBinding?: (binding: {
+    botId: string
+    wecomBotId: string
+    ownerWecomUserId?: string
+    botName?: string
+  }) => Promise<void>
   /** Writes the paired owner onto the bot's record, which the connector card reads. */
   onOwnerPaired?: (credential: {
     wecomBotId: string

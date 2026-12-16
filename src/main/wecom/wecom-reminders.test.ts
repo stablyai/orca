@@ -10,8 +10,8 @@ it('limits reminder changes to the sender and chat and skips missed intervals', 
     msgid: 'm1'
   }
   const command = reminderCommand(input, 1000)
-  command?.(jobs)
-  command?.(jobs)
+  const receipt = command?.(jobs)
+  expect(reminderCommand(input, 600000)?.(jobs)).toBe(receipt)
   expect(jobs).toHaveLength(1)
   expect(jobs[0]).toMatchObject({ interval: 7200000, due: 7201000, text: '休息' })
   expect(advanceJob(jobs[0]!, 21602000)?.due).toBe(28801000)

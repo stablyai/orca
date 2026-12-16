@@ -20,7 +20,14 @@ export function weComStatus(
   router: WeComRouter
 ): ConnectorWeComBotStatus[] {
   return stored.map(
-    ({ jobs: _jobs, secret: _secret, updatedAt: _updatedAt, installationId: _id, ...meta }) => {
+    ({
+      receipts: _receipts,
+      jobs: _jobs,
+      secret: _secret,
+      updatedAt: _updatedAt,
+      installationId: _id,
+      ...meta
+    }) => {
       const live = active.get(meta.wecomBotId)
       return {
         ...meta,
@@ -28,7 +35,10 @@ export function weComStatus(
         ...(live?.failureReason ? { failureReason: live.failureReason } : {}),
         // The only way to become the owner is this code, so it is minted whenever none is paired.
         ...(!meta.ownerWecomUserId
-          ? { pairingCode: router.ensurePairingCode(meta.wecomBotId) }
+          ? {
+              pairingCode: router.ensurePairingCode(meta.wecomBotId),
+              pairingCodeTtlMs: router.pairingCodes.remainingMs(meta.wecomBotId)
+            }
           : {}),
         ...(live?.lastInboundMessageAt !== undefined
           ? { lastInboundMessageAt: live.lastInboundMessageAt }

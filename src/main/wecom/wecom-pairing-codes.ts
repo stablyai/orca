@@ -12,7 +12,7 @@ const MINT_WINDOW_MS = 60 * 60 * 1_000
 const PAIRING_COMMAND = /^pair\s+(\d+)$/i
 
 type BotPairing = {
-  code?: { value: string; expiresAt: number; attempts: number }
+  code?: { value: string; expiresAt: number; attempts: number; pending?: boolean }
   mintedAt: number[]
   senderAttempts: Map<string, number>
 }
@@ -36,7 +36,7 @@ export class WeComPairingCodeBook {
 
   getActive(wecomBotId: string): string | undefined {
     const bot = this.bots.get(wecomBotId)
-    if (bot?.code && this.now() > bot.code.expiresAt) {
+    if (bot?.code && this.now() >= bot.code.expiresAt) {
       bot.code = undefined
     }
     return bot?.code?.value
@@ -66,41 +66,57 @@ export class WeComPairingCodeBook {
     return bot.code.value
   }
 
+  remainingMs(wecomBotId: string): number | undefined {
+    const code = this.bots.get(wecomBotId)?.code
+    return code ? Math.max(0, code.expiresAt - this.now()) : undefined
+  }
+
   clear(wecomBotId: string): void {
     this.bots.delete(wecomBotId)
   }
 
   /** True only for the exact live code from a sender under both attempt caps; burns it on success. */
-  consumeMatch(
+  match(
     wecomBotId: string,
     senderUserId: string,
     text: string,
     alreadyHasOwner: boolean
-  ): boolean {
+  ): ((success: boolean) => void) | null {
     const bot = this.bots.get(wecomBotId)
     const code = this.getActive(wecomBotId)
-    if (!bot?.code || !code) {
-      return false
+    if (!bot?.code || bot.code.pending || !code) {
+      return null
     }
     const match = PAIRING_COMMAND.exec(text.trim())
     if (!match) {
-      return false
+      return null
     }
     const senderAttempts = bot.senderAttempts.get(senderUserId) ?? 0
     if (senderAttempts >= MAX_PAIRING_ATTEMPTS_PER_SENDER) {
-      return false
+      return null
     }
     bot.code.attempts += 1
     if (bot.code.attempts > MAX_PAIRING_ATTEMPTS_PER_CODE) {
       bot.code = undefined
-      return false
+      return null
     }
     if (match[1] !== code || alreadyHasOwner) {
       bot.senderAttempts.set(senderUserId, senderAttempts + 1)
-      return false
+      return null
     }
-    bot.code = undefined
-    bot.senderAttempts.delete(senderUserId)
-    return true
+    const reserved = bot.code
+    reserved.pending = true
+    return (success) => {
+      if (bot.code !== reserved) {
+        return
+      }
+      if (success) {
+        bot.code = undefined
+        bot.senderAttempts.delete(senderUserId)
+      } else {
+        reserved.pending = false
+        reserved.attempts--
+      }
+    }
   }
 }

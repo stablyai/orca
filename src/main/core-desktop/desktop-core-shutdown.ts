@@ -1,3 +1,4 @@
+import { flushWeComOnQuit } from '../wecom/wecom-shutdown'
 import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
@@ -272,6 +273,7 @@ export function beginDesktopCoreShutdown(
     { name: 'state-checkpoint', promise: profileCheckpoint },
     { name: 'daemon', promise: daemonTeardown },
     ...browserJoins,
+    { name: 'wecom-state', promise: flushWeComOnQuit() },
     { name: 'runtime-rpc', promise: rpcStopAndClear },
     { name: 'watchers', promise: watcherShutdown },
     { name: 'emulator', promise: emulatorShutdown },
