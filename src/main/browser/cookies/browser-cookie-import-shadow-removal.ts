@@ -1,9 +1,9 @@
+import { fingerprintIdentity, fingerprintSlot } from './refresh/cookie-import-fingerprints'
 import type { CdpCookie } from './browser-cdp-cookie'
 import { isFatalCookieStoreError } from './browser-cookie-debugger-session'
 import {
   cdpCookieCoordinate,
   coordinateKey,
-  newCoordinateKeyCaches,
   protectedSlotCoordinateKey,
   type CoordinateKeyCaches,
   type CookieCoordinate,
@@ -79,6 +79,13 @@ export type ConfirmedImportWrite = { coordinate: CookieCoordinate; key: string; 
 
 const MAX_LOGGED_FAILURES = 5
 
+type ShadowRemovalOptions = {
+  liveCookies?: readonly CdpCookie[]
+  shouldContinue?: () => boolean
+  before: ReadonlyMap<string, string>
+  removed?: Set<string>
+}
+
 /**
  * Deletes older same-name cookies that would be sent before an imported one. Chromium sends the
  * longer path, then the older cookie first, and most servers read only the first, so a leftover
@@ -91,18 +98,14 @@ export async function removeCookiesShadowingImport(
   written: readonly ConfirmedImportWrite[],
   importedKeys: ReadonlySet<string>,
   log: (message: string) => void,
-  options?: {
-    caches?: CoordinateKeyCaches
-    liveCookies?: readonly CdpCookie[]
-    shouldContinue?: () => boolean
-  }
+  options: ShadowRemovalOptions & { caches: CoordinateKeyCaches }
 ): Promise<number> {
-  if (written.length === 0 || (options?.shouldContinue && !options.shouldContinue())) {
+  if (written.length === 0 || (options.shouldContinue && !options.shouldContinue())) {
     return 0
   }
-  const caches = options?.caches ?? newCoordinateKeyCaches()
-  const rawLive = options?.liveCookies ?? (await store.readAllCdpCookies())
-  if (options?.shouldContinue && !options.shouldContinue()) {
+  const caches = options.caches
+  const rawLive = options.liveCookies ?? (await store.readAllCdpCookies())
+  if (options.shouldContinue && !options.shouldContinue()) {
     return 0
   }
   const liveValueByKey = new Map<string, string>()
@@ -114,7 +117,12 @@ export async function removeCookiesShadowingImport(
       continue
     }
     liveValueByKey.set(key, cookie.value)
-    if (!importedKeys.has(key) && cookie.domain && cookie.path) {
+    if (
+      !importedKeys.has(key) &&
+      cookie.domain &&
+      cookie.path &&
+      options.before.get(key) === cookie.value
+    ) {
       candidates.push({ cookie, coordinate })
     }
   }
@@ -169,11 +177,12 @@ export async function removeCookiesShadowingImport(
   let removed = 0
   let failed = 0
   for (const slot of shadowing) {
-    if (options?.shouldContinue && !options.shouldContinue()) {
+    if (options.shouldContinue && !options.shouldContinue()) {
       break
     }
     try {
       await store.deleteCdpCookie(slot)
+      options.removed?.add(fingerprintIdentity(fingerprintSlot(slot)))
       removed += 1
     } catch (err) {
       // The import already landed; a cookie left behind only keeps the previous merge behaviour.
@@ -197,14 +206,13 @@ export async function tidyCookiesShadowingImport(
   protectedSlots: readonly ProtectedCookieSlot[] | undefined,
   caches: CoordinateKeyCaches,
   log: (message: string) => void,
-  liveCookies?: readonly CdpCookie[],
-  shouldContinue?: () => boolean
+  options: ShadowRemovalOptions
 ): Promise<void> {
   if (
     !store.readAllCdpCookies ||
     !store.deleteCdpCookie ||
     written.length === 0 ||
-    (shouldContinue && !shouldContinue())
+    (options.shouldContinue && !options.shouldContinue())
   ) {
     return
   }
@@ -224,7 +232,7 @@ export async function tidyCookiesShadowingImport(
       written,
       protectedKeys,
       log,
-      { caches, liveCookies, shouldContinue }
+      { caches, ...options }
     )
     if (removed > 0) {
       log(`  removed ${removed} older same-name cookies that would shadow the import`)

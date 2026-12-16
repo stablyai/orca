@@ -1,9 +1,7 @@
-import { createHash } from 'node:crypto'
 import { session } from 'electron'
-import type { CdpCookie } from '../browser-cdp-cookie'
 import { openCookieClearStore } from '../browser-cookie-clear-store'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
+import type { CdpCookie } from '../browser-cdp-cookie'
 import type {
   BrowserCookieImportResult,
   BrowserCookieImportSummary
@@ -17,61 +15,25 @@ import {
   recordCookieImport
 } from './browser-cookie-import-record'
 import {
-  preserveMissingFingerprints,
+  applyConfirmedCookieChanges,
   recordedRefreshSites,
   siteChangedSinceImport,
   siteValuesDiffer,
   type CookieFingerprint,
   type CookieImportSiteRecord
 } from './cookie-import-record-model'
-
-function partitionCoordinates(cookie: CdpCookie): CookieFingerprint['k'] {
-  if (cookie.partitionKeyOpaque) {
-    return undefined
-  }
-  const key = cookie.partitionKey
-  if (!key) {
-    return null
-  }
-  return key.topLevelSite && key.hasCrossSiteAncestor !== undefined
-    ? [key.topLevelSite, key.hasCrossSiteAncestor]
-    : undefined
-}
+import { fingerprintsBySite, type CookieImportChanges } from './cookie-import-fingerprints'
 
 async function readJarSiteFingerprints(
   partition: string,
   sites: ReadonlySet<string>
 ): Promise<Map<string, CookieFingerprint[]>> {
-  const bySite = new Map<string, CookieFingerprint[]>()
   if (sites.size === 0) {
-    return bySite
+    return new Map()
   }
-  const siteByDomain = new Map<string, string | null>()
   const store = openCookieClearStore(session.fromPartition(partition))
   const cookies = await store.readAllCdpCookies().finally(store.dispose)
-  for (const cookie of cookies) {
-    const domain = cookie.domain ?? ''
-    let site = siteByDomain.get(domain)
-    if (site === undefined) {
-      site = cookieImportSite(domain)
-      siteByDomain.set(domain, site)
-    }
-    if (!site || !sites.has(site)) {
-      continue
-    }
-    const list = bySite.get(site) ?? []
-    list.push({
-      n: cookie.name,
-      d: domain,
-      p: cookie.path ?? '/',
-      k: partitionCoordinates(cookie),
-      h: createHash('sha256').update(cookie.value).digest('base64url').slice(0, 16),
-      ...(cookie.session || cookie.expires === undefined ? {} : { e: cookie.expires }),
-      ...(cookie.httpOnly ? { ho: 1 as const } : {})
-    })
-    bySite.set(site, list)
-  }
-  return bySite
+  return fingerprintsBySite(cookies, sites)
 }
 
 const EMPTY_SOURCE_CODES = new Set([
@@ -126,37 +88,22 @@ const siteRecords = (
     [...sites].map((s) => [s, { importedAt: importedAt(s), cookies: fps.get(s) ?? [] }])
   )
 
-function importedSites(
-  importedDomains: readonly string[],
-  targets?: readonly string[]
-): Set<string> {
-  const requested = targets ? new Set(targets) : null
-  const sites = new Set<string>()
-  for (const domain of importedDomains) {
-    const site = cookieImportSite(domain)
-    if (site && (!requested || requested.has(site))) {
-      sites.add(site)
-    }
-  }
-  return sites
-}
-
 export type PublishCookieRecord = () => Promise<void>
 
 export async function stageBrowserCookieImport(
   browser: DetectedBrowser,
   partition: string,
   options: CookieImportOptions,
-  importedDomains: readonly string[],
+  written: readonly CookieFingerprint[],
   expectedGeneration: number
 ): Promise<PublishCookieRecord | undefined> {
-  const sites = importedSites(importedDomains, options.sites)
-  if (sites.size === 0) {
+  const fingerprints = fingerprintsBySite(written)
+  const sites = options.sites?.filter((site) => fingerprints.has(site)) ?? [...fingerprints.keys()]
+  if (sites.length === 0) {
     return
   }
   const at = Date.now()
   const expectedRecord = await readCookieImportRecord(partition)
-  const fingerprints = await readJarSiteFingerprints(partition, sites)
   return async () => {
     await recordCookieImport(partition, {
       expectedRecord,
@@ -199,10 +146,14 @@ export async function prepareCookieRefresh(
 /** Import records are replaced, never mutated, so identity pins the exact approved sites and source. */
 export async function canApplyCookieRefresh(
   partition: string,
-  plan: CookieRefreshPlan
+  plan: CookieRefreshPlan,
+  snapshot?: readonly CdpCookie[]
 ): Promise<boolean> {
   if (!plan.includeChanged) {
-    const current = await readJarSiteFingerprints(partition, new Set(plan.targets))
+    const targets = new Set(plan.targets)
+    const current = snapshot
+      ? fingerprintsBySite(snapshot, targets)
+      : await readJarSiteFingerprints(partition, targets)
     const now = Date.now() / 1_000
     if (
       plan.targets.some((site) =>
@@ -221,7 +172,8 @@ export async function finishCookieRefresh(
   plan: CookieRefreshPlan,
   imported: BrowserCookieImportResult | null,
   isAuthorized: () => boolean,
-  stage: (publish: PublishCookieRecord) => void
+  stage: (publish: PublishCookieRecord) => void,
+  changes: CookieImportChanges = { written: [], removed: new Set() }
 ): Promise<BrowserCookieImportResult> {
   // A source that signed out or expired leaves Orca's jar alone rather than failing Refresh.
   if (
@@ -234,43 +186,45 @@ export async function finishCookieRefresh(
   const summary = imported?.ok
     ? imported.summary
     : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
-  // An import can change other targets between planning and acquiring the jar lock.
-  const written =
-    summary.importedCookies > 0 ? importedSites(summary.domains, plan.targets) : new Set<string>()
-  const after = await readJarSiteFingerprints(partition, written)
-  const writtenTargets = plan.targets.filter((s) => written.has(s))
-  const refreshedSites = writtenTargets.filter((s) =>
-    siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [])
-  )
-  const refreshed = new Set(refreshedSites)
+  const written = fingerprintsBySite(changes.written)
+  const writtenTargets = plan.targets.filter((site) => written.has(site))
+  const after = await readJarSiteFingerprints(partition, new Set(writtenTargets))
   const incomplete =
     (summary.writeRejectedCookies ?? 0) > 0 ||
     summary.warning?.code === 'cookies-undecryptable' ||
     (summary.partitionSkippedCookies ?? 0) > 0
   const changed = new Set(plan.changed)
-  // A partial write may have renewed a preference but failed to restore a signed-out session.
-  const sitesToUpdate = writtenTargets.filter((s) =>
-    changed.has(s)
-      ? !incomplete
-      : siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
-  )
   const nowSeconds = Date.now() / 1_000
-  for (const site of sitesToUpdate) {
-    if (!changed.has(site)) {
-      after.set(
-        site,
-        preserveMissingFingerprints(
-          plan.record.sites[site]!.cookies,
-          after.get(site) ?? [],
-          nowSeconds
-        )
-      )
+  const updates = new Map<string, CookieFingerprint[]>()
+  const refreshed = new Set<string>()
+  const diverged = new Set<string>()
+  for (const site of writtenTargets) {
+    const before = plan.before.get(site) ?? []
+    const live = after.get(site) ?? []
+    const previous = plan.record.sites[site]!.cookies
+    // Only a complete, explicit replacement accepts a previously changed site's baseline.
+    const baseline = changed.has(site) && !incomplete ? before : previous
+    const { cookies, landed, removedShadow } = applyConfirmedCookieChanges(
+      baseline,
+      written.get(site)!,
+      changes.removed,
+      live,
+      nowSeconds
+    )
+    if (siteChangedSinceImport(cookies, live, nowSeconds)) {
+      diverged.add(site)
     }
+    if (removedShadow || siteValuesDiffer(before, landed)) {
+      refreshed.add(site)
+    }
+    updates.set(site, cookies)
   }
   const refresh: NonNullable<BrowserCookieImportSummary['refresh']> = {
-    refreshedSites,
+    refreshedSites: [...refreshed],
     // Failures are counted across the batch, so no unchanged site is provably current.
-    upToDateSites: incomplete ? [] : plan.targets.filter((s) => !refreshed.has(s)),
+    upToDateSites: incomplete
+      ? []
+      : plan.targets.filter((s) => !refreshed.has(s) && !diverged.has(s)),
     keptChangedSites: plan.keptChangedSites
   }
   stage(async () => {
@@ -279,7 +233,7 @@ export async function finishCookieRefresh(
       full: false,
       at: plan.now,
       refreshed: !incomplete || refreshed.size > 0,
-      sites: siteRecords(after, sitesToUpdate, (site) =>
+      sites: siteRecords(updates, writtenTargets, (site) =>
         refreshed.has(site) ? plan.now : (plan.record.sites[site]?.importedAt ?? plan.now)
       ),
       expectedGeneration: plan.generation,

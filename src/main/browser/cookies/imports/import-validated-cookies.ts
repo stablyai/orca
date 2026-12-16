@@ -103,9 +103,6 @@ export async function importValidatedCookies(
   return withCookieMutationLock(
     target.mutationLockOwner,
     async (): Promise<BrowserCookieImportResult> => {
-      if (canWrite() && options.canRefresh && !(await options.canRefresh())) {
-        return browserCookieImportFailure('noRefreshSource')
-      }
       if (!canWrite()) {
         return options.signal?.aborted
           ? { ok: false, reason: 'Import was canceled.' }
@@ -117,6 +114,8 @@ export async function importValidatedCookies(
         try {
           phase = await writeImportedCookies(store, writable, {
             log: diag,
+            changes: options.changes,
+            canRefresh: options.canRefresh,
             protectedSlots,
             shouldContinue: canWrite
           })

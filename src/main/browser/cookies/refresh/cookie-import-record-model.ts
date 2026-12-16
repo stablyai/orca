@@ -1,13 +1,6 @@
-/** One cookie as the jar held it after an import: identity, a short value hash and its expiry. */
-export type CookieFingerprint = {
-  n: string
-  d: string
-  p: string
-  k?: [topLevelSite: string, hasCrossSiteAncestor: boolean] | null
-  h: string
-  e?: number
-  ho?: 1
-}
+import { fingerprintIdentity, type CookieFingerprint } from './cookie-import-fingerprints'
+
+export type { CookieFingerprint } from './cookie-import-fingerprints'
 
 export type CookieImportSiteRecord = { importedAt: number; cookies: CookieFingerprint[] }
 
@@ -63,20 +56,43 @@ export function mergeCookieImportRecord(
   }
 }
 
-const fingerprintIdentity = (c: CookieFingerprint): string => JSON.stringify([c.n, c.d, c.p, c.k])
-
-// A page can sign out after the last pre-write check, even when every source row succeeds.
-export function preserveMissingFingerprints(
-  imported: readonly CookieFingerprint[],
+// A page can sign out or rotate a login between the write and the final jar read.
+export function applyConfirmedCookieChanges(
+  previous: readonly CookieFingerprint[],
+  written: readonly CookieFingerprint[],
+  removed: ReadonlySet<string>,
   current: readonly CookieFingerprint[],
   nowSeconds: number
-): CookieFingerprint[] {
-  const present = new Set(current.map(fingerprintIdentity))
-  const missing = imported.filter(
-    (cookie) =>
-      (cookie.e === undefined || cookie.e > nowSeconds) && !present.has(fingerprintIdentity(cookie))
-  )
-  return [...current, ...missing]
+): { cookies: CookieFingerprint[]; landed: CookieFingerprint[]; removedShadow: boolean } {
+  const live = new Map(current.map((cookie) => [fingerprintIdentity(cookie), cookie]))
+  const expected = new Map<string, CookieFingerprint>()
+  const landed: CookieFingerprint[] = []
+  let removedShadow = false
+  for (const cookie of previous) {
+    const key = fingerprintIdentity(cookie)
+    if (!live.has(key)) {
+      if (removed.has(key)) {
+        removedShadow = true
+        continue
+      }
+      if (cookie.e !== undefined && cookie.e <= nowSeconds) {
+        continue
+      }
+    }
+    expected.set(key, cookie)
+  }
+  for (const cookie of written) {
+    const key = fingerprintIdentity(cookie)
+    const observed = live.get(key)
+    // Accept Chromium's capped expiry only for the exact value we submitted.
+    if (observed?.h === cookie.h) {
+      expected.set(key, observed)
+      landed.push(observed)
+    } else {
+      expected.set(key, cookie)
+    }
+  }
+  return { cookies: [...expected.values()], landed, removedShadow }
 }
 
 /**

@@ -18,7 +18,12 @@ vi.mock('../browser-cookie-debugger-session', async (original) => ({
       if (!debuggerState.attached) {
         throw new Error('Debugger is not attached')
       }
-      return { debugger: { sendCommand: async () => debuggerState.onSubmit() } }
+      return {
+        debugger: {
+          sendCommand: async (method: string) =>
+            method === 'Network.getAllCookies' ? { cookies: [] } : debuggerState.onSubmit()
+        }
+      }
     },
     dispose: () => {}
   })

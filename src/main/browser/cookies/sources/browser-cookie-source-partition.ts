@@ -93,7 +93,9 @@ export function readJsonCookiePartition(
     return { status: 'unreadable', reason: 'partitionKeyOpaque was not a boolean' }
   }
   if (raw === undefined) {
-    return UNPARTITIONED
+    return partitionKeyOpaque === false
+      ? { status: 'unreadable', reason: 'partition key was not serializable' }
+      : UNPARTITIONED
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { status: 'unreadable', reason: 'partitionKey was not an object with both fields' }

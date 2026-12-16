@@ -62,7 +62,7 @@ describe('cookie import reliability invariants', () => {
     expect(decodeCookieValueBytes(Buffer.from([0xff, 0xfe, 0x41]))).toBe('\u00ff\u00feA')
   })
 
-  it('verifies batch writes against the jar and re-checks cookies Chromium silently dropped', async () => {
+  it('counts only batch writes that were verified against the jar', async () => {
     const stored: CdpCookie[] = []
     const cookies = [makeCookie('kept-1'), makeCookie('silently-dropped'), makeCookie('kept-2')]
     const phase = await writeImportedCookies(
@@ -90,6 +90,41 @@ describe('cookie import reliability invariants', () => {
     expect(phase.importedCount).toBe(2)
     expect(phase.writeRejected).toBe(1)
   })
+
+  it.each(['resolved', 'rejected'])(
+    'leaves page deletions and rotations alone after a %s batch',
+    async (outcome) => {
+      const jar = new Map([
+        ['sid', 'previous'],
+        ['token', 'previous']
+      ])
+      const phase = await writeImportedCookies(
+        {
+          readAllCdpCookies: async () =>
+            [...jar].map(([name, value]) => ({
+              name,
+              value,
+              domain: '.example.com',
+              path: '/'
+            })),
+          writeCookieIdentities: async () => {
+            jar.delete('sid')
+            jar.set('token', 'rotated')
+            if (outcome === 'rejected') {
+              throw new Error('Rejected batch')
+            }
+          },
+          writeCookieIdentity: async ({ name, value }) => {
+            jar.set(name, value)
+          }
+        },
+        [makeCookie('sid'), makeCookie('token')],
+        { log: () => {} }
+      )
+      expect([...jar]).toEqual([['token', 'rotated']])
+      expect(phase).toMatchObject({ importedCount: 0, writeRejected: 2 })
+    }
+  )
 
   it('falls back per cookie when a batch rejects atomically and throws on fatal session errors', async () => {
     const stored: CdpCookie[] = []

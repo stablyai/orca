@@ -58,9 +58,6 @@ export async function importChromiumCookies(
           ? { ok: false, reason: 'Import was canceled.' }
           : browserCookieImportFailure('noRefreshSource')
       }
-      if (options.canRefresh && !(await options.canRefresh())) {
-        return browserCookieImportFailure('noRefreshSource')
-      }
       const imported = await finalizeChromiumCookieImport(
         context,
         targetPartition,

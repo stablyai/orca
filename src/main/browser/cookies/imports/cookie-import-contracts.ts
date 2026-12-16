@@ -1,3 +1,5 @@
+import type { CdpCookie } from '../browser-cdp-cookie'
+import type { CookieImportChanges } from '../refresh/cookie-import-fingerprints'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CookieImportRecord } from '../refresh/cookie-import-record-model'
 import type { EncryptionKeyResult } from '../sources/chromium-encryption-key-contract'
@@ -33,7 +35,9 @@ export type CookieImportOptions = {
     includeChanged?: boolean
   }
   /** Recheck the approved record and live sign-ins under the mutation lock. */
-  canRefresh?: () => Promise<boolean>
+  canRefresh?: (snapshot?: readonly CdpCookie[]) => Promise<boolean>
+  /** Confirmed changes for this import only, never part of the public summary. */
+  changes?: CookieImportChanges
   /** Record the jar before releasing the writer's lock to another import. */
   finishWrite?: (
     result: Extract<BrowserCookieImportResult, { ok: true }>

@@ -2,39 +2,41 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodeSqlite from 'node:sqlite'
+import type { CookieClearIdentity } from '../storage/cookie-store-contracts'
 import type SyncDatabase from '../../../sqlite/sync-database'
 
-const {
-  sqliteHandles,
-  cleanupOrder,
-  removedPaths,
-  fsFailures,
-  busy,
-  ioError,
-  importValidatedCookies
-} = vi.hoisted(() => {
-  const order: string[] = []
-  const paths: string[] = []
-  return {
-    sqliteHandles: { open: 0 },
-    cleanupOrder: order,
-    removedPaths: paths,
-    fsFailures: { copy: false, remove: false },
-    busy: (): Error =>
-      Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }),
-    // Not a transient Windows lock code, so removeTree fails at once on every platform.
-    ioError: (): Error => Object.assign(new Error('EIO: i/o error'), { code: 'EIO' }),
-    importValidatedCookies: vi.fn(async (cookies: unknown[], _totalInput?: number) => ({
-      ok: true,
-      profileId: 'persist:test',
-      summary: { importedCookies: cookies.length }
-    }))
-  }
-})
+const { sqliteHandles, cleanupOrder, removedPaths, fsFailures, busy, ioError, written } =
+  vi.hoisted(() => {
+    const identities: CookieClearIdentity[] = []
+    const order: string[] = []
+    const paths: string[] = []
+    return {
+      sqliteHandles: { open: 0 },
+      cleanupOrder: order,
+      removedPaths: paths,
+      fsFailures: { copy: false, remove: false },
+      busy: (): Error =>
+        Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }),
+      // Not a transient Windows lock code, so removeTree fails at once on every platform.
+      ioError: (): Error => Object.assign(new Error('EIO: i/o error'), { code: 'EIO' }),
+      written: identities
+    }
+  })
 
 vi.mock('electron', () => ({ app: {}, session: { fromPartition: () => ({}) } }))
 vi.mock('../browser-cookie-import-diagnostics', () => ({ diag: vi.fn() }))
-vi.mock('../imports/import-validated-cookies', () => ({ importValidatedCookies }))
+vi.mock('../storage/browser-cookie-session-target', () => ({
+  cookieImportTarget: (partition: string) => ({
+    partition,
+    mutationLockOwner: {},
+    openWriteStore: () => ({
+      writeCookieIdentity: async (cookie: CookieClearIdentity) => {
+        written.push(cookie)
+      },
+      dispose: () => {}
+    })
+  })
+}))
 
 vi.mock('../../../sqlite/sync-database', async (importOriginal) => {
   const actual = await importOriginal<{ default: typeof SyncDatabase }>()
@@ -94,7 +96,7 @@ beforeEach(() => {
   removedPaths.length = 0
   fsFailures.copy = false
   fsFailures.remove = false
-  importValidatedCookies.mockClear()
+  written.length = 0
 })
 
 afterEach(() => {
@@ -138,7 +140,15 @@ it('closes the SQLite handle before removing the temp copy when moz_cookies is m
   expect(removedPaths.map((path) => fs.existsSync(path))).toEqual([false])
 })
 
-it.each(['corrupt', 'unreadable'])(
+function writeRecovery(path: string, state: unknown): void {
+  const payload = Buffer.from(JSON.stringify(state), 'utf8')
+  const header = Buffer.alloc(12)
+  header.write('mozLz40\0', 0, 'latin1')
+  header.writeUInt32LE(payload.length, 8)
+  fs.writeFileSync(path, Buffer.concat([header, lz4CompressBlock(payload)]))
+}
+
+it.each(['corrupt', 'unreadable', 'partial', 'invalid-list'])(
   'refuses a SQLite-only import with a %s session store',
   async (failure) => {
     const cookiesPath = join(root, 'cookies.sqlite')
@@ -148,15 +158,36 @@ it.each(['corrupt', 'unreadable'])(
     const recovery = join(backups, 'recovery.jsonlz4')
     if (failure === 'corrupt') {
       fs.writeFileSync(recovery, 'invalid mozLz4')
-    } else {
+    } else if (failure === 'unreadable') {
       fs.mkdirSync(recovery)
+    } else if (failure === 'partial') {
+      writeRecovery(recovery, {
+        cookies: [
+          { host: 'example.com', value: 'ok' },
+          { name: 'sid', host: 'example.com' }
+        ]
+      })
+    } else {
+      writeRecovery(recovery, { cookies: {} })
     }
 
     const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
 
     expect(result).toMatchObject({ ok: false, reasonCode: 'readFailed' })
+    expect(written).toEqual([])
   }
 )
+
+it('refuses a stale SQLite-only import when the WAL cannot be copied', async () => {
+  const cookiesPath = join(root, 'cookies.sqlite')
+  writeFirefoxCookies(cookiesPath)
+  fs.mkdirSync(`${cookiesPath}-wal`)
+
+  const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+
+  expect(result).toMatchObject({ ok: false, reasonCode: 'databaseCopyFailed' })
+  expect(written).toEqual([])
+})
 
 it('returns the imported cookies when snapshot cleanup fails', async () => {
   const cookiesPath = join(root, 'cookies.sqlite')
@@ -165,12 +196,9 @@ it('returns the imported cookies when snapshot cleanup fails', async () => {
 
   const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
 
-  expect(result).toMatchObject({ ok: true, profileId: 'persist:test' })
+  expect(result).toMatchObject({ ok: true, summary: { importedCookies: 1 } })
   expect(cleanupOrder).toEqual(['close', 'rm'])
-  expect(importValidatedCookies).toHaveBeenCalledOnce()
-  expect(importValidatedCookies.mock.calls[0][0]).toMatchObject([
-    { name: 'sid', value: 'abc', domain: '.example.com' }
-  ])
+  expect(written).toMatchObject([{ name: 'sid', value: 'abc', domain: '.example.com' }])
 })
 
 it('reports a copy failure when snapshot cleanup also fails', async () => {
@@ -183,7 +211,7 @@ it('reports a copy failure when snapshot cleanup also fails', async () => {
 
   expect(result).toMatchObject({ ok: false, reasonCode: 'databaseCopyFailed' })
   expect(cleanupOrder).toEqual(['rm'])
-  expect(importValidatedCookies).not.toHaveBeenCalled()
+  expect(written).toEqual([])
 })
 
 it('reports databaseNotFound when cookies.sqlite does not exist in a history-only profile', async () => {
@@ -194,7 +222,7 @@ it('reports databaseNotFound when cookies.sqlite does not exist in a history-onl
   )
 
   expect(result).toMatchObject({ ok: false, reasonCode: 'databaseNotFound' })
-  expect(importValidatedCookies).not.toHaveBeenCalled()
+  expect(written).toEqual([])
 })
 
 it('reads cookie expiry as milliseconds from a Firefox 142 or later profile', async () => {
@@ -213,9 +241,7 @@ it('reads cookie expiry as milliseconds from a Firefox 142 or later profile', as
 
   await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
 
-  expect(importValidatedCookies.mock.calls[0][0]).toMatchObject([
-    { name: 'live', expirationDate: 1_800_086_400 }
-  ])
+  expect(written).toMatchObject([{ name: 'live', expirationDate: 1_800_086_400 }])
 })
 
 it('imports only the default context, keeps partitions and adds session-store cookies', async () => {
@@ -237,7 +263,7 @@ it('imports only the default context, keeps partitions and adds session-store co
     ('^partitionKey=%28https%2C127.0.0.1%2C8443%29', 'ported', 'x', '.example.com', '/', 0, 1, 0, 0, 0),
     ('^firstPartyDomain=other.test', 'SID', 'fpi', '.example.com', '/', 0, 1, 1, 0, 0)`)
   source.close()
-  const state = JSON.stringify({
+  writeRecovery(join(profile, 'sessionstore-backups', 'recovery.jsonlz4'), {
     cookies: [
       {
         host: 'sso.example.com',
@@ -266,78 +292,70 @@ it('imports only the default context, keeps partitions and adds session-store co
       { host: 'sso.example.com', value: 'ms-deadline', name: 'live', expiry: 4_102_444_800_000 }
     ]
   })
-  const payload = Buffer.from(state, 'utf8')
-  const header = Buffer.alloc(12)
-  header.write('mozLz40\0', 0, 'latin1')
-  header.writeUInt32LE(payload.length, 8)
-  fs.writeFileSync(
-    join(profile, 'sessionstore-backups', 'recovery.jsonlz4'),
-    Buffer.concat([header, lz4CompressBlock(payload)])
-  )
 
-  await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
-
-  const [cookies, total] = importValidatedCookies.mock.calls[0]
-  expect(total).toBe(14)
-  expect(cookies).toMatchObject([
+  const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+  expect(result).toMatchObject({
+    ok: true,
+    summary: {
+      totalCookies: 14,
+      importedCookies: 7,
+      skippedCookies: 7,
+      partitionSkippedCookies: 3,
+      partitionSkipBreakdown: { unreadableCookies: 3, preservedRelatedCookies: 0 }
+    }
+  })
+  expect(written.every((cookie) => cookie.expirationDate === undefined)).toBe(true)
+  expect(
+    written.map(({ name, value, domain, partitionKey, sameSite }) => ({
+      name,
+      value,
+      domain,
+      partitionKey,
+      sameSite
+    }))
+  ).toMatchObject([
     {
       name: 'JSESSIONID',
       value: 'session-login',
       domain: 'sso.example.com',
-      expirationDate: undefined,
-      partition: { status: 'unpartitioned' }
+      partitionKey: undefined
     },
     {
       name: '',
       value: 'nameless-token',
       domain: 'sso.example.com',
-      expirationDate: undefined,
-      partition: { status: 'unpartitioned' }
+      partitionKey: undefined
     },
     {
       name: 'live',
       value: 'ms-deadline',
       domain: 'sso.example.com',
-      expirationDate: undefined,
-      partition: { status: 'unpartitioned' }
+      partitionKey: undefined
     },
     {
       name: 'SID',
       value: 'own-login',
       domain: '.example.com',
-      expirationDate: undefined,
-      partition: { status: 'unpartitioned' }
+      partitionKey: undefined
     },
     {
       name: 'SID',
       value: 'embedded',
       domain: '.example.com',
       sameSite: 'no_restriction',
-      expirationDate: undefined,
-      partition: {
-        status: 'partitioned',
-        partitionKey: { topLevelSite: 'https://other.test', hasCrossSiteAncestor: true }
-      }
+      partitionKey: { topLevelSite: 'https://other.test', hasCrossSiteAncestor: true }
     },
     {
       name: 'chips',
       value: 'aba',
       domain: 'example.com',
-      expirationDate: undefined,
-      partition: {
-        status: 'partitioned',
-        partitionKey: { topLevelSite: 'https://example.com', hasCrossSiteAncestor: true }
-      }
+      partitionKey: { topLevelSite: 'https://example.com', hasCrossSiteAncestor: true }
     },
     {
       name: 'chips',
       value: 'first-party',
       domain: 'example.com',
-      expirationDate: undefined,
-      partition: {
-        status: 'partitioned',
-        partitionKey: { topLevelSite: 'https://example.com', hasCrossSiteAncestor: false }
-      }
+      partitionKey: { topLevelSite: 'https://example.com', hasCrossSiteAncestor: false }
     }
   ])
 })

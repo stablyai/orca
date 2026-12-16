@@ -52,13 +52,17 @@ function load(): Promise<StoredSources> {
   return loaded
 }
 
-function change(apply: (sources: StoredSources) => StoredSources | null): Promise<void> {
+function change(
+  apply: (sources: StoredSources) => StoredSources | null,
+  onCommit?: () => void
+): Promise<void> {
   const run = changes.then(async () => {
     const next = apply(await load())
     if (!next) {
       return
     }
     loaded = Promise.resolve(next)
+    onCommit?.()
     try {
       const path = storePath()
       await mkdir(dirname(path), { recursive: true })
@@ -76,6 +80,7 @@ export function recordClientRouteCookieImportSource(args: {
   profileId: string
   source: BrowserSessionProfileSource
   isAuthorized?: () => boolean
+  onCommit?: () => void
 }): Promise<void> {
   return change((sources) => {
     if (args.isAuthorized && !args.isAuthorized()) {
@@ -93,7 +98,7 @@ export function recordClientRouteCookieImportSource(args: {
       }
     }
     return next
-  })
+  }, args.onCommit)
 }
 
 export function forgetClientRouteCookieImportSource(args: {

@@ -143,20 +143,22 @@ async function importIntoClientRoutePartition(
     return { ok: false, reason: 'Import was canceled.' }
   }
   const { importedCookies, refresh } = imported.result.summary
+  const notifyHost = (): void =>
+    browserSessionRegistry.onProfilesChanged?.(toRuntimeExecutionHostId(target.environmentId))
   if (importedCookies > 0 && destination.isProfileJar(imported.partition)) {
     // Badge this desktop’s server-route jar, rather than the local profile jar.
     await recordClientRouteCookieImportSource({
       route: target.environmentId,
       profileId: destination.profileId,
       source: { ...imported.source.badge, importedAt: Date.now() },
-      isAuthorized: generationStillValid
+      isAuthorized: generationStillValid,
+      onCommit: notifyHost
     })
-    if (!generationStillValid()) {
-      return { ok: false, reason: 'Import was canceled.' }
-    }
+  } else if (importedCookies > 0 || refresh?.recordRevision) {
+    notifyHost()
   }
-  if (importedCookies > 0 || refresh?.recordRevision) {
-    browserSessionRegistry.onProfilesChanged?.(toRuntimeExecutionHostId(target.environmentId))
+  if (!generationStillValid()) {
+    return { ok: false, reason: 'Import was canceled.' }
   }
   const result = { ...imported.result, profileId: destination.profileId }
   return destination.label === null

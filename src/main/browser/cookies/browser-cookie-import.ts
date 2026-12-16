@@ -1,3 +1,4 @@
+import type { CookieImportChanges } from './refresh/cookie-import-fingerprints'
 import { runCookieImportTransaction } from './imports/cookie-import-transaction'
 import type { PublishCookieRecord } from './refresh/browser-cookie-refresh'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
@@ -72,14 +73,17 @@ export async function importCookiesFromBrowser(
       }
       const shouldWrite = (): boolean =>
         !options.signal?.aborted && admission.revalidate({ isRefresh }) === null
+      const changes: CookieImportChanges = { written: [], removed: new Set() }
       const effectiveOptions: CookieImportOptions = {
         ...options,
+        changes,
         shouldWrite,
         ...(refreshPlan
           ? {
               refresh: undefined,
               sites: refreshPlan.targets,
-              canRefresh: () => canApplyCookieRefresh(targetPartition, refreshPlan)
+              canRefresh: (snapshot) =>
+                canApplyCookieRefresh(targetPartition, refreshPlan, snapshot)
             }
           : {}),
         finishWrite: async (imported) => {
@@ -88,14 +92,21 @@ export async function importCookiesFromBrowser(
             return invalid
           }
           if (refreshPlan) {
-            return finishCookieRefresh(targetPartition, refreshPlan, imported, shouldWrite, stage)
+            return finishCookieRefresh(
+              targetPartition,
+              refreshPlan,
+              imported,
+              shouldWrite,
+              stage,
+              changes
+            )
           }
           try {
             publish = await stageBrowserCookieImport(
               browser,
               targetPartition,
               effectiveOptions,
-              imported.summary.domains,
+              changes.written,
               admission.generation
             )
           } catch {

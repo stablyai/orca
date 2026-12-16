@@ -402,6 +402,15 @@ describe('row validation and snapshot preservation (C5.2)', () => {
     expect(unkeyable.map(exactCookieIdentity)).toEqual([null, null])
   })
 
+  it('never copies a nonce partition into an unpartitioned slot or reserves that slot for it', () => {
+    const nonce = sessionCookie({ partitionKeyOpaque: false })
+    const plain = sessionCookie({ value: 'plain' })
+    const plan = planBrowserPartitionCookieCopy([nonce, plain], [nonce], { sameJar: true })
+    expect(plan.counts.skippedOpaquePartition).toBe(1)
+    expect(plan.writes.map((cookie) => cookie.value)).toEqual(['plain'])
+    expect(exactCookieIdentity(nonce)).toBeNull()
+  })
+
   it('planBrowserPartitionCookieCopy rejects malformed destination rows instead of skipping reservation', () => {
     const source = [sessionCookie({ value: 'from-source' })]
     const malformedDestination = [{ name: 'sid', value: 'dest', domain: '', session: true }]

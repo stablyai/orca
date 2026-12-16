@@ -4,7 +4,10 @@ import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-orde
 import { readFile } from 'node:fs/promises'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
-import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
+import {
+  deleteCookieImportRecord,
+  readCookieImportPartitionGeneration
+} from '../refresh/browser-cookie-import-record'
 import {
   chromiumRejectsCookiePair,
   validateCookieEntry,
@@ -118,6 +121,15 @@ export async function importCookiesFromFile(
         const afterSaveInvalid = admission.revalidate() ?? saveFailure
         if (afterSaveInvalid) {
           return afterSaveInvalid
+        }
+        // The transaction serializes this with browser imports and their revision-bound follow-ups.
+        try {
+          await deleteCookieImportRecord(targetPartition)
+        } catch {
+          return {
+            ok: false,
+            reason: 'Cookies were imported, but Orca could not clear the previous refresh source.'
+          }
         }
       }
       return result

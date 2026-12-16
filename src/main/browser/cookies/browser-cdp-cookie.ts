@@ -19,6 +19,14 @@ export type CdpCookie = {
   partitionKeyOpaque?: boolean
 }
 
+// CDP sends false without a partition key for nonce partitions.
+export function hasUnnameableCookiePartition(cookie: CdpCookie): boolean {
+  return (
+    cookie.partitionKeyOpaque === true ||
+    (cookie.partitionKeyOpaque !== undefined && !cookie.partitionKey)
+  )
+}
+
 /** Reads the `cookies` array from a `Network.getAllCookies` reply. */
 export function cdpCookiesFromCommand(value: unknown): CdpCookie[] {
   if (typeof value !== 'object' || value === null || !('cookies' in value)) {

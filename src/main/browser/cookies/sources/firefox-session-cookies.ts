@@ -43,20 +43,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseSessionCookie(entry: unknown): FirefoxSessionCookie | null {
+function parseSessionCookie(entry: unknown): FirefoxSessionCookie {
   if (!isRecord(entry)) {
-    return null
+    throw new Error('Invalid Firefox session cookie')
   }
   // Firefox omits empty name and path to save space.
-  const name = entry.name ?? ''
-  const path = entry.path ?? ''
+  const { name = '', path = '', sameSite = FIREFOX_SAMESITE_NONE, expiry, originAttributes } = entry
   if (
     typeof entry.host !== 'string' ||
+    !entry.host.trim() ||
     typeof entry.value !== 'string' ||
     typeof name !== 'string' ||
-    typeof path !== 'string'
+    typeof path !== 'string' ||
+    typeof sameSite !== 'number' ||
+    !Number.isInteger(sameSite) ||
+    (expiry !== undefined && (typeof expiry !== 'number' || !Number.isFinite(expiry))) ||
+    [entry.secure, entry.httponly, entry.isPartitioned].some(
+      (flag) => flag !== undefined && typeof flag !== 'boolean'
+    ) ||
+    (originAttributes !== undefined &&
+      (!isRecord(originAttributes) ||
+        (originAttributes.partitionKey !== undefined &&
+          typeof originAttributes.partitionKey !== 'string')))
   ) {
-    return null
+    throw new Error('Invalid Firefox session cookie')
   }
   return {
     name,
@@ -65,26 +75,18 @@ function parseSessionCookie(entry: unknown): FirefoxSessionCookie | null {
     path,
     secure: entry.secure === true,
     httpOnly: entry.httponly === true,
-    sameSite: typeof entry.sameSite === 'number' ? entry.sameSite : FIREFOX_SAMESITE_NONE,
-    originAttributes: entry.originAttributes,
+    sameSite,
+    originAttributes,
     isPartitioned: entry.isPartitioned === true,
-    ...(typeof entry.expiry === 'number' && entry.expiry > 0 ? { expiry: entry.expiry } : {})
+    ...(expiry !== undefined && expiry > 0 ? { expiry } : {})
   }
 }
 
 export function parseFirefoxSessionCookies(state: unknown): FirefoxSessionCookie[] {
-  const cookies = isRecord(state) ? state.cookies : null
-  if (!Array.isArray(cookies)) {
-    return []
+  if (!isRecord(state) || !Array.isArray(state.cookies)) {
+    throw new Error('Invalid Firefox session cookie list')
   }
-  const parsed: FirefoxSessionCookie[] = []
-  for (const raw of cookies) {
-    const cookie = parseSessionCookie(raw)
-    if (cookie) {
-      parsed.push(cookie)
-    }
-  }
-  return parsed
+  return state.cookies.map(parseSessionCookie)
 }
 
 export type FirefoxSessionStoreRead = { cookies: FirefoxSessionCookie[]; error?: string }
@@ -101,7 +103,11 @@ export async function readFirefoxSessionCookies(
     return errnoCode(err) === 'ENOENT' ? { cookies: [] } : { cookies: [], error: String(err) }
   }
   try {
-    return { cookies: parseFirefoxSessionCookies(JSON.parse(decodeMozLz4(file).toString('utf8'))) }
+    return {
+      cookies: parseFirefoxSessionCookies(
+        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(decodeMozLz4(file)))
+      )
+    }
   } catch (err) {
     return { cookies: [], error: String(err) }
   }

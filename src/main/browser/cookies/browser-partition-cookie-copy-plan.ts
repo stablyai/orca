@@ -2,7 +2,11 @@ import {
   emptyWslMoveBrowserCookieCopyCounts,
   type WslMoveBrowserCookieCopyCounts
 } from '../../../shared/wsl-move/wsl-move-browser-cookie-copy'
-import { isValidCdpCookie, type CdpCookie } from './browser-cdp-cookie'
+import {
+  hasUnnameableCookiePartition,
+  isValidCdpCookie,
+  type CdpCookie
+} from './browser-cdp-cookie'
 import { cdpCookieScopeKey, identityFromCdpCookie } from './browser-cookie-clear-store'
 import type { CookieClearIdentity } from './storage/cookie-store-contracts'
 import {
@@ -53,7 +57,7 @@ export function planBrowserPartitionCookieCopy(
       counts.skippedSourceBound += 1
       continue
     }
-    if (cookie.partitionKeyOpaque === true) {
+    if (hasUnnameableCookiePartition(cookie)) {
       counts.skippedOpaquePartition += 1
       continue
     }
@@ -82,9 +86,6 @@ export function planBrowserPartitionCookieCopy(
 function cookieKey(cookie: CdpCookie): string | null {
   const scope = cdpCookieScopeKey(cookie)
   if (!scope) {
-    return null
-  }
-  if (cookie.partitionKeyOpaque === true) {
     return null
   }
   const partition = readJsonCookiePartition(cookie.partitionKey, cookie.partitionKeyOpaque)

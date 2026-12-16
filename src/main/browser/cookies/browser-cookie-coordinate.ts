@@ -1,4 +1,4 @@
-import type { CdpCookie } from './browser-cdp-cookie'
+import { hasUnnameableCookiePartition, type CdpCookie } from './browser-cdp-cookie'
 import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import {
   normalizeCookiePartitionSite,
@@ -65,11 +65,7 @@ export function cdpCookieCoordinate(
   cookie: CdpCookie,
   caches: CoordinateKeyCaches
 ): CookieCoordinate | null {
-  // CDP marks un-nameable partitions with partitionKeyOpaque (true for opaque, false without partitionKey for nonce).
-  if (
-    cookie.partitionKeyOpaque === true ||
-    (cookie.partitionKeyOpaque !== undefined && !cookie.partitionKey)
-  ) {
+  if (hasUnnameableCookiePartition(cookie)) {
     return null
   }
   let partitionKey: CookieClearIdentity['partitionKey']

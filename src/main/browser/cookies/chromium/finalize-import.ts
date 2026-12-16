@@ -69,6 +69,8 @@ export async function finalizeChromiumCookieImport(
     // Rejections leave other coordinates available for the remaining live writes.
     const phase = await writeImportedCookies(cookieClearStore, writable, {
       log: diag,
+      changes: context.options.changes,
+      canRefresh: context.options.canRefresh,
       protectedSlots,
       shouldContinue
     })

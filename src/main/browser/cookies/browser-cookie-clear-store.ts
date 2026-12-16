@@ -14,7 +14,7 @@ import type {
   CookiePriority
 } from './storage/cookie-store-contracts'
 import { restoreEveryCookieIdentity } from './browser-cookie-identity-restore'
-import { normalizeCookiePartitionSite } from './sources/browser-cookie-source-partition'
+import { readJsonCookiePartition } from './sources/browser-cookie-source-partition'
 import { cdpCookiesFromCommand, requireCdpCookies, type CdpCookie } from './browser-cdp-cookie'
 
 export function cdpSameSite(sameSite: Cookie['sameSite']): 'Strict' | 'Lax' | 'None' | undefined {
@@ -35,22 +35,11 @@ function electronSameSite(sameSite: string | undefined): Cookie['sameSite'] {
 }
 
 function partitionKeyFromCdp(cookie: CdpCookie): CookieClearPartitionKey | undefined {
-  const opaque = cookie.partitionKeyOpaque
-  if (opaque === true || (opaque !== undefined && typeof opaque !== 'boolean')) {
+  const partition = readJsonCookiePartition(cookie.partitionKey, cookie.partitionKeyOpaque)
+  if (partition.status === 'unreadable') {
     throw new Error('Could not snapshot cookie identity for an atomic clear')
   }
-  const partitionKey = cookie.partitionKey
-  if (partitionKey === undefined) {
-    return undefined
-  }
-  const topLevelSite = normalizeCookiePartitionSite(partitionKey?.topLevelSite ?? '')
-  if (!topLevelSite || typeof partitionKey?.hasCrossSiteAncestor !== 'boolean') {
-    throw new Error('Could not snapshot cookie identity for an atomic clear')
-  }
-  return {
-    topLevelSite,
-    hasCrossSiteAncestor: partitionKey.hasCrossSiteAncestor
-  }
+  return partition.status === 'partitioned' ? partition.partitionKey : undefined
 }
 
 export function cookieScopeKey(

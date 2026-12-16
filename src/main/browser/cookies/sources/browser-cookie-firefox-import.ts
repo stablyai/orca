@@ -1,6 +1,6 @@
 import SyncDatabase from '../../../sqlite/sync-database'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { copyFile, mkdtemp } from 'node:fs/promises'
+import { copyFile, mkdtemp, stat } from 'node:fs/promises'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -66,14 +66,26 @@ export async function importCookiesFromFirefox(
   const tmpDir = await mkdtemp(join(tmpdir(), 'orca-cookie-import-'))
   const tmpCookiesPath = join(tmpDir, 'cookies.sqlite')
 
+  const wal = `${browser.cookiesPath}-wal`
+  let copiedDatabase = false
   try {
+    const hadWal = await stat(wal).then(
+      () => true,
+      (err: unknown) => {
+        if (errnoCode(err) !== 'ENOENT') {
+          throw err
+        }
+        return false
+      }
+    )
     await copyFile(browser.cookiesPath, tmpCookiesPath)
-    for (const suffix of ['-wal', '-shm'] as const) {
-      const sidecar = browser.cookiesPath + suffix
-      try {
-        await copyFile(sidecar, tmpCookiesPath + suffix)
-      } catch {
-        /* Sidecars may be absent or disappear while Firefox updates its database. */
+    copiedDatabase = true
+    // SQLite rebuilds the SHM index. A WAL that vanished during the copy may have been checkpointed.
+    try {
+      await copyFile(wal, `${tmpCookiesPath}-wal`)
+    } catch (err) {
+      if (hadWal || errnoCode(err) !== 'ENOENT') {
+        throw err
       }
     }
   } catch (err) {
@@ -82,7 +94,7 @@ export async function importCookiesFromFirefox(
     const errCode = errnoCode(err)
     const code = isMacPrivacyDenial(err)
       ? 'macFullDiskAccess'
-      : errCode === 'ENOENT' || errCode === 'ENOTDIR'
+      : !copiedDatabase && (errCode === 'ENOENT' || errCode === 'ENOTDIR')
         ? 'databaseNotFound'
         : 'databaseCopyFailed'
     return browserCookieImportFailure(code, { browser: 'Firefox' })
@@ -204,7 +216,7 @@ export async function importCookiesFromFirefox(
         continue
       }
 
-      const partition = readFirefoxPartition(
+      let partition = readFirefoxPartition(
         cookie.context.partitionKey,
         domain,
         cookie.hasPartitionedAttribute
@@ -212,7 +224,10 @@ export async function importCookiesFromFirefox(
       // Chromium has no partition for non-web schemes and refuses a partitioned cookie without Secure.
       if (!partition || (partition.status === 'partitioned' && !cookie.secure)) {
         unstorablePartitionSkipped += 1
-        continue
+        partition = {
+          status: 'unreadable',
+          reason: 'Firefox partition cannot be stored in Chromium'
+        }
       }
       const sameSite = databaseSameSite(cookie.sameSite)
       validated.push({

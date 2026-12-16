@@ -229,10 +229,10 @@ export function sameSavedCookies(
  */
 export function exactCookieIdentity(cookie: CdpCookie): string | null {
   const scope = cdpCookieScopeKey(cookie)
-  if (!scope || cookie.partitionKeyOpaque === true) {
+  if (!scope) {
     return null
   }
-  const partition = readJsonCookiePartition(cookie.partitionKey, false)
+  const partition = readJsonCookiePartition(cookie.partitionKey, cookie.partitionKeyOpaque)
   if (partition.status === 'unreadable') {
     return null
   }
@@ -294,7 +294,11 @@ export function withUnrestoredCookies(
       if (id !== null && present.has(id)) {
         continue
       }
-      if (settledByPersistentAtQuit && !member.partitionKey && !member.partitionKeyOpaque) {
+      if (
+        settledByPersistentAtQuit &&
+        !member.partitionKey &&
+        member.partitionKeyOpaque === undefined
+      ) {
         continue
       }
       missing.push(member)
