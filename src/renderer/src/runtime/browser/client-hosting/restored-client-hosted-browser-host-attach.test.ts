@@ -156,6 +156,29 @@ it('reclaims a lost host with backoff, and only while this desktop owes pages to
     expect(vi.getTimerCount()).toBe(0)
   }
 
+  // A healthy host's own preparations leave nothing behind to wake up for.
+  dialable = true
+  await ensureBrowserClientHostOnRuntimeContact(
+    {
+      remoteBrowserPageHandlesByPageId: {
+        page: {
+          environmentId: 'env-1',
+          remotePageId: 'page',
+          placement: {
+            kind: 'client' as const,
+            browserHostClientId: 'this-desktop',
+            browserHostGeneration: 1,
+            pageHostGeneration: 1
+          }
+        }
+      }
+    },
+    'env-1'
+  )
+  expect(vi.getTimerCount()).toBe(0)
+  prepare.mockClear()
+  dialable = false
+
   // No page, then another desktop's page: nothing of ours to recover, so nothing runs.
   lost()
   await settled(0)

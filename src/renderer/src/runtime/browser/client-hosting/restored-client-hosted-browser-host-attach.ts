@@ -89,6 +89,10 @@ async function reclaimBrowserClientHost(environmentId: string): Promise<void> {
     forgetReclaim(environmentId)
     return
   }
+  // Only a reclaim leaves a record, so the preparations of a healthy host arm no timer.
+  if (!pending) {
+    reclaimRetries.set(environmentId, { attempts: 0 })
+  }
   await prepareBrowserClientHost(
     environmentId,
     hasOwnClientHostedPage(state, environmentId) ? 'client' : 'auto'
@@ -225,7 +229,7 @@ async function prepareBrowserClientHost(
     await prepareBrowserClientHost(environmentId, awaitingPreference)
   } else if (failure || lost) {
     retryReclaimAfterFailure(environmentId, failure?.error)
-  } else if (reclaimSource) {
+  } else if (reclaimRetries.has(environmentId)) {
     noteReclaimHosted(environmentId)
   }
 }
