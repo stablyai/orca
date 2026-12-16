@@ -14,11 +14,13 @@ import type {
 } from './session-parse-cache-store'
 import { readScopeCwdRows, writeScopeCwdRows } from './session-scope-cwds-table'
 import { ensureSideTables } from './session-resume-points-table'
-import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
+import {
+  parsePersistedSessionParseCacheRow,
+  serializeSessionDependencies
+} from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
 import {
-  claudeCachedCwdMismatch,
   SESSION_PARSE_CACHE_REPAIR_SQL,
   SESSION_PARSE_CACHE_SCHEMA_SQL,
   SESSION_PARSE_CACHE_SCHEMA_VERSION
@@ -104,7 +106,7 @@ export class SessionParseCacheDatabase {
               entry.mtimeMs,
               entry.sizeBytes,
               entry.platform,
-              entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
+              serializeSessionDependencies(entry),
               JSON.stringify(entry.session),
               JSON.stringify(entry.skippedRecords ?? []),
               seenAt
@@ -293,11 +295,6 @@ function openDatabase(path: string): SyncDatabase {
     sql: `${SESSION_PARSE_CACHE_SCHEMA_SQL}${SESSION_PARSE_CACHE_REPAIR_SQL}`,
     directoryMode: PRIVATE_DIRECTORY_MODE,
     pageSize: PAGE_SIZE,
-    beforeSchema: (db) => {
-      db.function('claude_cwd_mismatch', (transcriptPath, cwd) =>
-        Number(claudeCachedCwdMismatch(transcriptPath, cwd))
-      )
-    },
     afterSchema: ensureSideTables
   })
   hardenSqliteDatabaseFiles(path)

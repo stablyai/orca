@@ -1,17 +1,3 @@
-import {
-  claudeProjectBuckets,
-  claudeTranscriptBucketName
-} from '../scanners/claude/claude-project-dir-encoding'
-
-export function claudeCachedCwdMismatch(path: unknown, cwd: unknown): boolean {
-  return (
-    typeof path === 'string' &&
-    typeof cwd === 'string' &&
-    /\.jsonl$/i.test(path) &&
-    !claudeProjectBuckets(cwd).has(claudeTranscriptBucketName(path))
-  )
-}
-
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
 export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
 
@@ -97,11 +83,6 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'antigravity_invented_user_turn_rows_version',
     `instr(rows.session, '"agent":"antigravity"') > 0`
-  ],
-  [
-    'claude_relocated_cwd_rows_version',
-    `instr(rows.session, '"agent":"claude"') > 0
-      AND claude_cwd_mismatch(rows.path, CASE WHEN json_valid(rows.session) THEN json_extract(rows.session, '$.cwd') END)`
   ]
 ]
 

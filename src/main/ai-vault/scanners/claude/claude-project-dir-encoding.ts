@@ -37,6 +37,9 @@ export function isClaudeProjectOwnBucketName(projectDirName: string, encodedPath
   )
 }
 
+// Identify results parsed with project-aware /cd handling, including unmatched fallback buckets.
+export const CLAUDE_PROJECT_CWD_REVISION = 1
+
 // A remote file can have either separator regardless of the scanner's platform.
 export function claudeTranscriptBucketName(filePath: string): string {
   return win32.basename(win32.dirname(filePath))

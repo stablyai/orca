@@ -20,6 +20,7 @@ import type {
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
   accumulatorSessionIdentity,
+  cloneSessionAccumulator,
   createAccumulator,
   finalizeSession,
   sessionIdFromFileName,
@@ -56,7 +57,7 @@ export type ClaudeSessionParseState = {
   generatedTitle: string | null
   firstUserTitle: string | null
   afterLocalCommandCaveat: boolean
-  unmatchedBucket: string | null
+  project: { bucket: string; originalCwd: string | null } | null
   // Usage already counted per recent response; one response spans several lines.
   responseUsage: Map<string, ClaudeUsageTokens>
 }
@@ -76,7 +77,7 @@ export function createClaudeSessionParseState(
     generatedTitle: null,
     firstUserTitle: null,
     afterLocalCommandCaveat: false,
-    unmatchedBucket: claudeTranscriptBucketName(file.path),
+    project: { bucket: claudeTranscriptBucketName(file.path), originalCwd: null },
     responseUsage: new Map()
   }
 }
@@ -86,10 +87,7 @@ export function cloneClaudeSessionParseState(
 ): ClaudeSessionParseState {
   return {
     ...state,
-    accumulator: {
-      ...state.accumulator,
-      previewMessages: [...state.accumulator.previewMessages]
-    },
+    accumulator: cloneSessionAccumulator(state.accumulator),
     responseUsage: new Map(state.responseUsage)
   }
 }
@@ -160,12 +158,14 @@ export function consumeClaudeSessionRecord(
 
   accumulator.sessionId = extractString(record.sessionId) ?? accumulator.sessionId
   updateTimeline(accumulator, extractString(record.timestamp))
-  // /cd moves the transcript to its new project bucket, but shell directory changes do not.
-  if (accumulator.agent === 'claude' && state.unmatchedBucket && record.cwd !== accumulator.cwd) {
+  // /cd moves the transcript to a new bucket. If two different paths match, keep the origin.
+  if (accumulator.agent === 'claude' && state.project && record.cwd !== accumulator.cwd) {
     const cwd = extractString(record.cwd)
-    if (cwd && claudeProjectBuckets(cwd).has(state.unmatchedBucket)) {
-      accumulator.cwd = cwd
-      state.unmatchedBucket = null
+    if (cwd && cwd !== accumulator.cwd && claudeProjectBuckets(cwd).has(state.project.bucket)) {
+      const { bucket, originalCwd } = state.project
+      state.project =
+        accumulator.cwd && !originalCwd ? { bucket, originalCwd: accumulator.cwd } : null
+      accumulator.cwd = originalCwd ?? cwd
     }
   }
   updateLatestLocation(accumulator, record)
