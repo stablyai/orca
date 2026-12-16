@@ -79,10 +79,11 @@ describe('antigravity keyring fallback window', () => {
       const shared = join(canonical, 'cache', 'antigravity-keyring-unavailable')
       await expect(stat(shared)).rejects.toMatchObject({ code: 'ENOENT' })
 
-      // A newer Keychain item invalidates an older chat marker (11:59:00) while keeping a newer one (11:59:30).
+      // A same-second or newer Keychain mdat invalidates chat-1 (11:59:00.500) while keeping chat-2 (11:59:30).
+      await stamp(marker, new Date('2026-01-15T11:59:00.500Z'))
       presenceDetail.mockResolvedValue({
         presence: 'locked',
-        modifiedAtMs: Date.parse('2026-01-15T11:59:10Z')
+        modifiedAtMs: Date.parse('2026-01-15T11:59:00Z')
       })
       const secondChat = await prepare('chat-2')
       const secondMarker = join(secondChat.slotDir, 'cache', 'antigravity-keyring-unavailable')
@@ -91,20 +92,38 @@ describe('antigravity keyring fallback window', () => {
       await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
       expect((await stat(secondMarker)).mtime.toISOString()).toBe('2026-01-15T11:59:30.000Z')
 
-      // A probe timeout with no mdat still preserves the unexpired marker.
-      presenceDetail.mockResolvedValue({ presence: 'timeout', modifiedAtMs: null })
+      // A lock-check timeout preserves the marker when Keychain mdat predates it, but an unreadable mdat clears it.
+      presenceDetail.mockResolvedValue({ presence: 'timeout', modifiedAtMs: old.getTime() })
       await stamp()
       await prepare()
       expect((await stat(marker)).mtime.toISOString()).toBe('2026-01-15T11:59:00.000Z')
+      presenceDetail.mockResolvedValue({ presence: 'timeout', modifiedAtMs: null })
+      await prepare()
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
 
-      // Switching to the unified slot after the timeout clears the stale marker even if an older unified file exists.
+      // Switching slots (legacy -> unified, or unified -> legacy via AGY_UNIFIED_LOGIN=0) clears the stale marker.
       presenceDetail.mockResolvedValue({ presence: 'locked', modifiedAtMs: old.getTime() })
       const unifiedToken = join(canonical, 'antigravity-oauth-token-unified')
       await writeFile(unifiedToken, '{"account":"old-unified","unified":true}')
       await utimes(unifiedToken, old, old)
       const unifiedFlag = join(geminiDir, 'antigravity-unified-session')
+      await stamp()
       await stamp(unifiedFlag, new Date('2026-01-15T11:59:30Z'))
       await prepare()
+      await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+      await stamp()
+      await utimes(unifiedFlag, old, old)
+      await prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId: 'chat',
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        env: { AGY_UNIFIED_LOGIN: '0' },
+        clearOverrideAuthState: false
+      })
       await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
       await rm(unifiedFlag)
       await rm(unifiedToken)

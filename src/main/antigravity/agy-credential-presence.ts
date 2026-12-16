@@ -146,13 +146,11 @@ export async function keepAgySessionKeyringFallback(
   if (slot === 'unreadable') {
     return false
   }
-  if (slot === 'unified') {
-    const flag = await lstat(
-      antigravityUnifiedSessionFlagPath({ userHome, keyringBypassed: false })
-    ).catch(() => null)
-    if (!flag?.isFile() || flag.mtimeMs > marker.mtimeMs) {
-      return false
-    }
+  const flag = await lstat(
+    antigravityUnifiedSessionFlagPath({ userHome, keyringBypassed: false })
+  ).catch(() => null)
+  if (slot === 'unified' ? !flag?.isFile() || flag.mtimeMs > marker.mtimeMs : flag !== null) {
+    return false
   }
   const name = antigravityTokenFileForSlot(slot)
   const [source, copy] = await Promise.all([
@@ -163,7 +161,7 @@ export async function keepAgySessionKeyringFallback(
     return false
   }
   const probe = await probeMacOSKeychainLockForSlot(slot)
-  return probe.locked && (probe.modifiedAtMs === null || probe.modifiedAtMs <= marker.mtimeMs)
+  return probe.locked && probe.modifiedAtMs !== null && probe.modifiedAtMs + 1000 <= marker.mtimeMs
 }
 
 export async function agyCredentialPresence(
