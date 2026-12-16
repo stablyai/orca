@@ -108,6 +108,7 @@ export function killPtyFromRuntimeController(
         const incarnationId = finishPtyShutdown(ptyId, connectionId, store, unproven)
         publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
       }
+      runtime?.clearPtyStopRequest?.(ptyId)
       return false
     }
     const stoppingIncarnationId = ptyIncarnationById.get(ptyId)

@@ -39,14 +39,23 @@ export async function attachPaneView(
   if (found.ptyId === null) {
     return { state: 'unknown' }
   }
-  if (found.ptyId) {
-    if (
-      event &&
-      deps.ptyWindowHolders &&
-      !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, found.ptyId)
-    ) {
-      return { state: 'unknown' }
+  if (
+    found.ptyId &&
+    event &&
+    deps.ptyWindowHolders &&
+    !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, found.ptyId)
+  ) {
+    return { state: 'unknown' }
+  }
+  const start = found.start
+  // A main-retained exited pane stays exited until an explicit Restart; skip futile attach attempts.
+  if (start?.status === 'exited') {
+    return {
+      state: 'exited',
+      ...(start.exitCode !== undefined ? { exitCode: start.exitCode } : {})
     }
+  }
+  if (found.ptyId) {
     const sessionId = found.ptyId
     const attach = (): Promise<PtySpawnResult> =>
       runPtyIpcSpawn(deps, {
@@ -82,18 +91,17 @@ export async function attachPaneView(
       }
     }
   }
-  const start = found.start
-  if (
-    start &&
-    (start.status === 'sleeping' || start.status === 'held' || start.status === 'failed')
-  ) {
+  if (start && (start.status === 'held' || start.status === 'failed')) {
     return { state: start.status, ...(start.reason ? { reason: start.reason } : {}) }
   }
+  if (found.consumed) {
+    return { state: 'exited' }
+  }
   // A slept pane (its terminal stopped, its record kept): the view asks main to wake it.
-  if (found.resumable) {
+  if (start?.status === 'sleeping' || found.resumable || found.ptyId) {
     return { state: 'sleeping' }
   }
-  return found.consumed || found.ptyId ? { state: 'exited' } : { state: 'unstarted' }
+  return { state: 'unstarted' }
 }
 
 /** A close or another owner's start that won the race with this attach: an answer, not an error. */

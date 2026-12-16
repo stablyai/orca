@@ -153,10 +153,12 @@ it('falls back to agy acp --login once, only when agy predates agy login and the
 it('takes only a refusal of agy login itself as an older agy', () => {
   const refusals = [
     'Error: unknown command "login" for "agy"',
+    'Error: unexpected argument "login".',
     'Error: unknown flag: --no-browser',
     'flag provided but not defined: -no-browser'
   ]
   const others = [
+    'Error: unexpected argument "other".',
     'Error: unknown flag: --no-browser-extra',
     'flag provided but not defined: -other',
     'Error: billing plan selection is required'
@@ -165,6 +167,8 @@ it('takes only a refusal of agy login itself as an older agy', () => {
     true,
     true,
     true,
+    true,
+    false,
     false,
     false,
     false
