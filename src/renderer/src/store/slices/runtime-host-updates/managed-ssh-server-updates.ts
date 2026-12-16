@@ -1,4 +1,7 @@
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getOrcadSshDeployment,
+  type PublicKnownRuntimeEnvironment
+} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import {
   checkingRemoteServerUpdateEntry,
@@ -18,7 +21,8 @@ export async function inspectServerUpdate(
 ): Promise<RemoteServerUpdateEntry> {
   const base = checkingRemoteServerUpdateEntry(environment)
   const managed = window.api.runtimeEnvironments.managedOrcad
-  if (!base.managedOverSsh) {
+  const deployment = getOrcadSshDeployment(environment)
+  if (!deployment) {
     return inspectRemoteServerUpdate(
       environment,
       clientVersion,
@@ -38,10 +42,18 @@ export async function inspectServerUpdate(
       ...base,
       clientVersion,
       currentVersion: status.activeAppVersion ?? null,
+      managedSshActiveVersion: status.activeVersion,
       liveLeafCount: countOrcadTerminals(status.terminals) ?? 0
     }
     // A release-track override cannot change the bundle this desktop can install over SSH.
-    if (checkOptions || status.recovery || status.migration || !status.activeVersion) {
+    if (
+      checkOptions?.includePrerelease ||
+      checkOptions?.includePerfPrerelease ||
+      status.recovery ||
+      status.migration ||
+      !status.activeVersion ||
+      status.sshTargetId !== deployment.sshTargetId
+    ) {
       return { ...entry, phase: 'manual' }
     }
     if (!status.availableUpdate) {
@@ -51,11 +63,31 @@ export async function inspectServerUpdate(
       ...entry,
       phase: 'available',
       targetVersion: clientVersion,
-      managedSshOffer: { sshTargetId: status.sshTargetId, bundledVersion: status.availableUpdate }
+      managedSshOffer: {
+        sshTargetId: deployment.sshTargetId,
+        sshTargetGeneration: deployment.sshTargetGeneration,
+        bundledVersion: status.availableUpdate
+      }
     }
   } catch (error) {
     return { ...base, phase: 'offline', error: remoteServerUpdateErrorMessage(error) }
   }
+}
+
+// Seeing the installed build is not proof that the preceding update completed readiness and pairing.
+export function retainManagedSshReadinessFailure(
+  previous: RemoteServerUpdateEntry | undefined,
+  entry: RemoteServerUpdateEntry
+): RemoteServerUpdateEntry | undefined {
+  if (
+    entry.phase === 'current' &&
+    previous?.phase === 'failed' &&
+    previous.managedSshOffer?.bundledVersion === entry.managedSshActiveVersion &&
+    previous.managedSshOffer
+  ) {
+    return { ...previous, currentVersion: entry.currentVersion }
+  }
+  return undefined
 }
 
 export async function runManagedSshUpdate(
@@ -76,17 +108,13 @@ export async function runManagedSshUpdate(
     if (status.recovery || status.migration || status.sshTargetId !== offer.sshTargetId) {
       return { ...entry, phase: 'manual', managedSshOffer: undefined }
     }
-    if (status.activeVersion === offer.bundledVersion) {
-      return {
-        ...entry,
-        phase: 'current',
-        currentVersion: status.activeAppVersion ?? entry.targetVersion
-      }
-    }
-    if (status.availableUpdate !== offer.bundledVersion) {
+    if (
+      status.activeVersion !== offer.bundledVersion &&
+      status.availableUpdate !== offer.bundledVersion
+    ) {
       return { ...entry, phase: 'manual', managedSshOffer: undefined }
     }
-    const result = await managed.update(selector)
+    const result = await managed.update({ ...selector, offer })
     if (result.outcome === 'deferred') {
       return { ...entry, phase: 'deferred', error: managedServerOutcomeLabel(result) }
     }

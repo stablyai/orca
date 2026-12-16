@@ -6,6 +6,7 @@ import type {
 } from '../host-catalog/remote-server-update'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
+import type { OrcadManagedUpdateOffer } from '../orcad-lifecycle/orcad-managed-runtime'
 
 export type RemoteServerUpdatePhase =
   | 'checking'
@@ -37,7 +38,8 @@ export type RemoteServerUpdateEntry = {
   error: string | null
   /** This desktop updates it over SSH, not through the host's own updater. */
   managedOverSsh?: boolean
-  managedSshOffer?: { sshTargetId: string; bundledVersion: string }
+  managedSshOffer?: OrcadManagedUpdateOffer
+  managedSshActiveVersion?: string | null
   /** True when the paired host reported Linux with no Electron desktop window (headless orcad). */
   isLinuxOrcad?: boolean
   /** This app's version when it was compared; read through getRemoteServerNewerThanClientVersion. */

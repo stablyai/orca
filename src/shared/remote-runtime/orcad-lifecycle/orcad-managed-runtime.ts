@@ -70,6 +70,13 @@ export type OrcadManagedPastLiveTerminals = {
   uncounted?: true
 }
 
+/** A bundled version the desktop offered for a specific saved managed SSH registration. */
+export type OrcadManagedUpdateOffer = {
+  sshTargetId: string
+  sshTargetGeneration: number
+  bundledVersion: string
+}
+
 export type OrcadManagedDeployResult =
   | {
       outcome: 'created' | 'updated' | 'already-current'

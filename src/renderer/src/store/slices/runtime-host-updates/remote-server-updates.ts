@@ -10,7 +10,11 @@ import {
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-update-store-transport'
-import { inspectServerUpdate, runManagedSshUpdate } from './managed-ssh-server-updates'
+import {
+  inspectServerUpdate,
+  retainManagedSshReadinessFailure,
+  runManagedSshUpdate
+} from './managed-ssh-server-updates'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
@@ -155,12 +159,14 @@ const createSlice = (
             entry.phase === 'available' &&
             previousEntry?.phase === 'failed' &&
             previousEntry.targetVersion === entry.targetVersion &&
-            previousEntry.runtimeId === entry.runtimeId
+            previousEntry.runtimeId === entry.runtimeId &&
+            previousEntry.managedSshOffer?.bundledVersion === entry.managedSshOffer?.bundledVersion
           replaceOwnEntry(
             get,
             set,
             own,
-            keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
+            retainManagedSshReadinessFailure(previousEntry, entry) ??
+              (keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry)
           )
         })
       )
@@ -238,7 +244,7 @@ const createSlice = (
           if (entry.managedSshOffer) {
             const starting = { ...shown, phase: 'checking-update' as const }
             replaceOwnEntry(get, set, shown, starting)
-            const outcome = await runManagedSshUpdate(entry, ownsEntry(get, starting))
+            const outcome = await runManagedSshUpdate(starting, ownsEntry(get, starting))
             replaceOwnEntry(get, set, starting, outcome)
             return
           }

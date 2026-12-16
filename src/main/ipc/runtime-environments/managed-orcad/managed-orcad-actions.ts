@@ -12,6 +12,7 @@ import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-ca
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type {
   OrcadManagedRestartResult,
+  OrcadManagedUpdateOffer,
   OrcadManagedStaleLockReclaimRequest,
   OrcadManagedStaleLockReclaimResult
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -62,22 +63,12 @@ export function createManagedOrcadActions(
       getManagedOrcadRuntimeStatus(userDataPath(), selector, undefined, options),
     update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
-        const result = await updateManagedOrcadEnvironment(userDataPath(), {
+        return applyManagedOrcadUpdate(options, {
           selector,
           force,
           ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
           ...(endInProcessTerminals === true ? { endInProcessTerminals } : {})
         })
-        if (result.outcome === 'updated') {
-          await options.invalidateTransport(result.environment.id)
-        }
-        if (result.outcome !== 'deferred') {
-          const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
-          if (targetId) {
-            options.clearHostServerNotes(targetId, result.environment.id)
-          }
-        }
-        return result
       }),
     rollback: (selector) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
@@ -169,6 +160,32 @@ async function reconnectRestartedManagedOrcad(
     forgetLaunchSessionVerdict(targetId)
     clearLaunchSessionNote(targetId, environmentId)
   }
+}
+
+/** A queued offer is not a new Connect decision and must respect existing disconnect holds. */
+export async function updateOfferedManagedOrcad(
+  options: ManagedOrcadActionOptions,
+  selector: string,
+  offer: OrcadManagedUpdateOffer
+) {
+  return applyManagedOrcadUpdate(options, { selector, offer })
+}
+
+async function applyManagedOrcadUpdate(
+  options: ManagedOrcadActionOptions,
+  args: Parameters<typeof updateManagedOrcadEnvironment>[1]
+) {
+  const result = await updateManagedOrcadEnvironment(options.getUserDataPath(), args)
+  if (result.outcome !== 'deferred') {
+    if (result.outcome === 'updated' || args.offer) {
+      await options.invalidateTransport(result.environment.id)
+    }
+    const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
+    if (targetId) {
+      options.clearHostServerNotes(targetId, result.environment.id)
+    }
+  }
+  return result
 }
 
 /** A user's Update, Rollback, Recover or Restart is a Connect: it re-arms automatic starts and lifts a Disconnect. */

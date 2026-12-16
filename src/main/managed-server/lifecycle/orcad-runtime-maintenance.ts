@@ -2,6 +2,7 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { redactRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
   OrcadManagedDeployResult,
+  OrcadManagedUpdateOffer,
   OrcadManagedPastLiveTerminals
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
@@ -35,6 +36,7 @@ import {
 import { clearOrcadUpdateFailedThisLaunch } from './orcad-managed-update-failure-memory'
 import {
   admitConfirmedIncumbent,
+  admitOfferedOrcadUpdate,
   admitOrcadRecordForIntent,
   managedOrcadUpdateForce
 } from './orcad-managed-update-decision'
@@ -48,29 +50,40 @@ export async function updateManagedOrcadEnvironment(
   userDataPath: string,
   args: LifecycleArgs & {
     force?: boolean
+    offer?: OrcadManagedUpdateOffer
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
   }
 ): Promise<OrcadManagedDeployResult> {
-  const { pastLiveTerminals } = args
+  const { offer, pastLiveTerminals } = args
   // Update anyway keeps Update's version admission even if a caller also passed force.
   const intent = args.force && !pastLiveTerminals ? 'force' : 'update'
   return await withManagedOrcadLifecycle(userDataPath, args.selector, async (managed) => {
-    const admitIntent = admitOrcadRecordForIntent(intent, getAppEnvironment().getVersion())
-    // Checked under the host fence: another desktop may have activated a build since the confirm.
-    const admitRecord: NonNullable<OrcadDeployOptions['admitRecord']> = pastLiveTerminals
-      ? admitConfirmedIncumbent(admitIntent, pastLiveTerminals.incumbentVersion)
-      : admitIntent
+    if (
+      offer &&
+      (managed.deployment.sshTargetId !== offer.sshTargetId ||
+        managed.deployment.sshTargetGeneration !== offer.sshTargetGeneration)
+    ) {
+      throw new Error('The server changed. Check for updates again.')
+    }
+    const appVersion = getAppEnvironment().getVersion()
+    const admitIntent = admitOrcadRecordForIntent(intent, appVersion)
+    // Checked under the host fence: another desktop may have activated or rolled back since Check.
+    const admitRecord = offer
+      ? admitOfferedOrcadUpdate(appVersion, offer.bundledVersion)
+      : pastLiveTerminals
+        ? admitConfirmedIncumbent(admitIntent, pastLiveTerminals.incumbentVersion)
+        : admitIntent
     // A confirmed uncounted census needs full force, which still requires proof no daemon is running.
-    const force = managedOrcadUpdateForce(args)
+    const force = offer ? undefined : managedOrcadUpdateForce(args)
     const result = await runManagedOrcadUpdate(
       userDataPath,
       managed,
       await resolveLinkedOrcadContext(managed.environment, managed.deployment, args.signal),
-      { signal: args.signal, force, admitRecord }
+      { signal: args.signal, force, admitRecord, offeredVersion: offer?.bundledVersion }
     )
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
-    if (result.outcome !== 'deferred') {
+    if (!offer && result.outcome !== 'deferred') {
       clearOrcadUpdateFailedThisLaunch({ kind: 'ssh', id: managed.deployment.sshTargetId })
     }
     return result
@@ -86,6 +99,7 @@ export async function runManagedOrcadUpdate(
     signal?: AbortSignal
     localOrcadDir?: string
     admitRecord?: OrcadDeployOptions['admitRecord']
+    offeredVersion?: string
   }
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
@@ -137,7 +151,11 @@ export async function runManagedOrcadUpdate(
     clearManagedOrcadUpdateDeferral(environment.id)
     const alreadyActive = result.outcome === 'already-active'
     const managed = { environmentId: environment.id, hostLabel: context.target.label }
-    const started = alreadyActive && (await wakeAlreadyActiveOrcad(slot, managed))
+    if (args.offeredVersion && args.offeredVersion !== result.fullVersion) {
+      throw new Error('The bundled build changed. Check for updates again.')
+    }
+    const started =
+      alreadyActive && !args.offeredVersion && (await wakeAlreadyActiveOrcad(slot, managed))
     const readiness = await probeManagedOrcadReadiness(
       context,
       localOrcadDir,

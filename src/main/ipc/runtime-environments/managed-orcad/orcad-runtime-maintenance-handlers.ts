@@ -5,6 +5,7 @@ import {
   createManagedOrcadActions,
   reclaimManagedOrcadStaleLock,
   restartManagedOrcad,
+  updateOfferedManagedOrcad,
   type ManagedOrcadActionOptions
 } from './managed-orcad-actions'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
@@ -23,9 +24,22 @@ export function registerOrcadRuntimeMaintenanceHandlers(
       args: {
         selector: string
         force?: boolean
+        offer?: { sshTargetId?: unknown; sshTargetGeneration?: unknown; bundledVersion?: unknown }
         pastLiveTerminals?: { incumbentVersion?: unknown; uncounted?: unknown }
       }
     ) => {
+      const selector = requiredString(args?.selector, 'Server')
+      if (args?.offer !== undefined) {
+        const generation = args.offer?.sshTargetGeneration
+        if (typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1) {
+          throw new Error('Check for updates again before updating this server.')
+        }
+        return updateOfferedManagedOrcad(options, selector, {
+          sshTargetId: requiredString(args.offer?.sshTargetId, 'SSH target'),
+          sshTargetGeneration: generation,
+          bundledVersion: requiredString(args.offer?.bundledVersion, 'Offered version')
+        })
+      }
       const incumbentVersion = args?.pastLiveTerminals?.incumbentVersion
       const pastLiveTerminals =
         args?.pastLiveTerminals &&
@@ -35,11 +49,7 @@ export function registerOrcadRuntimeMaintenanceHandlers(
               ...(args.pastLiveTerminals.uncounted === true ? { uncounted: true as const } : {})
             }
           : undefined
-      return actions.update(
-        requiredString(args?.selector, 'Server'),
-        args?.force === true,
-        pastLiveTerminals
-      )
+      return actions.update(selector, args?.force === true, pastLiveTerminals)
     }
   )
   ipc.handle('runtimeEnvironments:rollbackOrcad', async (_event, args: { selector: string }) =>

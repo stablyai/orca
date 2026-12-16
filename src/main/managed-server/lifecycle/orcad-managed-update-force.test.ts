@@ -3,7 +3,7 @@ import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-l
 import { emptyOrcadActivationRecord } from '../activation/orcad-activation-record'
 import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../activation/orcad-update-plan'
-import { managedOrcadUpdateForce } from './orcad-managed-update-decision'
+import { admitOfferedOrcadUpdate, managedOrcadUpdateForce } from './orcad-managed-update-decision'
 
 // What a released orcad answers when its daemon never started: no session or in-process count.
 const OLDER_SERVER_UNCOUNTED: OrcadTerminalCensus = {
@@ -54,4 +54,14 @@ describe('managedOrcadUpdateForce', () => {
       'live-terminals'
     )
   })
+})
+
+it('an offered bundle cannot undo a newer rollback or substitute a different build', () => {
+  const incumbent = { ...emptyOrcadActivationRecord(), active: 'bundle-old' }
+  const admit = admitOfferedOrcadUpdate('1.4.276', 'bundle-new')
+  expect(admit(incumbent, 'bundle-new')).toBeNull()
+  expect(admit({ ...incumbent, rolledBackFrom: 'bundle-new' }, 'bundle-new')).toContain(
+    'rolled back'
+  )
+  expect(admit(incumbent, 'unexpected-bundle')).toContain('bundled build changed')
 })

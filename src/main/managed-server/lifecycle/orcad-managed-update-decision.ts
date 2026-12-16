@@ -100,6 +100,17 @@ export function admitOrcadRecordForIntent(
     )
 }
 
+export function admitOfferedOrcadUpdate(
+  appVersion: string,
+  offeredVersion: string
+): ReturnType<typeof admitOrcadRecordForIntent> {
+  const admit = admitOrcadRecordForIntent('connect', appVersion)
+  return (record, candidateVersion) =>
+    offeredVersion !== candidateVersion
+      ? 'The bundled build changed. Check for updates again.'
+      : admit(record, candidateVersion)
+}
+
 export function orcadUpdateSkipRefusal(
   plan: ManagedOrcadAutoUpdatePlan,
   record: OrcadActivationRecord,

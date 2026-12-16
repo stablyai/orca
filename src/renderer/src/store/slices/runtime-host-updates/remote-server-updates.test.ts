@@ -450,11 +450,13 @@ it('updates only managed SSH hosts offered a bundle and keeps each host outcome'
       })
     )
   )
+  const activated = new Set(['current'])
+  let failsAtReadiness = true
   const managedStatus = vi.fn(async ({ selector }: { selector: string }) => ({
     sshTargetId: selector,
-    activeVersion: selector === 'current' ? 'bundle-new' : 'bundle-old',
-    activeAppVersion: selector === 'current' ? '1.4.276' : '1.4.270',
-    availableUpdate: selector === 'current' ? null : 'bundle-new',
+    activeVersion: activated.has(selector) ? 'bundle-new' : 'bundle-old',
+    activeAppVersion: activated.has(selector) ? '1.4.276' : '1.4.270',
+    availableUpdate: activated.has(selector) ? null : 'bundle-new',
     recovery: null,
     migration: null,
     terminals: { liveSessions: 0 }
@@ -468,7 +470,8 @@ it('updates only managed SSH hosts offered a bundle and keeps each host outcome'
         reason: 'Native chats are running'
       }
     }
-    if (selector === 'failed') {
+    activated.add(selector)
+    if (selector === 'failed' && failsAtReadiness) {
       throw new Error('Fixture SSH transport failed')
     }
     return { outcome: 'updated', activeVersion: 'bundle-new' }
@@ -485,7 +488,10 @@ it('updates only managed SSH hosts offered a bundle and keeps each host outcome'
     }
   })
 
-  const check = await state().refreshRemoteServerUpdates()
+  const check = await state().refreshRemoteServerUpdates({
+    includePrerelease: false,
+    includePerfPrerelease: false
+  })
   expect(state().remoteServerUpdates.get('ready')).toMatchObject({
     phase: 'available',
     targetVersion: '1.4.276'
@@ -497,7 +503,12 @@ it('updates only managed SSH hosts offered a bundle and keeps each host outcome'
 
   expect(
     update.mock.calls.map(([args]) => args).sort((a, b) => a.selector.localeCompare(b.selector))
-  ).toEqual([{ selector: 'busy' }, { selector: 'failed' }, { selector: 'ready' }])
+  ).toEqual(
+    ['busy', 'failed', 'ready'].map((selector) => ({
+      selector,
+      offer: { sshTargetId: selector, sshTargetGeneration: 1, bundledVersion: 'bundle-new' }
+    }))
+  )
   expect(call).not.toHaveBeenCalled()
   expect(state().remoteServerUpdates.get('ready')).toMatchObject({
     phase: 'updated',
@@ -512,4 +523,17 @@ it('updates only managed SSH hosts offered a bundle and keeps each host outcome'
     error: 'Fixture SSH transport failed'
   })
   expect(state().remoteServerUpdates.get('current')).toMatchObject({ phase: 'current' })
+
+  const retryCheck = await state().refreshRemoteServerUpdates()
+  expect(state().remoteServerUpdates.get('failed')).toMatchObject({
+    phase: 'failed',
+    currentVersion: '1.4.276'
+  })
+  failsAtReadiness = false
+  await state().startRemoteServerUpdates(['failed'], retryCheck)
+  expect(update).toHaveBeenLastCalledWith({
+    selector: 'failed',
+    offer: { sshTargetId: 'failed', sshTargetGeneration: 1, bundledVersion: 'bundle-new' }
+  })
+  expect(state().remoteServerUpdates.get('failed')).toMatchObject({ phase: 'updated', error: null })
 })
